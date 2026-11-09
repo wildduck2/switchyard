@@ -1,0 +1,1379 @@
+id: the-server-exam
+title: "[[the-server]] exam: the directory, the files, the memory, the log and the next major"
+intro: |
+  Questions on what a data directory holds and what each file in it is for, on the order in which a server reads its configuration and which line wins, on the difference between a reload and a restart and what each one costs, on the four memory settings and what a query does when it runs out, on checkpoints and the background writer and what a crash replays, on what the server writes down about itself and how to read it back, on running Postgres in a container, and on moving a cluster to the next major version. Fifteen drawn per attempt.
+
+  The practical part asks you to build a cluster of your own and read its decisions out of the control file and its settings out of the files that set them, to change a parameter on a running server and find the one that will not change until it restarts, to make a checkpoint and read what it wrote in two places, and to run a server in a container and upgrade a cluster with pg_upgrade.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ts-dd-one-directory
+    question: "What else besides the data directory does a Postgres cluster consist of?"
+    options:
+      - text: Nothing, which is why copying the directory copies the cluster and deleting it deletes the cluster
+        correct: true
+      - A registry under /var/lib that lists every cluster on the machine
+      - A entry in the system service manager that owns the cluster's identity
+      - A row in a global catalogue shared by every cluster on the host
+    explain: "There is no registry anywhere else. The directory is the whole of it, which is what makes a file copy a valid backup of a stopped cluster."
+  - id: e-ts-dd-mode
+    question: "What mode is a data directory, and what happens if it is wider?"
+    options:
+      - text: 0700, and the server refuses to start unless the cluster was created with group access allowed
+        correct: true
+      - 0755, and the server warns once and carries on
+      - 0750, and only the group bit is enforced
+      - 0600, and the server fixes the mode itself at startup
+    explain: "The check is at startup and it is a refusal rather than a warning, because a readable data directory is every row in the cluster."
+  - id: e-ts-dd-pgversion
+    question: "What is PG_VERSION for?"
+    options:
+      - text: Three bytes holding the major version, which decides whether a given set of binaries may open the directory at all
+        correct: true
+      - A cache of the version string the last server reported
+      - The minor version, used to decide whether a reindex is needed
+      - A human readable note that nothing reads
+    explain: "It is the first thing the server checks, and a mismatch stops the start before anything else is read."
+  - id: e-ts-dd-entries
+    question: "Why does a packaged Debian cluster have fewer top level entries than one made by initdb?"
+    options:
+      - text: Its three configuration files live under /etc rather than in the data directory
+        correct: true
+      - The packaging creates the transaction directories only when they are first needed
+      - It keeps the write ahead log in a separate directory by default
+      - Some directories are created by the first client connection
+    explain: "Twenty two from initdb against twenty one packaged with a server running, and the difference is three files out and two runtime files in."
+  - id: e-ts-dd-opts
+    question: "What is postmaster.opts?"
+    options:
+      - text: The command line the server was last started with, replayed by a restart
+        correct: true
+      - The set of options the packaging wants the server to use
+      - A copy of postgresql.auto.conf kept for crash recovery
+      - The options the server will use at its next reload
+    explain: "A restart replays it, which is why a restarted server can keep an option nobody typed again, and why a plain start does not."
+  - id: e-ts-dd-base
+    question: "What is in base, and why is an empty database already hundreds of files?"
+    options:
+      - text: One directory per database named by the database oid, and create database copies a template that already has catalogues in it
+        correct: true
+      - One directory per table, named by the table oid
+      - One file per database, with the tables inside it
+      - One directory per tablespace, with the databases inside it
+    explain: "Every database carries its own copy of the catalogues, which is what a copied template is."
+  - id: e-ts-dd-forks
+    question: "Which four forks can a relation have on disk?"
+    options:
+      - text: The main fork, the free space map, the visibility map and the init fork of an unlogged relation
+        correct: true
+      - The main fork, the index fork, the toast fork and the log fork
+      - The heap, the write ahead log, the statistics and the free space map
+      - The data fork, the undo fork, the visibility map and the commit log
+    explain: "They are the filenode with the suffixes for the map files, and the init fork only exists for unlogged relations."
+  - id: e-ts-dd-filenode
+    question: "Why is a remembered file path for a table not safe to keep?"
+    options:
+      - text: The filenode is not the oid and it changes on every rewrite, so truncate, vacuum full, reindex and a rewriting alter table all invalidate it
+        correct: true
+      - The path changes whenever the table is vacuumed, including an ordinary vacuum
+      - The path depends on the connection's search path
+      - Paths move when the server restarts, because they are allocated at startup
+    explain: "Ask pg_relation_filepath again after anything that rewrites the table, because the old answer now names a file that may not exist."
+  - id: e-ts-dd-mapped
+    question: "How does the server find a mapped catalogue, whose filenode is zero?"
+    options:
+      - text: Through pg_filenode.map, which is how it reads the catalogue before it can read the catalogue
+        correct: true
+      - By scanning base for the lowest numbered file
+      - From the control file, which lists the catalogue files
+      - They have fixed names that never change across versions
+    explain: "A handful of catalogues are needed before the catalogue is readable, so their file numbers live in a small binary map instead."
+  - id: e-ts-dd-control
+    question: "What is global/pg_control?"
+    options:
+      - text: One 8192 byte page holding the decisions initdb made and the cluster's current state, readable without a server
+        correct: true
+      - A directory of per database control files
+      - The text file that records the server's command line
+      - A copy of the configuration as the running server sees it
+    explain: "pg_controldata reads it with no server running, which is how a stopped cluster can still be interrogated."
+  - id: e-ts-dd-wal-names
+    question: "What are the sixteen megabyte files in pg_wal named after?"
+    options:
+      - text: A timeline and a log position, written in hexadecimal
+        correct: true
+      - The transaction id of the first record in them
+      - A sequence number that restarts at every checkpoint
+      - The time they were created, in seconds since the epoch
+    explain: "The name is positional, which is what lets a recovering server work out which segment comes next."
+  - id: e-ts-dd-slot
+    question: "Why is a replication slot the usual reason a Postgres disk fills up?"
+    options:
+      - text: A slot nobody reads holds write ahead log segments that the checkpointer would otherwise recycle
+        correct: true
+      - Each slot keeps a full copy of the database it replicates
+      - Slots write their own log in pg_replslot, which is never rotated
+      - A slot disables checkpoints entirely while it is active
+    explain: "The state file is two hundred bytes. The damage is in what it stops the server from deleting."
+  - id: e-ts-dd-stats
+    question: "Why are pg_stat and pg_stat_tmp empty on a running server?"
+    options:
+      - text: Statistics live in shared memory and are written out only at a clean shutdown
+        correct: true
+      - The directories are only used by the statistics collector process, which was removed
+      - They are cleared by every checkpoint
+      - They hold per session files that are deleted when the session ends
+    explain: "Which is also why an immediate stop loses every counter while the rows themselves survive."
+  - id: e-ts-dd-remove-file
+    question: "What happens if one relation's file is removed under a running server?"
+    options:
+      - text: A read error on that one table, while the rest of the cluster carries on
+        correct: true
+      - The server shuts down immediately to protect the rest of the data
+      - Nothing at all until the next restart
+      - The table is recreated empty at the next checkpoint
+    explain: "Damage to pg_control, pg_filenode.map or pg_xact is the kind that stops a cluster from starting. One table's file is not."
+  - id: e-ts-cf-count
+    question: "The server reports three hundred and ninety nine parameters. What is that a property of?"
+    options:
+      - text: The binaries plus whatever libraries are loaded, rather than of the cluster
+        correct: true
+      - The cluster, which records its parameter set at initdb time
+      - The configuration file, which defines the parameters that exist
+      - The connected role, whose permissions decide what is visible
+    explain: "Loading a library that registers settings raises the count, which is why an extension changes it."
+  - id: e-ts-cf-sample
+    question: "What is postgresql.conf.sample good for?"
+    options:
+      - text: It lists every parameter with its default and a comment, and the server reads it never
+        correct: true
+      - It is the file the server falls back to when postgresql.conf is missing
+      - It is read first, with postgresql.conf overriding it
+      - It is a template that pg_createcluster edits in place at every upgrade
+    explain: "It is the best reference on the machine precisely because nothing depends on it."
+  - id: e-ts-cf-file-settings
+    question: "Which view explains why a line in a configuration file is not in effect?"
+    options:
+      - text: pg_file_settings, which has one row per line in every file read, in read order, with an applied flag
+        correct: true
+      - pg_settings, which has one row per parameter with its source
+      - pg_config, which reports how the binaries were built
+      - pg_stat_activity, which shows the settings of each session
+    explain: "pg_settings shows the winner. pg_file_settings shows the losers, with the file and the line number."
+  - id: e-ts-cf-auto
+    question: "Where does alter system write, and when is that file read?"
+    options:
+      - text: postgresql.auto.conf in the data directory, read after the whole of postgresql.conf
+        correct: true
+      - The end of postgresql.conf, as an appended line
+      - A table in the catalogue, read at session start
+      - conf.d, as one file per parameter
+    explain: "Being read last is what makes it beat everything in the main file and its includes."
+  - id: e-ts-cf-precedence
+    question: "Which of these beats the others?"
+    options:
+      - text: A setting attached to a role in a database
+        correct: true
+      - A setting written with alter system
+      - The server's command line
+      - A setting attached to the database
+    explain: "The order runs from the compiled in default up through the files, the command line, the database, the role, the role in database, the connection string and the session."
+  - id: e-ts-cf-include-missing
+    question: "A configuration file includes a file that does not exist, and the server is reloaded. What happens?"
+    options:
+      - text: The whole reload is thrown away and every setting keeps its old value
+        correct: true
+      - The missing include is skipped with a log line and everything else applies
+      - The server refuses to answer new connections until the file appears
+      - Only the settings before the include are applied
+    explain: "include_if_exists is the form that logs a line and carries on, which is also why that line is repeated by every backend that starts afterwards."
+  - id: e-ts-cf-equals
+    question: "Is a line reading work_mem 7MB, with no equals sign, valid?"
+    options:
+      - text: Yes, because the equals sign is optional
+        correct: true
+      - No, it is a syntax error that stops the reload
+      - Yes, but only inside an included file
+      - No, it is read as a parameter named work_mem 7MB
+    explain: "A name, whitespace and a value is a setting. The real syntax errors are an unterminated quote or an unknown name."
+  - id: e-ts-cf-bad-value
+    question: "A file holds a bad value for a parameter, and the line is overridden by a later file. What does the reload say?"
+    options:
+      - text: Nothing about it, because a line that does not win is never validated
+        correct: true
+      - It reports the bad value and applies nothing at all
+      - It reports the bad value and applies everything else
+      - It applies the bad value, because validation happens at startup only
+    explain: "Which means a clean reload is not evidence that every line in every file is sound."
+  - id: e-ts-cf-pending
+    question: "What does pending_restart in pg_settings mean?"
+    options:
+      - text: The value in the file differs from the running value because the change needs a restart
+        correct: true
+      - The parameter was changed and the reload has not been sent yet
+      - The server is scheduled to restart at the next maintenance window
+      - The parameter was removed from the file and will revert at the next restart
+    explain: "Reading that column is the last step of every configuration change, because the alternative is finding out at the next restart."
+  - id: e-ts-cf-contexts
+    question: "How many contexts does a parameter have to choose from?"
+    options:
+      - text: Seven, from internal through postmaster, sighup, superuser, user, backend and superuser-backend
+        correct: true
+      - Three, compile time, startup and runtime
+      - Two, those needing a restart and those needing a reload
+      - Five, one per configuration file the server reads
+    explain: "The context decides who may change it and when, and its refusals are about the server or the session rather than about permissions."
+  - id: e-ts-cf-grant-set
+    question: "How does a non-superuser get the right to set one superuser context parameter?"
+    options:
+      - text: grant set on parameter, which is recorded in pg_parameter_acl
+        correct: true
+      - By being granted the pg_write_all_settings role
+      - By having the parameter listed in allow_alter_system
+      - It cannot be done, by design
+    explain: "pg_parameter_acl lists every parameter whose permissions have been changed, and it is empty until somebody grants one."
+  - id: e-ts-cf-db-role
+    question: "Where do database, role and role in database settings live?"
+    options:
+      - text: In pg_db_role_setting, with the most specific of the three winning, and all three beating every file
+        correct: true
+      - In postgresql.auto.conf, with one section per role
+      - In the role's own entry in pg_authid
+      - In a per database configuration file under the database's directory
+    explain: "They are catalogue rows rather than file lines, which is why they survive a reload and are not in pg_file_settings."
+  - id: e-ts-cf-set-local
+    question: "What does reset do to a parameter the session has set?"
+    options:
+      - text: Puts it back to reset_val, which is the value the session started with rather than the compiled in default
+        correct: true
+      - Puts it back to the compiled in default
+      - Puts it back to the value in postgresql.conf, ignoring alter system
+      - Ends the transaction and restores everything set inside it
+    explain: "set local lasts for the transaction, set lasts for the session, and reset goes to whatever the session would have had anyway."
+  - id: e-ts-cf-custom
+    question: "A session sets a parameter of the form prefix dot name that no extension registered. What happens?"
+    options:
+      - text: It is accepted and readable with show and current_setting, and it has no row in pg_settings at all
+        correct: true
+      - It is rejected as an unknown parameter
+      - It appears in pg_settings with a source of session
+      - It is accepted but silently discarded at the next statement
+    explain: "Custom parameters are a place to keep a value, and they only join pg_settings when an extension registers the prefix."
+  - id: e-ts-cf-allow-alter
+    question: "What is odd about allow_alter_system?"
+    options:
+      - text: It can be set in a file but never by alter system, and with it off the command fails saying it is not allowed in this environment
+        correct: true
+      - It can only be set at initdb time
+      - It is the only parameter with no default
+      - Turning it off also disables set and set local
+    explain: "A parameter that could switch itself back on would not be much of a guard."
+  - id: e-ts-rr-two-clocks
+    question: "Which pair of readings tells you whether a change arrived by reload or by restart?"
+    options:
+      - text: The postmaster start time and the configuration load time, where only a restart moves the first
+        correct: true
+      - The control file's checkpoint time and the server's start time
+      - The oldest backend's start time and the newest one's
+      - The modification times of postgresql.conf and postgresql.auto.conf
+    explain: "They are not the same instant even on a fresh cluster, because the postmaster records its start and then goes and reads the configuration."
+  - id: e-ts-rr-counts
+    question: "Roughly how do the parameter contexts divide on a stock server?"
+    options:
+      - text: About two hundred need nothing, a hundred need a reload, sixty nine need a restart and twenty are computed
+        correct: true
+      - Half need a reload and half need a restart
+      - Almost all need a restart, which is why outages are planned around them
+      - None need a restart since version 14, which made them all dynamic
+    explain: "The restart list is small and it is not random, since memory settings, connection settings, recovery targets and file locations account for most of it."
+  - id: e-ts-rr-autovacuum
+    question: "Is the old advice that raising the autovacuum worker count needs a restart still right?"
+    options:
+      - text: Half right, because the worker count now takes a reload while the slot count behind it still needs a restart
+        correct: true
+      - Yes, both the slots and the workers need a restart
+      - No, every autovacuum parameter is reloadable now
+      - Yes, and the whole autovacuum family is postmaster context
+    explain: "Thirteen of the sixteen autovacuum parameters take a reload, and the slot count is one of the three that does not."
+  - id: e-ts-rr-three-ways
+    question: "What do pg_reload_conf, a hangup signal to the pid file's first line and the control program's reload have in common?"
+    options:
+      - text: All three send the same signal and return before the server has acted on it
+        correct: true
+      - All three wait for the server to finish applying the change
+      - All three require a superuser connection
+      - All three write a line to postgresql.auto.conf
+    explain: "Which is why a log tail after a reload has to wait for the line to appear rather than reading immediately."
+  - id: e-ts-rr-session-wins
+    question: "A session has set a parameter for itself. The server is reloaded with a new value in the file. What does that session see?"
+    options:
+      - text: Its own value, because a session setting beats any file
+        correct: true
+      - The new file value, because a reload overrides session state
+      - An error at its next statement, telling it to reconnect
+      - The new value only after its current transaction ends
+    explain: "A reset is what puts it back, and the reset goes to the value the session started with."
+  - id: e-ts-rr-log-lines
+    question: "What does a reload write to the log?"
+    options:
+      - text: One line per parameter whose value actually moved, after the line recording the signal
+        correct: true
+      - One line listing every parameter in the file
+      - Nothing at all, since a reload is not an event
+      - A line per file read, with the number of settings in each
+    explain: "Removing a line logs a different sentence, about the parameter being removed from the configuration file, which is the one to look for when a line should be gone."
+  - id: e-ts-rr-hba-order
+    question: "Why does a rule meant to refuse somebody have to go at the top of the authentication file?"
+    options:
+      - text: Because the first matching line wins, so the position of a line is part of its meaning
+        correct: true
+      - Because reject rules are only read in the first ten lines
+      - Because the file is evaluated from the bottom up
+      - Because later lines are only consulted when the earlier ones error
+    explain: "Appending a reject rule under a line that already matches changes nothing at all."
+  - id: e-ts-rr-hba-bad-method
+    question: "A reload is sent with a misspelled authentication method in the file. What is in force afterwards?"
+    options:
+      - text: The last version of the file that parsed, because the server refuses to install any of the new one
+        correct: true
+      - The new file with the bad line skipped
+      - No rules at all, so every connection is refused
+      - The new file, with the bad line treated as reject
+    explain: "The message says the file was not reloaded rather than that the line was, and the view happily shows the new rows with an error column beside them."
+  - id: e-ts-rr-hba-view
+    question: "Why can pg_hba_file_rules disagree with what the server is actually enforcing?"
+    options:
+      - text: Because the view reads the file on disk rather than the rules in force
+        correct: true
+      - Because the view caches its rows until the next restart
+      - Because the view hides rules that would refuse the reading session
+      - Because the view is only populated during a reload
+    explain: "That distinction is the one that costs an hour, since the file can be wrong and the server can be fine."
+  - id: e-ts-rr-tls
+    question: "What does rotating a certificate on a running server take?"
+    options:
+      - text: A write and one reload, because all three TLS parameters are reloadable
+        correct: true
+      - A restart, because the listener holds the certificate
+      - A restart of every client connection, which must be drained first
+      - An alter system and a restart of the postmaster only
+    explain: "The server will refuse a key that other accounts can read, and offering encryption is not the same as requiring it, which is a rule in the other file."
+  - id: e-ts-rr-archive
+    question: "Which of the archive parameters cannot be changed with a reload?"
+    options:
+      - text: The switch that turns archiving on, while the command and its friends are reloadable
+        correct: true
+      - The command, while the switch is reloadable
+      - All of them need a restart
+      - None of them, the whole family is reloadable
+    explain: "So a broken archive command can be fixed on a running server, and archiving cannot be turned on."
+  - id: e-ts-rr-unaffected
+    question: "A reload logs that the configuration file contains errors and unaffected changes were applied. What does that mean?"
+    options:
+      - text: Something in the file needs a restart or had a bad value, and everything else did take effect
+        correct: true
+      - Nothing was applied, and the old values are all still in force
+      - The file failed to parse and the server is running on compiled in defaults
+      - Only the settings before the first error were applied
+    explain: "People read it as a broken file. It is usually a parameter that cannot be changed without restarting, and the column to read afterwards says which."
+  - id: e-ts-rr-pending-clear
+    question: "A parameter is waiting for a restart, and its line is taken out of the file and the server reloaded. What does pending_restart say?"
+    options:
+      - text: Still true, because removing a line reads no value and the flag clears only when a value equal to the running one is read
+        correct: true
+      - False, because the file no longer differs from the running value
+      - False, but only after the next checkpoint
+      - It errors, because the parameter is no longer in any file
+    explain: "Writing the running value in explicitly clears it, which is the procedure that always works."
+  - id: e-ts-rr-restart-cost
+    question: "What does a clean restart cost that people underestimate?"
+    options:
+      - text: The buffer cache, which is empty afterwards and has to be paid for again by the first queries
+        correct: true
+      - The statistics, which are lost at every shutdown
+      - The write ahead log, which is reset at every start
+      - The planner's statistics, which have to be recomputed
+    explain: "Statistics survive a clean shutdown because the server writes them out, and the cache does not survive at all, which is why a restart at nine in the morning feels nothing like the same restart at three."
+  - id: e-ts-rr-smart-stuck
+    question: "A smart shutdown is asked for while one session sits idle, with a three second timeout on the control program. What is the state afterwards?"
+    options:
+      - text: The control program gave up, the server is still up and refusing new connections, and the old session is still running
+        correct: true
+      - The server stopped, because the timeout forced it
+      - The old session was disconnected and the server stopped cleanly
+      - The shutdown was cancelled and the server is accepting connections again
+    explain: "The timeout is how long the program waits rather than how long the server does, so one forgotten session gives the worst of both worlds."
+  - id: e-ts-mem-four
+    question: "Which four settings are the ones that matter in the memory category?"
+    options:
+      - text: The shared buffer pool, and the three per operation allowances for queries, maintenance and temporary tables
+        correct: true
+      - The buffer pool, the write ahead log buffers, the planner's cache estimate and the connection limit
+      - The buffer pool and the three shared memory acquisition settings
+      - The four settings counted in eight kilobyte blocks
+    explain: "Seven of the twenty two are log buffers, three describe how shared memory is obtained, and the rest are not about data at all."
+  - id: e-ts-mem-eff-cache
+    question: "What does effective_cache_size allocate?"
+    options:
+      - text: Nothing, because it is a planner cost constant rather than a memory setting
+        correct: true
+      - A second cache of the given size, beside the buffer pool
+      - The operating system page cache reservation for this cluster
+      - The per connection read ahead buffer
+    explain: "It decides what repeated index access is assumed to cost, which on a real server is what chooses between a nested loop and a hash join."
+  - id: e-ts-mem-three-sorts
+    question: "Which sort method means the server kept only the best rows rather than sorting everything?"
+    options:
+      - text: Top-N heapsort, which is what a limit turns the sort into
+        correct: true
+      - Quicksort, which is the in memory method
+      - External merge, which is the spilling method
+      - Incremental sort, which uses an index prefix
+    explain: "A limit is not an afterthought applied to a finished sort, it is a different algorithm with a much smaller footprint."
+  - id: e-ts-mem-spill-amount
+    question: "A sort spills nine megabytes at the default allowance. The allowance is cut to a quarter. How much spills?"
+    options:
+      - text: The same nine megabytes, because the amount written is the data that has to go through the files
+        correct: true
+      - Four times as much, in proportion to the shortfall
+      - Slightly more, because more merge passes are needed
+      - Nothing changes until the allowance is below the row width
+    explain: "The spill is not the amount by which the allowance was missed."
+  - id: e-ts-mem-per-sort
+    question: "Two sorts in one plan, with the allowance at one megabyte. How much may they use between them?"
+    options:
+      - text: One megabyte each, because the allowance is per sort rather than per query
+        correct: true
+      - One megabyte in total, shared between them
+      - Two megabytes, since the planner doubles it for multiple sorts
+      - As much as they need, since the limit only applies to the first one
+    explain: "Which is why multiplying the connection limit by the allowance gives a number nobody has ever reached and a number nobody is safe at at the same time."
+  - id: e-ts-mem-log-temp
+    question: "What is log_temp_files?"
+    options:
+      - text: A threshold in kilobytes, above which each temporary file is logged with its path and the statement that caused it
+        correct: true
+      - A boolean that logs every temporary file
+      - A count of files to keep before logging starts
+      - A directory where temporary files are logged to
+    explain: "Setting it to a few megabytes makes it usable on a busy server, and also means a silent log is not evidence that nothing spilled."
+  - id: e-ts-mem-log-vs-plan
+    question: "The plan says the sort used nine thousand two hundred kilobytes and the log line says eight thousand four hundred. Why?"
+    options:
+      - text: The plan reports the space at its widest and the log reports the file as it was when it closed
+        correct: true
+      - The log reports kibibytes and the plan reports kilobytes
+      - The log excludes the final merge pass
+      - The plan includes the memory allowance as well as the file
+    explain: "The catalogue counter per database agrees with the log rather than with the plan."
+  - id: e-ts-mem-hash-mult
+    question: "What does hash_mem_multiplier do?"
+    options:
+      - text: Gives hash tables a multiple of the query allowance, because a hash table that does not fit is much more expensive than a sort that does not
+        correct: true
+      - Multiplies the buffer pool available to hash joins
+      - Scales the allowance by the number of parallel workers
+      - Sets the number of batches a hash join may use
+    explain: "It is the better knob when the problem is a join, because it leaves every sort alone."
+  - id: e-ts-mem-parallel
+    question: "A plan with two workers sorts. How many allowances are in play?"
+    options:
+      - text: Three, because the leader sorts too
+        correct: true
+      - Two, one per worker
+      - One, shared by the leader and the workers
+      - Four, one per worker plus two for the leader
+    explain: "Which is why any measurement of a sort's memory turns parallelism off first."
+  - id: e-ts-mem-maint-default
+    question: "Why is maintenance_work_mem so much larger than work_mem by default?"
+    options:
+      - text: Because there is usually one maintenance operation running rather than hundreds of queries
+        correct: true
+      - Because index builds are always parallel
+      - Because vacuum needs six bytes per dead row
+      - Because it is shared between all maintenance operations at once
+    explain: "The default is sixteen times the query allowance, on exactly that reasoning."
+  - id: e-ts-mem-parallel-build
+    question: "A parallel index build writes temporary files even when the memory is ample. Why?"
+    options:
+      - text: Because each participant hands its sorted run to the leader through a shared file
+        correct: true
+      - Because the allowance is divided by the number of participants until it is too small
+      - Because parallel builds ignore maintenance_work_mem
+      - Because the leader cannot hold more than one run in memory
+    explain: "So counting temporary files only measures the allowance when the build is serial."
+  - id: e-ts-mem-vacuum-tid
+    question: "Is the old arithmetic of six bytes per dead row still the way to size a vacuum's memory?"
+    options:
+      - text: No, because version 17 replaced the flat array with a compressed structure and the old numbers are off by a wide margin
+        correct: true
+      - Yes, and the verbose output reports how much of the allowance was used
+      - Yes, but only for tables with more than one index
+      - No, because vacuum no longer uses maintenance_work_mem at all
+    explain: "Two hundred thousand dead item identifiers fit in one megabyte and needed a single index scan."
+  - id: e-ts-mem-temp-buffers
+    question: "Why does a temporary table never appear in pg_buffercache?"
+    options:
+      - text: Because it belongs to one session and is read and written through that session's own local buffers
+        correct: true
+      - Because temporary tables are held entirely in the operating system cache
+      - Because pg_buffercache filters out temporary relations
+      - Because temporary tables have no filenode
+    explain: "Which is also why that view is not the way to investigate one, and never will be."
+  - id: e-ts-mem-temp-refused
+    question: "When does setting temp_buffers fail?"
+    options:
+      - text: After the session has used a temporary table, because the local pool is allocated on first use and cannot be resized
+        correct: true
+      - Whenever the session is not a superuser
+      - Whenever a transaction is open
+      - Only if the new value exceeds the shared buffer pool
+    explain: "Which is why a pooling library that sets it on checkout has to do it as the first statement."
+  - id: e-ts-mem-index-sort
+    question: "What is the cheapest fix for a sort that spills?"
+    options:
+      - text: An index that already provides the order, so there is no sort node at all
+        correct: true
+      - Raising the allowance until it fits
+      - Adding a limit so the sort becomes a heapsort
+      - Turning on parallelism so the work is divided
+    explain: "Two hundred thousand rows came back in order with the allowance at sixty four kilobytes, and it costs nothing at run time."
+  - id: e-ts-ck-target
+    question: "What is checkpoint_completion_target?"
+    options:
+      - text: A throttle, spreading the writes of a checkpoint over that fraction of the interval
+        correct: true
+      - A deadline after which the checkpoint is abandoned
+      - The fraction of the buffer pool a checkpoint may write
+      - The share of the write ahead log that must be recycled
+    explain: "At the default it is two hundred and seventy seconds of a five minute interval, which is a pace rather than a duration."
+  - id: e-ts-ck-manual
+    question: "Why does a manual checkpoint log immediate force wait?"
+    options:
+      - text: Because the command does not spread the work and does not return until the checkpoint is done
+        correct: true
+      - Because it was requested while another checkpoint was running
+      - Because the write ahead log was full at the time
+      - Because the server was shutting down
+    explain: "Those three words are the signature of a checkpoint somebody asked for rather than one the server decided on."
+  - id: e-ts-ck-positions
+    question: "Why are the checkpoint position and the redo position in the control file never equal after an online checkpoint?"
+    options:
+      - text: Because the redo point is noted when the checkpoint starts and the record is written when it finishes
+        correct: true
+      - Because the redo position is always one segment behind
+      - Because they are measured on different timelines
+      - Because the checkpoint position includes the record's own length only after a restart
+    explain: "They are equal after a clean shutdown and after the end of recovery, and at no other time."
+  - id: e-ts-ck-distance
+    question: "What does the distance in a checkpoint log line measure?"
+    options:
+      - text: How much write ahead log was produced since the previous checkpoint, which is what a crash would have to replay
+        correct: true
+      - How far the checkpointer fell behind its completion target
+      - How many bytes were written to the data files
+      - The gap between the oldest dirty page and the newest
+    explain: "The estimate beside it is a moving average of recent distances, used to decide how many segments to keep preallocated."
+  - id: e-ts-ck-timed-skipped
+    question: "The interval elapses on an idle server. What does the checkpointer do?"
+    options:
+      - text: Nothing, because a timed checkpoint with nothing to write is skipped
+        correct: true
+      - Writes a checkpoint record anyway, to keep the control file current
+      - Writes a checkpoint and logs it as requested rather than timed
+      - Forces a log switch and then checkpoints
+    explain: "Which is why a demonstration of a timed checkpoint needs at least one dirty page first."
+  - id: e-ts-ck-mostly-requested
+    question: "The counters say mostly requested rather than timed. What does that diagnose?"
+    options:
+      - text: The write ahead log size is too small for the write volume, so checkpoints are being triggered by the log rather than by the clock
+        correct: true
+      - Too many manual checkpoint commands are being run
+      - The completion target is too low
+      - The background writer is not keeping up
+    explain: "The fix is to allow more log volume rather than to write less, which is exactly what the server's own hint says."
+  - id: e-ts-ck-max-wal
+    question: "What is max_wal_size?"
+    options:
+      - text: A trigger, the amount of log after which a checkpoint is requested, rather than a cap on the directory
+        correct: true
+      - A hard limit on the size of pg_wal, enforced by refusing writes
+      - The size of each segment file
+      - The amount of log kept for replication slots
+    explain: "What genuinely fills the directory is a slot nobody reads or an archive command that fails, both of which hold segments the checkpointer would otherwise recycle."
+  - id: e-ts-ck-fpw
+    question: "Why is the first write to a page after a checkpoint more expensive than the next one?"
+    options:
+      - text: Because a full copy of the page goes into the log, so that replay can repair a page torn by a partial write
+        correct: true
+      - Because the page has to be read back from disk first
+      - Because the checkpointer holds a lock on it until the checkpoint finishes
+      - Because the visibility map has to be rewritten
+    explain: "Six and a half megabytes for the first update of a small table against four and a half for the identical one straight afterwards, which scaled up is the stutter people describe every five minutes."
+  - id: e-ts-ck-fpw-off
+    question: "Full page writes are turned off and the setting reloaded. Why does the control file still report them as on?"
+    options:
+      - text: Because recovery reads the control file, and what matters is whether images are in the log it is about to replay, so the change becomes real at the next checkpoint
+        correct: true
+      - Because the control file is only rewritten at shutdown
+      - Because the parameter needs a restart and the reload did nothing
+      - Because the control file records the compiled in default rather than the setting
+    explain: "The first update after that checkpoint costs the same as an ordinary one."
+  - id: e-ts-ck-crash-end
+    question: "How does replay know it has reached the end of the log?"
+    options:
+      - text: It finds a record of zero length, which is a normal end rather than an error
+        correct: true
+      - It reads the end position from the control file
+      - It stops at the last segment file in pg_wal
+      - It replays until the first checksum failure
+    explain: "The whole of crash recovery is eight log lines, from the not properly shut down line to the one accepting connections."
+  - id: e-ts-ck-crash-stats
+    question: "Why are the checkpoint counters back to almost nothing after a crash?"
+    options:
+      - text: Because statistics live in shared memory and are written out only at a clean shutdown
+        correct: true
+      - Because recovery resets them deliberately, to mark the discontinuity
+      - Because the counters are stored in the write ahead log, which was reset
+      - Because the crash happened before the first statistics flush of the day
+    explain: "Every number after a crash is from after the crash, which is worth knowing when reading statistics after an incident."
+  - id: e-ts-ck-end-of-recovery
+    question: "Why does a crashed server take a checkpoint as soon as recovery finishes?"
+    options:
+      - text: So that a second crash during startup does not replay the same log again
+        correct: true
+      - Because the control file cannot be written any other way
+      - To rebuild the buffer cache before accepting connections
+      - Because the write ahead log has to be emptied before new writes
+    explain: "It is logged as an end of recovery checkpoint, and it is the only time the two positions in the control file are equal while the server is running."
+  - id: e-ts-ck-bgwriter-job
+    question: "What is the background writer for?"
+    options:
+      - text: Writing dirty pages so that a backend looking for a free buffer finds one
+        correct: true
+      - Writing the checkpoint in small pieces between checkpoints
+      - Flushing the write ahead log to disk
+      - Writing statistics out to the statistics file
+    explain: "It is not a small checkpointer, and on a cluster whose cache is comfortably larger than its working set it does nothing at all."
+  - id: e-ts-ck-bgwriter-counter
+    question: "Which background writer counter says its limit per round is too small?"
+    options:
+      - text: The one counting rounds that stopped because they had written the maximum allowed
+        correct: true
+      - The count of buffers it wrote
+      - The count of buffers allocated since the last reset
+      - The number of rounds it has run
+    explain: "A round writes twice the recent allocation rate from the least recently used end, up to the limit, and hitting that limit repeatedly is the signal."
+  - id: e-ts-ck-backend-wrote
+    question: "A client backend shows up in pg_stat_io as having written relation pages. What does that mean?"
+    options:
+      - text: A query had to evict its own buffers, which is exactly what the background writer exists to prevent
+        correct: true
+      - The backend was running a checkpoint on behalf of the checkpointer
+      - The backend wrote temporary files, which are counted as relation pages
+      - The backend was performing a vacuum
+    explain: "Seeing all three of the writer, the checkpointer and the backend writing relation pages is the clearest picture of how the work is shared."
+  - id: e-ts-lg-collector
+    question: "Which of the eight useful logging destinations settings needs a restart?"
+    options:
+      - text: The collector itself, so that a file name pattern or a rotation trigger can be changed on a running server
+        correct: true
+      - The destination list, since it decides how many files are open
+      - The log directory, since the collector opens it at startup
+      - The file name pattern, since the name is computed once
+    explain: "Everything else about logging is reloadable, which is what makes logging changes safe to make during an incident."
+  - id: e-ts-lg-nocollector
+    question: "The collector is off and the server's output goes to a file the shell opened. What does pg_current_logfile return?"
+    options:
+      - text: Null, because the server has no idea what is on the other end of its standard error
+        correct: true
+      - The path the shell redirected to
+      - An error, because the function needs the collector
+      - The string stderr, which is the destination name
+    explain: "The function reads current_logfiles, which only the collector writes."
+  - id: e-ts-lg-three-files
+    question: "With three destinations and the collector on, what is in the data directory?"
+    options:
+      - text: A file listing one line per destination, naming the three paths the server is writing
+        correct: true
+      - One combined log file, with a format column
+      - Nothing, because the log directory is outside the data directory by default
+      - A directory of symbolic links, one per destination
+    explain: "The same three paths are readable from SQL with the destination name as an argument, and all three files are mode six hundred."
+  - id: e-ts-lg-formats
+    question: "What is the difference between the csv and json records of the same error?"
+    options:
+      - text: The csv record has a field for everything whether it is empty or not, and the json record leaves the empty ones out
+        correct: true
+      - The json record holds more information than the csv one
+      - The csv record omits the statement, which the json one includes
+      - They differ only in how the timestamp is written
+    explain: "Twenty six fields of which eight are empty on one side, and exactly eighteen keys on the other."
+  - id: e-ts-lg-notice
+    question: "A notice reaches psql and adds no line to the log. Why?"
+    options:
+      - text: Because what reaches the client and what reaches the log are two parameters with two different defaults
+        correct: true
+      - Because notices are never logged, by design
+      - Because the collector filters them out
+      - Because the notice came from a statement that had not finished
+    explain: "The log threshold is the higher of the two because plenty of application code raises notices by the thousand."
+  - id: e-ts-lg-prefix-q
+    question: "What does the placeholder in log_line_prefix that produces nothing for a background process do?"
+    options:
+      - text: Stops the prefix there if this is not a client session, which is why a checkpointer's line is bare on a server whose prefix asks for six things
+        correct: true
+      - Pads the line to a fixed width
+      - Quotes everything after it
+      - Repeats the previous field
+    explain: "It is how one prefix serves both the postmaster's lines and a client's without filling the first with empty separators."
+  - id: e-ts-lg-rotate-nothing
+    question: "The rotation function is called and the log file does not change. Why?"
+    options:
+      - text: With a fixed file name the collector computes the same name and opens the same file in append mode
+        correct: true
+      - The function only schedules a rotation for the next interval
+      - Rotation requires the collector to be restarted
+      - The function failed silently because the directory was not writable
+    explain: "An external tool that renames the file and signals the server works, and one that truncates it does not."
+  - id: e-ts-lg-truncate
+    question: "When does log_truncate_on_rotation actually truncate anything?"
+    options:
+      - text: Only when elapsed time produced a file name that is not the one in use
+        correct: true
+      - At every rotation, however it was triggered
+      - Only when the size trigger fires
+      - Whenever the server is restarted
+    explain: "Its real use is a pattern naming the hour of the day, which gives twenty four files and no cleanup job."
+  - id: e-ts-lg-three-questions
+    question: "Which setting logs a statement before it runs, so its lines never carry a duration?"
+    options:
+      - text: The one that takes ddl, mod or all, because it logs the kind of statement as it arrives
+        correct: true
+      - The duration threshold, which logs the slow ones
+      - The duration switch, which prints the time
+      - The sampling rate, which logs one statement in a hundred
+    explain: "The threshold logs after the statement has run, which is why only its lines have a time on them."
+  - id: e-ts-lg-duration-alone
+    question: "Why is the duration switch usually paired with the statement switch rather than used alone?"
+    options:
+      - text: Because it prints the time without the text of the statement
+        correct: true
+      - Because it only applies to prepared statements
+      - Because it is ignored unless the threshold is also set
+      - Because it logs to a different destination
+    explain: "One gives you the number and the other gives you what the number was for."
+  - id: e-ts-lg-lock-waits
+    question: "A log has a still waiting line for a lock and no line saying it was acquired. What does that mean?"
+    options:
+      - text: The session is still waiting now
+        correct: true
+      - The wait was shorter than the deadlock timeout
+      - The lock was granted but the acquisition line is only written at commit
+      - The statement was cancelled, which is logged separately
+    explain: "The pair is written only after the deadlock timeout has passed, and the first line names the holder."
+  - id: e-ts-lg-params
+    question: "Why does one statement from an application driver produce three log lines where psql produces one?"
+    options:
+      - text: Because the extended protocol parses, binds and executes in three round trips, each timed separately
+        correct: true
+      - Because the driver sets a lower threshold on its own connection
+      - Because parameters are logged on a line of their own
+      - Because the driver opens a new connection per statement
+    explain: "Which is why a log from psql and a log from an application are so hard to compare."
+  - id: e-ts-lg-autovacuum
+    question: "Why does a stock server log almost nothing about autovacuum?"
+    options:
+      - text: Because the threshold is ten minutes and almost no autovacuum takes that long
+        correct: true
+      - Because autovacuum logging is off entirely by default
+      - Because autovacuum writes to its own file
+      - Because the lines are below the log threshold for severity
+    explain: "Setting it to zero gives a record whose first lines name the table, the index scan count and the tuples found."
+  - id: e-ts-lg-into-table
+    question: "A csv log of twelve lines is loaded into the documented table and the table has fifteen rows. Why?"
+    options:
+      - text: Because the server went on logging while the table was being created and loaded
+        correct: true
+      - Because each error contributes two rows
+      - Because the copy duplicates the header
+      - Because the table has three columns the file does not
+    explain: "Most of a quiet server's log is the server talking to itself, which the user column makes obvious."
+  - id: e-ts-lg-mysql
+    question: "How does MySQL's arrangement differ from the collector?"
+    options:
+      - text: There is no collector and no destination list, but three separate logs with three separate switches
+        correct: true
+      - There is one log with a format switch, as in Postgres
+      - Logging is entirely handled by the operating system's journal
+      - The three logs are three tables and never files
+    explain: "The error log is a path rather than a switch because it is always on, and the general log can land in a table."
+  - id: e-ts-dk-entrypoint
+    question: "What runs first when the official Postgres image starts?"
+    options:
+      - text: The entrypoint script, with the server as the command it eventually hands over to
+        correct: true
+      - The server, with the entrypoint script run afterwards as a hook
+      - An init process that supervises both
+      - The initialisation scripts in the mounted directory
+    explain: "The entrypoint is one script and the command is one word, so the thing that runs first is not the server."
+  - id: e-ts-dk-stopsignal
+    question: "Why does the image declare a stop signal of interrupt rather than terminate?"
+    options:
+      - text: Because interrupt is a fast shutdown for Postgres and terminate is a smart one that waits for clients forever
+        correct: true
+      - Because terminate is reserved for the container runtime
+      - Because interrupt is the only signal the entrypoint forwards
+      - Because terminate would skip the final checkpoint
+    explain: "Sending terminate by hand leaves the container up while new connections are told the system is shutting down."
+  - id: e-ts-dk-volume
+    question: "A container is run with no volume at all. What happens to the data?"
+    options:
+      - text: It goes into an anonymous volume, because the image declares one, and removing the container leaves it behind
+        correct: true
+      - It stays in the container's writable layer and is lost with the container
+      - The server refuses to start without a mount
+      - It is written to the host's current directory
+    explain: "That is how a machine ends up with forty volumes nobody can name."
+  - id: e-ts-dk-password
+    question: "The first run has no password variable and no authentication method variable. What happens?"
+    options:
+      - text: It exits with an error naming both the variable and the escape hatch
+        correct: true
+      - It starts with an empty password and a warning
+      - It generates a password and prints it in the log
+      - It starts and refuses every connection
+    explain: "The image is refusing to create a cluster that would accept anybody."
+  - id: e-ts-dk-ready-twice
+    question: "The first start logs that the server is ready to accept connections twice. Which one means it?"
+    options:
+      - text: The second, because the first belongs to a temporary server listening on a socket and nothing else
+        correct: true
+      - The first, because the second is the readiness probe
+      - Both, since the first is the master and the second a worker
+      - Neither, because readiness is only reported to the health check
+    explain: "The temporary server exists so that no client can reach the cluster while the initialisation scripts run."
+  - id: e-ts-dk-second-start
+    question: "The same named volume is started a second time. What does the log say?"
+    options:
+      - text: That it is skipping initialisation because the directory is not empty
+        correct: true
+      - That it is upgrading the existing cluster
+      - The same fifty four lines as the first start
+      - Nothing, because the entrypoint is not run on a restart
+    explain: "That one line is also why a schema change does not belong in the initialisation directory."
+  - id: e-ts-dk-mount-path
+    question: "Why does mounting a volume at the path that was the right answer for ten years now fail?"
+    options:
+      - text: Because that path is now the parent of the data directory, which follows the Debian layout of a major version and a cluster name
+        correct: true
+      - Because the image refuses bind mounts
+      - Because the volume has to be mounted read only
+      - Because the path is now owned by root inside the image
+    explain: "The failure is twenty one lines of explanation naming the variable to set if the old layout is wanted."
+  - id: e-ts-dk-initdb-dir
+    question: "A file ending in neither sql nor sh is put in the initialisation directory. What happens to it?"
+    options:
+      - text: It is ignored without comment
+        correct: true
+      - The entrypoint refuses to start
+      - It is executed as a shell script anyway
+      - It is copied into the data directory
+    explain: "The sql ones are fed to the client and the sh ones are run with the entrypoint's environment, both in name order, and only on a first run."
+  - id: e-ts-dk-args
+    question: "What happens to arguments given after the image name?"
+    options:
+      - text: They are passed to the server, so a setting arrives with a source of command line
+        correct: true
+      - They replace the entrypoint script
+      - They are passed to the entrypoint and ignored by the server
+      - They are treated as environment variables
+    explain: "It is the simplest way to configure one of these and the hardest to find afterwards."
+  - id: e-ts-dk-own-conf
+    question: "A configuration file of your own is mounted and named. Where does the authentication file stay?"
+    options:
+      - text: Where the cluster is, because its path is a setting in the configuration file that the file did not change
+        correct: true
+      - Beside the mounted configuration file
+      - In the image, read only
+      - It is regenerated from the environment on every start
+    explain: "The trap is that a configuration file written for a machine where the server listens on localhost makes a container nobody can reach."
+  - id: e-ts-dk-trust
+    question: "What does the variable that turns authentication off actually append?"
+    options:
+      - text: A trust rule, after eleven lines of warning in capital letters
+        correct: true
+      - A rule using the password method with an empty password
+      - Nothing, it only suppresses the password check in the entrypoint
+      - A rule allowing only the loopback address
+    explain: "Fine for a test container on a user network, and the single most copied line in the ecosystem."
+  - id: e-ts-dk-published-port
+    question: "A client on the host reaches a published port and gets an authentication error. What does that prove?"
+    options:
+      - text: That the port is through, since a connection error is what a closed path gives
+        correct: true
+      - That the password variable was not set
+      - That the server is listening on the wrong address
+      - That the publish is working but the health check is not
+    explain: "The server itself reports the container address and the gateway, because a published port is a translation it knows nothing about."
+  - id: e-ts-dk-exec
+    question: "Why does a compose exec inside a script need both the no terminal flag and a redirect from the null device?"
+    options:
+      - text: Because it attaches standard input and eats whatever is feeding the shell
+        correct: true
+      - Because the container has no terminal device
+      - Because the flag alone leaves the output unbuffered
+      - Because the redirect is what makes the exit status meaningful
+    explain: "Without the redirect, the rest of the script silently disappears into the exec."
+  - id: e-ts-dk-sqlite
+    question: "What is the only container question for SQLite?"
+    options:
+      - text: Which account owns the file, since a bind mount can leave a database owned by root that the host user cannot delete
+        correct: true
+      - Which image to use, since there is an official one
+      - Which port to publish
+      - How to mount the write ahead log separately
+    explain: "There is no image because there is no server, and the user flag is the whole fix."
+  - id: e-ts-ug-major-minor
+    question: "What decides whether an upgrade is major or minor?"
+    options:
+      - text: Whether the on-disk catalogue layout changes, which the catalogue version number records
+        correct: true
+      - Whether the release notes say to reindex
+      - Whether the package name changes
+      - Whether the write ahead log has to be reset
+    explain: "Two builds of the same major share the catalogue version, which is what lets a minor upgrade swap the binaries and leave the files alone."
+  - id: e-ts-ug-version-num
+    question: "A script needs to compare versions. Which reading should it use?"
+    options:
+      - text: The packed version number, where the major is the value over ten thousand and the minor the remainder over a hundred
+        correct: true
+      - The version string, which is the canonical form
+      - The contents of PG_VERSION, which has both parts
+      - The catalogue version from the control file
+    explain: "The string is for people and carries distribution text. The number sorts correctly."
+  - id: e-ts-ug-minor-cost
+    question: "What does a minor upgrade involve?"
+    options:
+      - text: A package change and a restart, with the data directory untouched
+        correct: true
+      - A dump and restore, as with any version change
+      - A pg_upgrade run between two directories of the same major
+      - A reindex of every table, as a matter of routine
+    explain: "The two cautions are a release note that occasionally asks for a reindex, and the fact that a restart drops every connection."
+  - id: e-ts-ug-install-beside
+    question: "An older major is installed beside a running newer one on Debian. What does the package create?"
+    options:
+      - text: No cluster at all, because the creation function returns early when a cluster exists and again when this is not the newest major
+        correct: true
+      - A cluster on the next free port, started automatically
+      - A cluster that is created but left stopped
+      - A cluster only if the environment asks for one
+    explain: "You get its programs in a versioned directory and nothing running, which is what you want when the reason for installing it is an upgrade."
+  - id: e-ts-ug-checksums
+    question: "pg_upgrade refuses because the old cluster has no checksums and the new one does. What are the two ways out?"
+    options:
+      - text: Enable them on the stopped old cluster with pg_checksums, or create the new cluster without them
+        correct: true
+      - Pass the flag that tells pg_upgrade to ignore the difference
+      - Turn them off on the new cluster while it is running
+      - Use link mode, which does not read the pages
+    explain: "Enabling them reads, checksums and writes back every page, which is the one step of the whole procedure that scales with the size of the data."
+  - id: e-ts-ug-check-when
+    question: "When should the check mode be run?"
+    options:
+      - text: Weeks before the window, on a copy, because everything it finds is a schema change or a missing library
+        correct: true
+      - During the window, immediately before the real run
+      - After the upgrade, to confirm the result
+      - Only when the first attempt has already failed
+    explain: "Finding a data type that cannot be carried over, or an extension whose library is not installed, is free in advance and expensive at three in the morning."
+  - id: e-ts-ug-dump
+    question: "What goes through the dump that pg_upgrade takes?"
+    options:
+      - text: Only the global objects and the schemas, because the data files are moved as files
+        correct: true
+      - Every table, in the same way pg_dump would
+      - Only the tables that have to change format
+      - Nothing, the catalogue is converted in place
+    explain: "Everything above the line that copies the files is bookkeeping measured in kilobytes, and that line is the entire cost of the run."
+  - id: e-ts-ug-stats
+    question: "What happens to the optimizer statistics in an upgrade to 18?"
+    options:
+      - text: They are carried across, and the advice at the end names only the few kinds that are not
+        correct: true
+      - They are discarded, as in every earlier version
+      - They are recomputed during the run, which is why it takes so long
+      - They are carried only when link mode is used
+    explain: "Until 18 the new cluster started with no idea what was in any table, which is where the slow first hour after an upgrade came from."
+  - id: e-ts-ug-copy-mode
+    question: "What does the default transfer mode give you that the others do not?"
+    options:
+      - text: An old cluster that is untouched and still startable, at the price of room for two copies and the time to make one
+        correct: true
+      - The fastest run, because a copy is sequential
+      - A new cluster that shares files with the old one
+      - A guarantee that the old cluster cannot be started by mistake
+    explain: "If the new cluster turns out to be wrong you start the old one and have lost nothing but the time."
+  - id: e-ts-ug-link-why-fast
+    question: "Why does link mode take about the same time on a terabyte as on a toy database?"
+    options:
+      - text: Because the work is one directory walk and a link call per relation file, neither of which depends on how much data is in them
+        correct: true
+      - Because it copies only the pages that have changed
+      - Because it defers the copy until the pages are first read
+      - Because it uses the filesystem's snapshot support
+    explain: "For a large database that is the difference between a window of hours and one of minutes."
+  - id: e-ts-ug-link-cost
+    question: "Why does pg_upgrade delete the old cluster's control file after a link mode run?"
+    options:
+      - text: Because both clusters share the same inodes, so two servers writing them would destroy both
+        correct: true
+      - Because the old cluster's catalogue is no longer valid
+      - Because the file was moved into the new cluster
+      - Because the old version's binaries have usually been removed by then
+    explain: "The rule for link mode is that you take a backup first and you know it restores."
+  - id: e-ts-ug-swap
+    question: "What does swap mode do?"
+    options:
+      - text: Moves the directories rather than copying or linking them, which is the fastest and the least recoverable
+        correct: true
+      - Swaps the ports of the two clusters when the run finishes
+      - Exchanges the two clusters' catalogues in place
+      - Copies the new cluster over the old one at the end
+    explain: "It exists because on many filesystems moving a directory is one metadata operation where linking a million files is a million of them."
+  - id: e-ts-ug-debian-conf
+    question: "Why does pg_upgrade fail to connect to the source postmaster on a packaged cluster?"
+    options:
+      - text: Because the configuration file is under /etc and the server it starts looks for one in the data directory
+        correct: true
+      - Because the packaged cluster is still running on its port
+      - Because the postgres account cannot read the data directory
+      - Because the two majors use different socket directories
+    explain: "The Debian build takes the configuration directory instead and resolves the real data directory from the file, which is the pair of extra lines at the top of a clean check."
+  - id: e-ts-ug-wrapper
+    question: "What does pg_upgradecluster do before it stops the old cluster?"
+    options:
+      - text: Restarts it with connections restricted to superusers, so that nothing can write a row that is about to be left behind
+        correct: true
+      - Takes a base backup of it
+      - Runs an analyze over every database
+      - Drops every replication slot
+    explain: "It also copies the encoding and locale into the new cluster, swaps the ports and disables the old cluster's automatic start."
+  - id: e-ts-ug-logical-seq
+    question: "A database is moved with logical replication. What does the subscription not bring?"
+    options:
+      - text: The table definitions and the sequence values
+        correct: true
+      - The rows written after the subscription was created
+      - The primary key definitions only
+      - Nothing, it brings the whole database
+    explain: "The subscriber's sequence sits at its initial value, so the first insert after the switchover collides with an existing key."
+  - id: e-ts-ug-slot-left
+    question: "Why is a replication slot left behind after a migration dangerous?"
+    options:
+      - text: Because a slot nobody reads holds write ahead log segments forever
+        correct: true
+      - Because it keeps the old subscription running
+      - Because it prevents the publisher from being upgraded
+      - Because it duplicates every write on the publisher
+    explain: "Dropping the subscription drops the slot too, but only while the publisher is still reachable."
+  - id: e-ts-ug-removed-settings
+    question: "Why read the list of settings a new major removed before upgrading?"
+    options:
+      - text: Because a name the new server does not recognise is a startup failure rather than a warning
+        correct: true
+      - Because removed settings keep their old values silently
+      - Because the upgrade refuses to run while they are in the file
+      - Because they are reported only in the first log line after the upgrade
+    explain: "Reading the configuration file against the list rather than against your memory of it is the cheap half hour that avoids the incident."
+  - id: e-ts-ug-collation
+    question: "A collation version mismatch appears after the operating system is upgraded. What is the honest response?"
+    options:
+      - text: Rebuild the affected indexes and then refresh the version
+        correct: true
+      - Refresh the version, which is what the message asks for
+      - Reindex only the tables that report corruption
+      - Nothing, since the warning is advisory
+    explain: "Refreshing without rebuilding silences the warning and keeps the corruption."
+  - id: e-ts-ug-mysql
+    question: "How does MySQL handle a major upgrade?"
+    options:
+      - text: The new server upgrades the old data directory in place when it first starts, so there is no second copy and no way back except the backup
+        correct: true
+      - It writes a new data directory beside the old one
+      - It requires a dump and restore between majors
+      - It upgrades lazily, table by table, as they are opened
+    explain: "The program that used to be run by hand afterwards was folded into the server and is no longer shipped."
+  - id: e-ts-ug-sqlite
+    question: "Which change to a SQLite file cannot be read by an older library?"
+    options:
+      - text: Turning on the write ahead log, which sets the two header bytes at offset eighteen to two
+        correct: true
+      - Writing it with a newer library, which stamps its version into the header
+      - Changing the page size with a vacuum
+      - Adding a table with a generated column
+    explain: "The format itself has not changed since 2004, and the version stamp at offset ninety six is a note rather than a requirement."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the packaged cluster `18 main` back to the state the course starts from. Every cluster you make here is yours, on a port and a socket directory of its own, so nothing you do touches the server the rest of the course uses.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for several values on one line, separate them with single spaces. A cluster of your own needs a socket directory it can write to, which `pg_ctl` passes to the server rather than reading itself, and `psql` has to be told the same path. Two of these tasks wait for something the server writes, so poll for it rather than sleeping for a fixed time.
+  tasks:
+    - id: p-ts-directory
+      title: A directory and the files that configure it
+      goal: |
+        Work in `/home/learner/lab/exam-server/one`. Create a cluster in a directory named `own` with the C locale and UTF8, owned by you.
+
+        Record in `made.txt` one line of three fields, the content of the version file, the data directory's mode as three octal digits, and how many entries the directory has.
+
+        Record in `ctl.txt` one line of three fields read from the control file with no server running, the cluster state, the block size, and the data page checksum version.
+
+        Then give the cluster a `conf.d` directory holding a file that sets `work_mem` to 7MB, include that directory from the end of `postgresql.conf`, start the cluster on port 5581 with a socket directory of its own, and set `work_mem` to 9MB with `alter system` before reloading.
+
+        Record in `win.txt` one line of two fields, the value of `work_mem` in force and the base name of the file it came from.
+
+        Record in `los.txt` one line of two fields, how many lines across all the files set `work_mem` and how many of them were applied.
+      folder: /home/learner/lab/exam-server/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-server/one
+        rm -f /home/learner/lab/exam-server/one/made.txt /home/learner/lab/exam-server/one/ctl.txt /home/learner/lab/exam-server/one/win.txt /home/learner/lab/exam-server/one/los.txt
+      hints:
+        - 'The entry count has to include the names that begin with a dot, and it is taken before you add anything of your own.'
+        - 'pg_controldata reads the control file without a server, and three of its lines answer the second file in one awk.'
+        - 'The source file of a setting is a column of pg_settings, and the base name is everything after the last slash.'
+        - 'pg_file_settings has one row per line in every file read, and a filter inside count is the shortest way to count the applied ones.'
+      checks:
+        - name: what initdb made
+          run: cd /home/learner/lab/exam-server/one && test -s made.txt && cat made.txt
+          expect: |
+            18 700 22
+        - name: three decisions in the control file
+          run: cd /home/learner/lab/exam-server/one && test -s ctl.txt && cat ctl.txt
+          expect: |
+            shut down 8192 1
+        - name: the line that won
+          run: cd /home/learner/lab/exam-server/one && test -s win.txt && cat win.txt
+          expect: |
+            9MB postgresql.auto.conf
+        - name: the line that lost
+          run: cd /home/learner/lab/exam-server/one && test -s los.txt && cat los.txt
+          expect: |
+            2 1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-server/one
+        rm -f made.txt ctl.txt win.txt los.txt
+        if [ -f own/postmaster.pid ]; then pg_ctl -D own -m immediate stop > /dev/null; fi
+        rm -rf own
+        T=/home/learner/lab/exam-server/one
+        initdb -D own -U learner --locale=C --encoding=UTF8 > /dev/null
+        echo "$(cat own/PG_VERSION) $(stat -c %a own) $(ls -A own | wc -l)" > made.txt
+        pg_controldata -D own | awk -F': +' '/Database cluster state/ {S = $2} /Database block size/ {B = $2} /Data page checksum version/ {C = $2} END {print S, B, C}' > ctl.txt
+        mkdir -p own/conf.d
+        echo "work_mem = 7MB" > own/conf.d/extra.conf
+        echo "include_dir = 'conf.d'" >> own/postgresql.conf
+        pg_ctl -D own -l own.log -o "-p 5581 -k $T" start > /dev/null
+        psql -h $T -p 5581 -tAq -c "alter system set work_mem = '9MB'" postgres > /dev/null
+        psql -h $T -p 5581 -tAq -c "select pg_reload_conf()" postgres > /dev/null
+        psql -h $T -p 5581 -tAq -c "select current_setting('work_mem') || ' ' || regexp_replace(sourcefile, '^.*/', '') from pg_settings where name = 'work_mem'" postgres > win.txt
+        psql -h $T -p 5581 -tAq -c "select count(*) || ' ' || count(*) filter (where applied) from pg_file_settings where name = 'work_mem'" postgres > los.txt
+        pg_ctl -D own -m fast stop > /dev/null
+    - id: p-ts-reload
+      title: One that reloads and one that does not
+      goal: |
+        Work in `/home/learner/lab/exam-server/two`. Create a cluster in a directory named `srv` with the C locale and UTF8, and start it on port 5582 with a socket directory of its own.
+
+        Append a line to `postgresql.conf` setting `shared_buffers` to 192MB and reload. Record in `pend.txt` the word, `true` or `false`, that `pending_restart` reports for that parameter.
+
+        Now clear the flag without restarting, by writing the value that is actually in force, and reload again. Record the same reading in `clear.txt`.
+
+        Record in `ctx.txt` one line of two fields, the context of `shared_buffers` and the context of `work_mem`.
+
+        Make a table of 200000 rows with a text column, turn parallel query off for the session, and run the same ordered query twice, once with `work_mem` at 64kB and once at 64MB. Record in `sort.txt` two lines, the sort method each run reported, without the size that follows it.
+      folder: /home/learner/lab/exam-server/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-server/two
+        rm -f /home/learner/lab/exam-server/two/pend.txt /home/learner/lab/exam-server/two/clear.txt /home/learner/lab/exam-server/two/ctx.txt /home/learner/lab/exam-server/two/sort.txt
+      hints:
+        - 'The flag clears when the server reads a value equal to the one in force, and removing the line is not that.'
+        - 'The running value of shared_buffers on a cluster from initdb is the one the sample wrote, which current_setting will tell you.'
+        - 'Several -c flags in one psql share a session, so the set and the explain can travel together.'
+        - 'The sort method line has the size after it on the same line, and sed can take everything from two spaces onwards away.'
+      checks:
+        - name: waiting for a restart
+          run: cd /home/learner/lab/exam-server/two && test -s pend.txt && cat pend.txt
+          expect: |
+            true
+        - name: cleared without one
+          run: cd /home/learner/lab/exam-server/two && test -s clear.txt && cat clear.txt
+          expect: |
+            false
+        - name: the two contexts
+          run: cd /home/learner/lab/exam-server/two && test -s ctx.txt && cat ctx.txt
+          expect: |
+            postmaster user
+        - name: two methods for one query
+          run: cd /home/learner/lab/exam-server/two && test -s sort.txt && cat sort.txt
+          expect: |
+            external merge
+            quicksort
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-server/two
+        rm -f pend.txt clear.txt ctx.txt sort.txt
+        if [ -f srv/postmaster.pid ]; then pg_ctl -D srv -m immediate stop > /dev/null; fi
+        rm -rf srv
+        T=/home/learner/lab/exam-server/two
+        initdb -D srv -U learner --locale=C --encoding=UTF8 > /dev/null
+        pg_ctl -D srv -l srv.log -o "-p 5582 -k $T" start > /dev/null
+        echo "shared_buffers = 192MB" >> srv/postgresql.conf
+        psql -h $T -p 5582 -tAq -c "select pg_reload_conf()" postgres > /dev/null
+        psql -h $T -p 5582 -tAq -c "select pending_restart::text from pg_settings where name = 'shared_buffers'" postgres > pend.txt
+        sed -i 's/^shared_buffers = 192MB$/shared_buffers = 128MB/' srv/postgresql.conf
+        psql -h $T -p 5582 -tAq -c "select pg_reload_conf()" postgres > /dev/null
+        psql -h $T -p 5582 -tAq -c "select pending_restart::text from pg_settings where name = 'shared_buffers'" postgres > clear.txt
+        psql -h $T -p 5582 -tAq -c "select (select context from pg_settings where name = 'shared_buffers') || ' ' || (select context from pg_settings where name = 'work_mem')" postgres > ctx.txt
+        psql -h $T -p 5582 -tAq -c "create table big as select g id, md5(g::text) v from generate_series(1, 200000) g" postgres > /dev/null
+        psql -h $T -p 5582 -c "set max_parallel_workers_per_gather = 0" -c "set work_mem = '64kB'" -c "explain (analyze, costs off, timing off, buffers off) select * from big order by v" postgres | sed -n 's/^.*Sort Method: //p' | sed 's/  .*$//' > sort.txt
+        psql -h $T -p 5582 -c "set max_parallel_workers_per_gather = 0" -c "set work_mem = '64MB'" -c "explain (analyze, costs off, timing off, buffers off) select * from big order by v" postgres | sed -n 's/^.*Sort Method: //p' | sed 's/  .*$//' >> sort.txt
+        pg_ctl -D srv -m fast stop > /dev/null
+    - id: p-ts-checkpoint-log
+      title: A checkpoint, and what the server wrote down
+      goal: |
+        Work in `/home/learner/lab/exam-server/three`. Create a cluster in a directory named `srv` with the C locale and UTF8, with the collector on from the first start, writing all three destinations into files called `q`, with checkpoints logged. Start it on port 5583 with a socket directory of its own.
+
+        Record in `dest.txt` three lines, the paths the server reports for the `stderr`, `csvlog` and `jsonlog` destinations, in that order.
+
+        Reset the checkpointer's counters, make a table of a thousand rows, and ask for a checkpoint by hand. Record in `ck.txt` one line of two fields, the number of timed checkpoints and the number of requested ones.
+
+        Record in `log.txt` the three words the log line for that checkpoint gives as its reason.
+
+        Make one error with a division by zero, and record in `err.txt` one line of two fields, how many comma separated fields its record has in the csv file and how many keys it has in the json file.
+      folder: /home/learner/lab/exam-server/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-server/three
+        rm -f /home/learner/lab/exam-server/three/dest.txt /home/learner/lab/exam-server/three/ck.txt /home/learner/lab/exam-server/three/log.txt /home/learner/lab/exam-server/three/err.txt
+      hints:
+        - 'The collector is a postmaster setting, so it belongs in the file before the first start rather than in a reload.'
+        - 'pg_current_logfile takes the destination name as an argument, and three -c flags give you three lines.'
+        - 'The function that resets shared counters takes the name of the one to reset.'
+        - 'The server writes the log a moment after the statement returns, so poll the file for the line rather than sleeping.'
+      checks:
+        - name: one path per destination
+          run: cd /home/learner/lab/exam-server/three && test -s dest.txt && cat dest.txt
+          expect: |
+            log/q.log
+            log/q.csv
+            log/q.json
+        - name: none timed and one requested
+          run: cd /home/learner/lab/exam-server/three && test -s ck.txt && cat ck.txt
+          expect: |
+            0 1
+        - name: the reason in the log
+          run: cd /home/learner/lab/exam-server/three && test -s log.txt && cat log.txt
+          expect: |
+            immediate force wait
+        - name: the same error in two formats
+          run: cd /home/learner/lab/exam-server/three && test -s err.txt && cat err.txt
+          expect: |
+            26 18
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-server/three
+        rm -f dest.txt ck.txt log.txt err.txt
+        if [ -f srv/postmaster.pid ]; then pg_ctl -D srv -m immediate stop > /dev/null; fi
+        rm -rf srv
+        T=/home/learner/lab/exam-server/three
+        initdb -D srv -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf "logging_collector = on\nlog_destination = 'stderr,csvlog,jsonlog'\nlog_filename = 'q.log'\nlog_checkpoints = on\n" >> srv/postgresql.conf
+        pg_ctl -D srv -l srv.log -o "-p 5583 -k $T" start > /dev/null
+        psql -h $T -p 5583 -tAq -c "select pg_current_logfile('stderr')" -c "select pg_current_logfile('csvlog')" -c "select pg_current_logfile('jsonlog')" postgres > dest.txt
+        psql -h $T -p 5583 -tAq -c "select pg_stat_reset_shared('checkpointer')" postgres > /dev/null
+        psql -h $T -p 5583 -tAq -c "create table t as select g from generate_series(1, 1000) g" postgres > /dev/null
+        psql -h $T -p 5583 -tAq -c "checkpoint" postgres > /dev/null
+        psql -h $T -p 5583 -tAq -c "select num_timed || ' ' || num_requested from pg_stat_checkpointer" postgres > ck.txt
+        until grep -q "immediate force wait" srv/log/q.log; do sleep 0.2; done
+        grep -o "immediate force wait" srv/log/q.log | head -1 > log.txt
+        psql -h $T -p 5583 -tAq -c "select 1/0" postgres > /dev/null 2>&1
+        until grep -q 22012 srv/log/q.csv; do sleep 0.2; done
+        until grep -q 22012 srv/log/q.json; do sleep 0.2; done
+        F=$(grep 22012 srv/log/q.csv | head -1 | awk -F, '{print NF}')
+        K=$(grep 22012 srv/log/q.json | head -1 | python3 -c "import sys, json; print(len(json.load(sys.stdin)))")
+        echo "$F $K" > err.txt
+        pg_ctl -D srv -m fast stop > /dev/null
+    - id: p-ts-container-upgrade
+      title: A server in a container, and a cluster moved
+      goal: |
+        Work in `/home/learner/lab/exam-server/four`.
+
+        Run the official image with a named volume of your own, make a table with three rows in it, remove the container, and start a second container on the same volume.
+
+        Record in `vol.txt` the number of rows the second container finds, and in `skip.txt` how many lines of its log say that initialisation was skipped. Remove the container and the volume afterwards.
+
+        Then create two clusters of your own named `old` and `new`, put a table of a thousand rows in the first one on port 5584, shut it down, and move it into the second with `pg_upgrade` in link mode. Both clusters are the same major here, because the point is the mechanics.
+
+        Record in `compat.txt` the verdict the check mode printed with the asterisks removed, and in `link.txt` the link count of the file holding the table inside the new cluster.
+      folder: /home/learner/lab/exam-server/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-server/four
+        rm -f /home/learner/lab/exam-server/four/vol.txt /home/learner/lab/exam-server/four/skip.txt /home/learner/lab/exam-server/four/compat.txt /home/learner/lab/exam-server/four/link.txt
+      hints:
+        - 'The image declares its volume on the parent of the data directory, so that is the path to mount a volume at.'
+        - 'A first start logs the ready line twice and a second start logs it once, so wait for the right count rather than for a fixed time.'
+        - 'pg_upgrade needs the old cluster stopped and the new one freshly made and never started, and it wants to run from a directory you own.'
+        - 'pg_relation_filepath asked on the new cluster gives the path under its data directory, and stat prints a link count.'
+      checks:
+        - name: the rows outlived the container
+          run: cd /home/learner/lab/exam-server/four && test -s vol.txt && cat vol.txt
+          expect: |
+            3
+        - name: the second start skipped initialisation
+          run: cd /home/learner/lab/exam-server/four && test -s skip.txt && cat skip.txt
+          expect: |
+            1
+        - name: the clusters were compatible
+          run: cd /home/learner/lab/exam-server/four && test -s compat.txt && cat compat.txt
+          expect: |
+            Clusters are compatible
+        - name: one file under two names
+          run: cd /home/learner/lab/exam-server/four && test -s link.txt && cat link.txt
+          expect: |
+            2
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-server/four
+        rm -f vol.txt skip.txt compat.txt link.txt
+        T=/home/learner/lab/exam-server/four
+        docker rm -f ex-pg1 ex-pg2 > /dev/null 2>&1
+        docker volume rm -f ex-vol > /dev/null 2>&1
+        docker volume create ex-vol > /dev/null
+        docker run -d --name ex-pg1 -e POSTGRES_PASSWORD=labpass -v ex-vol:/var/lib/postgresql postgres:18 > /dev/null
+        until [ "$(docker logs ex-pg1 2>&1 | grep -c 'ready to accept connections')" -ge 2 ]; do sleep 1; done
+        docker exec ex-pg1 psql -U postgres -tAq -c "create table t (id int)" -c "insert into t values (1), (2), (3)" > /dev/null
+        docker rm -f ex-pg1 > /dev/null
+        docker run -d --name ex-pg2 -e POSTGRES_PASSWORD=labpass -v ex-vol:/var/lib/postgresql postgres:18 > /dev/null
+        until [ "$(docker logs ex-pg2 2>&1 | grep -c 'ready to accept connections')" -ge 1 ]; do sleep 1; done
+        docker exec ex-pg2 psql -U postgres -tAq -c "select count(*) from t" > vol.txt
+        docker logs ex-pg2 2>&1 | grep -c "Skipping initialization" > skip.txt
+        docker rm -f ex-pg2 > /dev/null
+        docker volume rm ex-vol > /dev/null
+        if [ -f old/postmaster.pid ]; then pg_ctl -D old -m immediate stop > /dev/null; fi
+        if [ -f new/postmaster.pid ]; then pg_ctl -D new -m immediate stop > /dev/null; fi
+        rm -rf old new
+        B=/usr/lib/postgresql/18/bin
+        $B/initdb -D old -U learner --locale=C --encoding=UTF8 > /dev/null
+        $B/initdb -D new -U learner --locale=C --encoding=UTF8 > /dev/null
+        $B/pg_ctl -D old -l old.log -o "-p 5584 -k $T" start > /dev/null
+        psql -h $T -p 5584 -tAq -c "create table t as select g id from generate_series(1, 1000) g" postgres > /dev/null
+        $B/pg_ctl -D old -m fast stop > /dev/null
+        $B/pg_upgrade --check -b $B -B $B -d old -D new > chk.log 2>&1
+        grep -o "Clusters are compatible" chk.log > compat.txt
+        $B/pg_upgrade --link -b $B -B $B -d old -D new > up.log 2>&1
+        $B/pg_ctl -D new -l new.log -o "-p 5585 -k $T" start > /dev/null
+        P=$(psql -h $T -p 5585 -tAq -c "select pg_relation_filepath('t')" postgres)
+        $B/pg_ctl -D new -m fast stop > /dev/null
+        stat -c %h new/$P > link.txt

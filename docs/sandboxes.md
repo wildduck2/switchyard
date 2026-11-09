@@ -9,7 +9,7 @@ browser ──ws://127.0.0.1:4839──▶ runner (Bun) ──Docker API──�
    └──http://127.0.0.1:8090/<token>/──▶ VS Code in node 1, behind its gate
 ```
 
-Every node is a whole Linux machine. The `linux` profile is that machine: Ubuntu 26.04 with Git, the everyday tools and, in node 1, VS Code in the browser ([The base machine](#the-base-machine)). **Add-ons** put more on it: Docker, Rust and the Git tools today ([Add-ons](#add-ons)). The learner switches them on and off on the Sandbox page. They go into the running nodes, and a lesson asks before it turns on one it needs. The Docker course uses the Docker add-on and `docker-tools`, the tools its lessons need beside Docker; the Git course uses `git`, the pieces Git's own documentation assumes and Ubuntu packages separately.
+Every node is a whole Linux machine. The `linux` profile is that machine: Ubuntu 26.04 with Git, the everyday tools and, in node 1, VS Code in the browser ([The base machine](#the-base-machine)). **Add-ons** put more on it: Docker, Rust and the Git tools today ([Add-ons](#add-ons)). A lesson names the add-ons it uses, and opening it installs them, into the running nodes or into the image of a sandbox that starts: the learner is never asked, and nothing is removed while they work. The Sandbox page lists the ones installed. The Docker course uses the Docker add-on and `docker-tools`, the tools its lessons need beside Docker; the Git course uses `git`, the pieces Git's own documentation assumes and Ubuntu packages separately.
 
 Courses say which profile and add-ons they need (see [authoring.md](authoring.md#sandbox-requirements)). The runner only starts profiles and add-ons it finds in the repo, so a page can never name an image, a script, a command to build with or a mount.
 
@@ -116,7 +116,7 @@ An add-on is something a profile's machine can have on or off: `sandboxes/<profi
 name: rust                       # lowercase letters, digits and dashes; matches its folder, and no
                                  # other profile's add-on has it
 title: Rust                      # shown in the app
-description: >-                  # shown beside its switch, and in a lesson's question
+description: >-                  # shown in the Sandbox page's list
   Rust 1.99.0 with rustup and Cargo, the nightly with Miri, the tools and crates the course uses,
   and rust-analyzer, CodeLLDB and Even Better TOML for VS Code. About 3.7 GB on disk.
 install: |                       # puts it on a node
@@ -161,13 +161,13 @@ The base's helpers, for an add-on's scripts:
 
 `remove` must leave the node as it was before `install`. `sandboxes/linux/manifest.sh` lists every file of a node outside the folders that change on their own, with its type, mode, owner and a hash of its content. The list taken before `install` and the one taken after `remove` must be the same.
 
-**On and off.** Each profile's set of add-ons that are on is kept in `~/.config/switchyard/settings.json` (or under `$XDG_CONFIG_HOME`), as `{ "addons": { "linux": ["rust"] } }`, so it outlives the runner. The file is written whole through a rename, and keys the runner does not know stay. A change to the set goes to every node of a running sandbox of that profile, one add-on and one node at a time. While it does:
+**The set.** Each profile's set of add-ons that are on is kept in `~/.config/switchyard/settings.json` (or under `$XDG_CONFIG_HOME`), as `{ "addons": { "linux": ["rust"] } }`, so it outlives the runner. The file is written whole through a rename, and keys the runner does not know stay. A change to the set goes to every node of a running sandbox of that profile, one add-on and one node at a time. While it does:
 - the status of each add-on, on the Sandbox page and in the sandbox state, is `waiting`, `installing` (on node `n`), `ready` (with what `ready.run` printed as its `version`), `removing` or `failed`;
 - an add-on that needs more `memory` than the nodes have raises it on the running nodes first;
-- a failed `install` takes the add-on off every node it reached, takes it out of the set, and leaves the sandbox up. Its status is `failed`, with the script's last lines, until the learner tries again;
+- a failed `install` takes the add-on off every node it reached, takes it out of the set, and leaves the sandbox up. Its status is `failed`, with the script's last lines, until a lesson asks for it again ("Try again" over the lesson);
 - a node added later gets the add-ons that are on.
 
-A start's request may name add-ons too. They are added to the set, and none is taken away. The Sandbox page turns add-ons on and off with a switch each. A lesson whose sandbox needs one that is off asks the learner first ("Turn on Rust?"), unless they switched on "Turn on what a course needs without asking". `bun run verify` sets each lesson's add-ons exactly before it runs the lesson, and puts the learner's set back at the end.
+A lesson's request, `sandbox.ensure`, names its add-ons. They are added to the set, and none is taken away: a running sandbox gets them live, with a line over the lesson while they go in, and a stopped one starts from a snapshot that has them. A recreate puts the set back to the last request's add-ons, so it is the one way back to a sandbox with only what the lesson on screen uses. Only `bun run verify` sets the set exactly, with the `addons` message: each lesson's add-ons before it runs the lesson, and the learner's set back at the end.
 
 ### Snapshots
 
@@ -327,7 +327,7 @@ browser ──http://127.0.0.1:<port>/<token>/──▶ node 1 :8090, the gate �
   - The Docker add-on's puts back Docker's default `daemon.json` and starts the engine if a lesson stopped it. Then it removes every container, volume, network, build cache and build record, and the images no tag names.
   - `docker-tools`' removes what the Docker course's lessons make beyond containers, images, volumes and networks, and leaves swarm mode. It removes what was made by hand below Docker: runc containers, containerd namespaces other than `moby`, network namespaces and veth pairs, mounts and cgroups. It ends the processes of users lessons added and of the ID ranges rootless and remapped containers run as. It deletes what the networking lessons made on the node itself: macvlan, ipvlan, VLAN and dummy links, bridges made by hand, routes to other nodes' container subnets, rules in `DOCKER-USER` and `INPUT`, and the forwarding settings lessons changed. It unmounts what was mounted in `/mnt` and in added users' homes, restores the users, groups and subordinate IDs the install found, and puts the learner's and root's client configuration back as it was: no `config.json`, contexts, builders or certificates.
   - The Rust add-on's empties the graders' copies of the learner's projects, and unsets the learner's `rustup override`s for folders the reset empties or that are gone. It removes what `cargo install` added, keeping the tools the add-on installed.
-- **Recreate** (hard) throws every node away with its volumes, pulled images included, and starts the last requested sandbox again, from the snapshot of the add-ons that are on.
+- **Recreate** (hard) throws every node away with its volumes, pulled images included, and starts the last requested sandbox again with that request's add-ons and no others, from their snapshot.
 
 The app asks before either. `bun run verify` soft-resets before each lesson and exam. `--negative` also recreates the sandbox once at the start, and soft-resets before every item.
 
@@ -339,7 +339,7 @@ The app and the runner exchange JSON messages over one WebSocket. The types are 
 | --- | --- |
 | `hello {token, protocol}` | the first message: the pairing code and protocol version |
 | `sandbox.ensure {id, req, replace?}` | start, grow or (with `replace`) recreate the sandbox for `req = {profile, nodes, memory?, addons?}`; `addons` are added to the profile's set |
-| `addons {id, profile, addons}` | the profile's add-ons that are on, as a whole set; the answer comes once every running node has it |
+| `addons {id, profile, addons}` | the profile's add-ons that are on, as a whole set; the answer comes once every running node has it. `bun run verify` sends it; no page does |
 | `term.start {term, node, cols, rows}` | open a terminal on a node, as the profile's user (root where it names none); `term` is `node<n>` to match |
 | `term.input`, `term.resize`, `term.close` | drive that terminal |
 | `exec {id, cmd, node?, timeoutMs?}` | run `sh -c cmd` on a node as the profile's user, in their home, for setup and checks |

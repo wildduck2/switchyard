@@ -1,0 +1,1157 @@
+id: modelling-exam
+title: "[[modelling]] exam: the shapes a schema can take and what each one costs"
+intro: |
+  Seventy questions on the five dependencies a wide table hides and the query that finds each one, the key made of data against the number the table generates and the values a sequence loses, the side of a relationship that can hold a column and the five actions a delete can take, the table in the middle and the questions only it can answer, the kind and the number that no foreign key can police and the four designs that can, the past kept in a second table and in the row and in a column that marks it, and the copy stored on purpose with the trigger and the audit query that are the only things keeping it true, fifteen drawn per attempt.
+
+  The practical part asks you to normalise a wide table into four and prove the split lossless, to break a generated key and repair its sequence, to build the three kinds of link and collect the refusals each one earns, and to keep the past three ways and measure what the copies cost.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-nf-list-in-a-column
+    question: "A column holds a comma separated list of item codes, and a pattern match for the code tea reports four orders where only one of them actually ordered tea. What is wrong with the query, and can it be fixed?"
+    options:
+      - text: The pattern matches the code anywhere in the text, including inside another code, and no pattern fixes the deeper problem that the quantity has nowhere to live
+        correct: true
+      - The pattern is missing word boundaries, after which the design is sound
+      - The column needs a functional index before a pattern match is reliable
+      - The list has to be sorted before it can be searched
+    explain: "A substring match is the first symptom, and a stricter pattern hides it rather than solving it. The real finding is that there is no row per item, so there is nowhere to put the quantity and no column to give a foreign key."
+  - id: e-nf-unnest-shape
+    question: "You split a comma separated list into its own table with unnest and get seven rows from five. What does the plan for a query joining the old shape look like?"
+    options:
+      - text: A Nested Loop over a Function Scan, because the list has to be expanded per row before anything can be joined to it
+        correct: true
+      - A Hash Join, because unnest produces a hashable set
+      - A Merge Join, since unnest returns its elements in order
+      - A Seq Scan only, because unnest is evaluated as a scalar
+    explain: "unnest is a set returning function, so it appears as a Function Scan and the server loops over the rows feeding it. That per-row expansion is the cost the old shape was hiding."
+  - id: e-nf-composite-key-duplicate
+    question: "An items table is keyed on the pair of order and sku, and an insert of a pair that is already there is refused. What does the detail line give you?"
+    options:
+      - text: The key printed back as a pair of named columns and their values, as in Key (order_id, sku)=(1, tea) already exists
+        correct: true
+      - Only the constraint name, since a composite key cannot be printed
+      - The whole failing row, the way a check constraint prints it
+      - The first column of the key only
+    explain: "A unique violation prints the key columns and their values, in the order the key declares them. A check violation is the one that prints the whole row instead."
+  - id: e-nf-dependency-test
+    question: "You want to know whether the customer column determines the city column. What does the test actually count?"
+    options:
+      - text: The number of customers that appear with more than one city - zero means the dependency holds in this data
+        correct: true
+      - The number of distinct cities, compared against the number of distinct customers
+      - Whether a unique index can be built on the customer column
+      - The number of rows where the city is null
+    explain: "Group by the left side and count the distinct values of the right side. Any group above one is a counterexample, and zero groups above one means the data is consistent with the dependency - which is evidence, not proof."
+  - id: e-nf-dependency-is-evidence
+    question: "The dependency test reports zero groups with more than one value. What have you proved?"
+    options:
+      - text: Nothing about the rule - only that the data in the table today is consistent with it
+        correct: true
+      - That the dependency holds, and a constraint is unnecessary
+      - That the dependency holds for all future rows as well
+      - That the column can be made a primary key
+    explain: "A dependency is a statement about the business, not about the current rows. The test can only find counterexamples, so it tells you where to look and never settles the question."
+  - id: e-nf-second-normal-form
+    question: "In an items table keyed on the pair of order and sku, the product name depends on the sku alone. Which normal form does that break, and what goes wrong in practice?"
+    options:
+      - text: Second normal form, and renaming one product means updating every line that sold it
+        correct: true
+      - Third normal form, because the name depends on another non-key column
+      - Boyce-Codd, because the sku is not a key of the table
+      - First normal form, because the name is repeated
+    explain: "Second normal form is about a non-key column depending on part of a composite key. Splitting the products out means one update fixes three lines, and a product can exist with nothing ordered."
+  - id: e-nf-third-normal-form
+    question: "In an orders table keyed on the order number, the city depends on the customer rather than on the key. Which form does that break?"
+    options:
+      - text: Third normal form - a non-key column determined by another non-key column
+        correct: true
+      - Second normal form, since the dependency is partial
+      - Boyce-Codd, since the customer is not a key
+      - None, because the dependency is still functional
+    explain: "Second normal form is about part of the key; third is about a column that is not part of the key at all. The city belongs beside the customer, in a table whose key is the customer."
+  - id: e-nf-bcnf
+    question: "An enrolment table passes third normal form, and a tutor determines a subject while the tutor is not a key. What does decomposing to Boyce-Codd cost you?"
+    options:
+      - text: The new shape can no longer forbid a pupil being taught the same subject by two tutors
+        correct: true
+      - Nothing - the decomposition is always lossless and always dependency preserving
+      - The join back becomes lossy
+      - A tutor can no longer teach more than one subject
+    explain: "Boyce-Codd decomposition is lossless but not always dependency preserving. The constraint that was enforced by the old key cannot be expressed in the new shape, which is a real trade rather than a free improvement."
+  - id: e-nf-lossless
+    question: "How do you check that splitting a table into two was lossless?"
+    options:
+      - text: Join the two parts back and compare the result with the original, in both directions
+        correct: true
+      - Compare the row counts of the two parts
+      - Confirm that both parts have a primary key
+      - Count the distinct values of the shared column in each part
+    explain: "Lossless means the join reproduces exactly the original rows - no fewer and no more. Splitting on a non-key column invents rows that were never there, which the comparison catches immediately."
+  - id: e-nf-group-by-key
+    question: "A query groups by the orders primary key and selects the total column without aggregating it, and the server accepts it. Why?"
+    options:
+      - text: A declared primary key functionally determines every other column of its table, so grouping by it permits any of them
+        correct: true
+      - The server silently adds the column to the group by list
+      - The total column is numeric, which is aggregated implicitly
+      - Any column may be selected when exactly one table is grouped
+    explain: "This is functional dependency used by the planner rather than by the designer. Without the declared key the same query is refused with the message that the column must appear in the group by clause."
+  - id: e-nf-size-after
+    question: "The normalised schema measures nine times the size of the wide table on five rows. What does that tell you?"
+    options:
+      - text: Nothing useful - the per-table overhead dominates at that size, and the saving arrives with scale
+        correct: true
+      - That normalising always costs space
+      - That the split was done wrongly
+      - That the wide table should be kept and the split reverted
+    explain: "Every table has a fixed cost in pages, catalogs and indexes. The repetition the split removes is proportional to the rows, so the comparison only becomes meaningful when there are enough of them."
+  - id: e-nf-other-engines
+    question: "You add a foreign key to the normalised schema in SQLite and the orphan row goes in anyway. Why?"
+    options:
+      - text: Foreign key enforcement is off by default in every new SQLite connection until the pragma turns it on
+        correct: true
+      - SQLite ignores foreign keys declared after the table was created
+      - The orphan was accepted because the parent table has no rowid
+      - SQLite enforces foreign keys only inside an explicit transaction
+    explain: "The declaration is parsed and stored, and nothing enforces it until the connection says so. This is why a SQLite schema can look correct and behave as though it has no keys at all."
+  - id: e-nk-natural-key-width
+    question: "A books table is keyed on a thirteen character ISBN, stored as text. What does that cost compared with an eight byte integer?"
+    options:
+      - text: Fourteen bytes in every child row and every index entry that references it, against eight
+        correct: true
+      - Nothing, because text and integer keys are stored identically
+      - Thirteen bytes, since text has no length header
+      - More only in the parent table, since children store a pointer
+    explain: "A variable length value carries a length header, so thirteen characters cost fourteen bytes. The width is paid again in every referencing row and in every index over that column."
+  - id: e-nk-natural-key-changes
+    question: "The publisher reissues a book under a new ISBN, and the key is the ISBN. What happens to a child row that references it?"
+    options:
+      - text: The update is refused unless the key is declared to cascade, and with ON UPDATE CASCADE one statement rewrites the book and its lines
+        correct: true
+      - The child row is orphaned silently
+      - The child row keeps the old value, which becomes a historical reference
+      - Nothing, because a primary key cannot be updated at all
+    explain: "A natural key can change, which is the central argument against it. Declaring ON UPDATE CASCADE makes the change possible and tells you exactly how much writing one edit sets off."
+  - id: e-nk-folded-index
+    question: "A table already holds two spellings of one email address and you build a unique index on lower of the column. What does the server say?"
+    options:
+      - text: It refuses to create the index at all, reporting that the folded key is duplicated
+        correct: true
+      - It creates the index and marks it invalid
+      - It creates the index, since the stored values differ
+      - It creates the index and folds the duplicate rows together
+    explain: "An index cannot be built over data that violates it. The message names the expression and the duplicated value, and once the data is cleaned the same index refuses the third spelling on insert instead."
+  - id: e-nk-generated-always
+    question: "An insert supplies a value for a column declared GENERATED ALWAYS AS IDENTITY. What comes back?"
+    options:
+      - text: A refusal naming the column, a detail saying it is defined as GENERATED ALWAYS, and a hint naming OVERRIDING SYSTEM VALUE
+        correct: true
+      - The supplied value is used and the sequence is advanced past it
+      - The supplied value is ignored and the generated one is used
+      - A refusal with no hint, since the behaviour cannot be overridden
+    explain: "GENERATED ALWAYS means the server owns the column, and the hint names the only way round it. GENERATED BY DEFAULT is the variant that accepts a supplied value without complaint."
+  - id: e-nk-sequence-unaware
+    question: "You force a row in with the key 99 using OVERRIDING SYSTEM VALUE. What does the sequence know about it?"
+    options:
+      - text: Nothing - the sequence is a separate object and will hand out 99 again when it gets there
+        correct: true
+      - The sequence is advanced to 100 automatically
+      - The insert is recorded in the sequence as a called value
+      - The next insert is refused until the sequence is repaired
+    explain: "The sequence has no idea which values are in the table. This is the mechanism behind the classic duplicate key error after a data load, and the repair is setval or ALTER TABLE ... RESTART WITH."
+  - id: e-nk-rollback-gap
+    question: "An insert takes a value from an identity column and the transaction rolls back. What happens to the value?"
+    options:
+      - text: It is gone - sequences do not roll back, and the gap is what buys concurrency
+        correct: true
+      - It is returned to the sequence by the rollback
+      - It is reused by the next insert in the same session
+      - It is recorded as a gap and reissued at the next restart
+    explain: "A sequence that rolled back would have to serialise every session that touched it. Gaps are the price of two sessions being able to insert at the same time, and a key with no gaps is a design requirement that a sequence cannot meet."
+  - id: e-nk-currval
+    question: "A fresh session calls currval on a sequence before anything else. What happens?"
+    options:
+      - text: An error saying currval of the sequence is not yet defined in this session
+        correct: true
+      - It returns the sequence last_value from the catalog
+      - It returns zero
+      - It returns the value the previous session used
+    explain: "currval is per session and means the value this session last obtained. Reading the last value from across the server is what lastval cannot do either, and is why RETURNING is the right way to get a generated key."
+  - id: e-nk-serial-conversion
+    question: "A serial column is converted to an identity column. What does the table end up with if the conversion is done naively?"
+    options:
+      - text: Two sequences, with the lookup function naming the wrong one and the new one starting from scratch so the next inserts collide
+        correct: true
+      - One sequence, renamed to the identity convention
+      - One sequence, with the old one dropped automatically
+      - No sequence, since identity columns do not use one
+    explain: "serial is a default plus a sequence that the column does not own. Converting leaves the old sequence behind unless it is dealt with explicitly, and the new identity sequence starts at one."
+  - id: e-nk-serial-vs-identity
+    question: "What does a serial column have that an identity column does not?"
+    options:
+      - text: An ordinary default, which means an explicit insert of a colliding value is accepted
+        correct: true
+      - A sequence, which identity columns do without
+      - A not-null constraint, which identity columns lack
+      - An index, which identity columns do not create
+    explain: "serial is sugar for a default calling nextval. Nothing stops a statement supplying its own value, which is exactly the hole that GENERATED ALWAYS closes."
+  - id: e-nk-sequence-exhausted
+    question: "A sequence backing a smallint column reaches its maximum. What does the next insert get, and what does CYCLE change?"
+    options:
+      - text: An error saying nextval reached the maximum value of the sequence, and CYCLE makes it wrap to the start instead
+        correct: true
+      - A null, which the not-null constraint then refuses
+      - A silent wrap to the minimum value
+      - The maximum value again, repeated
+    explain: "The default is NO CYCLE, so exhaustion is an error naming the sequence and its ceiling. CYCLE wraps, which for a key means colliding with rows that are still there."
+  - id: e-nk-serial-widening
+    question: "A serial integer column is about to run out at two billion. You widen the column to bigint and the inserts still fail. Why?"
+    options:
+      - text: The sequence has its own maximum, which the column type change does not touch
+        correct: true
+      - The index on the column still holds the old type
+      - The widening takes effect only after a vacuum
+      - A serial column cannot be widened at all
+    explain: "The sequence created by serial is capped at the integer maximum. Both objects have to be altered, and finding that out during an outage is the usual way people learn it."
+  - id: e-nk-uuid-versions
+    question: "You load two hundred thousand rows keyed on a random uuid and two hundred thousand keyed on a time ordered one, beside a bigint identity. What do the three index sizes show?"
+    options:
+      - text: The random uuid index is the largest and the most fragmented, because every insert lands in a different place in the tree
+        correct: true
+      - All three are the same size, since the key widths are the same
+      - The time ordered uuid is the largest, because it carries a timestamp
+      - The bigint is the largest, because it is the only one that is sequential
+    explain: "Leaf density and fragmentation are the measurements that explain the sizes. A key that arrives in order fills pages as it goes; a random one splits pages all over the tree and leaves them half empty."
+  - id: e-nk-both-keys
+    question: "A table has a generated primary key and a unique constraint on the real identifier. What has the unique constraint bought?"
+    options:
+      - text: The guarantee that the natural identifier is still unique, which the generated key says nothing about
+        correct: true
+      - Nothing, since the primary key already makes the row unique
+      - An index that the primary key would otherwise have to provide
+      - The ability to use the natural identifier as a foreign key target
+    explain: "Without it the same country can exist twice under two generated keys, and no query will object. The generated key makes rows distinct; only the unique constraint makes the thing distinct."
+  - id: e-nk-mysql-auto-increment
+    question: "What is true of MySQL auto_increment that is not true of a PostgreSQL identity column?"
+    options:
+      - text: There may be only one per table, it must be a key, and it moves itself above a supplied value
+        correct: true
+      - It rolls back with the transaction that used it
+      - It may be declared on any number of columns
+      - It cannot be changed once the table exists
+    explain: "MySQL keeps the counter in the table rather than in a separate object, which is why it can move itself up and why ALTER TABLE can set it. It still leaves a gap for a rollback."
+  - id: e-nk-sqlite-rowid
+    question: "In SQLite, what does INTEGER PRIMARY KEY give you that INT PRIMARY KEY does not?"
+    options:
+      - text: An alias for the rowid, which is the generated key - the other spelling leaves the column nullable and ordinary
+        correct: true
+      - A unique index, which the other spelling omits
+      - A sixty-four bit column, where the other is thirty-two
+      - Nothing - the two spellings are equivalent
+    explain: "The alias has to be spelled exactly. One missing letter leaves a key that can hold null, which is the most surprising thing in SQLite declarations and costs people whole afternoons."
+  - id: e-nk-sqlite-autoincrement
+    question: "What does the AUTOINCREMENT keyword add to a SQLite rowid alias?"
+    options:
+      - text: A high water mark in a table of its own, so a deleted number is never reused
+        correct: true
+      - A sequence object, as in PostgreSQL
+      - A not-null constraint on the column
+      - Monotonic allocation across connections, which is otherwise not guaranteed
+    explain: "Without it SQLite reuses the largest free rowid, so deleting the last row and inserting again gives the same number back. The keyword stores the high water mark in sqlite_sequence."
+  - id: e-om-which-side
+    question: "A customer has many orders. Which table holds the column that links them, and why?"
+    options:
+      - text: The order, because a column holds one value and each order belongs to one customer
+        correct: true
+      - The customer, because it is the parent
+      - Both, so the relationship can be read from either side
+      - Neither - the relationship needs a table of its own
+    explain: "The many side can name its one parent in a column. The one side cannot name its many children in a column, which is the whole reason the foreign key goes where it does."
+  - id: e-om-count-with-left-join
+    question: "You count orders per customer with a left join and the customer who has ordered nothing reports zero, but counting star reports six rows against five orders. What happened?"
+    options:
+      - text: count star counts the rows the join produced, including the one the left join invented for the childless customer - counting the child column counts only real children
+        correct: true
+      - The left join duplicated one order
+      - count star includes nulls and the child count does not, which is the same thing stated differently
+      - The sixth row is the customer table header
+    explain: "A left join with no match produces one row with nulls on the right. count star counts that row; count of a column from the right side skips it. This is the most common silent error in a per-parent count."
+  - id: e-om-array-of-ids
+    question: "Instead of a foreign key, the parent holds an array of its children's numbers. What does the server say when you declare a foreign key on the array?"
+    options:
+      - text: That an array and an integer are incompatible types - no foreign key is possible, and finding an element that references nothing needs a sequential scan
+        correct: true
+      - Nothing, since PostgreSQL supports element foreign keys on arrays
+      - That the array must be declared NOT NULL first
+      - That the referenced column must be indexed
+    explain: "There is no per element foreign key in PostgreSQL. The containment operator will join the array to the children, and nothing will tell you when an element stops pointing at a row."
+  - id: e-om-default-action
+    question: "A parent with children is deleted and nothing was declared about the action. What happens?"
+    options:
+      - text: The delete is refused, because the default is NO ACTION
+        correct: true
+      - The children are deleted, because cascade is the default
+      - The children keep the key, which becomes dangling
+      - The children's column is set to null
+    explain: "The standard default refuses the delete. Doing nothing is the safe default precisely because the alternative silently rewrites rows the statement did not mention."
+  - id: e-om-restrict-vs-no-action
+    question: "What is the difference between RESTRICT and NO ACTION?"
+    options:
+      - text: RESTRICT fails at the statement and cannot be deferred, while NO ACTION on a deferrable constraint lets the parent go first and the children be tidied before commit
+        correct: true
+      - RESTRICT refuses and NO ACTION allows
+      - NO ACTION fails at the statement and RESTRICT at commit
+      - There is no difference, and both are spellings of the same rule
+    explain: "The two differ only in when they are checked. Deferring is what lets a transaction delete a parent and then its children, in that order, and still commit."
+  - id: e-om-set-default
+    question: "A key is declared ON DELETE SET DEFAULT and the column's default is zero, with no customer zero in the parent. What happens when a parent is deleted?"
+    options:
+      - text: The action writes the default and then the constraint refuses it, so the delete fails
+        correct: true
+      - The delete is refused before the action runs
+      - The default is written and the constraint is not rechecked
+      - The column is set to null instead
+    explain: "SET DEFAULT is only usable with a default that really exists in the parent. Creating a sentinel row deliberately is what makes it work, and then children survive their parent by pointing at that row."
+  - id: e-om-match-full
+    question: "A two column foreign key is declared MATCH FULL. What changes?"
+    options:
+      - text: A row with one column null and the other not is refused, where the default match accepts it
+        correct: true
+      - Both columns must be non-null, so the key cannot be optional at all
+      - The comparison becomes case sensitive
+      - The key is checked at commit rather than at the statement
+    explain: "The default, MATCH SIMPLE, treats a partly null key as absent and skips the check. MATCH FULL refuses the mixture outright, with a message that names the mixing of null and nonnull values."
+  - id: e-om-fk-index
+    question: "Two create statements declared a parent and a child with a foreign key. How many indexes exist, and where?"
+    options:
+      - text: One, on the parent's key - nothing indexes the referencing column, and a childless delete goes from nine milliseconds to one and a third once you add it
+        correct: true
+      - Two, one on each side, created by the foreign key
+      - One, on the referencing column, created by the foreign key
+      - None, since a foreign key is enforced by a trigger
+    explain: "The parent needs a unique index to be referenced at all, and gets one from its primary key. The child side is yours to create, and every parent delete scans the child table until you do."
+  - id: e-om-one-to-one
+    question: "How do you turn a one-to-many into an at most one?"
+    options:
+      - text: Make the foreign key the child's primary key, so a second row for the same parent is a duplicate
+        correct: true
+      - Declare the foreign key UNIQUE on the parent side
+      - Declare the relationship with ON DELETE CASCADE
+      - Add a check constraint counting the children
+    explain: "The key does both jobs: it identifies the detail row and it limits the relationship to one. The cascade then takes the detail with its parent."
+  - id: e-om-circular
+    question: "Two tables each have a foreign key to the other, so neither can be populated first. What makes it possible?"
+    options:
+      - text: Declaring one of the constraints DEFERRABLE, so the check moves to commit and the second row can arrive before the first is checked
+        correct: true
+      - Inserting with ON CONFLICT DO NOTHING
+      - Dropping one of the keys and adding it again after the load
+      - Declaring both columns nullable, which skips the check
+    explain: "SET CONSTRAINTS ALL DEFERRED has no power over a constraint that was not declared deferrable, which is the detail people discover at the wrong moment. The commit fails if the row never arrives."
+  - id: e-om-fk-triggers
+    question: "How many internal triggers does one foreign key install, and where?"
+    options:
+      - text: Several, on both tables - the referencing side checks the new value and the referenced side enforces the action
+        correct: true
+      - One, on the referencing table only
+      - One, on the referenced table only
+      - None - a foreign key is checked by the planner
+    explain: "pg_trigger holds them with tgisinternal set, which is how a catalog query tells them from the ones you wrote. Both sides need them because both sides can break the rule."
+  - id: e-mm-why-a-third-table
+    question: "Students take many courses and courses have many students. Why can neither table hold the link?"
+    options:
+      - text: A column holds one value, and both sides need many
+        correct: true
+      - Because both tables already have primary keys
+      - Because a foreign key may not be nullable
+      - It can, as long as one side is declared an array
+    explain: "One-to-many works because the many side belongs to exactly one parent and can name it. Here both sides are the many side, so the pairs need a place of their own."
+  - id: e-mm-composite-key
+    question: "The join table is keyed on the pair of both columns. What does that key guarantee?"
+    options:
+      - text: That the table is a set of pairs rather than a bag, so every count over it is correct without a DISTINCT
+        correct: true
+      - That both parents exist, which the foreign keys would otherwise not check
+      - That the pairs are stored in order
+      - That a pair can be deleted from either side
+    explain: "Without the key the same pair can appear twice and every count is quietly doubled. With it, counting rows is counting relationships."
+  - id: e-mm-both-directions
+    question: "You count students per course with a left join from the courses, and courses per student with a left join from the students. What do the two left joins keep?"
+    options:
+      - text: The course nobody takes and the student who takes nothing - the rows an inner join would drop
+        correct: true
+      - Nothing extra, since the join table has both keys
+      - The duplicate pairs, which an inner join hides
+      - The pairs whose parent has been deleted
+    explain: "A parent with no links has no row in the middle table, so an inner join loses it. Twenty possible pairs against the seven that exist is the shape of the data, and the empty parents are part of it."
+  - id: e-mm-attribute-on-the-pair
+    question: "Each enrolment has a date and a grade. Where do they go?"
+    options:
+      - text: On the join table, because they describe the pair and there is nowhere else for either to live
+        correct: true
+      - On the student, since the student earns the grade
+      - On the course, since the course sets the grade
+      - In a fourth table keyed on the pair
+    explain: "This is the moment a join table stops being a pure link. The grade is a fact about one student in one course, so the pair is the only row that can hold it."
+  - id: e-mm-surrogate-key
+    question: "You give the join table a generated key instead of the composite one. What goes wrong, and what does the surrogate buy?"
+    options:
+      - text: The duplicate pair goes in unnoticed and needs a unique index to stop it, which means two indexes rather than one - and the surrogate buys a short key for anything referencing the link
+        correct: true
+      - Nothing goes wrong, and the surrogate buys nothing
+      - The foreign keys stop working, and the surrogate buys a smaller table
+      - The link can no longer be queried in both directions
+    explain: "The generated key makes rows unique, not pairs. Adding the unique constraint back gets the rule, and then you are paying for two indexes where the composite key needed one."
+  - id: e-mm-reverse-index
+    question: "The join table is keyed on student then course. A query by course scans the table. Why, and what fixes it?"
+    options:
+      - text: A composite index only serves a leading prefix of its columns, so the query by course needs an index in the other order
+        correct: true
+      - The key is not selective enough, and a statistics target fixes it
+      - The planner needs the pair analysed, and ANALYZE fixes it
+      - Nothing fixes it, because a join table cannot be indexed twice
+    explain: "This is the index nobody creates for you and the second most common missing index in a schema. Two indexes over a pure link table are usually both worth it, and both have to be weighed against the table."
+  - id: e-mm-both-cascades
+    question: "A pure link means nothing without either of its parents. What follows for the delete rules?"
+    options:
+      - text: Cascade on both sides is the honest declaration, and one student taking one link is the proof
+        correct: true
+      - Cascade on the larger side and restrict on the smaller
+      - Restrict on both sides, since the link is data
+      - Set null on both sides, so the link survives
+    explain: "A link row with one end missing is not a relationship. Where the link carries data, such as a grade, the answer changes and RESTRICT on that side is what stops the data disappearing."
+  - id: e-mm-all-of-them
+    question: "You ask which students take every course and the obvious total is one no student can reach. What went wrong?"
+    options:
+      - text: The total counted every course, including one that nobody takes, so no student can match it
+        correct: true
+      - The count double counted the duplicate pairs
+      - The total should have been a count of distinct students
+      - A left join was needed on the course side
+    explain: "The question means every course that has students, or every course at all, and the two give different answers. Written as division - a not exists around a not exists - the question states itself and the ambiguity goes away."
+  - id: e-mm-self-link
+    question: "A course has prerequisite courses, which are also courses. What does the link table look like?"
+    options:
+      - text: Two foreign keys to the same parent, plus a check that stops a course requiring itself
+        correct: true
+      - One foreign key and a flag saying which direction the link runs
+      - A single column holding both courses as an array
+      - A view over the courses table
+    explain: "The two keys are the whole mechanism, and the check is the rule the keys cannot express. Following the chain of prerequisites is then a recursive query."
+  - id: e-mm-symmetric-pair
+    question: "A friendship is symmetric and should be stored once. How do you keep the pair in one order?"
+    options:
+      - text: A check constraint forcing the smaller value first, with the insert normalising the pair and a union putting both directions back
+        correct: true
+      - A unique index on the pair, which makes the order irrelevant
+      - A trigger that deletes the reverse row after it is inserted
+      - Two rows, one for each direction, kept in step by a trigger
+    explain: "Storing it once means deciding which way round once. The check refuses the reverse, the insert sorts the pair before it arrives, and reading both directions back is a union of the table with itself."
+  - id: e-mm-three-way
+    question: "A class links a teacher, a room and a time, and the key is all three. What does that key fail to forbid?"
+    options:
+      - text: Two classes in one room at one time, which needs a separate unique constraint on that pair
+        correct: true
+      - Nothing - a three column key forbids every duplicate
+      - A teacher in two rooms at once, which needs a check constraint
+      - A class with no teacher, which needs a not-null
+    explain: "The triple key only says the whole triple is unique. Every pairwise rule you actually want is a constraint of its own, which is the test of whether a three-way link is one relationship or three."
+  - id: e-pl-kind-and-number
+    question: "A comment table has a kind column and a number column naming its parent. What can the database check?"
+    options:
+      - text: The kind, with a check constraint, and nothing at all about the number
+        correct: true
+      - Both, with a composite foreign key
+      - The number, against whichever table the kind names
+      - Both, as long as the kind column is an enum
+    explain: "A foreign key names one table at write time. With the target chosen per row there is nothing to point at, so a comment on a post that does not exist is accepted and will stay accepted."
+  - id: e-pl-fk-afterwards
+    question: "You try to add a real foreign key to the parent number column after the fact. What does the server say?"
+    options:
+      - text: That the column already holds values that are not keys of that table, naming one of them
+        correct: true
+      - That a foreign key may not be added to a populated table
+      - That the column needs an index first
+      - That the kind column must be dropped first
+    explain: "The orphan that the design allowed is now what stops the constraint being created. The message names the offending key, which is how you find the rows the old design let through."
+  - id: e-pl-null-comparison
+    question: "An optional link column holds two nulls among its rows, and you count the rows where it is not equal to one. The two null rows are missing. Why?"
+    options:
+      - text: Three-valued logic - a comparison with null is unknown, which the where clause discards, and IS DISTINCT FROM is the fix
+        correct: true
+      - The nulls were counted but reported as zero
+      - The column needs a not-null constraint for the comparison to work
+      - The comparison should have used a left join
+    explain: "This is the most common way an optional link goes wrong in a query. IS DISTINCT FROM treats null as a value for the purposes of the comparison and keeps both rows."
+  - id: e-pl-unique-nulls
+    question: "A plain unique index is built on a nullable link column and three rows have null in it. How many are allowed?"
+    options:
+      - text: All three, because nulls are distinct in a unique index by default
+        correct: true
+      - One, since a unique index treats nulls as equal
+      - None, since a unique index requires a value
+      - Three, but only until the index is reindexed
+    explain: "Nulls being distinct is the default and is usually what you want. NULLS NOT DISTINCT changes it, allows exactly one, and names null as the duplicated key when the second arrives."
+  - id: e-pl-num-nonnulls
+    question: "A comment has a column per possible parent, each with a real foreign key. What enforces that exactly one is set?"
+    options:
+      - text: A check constraint counting the non-null columns and requiring the count to be one
+        correct: true
+      - Declaring all but one of the columns NOT NULL
+      - A unique constraint across all of the columns
+      - Nothing in the schema can express it
+    explain: "num_nonnulls over the columns is the whole rule, and it refuses both the row with no parent and the row with two - which the kind and number design cannot even express."
+  - id: e-pl-derive-the-kind
+    question: "In the column per parent design, where does the kind of a comment come from?"
+    options:
+      - text: From which column is filled in, derived rather than stored, so it cannot disagree with the link
+        correct: true
+      - From a kind column kept in step by a trigger
+      - From a kind column with a check constraint
+      - From the foreign key the row satisfies, read out of the catalog
+    explain: "Storing the kind as well as the link means storing the same fact twice and having two ways to be wrong. Deriving it from the filled column means there is only one."
+  - id: e-pl-partial-indexes
+    question: "The column per parent design needs an index per parent. What does adding a third parent cost?"
+    options:
+      - text: A column, a foreign key, a partial index and a rewritten check constraint - a schema change per parent
+        correct: true
+      - Only a new row in the kinds table
+      - Nothing, since the check constraint adapts
+      - A full table rewrite, because the check must be revalidated
+    explain: "That per parent cost is the real objection to the design. The check has to be dropped and recreated in the same statement, and the count of things to change grows with the number of parents."
+  - id: e-pl-shared-key
+    question: "In the shared key design, the parent table has a kind column and a unique constraint on the pair of its key and that kind, which looks redundant. Why is it there?"
+    options:
+      - text: It is the whole mechanism - the child's foreign key references the pair, so a comment on a post cannot attach to a photo
+        correct: true
+      - It documents the kind for tools that read the catalog
+      - It makes the kind column indexable
+      - It is redundant, and can be dropped once the children are created
+    explain: "A foreign key needs a unique target, and the target here is the pair. Giving each concrete table a generated constant kind is what makes its rows match only their own half of the shared table."
+  - id: e-pl-union-view
+    question: "The table per parent design is read through a view that unions the children. What happens on an insert through that view?"
+    options:
+      - text: It is refused, with the detail that views containing UNION are not automatically updatable and a hint naming a trigger or a rule
+        correct: true
+      - It is accepted and lands in the first branch of the union
+      - It is accepted and duplicated into every branch
+      - It is refused with no explanation, since a view cannot be written at all
+    explain: "Automatic updatability needs one base table and no set operation. The hint names the two ways to make it writable, both of which mean writing the routing yourself."
+  - id: e-pl-prices
+    question: "Comparing the four designs, which one has no orphans possible and no per-parent schema change?"
+    options:
+      - text: The shared key table, which carries one foreign key on the child and adds a parent with one row rather than one column
+        correct: true
+      - The kind and number design, which is the simplest
+      - The column per parent design, which has real foreign keys
+      - The table per parent design, which keeps the kinds separate
+    explain: "Kind and number allows orphans; column per parent costs a schema change per parent; table per parent costs a table and a union per parent. The shared key design pays an extra join instead, which is usually the cheapest of the four prices."
+  - id: e-pl-other-engines
+    question: "You build the column per parent design in MySQL and in SQLite. What differs?"
+    options:
+      - text: MySQL names the check after the table and a number and has enforced them only since 8.0.16, while SQLite prints the failing condition instead of a name and enforces the foreign key only once the pragma is on
+        correct: true
+      - Neither engine supports check constraints, so the design is impossible
+      - Both enforce the constraints identically
+      - SQLite names the constraint and MySQL prints the condition
+    explain: "The kind and number design is accepted by all three, because there is no foreign key to turn on. Where the designs differ is in what the engine tells you when a rule is broken."
+  - id: e-hs-mvcc-not-history
+    question: "An UPDATE replaces a price. The old row version is still physically on the page. Can you read it?"
+    options:
+      - text: No - it is not addressable by any statement and VACUUM will reclaim it
+        correct: true
+      - Yes, with a time travel clause on the select
+      - Yes, until the next checkpoint
+      - Yes, by reading the table with a lower isolation level
+    explain: "MVCC keeps the old version for transactions that still need it, not for you. Treating it as a history mechanism is the first mistake in this subject; if you want the past you store it."
+  - id: e-hs-trigger-new-on-delete
+    question: "A trigger function fires on UPDATE and on DELETE and reads NEW.updated_at. What happens on a delete?"
+    options:
+      - text: A runtime error, because NEW is not assigned in a delete and reading a field of it is not the same as reading null
+        correct: true
+      - It returns null, which the insert then stores
+      - It returns the value from OLD
+      - Nothing, because an after delete trigger does not evaluate its body
+    explain: "An insert has no OLD and a delete has no NEW. Branching on TG_OP is necessary rather than tidy, and the branch is where the delete's missing timestamp has to be dealt with."
+  - id: e-hs-truncate
+    question: "A table keeps its history with a FOR EACH ROW trigger. Somebody truncates it. What is in the history?"
+    options:
+      - text: Nothing new - TRUNCATE discards the file rather than deleting rows, so no row level trigger fires
+        correct: true
+      - One row per deleted row
+      - One row recording the truncate
+      - The truncate is refused while the trigger exists
+    explain: "This is the silent hole in the design. A FOR EACH STATEMENT trigger on TRUNCATE closes it, and not granting the privilege closes it too."
+  - id: e-hs-half-open
+    question: "Two daterange values run from the first to the fifth and from the fifth to the tenth. Why does an overlap constraint accept both?"
+    options:
+      - text: A daterange is half open by default, so the lower bound is in and the upper is out and the two only touch
+        correct: true
+      - Adjacent ranges are a special case the overlap operator allows
+      - The constraint compares only lower bounds
+      - The two rows have different keys
+    explain: "Write the bounds rather than relying on the default. With an inclusive upper bound the fifth would be in both rows and the constraint would be right to refuse the pair."
+  - id: e-hs-exclusion-refusal
+    question: "An exclusion constraint over a text column and a range refuses an insert. What does the detail say?"
+    options:
+      - text: Both keys, as the column values and the ranges, naming the existing row it conflicts with
+        correct: true
+      - Only the constraint name, since a range cannot be printed
+      - The whole failing row, the way a check constraint does
+      - The operator classes only
+    explain: "It names the key being inserted and the key already there. Note what it does not object to - the same period under a different key is a different thing entirely."
+  - id: e-hs-deferrable-order
+    question: "Closing one period and opening the next fails when the insert comes first. What makes the order stop mattering?"
+    options:
+      - text: Declaring the constraint DEFERRABLE and deferring it, so only the state at commit has to be legal
+        correct: true
+      - Wrapping the two statements in a single UPDATE ... FROM
+      - Dropping the constraint for the transaction
+      - Using a lower isolation level
+    explain: "The intermediate state really does overlap, and that is exactly what the constraint is for. Deferring moves the check to commit; a constraint not declared deferrable cannot be deferred at all."
+  - id: e-hs-soft-delete-unique
+    question: "A table has a deleted_at column and a plain unique constraint on the name. What breaks?"
+    options:
+      - text: A deleted row still occupies its name, and the rule you want - unique among the live rows - cannot be written as a constraint at all
+        correct: true
+      - The unique constraint stops being enforced once a row is deleted
+      - Nothing, because nulls are distinct
+      - The constraint has to be dropped before the column can be added
+    explain: "A constraint cannot carry a WHERE clause; a partial unique index can, is enforced just as strictly, and shows the rule in the table description. The identity column also quietly consumes a number for every refused insert."
+  - id: e-hs-soft-delete-fk
+    question: "A child row references a parent that has just been soft deleted. What does the foreign key do?"
+    options:
+      - text: Nothing - the parent row is present, the key is satisfied, and no referential action fires
+        correct: true
+      - It refuses the update that set the column
+      - It cascades to the child
+      - It sets the child's column to null
+    explain: "A soft delete is an UPDATE of a column the key does not include, so the key never notices. Whatever a real delete would have done to the children is now application code."
+  - id: e-hs-view-delete
+    question: "Soft deleted rows are hidden behind a simple view. What does a DELETE through that view do?"
+    options:
+      - text: Really deletes the underlying row, because a simple view is automatically updatable
+        correct: true
+      - Sets the deleted column, because the view carries the filter
+      - Is refused, because the view has a where clause
+      - Deletes nothing, because the view is read only
+    explain: "The view hides the deleted rows and happily removes live ones. If nothing is ever to be really deleted, the privilege has to be revoked or the delete turned into an update by a trigger."
+  - id: e-hs-archive-table
+    question: "What does moving a soft deleted row to an archive table in one statement look like, and what does it buy?"
+    options:
+      - text: A DELETE with RETURNING inside a WITH clause feeding an INSERT, which buys a live table where select star means what it says
+        correct: true
+      - An INSERT ... SELECT followed by a separate DELETE, which buys nothing
+      - A trigger on the deleted column, which buys atomicity
+      - A partition detached from the table, which buys speed
+    explain: "The two statements in one keep the row from being in both tables or neither. The real delete also has to answer for the row's children, which the soft delete silently skipped."
+  - id: e-hs-partial-index-size
+    question: "Four rows in five are soft deleted, and a partial index on the live rows is a fifth the size of the primary key. Why?"
+    options:
+      - text: It holds an entry only for the rows that satisfy its WHERE clause
+        correct: true
+      - It is built on a narrower column
+      - Partial indexes are stored compressed
+      - The planner drops entries that are never read
+    explain: "An index over the whole table pays for every dead row on every scan and every insert. Excluding them is the only way to stop paying, and the size is the measurement of it."
+  - id: e-hs-mysql-soft-delete
+    question: "MySQL has no partial indexes. How do you make a unique rule apply only to the live rows?"
+    options:
+      - text: A generated column that is the name while the row is live and null once it is not, with the unique key on that column
+        correct: true
+      - A unique index with a WHERE clause, which MySQL spells differently
+      - A trigger that checks for a live duplicate before the insert
+      - A check constraint comparing against the rest of the table
+    explain: "Nulls are distinct in a unique key, so any number of deleted rows coexist. The refusal then names the generated column rather than the one you meant, and the partial index spelling is a syntax error."
+  - id: e-dn-plan-scaling
+    question: "The five biggest orders, computed from a join and a group by, read eighty thousand rows to return five. The query takes a few milliseconds. What is the finding?"
+    options:
+      - text: The work scales with the tables rather than with the five rows wanted, so the plan says in advance where it stops being fast
+        correct: true
+      - The query needs an index on the computed total
+      - The join order is wrong
+      - There is no finding, since a few milliseconds is fast
+    explain: "It is fast at this size, and that is not the point. A plan whose cost grows with the whole table is the one that becomes a problem at a hundred times the data, or on every page load."
+  - id: e-dn-generated-column
+    question: "You try to hold the sum of an order's lines in a generated column. What happens?"
+    options:
+      - text: It is refused, because a generation expression may only read columns of its own row
+        correct: true
+      - It works, as long as the column is STORED
+      - It works, but the column is not maintained when a line changes
+      - It is refused because the sum is not immutable
+    explain: "Generated columns are computed from the row being written, in all three engines. Anything needing another table is outside the category, and no cleverer expression gets round it."
+  - id: e-dn-check-constraint
+    question: "Why is a check constraint comparing the stored total against the computed one refused?"
+    options:
+      - text: A check is evaluated per row and must give the same answer forever, so it may not read another table
+        correct: true
+      - Because a check may not contain an aggregate of any kind
+      - Because the constraint would have to be deferrable
+      - Because the total column is nullable
+    explain: "If a check could read another table, a row that was legal when written could become illegal later and the dump could no longer be restored. The restriction is deliberate rather than an oversight."
+  - id: e-dn-trigger-coverage
+    question: "Which statements must a trigger maintaining a parent's total handle?"
+    options:
+      - text: Insert, update and delete - and for an update, both the old parent and the new one, because a line can move
+        correct: true
+      - Insert and delete, since an update keeps the total the same
+      - Insert only, since lines are not changed in practice
+      - Update and delete, since the insert is covered by the default
+    explain: "The insert-only version is the most common form of this bug and it is silent. Recomputing from the lines rather than adding and subtracting removes a second class of mistake."
+  - id: e-dn-direct-update
+    question: "A trigger keeps the order's total correct. Somebody sets the column to zero by hand. What happens?"
+    options:
+      - text: The copy is now wrong and nothing in the database will say so
+        correct: true
+      - The trigger fires and recomputes it
+      - The update is refused because the column is maintained
+      - The next read recomputes it
+    explain: "The trigger is on the child table, and the derived column is an ordinary column anybody with write access can set. This is why a denormalised schema needs an audit query on a schedule."
+  - id: e-dn-audit-query
+    question: "What does the audit query for a derived total look like?"
+    options:
+      - text: The aggregate you were avoiding, run on a schedule, comparing the stored value against the computed one and counting the rows that disagree
+        correct: true
+      - A check constraint marked NOT VALID
+      - A read of the trigger's own log table
+      - A comparison of the table's row count against the child's
+    explain: "The count of drifted rows is the only evidence the trigger is working, which makes it the number to put on a dashboard and alert on."
+  - id: e-dn-matview-staleness
+    question: "A materialized view summarizes a table and a new row is inserted. What does the view show?"
+    options:
+      - text: The old summary - it is exactly as current as its last refresh
+        correct: true
+      - The new summary, because the view reads the table
+      - The old summary until the next checkpoint
+      - An error, because it is out of date
+    explain: "A materialized view stores results in a real table. The lag between the refresh schedule and the truth is the only cost it has, and it is the thing you are promising when you choose one."
+  - id: e-dn-refresh-concurrently
+    question: "REFRESH MATERIALIZED VIEW CONCURRENTLY is refused. What does the hint ask for, and why?"
+    options:
+      - text: A unique index with no WHERE clause, because a concurrent refresh computes the new contents and applies the difference, which needs a way to identify a row
+        correct: true
+      - A primary key on the underlying table
+      - That the view was created WITH NO DATA
+      - That no other session is reading the view
+    explain: "The plain REFRESH rewrites the whole thing and excludes readers while it does. The concurrent form needs to match rows up, which is what the unique index is for."
+  - id: e-dn-copied-column-cost
+    question: "The customer's name is copied into every order and kept current by a trigger on the parent. What does one rename cost?"
+    options:
+      - text: One row update per order that customer has, inside the renaming transaction and holding locks on all of them
+        correct: true
+      - One row update, because the copies are refreshed lazily
+      - Nothing, because the trigger runs after the commit
+      - One row update per order, but outside the transaction
+    explain: "The fan-out is unbounded: a customer with ten thousand orders rewrites ten thousand rows. That is what makes a copied parent column the least defensible of the shapes."
+  - id: e-dn-narrow-trigger
+    question: "What do AFTER UPDATE OF name and a WHEN clause add to the trigger that maintains the copies?"
+    options:
+      - text: The trigger fires only when that column is in the statement, and the WHEN clause skips the case where the value did not actually change
+        correct: true
+      - The trigger fires once per statement rather than once per row
+      - The trigger is deferred to commit time
+      - The trigger sees only the named column in OLD and NEW
+    explain: "Both narrow the work without changing the result. Without them every update of the parent, for any reason, rewrites every child row."
+  - id: e-dn-write-amplification
+    question: "You reset the statistics, insert a thousand lines, and read the counters. What do they show?"
+    options:
+      - text: A thousand rows inserted into the lines and a thousand rows updated in the orders, which the statement never mentioned
+        correct: true
+      - A thousand rows inserted and nothing else, since the trigger runs outside the statement
+      - A thousand rows inserted and one row updated, since the parent is updated once
+      - Nothing, since trigger work is not counted
+    explain: "Every write to the child is now also a write to the parent, with the WAL, the dead tuple and the index maintenance that implies. n_tup_upd in pg_stat_user_tables is where you see it."
+  - id: e-dn-which-shape-first
+    question: "Which denormalisation should you reach for first?"
+    options:
+      - text: The materialized view, because the server maintains it and staleness is its only cost
+        correct: true
+      - The copied parent column, because it removes a join entirely
+      - The derived column, because a trigger keeps it exactly current
+      - Whichever the application framework supports
+    explain: "A derived column costs a write per child change plus an audit query plus a trigger. A copied column costs an unbounded number of writes per parent change. A materialized view costs a schedule."
+  - id: e-dn-other-engines
+    question: "Which of the three denormalisations is available in MySQL and SQLite?"
+    options:
+      - text: The derived column and the copied column, both needing a trigger that covers every statement - neither engine has materialized views
+        correct: true
+      - All three, with different spellings
+      - Only the materialized view
+      - None, since neither engine has triggers
+    explain: "Both have generated columns with the same per-row restriction and both have triggers. The one denormalisation that maintains itself exists only in PostgreSQL."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. An error message goes to standard error, so it has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-normalize-the-wide-table
+      title: One wide table becomes four
+      goal: |
+        Work in `/home/learner/lab/exam-modelling/norm`. The setup has created `xe_wide` with the columns `order_no, customer, city, sku, product, qty` and five rows in it, and has removed any table called `xe_items`, `xe_orders`, `xe_products` or `xe_customers`.
+
+        First test two dependencies against the data in `xe_wide`: whether the customer determines the city, and whether the city determines the customer. Each test is a count of the groups that have more than one value on the other side.
+
+        Then split the table into four. `xe_customers` has `customer text` as its primary key and a `city text NOT NULL` column. `xe_products` has `sku text` as its primary key and a `product text NOT NULL` column. `xe_orders` has `order_no text` as its primary key and a `customer text NOT NULL` column referencing `xe_customers`. `xe_items` has `order_no text NOT NULL` referencing `xe_orders`, `sku text NOT NULL` referencing `xe_products`, `qty int NOT NULL`, and the pair of the order and the sku as its primary key. Populate all four from `xe_wide`.
+
+        Try to insert `A1, tea, 9` into `xe_items` and keep the refusal. Try to insert `A1, cup, 1` and keep that refusal too.
+
+        Create a view called `xe_back` that joins the four tables back into the column order `order_no, customer, city, sku, product, qty`, and use it to show the split was lossless. Finally move the customer `ada` to the city `york` with one statement, and count the orders that are now in `york`.
+
+        Write seven files:
+
+        - `deps.txt`: one line, `customer_to_city|city_to_customer` - the number of counterexample groups each test found.
+        - `counts.txt`: one line, `customers|products|orders|items` - the row count of each new table.
+        - `dup.txt`: the first two lines of the refusal the repeated pair earned.
+        - `fk.txt`: the first two lines of the refusal the unknown sku earned.
+        - `lossless.txt`: one line, `missing|invented|rows` - the rows in `xe_wide` that the view does not produce, the rows the view produces that are not in `xe_wide`, and the number of rows in the view.
+        - `contypes.txt`: one line, the distinct constraint types of `xe_items` from the catalog as single letters, sorted and joined by commas.
+        - `city.txt`: two lines, the tag the update printed and then the number of orders in `york`.
+      folder: /home/learner/lab/exam-modelling/norm
+      setup: |
+        mkdir -p /home/learner/lab/exam-modelling/norm
+        rm -f /home/learner/lab/exam-modelling/norm/*.txt
+        psql -q -c "DROP VIEW IF EXISTS xe_back" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xe_items, xe_orders, xe_products, xe_customers, xe_wide CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_wide (order_no text, customer text, city text, sku text, product text, qty int)"
+        psql -q -c "INSERT INTO xe_wide VALUES ('A1','ada','london','tea','Loose tea',2),('A1','ada','london','mug','Blue mug',1),('A2','bob','leeds','tea','Loose tea',3),('A3','ada','london','pen','Black pen',5),('A4','cyd','leeds','mug','Blue mug',1)"
+      hints:
+        - 'A dependency test groups by the left side and counts the distinct values of the right side, keeping the groups above one.'
+        - 'EXCEPT in both directions is what proves a split lossless - the same rows, no fewer and no more.'
+        - 'PostgreSQL 18 records a constraint of its own for every not-null column, so three letters come back rather than two.'
+      checks:
+        - name: One dependency holds in this data and one does not
+          run: cd /home/learner/lab/exam-modelling/norm && test -s deps.txt && cat deps.txt
+          expect: |
+            0|1
+        - name: The four tables hold the right number of rows
+          run: cd /home/learner/lab/exam-modelling/norm && test -s counts.txt && cat counts.txt
+          expect: |
+            3|3|4|5
+        - name: The composite key refuses the repeated pair
+          run: cd /home/learner/lab/exam-modelling/norm && test -s dup.txt && cat dup.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_items_pkey"
+            DETAIL:  Key (order_no, sku)=(A1, tea) already exists.
+        - name: The foreign key refuses the unknown sku
+          run: cd /home/learner/lab/exam-modelling/norm && test -s fk.txt && cat fk.txt
+          expect: |
+            ERROR:  insert or update on table "xe_items" violates foreign key constraint "xe_items_sku_fkey"
+            DETAIL:  Key (sku)=(cup) is not present in table "xe_products".
+        - name: The join reproduces the original exactly
+          run: cd /home/learner/lab/exam-modelling/norm && test -s lossless.txt && cat lossless.txt
+          expect: |
+            0|0|5
+        - name: Three kinds of constraint on the link table
+          run: cd /home/learner/lab/exam-modelling/norm && test -s contypes.txt && cat contypes.txt
+          expect: |
+            f,n,p
+        - name: One row changed moves two orders
+          run: cd /home/learner/lab/exam-modelling/norm && test -s city.txt && cat city.txt
+          expect: |
+            UPDATE 1
+            2
+      solution: |
+        cd /home/learner/lab/exam-modelling/norm
+        psql -tA -F '|' -c "select (select count(*) from (select customer from xe_wide group by customer having count(distinct city) > 1) a), (select count(*) from (select city from xe_wide group by city having count(distinct customer) > 1) b)" > deps.txt
+        psql -q -c "CREATE TABLE xe_customers (customer text PRIMARY KEY, city text NOT NULL)"
+        psql -q -c "CREATE TABLE xe_products (sku text PRIMARY KEY, product text NOT NULL)"
+        psql -q -c "CREATE TABLE xe_orders (order_no text PRIMARY KEY, customer text NOT NULL REFERENCES xe_customers)"
+        psql -q -c "CREATE TABLE xe_items (order_no text NOT NULL REFERENCES xe_orders, sku text NOT NULL REFERENCES xe_products, qty int NOT NULL, PRIMARY KEY (order_no, sku))"
+        psql -q -c "INSERT INTO xe_customers SELECT DISTINCT customer, city FROM xe_wide"
+        psql -q -c "INSERT INTO xe_products SELECT DISTINCT sku, product FROM xe_wide"
+        psql -q -c "INSERT INTO xe_orders SELECT DISTINCT order_no, customer FROM xe_wide"
+        psql -q -c "INSERT INTO xe_items SELECT order_no, sku, qty FROM xe_wide"
+        psql -tA -F '|' -c "select (select count(*) from xe_customers), (select count(*) from xe_products), (select count(*) from xe_orders), (select count(*) from xe_items)" > counts.txt
+        psql -c "INSERT INTO xe_items VALUES ('A1', 'tea', 9)" 2>&1 | head -2 > dup.txt
+        psql -c "INSERT INTO xe_items VALUES ('A1', 'cup', 1)" 2>&1 | head -2 > fk.txt
+        psql -q -c "CREATE VIEW xe_back AS SELECT o.order_no, c.customer, c.city, i.sku, p.product, i.qty FROM xe_orders o JOIN xe_customers c ON c.customer = o.customer JOIN xe_items i ON i.order_no = o.order_no JOIN xe_products p ON p.sku = i.sku"
+        psql -tA -F '|' -c "select (select count(*) from (select * from xe_wide except select * from xe_back) a), (select count(*) from (select * from xe_back except select * from xe_wide) b), (select count(*) from xe_back)" > lossless.txt
+        psql -tA -c "select string_agg(distinct contype::text, ',' order by contype::text) from pg_constraint where conrelid = 'xe_items'::regclass" > contypes.txt
+        psql -c "UPDATE xe_customers SET city = 'york' WHERE customer = 'ada'" > city.txt
+        psql -tA -c "select count(*) from xe_orders o join xe_customers c on c.customer = o.customer where c.city = 'york'" >> city.txt
+        cat deps.txt counts.txt dup.txt fk.txt lossless.txt contypes.txt city.txt
+    - id: p-keys-and-the-sequence
+      title: A key that changes and a counter that does not know
+      goal: |
+        Work in `/home/learner/lab/exam-modelling/keys`. The setup has removed any table called `xe_lines`, `xe_books` or `xe_people`.
+
+        Measure what a thirteen character ISBN stored as text costs against an eight byte integer, using the function that reports the storage size of a value.
+
+        Create `xe_books` with `isbn text` as its primary key and a `title text NOT NULL` column, holding `9780201038019, Dune` and `9780262033848, Emma`. Create `xe_lines` with `line_id bigint GENERATED ALWAYS AS IDENTITY` as its primary key, `isbn text NOT NULL` referencing `xe_books (isbn)` and cascading on update, and a `qty int NOT NULL` column. Put two lines for book `9780201038019` in it, with quantities `2` and `3`.
+
+        Change the ISBN `9780201038019` to `9780306406157` with one statement and read the lines back. Then try to insert a line supplying `3` for the generated column and keep the whole refusal. Force that row in anyway, keeping the key `3`, and read every key in the table. Now insert an ordinary line for the new ISBN with quantity `1` and keep what comes back. Repair the counter so the next key is `4`, insert that line again, and return the key it got.
+
+        Finally create `xe_people` with `person_id bigint GENERATED ALWAYS AS IDENTITY` as its primary key and an `email text` column, holding `ada@x.example` and `Ada@X.example`, and try to build a unique index called `xe_people_email_lower` over the lower-cased email. Keep the refusal. Delete the second spelling, build the index, try to insert `ADA@x.example`, and read the sequence's last value out of `pg_sequences`.
+
+        Write eight files:
+
+        - `width.txt`: one line, `isbn|bigint` - the storage size of a stored ISBN and of the bigint `1`.
+        - `cascade.txt`: two lines, `line_id|isbn`, ordered by key, after the ISBN changed.
+        - `always.txt`: the first three lines of the refusal the supplied key earned.
+        - `forced.txt`: one line, every key in `xe_lines` in order, joined by commas.
+        - `collide.txt`: the first two lines of what the ordinary insert produced.
+        - `repair.txt`: one line, the key the repaired counter handed out.
+        - `folded.txt`: the first two lines of the refusal the unique index earned.
+        - `gaps.txt`: two lines, the first line of the refusal the third spelling earned and then the sequence's last value.
+      folder: /home/learner/lab/exam-modelling/keys
+      setup: |
+        mkdir -p /home/learner/lab/exam-modelling/keys
+        rm -f /home/learner/lab/exam-modelling/keys/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_lines, xe_books, xe_people CASCADE" 2>/dev/null
+      hints:
+        - 'pg_column_size reports what a value occupies, including the length header a variable length value carries - read it from a stored row rather than from a literal, where the header is the wider one.'
+        - 'The hint on the refusal names the clause that forces a value into a GENERATED ALWAYS column, and it goes after the column list.'
+        - 'ALTER TABLE ... ALTER COLUMN ... RESTART WITH sets the identity counter without touching the rows.'
+      checks:
+        - name: The text key is wider than the integer one
+          run: cd /home/learner/lab/exam-modelling/keys && test -s width.txt && cat width.txt
+          expect: |
+            14|8
+        - name: One statement rewrote the parent and both children
+          run: cd /home/learner/lab/exam-modelling/keys && test -s cascade.txt && cat cascade.txt
+          expect: |
+            1|9780306406157
+            2|9780306406157
+        - name: The generated column refuses a supplied value and names the way round it
+          run: cd /home/learner/lab/exam-modelling/keys && test -s always.txt && cat always.txt
+          expect: |
+            ERROR:  cannot insert a non-DEFAULT value into column "line_id"
+            DETAIL:  Column "line_id" is an identity column defined as GENERATED ALWAYS.
+            HINT:  Use OVERRIDING SYSTEM VALUE to override.
+        - name: The forced key is in the table
+          run: cd /home/learner/lab/exam-modelling/keys && test -s forced.txt && cat forced.txt
+          expect: |
+            1,2,3
+        - name: The counter hands out a key that is already there
+          run: cd /home/learner/lab/exam-modelling/keys && test -s collide.txt && cat collide.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_lines_pkey"
+            DETAIL:  Key (line_id)=(3) already exists.
+        - name: The repaired counter carries on from four
+          run: cd /home/learner/lab/exam-modelling/keys && test -s repair.txt && cat repair.txt
+          expect: |
+            4
+        - name: The folded index cannot be built over the data
+          run: cd /home/learner/lab/exam-modelling/keys && test -s folded.txt && cat folded.txt
+          expect: |
+            ERROR:  could not create unique index "xe_people_email_lower"
+            DETAIL:  Key (lower(email))=(ada@x.example) is duplicated.
+        - name: A refused insert still spends a number
+          run: cd /home/learner/lab/exam-modelling/keys && test -s gaps.txt && cat gaps.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_people_email_lower"
+            3
+      solution: |
+        cd /home/learner/lab/exam-modelling/keys
+        psql -q -c "CREATE TABLE xe_books (isbn text PRIMARY KEY, title text NOT NULL)"
+        psql -q -c "INSERT INTO xe_books VALUES ('9780201038019', 'Dune'), ('9780262033848', 'Emma')"
+        psql -tA -F '|' -c "select pg_column_size(isbn), pg_column_size(1::bigint) from xe_books order by isbn limit 1" > width.txt
+        psql -q -c "CREATE TABLE xe_lines (line_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, isbn text NOT NULL REFERENCES xe_books (isbn) ON UPDATE CASCADE, qty int NOT NULL)"
+        psql -q -c "INSERT INTO xe_lines (isbn, qty) VALUES ('9780201038019', 2), ('9780201038019', 3)"
+        psql -q -c "UPDATE xe_books SET isbn = '9780306406157' WHERE isbn = '9780201038019'"
+        psql -tA -F '|' -c "select line_id, isbn from xe_lines order by line_id" > cascade.txt
+        psql -c "INSERT INTO xe_lines (line_id, isbn, qty) VALUES (3, '9780306406157', 1)" 2>&1 | head -3 > always.txt
+        psql -q -c "INSERT INTO xe_lines (line_id, isbn, qty) OVERRIDING SYSTEM VALUE VALUES (3, '9780306406157', 1)"
+        psql -tA -c "select string_agg(line_id::text, ',' order by line_id) from xe_lines" > forced.txt
+        psql -c "INSERT INTO xe_lines (isbn, qty) VALUES ('9780306406157', 1)" 2>&1 | head -2 > collide.txt
+        psql -q -c "ALTER TABLE xe_lines ALTER COLUMN line_id RESTART WITH 4"
+        psql -q -tA -c "INSERT INTO xe_lines (isbn, qty) VALUES ('9780306406157', 1) RETURNING line_id" > repair.txt
+        psql -q -c "CREATE TABLE xe_people (person_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, email text)"
+        psql -q -c "INSERT INTO xe_people (email) VALUES ('ada@x.example'), ('Ada@X.example')"
+        psql -c "CREATE UNIQUE INDEX xe_people_email_lower ON xe_people (lower(email))" 2>&1 | head -2 > folded.txt
+        psql -q -c "DELETE FROM xe_people WHERE email = 'Ada@X.example'"
+        psql -q -c "CREATE UNIQUE INDEX xe_people_email_lower ON xe_people (lower(email))"
+        psql -c "INSERT INTO xe_people (email) VALUES ('ADA@x.example')" 2>&1 | head -1 > gaps.txt
+        psql -tA -c "select last_value from pg_sequences where sequencename = 'xe_people_person_id_seq'" >> gaps.txt
+        cat width.txt cascade.txt always.txt forced.txt collide.txt repair.txt folded.txt gaps.txt
+    - id: p-the-three-links
+      title: One parent, a middle table, and a child with two possible parents
+      goal: |
+        Work in `/home/learner/lab/exam-modelling/links`. The setup has removed any table called `xe_notes`, `xe_entries`, `xe_events`, `xe_players` or `xe_teams`.
+
+        Create `xe_teams` with `team text` as its only column and its primary key, holding `alpha`, `beta` and `gamma`. Create `xe_players` with `player_id bigint GENERATED ALWAYS AS IDENTITY` as its primary key, a `name text NOT NULL` column, and a nullable `team text` column referencing `xe_teams` that sets null on delete. Put `ann` and `bob` in `alpha` and `cal` in `beta`.
+
+        Count the players per team in a way that keeps the team nobody is in, and beside it count the rows the join produced, so the difference between the two is visible. Then delete the team `beta` and count the players with no team against the players in all.
+
+        Create `xe_events` with `event text` as its primary key, holding `heat` and `final`, and `xe_entries` with `player_id bigint` referencing `xe_players` and cascading on delete, `event text` referencing `xe_events` and cascading on delete, a `lane int` column, and the pair as its primary key. Put player `1` in both events in lanes `1` and `2`, and player `2` in the heat in lane `3`. Then try to put player `1` in the heat again, in lane `9`, and keep the refusal.
+
+        Create `xe_notes` with `note_id bigint GENERATED ALWAYS AS IDENTITY` as its primary key, a `body text NOT NULL` column, a `team text` column referencing `xe_teams`, a `player_id bigint` column referencing `xe_players`, and a check that exactly one of the two parent columns is set. Try a note with neither parent, with the body `nobody`, and keep the refusal. Try one with both, with the body `both`, the team `alpha` and the player `1`, and keep that refusal too. Then insert a note on the team `alpha` with the body `well done` and one on the player `1` with the body `good lane`, and derive each note's kind from which column is filled in.
+
+        Finally build one partial index per parent column, each covering only the notes that have that parent, and count the indexes on `xe_notes`.
+
+        Write seven files:
+
+        - `perteam.txt`: three lines, `team|players|rows`, ordered by team.
+        - `setnull.txt`: one line, `no_team|rows` after the team was deleted.
+        - `dup.txt`: the first two lines of the refusal the repeated pair earned.
+        - `none.txt`: the first two lines of the refusal the note with no parent earned.
+        - `both.txt`: the first two lines of the refusal the note with two parents earned.
+        - `kinds.txt`: two lines, `note_id|kind`, ordered by note.
+        - `idx.txt`: one line, the number of indexes on `xe_notes`.
+      folder: /home/learner/lab/exam-modelling/links
+      setup: |
+        mkdir -p /home/learner/lab/exam-modelling/links
+        rm -f /home/learner/lab/exam-modelling/links/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_notes, xe_entries, xe_events, xe_players, xe_teams CASCADE" 2>/dev/null
+      hints:
+        - 'count star counts the rows the join produced; counting a column from the right side of a left join skips the row with nulls in it.'
+        - 'num_nonnulls takes the parent columns and returns how many of them are not null.'
+        - 'A refused insert has already taken its generated key, so the failing rows the check prints are numbered one and two.'
+      checks:
+        - name: The empty team survives one count and not the other
+          run: cd /home/learner/lab/exam-modelling/links && test -s perteam.txt && cat perteam.txt
+          expect: |
+            alpha|2|2
+            beta|1|1
+            gamma|0|1
+        - name: Deleting the team emptied the column rather than the row
+          run: cd /home/learner/lab/exam-modelling/links && test -s setnull.txt && cat setnull.txt
+          expect: |
+            1|3
+        - name: The pair is unique in the middle table
+          run: cd /home/learner/lab/exam-modelling/links && test -s dup.txt && cat dup.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_entries_pkey"
+            DETAIL:  Key (player_id, event)=(1, heat) already exists.
+        - name: A note with no parent is refused
+          run: cd /home/learner/lab/exam-modelling/links && test -s none.txt && cat none.txt
+          expect: |
+            ERROR:  new row for relation "xe_notes" violates check constraint "xe_notes_check"
+            DETAIL:  Failing row contains (1, nobody, null, null).
+        - name: A note with two parents is refused by the same rule
+          run: cd /home/learner/lab/exam-modelling/links && test -s both.txt && cat both.txt
+          expect: |
+            ERROR:  new row for relation "xe_notes" violates check constraint "xe_notes_check"
+            DETAIL:  Failing row contains (2, both, alpha, 1).
+        - name: The kind is derived rather than stored
+          run: cd /home/learner/lab/exam-modelling/links && test -s kinds.txt && cat kinds.txt
+          expect: |
+            3|team
+            4|player
+        - name: One partial index per parent, beside the key
+          run: cd /home/learner/lab/exam-modelling/links && test -s idx.txt && cat idx.txt
+          expect: |
+            3
+      solution: |
+        cd /home/learner/lab/exam-modelling/links
+        psql -q -c "CREATE TABLE xe_teams (team text PRIMARY KEY)"
+        psql -q -c "INSERT INTO xe_teams VALUES ('alpha'), ('beta'), ('gamma')"
+        psql -q -c "CREATE TABLE xe_players (player_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, name text NOT NULL, team text REFERENCES xe_teams ON DELETE SET NULL)"
+        psql -q -c "INSERT INTO xe_players (name, team) VALUES ('ann', 'alpha'), ('bob', 'alpha'), ('cal', 'beta')"
+        psql -tA -F '|' -c "select t.team, count(p.player_id), count(*) from xe_teams t left join xe_players p on p.team = t.team group by t.team order by t.team" > perteam.txt
+        psql -q -c "DELETE FROM xe_teams WHERE team = 'beta'"
+        psql -tA -F '|' -c "select count(*) filter (where team is null), count(*) from xe_players" > setnull.txt
+        psql -q -c "CREATE TABLE xe_events (event text PRIMARY KEY)"
+        psql -q -c "INSERT INTO xe_events VALUES ('heat'), ('final')"
+        psql -q -c "CREATE TABLE xe_entries (player_id bigint REFERENCES xe_players ON DELETE CASCADE, event text REFERENCES xe_events ON DELETE CASCADE, lane int, PRIMARY KEY (player_id, event))"
+        psql -q -c "INSERT INTO xe_entries VALUES (1, 'heat', 1), (1, 'final', 2), (2, 'heat', 3)"
+        psql -c "INSERT INTO xe_entries VALUES (1, 'heat', 9)" 2>&1 | head -2 > dup.txt
+        psql -q -c "CREATE TABLE xe_notes (note_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, body text NOT NULL, team text REFERENCES xe_teams, player_id bigint REFERENCES xe_players, CHECK (num_nonnulls(team, player_id) = 1))"
+        psql -c "INSERT INTO xe_notes (body) VALUES ('nobody')" 2>&1 | head -2 > none.txt
+        psql -c "INSERT INTO xe_notes (body, team, player_id) VALUES ('both', 'alpha', 1)" 2>&1 | head -2 > both.txt
+        psql -q -c "INSERT INTO xe_notes (body, team) VALUES ('well done', 'alpha')"
+        psql -q -c "INSERT INTO xe_notes (body, player_id) VALUES ('good lane', 1)"
+        psql -tA -F '|' -c "select note_id, case when team is not null then 'team' else 'player' end from xe_notes order by note_id" > kinds.txt
+        psql -q -c "CREATE INDEX xe_notes_team_idx ON xe_notes (team) WHERE team IS NOT NULL"
+        psql -q -c "CREATE INDEX xe_notes_player_idx ON xe_notes (player_id) WHERE player_id IS NOT NULL"
+        psql -tA -c "select count(*) from pg_indexes where tablename = 'xe_notes'" > idx.txt
+        cat perteam.txt setnull.txt dup.txt none.txt both.txt kinds.txt idx.txt
+    - id: p-the-past-and-the-copies
+      title: The past in a second table and a total that drifts
+      goal: |
+        Work in `/home/learner/lab/exam-modelling/history`. The setup has removed any table called `xe_rates`, `xe_rate_log`, `xe_tags`, `xe_bills` or `xe_lines2`, and any function called `xe_log` or `xe_total`.
+
+        Create `xe_rates` with `sku text` as its primary key and a `price numeric(6,2) NOT NULL` column, holding `tea, 3.00`. Create `xe_rate_log` with `sku text NOT NULL`, `price numeric(6,2)`, `changed_at date NOT NULL` and `op text NOT NULL`. Write a function called `xe_log` that inserts the old row's sku and price, today's date and the operation into the log, and attach it as a trigger called `xe_rate_log_t` that fires after each updated or deleted row of `xe_rates`. Then raise the price of `tea` to `4.00`, delete the row, and read the log back ordered by operation. Read the trigger's name, its enabled flag, and whether the definition the catalog stores spells the two events in the order `AFTER DELETE OR UPDATE`.
+
+        Create `xe_tags` with `tag_id bigint GENERATED ALWAYS AS IDENTITY` as its primary key, a `label text NOT NULL` column and a `deleted_at timestamptz` column, holding `hot` and `cold`. Soft delete `hot` by stamping it with `now()`, then create a unique index called `xe_tags_live` over the label that covers only the rows that are not deleted. Insert `hot` again, which the live rule allows, and then `cold`, which it does not. Count the rows per label.
+
+        Create `xe_bills` with `bill_id int` as its primary key and a `total numeric(8,2) NOT NULL DEFAULT 0` column, holding bill `1`. Create `xe_lines2` with `line_id int` as its primary key, `bill_id int NOT NULL` referencing `xe_bills` and cascading on delete, and an `amount numeric(8,2) NOT NULL` column. Write a function called `xe_total` that recomputes the bill's total from the lines, and attach it as a trigger called `xe_total_t` covering every statement that can change a line. Insert lines `1, 1, 10.00`, `2, 1, 20.00` and `3, 1, 5.00`, raise line `2` to `30.00`, delete line `3`, and read the bill. Then set the total to `0` by hand and run the audit query that compares the stored total against the computed one. Finally try to add a generated column to `xe_bills` that sums the lines, and keep the first line of the refusal.
+
+        Write seven files:
+
+        - `log.txt`: two lines, `sku|price|op`, ordered by operation.
+        - `trig.txt`: one line, `tgname|tgenabled|reordered` - the last field being whether the stored definition spells the events the other way round.
+        - `reuse.txt`: two lines, `label|rows`, ordered by label.
+        - `dup.txt`: the first two lines of the refusal the live rule gave.
+        - `total.txt`: one line, `bill_id|total` after the three statements.
+        - `drift.txt`: one line, `bill_id|stored|computed` for every bill whose total disagrees with its lines.
+        - `gen.txt`: the first line of the refusal the generated column earned.
+      folder: /home/learner/lab/exam-modelling/history
+      setup: |
+        mkdir -p /home/learner/lab/exam-modelling/history
+        rm -f /home/learner/lab/exam-modelling/history/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_lines2, xe_bills, xe_tags, xe_rate_log, xe_rates CASCADE" 2>/dev/null
+        psql -q -c "DROP FUNCTION IF EXISTS xe_log(), xe_total()" 2>/dev/null
+      hints:
+        - 'A delete has no NEW row to read, so a function covering both operations reads OLD and takes the operation from TG_OP.'
+        - 'A unique index can carry a WHERE clause and a unique constraint cannot, which is the whole reason the live rule needs an index.'
+        - 'A trigger on the lines has to recompute both the old bill and the new one on an update, because a line can move between bills.'
+      checks:
+        - name: The log kept both versions of the price
+          run: cd /home/learner/lab/exam-modelling/history && test -s log.txt && cat log.txt
+          expect: |
+            tea|4.00|DELETE
+            tea|3.00|UPDATE
+        - name: The catalog stores the events in its own order
+          run: cd /home/learner/lab/exam-modelling/history && test -s trig.txt && cat trig.txt
+          expect: |
+            xe_rate_log_t|O|t
+        - name: The deleted label became reusable
+          run: cd /home/learner/lab/exam-modelling/history && test -s reuse.txt && cat reuse.txt
+          expect: |
+            cold|1
+            hot|2
+        - name: A real duplicate is still refused
+          run: cd /home/learner/lab/exam-modelling/history && test -s dup.txt && cat dup.txt
+          expect: |
+            ERROR:  duplicate key value violates unique constraint "xe_tags_live"
+            DETAIL:  Key (label)=(cold) already exists.
+        - name: The trigger followed all three statements
+          run: cd /home/learner/lab/exam-modelling/history && test -s total.txt && cat total.txt
+          expect: |
+            1|40.00
+        - name: The audit query finds the row nothing complained about
+          run: cd /home/learner/lab/exam-modelling/history && test -s drift.txt && cat drift.txt
+          expect: |
+            1|0.00|40.00
+        - name: A generated column may not read another table
+          run: cd /home/learner/lab/exam-modelling/history && test -s gen.txt && cat gen.txt
+          expect: |
+            ERROR:  cannot use subquery in column generation expression
+      solution: |
+        cd /home/learner/lab/exam-modelling/history
+        psql -q -c "CREATE TABLE xe_rates (sku text PRIMARY KEY, price numeric(6,2) NOT NULL)"
+        psql -q -c "INSERT INTO xe_rates VALUES ('tea', 3.00)"
+        psql -q -c "CREATE TABLE xe_rate_log (sku text NOT NULL, price numeric(6,2), changed_at date NOT NULL, op text NOT NULL)"
+        psql -q -c "CREATE FUNCTION xe_log() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN INSERT INTO xe_rate_log VALUES (OLD.sku, OLD.price, current_date, TG_OP); RETURN NULL; END'"
+        psql -q -c "CREATE TRIGGER xe_rate_log_t AFTER UPDATE OR DELETE ON xe_rates FOR EACH ROW EXECUTE FUNCTION xe_log()"
+        psql -q -c "UPDATE xe_rates SET price = 4.00 WHERE sku = 'tea'"
+        psql -q -c "DELETE FROM xe_rates WHERE sku = 'tea'"
+        psql -tA -F '|' -c "select sku, price, op from xe_rate_log order by op" > log.txt
+        psql -tA -F '|' -c "select tgname, tgenabled, pg_get_triggerdef(oid) like '%AFTER DELETE OR UPDATE%' from pg_trigger where tgrelid = 'xe_rates'::regclass and not tgisinternal" > trig.txt
+        psql -q -c "CREATE TABLE xe_tags (tag_id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY, label text NOT NULL, deleted_at timestamptz)"
+        psql -q -c "INSERT INTO xe_tags (label) VALUES ('hot'), ('cold')"
+        psql -q -c "UPDATE xe_tags SET deleted_at = now() WHERE label = 'hot'"
+        psql -q -c "CREATE UNIQUE INDEX xe_tags_live ON xe_tags (label) WHERE deleted_at IS NULL"
+        psql -q -c "INSERT INTO xe_tags (label) VALUES ('hot')"
+        psql -c "INSERT INTO xe_tags (label) VALUES ('cold')" 2>&1 | head -2 > dup.txt
+        psql -tA -F '|' -c "select label, count(*) from xe_tags group by label order by label" > reuse.txt
+        psql -q -c "CREATE TABLE xe_bills (bill_id int PRIMARY KEY, total numeric(8,2) NOT NULL DEFAULT 0)"
+        psql -q -c "INSERT INTO xe_bills (bill_id) VALUES (1)"
+        psql -q -c "CREATE TABLE xe_lines2 (line_id int PRIMARY KEY, bill_id int NOT NULL REFERENCES xe_bills ON DELETE CASCADE, amount numeric(8,2) NOT NULL)"
+        psql -q -c "CREATE FUNCTION xe_total() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN IF TG_OP <> ''INSERT'' THEN UPDATE xe_bills b SET total = coalesce((select sum(amount) from xe_lines2 l where l.bill_id = b.bill_id), 0) WHERE b.bill_id = OLD.bill_id; END IF; IF TG_OP <> ''DELETE'' THEN UPDATE xe_bills b SET total = coalesce((select sum(amount) from xe_lines2 l where l.bill_id = b.bill_id), 0) WHERE b.bill_id = NEW.bill_id; END IF; RETURN NULL; END'"
+        psql -q -c "CREATE TRIGGER xe_total_t AFTER INSERT OR UPDATE OR DELETE ON xe_lines2 FOR EACH ROW EXECUTE FUNCTION xe_total()"
+        psql -q -c "INSERT INTO xe_lines2 VALUES (1, 1, 10.00), (2, 1, 20.00), (3, 1, 5.00)"
+        psql -q -c "UPDATE xe_lines2 SET amount = 30.00 WHERE line_id = 2"
+        psql -q -c "DELETE FROM xe_lines2 WHERE line_id = 3"
+        psql -tA -F '|' -c "select bill_id, total from xe_bills order by bill_id" > total.txt
+        psql -q -c "UPDATE xe_bills SET total = 0 WHERE bill_id = 1"
+        psql -tA -F '|' -c "select b.bill_id, b.total, coalesce(sum(l.amount), 0) from xe_bills b left join xe_lines2 l on l.bill_id = b.bill_id group by b.bill_id, b.total having b.total <> coalesce(sum(l.amount), 0) order by b.bill_id" > drift.txt
+        psql -c "ALTER TABLE xe_bills ADD COLUMN calc numeric(8,2) GENERATED ALWAYS AS ((select sum(amount) from xe_lines2 l where l.bill_id = xe_bills.bill_id)) STORED" 2>&1 | head -1 > gen.txt
+        cat log.txt trig.txt reuse.txt dup.txt total.txt drift.txt gen.txt

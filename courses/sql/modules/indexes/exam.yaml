@@ -1,0 +1,964 @@
+id: indexes-exam
+title: "[[indexes]] exam: what the server will use, what it will walk past, and what it costs to keep"
+intro: |
+  Questions on the structure the server maintains beside the table and what every write to that table pays for it, the six access methods and the five operators the default one serves, the prefix rule for a key of several columns and the enumeration that rescues a query which breaks it, the two directions and the two places the empty values sit, the index that holds a fraction of the rows and the proof the planner needs before it may use one, the index built over the result of an expression and the promise that expression has to make, the plan that answers a query without opening the table and the map that decides whether it may, the difference between a rule the table declares and a structure that happens to enforce it, the seven reasons a perfectly good index is ignored, and the lock an ordinary build holds against the one that does not. Fifteen drawn per attempt.
+
+  The practical part asks you to measure which queries a key of several columns serves and which it does not, to build a partial index and an expression index and prove which conditions reach each of them, to make a query answerable out of the index alone and then take that away again, and to add an index to a table that is being written to without blocking the writer.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ix-what-it-is
+    question: "What is an index, physically?"
+    options:
+      - text: A second structure holding the indexed values and pointers to the rows, kept beside the table and updated by every write to it
+        correct: true
+      - A reordering of the table so the rows are stored in the indexed order
+      - A cached copy of the query results for the indexed column
+      - A list of page numbers attached to the table's own file
+    explain: "The table keeps its own order. The index is a separate file with its own pages, which is why it has its own size and why every write to the table has to write to it as well."
+  - id: e-ix-what-writes-cost
+    question: "A table has five indexes. What does one insert cost?"
+    options:
+      - text: A write to the table and a write to each of the five indexes
+        correct: true
+      - A write to the table only, with the indexes updated by the next vacuum
+      - A write to the table and one write shared between the indexes
+      - A write to the table and a write to the one index whose column changed
+    explain: "Every index on the table has to contain an entry for the new row, so the cost of an index is paid on every write, not only on the queries that use it."
+  - id: e-ix-primary-key
+    question: "You declare a primary key and create no indexes. How many indexes does the table have?"
+    options:
+      - text: One, because the primary key is enforced by a unique index the server creates for it
+        correct: true
+      - None, because a constraint is not an index
+      - One for each column of the key
+      - Two, a unique index and a separate null check
+    explain: "The uniqueness of a primary key is enforced by an index, so declaring the key builds one, and it is the first index most tables have."
+  - id: e-ix-planner-walks-past
+    question: "The planner considers an index and chooses a sequential scan instead. What has it decided?"
+    options:
+      - text: That reading the whole table costs less than reading the index and then visiting the rows it points at
+        correct: true
+      - That the index is invalid
+      - That the index does not contain the column in the condition
+      - That the statistics are missing
+    explain: "An index is one candidate access path among several, priced like the rest. Being ignored usually means the planner costed it and found it dearer."
+  - id: e-ix-size-of-all
+    question: "Which function gives the total size of every index on one table?"
+    options:
+      - text: pg_indexes_size
+        correct: true
+      - pg_relation_size
+      - pg_total_relation_size
+      - pg_table_size
+    explain: "pg_relation_size is one fork of one relation, pg_total_relation_size is the table plus its indexes plus its toast, and pg_indexes_size is the indexes alone."
+  - id: e-ix-operator-matters
+    question: "An index exists on a text column and a query filters it with a pattern that begins with a wildcard. What happens?"
+    options:
+      - text: The index cannot be used, because the condition does not fix any prefix of the stored values
+        correct: true
+      - The index is used and the pattern is applied to each entry
+      - The index is used backwards
+      - The index is used if the pattern is short enough
+    explain: "A B-tree is ordered by the value from the left, so a condition that says nothing about the start of the string gives it nowhere to begin."
+  - id: e-ix-mysql-type
+    question: "In a MySQL plan, what does a type column of ALL mean?"
+    options:
+      - text: Every row of the table is being read
+        correct: true
+      - Every column is being returned
+      - Every index on the table is being used
+      - All the rows match the condition
+    explain: "It is MySQL's name for a full table scan, and it is the value to look for when an index was expected."
+  - id: e-ix-sqlite-words
+    question: "SQLite prints SCAN for one query and SEARCH for another. What is the difference?"
+    options:
+      - text: SEARCH used an index to find the rows, SCAN read the table or index from end to end
+        correct: true
+      - SEARCH returned fewer rows
+      - SCAN used an index and SEARCH did not
+      - SEARCH is a prepared statement and SCAN is not
+    explain: "Those two words carry the whole of the plan in SQLite, and the index name follows the word when one was used."
+
+  - id: e-bt-six-types
+    question: "How many index access methods does a stock PostgreSQL offer, and which is the default?"
+    options:
+      - text: Six, with B-tree the default
+        correct: true
+      - Four, with hash the default
+      - Six, with GIN the default
+      - Three, with B-tree the default
+    explain: "brin, btree, gin, gist, hash and spgist are the six. B-tree is the default because it is the only one of them that serves ordering."
+  - id: e-bt-five-operators
+    question: "Which operators can a B-tree index serve?"
+    options:
+      - text: Less than, less than or equal, equals, greater than or equal, and greater than
+        correct: true
+      - Equals only
+      - Equals and the pattern operators
+      - Every operator defined for the type
+    explain: "Those five are the B-tree strategy numbers. Anything else, including not-equal, has no strategy and cannot be an index condition."
+  - id: e-bt-ordering-free
+    question: "A query orders by the same column an index is built on. What does the plan save?"
+    options:
+      - text: The sort, because the index entries are already in that order
+        correct: true
+      - The table reads, because the order is stored with the rows
+      - Nothing, because a sort is needed anyway
+      - The filter, because ordering implies a condition
+    explain: "Reading an index in order produces the rows in that order, which is why an index can answer an ORDER BY with a LIMIT by reading only the first few entries."
+  - id: e-bt-nulls-stored
+    question: "Are null values stored in a B-tree index?"
+    options:
+      - text: Yes, which is why a condition testing for null can be served by one
+        correct: true
+      - No, which is why a test for null always scans
+      - Only for a unique index
+      - Only when the column is declared not null
+    explain: "Empty values have a place in the ordering, so they have entries, and a query asking for them can find them through the index."
+  - id: e-bt-not-equal
+    question: "Why can a B-tree index not serve a not-equal condition?"
+    options:
+      - text: It matches everything except one value, so there is no range of the index to read and no saving in reading it
+        correct: true
+      - Not-equal is not a valid SQL operator
+      - The index would have to be read backwards
+      - Null values make the comparison undefined
+    explain: "An index narrows a scan to a contiguous range of entries. A condition that excludes one value leaves everything else, which is the whole index."
+  - id: e-bt-operator-class
+    question: "What does an operator class do?"
+    options:
+      - text: It tells the index how to compare values of a type, so a column can be indexed in more than one way
+        correct: true
+      - It restricts which users may use the index
+      - It chooses between the six access methods
+      - It defines the index's fill factor
+    explain: "The pattern operator classes exist exactly for this. They index a text column by byte order so a prefix pattern can be served under a collation where the default class cannot."
+  - id: e-bt-between
+    question: "An index serves a BETWEEN condition. What does the scan do?"
+    options:
+      - text: One descent of the tree to the first matching entry, then a walk along the leaves to the last
+        correct: true
+      - One descent per matching value
+      - A full read of the leaf level with a filter
+      - Two descents, one per bound, with the rows between them read from the table
+    explain: "The leaves are chained in order, so a range is a descent plus a walk, which is why a range costs little more than an equality on a narrow range."
+  - id: e-bt-height
+    question: "A B-tree over a few million rows is typically how many levels deep?"
+    options:
+      - text: Three or four, because each internal page holds hundreds of entries
+        correct: true
+      - One per million rows
+      - Two, always
+      - As many as there are distinct values
+    explain: "The fan-out is large, so the depth grows very slowly, and a lookup is a handful of page reads however big the table gets."
+
+  - id: e-mc-prefix-rule
+    question: "An index is built on (a, b, c). Which condition can it narrow?"
+    options:
+      - text: A condition on a alone
+        correct: true
+      - A condition on b alone
+      - A condition on c alone
+      - A condition on b and c together
+    explain: "The entries are sorted by a first, so only a leading prefix of the key gives a contiguous range to read."
+  - id: e-mc-skip-scan
+    question: "In PostgreSQL 18, a query constrains only the second column of a two-column index and the plan uses the index anyway. What happened?"
+    options:
+      - text: The server enumerated the distinct values of the leading column and ran one search per value
+        correct: true
+      - The index was read from end to end and filtered
+      - The planner rewrote the condition to include the leading column
+      - The index was rebuilt in the other order
+    explain: "This is a skip scan, new in PostgreSQL 18. It costs one descent per distinct value of the leading column, so it rescues a query when that count is small and is hopeless when it is large."
+  - id: e-mc-skip-limit
+    question: "When is a skip scan not worth it?"
+    options:
+      - text: When the leading column has many distinct values, because each one costs a descent of the tree
+        correct: true
+      - When the second column is a text column
+      - When the table has fewer than a thousand rows
+      - When the index is unique
+    explain: "Four descents is a bargain and five thousand is more work than reading the table, and the planner knows the distinct count from the statistics."
+  - id: e-mc-equality-then-range
+    question: "A query has an equality on one column and a range on another. How should the two be ordered in the key?"
+    options:
+      - text: The equality column first and the range column second
+        correct: true
+      - The range column first and the equality column second
+      - In the order they appear in the query
+      - By the number of distinct values, highest first
+    explain: "An equality fixes a point in the leading column, so the range that follows is one contiguous run of entries. The other way round the range spreads the equality's matches across the whole index."
+  - id: e-mc-ordering
+    question: "An index on (a, b) serves which ORDER BY without a sort?"
+    options:
+      - text: ORDER BY a, b
+        correct: true
+      - ORDER BY b, a
+      - ORDER BY b
+      - Any ordering of the two columns
+    explain: "The entries are in key order, so the index gives that one ordering, plus its exact reverse by reading backwards."
+  - id: e-mc-two-or-one
+    question: "Two single-column indexes against one index on both columns, for a query with an equality on each. Which wins and why?"
+    options:
+      - text: The composite, because it goes straight to the matching entries instead of combining two sets of row pointers
+        correct: true
+      - The two separate indexes, because the planner can choose between them
+      - Neither, they cost the same
+      - The two separate indexes, because they are smaller
+    explain: "Combining two indexes builds a bitmap of each and intersects them, which reads far more index than one descent into a composite."
+  - id: e-mc-gap
+    question: "An index on (a, b, c) meets a query with conditions on a and c. What does the plan do?"
+    options:
+      - text: It narrows on a through the index and applies the condition on c as a filter
+        correct: true
+      - It refuses the index entirely
+      - It narrows on a and c and ignores b
+      - It reads the index backwards
+    explain: "Without a condition on b there is no contiguous range for c, so c can only be checked against the entries the leading column selected."
+  - id: e-mc-column-order-cost
+    question: "Why does the order of the columns in a composite index matter more than which columns are in it?"
+    options:
+      - text: Because only a leading prefix can narrow a scan, so the same three columns in a different order serve a different set of queries
+        correct: true
+      - Because the first column is stored and the rest are pointers
+      - Because only the first column is sorted
+      - Because the index is smaller when the narrowest column is first
+    explain: "The contents are the same. What changes is which queries get a range to read and which get a filter."
+
+  - id: e-on-one-column
+    question: "An index is built ascending on one column. Which orderings can it serve without a sort?"
+    options:
+      - text: Both ascending and descending, because the leaves can be walked either way
+        correct: true
+      - Ascending only
+      - Descending only, by reversing the result
+      - Neither, an ORDER BY always sorts
+    explain: "A backward scan of the same index gives the reverse order, which is why a single column never needs a second index for the other direction."
+  - id: e-on-mixed-directions
+    question: "A query orders by one column ascending and another descending. What does an index on both columns ascending give it?"
+    options:
+      - text: Nothing for that ordering, because neither reading direction produces it
+        correct: true
+      - The ordering, after a cheap reverse of the second column
+      - The ordering, because direction is not stored in the index
+      - Half the ordering, with a sort for the rest
+    explain: "Forwards gives ascending and ascending, backwards gives descending and descending. A mixed ordering needs an index declared with mixed directions."
+  - id: e-on-matching-index
+    question: "How do you build an index that serves ORDER BY a ASC, b DESC without a sort?"
+    options:
+      - text: Declare the directions in the index, with a ascending and b descending
+        correct: true
+      - Build two indexes, one per column
+      - Build the index on b first
+      - It cannot be done with a B-tree
+    explain: "The direction is part of the key definition, and an index declared that way is read forwards for that ordering and backwards for its exact mirror."
+  - id: e-on-nulls-default
+    question: "Where does PostgreSQL put null values in an ascending index by default?"
+    options:
+      - text: Last, which matches the default of ORDER BY ascending
+        correct: true
+      - First
+      - They are not stored
+      - In a separate page at the end of the file
+    explain: "Ascending defaults to nulls last and descending to nulls first, and an ORDER BY that asks for the other placement needs an index declared to match."
+  - id: e-on-nulls-clause
+    question: "A query says ORDER BY c ASC NULLS FIRST and the index on c is the plain ascending one. What happens?"
+    options:
+      - text: The index does not serve that ordering and the server sorts
+        correct: true
+      - The index serves it, because the nulls are few
+      - The index is read backwards
+      - The query fails
+    explain: "Null placement is part of the order the index stores, so a query asking for the other placement has to sort unless an index was declared with that placement."
+  - id: e-on-what-to-declare
+    question: "When is it worth declaring directions or null placement on an index?"
+    options:
+      - text: When a query orders by several columns in mixed directions, or asks for a null placement other than the default
+        correct: true
+      - On every index, as a matter of habit
+      - Only on unique indexes
+      - Only when the column allows nulls
+    explain: "A single column needs nothing, because the backward scan covers it. The declarations earn their place only where no reading direction of the plain index produces what the query asked for."
+  - id: e-on-limit
+    question: "Why does a matching index matter most for a query with a LIMIT?"
+    options:
+      - text: Because the server can stop after reading the first few entries instead of sorting every matching row first
+        correct: true
+      - Because LIMIT is not allowed without an ORDER BY
+      - Because a sort cannot be limited
+      - Because the index stores the row count
+    explain: "Without the ordering the server must produce every matching row, sort them all and throw almost all of them away."
+  - id: e-on-mysql-desc
+    question: "MySQL accepts DESC in an index definition. Since which version does it mean anything?"
+    options:
+      - text: 8.0, before which the keyword was parsed and ignored
+        correct: true
+      - 5.5
+      - It still means nothing
+      - 8.4
+    explain: "Older versions accepted the word and built an ascending index anyway, which is a trap when reading an old schema."
+
+  - id: e-pi-what-it-is
+    question: "What is a partial index?"
+    options:
+      - text: An index with a WHERE clause, holding entries only for the rows that satisfy it
+        correct: true
+      - An index on part of a column's value
+      - An index that is built in stages
+      - An index that covers only some of the table's pages
+    explain: "On a column where almost every row says the same thing, it can be a small fraction of the size of the full index."
+  - id: e-pi-the-rule
+    question: "When may a query use a partial index?"
+    options:
+      - text: When the server can prove the query's condition implies the index's predicate
+        correct: true
+      - When the query's condition is exactly the predicate
+      - When the predicate column appears anywhere in the query
+      - Whenever the planner thinks it would be cheaper
+    explain: "Implication, not equality. An extra condition narrows the result and still qualifies, while a condition that is merely equivalent on today's rows does not."
+  - id: e-pi-not-equal-predicate
+    question: "A status column holds only two values and a partial index covers the rows where it is pending. A query asks for the rows where it is not done. Is the index used?"
+    options:
+      - text: No, because the server treats the set of values a column holds as a statistic rather than a guarantee
+        correct: true
+      - Yes, because the two conditions select the same rows
+      - Yes, if the statistics are current
+      - No, because a not-equal condition is never indexable
+    explain: "A proof that depends on which rows happen to exist today is not a proof, so the server will not make it."
+  - id: e-pi-key-choice
+    question: "A partial index has a predicate on the status column. What belongs in its key?"
+    options:
+      - text: A column the queries filter or order by, since every entry has the same status anyway
+        correct: true
+      - The status column, so the predicate can be checked
+      - Nothing, a predicate is enough
+      - The primary key
+    explain: "The predicate already fixes the status, so putting it in the key stores the same value in every entry and buys nothing."
+  - id: e-pi-parameter-trap
+    question: "A query uses a partial index from a shell and not from the application. What is the likeliest reason?"
+    options:
+      - text: The application sends the value as a parameter and a generic plan cannot prove the implication
+        correct: true
+      - The application connects as a different user
+      - The application's statement is cached
+      - The index is invalid
+    explain: "A custom plan knows the actual value and the proof goes through. A generic plan is built for any value, and a parameter might be the one the predicate excludes."
+  - id: e-pi-null-case
+    question: "A column is empty on ninety-nine per cent of rows and searched only for the rest. What is the clearest index for it?"
+    options:
+      - text: A partial index whose predicate is that the column is not null
+        correct: true
+      - A full index, because empty values are stored anyway
+      - An expression index over a coalesce of the column
+      - No index at all
+    explain: "The full index holds an entry for every empty row and is many times the size, and a strict comparison in a query implies the column is not empty, so the proof goes through."
+  - id: e-pi-unique-subset
+    question: "One active subscription per customer, any number of cancelled ones. How is that expressed?"
+    options:
+      - text: A unique index over the customer, partial on the rows that are active
+        correct: true
+      - A unique constraint on the customer and the status
+      - A check constraint
+      - A trigger, since no index can express it
+    explain: "It is the one thing in the lesson that cannot be written as a table constraint, which is why the error names an index rather than a constraint."
+  - id: e-pi-maintenance
+    question: "A hundred thousand rows are inserted and none of them satisfy a partial index's predicate. What happens to that index?"
+    options:
+      - text: Nothing, it is not written to at all
+        correct: true
+      - It grows by one entry per row
+      - It is marked for rebuilding
+      - Its statistics go stale
+    explain: "That is the half of the saving people forget. A partial index skips the write as well as the space for every row that fails the predicate."
+
+  - id: e-ei-what-it-holds
+    question: "What does an expression index hold?"
+    options:
+      - text: The values the expression produces, rather than the values in any column
+        correct: true
+      - The column's values, with the expression applied at read time
+      - A copy of the expression's source text
+      - One entry per distinct result of the expression
+    explain: "Which is why a condition on that expression becomes an index condition instead of a filter applied to every row."
+  - id: e-ei-matching
+    question: "When may a query use an expression index?"
+    options:
+      - text: When the query contains the same expression, compared on the parsed form rather than the text
+        correct: true
+      - When the query's condition mentions the same column
+      - When the expressions produce the same values for the rows in the table
+      - Whenever the planner finds it cheaper
+    explain: "Whitespace and the order of commutative arguments do not matter; the function and its arguments must be the same, and there is no partial credit."
+  - id: e-ei-immutable
+    question: "Why must an indexed expression be immutable?"
+    options:
+      - text: The value is computed once when the row is written and never looked at again, so an expression that could answer differently later would leave the index wrong
+        correct: true
+      - Because the planner cannot cost a volatile function
+      - Because the index would have to be rebuilt on every query
+      - Because the catalog cannot store a volatile expression
+    explain: "The expression may depend on nothing but its arguments, so not the clock, not the session and not the contents of any table."
+  - id: e-ei-timezone-cast
+    question: "Why is a cast from a timestamp without a time zone to one with a time zone refused in an index expression?"
+    options:
+      - text: It uses the session's time zone setting, so a session with another setting would get a different answer
+        correct: true
+      - Time zone aware types cannot be indexed
+      - The cast is not a function
+      - It produces a value too wide for an index entry
+    explain: "That cast is stable rather than immutable, and stable is not enough. A cast of the same timestamp to a date is immutable, because the date is in the row."
+  - id: e-ei-statistics
+    question: "What else does creating an expression index give the planner?"
+    options:
+      - text: Statistics for the expression, stored against the index name, where before there were none
+        correct: true
+      - A lower cost estimate for every plan
+      - A guarantee that the expression is deterministic
+      - A cached result for each distinct value
+    explain: "Without them the planner falls back to a fixed guess for a condition on an expression, which is one of the commonest causes of a plan that makes no sense."
+  - id: e-ei-unique-normalised
+    question: "How do you say that two accounts may not differ only by capitalisation?"
+    options:
+      - text: A unique index over the lowercased column
+        correct: true
+      - A unique constraint on the column with a case-insensitive collation clause
+      - A check constraint comparing the column with its lowercased form
+      - A trigger that rejects the second row
+    explain: "There is no way to write it as a table constraint, which makes it the second thing in the module that only an index can do."
+  - id: e-ei-own-function
+    question: "You mark your own function immutable and index it. What does the server do with that label?"
+    options:
+      - text: It believes it, so a function that is not immutable produces an index that silently disagrees with the table
+        correct: true
+      - It verifies the function by calling it twice
+      - It refuses the index unless the function is written in SQL
+      - It recomputes the expression on every read to check
+    explain: "The label is a promise and not a check, and a function whose behaviour ever changes leaves every index over it wrong and in need of a rebuild."
+  - id: e-ei-mysql-parens
+    question: "What does MySQL need that PostgreSQL does not, to index an expression?"
+    options:
+      - text: A second pair of parentheses around the expression, without which the parser reads it as a column name
+        correct: true
+      - The expression wrapped in a stored function
+      - A generated column to index instead
+      - An explicit index type
+    explain: "Functional key parts arrived in 8.0.13, and the extra parentheses are what distinguishes them from an ordinary column in the index definition."
+
+  - id: e-co-what-it-saves
+    question: "What does an index-only scan avoid?"
+    options:
+      - text: Fetching the rows, because every column the query needs is already in the index
+        correct: true
+      - Reading the index, because the answer is in the table
+      - The sort, because the index is ordered
+      - The planning, because the query is answered from a cache
+    explain: "The second half of an ordinary index scan is usually the expensive one, because the rows are scattered across the table in whatever order they were written."
+  - id: e-co-visibility-map
+    question: "Why does PostgreSQL need the visibility map for an index-only scan?"
+    options:
+      - text: Because an index entry does not say whether the row it points at is visible to this transaction
+        correct: true
+      - Because the index does not store the column values
+      - Because the index may be out of date
+      - Because the map holds the row pointers
+    explain: "Visibility lives in the row, so a scan that never opened the table would return deleted rows and rows from uncommitted transactions. A map bit saying every row on a page is visible to everybody is what makes the fetch skippable."
+  - id: e-co-vacuum
+    question: "A table has never been vacuumed. What does that do to an index-only scan?"
+    options:
+      - text: It cannot be chosen, because no page is marked all-visible, so every entry would need a fetch anyway
+        correct: true
+      - It runs but returns stale rows
+      - It runs normally, the map is built by analyze
+      - It fails with an error
+    explain: "Nothing sets that bit except a vacuum, which is why a vacuum changes the plan for the same query."
+  - id: e-co-heap-fetches
+    question: "A plan says Index Only Scan and Heap Fetches is a large number. What does that mean?"
+    options:
+      - text: The visibility map is out of date, so the scan is doing the work of an ordinary index scan plus the bookkeeping
+        correct: true
+      - The index is missing a column
+      - The index is invalid
+      - The query returned a large number of rows
+    explain: "That line is the honest measure of the feature, which is why a measurement taken on a freshly vacuumed table can mislead."
+  - id: e-co-included-cannot
+    question: "Which of these can an included column not do?"
+    options:
+      - text: Narrow a scan, supply an ordering or take part in uniqueness
+        correct: true
+      - Be returned by a query
+      - Be a column of a type with no ordering
+      - Appear in a unique index
+    explain: "It is stored in the leaf entries and nowhere else. A column that has to do any of those three jobs belongs in the key."
+  - id: e-co-include-reasons
+    question: "What is the clearest use of the INCLUDE clause?"
+    options:
+      - text: A column with no default ordering, such as a document, which could not be a key column at all
+        correct: true
+      - A column that the query filters on
+      - A column that the query orders by
+      - The leading column of the key
+    explain: "A key column needs a B-tree operator class and an included column does not, because an included column is never compared."
+  - id: e-co-unique-passenger
+    question: "A unique index on one column includes a second. What is unique?"
+    options:
+      - text: The key column alone
+        correct: true
+      - The pair of columns
+      - Neither, an included column makes the index non-unique
+      - Both columns independently
+    explain: "An insert repeating the key is rejected although the included value differs, which gives a covered lookup and a constraint from one structure."
+  - id: e-co-mysql-free
+    question: "Why is a MySQL query returning a secondary index's column and the primary key covered without anybody adding anything?"
+    options:
+      - text: Because InnoDB stores the rows inside the primary key tree, so every secondary entry holds the primary key value
+        correct: true
+      - Because MySQL caches the primary key separately
+      - Because MySQL adds every column to every index
+      - Because the primary key is a separate covering index
+    explain: "The secondary entry holds the indexed columns and the primary key value rather than a pointer to a location, so the identity comes for free."
+
+  - id: e-uc-how-enforced
+    question: "How does PostgreSQL enforce a unique constraint?"
+    options:
+      - text: With a unique index, which the constraint declaration creates
+        correct: true
+      - With a check run by the constraint machinery after each statement
+      - With a trigger
+      - With a lock on the column
+    explain: "Every insert consults the index, and the error you get is produced by the index code."
+  - id: e-uc-index-no-constraint
+    question: "You create a unique index directly. How many unique constraints does the table gain?"
+    options:
+      - text: None, because creating the index does not create a constraint
+        correct: true
+      - One, with a generated name
+      - One, named after the index
+      - It depends on whether the column is nullable
+    explain: "The implication runs one way only. The constraint builds an index; the index does not build a constraint."
+  - id: e-uc-error-wording
+    question: "An insert fails with a message saying it violates unique constraint followed by a name, and there is no constraint by that name. What is it?"
+    options:
+      - text: The name of a unique index with no constraint behind it
+        correct: true
+      - A constraint in another schema
+      - A deferred constraint that has not been recorded yet
+      - A bug in the error message
+    explain: "The message should be read as naming the thing that was violated rather than a catalog object, and this is the single most effective source of confusion in this part of PostgreSQL."
+  - id: e-uc-foreign-key
+    question: "May a foreign key reference a column that has only a unique index and no unique constraint?"
+    options:
+      - text: Yes, as long as the index is a plain complete unique index on columns
+        correct: true
+      - No, a constraint is required
+      - Only if the index is also the primary key
+      - Only in a deferrable foreign key
+    explain: "The server needs the referenced columns to be provably unique and takes a unique index as that proof. Partial, expression and deferrable indexes are refused."
+  - id: e-uc-what-constraint-buys
+    question: "What does declaring a constraint buy over creating the same unique index?"
+    options:
+      - text: The index cannot be dropped while the constraint stands, and the intent is recorded rather than inferred
+        correct: true
+      - A faster check on insert
+      - Null values are rejected
+      - The index is maintained lazily
+    explain: "A plain unique index is an ordinary object anybody with the privilege can drop, with the uniqueness gone with it and nothing recording that it was ever intended."
+  - id: e-uc-nulls
+    question: "A unique column allows nulls. How many empty rows may it hold?"
+    options:
+      - text: Any number, because the standard treats two empty values as different from each other
+        correct: true
+      - One
+      - None
+      - One per other distinct value
+    explain: "It is correct and is what the standard says and is not what most people writing the column had in mind. NULLS NOT DISTINCT, from PostgreSQL 15, changes it."
+  - id: e-uc-deferrable-cost
+    question: "A table's unique constraint is deferrable. What can it no longer do?"
+    options:
+      - text: Act as the arbiter of an ON CONFLICT clause
+        correct: true
+      - Reject duplicates at all
+      - Be enforced by an index
+      - Appear in the constraint catalog
+    explain: "The upsert needs to know which constraint it is resolving against before the statement runs, and a deferrable constraint is not checked at that point."
+  - id: e-uc-two-steps
+    question: "How do you add a unique constraint to a large live table without blocking writes for the length of the build?"
+    options:
+      - text: Build the index concurrently, then attach it with ALTER TABLE ADD CONSTRAINT USING INDEX
+        correct: true
+      - Declare the constraint and let the server build the index concurrently
+      - Create the constraint as deferrable and validate it later
+      - Add the constraint NOT VALID and validate it afterwards
+    explain: "The plain form builds its index while holding a lock that blocks every write, and the two-step version does the slow part concurrently and the catalog change in a moment."
+
+  - id: e-wi-crossover
+    question: "An index serves a condition matching a thousand rows and is ignored for one matching two hundred thousand of the same table. Why?"
+    options:
+      - text: Past some fraction of the table, reading every page once in order is cheaper than a scattered visit per matching row
+        correct: true
+      - The index cannot return more than a few thousand rows
+      - The wider condition is not indexable
+      - The statistics are stale
+    explain: "Where that line falls depends on the data, and the planner's job is to work out where."
+  - id: e-wi-correlation
+    question: "Two columns hold the same values, one in insertion order and one shuffled, and the same range condition gets two different plans. What explains it?"
+    options:
+      - text: Physical correlation, because an index scan over an ordered column reads the table almost sequentially
+        correct: true
+      - The shuffled column has more distinct values
+      - The ordered column's index is smaller
+      - The shuffled column's statistics are stale
+    explain: "It is also why a measurement on a freshly loaded table misleads, since data loaded in key order is perfectly correlated and the correlation decays as the table is updated."
+  - id: e-wi-stale-stats
+    question: "A query that was fast yesterday is slow today after a bulk load. What is the first thing to try?"
+    options:
+      - text: An analyze, because the planner's row count is still the old one
+        correct: true
+      - A reindex
+      - Dropping and recreating the index
+      - Raising the work memory
+    explain: "It is the most common cause of a plan that is obviously wrong on a table written to in bulk, and autovacuum's own analyze is why the problem usually goes away on its own and comes back on the next load."
+  - id: e-wi-cast
+    question: "A plan shows the left side of the condition as the column wrapped in a cast. What does that tell you?"
+    options:
+      - text: The condition is not about the indexed value, so the index on that column cannot serve it
+        correct: true
+      - The index needs rebuilding
+      - The cast is free and the index is still used
+      - The column's type is wrong
+    explain: "A placeholder bound as the wrong type does exactly this, which is why the same query can use the index from a shell and not from an application."
+  - id: e-wi-or
+    question: "A query has an OR of two conditions and only one of the columns is indexed. What does the plan do?"
+    options:
+      - text: It examines every row, because an OR is served only if every branch can be
+        correct: true
+      - It uses the one index and filters the rest
+      - It runs two queries and combines them
+      - It uses the index for one branch and a skip scan for the other
+    explain: "The fix is often to index the other column, and sometimes to write the query as two queries combined with a union."
+  - id: e-wi-wrong-index
+    question: "A plan is an index scan with a very large Rows Removed by Filter. What has gone wrong?"
+    options:
+      - text: The planner used an index that gives the ordering and expected the matching rows to be spread evenly through it, and they are not
+        correct: true
+      - The index is invalid
+      - The statistics are missing
+      - The index is too small
+    explain: "It is the one failure in the lesson that a sequential scan would have handled better, and the fix is usually a partial index containing only the matching rows."
+  - id: e-wi-random-page-cost
+    question: "Which planner setting is a statement about the hardware rather than about a query?"
+    options:
+      - text: random_page_cost
+        correct: true
+      - enable_seqscan
+      - work_mem
+      - cpu_tuple_cost
+    explain: "Its default of four describes a mechanical disk, so on storage where a random read costs nearly as much as a sequential one every index plan in the database is being priced too high."
+  - id: e-wi-unused
+    question: "How do you find the indexes nothing needs?"
+    options:
+      - text: The scan counter in the statistics view, remembering that it is per database and resets with the statistics
+        correct: true
+      - The size column in a listing of the table's indexes
+      - The invalid flag in the index catalog
+      - The last analyze time
+    explain: "A count of zero after a representative period means nothing has needed it, with the caution that an index enforcing a unique constraint can show zero and still be doing its job."
+
+  - id: e-bd-plain-lock
+    question: "Which lock does an ordinary CREATE INDEX hold on the table?"
+    options:
+      - text: ShareLock, which blocks every write and lets reads through
+        correct: true
+      - AccessExclusiveLock, which blocks everything
+      - ShareUpdateExclusiveLock
+      - RowExclusiveLock
+    explain: "For the duration of the build, every insert, update and delete against the table queues up behind it."
+  - id: e-bd-cic-lock
+    question: "Which lock does CREATE INDEX CONCURRENTLY hold instead?"
+    options:
+      - text: ShareUpdateExclusiveLock, which does not conflict with the lock writers take
+        correct: true
+      - AccessShareLock
+      - No lock at all
+      - ShareLock, briefly
+    explain: "It conflicts with itself, with ShareLock and with stronger modes, so a concurrent build cannot run beside a vacuum or an ordinary build, but writes carry on."
+  - id: e-bd-why-slower
+    question: "Why does a concurrent build take longer?"
+    options:
+      - text: It scans the table twice and waits three times for transactions that started before each phase
+        correct: true
+      - It builds the index one row at a time
+      - It runs single threaded by design
+      - It writes the index twice
+    explain: "The second scan catches rows written during the first, and the waits make the phases safe."
+  - id: e-bd-hang
+    question: "A concurrent build has been running for hours on a table nothing else is writing to. What is the likeliest cause?"
+    options:
+      - text: An old open transaction somewhere else in the database that the build is waiting for
+        correct: true
+      - A missing analyze on the table
+      - A lock held by autovacuum
+      - A full disk
+    explain: "The waits are for transactions, not for the table, and the build holds its own ShareUpdateExclusiveLock throughout, which also blocks the autovacuum of that table."
+  - id: e-bd-transaction
+    question: "Why can CREATE INDEX CONCURRENTLY not run inside a transaction block?"
+    options:
+      - text: It commits several times, once per phase
+        correct: true
+      - It takes a lock transactions may not take
+      - It writes to the catalog outside the transaction system
+      - It would hold the transaction open too long
+    explain: "Which means a migration that wants to be all-or-nothing has to use the ordinary form, and a concurrent build has to be a step of its own."
+  - id: e-bd-invalid
+    question: "A concurrent unique build failed on a duplicate. What is left behind?"
+    options:
+      - text: An index that no query may use, whose name blocks the retry until it is dropped
+        correct: true
+      - Nothing, the build rolls itself back
+      - A valid index missing the duplicate rows
+      - A lock on the table until the next restart
+    explain: "Depending on which phase failed it may also still be maintained by every write, which is the expensive case."
+  - id: e-bd-find-invalid
+    question: "How do you find every invalid index in a database?"
+    options:
+      - text: Select from pg_index where indisvalid is false
+        correct: true
+      - Read the size column of a listing of each table's indexes
+      - Run a reindex and read the warnings
+      - Check the scan counter in the statistics view
+    explain: "They do not appear in any plan and nothing warns about them, so databases accumulate one per concurrent build anybody ever interrupted."
+  - id: e-bd-reindex
+    question: "What does REINDEX INDEX CONCURRENTLY do?"
+    options:
+      - text: It builds a second copy, swaps the names and drops the original, so it needs room for both at once
+        correct: true
+      - It rewrites the existing file in place
+      - It marks the pages reusable for the next vacuum
+      - It drops the index and creates it again under the same name
+    explain: "An interrupted rebuild leaves the second copy behind with a ccnew suffix and never damages the original."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the table it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Take plans with `explain (costs off)` and strip the leading spaces and the arrow from each line you keep, so a node name stands on its own. Where a task wants a measured plan it says so. Poll for the state you are waiting for rather than sleeping for a guess.
+  tasks:
+    - id: p-the-key-of-several-columns
+      title: Which queries a key of two columns serves
+      goal: |
+        Work in `/home/learner/lab/exam-indexes/one`. The table `xi_a (id bigserial primary key, cust int, created_at timestamp, amount numeric(10,2), note text)` holds 200,000 rows across 5,000 customers, and nothing is indexed but the primary key.
+
+        Build one index called `xi_a_ck` on the customer and the timestamp, in that order, and analyze the table.
+
+        Record in `first.txt` one line, the scan node for a query selecting the note where the customer is 7.
+
+        Record in `cond.txt` one line, the index condition from the plan for a query selecting the note where the customer is 7 and the timestamp is at or after `2026-01-05 00:00:00`, with the leading spaces stripped and the whole of the condition kept.
+
+        Record in `alone.txt` one line, the scan node for a query selecting the note where the timestamp is at or after `2026-01-10 00:00:00` and nothing is said about the customer.
+
+        Record in `sorts.txt` two lines, for an ordering by customer then timestamp ascending and then for an ordering by customer ascending and timestamp descending, each being the words `no sort` if the plan contains no sort key and the word `sort` if it does. Both queries select the identity and take the first ten rows.
+      folder: /home/learner/lab/exam-indexes/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-indexes/one
+        rm -f /home/learner/lab/exam-indexes/one/first.txt /home/learner/lab/exam-indexes/one/cond.txt /home/learner/lab/exam-indexes/one/alone.txt /home/learner/lab/exam-indexes/one/sorts.txt
+        psql -q -c "drop table if exists xi_a" 2>/dev/null
+        psql -q -c "create table xi_a (id bigserial primary key, cust int not null, created_at timestamp not null, amount numeric(10,2) not null, note text not null) with (parallel_workers = 0)" -c "insert into xi_a (cust, created_at, amount, note) select (g % 5000) + 1, timestamp '2026-01-01 00:00:00' + (g % 20000) * interval '1 minute', ((g % 10000) / 100.0)::numeric(10,2), 'n' || g from generate_series(1, 200000) g"
+      hints:
+        - 'The sed expression that strips both the indent and the arrow is two substitutions in one program.'
+        - 'The index condition is one line of the plan, found by grepping for the words that name it.'
+        - 'A plan needs no sort when a grep for the sort key line counts nothing.'
+      checks:
+        - name: The leading column alone reaches the index
+          run: cd /home/learner/lab/exam-indexes/one && test -s first.txt && cat first.txt
+          expect: |
+            Bitmap Heap Scan on xi_a
+        - name: Both columns end up in the index condition
+          run: cd /home/learner/lab/exam-indexes/one && test -s cond.txt && cat cond.txt
+          expect: |
+            Index Cond: ((cust = 7) AND (created_at >= '2026-01-05 00:00:00'::timestamp without time zone))
+        - name: The second column alone does not reach it
+          run: cd /home/learner/lab/exam-indexes/one && test -s alone.txt && cat alone.txt
+          expect: |
+            Seq Scan on xi_a
+        - name: One ordering is free and the other is not
+          run: cd /home/learner/lab/exam-indexes/one && test -s sorts.txt && cat sorts.txt
+          expect: |
+            no sort
+            sort
+      solution: |
+        cd /home/learner/lab/exam-indexes/one
+        psql -q -c "create index xi_a_ck on xi_a (cust, created_at)" -c "analyze xi_a"
+        psql -tAq -c "explain (costs off) select note from xi_a where cust = 7" | sed -n '1p' | sed 's/^ *//; s/^-> *//' > first.txt
+        psql -tAq -c "explain (costs off) select note from xi_a where cust = 7 and created_at >= timestamp '2026-01-05 00:00:00'" | grep "Index Cond" | sed 's/^ *//' > cond.txt
+        psql -tAq -c "explain (costs off) select note from xi_a where created_at >= timestamp '2026-01-10 00:00:00'" | sed -n '1p' | sed 's/^ *//; s/^-> *//' > alone.txt
+        rm -f sorts.txt
+        for q in "order by cust, created_at" "order by cust, created_at desc"; do
+          if [ "$(psql -tAq -c "explain (costs off) select id from xi_a $q limit 10" | grep -c 'Sort Key')" = "0" ]; then echo "no sort" >> sorts.txt; else echo sort >> sorts.txt; fi
+        done
+
+    - id: p-some-rows-and-an-expression
+      title: An index over some of the rows and one over a function of them
+      goal: |
+        Work in `/home/learner/lab/exam-indexes/two`. The table `xi_b (id bigserial primary key, status text, email text, note text)` holds 200,000 rows of which every hundredth is pending and the rest are done, and the address of each row is mixed case.
+
+        Build a partial index called `xi_b_p` on the identity, covering only the pending rows, and a unique index called `xi_b_e` over the lowercased address. Analyze the table.
+
+        Record in `partial.txt` two lines, the scan node for a query selecting the note where the status is pending, and then the scan node for a query selecting the note where the status is one of pending and done.
+
+        Record in `expr.txt` two lines, the scan node for a query selecting the note where the lowercased address equals `user42@example.com`, and then the scan node for a query selecting the note where the address itself equals `User42@Example.COM`.
+
+        Record in `refused.txt` two lines. The first is the four words at the end of the error from trying to build an index over the day of the current time, starting at the word must. The second is the first eight words of the error from inserting a row whose address is the same as an existing one apart from its capitalisation, starting at the word duplicate.
+
+        Record in `size.txt` one line, a single letter saying whether the partial index is smaller on disk than the expression index.
+      folder: /home/learner/lab/exam-indexes/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-indexes/two
+        rm -f /home/learner/lab/exam-indexes/two/partial.txt /home/learner/lab/exam-indexes/two/expr.txt /home/learner/lab/exam-indexes/two/refused.txt /home/learner/lab/exam-indexes/two/size.txt
+        psql -q -c "drop table if exists xi_b" 2>/dev/null
+        psql -q -c "create table xi_b (id bigserial primary key, status text not null, email text not null, note text not null) with (parallel_workers = 0)" -c "insert into xi_b (status, email, note) select case when g % 100 = 0 then 'pending' else 'done' end, 'User' || g || '@Example.COM', 'n' || g from generate_series(1, 200000) g"
+        true
+      hints:
+        - 'A partial index is an ordinary create index with a where clause on the end, and the predicate column does not belong in the key.'
+        - 'The two error sentences are easiest to pull out with grep for the exact phrase.'
+        - 'pg_relation_size takes an index name, and a comparison of two of them is a boolean the server prints as one letter.'
+      checks:
+        - name: The partial index serves its predicate and not a condition that widens it
+          run: cd /home/learner/lab/exam-indexes/two && test -s partial.txt && cat partial.txt
+          expect: |
+            Index Scan using xi_b_p on xi_b
+            Seq Scan on xi_b
+        - name: The expression index serves the expression and not the bare column
+          run: cd /home/learner/lab/exam-indexes/two && test -s expr.txt && cat expr.txt
+          expect: |
+            Index Scan using xi_b_e on xi_b
+            Seq Scan on xi_b
+        - name: One expression is refused and one duplicate address is rejected
+          run: cd /home/learner/lab/exam-indexes/two && test -s refused.txt && cat refused.txt
+          expect: |
+            must be marked IMMUTABLE
+            duplicate key value violates unique constraint
+        - name: The partial index is the smaller of the two
+          run: cd /home/learner/lab/exam-indexes/two && test -s size.txt && cat size.txt
+          expect: |
+            t
+      solution: |
+        cd /home/learner/lab/exam-indexes/two
+        psql -q -c "create index xi_b_p on xi_b (id) where status = 'pending'" -c "create unique index xi_b_e on xi_b (lower(email))" -c "analyze xi_b"
+        psql -tAq -c "explain (costs off) select note from xi_b where status = 'pending'" | sed -n '1p' | sed 's/^ *//; s/^-> *//' > partial.txt
+        psql -tAq -c "explain (costs off) select note from xi_b where status in ('pending', 'done')" | sed -n '1p' | sed 's/^ *//; s/^-> *//' >> partial.txt
+        psql -tAq -c "explain (costs off) select note from xi_b where lower(email) = 'user42@example.com'" | sed -n '1p' | sed 's/^ *//; s/^-> *//' > expr.txt
+        psql -tAq -c "explain (costs off) select note from xi_b where email = 'User42@Example.COM'" | sed -n '1p' | sed 's/^ *//; s/^-> *//' >> expr.txt
+        psql -c "create index xi_b_bad on xi_b (date_trunc('day', now()))" 2>&1 | grep -o "must be marked IMMUTABLE" > refused.txt
+        psql -q -c "insert into xi_b (status, email, note) values ('done', 'USER42@EXAMPLE.com', 'dup')" 2>&1 | grep -o "duplicate key value violates unique constraint" >> refused.txt
+        psql -tAc "select pg_relation_size('xi_b_p') < pg_relation_size('xi_b_e')" > size.txt
+
+    - id: p-answering-out-of-the-index
+      title: Answering a query without opening the table
+      goal: |
+        Work in `/home/learner/lab/exam-indexes/three`. The table `xi_c (id bigserial primary key, cust int, amount numeric(10,2), doc json, note text)` holds 200,000 rows and has autovacuum turned off, and nothing is indexed but the primary key.
+
+        Build one index called `xi_c_ci` on the customer carrying the amount as a column that is not part of the key, and analyze the table.
+
+        Record in `before.txt` one line, the scan node for a query selecting the customer and the amount where the customer is 7, taken before the table has been vacuumed.
+
+        Vacuum the table and record in `after.txt` two lines, the scan node for the same query and then the line of the measured plan that says how many rows were fetched from the table, both with the leading spaces stripped and the node line with the measurement in brackets removed.
+
+        Record in `wider.txt` one line, the scan node for the same query with the note added to the select list.
+
+        Record in `doc.txt` two lines. The first is the six words of the error from trying to build an index whose key is the document column, starting at the word has. The second is the words `include accepted` if an index on the customer carrying the document as a column that is not part of the key is created without complaint.
+      folder: /home/learner/lab/exam-indexes/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-indexes/three
+        rm -f /home/learner/lab/exam-indexes/three/before.txt /home/learner/lab/exam-indexes/three/after.txt /home/learner/lab/exam-indexes/three/wider.txt /home/learner/lab/exam-indexes/three/doc.txt
+        psql -q -c "drop table if exists xi_c" 2>/dev/null
+        psql -q -c "create table xi_c (id bigserial primary key, cust int not null, amount numeric(10,2) not null, doc json not null, note text not null) with (parallel_workers = 0, autovacuum_enabled = false)" -c "insert into xi_c (cust, amount, doc, note) select (g % 2000) + 1, ((g % 10000) / 100.0)::numeric(10,2), json_build_object('k', g), 'n' || g from generate_series(1, 200000) g"
+        true
+      hints:
+        - 'A column carried but not part of the key goes in an include clause after the key.'
+        - 'The measured plan is explain with analyze, and the options that keep it stable are costs off, timing off, summary off and buffers off.'
+        - 'Removing the measurement from a node line is one sed substitution from the opening bracket to the end.'
+      checks:
+        - name: Without a vacuum the plan still opens the table
+          run: cd /home/learner/lab/exam-indexes/three && test -s before.txt && cat before.txt
+          expect: |
+            Bitmap Heap Scan on xi_c
+        - name: After the vacuum the query is answered out of the index
+          run: cd /home/learner/lab/exam-indexes/three && test -s after.txt && cat after.txt
+          expect: |
+            Index Only Scan using xi_c_ci on xi_c
+            Heap Fetches: 0
+        - name: A column outside the index brings the table back
+          run: cd /home/learner/lab/exam-indexes/three && test -s wider.txt && cat wider.txt
+          expect: |
+            Bitmap Heap Scan on xi_c
+        - name: The document is refused as a key and accepted as a passenger
+          run: cd /home/learner/lab/exam-indexes/three && test -s doc.txt && cat doc.txt
+          expect: |
+            has no default operator class
+            include accepted
+      solution: |
+        cd /home/learner/lab/exam-indexes/three
+        psql -q -c "create index xi_c_ci on xi_c (cust) include (amount)" -c "analyze xi_c"
+        psql -tAq -c "explain (analyze, costs off, timing off, summary off, buffers off) select cust, amount from xi_c where cust = 7" | sed -n '1p' | sed 's/^ *//; s/^-> *//; s/ (actual.*//' > before.txt
+        psql -q -c "vacuum xi_c"
+        psql -tAq -c "explain (analyze, costs off, timing off, summary off, buffers off) select cust, amount from xi_c where cust = 7" | sed -n '1p' | sed 's/^ *//; s/^-> *//; s/ (actual.*//' > after.txt
+        psql -tAq -c "explain (analyze, costs off, timing off, summary off, buffers off) select cust, amount from xi_c where cust = 7" | grep "Heap Fetches" | sed 's/^ *//' >> after.txt
+        psql -tAq -c "explain (costs off) select cust, amount, note from xi_c where cust = 7" | sed -n '1p' | sed 's/^ *//; s/^-> *//' > wider.txt
+        psql -c "create index xi_c_dk on xi_c (doc)" 2>&1 | grep -o "has no default operator class" > doc.txt
+        psql -q -c "create index xi_c_di on xi_c (cust) include (doc)" && echo "include accepted" >> doc.txt
+
+    - id: p-adding-one-to-a-live-table
+      title: Adding an index to a table that is being written to
+      goal: |
+        Work in `/home/learner/lab/exam-indexes/four`. The table `xi_d (id int, note text)` holds a million rows and has no indexes at all.
+
+        Build an index called `xi_d_n` on the note in the background, in the form that does not block writers.
+
+        While it runs, record in `mode.txt` one line, the granted lock mode on the table held by a session other than your own, read from `pg_locks` joined to `pg_stat_activity`. Poll for the lock rather than sleeping a fixed time.
+
+        Still while it runs, insert one row with a lock timeout of one second, and record in `wrote.txt` one line, the line psql printed for the insert.
+
+        Once the build is finished, start a concurrent rebuild of the same index with a statement timeout of two hundred milliseconds so that it is interrupted, and record in `leftover.txt` one line of the name of the index left behind and its valid flag, joined with a bar.
+
+        Then drop that leftover without locking the table, and record in `clean.txt` one line, the number of invalid indexes left on the table.
+      folder: /home/learner/lab/exam-indexes/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-indexes/four
+        rm -f /home/learner/lab/exam-indexes/four/mode.txt /home/learner/lab/exam-indexes/four/wrote.txt /home/learner/lab/exam-indexes/four/leftover.txt /home/learner/lab/exam-indexes/four/clean.txt
+        psql -q -c "drop table if exists xi_d" 2>/dev/null
+        psql -q -c "create table xi_d (id int, note text)" -c "insert into xi_d select g, 'row ' || g from generate_series(1, 1000000) g" -c "analyze xi_d"
+        true
+      hints:
+        - 'A background build is a psql in a subshell ending with an ampersand, followed by a poll loop and a wait.'
+        - 'The granted row is the one whose granted column is true and whose pid is not pg_backend_pid.'
+        - 'A statement timeout and the rebuild can be two options of one psql, because they share a session.'
+      checks:
+        - name: The concurrent build holds the weak mode
+          run: cd /home/learner/lab/exam-indexes/four && test -s mode.txt && cat mode.txt
+          expect: |
+            ShareUpdateExclusiveLock
+        - name: A write issued during the build goes through
+          run: cd /home/learner/lab/exam-indexes/four && test -s wrote.txt && cat wrote.txt
+          expect: |
+            INSERT 0 1
+        - name: The interrupted rebuild leaves an invalid copy
+          run: cd /home/learner/lab/exam-indexes/four && test -s leftover.txt && cat leftover.txt
+          expect: |
+            xi_d_n_ccnew|f
+        - name: The concurrent drop clears it
+          run: cd /home/learner/lab/exam-indexes/four && test -s clean.txt && cat clean.txt
+          expect: |
+            0
+      solution: |
+        cd /home/learner/lab/exam-indexes/four
+        ( psql -q -c "create index concurrently xi_d_n on xi_d (note)" > /dev/null 2>&1 ) &
+        for i in $(seq 1 400); do [ "$(psql -tAc "select count(*) from pg_locks l join pg_stat_activity a using (pid) where l.relation = 'xi_d'::regclass and a.pid <> pg_backend_pid() and a.backend_type = 'client backend'")" = "1" ] && break; sleep 0.02; done
+        psql -tAc "select l.mode from pg_locks l join pg_stat_activity a using (pid) where l.relation = 'xi_d'::regclass and l.granted and a.pid <> pg_backend_pid() and a.backend_type = 'client backend'" > mode.txt
+        psql -c "set lock_timeout = '1s'" -c "insert into xi_d values (0, 'during')" 2>&1 | grep -E "^INSERT" > wrote.txt
+        wait
+        psql -q -c "set statement_timeout = '200ms'" -c "reindex index concurrently xi_d_n" 2>/dev/null
+        psql -tA -F'|' -c "select indexrelid::regclass, indisvalid from pg_index where indrelid = 'xi_d'::regclass and not indisvalid" > leftover.txt
+        psql -q -c "drop index concurrently xi_d_n_ccnew"
+        psql -tAc "select count(*) from pg_index where indrelid = 'xi_d'::regclass and not indisvalid" > clean.txt

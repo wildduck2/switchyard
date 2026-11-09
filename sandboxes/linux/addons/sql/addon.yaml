@@ -1,0 +1,141 @@
+name: sql
+title: SQL databases
+description: >-
+  What the SQL course runs on: PostgreSQL 18, which the course is built on, MySQL 8.4 and SQLite
+  for the lessons that compare the three, psycopg and PyMySQL so the application lessons can drive
+  them from the Python already in the node, and pgbouncer for the pooling lesson. The server
+  programming modules add the PL/Python, PL/Perl and PL/Tcl languages, the server headers, and the
+  toolchain a C function, an extension or a build of the server itself needs. Both servers start
+  with the machine and are put back to a fresh state between lessons, and the learner has an
+  account and a database of their own name in each. About 1.5 GB on disk.
+files: files/
+install: |
+  # sqlite3 is the command-line shell; the library is already here, under Python. postgresql is
+  # Ubuntu's metapackage for the current major, 18, and since 26.04 the contrib modules the course
+  # uses -- pg_stat_statements, pg_trgm, hstore, pgcrypto, file_fdw, pgstattuple, auto_explain,
+  # postgres_fdw -- and pgbench ship inside the server package, so there is no contrib to name.
+  # python3-psycopg is psycopg 3, the driver the application modules use, and python3-pymysql is
+  # the one they use against MySQL; both are pure enough to install without a C toolchain
+  echo "Installing PostgreSQL, MySQL, SQLite and the drivers"
+  packages install postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
+  # the procedural languages the server programming modules write functions in, each its own
+  # package, and what the C ones need: postgresql-server-dev-18 carries pg_config, the server
+  # headers and the extension makefiles, and bison, flex and the three library headers after them
+  # are what the server's own configure asks for when a lesson builds Postgres from source.
+  # postgresql-18-jit is the LLVM provider that the jit_provider setting already names: without
+  # it jit stays on, compiles nothing, and no plan ever prints a JIT section.
+  # gcc, make and libc6-dev rather than build-essential, which in 26.04 depends on
+  # coreutils-from-uutils: installing it would take the GNU coreutils the base image put in their
+  # place back out again, and every lesson in every course would print the other ls and du
+  echo "Installing the procedural languages, the build toolchain and the JIT provider"
+  packages install postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config postgresql-18-jit
+  # Debian wraps only the client programs into /usr/bin, through pg_wrapper: psql, pg_dump,
+  # pg_basebackup, pg_recvlogical, vacuumlo and the cluster tools. The server side stays in
+  # /usr/lib/postgresql/18/bin and is on nobody's PATH, so pg_controldata, pg_waldump,
+  # pg_checksums, pg_amcheck, pg_rewind, pg_combinebackup, pg_createsubscriber, pg_resetwal,
+  # pg_test_fsync, oid2name, initdb, pg_ctl and postgres itself cannot be typed by name. The
+  # course teaches that layout where it belongs, in the lesson on the distribution's wrappers, and
+  # then uses the programs in a dozen lessons, in terminals and in checks alike: each one with no
+  # wrapper of its own gets a link in /usr/local/bin, which is on every PATH in this machine
+  echo "Linking the server programs Debian leaves out of PATH"
+  for b in /usr/lib/postgresql/18/bin/*; do
+    n=${b##*/}
+    command -v "$n" >/dev/null 2>&1 || ln -sf "$b" "/usr/local/bin/$n"
+  done
+  # Debian's install made the cluster and MySQL's initialized its data directory, and neither
+  # started, because /usr/sbin/policy-rc.d in this image refuses every service start. The cluster
+  # has to run for a moment to get a role the learner can connect as: psql with no arguments
+  # connects as the operating system user to a database of the same name, and that is what every
+  # lesson after the first one assumes. The first module still teaches peer authentication, the
+  # postgres superuser and creating a role, by looking at the ones that are already here
+  # an earlier removal of this add-on took the cluster's data and configuration with it but left
+  # postgresql-18 installed, because the remove named the metapackage: installing again then puts
+  # no cluster back, since the server package's postinst makes one only on a first install. The
+  # locale comes from /etc/default/locale either way, so a cluster made here is the one that was
+  # taken away
+  if ! pg_lsclusters -h | awk '{ print $1, $2 }' | grep -qx '18 main'; then
+    echo "Making the cluster again, which an earlier removal of this add-on took"
+    pg_createcluster 18 main >/dev/null
+  fi
+  echo "Creating the learner role and database"
+  pg_ctlcluster 18 main start
+  runuser -u postgres -- psql -q -c "CREATE ROLE learner LOGIN SUPERUSER" -c "CREATE DATABASE learner OWNER learner"
+  pg_ctlcluster 18 main stop
+  # MySQL's install made its data directory and the two accounts Debian needs, root and
+  # debian-sys-maint, both authenticating over the Unix socket, and nothing for the learner: mysql
+  # with no arguments answers Access denied until this runs. The learner's account has the same
+  # shape as root's, socket authentication with no password to carry anywhere, and a database of
+  # their own name beside it, so that mysql learner opens the way psql does
+  echo "Creating the learner's MySQL account"
+  install -d -o mysql -g mysql -m 755 /run/mysqld
+  runuser -u mysql -- /usr/sbin/mysqld --daemonize --pid-file=/run/mysqld/mysqld.pid
+  i=0
+  while ! mysqladmin ping >/dev/null 2>&1 && [ $i -lt 120 ]; do i=$((i + 1)); sleep 0.5; done
+  mysqladmin ping >/dev/null 2>&1 || { echo "MySQL did not start, so the learner has no account in it" >&2; exit 1; }
+  mysql -e "CREATE USER 'learner'@'localhost' IDENTIFIED WITH auth_socket; GRANT ALL PRIVILEGES ON *.* TO 'learner'@'localhost' WITH GRANT OPTION; CREATE DATABASE learner"
+  # stopped again, and waited for, so the copy below is of a server that shut down cleanly
+  mysqladmin shutdown
+  i=0
+  while pgrep -x mysqld >/dev/null 2>&1 && [ $i -lt 120 ]; do i=$((i + 1)); sleep 0.5; done
+  # the fresh state, kept for the reset between lessons: the cluster's data and its configuration,
+  # which the lessons edit, and MySQL's data and configuration beside them. Copied while both
+  # servers are stopped, so the copy is consistent and starts without recovery
+  echo "Keeping a copy of both servers as they are now, for the reset between lessons"
+  p=/usr/local/share/sandbox/sql
+  mkdir -p "$p"
+  cp -a /var/lib/postgresql/18/main "$p/pg-data"
+  cp -a /etc/postgresql/18/main "$p/pg-etc"
+  cp -a /var/lib/mysql "$p/mysql-data"
+  cp -a /etc/mysql "$p/mysql-etc"
+  # both servers in this node now; every node starts them itself from here on, including one
+  # started from a snapshot taken before the add-on was installed
+  /usr/local/lib/sandbox/start.d/sql
+remove: |
+  # the servers first, while their packages are still here to stop them with. The runner has
+  # deleted the add-on's files by now, so the start script is already gone
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  pkill -x mysqld || true
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  packages remove postgresql mysql-server mysql-client sqlite3 python3-psycopg python3-pymysql pgbouncer
+  packages remove postgresql-plpython3-18 postgresql-plperl-18 postgresql-pltcl-18 \
+    postgresql-server-dev-18 gcc make libc6-dev bison flex libreadline-dev zlib1g-dev libicu-dev pkg-config postgresql-18-jit
+  # purging the packages leaves the data directories, the configuration and the users' own files:
+  # none of it means anything once the servers are gone, and leaving it would make the next
+  # install of this add-on start from someone else's databases
+  rm -rf /var/lib/postgresql /etc/postgresql /var/lib/mysql /etc/mysql /var/log/postgresql /var/log/mysql \
+    /run/mysqld /usr/local/share/sandbox/sql /etc/pgbouncer
+  rm -rf /home/learner/.psqlrc /home/learner/.psql_history /home/learner/.pgpass /home/learner/.my.cnf \
+    /home/learner/.mysql_history /home/learner/.sqliterc /home/learner/.sqlite_history
+  # and the links into the version's bin directory, which the purge left dangling
+  find /usr/local/bin -maxdepth 1 -type l -lname '/usr/lib/postgresql/*' -delete 2>/dev/null || true
+ready: { run: "runuser -u learner -- psql -tAc 'select version()'", timeout: 120 }
+reset: |
+  # A lesson's databases, roles, extensions and settings live outside ~/lab, so the base's reset
+  # does not reach them and the next lesson would open on the one before it. Both servers go back
+  # to the copy the install kept, which is a cluster with the learner role and nothing else in it.
+  # They are stopped here, not started again: the base's reset runs after this one and starts
+  # everything in start.d, so they come back up there
+  pg_ctlcluster 18 main stop --force 2>/dev/null || true
+  pkill -x mysqld 2>/dev/null || true
+  # mysqld is given a moment to close its files before they are replaced under it
+  i=0
+  while pgrep -x mysqld >/dev/null 2>&1 && [ $i -lt 100 ]; do i=$((i + 1)); sleep 0.1; done
+  p=/usr/local/share/sandbox/sql
+  if [ -d "$p/pg-data" ]; then
+    rm -rf /var/lib/postgresql/18/main /etc/postgresql/18/main
+    cp -a "$p/pg-data" /var/lib/postgresql/18/main
+    cp -a "$p/pg-etc" /etc/postgresql/18/main
+  fi
+  if [ -d "$p/mysql-data" ]; then
+    rm -rf /var/lib/mysql /etc/mysql
+    cp -a "$p/mysql-data" /var/lib/mysql
+    cp -a "$p/mysql-etc" /etc/mysql
+  fi
+  # the clients' own history and configuration, which a lesson leaves in the learner's home: the
+  # next lesson's first psql should know nothing about the last one's
+  rm -rf /home/learner/.psqlrc /home/learner/.psql_history /home/learner/.pgpass /home/learner/.my.cnf \
+    /home/learner/.mysql_history /home/learner/.sqliterc /home/learner/.sqlite_history
+  # a lesson that pointed pgbouncer at its own database leaves its configuration behind too
+  rm -rf /etc/pgbouncer /var/log/pgbouncer /run/pgbouncer
+memory: 2560

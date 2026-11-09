@@ -1,0 +1,785 @@
+id: window-functions-exam
+title: "[[window-functions]] exam: every row, with its neighbours in view"
+intro: |
+  Fifty-eight questions on the aggregate that keeps its rows, the partition and the order inside the parentheses, the two default frames and the three frame modes, the three numberings and what each does with a tie, the row before and the row after, the running total and the moving average and the divisor at the edges, the three value functions and the frame they read, the newest rows of every group against the index the other form wants, and the window defined once and used by name, fifteen drawn per attempt. The practical part asks you to put several window functions on one table and read their defaults, to build a running total and a moving average and show two wrong divisors, to take the newest rows per group two ways and prove the answers equal, and to name one window and count the sorts its plan needs.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ov-keeps-rows
+    question: "A six-row table is queried as select id, amount, sum(amount) over () as total. What comes back?"
+    options:
+      - text: Six rows, each carrying the same total of all six amounts
+        correct: true
+      - One row holding the total, as a plain aggregate would give
+      - Six rows, with the total growing down the page
+      - An error, because OVER needs either a partition or an order
+    explain: "OVER () makes the window the whole result set, and a window function keeps every row, so the same number sits on all six. A total that grows down the page needs an ORDER BY inside the parentheses."
+  - id: e-ov-after-where
+    question: "The same query gains a filter that leaves two of the six rows. What does sum(amount) over () show?"
+    options:
+      - text: The total of the two rows that survived the filter
+        correct: true
+      - The total of all six rows, since the empty parentheses mean the whole table
+      - Null, because rows the window needed were removed
+      - One total for each region
+    explain: "WHERE decides which rows exist and the window runs afterwards, over what is left. A total over everything has to be computed in a subquery that is not filtered, and joined in."
+  - id: e-ov-four-refusals
+    question: "Which clauses refuse a window function outright?"
+    options:
+      - text: WHERE, HAVING, RETURNING and the SET list of an UPDATE
+        correct: true
+      - WHERE and ORDER BY
+      - GROUP BY, HAVING and ORDER BY
+      - Only WHERE
+    explain: "The first two run before the window; the other two are writing a row rather than reading one. What is left is the select list and ORDER BY, which is where every window function in the module appears."
+  - id: e-ov-limit-last
+    question: "A query selects count(*) over () from a six-row table and ends with order by id limit 2. What does the count say?"
+    options:
+      - text: 6, because LIMIT is the last step of the statement
+        correct: true
+      - 2, because two rows come back
+      - 2 on the first row and 6 on the second
+      - An error, since LIMIT and a window function cannot be combined
+    explain: "The window had counted all six rows before two of them were printed. A page count that should count only the page needs its own subquery."
+  - id: e-ov-empty-result
+    question: "A filter matches no rows at all. How does sum(amount) over () differ from a plain sum(amount) with no GROUP BY?"
+    options:
+      - text: The window version returns no rows, while the plain aggregate returns one row with a null
+        correct: true
+      - Both return one row with a null
+      - Both return no rows
+      - The window version returns one row with a zero
+    explain: "A window function decorates rows and there are none to decorate. An aggregate with no GROUP BY always produces exactly one row, which is the difference that breaks a dashboard the day its filter matches nothing."
+  - id: e-ov-sum-of-sum
+    question: "What does sum(sum(amount)) over () compute in a query that groups by region?"
+    options:
+      - text: The sum of the per-region subtotals, repeated on every grouped row
+        correct: true
+      - The same subtotal as the inner sum
+      - An error, because window function calls cannot be nested
+      - An error, because an aggregate may not appear inside a window function
+    explain: "The window runs after the grouping, so its input is the grouped rows and its argument is the ordinary aggregate of each one. An aggregate inside a window is legal; a window inside an aggregate is the direction that is refused."
+  - id: e-ov-filter-not-distinct
+    question: "Which of these is accepted beside a window aggregate?"
+    options:
+      - text: A FILTER clause before OVER, which narrows what the aggregate counts and removes no rows
+        correct: true
+      - A DISTINCT inside the aggregate, which counts each value once
+      - A DISTINCT after OVER, which de-duplicates the window
+      - Neither FILTER nor DISTINCT may appear with OVER
+    explain: "FILTER restricts the aggregate without shrinking the window or the result, which is what separates it from WHERE. DISTINCT inside a window aggregate is not implemented and has to be done in a subquery."
+  - id: e-po-partition-total
+    question: "What does sum(amount) over (partition by region) give on a six-row table with three regions?"
+    options:
+      - text: All six rows, each showing the total of its own region
+        correct: true
+      - Three rows, one per region
+      - All six rows, each showing the grand total
+      - All six rows, each showing a total that restarts per region and grows down the page
+    explain: "A partition is a group that keeps its rows. The three numbers are the ones GROUP BY region would give, written on the rows they belong to; a total that grows needs an ORDER BY as well."
+  - id: e-po-null-partition
+    question: "A window is partitioned by an expression that is null for one row. Where does that row go?"
+    options:
+      - text: Into a partition of its own, holding the rows whose expression is null
+        correct: true
+      - Into the false partition, since null is not true
+      - It is dropped from the result
+      - Into whichever partition the planner reaches first
+    explain: "Partitions are formed the way GROUP BY forms groups, so nulls group together and keep away from the others. A sum over that single row is the sum of one null, which is null."
+  - id: e-po-order-makes-running
+    question: "Why does adding an ORDER BY inside the parentheses turn a sum into a running total?"
+    options:
+      - text: Because the default frame changes from the whole partition to everything up to the current row
+        correct: true
+      - Because the window is then evaluated once per row instead of once per partition
+      - Because ORDER BY sorts the result, and the sum follows the printed order
+      - Because a window function may not look at rows the statement has not printed yet
+    explain: "Both defaults are frames. With no order the frame is the whole partition; with an order it runs from the start of the partition to the current row, so each row sees a little more than the one before."
+  - id: e-po-tie-repeats
+    question: "A running total is written over (order by region) on a table with two rows per region. What do the two rows of a region show?"
+    options:
+      - text: The same number, the total through the end of that region, because they are peers under the window order
+        correct: true
+      - Two different numbers, the second being the first plus its own amount
+      - The grand total, since region does not identify a row
+      - Null, because the order does not identify a single row
+    explain: "CURRENT ROW in the default RANGE frame means the last row that compares equal to this one. A tie-breaker in the order, or a ROWS frame, gives each row its own value."
+  - id: e-po-order-by-one
+    question: "What does over (order by 1) mean inside a window definition?"
+    options:
+      - text: Order by the constant 1, so every row is a peer and an ordered aggregate becomes the partition total
+        correct: true
+      - Order by the first column of the select list, as the statement ORDER BY would
+      - Order by the first column of the table
+      - A syntax error, since a window order needs a column
+    explain: "The ordinal shorthand belongs to the statement ORDER BY only, and nothing warns you. An output alias is no use in there either, because the select list names do not exist while it is being evaluated."
+  - id: e-po-plan-order
+    question: "A statement with a partitioned window and no ORDER BY of its own printed its rows grouped by the partition key. What does that prove?"
+    options:
+      - text: Nothing, since the planner sorted the rows for the window and passed them on in that order
+        correct: true
+      - That a partitioned window implies an ORDER BY on the partition key
+      - That the window order is also the result order
+      - That the rows are stored in the table in that order
+    explain: "The window ORDER BY decides what the window computes; the statement ORDER BY decides what you see. Add a join, an index or a parallel worker and the same statement may print the rows in any order."
+  - id: e-po-index-removes-sort
+    question: "A report always partitions by grp and orders by id inside the window. What does an index on grp and id, in that order, do to its plan?"
+    options:
+      - text: The Sort under the WindowAgg disappears and an index scan supplies the order
+        correct: true
+      - The WindowAgg disappears, because the index can compute the aggregate
+      - Nothing, since a window always sorts its own input
+      - The window node reads fewer rows, stopping at the first partition
+    explain: "A window needs its input in partition-then-order sequence, and an index in exactly that order can supply it. It is the one tuning lever for a window function that costs nothing to try."
+  - id: e-fr-two-defaults
+    question: "What frame does a window get when none is written?"
+    options:
+      - text: RANGE from the start of the partition to the current row and its peers with an ORDER BY, and the whole partition without one
+        correct: true
+      - ROWS from the start of the partition to the current row in both cases
+      - The whole partition in both cases
+      - There is no default, so a window with an ORDER BY must state a frame
+    explain: "The two spellings are RANGE BETWEEN UNBOUNDED PRECEDING AND CURRENT ROW and RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING. CURRENT ROW in RANGE mode reaches through the peers, which is why a tie repeats a value."
+  - id: e-fr-rows-fixes-tie
+    question: "Which frame gives every row its own running total on a column with duplicate values?"
+    options:
+      - text: rows between unbounded preceding and current row
+        correct: true
+      - range between unbounded preceding and current row
+      - groups between unbounded preceding and current row
+      - range between unbounded preceding and unbounded following
+    explain: "CURRENT ROW in ROWS mode means exactly this row, ties or no ties. The RANGE version is the default and reaches to the last peer; the GROUPS version steps whole peer groups."
+  - id: e-fr-three-modes
+    question: "Rows sit at day 1, day 2 twice, day 5 and day 6. For the row at day 5, which rows does the frame 1 PRECEDING AND CURRENT ROW hold in each mode?"
+    options:
+      - text: ROWS holds day 5 and the row physically before it, RANGE holds day 5 alone, GROUPS holds day 5 and the whole day-2 group
+        correct: true
+      - All three hold day 5 and the day-2 group
+      - All three hold day 5 and the row before it
+      - ROWS and GROUPS hold day 5 alone, while RANGE holds the day-2 group as well
+    explain: "ROWS counts rows. RANGE does arithmetic on the order column, so the frame is days 4 to 5 and there is no day 4. GROUPS counts peer groups, so the gap is stepped over whole."
+  - id: e-fr-clipped-ends
+    question: "What does avg(v) over a frame of 1 preceding and 1 following give on the first row of a partition?"
+    options:
+      - text: The average of two rows, because a frame is clipped at the edge of the partition and never padded
+        correct: true
+      - The average of three rows, with a null standing in for the missing one
+      - Null, because the frame is incomplete
+      - The row's own value, because the frame collapses to one row
+    explain: "The frame is two rows wide at each end and three in the middle, and avg divides by the frame's own row count. Dividing a window sum by a constant three instead is wrong at exactly those two ends."
+  - id: e-fr-range-interval
+    question: "A trailing two-day total over a date column uses range between interval '1 day' preceding and current row. What is true of it?"
+    options:
+      - text: It covers the days missing from the data, and it needs exactly one ORDER BY column of a type the offset can be added to
+        correct: true
+      - It counts two rows back, whatever the dates are
+      - It needs a calendar table to fill the gaps
+      - It is the same as a GROUPS frame of one preceding group
+    explain: "An offset RANGE frame compares values, so a day with no rows contributes nothing. Two order columns, or a text order column, are rejected with a message naming the restriction."
+  - id: e-fr-exclude
+    question: "Over a full-partition frame whose unexcluded sum is 360, what does EXCLUDE GROUP give a row holding 20 whose one peer holds 30?"
+    options:
+      - text: 310, because the current row and all its peers are removed
+        correct: true
+      - 340, because only the current row is removed
+      - 330, because only the peer is removed
+      - 360, because an exclusion applies only to a moving frame
+    explain: "EXCLUDE CURRENT ROW drops this row and gives 340; EXCLUDE TIES drops the peers and keeps this row, giving 330; EXCLUDE GROUP drops both. EXCLUDE NO OTHERS is the default spelled out, and an exclusion needs a frame clause to belong to."
+  - id: e-fr-frame-cost
+    question: "Two windows over twenty thousand rows differ only in where the frame ends. Which reports the larger Maximum Storage?"
+    options:
+      - text: The one ending at UNBOUNDED FOLLOWING, which must hold the whole partition before it can answer the first row
+        correct: true
+      - The one ending at CURRENT ROW, which must keep every row it has passed
+      - Both report the same, since the partition is the same
+      - The wider moving frame, which holds rows on both sides
+    explain: "A frame ending at the current row lets each row be answered and released, and the measured figures were 17kB against 882kB. A moving frame is cheap however wide, because only its own width is held."
+  - id: e-rk-three-numberings
+    question: "Seven rows with a tie at the top and another in the middle are numbered 1, 1, 3, 4, 5, 5, 7. Which function produced that?"
+    options:
+      - text: rank
+        correct: true
+      - row_number
+      - dense_rank
+      - ntile with seven buckets
+    explain: "rank gives tied rows the same number and leaves a gap the size of the group, so the next row keeps the number it would have had. dense_rank would give 1, 1, 2, 3, 4, 4, 5 and row_number 1 through 7."
+  - id: e-rk-percent-and-cume
+    question: "What do percent_rank and cume_dist return at the top of a partition?"
+    options:
+      - text: percent_rank returns 0, while cume_dist returns the share of rows at or above the current row and so is never 0
+        correct: true
+      - Both return 0
+      - Both return 1 divided by the row count
+      - percent_rank returns 1 and cume_dist returns 0
+    explain: "percent_rank is rank minus one over rows minus one, running from 0 to 1. cume_dist counts rows through the end of the peer group over the total, so it always reaches 1. Both are double precision, which is why rounding one needs a cast."
+  - id: e-rk-ntile-remainder
+    question: "How does ntile with three buckets split seven rows?"
+    options:
+      - text: Three, two and two, because the remainder goes to the buckets at the front
+        correct: true
+      - Two, two and three
+      - Three, three and one
+      - Two, two and two, leaving the seventh row unbucketed
+    explain: "ntile divides as evenly as it can and the first few buckets take the extra rows. Asking for more buckets than there are rows leaves the extra buckets unused."
+  - id: e-rk-ntile-ties
+    question: "Why can ntile with four buckets put two rows of equal value in different quartiles?"
+    options:
+      - text: Because it splits by position in the window order, not by value
+        correct: true
+      - Because its argument is read once per partition
+      - Because ranking functions ignore the frame
+      - Because nulls are counted as a bucket of their own
+    explain: "A tie means nothing to ntile. If the boundary has to respect the value, rank first and cut on the rank or on the value."
+  - id: e-rk-frame-ignored
+    question: "A frame clause is written on a row_number call. What happens?"
+    options:
+      - text: It is accepted and changes nothing, and the plan prints ROWS UNBOUNDED PRECEDING in its place
+        correct: true
+      - It is rejected, since a ranking function may not take a frame
+      - The numbering restarts at the start of every frame
+      - The numbering counts the rows of the frame instead of the partition
+    explain: "These functions are defined by the partition and the order, so there is nothing for a frame to change and the planner substitutes the cheapest one, which buffers nothing. A window aggregate in the same position keeps its real frame."
+  - id: e-rk-filter-refused
+    question: "What happens when FILTER is written on a rank call?"
+    options:
+      - text: An error saying FILTER is not implemented for non-aggregate window functions
+        correct: true
+      - An error saying DISTINCT is not implemented for window functions
+      - The rank of the matching rows, with nulls elsewhere
+      - The rank over the whole partition, with the FILTER ignored
+    explain: "FILTER, DISTINCT and the frame are all aggregate business, and a ranking function is a non-aggregate window function. To rank a subset, filter in a subquery and rank outside it."
+  - id: e-rk-run-condition
+    question: "A plan shows a Run Condition on a row_number filtered to the first three rows. What does it do?"
+    options:
+      - text: It lets the window node stop pulling rows once the condition can no longer become true again
+        correct: true
+      - It pushes the filter into the index, so the sort reads fewer rows too
+      - It appears on a running sum as well, since any window result can stop a scan
+      - It replaces the sort with a limit
+    explain: "These functions never decrease as the window walks a partition, so once the condition is false it stays false and four rows were read out of twenty thousand. A window aggregate gets no run condition, because a running sum can fall again."
+  - id: e-ll-default-replaces-row
+    question: "lag is given a default of 0 and the previous row exists but holds a null. What comes back?"
+    options:
+      - text: Null, because the default replaces a missing row and not a missing value
+        correct: true
+      - 0, because the default replaces any null the function would return
+      - The last reading that was not null, because a default makes lag skip nulls
+      - An error, since the default must match the column exactly
+    explain: "lag found the row it wanted and returned what was in it. A coalesce around the call turns every null into 0, including the ones that came from a real row, so the two answer different questions."
+  - id: e-ll-offset-counts-rows
+    question: "On a series with a missing day, what does lag with an offset of 2 return?"
+    options:
+      - text: The reading two rows back, whatever the dates are
+        correct: true
+      - The reading from two days earlier
+      - Null, because the series has a gap
+      - The reading two days earlier, or null when that day has no row
+    explain: "Both arguments count rows. For two days back on a series with gaps, use a RANGE frame with an interval, or join against a generated series of days."
+  - id: e-ll-partition-wall
+    question: "What does forgetting PARTITION BY do to a lag over several series held in one table?"
+    options:
+      - text: The first row of one series takes its previous value from the series before it, and nothing warns you
+        correct: true
+      - The function errors, because the order is not unique
+      - The first row of each series returns the default instead of null
+      - Nothing, because lag stops at a change in any other column
+    explain: "Neither function sees past the edge of its own partition, which is exactly why the partition has to be there. Without it the series run into each other and the numbers still look plausible."
+  - id: e-ll-is-distinct-from
+    question: "A change flag is written with IS DISTINCT FROM rather than with the not-equal operator. Why?"
+    options:
+      - text: Because not-equal answers null whenever either side is null, leaving the first row neither changed nor unchanged
+        correct: true
+      - Because not-equal may not be used in a select list
+      - Because IS DISTINCT FROM also stops at the partition boundary
+      - Because not-equal compares the rows rather than the values
+    explain: "IS DISTINCT FROM treats null as a value that differs from everything except another null, so the first row counts as a change from nothing. A running sum over that flag is what numbers the runs in the gaps-and-islands pattern."
+  - id: e-ll-nesting-levels
+    question: "Where does the running sum over a lag-based change flag have to be computed?"
+    options:
+      - text: One query level above the lag, because a window function may not be nested inside another
+        correct: true
+      - In the same select list, since both are window functions
+      - Inside the lag call, as its default argument
+      - In a HAVING clause, which runs after the window
+    explain: "The nesting error and the aggregate-contains-window error are the same rule from two angles. A gaps-and-islands query has three levels for that reason: the lag, the sum over its flag, then the per-run aggregates."
+  - id: e-ll-reach-cost
+    question: "Two plans differ only in the offset of a lag, one stepping back a single row and the other a thousand. What does the analysed plan show?"
+    options:
+      - text: The wider reach reports a larger Maximum Storage, since the node holds the rows between here and the row it must reach
+        correct: true
+      - Both report the same storage, because lag reads one row either way
+      - The wider reach holds the whole partition, as an unordered window does
+      - The wider reach adds a second sort
+    explain: "The measured figures were 17kB at one row and 48kB at a thousand, still far below the 882kB an unordered window needs, because neither lag nor lead has to hold the whole partition."
+  - id: e-rt-window-beats-correlated
+    question: "A running total written as a correlated subquery and the same total written as a window function returned identical numbers. How did their plans differ?"
+    options:
+      - text: The subquery ran its aggregate once per row, with loops and index searches equal to the row count, while the window made one pass
+        correct: true
+      - The subquery made one pass and the window ran once per row
+      - Both made one pass, and the subquery was only harder to read
+      - The window version read the table twice, once for the total and once for the rows
+    explain: "That is the whole argument for the window form, measured as two thousand loops and two thousand index searches against one pass holding 17kB. Checking one against the other on a small table is still the best way to trust a new running total."
+  - id: e-rt-constant-divisor
+    question: "A moving average over a trailing three-row frame is written as a window sum divided by 3.0. Where is it wrong?"
+    options:
+      - text: At the start of the partition, where the frame holds fewer than three rows
+        correct: true
+      - At the end of the partition, where the frame runs out of rows
+      - Everywhere, because the division should be integer
+      - Nowhere, since a trailing frame always holds three rows
+    explain: "avg over the same frame finds its own divisor, and the count beside it goes 1, 2, 3, 3. A constant divisor is correct only once the frame has filled."
+  - id: e-rt-integer-division
+    question: "Why does a window sum divided by a window count disagree with avg over the same frame on an integer column?"
+    options:
+      - text: Because dividing one integer by another truncates the result
+        correct: true
+      - Because the count includes rows the sum skipped
+      - Because the two windows are evaluated over different frames
+      - Because avg returns double precision while the division returns numeric
+    explain: "The division is integer division, so 65 over 3 is 21 rather than 21.67. Cast one side, or let avg do the arithmetic."
+  - id: e-rt-rows-or-days
+    question: "A trailing total over the last three days is wanted from a series that has gaps. Which frame gives it?"
+    options:
+      - text: range between interval '2 days' preceding and current row
+        correct: true
+      - rows between 2 preceding and current row
+      - groups between 2 preceding and current row
+      - rows between 3 preceding and current row
+    explain: "A ROWS frame counts rows, so after a gap it reaches further back in time than asked, which the measured pair showed as 95 against 40. A RANGE frame over the date column covers the missing days correctly."
+  - id: e-rt-period-reset
+    question: "A month-to-date total has to start again on the first of each month. What makes it restart?"
+    options:
+      - text: A PARTITION BY on the month, since a frame never reaches past the edge of its partition
+        correct: true
+      - A frame of range between interval '1 month' preceding and current row
+      - An ORDER BY on the month followed by the day
+      - A HAVING clause on the month
+    explain: "Partitioning by the period is what resets a running total. The same window without the partition keeps climbing across the month boundary, which is the all-time total beside it."
+  - id: e-rt-numeric-not-float
+    question: "Why should a running total over money be numeric rather than double precision?"
+    options:
+      - text: Because adding floats accumulates a representation error that shows up in the middle of the column
+        correct: true
+      - Because a window aggregate rejects double precision
+      - Because numeric additions are faster
+      - Because double precision cannot be rounded
+    explain: "The measured float column reached 0.30000000000000004 where numeric gave 0.3. The error is in the addition, so it appears in the running total long before anyone checks the final figure."
+  - id: e-fv-last-value-trap
+    question: "Why does last_value over a window with an ORDER BY and no frame clause return the current row's own value?"
+    options:
+      - text: Because the default frame ends at the current row and its peers, so the last row of the frame is the current one
+        correct: true
+      - Because last_value reads the frame backwards
+      - Because the window needs a PARTITION BY before it can look ahead
+      - Because last_value ignores the order and returns an arbitrary row
+    explain: "The fix is to say what the frame is, with rows between unbounded preceding and unbounded following, or to use max, or to reverse the order and take first_value. It is the most reported window-function bug there is."
+  - id: e-fv-frame-decides
+    question: "A frame is changed to current row and unbounded following. What happens to first_value and last_value over it?"
+    options:
+      - text: last_value becomes the partition's last value and first_value becomes the current row's own
+        correct: true
+      - Both become the partition's last value
+      - Both are unaffected, since value functions ignore the frame
+      - first_value becomes null on every row but the first
+    explain: "Both functions read the frame, so moving the frame moves both answers and the two problems swap ends. That is why the frame is worth writing out whenever either function is used."
+  - id: e-fv-nth-edges
+    question: "What does nth_value report for a position of zero, and what does a position past the end of the frame return?"
+    options:
+      - text: Zero is an error saying the argument must be greater than zero, and a position past the end returns null
+        correct: true
+      - Zero returns the current row, and a position past the end returns the last row
+      - Both return null
+      - Both are errors
+    explain: "A null position returns null as well, with no error. nth_value counts from the start of the frame, so its answer moves with the frame exactly as the other two value functions do."
+  - id: e-fv-standard-options
+    question: "Which two options from the standard do PostgreSQL and MySQL both lack for the value functions?"
+    options:
+      - text: FROM LAST and IGNORE NULLS
+        correct: true
+      - FROM LAST and EXCLUDE TIES
+      - IGNORE NULLS and WITHIN GROUP
+      - RESPECT NULLS and FILTER
+    explain: "PostgreSQL answers each with a syntax error and MySQL says it does not yet support them by name. Counting from the end means reversing the window order, and skipping nulls means a frame aggregate or a two-step query."
+  - id: e-fv-versus-aggregate
+    question: "What does first_value give over an ordered window that min cannot?"
+    options:
+      - text: The value belonging to one particular row, a null included, rather than the smallest value in the frame
+        correct: true
+      - The smallest value, computed more cheaply
+      - The same answer, with the nulls removed
+      - The value of the last row of the frame
+    explain: "An aggregate skips nulls and answers about the whole frame; a value function picks a row and returns what is in it. Ordering with nulls last is the usual way to make a value function skip them."
+  - id: e-fv-storage
+    question: "A value function and a sum are measured over the same frame, which ends at the current row. What does the analysed plan show?"
+    options:
+      - text: The value function buffers the whole partition while the sum buffers almost nothing
+        correct: true
+      - Both buffer almost nothing, since the frame ends at the current row
+      - Both buffer the whole partition
+      - The sum buffers more, because it has to keep a total
+    explain: "The measured figures were 882kB against 17kB on the same frame. A value function may be asked for any row of the frame, so the node keeps them, which is the price of first_value and last_value on a large partition."
+  - id: e-tn-number-then-filter
+    question: "What is the shape of a top-three-per-group query written with a window function?"
+    options:
+      - text: Number the rows in a subquery or a CTE, and filter on the number in the query outside it
+        correct: true
+      - Filter on the row number in WHERE, which runs after the window
+      - Put the row number in HAVING, which runs after the window
+      - Use LIMIT 3 beside a PARTITION BY, which limits each partition
+    explain: "WHERE and HAVING both run before the window, so both refuse with an error naming the clause. LIMIT applies to the statement and never to a partition."
+  - id: e-tn-ties-at-the-cut
+    question: "Three numberings are each filtered to three or less on a table whose third place is tied. Which keeps more rows?"
+    options:
+      - text: rank and dense_rank keep the tied rows, while row_number keeps exactly three per group
+        correct: true
+      - row_number keeps the most, since every number is used once
+      - All three keep the same rows, because the tie sits at the boundary
+      - dense_rank keeps the fewest, since it never leaves a gap
+    explain: "row_number has to break the tie and gives one of the tied rows a four. The measured counts were six rows for row_number and seven for each of the others, so a tie that must be kept is said with rank or with FETCH FIRST n ROWS WITH TIES."
+  - id: e-tn-index-decides
+    question: "Which form of a top-three-per-group query gets faster when an index on the group key and the sort key is added?"
+    options:
+      - text: The LATERAL form, which then reads three rows per group instead of all of them
+        correct: true
+      - The window form, which then needs no sort and reads three rows per group
+      - Both, equally
+      - Neither, since both have to read every row
+    explain: "Without an index the LATERAL form rescans the table once per group, and the measured plan removed 19600 rows by filter across fifty loops. With the index it does fifty index searches of three rows each, while the window form still reads all twenty thousand to number them."
+  - id: e-tn-empty-groups
+    question: "A list of groups contains one group with no rows at all. Which form can report it?"
+    options:
+      - text: A left join to a LATERAL subquery, which keeps the group and leaves its columns null
+        correct: true
+      - A cross join to a LATERAL subquery, which keeps every group of the list
+      - The window form, if the numbering starts at zero
+      - None of the three, since a group with no rows has nothing to number
+    explain: "A cross join to a subquery that returns nothing drops the group, and the window form only ever sees rows that exist. A left join against the list of groups is the only one of the three that can report that nothing happened."
+  - id: e-tn-with-ties
+    question: "What does FETCH FIRST 3 ROWS WITH TIES return where LIMIT 3 returns three rows?"
+    options:
+      - text: Four rows, when a fourth row compares equal to the third under the statement ORDER BY
+        correct: true
+      - Three rows, with a flag marking the tie
+      - An error, unless the query also has a window function
+      - Three rows, chosen as LIMIT chooses them but recorded in the plan
+    explain: "WITH TIES keeps every row equal to the last one included, and the plan is still a Limit node. MySQL has no WITH TIES at all."
+  - id: e-tn-one-per-group
+    question: "Which three spellings give one row per group, newest first?"
+    options:
+      - text: DISTINCT ON, a row_number filtered to one, and a LATERAL subquery with LIMIT 1
+        correct: true
+      - DISTINCT ON, GROUP BY with max, and FETCH FIRST 1 ROW ONLY
+      - A rank filtered to one, HAVING on the newest date, and DISTINCT
+      - Only DISTINCT ON, since the other two cannot guarantee a single row
+    explain: "All three need an order unique enough to decide the winner, or they return a different row on different days. The window form is the one that generalises to the newest three and keeps the number."
+  - id: e-nw-clause-position
+    question: "Where does a WINDOW clause sit, and how is the window referred to?"
+    options:
+      - text: After HAVING and before ORDER BY, with the functions saying OVER followed by the name
+        correct: true
+      - Immediately after SELECT, with the functions naming it in a USING clause
+      - After FROM and before WHERE, with the name always in parentheses
+      - Anywhere after FROM, since the clause is independent of the others
+    explain: "Written anywhere else it is a syntax error at the next keyword. OVER w and OVER (w) both work, the second being a copy that adds nothing, and in its proper place the clause can define a window over the output of a GROUP BY."
+  - id: e-nw-same-plan
+    question: "One window definition is written inline at four call sites, then replaced by a single named window. What changes?"
+    options:
+      - text: Nothing in the plan but the window's name, and there is one place to edit instead of four
+        correct: true
+      - The named version computes the window once instead of four times
+      - The named version adds a sort, since the definition is evaluated on its own
+      - The inline version shows four WindowAgg nodes
+    explain: "Identical definitions are one window to the planner however they are written. What the name buys is readability, a one-word edit, and a plan that says your name rather than w1."
+  - id: e-nw-two-sorts
+    question: "Two named windows partition by different columns. What does the plan look like?"
+    options:
+      - text: Two WindowAgg nodes stacked, each with its own Sort, so every row is sorted twice
+        correct: true
+      - One WindowAgg computing both definitions in one pass
+      - Two WindowAgg nodes sharing a single Sort
+      - One WindowAgg and a hash aggregate for the second definition
+    explain: "A window node needs its input in its own order, and different partition keys mean different orders. Each distinct definition is another node and usually another sort of every row."
+  - id: e-nw-shared-sort
+    question: "Two windows share a partition and an order and differ only in their frame. How many sorts does the plan need?"
+    options:
+      - text: One, because the second window wants the rows in the order the first has already left them in
+        correct: true
+      - Two, one for each frame
+      - One, but only when both frames are ROWS frames
+      - None, since a frame needs no order
+    explain: "A frame is evaluated inside the partition the node is already walking. The same holds when one window is the other with its ORDER BY removed, and there the unordered node buffers more, measured as 63kB against 17kB."
+  - id: e-nw-copy-refusals
+    question: "A window is defined as partition by region order by day. Which copy of it is rejected?"
+    options:
+      - text: One that adds an ORDER BY of its own
+        correct: true
+      - One that adds a ROWS frame
+      - One that adds a RANGE frame spelling out the default
+      - One that adds nothing at all
+    explain: "A copy may add a frame and nothing else, and overriding the partition or the order is refused by name. A window that already has a frame cannot be copied at all, so a definition meant for copying carries the partition and the order only."
+  - id: e-nw-empty-and-unused
+    question: "What do an empty window definition and a named window that nothing refers to do?"
+    options:
+      - text: The empty definition makes one partition of every row, and the unused definition is ignored
+        correct: true
+      - Both are syntax errors
+      - The empty definition is an error and the unused one is ignored
+      - Both are accepted, and the unused one still costs a sort
+    explain: "An empty definition is the named form of over (). An unused definition is legal and does not reach the plan, though leaving one behind is a sign of an unfinished edit, and so is the trailing comma that gives a syntax error at end of input."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no headers and no row count, with a pipe between the fields. A null prints as nothing, which is what two of the lines below expect.
+  tasks:
+    - id: p-window-defaults
+      title: One table, four windows, and what each default decides
+      goal: |
+        Work in `/home/learner/lab/exam-window/defaults`.
+
+        The setup creates `xw_sale (id, region, amount)` with six rows across three regions, one of which has no amount.
+
+        Write four files:
+
+        - `totals.txt`: `id|amount|all_total|region_total|rows_in_region` for all six rows in id order, from one statement. The third field is a sum over the whole result, the fourth a sum over the row's own region, and the fifth the number of rows in that region.
+        - `counts.txt`: one line, `a|b` - the number of rows the window sees and the number of amounts it finds there, both counted over the whole result by a statement that returns a single line.
+        - `running.txt`: `id|region|through_peers|row_by_row` for all six rows in region then id order. The third field is a running sum ordered by region alone, the fourth the same sum ordered by region and then id. The two disagree on four of the six rows.
+        - `empty.txt`: one line, `a|b` - the number of rows a window sum returns for a region that does not exist, and the number a plain sum with no GROUP BY returns under the same filter.
+      folder: /home/learner/lab/exam-window/defaults
+      setup: |
+        mkdir -p /home/learner/lab/exam-window/defaults
+        rm -f /home/learner/lab/exam-window/defaults/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xw_sale CASCADE" \
+          -c "CREATE TABLE xw_sale (id int primary key, region text, amount int)" \
+          -c "INSERT INTO xw_sale VALUES (1,'north',120),(2,'north',80),(3,'south',200),(4,'south',50),(5,'east',150),(6,'east',NULL)"
+        psql -q -c "ANALYZE xw_sale"
+      hints:
+        - 'Empty parentheses make the window the whole result; a partition makes it the rows that share a value.'
+        - 'The default frame of an ordered window ends at the current row and every row that compares equal to it, so a tie-breaker in the order changes the answer.'
+        - 'Counting rows that a window produced and rows that an aggregate produced needs two subqueries in one statement.'
+      solution: |
+        cd ~/lab/exam-window/defaults
+        psql -tA -F '|' -c "select id, amount, sum(amount) over () as all_total, sum(amount) over (partition by region) as region_total, count(*) over (partition by region) as rows_in_region from xw_sale order by id" > totals.txt
+        psql -tA -F '|' -c "select count(*) over (), count(amount) over () from xw_sale limit 1" > counts.txt
+        psql -tA -F '|' -c "select id, region, sum(amount) over (order by region) as through_peers, sum(amount) over (order by region, id) as row_by_row from xw_sale order by region, id" > running.txt
+        psql -tA -F '|' -c "select (select count(*) from (select id, sum(amount) over () from xw_sale where region = 'west') w), (select count(*) from (select sum(amount) from xw_sale where region = 'west') a)" > empty.txt
+        cat totals.txt counts.txt running.txt empty.txt
+      checks:
+        - name: The grand total and the region total on every row
+          run: cd /home/learner/lab/exam-window/defaults && test -s totals.txt && cat totals.txt
+          expect: |
+            1|120|600|200|2
+            2|80|600|200|2
+            3|200|600|250|2
+            4|50|600|250|2
+            5|150|600|150|2
+            6||600|150|2
+        - name: Six rows in the window and five amounts in them
+          run: cd /home/learner/lab/exam-window/defaults && test -s counts.txt && cat counts.txt
+          expect: "6|5"
+        - name: A tie repeats a running total until the order breaks it
+          run: cd /home/learner/lab/exam-window/defaults && test -s running.txt && cat running.txt
+          expect: |
+            5|east|150|150
+            6|east|150|150
+            1|north|350|270
+            2|north|350|350
+            3|south|600|550
+            4|south|600|600
+        - name: No rows for the window and one row for the aggregate
+          run: cd /home/learner/lab/exam-window/defaults && test -s empty.txt && cat empty.txt
+          expect: "0|1"
+    - id: p-running-and-moving
+      title: A running total, a moving average, and two divisors that lie
+      goal: |
+        Work in `/home/learner/lab/exam-window/running`.
+
+        The setup creates `xw_rd (id, day, v)` with five readings. The days run 1, 2 and 3 of March and then 6 and 7, so there is a gap of two days in the middle.
+
+        Write four files:
+
+        - `run.txt`: `day|v|running|n` for all five rows in day order, from one named window ordered by day. The third field is the running total and the fourth the number of rows the frame holds.
+        - `moving.txt`: `day|v|avg3|n` for all five rows in day order, over a window ordered by day whose frame is the current row and the two rows before it. The third field is the average of the frame rounded to two decimal places, the fourth the number of rows in it, which is 1, 2, 3, 3, 3.
+        - `wrong.txt`: `day|by_int|by_three` over that same frame - the window sum divided by the window count, and the window sum divided by the constant 3.0 rounded to two places. The first is wrong on four rows for one reason and the second is wrong on two rows for another.
+        - `days.txt`: `day|three_rows|three_days` for all five rows in day order - the trailing sum over three rows, and the trailing sum over the current day and the two days before it. They disagree on the two rows after the gap.
+      folder: /home/learner/lab/exam-window/running
+      setup: |
+        mkdir -p /home/learner/lab/exam-window/running
+        rm -f /home/learner/lab/exam-window/running/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xw_rd CASCADE" \
+          -c "CREATE TABLE xw_rd (id int primary key, day date, v int)" \
+          -c "INSERT INTO xw_rd VALUES (1,'2026-03-01',10),(2,'2026-03-02',25),(3,'2026-03-03',30),(4,'2026-03-06',40),(5,'2026-03-07',55)"
+        psql -q -c "ANALYZE xw_rd"
+      hints:
+        - 'A window with an ORDER BY and no frame clause is already a running total, and count over the same window reports the frame width.'
+        - 'Dividing one integer by another truncates, and a constant divisor is too large while the frame is still filling.'
+        - 'A frame measured in days needs RANGE and an interval offset, and exactly one ORDER BY column to add it to.'
+      solution: |
+        cd ~/lab/exam-window/running
+        psql -tA -F '|' -c "select day, v, sum(v) over w as running, count(*) over w as n from xw_rd window w as (order by day) order by day" > run.txt
+        psql -tA -F '|' -c "select day, v, round(avg(v) over w, 2) as avg3, count(*) over w as n from xw_rd window w as (order by day rows between 2 preceding and current row) order by day" > moving.txt
+        psql -tA -F '|' -c "select day, sum(v) over w / count(*) over w as by_int, round(sum(v) over w / 3.0, 2) as by_three from xw_rd window w as (order by day rows between 2 preceding and current row) order by day" > wrong.txt
+        psql -tA -F '|' -c "select day, sum(v) over (order by day rows between 2 preceding and current row) as three_rows, sum(v) over (order by day range between interval '2 days' preceding and current row) as three_days from xw_rd order by day" > days.txt
+        cat run.txt moving.txt wrong.txt days.txt
+      checks:
+        - name: The running total and the width of its frame
+          run: cd /home/learner/lab/exam-window/running && test -s run.txt && cat run.txt
+          expect: |
+            2026-03-01|10|10|1
+            2026-03-02|25|35|2
+            2026-03-03|30|65|3
+            2026-03-06|40|105|4
+            2026-03-07|55|160|5
+        - name: A moving average that finds its own divisor at the edges
+          run: cd /home/learner/lab/exam-window/running && test -s moving.txt && cat moving.txt
+          expect: |
+            2026-03-01|10|10.00|1
+            2026-03-02|25|17.50|2
+            2026-03-03|30|21.67|3
+            2026-03-06|40|31.67|3
+            2026-03-07|55|41.67|3
+        - name: Integer division truncates and a constant divisor starts too low
+          run: cd /home/learner/lab/exam-window/running && test -s wrong.txt && cat wrong.txt
+          expect: |
+            2026-03-01|10|3.33
+            2026-03-02|17|11.67
+            2026-03-03|21|21.67
+            2026-03-06|31|31.67
+            2026-03-07|41|41.67
+        - name: Three rows reach further back than three days
+          run: cd /home/learner/lab/exam-window/running && test -s days.txt && cat days.txt
+          expect: |
+            2026-03-01|10|10
+            2026-03-02|35|35
+            2026-03-03|65|65
+            2026-03-06|95|40
+            2026-03-07|125|95
+    - id: p-newest-per-group
+      title: The newest rows of every account, two ways, and the account with none
+      goal: |
+        Work in `/home/learner/lab/exam-window/topn`.
+
+        The setup creates `xw_mv (id, acct, at, amt)` with seven movements over three accounts, two of which share a date inside account a, and `xw_ac (acct)` listing four accounts, one of which has no movements at all.
+
+        Write four files:
+
+        - `top2.txt`: `acct|at|amt` for the newest two movements of every account, in account order and newest first within an account, numbered by a window function and filtered outside it. Ties are broken by the larger id, so five rows come back.
+        - `counts.txt`: one line, `a|b|c` - the number of rows kept by filtering to three or less, computed three times over a window partitioned by account and ordered by the date alone with no tie-breaker, first with row_number, then with rank, then with dense_rank.
+        - `agree.txt`: one line holding a single number - the rows on which the window answer of `top2.txt` disagrees with the same question asked by a LATERAL subquery with a LIMIT, counted with a FULL JOIN on all three columns.
+        - `empty.txt`: `acct|at|amt` for the newest two movements of every account in `xw_ac`, in account order and newest first, written so that the account with no movements appears with two empty fields. Six lines come back.
+      folder: /home/learner/lab/exam-window/topn
+      setup: |
+        mkdir -p /home/learner/lab/exam-window/topn
+        rm -f /home/learner/lab/exam-window/topn/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xw_mv CASCADE" -c "DROP TABLE IF EXISTS xw_ac CASCADE" \
+          -c "CREATE TABLE xw_mv (id int primary key, acct text, at date, amt int)" \
+          -c "CREATE TABLE xw_ac (acct text primary key)" \
+          -c "INSERT INTO xw_mv VALUES (1,'a','2026-04-05',50),(2,'a','2026-04-04',40),(3,'a','2026-04-03',30),(4,'a','2026-04-03',31),(5,'b','2026-04-02',15),(6,'b','2026-04-01',5),(7,'c','2026-04-02',8)" \
+          -c "INSERT INTO xw_ac VALUES ('a'),('b'),('c'),('d')"
+        psql -q -c "ANALYZE xw_mv" -c "ANALYZE xw_ac"
+      hints:
+        - 'A window function cannot be filtered in the same query level, so the numbering goes in a subquery and the comparison outside it.'
+        - 'The three numberings differ only where the cut falls on a tie, and here the tie is inside one account.'
+        - 'A cross join to a LATERAL subquery drops a group that returns nothing, while a left join against the list of accounts keeps it.'
+      solution: |
+        cd ~/lab/exam-window/topn
+        psql -tA -F '|' -c "select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from xw_mv) s where rn <= 2 order by acct, at desc" > top2.txt
+        psql -tA -F '|' -c "select (select count(*) from (select row_number() over (partition by acct order by at desc) as n from xw_mv) a where n <= 3), (select count(*) from (select rank() over (partition by acct order by at desc) as n from xw_mv) b where n <= 3), (select count(*) from (select dense_rank() over (partition by acct order by at desc) as n from xw_mv) c where n <= 3)" > counts.txt
+        psql -tA -c "select count(*) from (select acct, at, amt from (select acct, at, amt, row_number() over (partition by acct order by at desc, id desc) as rn from xw_mv) s where rn <= 2) w full join (select a.acct, x.at, x.amt from xw_ac a cross join lateral (select at, amt from xw_mv m where m.acct = a.acct order by at desc, id desc limit 2) x) l on l.acct = w.acct and l.at = w.at and l.amt = w.amt where w.acct is null or l.acct is null" > agree.txt
+        psql -tA -F '|' -c "select a.acct, x.at, x.amt from xw_ac a left join lateral (select at, amt from xw_mv m where m.acct = a.acct order by at desc, id desc limit 2) x on true order by a.acct, x.at desc" > empty.txt
+        cat top2.txt counts.txt agree.txt empty.txt
+      checks:
+        - name: The newest two movements of each account
+          run: cd /home/learner/lab/exam-window/topn && test -s top2.txt && cat top2.txt
+          expect: |
+            a|2026-04-05|50
+            a|2026-04-04|40
+            b|2026-04-02|15
+            b|2026-04-01|5
+            c|2026-04-02|8
+        - name: row_number breaks the tie at the cut and the other two keep it
+          run: cd /home/learner/lab/exam-window/topn && test -s counts.txt && cat counts.txt
+          expect: "6|7|7"
+        - name: The window answer and the lateral answer are the same rows
+          run: cd /home/learner/lab/exam-window/topn && test -s agree.txt && cat agree.txt
+          expect: "0"
+        - name: The account with no movements is reported too
+          run: cd /home/learner/lab/exam-window/topn && test -s empty.txt && cat empty.txt
+          expect: |
+            a|2026-04-05|50
+            a|2026-04-04|40
+            b|2026-04-02|15
+            b|2026-04-01|5
+            c|2026-04-02|8
+            d||
+    - id: p-one-window-named
+      title: Name the window once, count the sorts, and meet the copies it refuses
+      goal: |
+        Work in `/home/learner/lab/exam-window/named`.
+
+        The setup creates `xw_sl (id, region, day, amt)` with six rows, three days in each of two regions.
+
+        Write four files:
+
+        - `named.txt`: `region|day|run|n|rn` for all six rows in region then day order, with the running sum, the frame width and the row number all taking a single window defined once in a WINDOW clause partitioned by region and ordered by day.
+        - `pair.txt`: `region|day|run|total` for all six rows in region then day order - the same running sum, and the partition total taken from a copy of that window whose frame is the whole partition in ROWS mode.
+        - `sorts.txt`: three lines, each the number of lines holding the words Sort Key in the plan of one statement, counted with grep over a plan printed without costs. In order: the statement of `named.txt`, then a statement with two windows, one partitioned by region and ordered by day and the other partitioned by day and ordered by id, then the statement of `pair.txt`.
+        - `refusals.txt`: three lines, the first line of the message from each of three copies of that window that PostgreSQL refuses - one adding a partition, one adding an order, and one copying a window that already carries a frame clause.
+      folder: /home/learner/lab/exam-window/named
+      setup: |
+        mkdir -p /home/learner/lab/exam-window/named
+        rm -f /home/learner/lab/exam-window/named/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xw_sl CASCADE" \
+          -c "CREATE TABLE xw_sl (id int primary key, region text, day date, amt int)" \
+          -c "INSERT INTO xw_sl VALUES (1,'north','2026-05-01',100),(2,'north','2026-05-02',200),(3,'north','2026-05-03',50),(4,'south','2026-05-01',10),(5,'south','2026-05-02',30),(6,'south','2026-05-03',60)"
+        psql -q -c "ANALYZE xw_sl"
+      hints:
+        - 'The WINDOW clause goes after any HAVING and before the statement ORDER BY, and a function uses it by saying OVER and the name.'
+        - 'Two windows that share a partition and an order need one sort between them; two that disagree on the partition need one each.'
+        - 'A copy may add a frame and nothing else, and the refusal names which clause it will not let you override.'
+      solution: |
+        cd ~/lab/exam-window/named
+        psql -tA -F '|' -c "select region, day, sum(amt) over w as run, count(*) over w as n, row_number() over w as rn from xw_sl window w as (partition by region order by day) order by region, day" > named.txt
+        psql -tA -F '|' -c "select region, day, sum(amt) over w as run, sum(amt) over (w rows between unbounded preceding and unbounded following) as total from xw_sl window w as (partition by region order by day) order by region, day" > pair.txt
+        psql -tAq -c "explain (costs off) select sum(amt) over w, count(*) over w, row_number() over w from xw_sl window w as (partition by region order by day)" | grep -c "Sort Key" > sorts.txt
+        psql -tAq -c "explain (costs off) select sum(amt) over w1, sum(amt) over w2 from xw_sl window w1 as (partition by region order by day), w2 as (partition by day order by id)" | grep -c "Sort Key" >> sorts.txt
+        psql -tAq -c "explain (costs off) select sum(amt) over w, sum(amt) over (w rows between unbounded preceding and unbounded following) from xw_sl window w as (partition by region order by day)" | grep -c "Sort Key" >> sorts.txt
+        psql -c "select sum(amt) over (w partition by day) from xw_sl window w as (partition by region order by day)" 2>&1 | head -1 > refusals.txt
+        psql -c "select sum(amt) over (w order by amt) from xw_sl window w as (partition by region order by day)" 2>&1 | head -1 >> refusals.txt
+        psql -c "select sum(amt) over (w rows between 1 preceding and current row) from xw_sl window w as (partition by region order by day rows between unbounded preceding and current row)" 2>&1 | head -1 >> refusals.txt
+        cat named.txt pair.txt sorts.txt refusals.txt
+      checks:
+        - name: Four functions over one named window
+          run: cd /home/learner/lab/exam-window/named && test -s named.txt && cat named.txt
+          expect: |
+            north|2026-05-01|100|1|1
+            north|2026-05-02|300|2|2
+            north|2026-05-03|350|3|3
+            south|2026-05-01|10|1|1
+            south|2026-05-02|40|2|2
+            south|2026-05-03|100|3|3
+        - name: A copy of the window with a frame of its own
+          run: cd /home/learner/lab/exam-window/named && test -s pair.txt && cat pair.txt
+          expect: |
+            north|2026-05-01|100|350
+            north|2026-05-02|300|350
+            north|2026-05-03|350|350
+            south|2026-05-01|10|100
+            south|2026-05-02|40|100
+            south|2026-05-03|100|100
+        - name: One sort for one definition, two for two that disagree
+          run: cd /home/learner/lab/exam-window/named && test -s sorts.txt && cat sorts.txt
+          expect: |
+            1
+            2
+            1
+        - name: The three copies a window refuses
+          run: cd /home/learner/lab/exam-window/named && test -s refusals.txt && cat refusals.txt
+          expect: |
+            ERROR:  cannot override PARTITION BY clause of window "w"
+            ERROR:  cannot override ORDER BY clause of window "w"
+            ERROR:  cannot copy window "w" because it has a frame clause

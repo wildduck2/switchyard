@@ -1,0 +1,9 @@
+# MySQL on a sandbox node, which has 2.5 GiB for everything including the editor, and whose data
+# directory is copied whole on every reset. The defaults want a 128 MiB buffer pool and 100 MiB of
+# redo log; these settings are small enough to leave room for PostgreSQL beside it and to keep the
+# copy quick, and they change nothing a lesson teaches. A lesson that is about these settings sets
+# them itself, in a file of its own under this directory.
+[mysqld]
+innodb_buffer_pool_size = 64M
+innodb_redo_log_capacity = 32M
+performance_schema = OFF

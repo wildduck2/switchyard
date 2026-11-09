@@ -1,0 +1,650 @@
+id: filtering-in-depth-exam
+title: "[[filtering-in-depth]] exam: matching, branching, converting and the order it all happens in"
+intro: |
+  Forty-six questions on the three pattern matching operators and the indexes they can and cannot use, the regular expression functions, the two shapes of CASE, the three functions that deal with a value that is not there, casts in all four of their spellings and three of their contexts, the fourteen precedence levels and the collation that decides what order text is in, fifteen drawn per attempt. The practical part asks you to match text four ways, to branch and fill in a report, to convert a column of text that will not all convert, and to fix a predicate that means something other than it says.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-like-underscore
+    question: "What does `LIKE 'a_b'` match?"
+    options:
+      - text: Exactly three characters, an a, any single character, and a b
+        correct: true
+      - The literal string a_b and nothing else
+      - Anything starting with a and ending with b
+      - An a followed by any number of characters and then a b
+    explain: The underscore is one character and the percent sign is any number of them, including none. To match a literal underscore, escape it.
+  - id: e-like-anchored
+    question: Why does a LIKE pattern need no anchors?
+    options:
+      - text: The pattern is matched against the whole string, so a pattern with no wildcards is an equality test
+        correct: true
+      - Because LIKE adds the anchors for you before matching
+      - Because anchors are not part of the SQL standard
+      - Because the server anchors only when the pattern starts with a percent sign
+    explain: This is the main difference from a regular expression, which matches anywhere in the string unless you anchor it yourself.
+  - id: e-ilike-plan
+    question: "What does the plan show in place of `ILIKE` in a filter?"
+    options:
+      - text: The operator spelling, two tildes and a star
+        correct: true
+      - The word ILIKE, unchanged
+      - A call to lower on both sides
+      - A call to the regexp_like function
+    explain: LIKE is the two-tilde operator and ILIKE adds the star. Knowing the spellings makes a plan readable, since EXPLAIN prints operators rather than the syntax you typed.
+  - id: e-not-like-null
+    question: "Six rows, one of which has a null note. `count(*) FILTER (WHERE note NOT LIKE 'd%')` returns 3 while the rows where the note does start with d number 2. Why does 3 plus 2 not make 6?"
+    options:
+      - text: The row with no note is in neither count, because the pattern test on a missing value is unknown rather than true or false
+        correct: true
+      - NOT LIKE excludes nulls by definition, and LIKE includes them
+      - The FILTER clause drops nulls before counting
+      - count(*) ignores rows with any null column
+    explain: Every operator in this module behaves this way with a missing value. A predicate and its negation together do not cover the table.
+  - id: e-like-escape
+    question: "How do you match a literal percent sign with LIKE?"
+    options:
+      - text: Escape it with a backslash, or declare another escape character with the ESCAPE clause
+        correct: true
+      - Double it, as in two percent signs
+      - Put it in square brackets
+      - Use SIMILAR TO, which has no wildcards
+    explain: The default escape is the backslash and ESCAPE lets you choose another, which is what you want when the pattern itself is full of backslashes.
+  - id: e-prefix-index
+    question: "A plain B-tree index on a text column does not serve `LIKE 'word123%'` on a C.UTF-8 database. What does?"
+    options:
+      - text: An index built with the text_pattern_ops operator class, which the plan then uses with a pair of range conditions
+        correct: true
+      - An index on lower of the column
+      - Rewriting the pattern with SIMILAR TO
+      - Nothing; a prefix match can never use an index
+    explain: On a C collation the plain index can serve it, and on any other collation it cannot, which is why the operator class exists. The plan shows the rewritten range rather than the LIKE.
+  - id: e-leading-wildcard
+    question: "What serves `LIKE '%123%'`?"
+    options:
+      - text: A trigram index from the pg_trgm extension, since a leading wildcard rules out any B-tree
+        correct: true
+      - The text_pattern_ops class, which handles wildcards at both ends
+      - A partial index on the column
+      - A GIN index on the column with no operator class named
+    explain: A B-tree can only answer a question about a prefix. Matching in the middle of a string needs an index of substrings, which is what trigrams are.
+  - id: e-similar-to
+    question: What is SIMILAR TO?
+    options:
+      - text: A regular expression dialect from the standard that keeps the percent sign and underscore of LIKE, implemented by translating it to a POSIX expression
+        correct: true
+      - A synonym for LIKE with case folding
+      - The standard's name for the tilde operator
+      - A pattern language for matching numbers rather than text
+    explain: The plan shows the translated POSIX pattern, which is the clearest evidence that it is a thin layer. New code should use the tilde operators instead.
+  - id: e-regex-operators
+    question: "What is the difference between `~` and `~*`?"
+    options:
+      - text: The star makes the match ignore case
+        correct: true
+      - The star anchors the pattern at both ends
+      - The star makes the match return the matched text rather than a boolean
+      - The star switches from POSIX to Perl syntax
+    explain: The exclamation mark in front negates either one, which gives the four operators this module uses.
+  - id: e-regexp-match-return
+    question: "What does `regexp_match(s, '<([^@]+)@([^>]+)>')` return?"
+    options:
+      - text: An array of the capture groups for the first match, or a null when nothing matches
+        correct: true
+      - The whole matched substring as text
+      - A boolean saying whether the pattern matched
+      - One row per capture group
+    explain: Because it is an array, a single group is read with a subscript. Returning null rather than no row is what lets it sit in a select list beside other columns.
+  - id: e-regexp-matches-g
+    question: "Why does `regexp_matches(s, p, 'g')` drop rows from a result when used in the select list?"
+    options:
+      - text: It is a set-returning function, so it behaves like a join and contributes no row where there is no match
+        correct: true
+      - It raises an error on a non-matching row, and the error is swallowed
+      - The g flag makes it skip rows whose first match is empty
+      - It returns a null that the select list then filters out
+    explain: A LEFT JOIN LATERAL keeps the non-matching rows, and that is the fix when the other columns matter.
+  - id: e-regexp-replace-g
+    question: "What does `regexp_replace` do without the g flag?"
+    options:
+      - text: Replaces only the first match in each value
+        correct: true
+      - Replaces every match, with g being the default
+      - Raises an error if there is more than one match
+      - Replaces the last match
+    explain: This is the opposite default from most languages' replace functions, and forgetting the g is one of the most common bugs in a data cleaning query.
+  - id: e-regex-backreference
+    question: "In a replacement string, what does `\\2, \\1` mean?"
+    options:
+      - text: The second capture group, a comma and a space, then the first capture group
+        correct: true
+      - The second and first characters of the match
+      - Two backslashes followed by numbers, taken literally
+      - A reference to the second and first rows of the result
+    explain: An ampersand in the replacement stands for the whole match, and a backslash in front of it makes it literal.
+  - id: e-regex-class
+    question: "Which of these is true of the character classes Postgres accepts in a regular expression?"
+    options:
+      - text: Both the POSIX bracket classes and the shorthand escapes are accepted
+        correct: true
+      - Only the POSIX bracket classes are accepted
+      - Only the shorthand escapes are accepted
+      - Neither; Postgres has its own class syntax with no relation to either
+    explain: The bracket form is the portable one and the shorthand is shorter. A backslash in a SQL string is still just a character, so neither needs doubling in standard_conforming_strings.
+  - id: e-case-searched
+    question: What does a searched CASE return when no WHEN matches and there is no ELSE?
+    options:
+      - text: A null
+        correct: true
+      - An error
+      - An empty string
+      - The value of the first WHEN's result expression
+    explain: An omitted ELSE is an implicit ELSE NULL, which is how a branch you forgot becomes a missing value in a report rather than a failure.
+  - id: e-case-unknown-when
+    question: "A row has no amount. Why does `CASE WHEN amount > 1000 THEN 'large' ELSE 'under' END` call it under?"
+    options:
+      - text: The WHEN is unknown rather than true, and anything that is not true takes the ELSE
+        correct: true
+      - Because a null compares as less than any number
+      - Because the ELSE branch is evaluated first
+      - Because a missing amount is read as zero
+    explain: The fix is a WHEN that tests for the missing value first, which is the only way to tell an unknown apart from a false in a CASE.
+  - id: e-case-simple-null
+    question: "Why does `CASE status WHEN NULL THEN 'missing' ELSE 'other' END` never say missing?"
+    options:
+      - text: The simple CASE compares with equality, and equality with a null is never true
+        correct: true
+      - Because NULL is not a legal WHEN value
+      - Because the simple CASE only accepts literals of the same type as the expression
+      - Because the ELSE is evaluated before the WHEN
+    explain: The simple form is sugar for a searched CASE full of equality tests, so it inherits that limitation. Use a searched CASE with IS NULL.
+  - id: e-case-one-type
+    question: "Why does `CASE WHEN true THEN 1 ELSE 'x' END` fail?"
+    options:
+      - text: Every branch has to resolve to one type, so the literal is read as an integer and fails to convert
+        correct: true
+      - Because a CASE may not mix a literal with an expression
+      - Because the WHEN is a constant and the planner removes the branch
+      - Because 'x' needs an explicit cast to text to be legal anywhere
+    explain: The error names the type conversion and never mentions CASE, which makes it confusing until you know the rule. Cast the branches to one type deliberately.
+  - id: e-case-not-a-guard
+    question: "Why can `CASE WHEN amount > 1000 THEN 1/0 ELSE 0 END` still raise a division by zero?"
+    options:
+      - text: The planner simplifies the constant expression while preparing the statement, before any row is tested
+        correct: true
+      - Because the WHEN is evaluated after the THEN
+      - Because the ELSE branch is always evaluated as well
+      - Because integer division by zero is checked at parse time
+    explain: Short-circuiting is a performance property, not a guarantee of safety. An operation that must not happen belongs outside the expression.
+  - id: e-case-filter
+    question: What is the FILTER clause on an aggregate, next to a CASE inside one?
+    options:
+      - text: A clearer spelling of the same thing, which the planner treats identically
+        correct: true
+      - A faster alternative that uses a different execution path
+      - A clause that can only be used with count
+      - A clause that filters the whole query rather than the aggregate
+    explain: Both produce the same plan. FILTER reads better and is the standard spelling, and CASE is what you need when the branches produce different values rather than deciding what to include.
+  - id: e-coalesce-blank
+    question: "Why does `coalesce(nick, name, 'unknown')` return three spaces for a row whose nickname is three spaces?"
+    options:
+      - text: Three spaces is a value, and COALESCE skips only arguments that are null
+        correct: true
+      - COALESCE trims its arguments before testing them
+      - Because the column is not declared NOT NULL
+      - Because a blank string is stored as a null
+    explain: Turning blank into missing is NULLIF's job, which is why the two are almost always written together on data that came from a form.
+  - id: e-coalesce-type
+    question: How is the result type of a COALESCE decided?
+    options:
+      - text: Across every argument, by the same rules a CASE uses
+        correct: true
+      - By the first argument alone
+      - By the last argument, which acts as the default
+      - It is always text unless every argument is the same type
+    explain: That is why a stray quoted literal among integers gives an input syntax error that says nothing about COALESCE.
+  - id: e-coalesce-fold
+    question: "`SELECT coalesce(1, 1/0)` returns 1, but `coalesce(bonus, 1/0)` over rows that all have a bonus raises. Why?"
+    options:
+      - text: The planner folds the arguments from left to right and stops at the first constant that is not null, and a column is not a constant
+        correct: true
+      - The second form evaluates every argument for every row
+      - Division by zero is only an error when a column is involved
+      - The first form is rewritten to a CASE and the second is not
+    explain: A subquery is never folded, which is why `coalesce(1, (SELECT 1/0))` is the shape that really does stay unevaluated.
+  - id: e-nullif-null
+    question: "What does `nullif(1, NULL)` return?"
+    options:
+      - text: 1, because the comparison is unknown rather than true
+        correct: true
+      - A null, because one of the arguments is null
+      - An error
+      - 0
+    explain: NULLIF compares with equality, so it can never fire on a missing value. There is no way to use it to test for one.
+  - id: e-nullif-divide
+    question: "What is the point of `bonus / nullif(target, 0)`?"
+    options:
+      - text: A zero divisor becomes a missing value, so the division returns null instead of raising
+        correct: true
+      - It rounds the result to the nearest whole number
+      - It returns the bonus unchanged when the target is zero
+      - It makes the division use integer arithmetic
+    explain: Divide by nullif, then decide separately with a COALESCE what the missing answer should look like. The two decisions stay apart.
+  - id: e-greatest-nulls
+    question: "What does `greatest(1, NULL, 3)` return in Postgres?"
+    options:
+      - text: 3, because a missing argument is ignored
+        correct: true
+      - A null, as the standard specifies
+      - 1, the first argument that is not null
+      - An error, since the arguments are not all of one type
+    explain: The standard and MySQL both return null there. Code that moves between engines should wrap each argument in a COALESCE rather than depend on the difference.
+  - id: e-concat-null
+    question: "What is the difference between `'a' || NULL` and `concat('a', NULL)`?"
+    options:
+      - text: The operator returns a null and the function returns a
+        correct: true
+      - They both return a
+      - They both return a null
+      - The operator raises an error and the function returns a
+    explain: One missing part empties a whole label built with the operator, which is how a report ends up with blank lines in it. concat_ws drops the separator too.
+  - id: e-coalesce-aggregate
+    question: "Over no rows, which of these returns zero?"
+    options:
+      - text: "`coalesce(sum(x), 0)`"
+        correct: true
+      - "`sum(coalesce(x, 0))`"
+      - Both of them
+      - Neither; sum over no rows is already zero
+    explain: sum over no rows is null, and wrapping the column does nothing because there is no column value to wrap. Wrap the aggregate.
+  - id: e-coalesce-index
+    question: "What does `WHERE coalesce(v, 0) = 42` do to an index on v?"
+    options:
+      - text: Makes it unusable, since the index holds v and the query asks about something computed from it
+        correct: true
+      - Nothing, because the planner rewrites the COALESCE away
+      - Makes it usable only for the rows where v is not null
+      - Makes the scan an index-only one
+    explain: Either leave the column bare, often with NULLS FIRST or NULLS LAST saying what you meant, or build an index on exactly that expression.
+  - id: e-cast-spellings
+    question: Which spelling of a cast is the portable one?
+    options:
+      - text: "`CAST(x AS type)`"
+        correct: true
+      - "`x::type`"
+      - "`type(x)`"
+      - All three are in the standard
+    explain: The double colon is Postgres's own, the function form works because every type has a function of its name, and all of them compile to the same thing.
+  - id: e-unknown-literal
+    question: "What type does the literal in `SELECT pg_typeof('42')` have?"
+    options:
+      - text: unknown, because nothing in the statement has given it one yet
+        correct: true
+      - text, which is the default for any quoted literal
+      - integer, since the content is numeric
+      - It is a syntax error without a cast
+    explain: An unquoted whole number is an integer and anything with a decimal point or an exponent is numeric. An unknown literal is resolved by whatever it is used with, and falls back to text.
+  - id: e-cast-rounding
+    question: "`2.5::int` is 3 and `2.5::float8::int` is 2. Why?"
+    options:
+      - text: The numeric cast rounds a half away from zero and the floating point one rounds a half to even
+        correct: true
+      - The second expression truncates
+      - float8 cannot represent 2.5 exactly
+      - The casts in the second expression are applied right to left
+    explain: A total rounded by one path will not always equal the same total rounded by the other, which is why money belongs in numeric and its rounding belongs in one place.
+  - id: e-cast-truncate
+    question: "Why does `'abcdef'::char(3)` return abc while inserting the same string into a varchar(3) column raises an error?"
+    options:
+      - text: An explicit cast to a length-limited character type truncates by definition, and an assignment to a column does not
+        correct: true
+      - char and varchar differ on truncation
+      - The column must have a check constraint on its length
+      - The insert would also truncate with an explicit cast written into it, which is why it fails without one
+    explain: Writing the cast to silence the error turns a refusal into silent data loss, which makes it the worst possible fix.
+  - id: e-cast-contexts
+    question: What does the assignment context allow that the explicit context does not cover?
+    options:
+      - text: The server applying a cast by itself when storing a value into a column
+        correct: true
+      - A cast written with the double colon rather than CAST
+      - A cast between two types with the same representation
+      - A cast inside an index definition
+    explain: It is why inserting 42.7 into an integer column stores 43 with no cast written anywhere, and why integer to smallint is allowed there but not implicitly.
+  - id: e-cast-validate
+    question: Which function answers whether a string would convert to a type, without raising?
+    options:
+      - text: pg_input_is_valid
+        correct: true
+      - pg_typeof
+      - pg_cast_check
+      - There is none; the only way is to try the cast and catch the error
+    explain: Its companion, pg_input_error_info, returns the message and the SQLSTATE the cast would have raised, which is how a load report can quote the server rather than invent its own wording.
+  - id: e-cast-index
+    question: Which of these keeps an index scan on a text column with a plain B-tree index on it?
+    options:
+      - text: "`sku = '123'` and `sku::varchar = '123'`"
+        correct: true
+      - Only `sku = '123'`
+      - All of them, since the planner rewrites casts automatically
+      - "`sku::int = 123`, because the index stores the values in order anyway"
+    explain: A cast between text and varchar costs nothing and the planner removes it. What costs the index is a cast that computes a value for every row.
+  - id: e-precedence-and-or
+    question: "Which rows does `WHERE city = 'fes' OR city = 'rabat' AND amount > 100` return?"
+    options:
+      - text: Every order from Fes, plus the orders over a hundred from Rabat
+        correct: true
+      - The orders over a hundred from either city
+      - Every order from either city
+      - It is a syntax error without parentheses
+    explain: AND binds tighter than OR, and the parenthesized version is what almost everybody means by the unparenthesized one.
+  - id: e-precedence-exponent
+    question: "What is `2 ^ 3 ^ 2` in Postgres?"
+    options:
+      - text: 64, because exponentiation associates to the left here
+        correct: true
+      - 512, as in mathematics
+      - An error, because the operator is not associative
+      - 12, because the circumflex is a bitwise exclusive or
+    explain: The last option is MySQL's answer to a related question, where the circumflex really is exclusive or. In Postgres everything up to the comparison level associates to the left.
+  - id: e-precedence-cast-minus
+    question: "Why does `SELECT -1::text` fail with an error about an operator that does not exist?"
+    options:
+      - text: The cast binds tighter than the unary minus, so the string is produced first and then negated
+        correct: true
+      - Postgres cannot cast a negative number to text
+      - The minus is part of the literal, so the cast sees the string minus one
+      - text has no unary operators, so no spelling of this works
+    explain: Writing the parentheses as in (-1)::text gives the string holding minus one. The same rule is invisible over a column, because casting and then negating is usually what you wanted.
+  - id: e-precedence-not-is
+    question: "Why is `NOT NULL IS NULL` false?"
+    options:
+      - text: IS NULL binds tighter than NOT, so the expression negates a true value
+        correct: true
+      - Because NOT of a null is a null, and a null is null
+      - Because NULL IS NULL is false
+      - Because NOT cannot be applied to a null
+    explain: Written the other way, as (NOT NULL) IS NULL, it is true, and the parentheses are the whole difference. Anything mixing NOT with an IS test gets them written in.
+  - id: e-precedence-explain
+    question: What is the reliable way to see how the parser grouped a predicate?
+    options:
+      - text: EXPLAIN, whose Filter line prints every parenthesis
+        correct: true
+      - The definition of a view built on the query, from pg_get_viewdef
+      - pg_typeof on the predicate
+      - There is none; you have to work it out from the table of levels
+    explain: A view definition is printed back in the shape it was written, so the ambiguity you had is still there. The plan shows the tree the parser actually built.
+  - id: e-collation-c-order
+    question: Under the C collation, which is true?
+    options:
+      - text: "`'Z' < 'a'` is true and `'a' < 'B'` is false"
+        correct: true
+      - Both are true
+      - Both are false
+      - It depends on the operating system's locale
+    explain: Comparison is by byte value, and every capital letter has a lower byte value than every small one. MySQL's default collation answers the opposite way on both.
+  - id: e-collation-icu
+    question: Why prefer an ICU collation over a libc one?
+    options:
+      - text: The ICU set is always present and sorts the same way on every machine, while libc offers only the locales generated on that machine
+        correct: true
+      - ICU collations are faster
+      - libc collations cannot be used in an index
+      - ICU collations are the only ones that can be nondeterministic
+    explain: An index built under one version of libc and read under another can be in the wrong order, which is the problem the builtin provider also exists to solve.
+  - id: e-collation-nondeterministic
+    question: What does a nondeterministic case-insensitive collation on a column cost?
+    options:
+      - text: The text_pattern_ops operator class, and so an index for prefix matching
+        correct: true
+      - Equality comparisons can no longer use an index
+      - LIKE stops working on that column
+      - The column can no longer be a primary key
+    explain: Equality through the index still folds case, because the index is built in the column's collation. LIKE works since version 18 and is never served by an index.
+  - id: e-collation-index-order
+    question: "An index exists on n. Why does `ORDER BY n COLLATE unicode` sort the whole table anyway?"
+    options:
+      - text: The index is stored in the database's collation, which answers a different ordering question
+        correct: true
+      - ORDER BY can never use an index when an operator is applied
+      - The unicode collation is nondeterministic
+      - The planner needs statistics on the collation
+    explain: A collation is part of an index's definition, exactly as an expression would be, so the fix is a second index with the collation written into it.
+  - id: e-collation-ilike
+    question: Why is ILIKE the wrong way to compare a column without regard to case?
+    options:
+      - text: With no wildcard in it, it is an equality test that no ordinary index can serve, so it reads the whole table
+        correct: true
+      - Because it only folds the twenty-six unaccented letters
+      - Because it is not in the SQL standard
+      - Because it treats a missing value as a match
+    explain: If a column is compared this way in more than one query, give it a collation or index the folded value instead.
+
+practical:
+  intro: |
+    Four tasks. Each one creates its own tables, so they can be done in any order, and each writes its answers to files that are checked for content rather than for the query that produced them.
+  tasks:
+    - id: p-match-the-text
+      title: Four ways to match
+      goal: |
+        Work in `/home/learner/lab/exam-filtering/match`.
+
+        The setup creates `titles (id, name, note)` with six rows, one of which has no note, and the names contain a literal percent sign and a literal underscore.
+
+        Write four files, as bare lines with no headers:
+
+        - `capital.txt`: the ids whose name starts with a capital D, in id order.
+        - `either.txt`: the ids whose name starts with a d of either case, in id order.
+        - `percent.txt`: the ids whose name contains a literal percent sign, in id order.
+        - `digits.txt`: for each row whose note contains a run of digits, `id|digits`, in id order, where the second field is the first such run. Rows with no digits and the row with no note are left out.
+      folder: /home/learner/lab/exam-filtering/match
+      setup: |
+        mkdir -p /home/learner/lab/exam-filtering/match
+        rm -f /home/learner/lab/exam-filtering/match/*.txt
+        psql -q -c "DROP TABLE IF EXISTS titles CASCADE" \
+          -c "CREATE TABLE titles (id int PRIMARY KEY, name text, note text)" \
+          -c "INSERT INTO titles VALUES (1,'Dune','call 0612 today'),(2,'a_b','no number here'),(3,'100% cotton','order 77'),(4,'dune','ring 0613 now'),(5,'50%_off',NULL),(6,'Deep water','plain words')"
+      hints:
+        - 'A percent sign inside a pattern is a wildcard unless it is escaped with a backslash.'
+        - 'ILIKE is the case-folding form of LIKE, and the plan prints it as two tildes and a star.'
+        - 'regexp_substr returns the first match as text, and a run of digits is a digit class followed by a plus.'
+      checks:
+        - name: The capital D is matched exactly
+          run: cd /home/learner/lab/exam-filtering/match && test -s capital.txt && test "$(cat capital.txt)" = "$(psql -tAc "SELECT id FROM titles WHERE name LIKE 'D%' ORDER BY id")" && cat capital.txt
+          expect: |
+            1
+            6
+        - name: Either case is matched with one operator
+          run: cd /home/learner/lab/exam-filtering/match && test -s either.txt && test "$(cat either.txt)" = "$(psql -tAc "SELECT id FROM titles WHERE name ILIKE 'd%' ORDER BY id")" && cat either.txt
+          expect: |
+            1
+            4
+            6
+        - name: The literal percent sign was escaped
+          run: cd /home/learner/lab/exam-filtering/match && test -s percent.txt && test "$(cat percent.txt)" = "$(psql -tAc "SELECT id FROM titles WHERE name LIKE '%\%%' ORDER BY id")" && cat percent.txt
+          expect: |
+            3
+            5
+        - name: The digits were extracted and the rows without them left out
+          run: cd /home/learner/lab/exam-filtering/match && test -s digits.txt && cat digits.txt
+          expect: |
+            1|0612
+            3|77
+            4|0613
+      solution: |
+        cd ~/lab/exam-filtering/match
+        psql -tAc "SELECT id FROM titles WHERE name LIKE 'D%' ORDER BY id" > capital.txt
+        psql -tAc "SELECT id FROM titles WHERE name ILIKE 'd%' ORDER BY id" > either.txt
+        psql -tAc "SELECT id FROM titles WHERE name LIKE '%\%%' ORDER BY id" > percent.txt
+        psql -tAc "SELECT id, regexp_substr(note, '[0-9]+') FROM titles WHERE note ~ '[0-9]' ORDER BY id" > digits.txt
+        cat capital.txt either.txt percent.txt digits.txt
+    - id: p-branch-and-fill
+      title: Band it, pivot it, and fill the holes
+      goal: |
+        Work in `/home/learner/lab/exam-filtering/branch`.
+
+        The setup creates `orders (id, city, month, amount, target)` with six rows, one of which has no amount and one of which has a target of zero.
+
+        Write four files, as bare lines with no headers:
+
+        - `bands.txt`: one line per band, as `band|rows`, where the band is `large` for an amount over four hundred, `small` for anything else that is there, and `missing` when there is no amount at all. Order the lines by band name.
+        - `pivot.txt`: one line, as `jan|feb`, being the sum of the amounts in month 1 and in month 2, using a conditional expression inside the aggregates rather than two queries.
+        - `ratio.txt`: for every row, `id|ratio`, in id order, the amount divided by the target rounded to two decimal places, with an empty field wherever the answer cannot be computed and no error.
+        - `shown.txt`: the same rows, with every answer that cannot be computed written as the word `n/a`.
+      folder: /home/learner/lab/exam-filtering/branch
+      setup: |
+        mkdir -p /home/learner/lab/exam-filtering/branch
+        rm -f /home/learner/lab/exam-filtering/branch/*.txt
+        psql -q -c "DROP TABLE IF EXISTS orders CASCADE" \
+          -c "CREATE TABLE orders (id int PRIMARY KEY, city text, month int, amount numeric(8,2), target numeric(8,2))" \
+          -c "INSERT INTO orders VALUES (1,'fes',1,500.00,400.00),(2,'fes',2,50.00,100.00),(3,'rabat',1,420.00,400.00),(4,'rabat',2,NULL,100.00),(5,'fes',1,75.75,0.00),(6,'rabat',2,15.00,10.00)"
+      hints:
+        - 'A branch that tests for the missing value has to come before the branch that compares the amount, or the comparison will be unknown and fall through to the last branch.'
+        - 'Grouping by the expression itself is done by its position in the select list.'
+        - 'NULLIF turns the zero target into a missing value, and the rounded ratio has to become text before a COALESCE can replace it with a word.'
+      checks:
+        - name: The missing amount got its own band
+          run: cd /home/learner/lab/exam-filtering/branch && test -s bands.txt && cat bands.txt
+          expect: |
+            large|2
+            missing|1
+            small|3
+        - name: The two months were summed in one pass
+          run: cd /home/learner/lab/exam-filtering/branch && test -s pivot.txt && test "$(cat pivot.txt)" = "$(psql -tAc "SELECT sum(amount) FILTER (WHERE month = 1), sum(amount) FILTER (WHERE month = 2) FROM orders")" && cat pivot.txt
+          expect: "995.75|65.00"
+        - name: The zero target did not raise
+          run: cd /home/learner/lab/exam-filtering/branch && test -s ratio.txt && test "$(cat ratio.txt)" = "$(psql -tAc "SELECT id, round(amount / nullif(target, 0), 2) FROM orders ORDER BY id")" && cat ratio.txt
+          expect: |
+            1|1.25
+            2|0.50
+            3|1.05
+            4|
+            5|
+            6|1.50
+        - name: The two kinds of missing answer read the same
+          run: cd /home/learner/lab/exam-filtering/branch && test -s shown.txt && cat shown.txt
+          expect: |
+            1|1.25
+            2|0.50
+            3|1.05
+            4|n/a
+            5|n/a
+            6|1.50
+      solution: |
+        cd ~/lab/exam-filtering/branch
+        psql -tAc "SELECT CASE WHEN amount IS NULL THEN 'missing' WHEN amount > 400 THEN 'large' ELSE 'small' END AS band, count(*) FROM orders GROUP BY 1 ORDER BY 1" > bands.txt
+        psql -tAc "SELECT sum(CASE WHEN month = 1 THEN amount END), sum(CASE WHEN month = 2 THEN amount END) FROM orders" > pivot.txt
+        psql -tAc "SELECT id, round(amount / nullif(target, 0), 2) FROM orders ORDER BY id" > ratio.txt
+        psql -tAc "SELECT id, coalesce(round(amount / nullif(target, 0), 2)::text, 'n/a') FROM orders ORDER BY id" > shown.txt
+        cat bands.txt pivot.txt ratio.txt shown.txt
+    - id: p-convert-what-converts
+      title: Convert what converts
+      goal: |
+        Work in `/home/learner/lab/exam-filtering/convert`.
+
+        The setup creates `raw (s text)` with five strings in it, two of which are not integers.
+
+        Write four files:
+
+        - `naive.txt`: the first line of what the server says to `SELECT s::int FROM raw ORDER BY s`.
+        - `safe.txt`: for every row, `s|value`, in order of `s`, where the value is the string converted to an integer when it can be and left empty when it cannot, with no error.
+        - `why.txt`: one line, `message|sqlstate` for the string `12.5`, read from the server rather than written by hand.
+        - `rounded.txt`: one line, `1.5|2.5|3.5` each cast straight to an integer, pipe separated.
+      folder: /home/learner/lab/exam-filtering/convert
+      setup: |
+        mkdir -p /home/learner/lab/exam-filtering/convert
+        rm -f /home/learner/lab/exam-filtering/convert/*.txt
+        psql -q -c "DROP TABLE IF EXISTS raw CASCADE" \
+          -c "CREATE TABLE raw (s text)" \
+          -c "INSERT INTO raw VALUES ('42'),('12.5'),('-7'),('08'),('nope')"
+      hints:
+        - 'pg_input_is_valid takes the string and the name of a type and answers true or false without raising.'
+        - 'A leading zero is forgiven by the integer input function, and a decimal point is not.'
+        - 'pg_input_error_info returns a row whose columns include message and sql_error_code.'
+      checks:
+        - name: The unguarded cast fails
+          run: cd /home/learner/lab/exam-filtering/convert && test -s naive.txt && head -1 naive.txt
+          expect: 'ERROR:  invalid input syntax for type integer: "12.5"'
+        - name: Every row came back and only the convertible ones have a value
+          run: cd /home/learner/lab/exam-filtering/convert && test -s safe.txt && test "$(cat safe.txt)" = "$(psql -tAc "SELECT s, CASE WHEN pg_input_is_valid(s,'integer') THEN s::int END FROM raw ORDER BY s")" && cat safe.txt
+          expect: |
+            -7|-7
+            08|8
+            12.5|
+            42|42
+            nope|
+        - name: The reason came from the server
+          run: cd /home/learner/lab/exam-filtering/convert && test -s why.txt && cat why.txt
+          expect: 'invalid input syntax for type integer: "12.5"|22P02'
+        - name: The halves rounded away from zero
+          run: cd /home/learner/lab/exam-filtering/convert && test -s rounded.txt && cat rounded.txt
+          expect: "2|3|4"
+      solution: |
+        cd ~/lab/exam-filtering/convert
+        psql -c "SELECT s::int FROM raw ORDER BY s" > naive.txt 2>&1
+        psql -tAc "SELECT s, CASE WHEN pg_input_is_valid(s,'integer') THEN s::int END FROM raw ORDER BY s" > safe.txt
+        psql -tAc "SELECT message, sql_error_code FROM pg_input_error_info('12.5','integer')" > why.txt
+        psql -tAc "SELECT 1.5::int, 2.5::int, 3.5::int" > rounded.txt
+        cat naive.txt safe.txt why.txt rounded.txt
+    - id: p-the-predicate-and-the-order
+      title: The predicate that lies, and the order that surprises
+      goal: |
+        Work in `/home/learner/lab/exam-filtering/order`.
+
+        The setup creates `people (id, name, city, amount)` with six rows, one of which has no city.
+
+        Write four files, as bare lines with no headers:
+
+        - `wrong.txt`: the ids returned by `SELECT id FROM people WHERE city = 'fes' OR city = 'rabat' AND amount > 100 ORDER BY id`.
+        - `right.txt`: the ids the same query returns once it has been parenthesized to mean the rows over a hundred from either city.
+        - `missing.txt`: the ids whose city is not Fes, including the row that has no city at all, in id order.
+        - `names.txt`: the names sorted in the ICU root collation, which is called `unicode`, one per line.
+      folder: /home/learner/lab/exam-filtering/order
+      setup: |
+        mkdir -p /home/learner/lab/exam-filtering/order
+        rm -f /home/learner/lab/exam-filtering/order/*.txt
+        psql -q -c "DROP TABLE IF EXISTS people CASCADE" \
+          -c "CREATE TABLE people (id int PRIMARY KEY, name text, city text, amount numeric)" \
+          -c "INSERT INTO people VALUES (1,'ana','fes',500),(2,'Ben','fes',50),(3,'cid','rabat',500),(4,'Dia','rabat',50),(5,'eve','fes',101),(6,'Fad',NULL,500)"
+      hints:
+        - 'AND is a tighter level than OR, so the unparenthesized query groups the Rabat test with the amount test.'
+        - 'A comparison against a missing value is unknown, and WHERE keeps only what is true, so the row with no city has to be asked for directly.'
+        - 'COLLATE goes after the expression it applies to, and the collation named unicode needs no quoting.'
+      checks:
+        - name: The unparenthesized query lets the small Fes rows through
+          run: cd /home/learner/lab/exam-filtering/order && test -s wrong.txt && test "$(cat wrong.txt)" = "$(psql -tAc "SELECT id FROM people WHERE city = 'fes' OR city = 'rabat' AND amount > 100 ORDER BY id")" && cat wrong.txt
+          expect: |
+            1
+            2
+            3
+            5
+        - name: The parentheses give the report that was wanted
+          run: cd /home/learner/lab/exam-filtering/order && test -s right.txt && test "$(cat right.txt)" = "$(psql -tAc "SELECT id FROM people WHERE (city = 'fes' OR city = 'rabat') AND amount > 100 ORDER BY id")" && cat right.txt
+          expect: |
+            1
+            3
+            5
+        - name: The row with no city was asked for
+          run: cd /home/learner/lab/exam-filtering/order && test -s missing.txt && cat missing.txt
+          expect: |
+            3
+            4
+            6
+        - name: The root collation treats case as a tiebreaker
+          run: cd /home/learner/lab/exam-filtering/order && test -s names.txt && test "$(cat names.txt)" = "$(psql -tAc "SELECT name FROM people ORDER BY name COLLATE unicode")" && cat names.txt
+          expect: |
+            ana
+            Ben
+            cid
+            Dia
+            eve
+            Fad
+      solution: |
+        cd ~/lab/exam-filtering/order
+        psql -tAc "SELECT id FROM people WHERE city = 'fes' OR city = 'rabat' AND amount > 100 ORDER BY id" > wrong.txt
+        psql -tAc "SELECT id FROM people WHERE (city = 'fes' OR city = 'rabat') AND amount > 100 ORDER BY id" > right.txt
+        psql -tAc "SELECT id FROM people WHERE city <> 'fes' OR city IS NULL ORDER BY id" > missing.txt
+        psql -tAc "SELECT name FROM people ORDER BY name COLLATE unicode" > names.txt
+        cat wrong.txt right.txt missing.txt names.txt

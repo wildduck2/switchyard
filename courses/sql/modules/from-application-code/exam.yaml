@@ -1,0 +1,1309 @@
+id: from-application-code-exam
+title: "Exam: [[from-application-code]]"
+intro: |
+  Seven lessons about reaching this server from a program rather than a
+  terminal, where a connection is a thing with a lifetime the code is
+  responsible for and every value the code sends is a decision. The first
+  is how a program names the server, a keyword string and a URL that parse
+  to the same options, a service file and environment variables and a
+  precedence among them, a host resolved by name against a hostaddr given
+  as a number, an `options=-c` that passes a GUC through to the startup
+  packet and fails from the server when the GUC does not exist, a
+  `target_session_attrs` that judges whether a connection landed on a
+  primary, a password file refused for being readable by the world, an
+  `sslmode` whose default will fall back to plaintext, and the plain fact
+  that the whole string, password included, is visible on the client
+  machine. The second is what it costs to open one and how to stop opening
+  so many, a `max_connections` that is a hard ceiling set at restart
+  because the postmaster sizes shared memory from it, a pool sized from the
+  cores that do the work rather than from the clients that wait, a
+  `DISCARD ALL` and a reset-on-return that hand the next borrower a clean
+  connection, an idle transaction returned to a pool that becomes a vacuum
+  problem, and pgbouncer's transaction pooling that lets two clients share
+  one server connection and so breaks a driver holding prepared statements.
+  The third is the single most consequential line, the statement and the
+  values sent in separate messages so that nothing a value contains can
+  change what the statement means, built against bound in one pair of log
+  lines, a type inferred per value, the things that cannot be a parameter,
+  and where a bound value is finally written down. The fourth is that same
+  mechanism seen from the other side, a value pasted into the text and
+  parsed as syntax, the attack and the line that stops it for a number and
+  a stacked statement and a wildcard and an identifier, second-order
+  injection, the server's own quoting functions, and least privilege that
+  bounds the blast radius. The fifth is what happens when the query does
+  not come back, five server-side timeouts off until you turn them on, a
+  statement cancelled by the server and by the client and by a third
+  session all sharing one SQLSTATE and distinguished only by the message,
+  the three timeouts that take the connection instead of the statement, and
+  the one word in the log, ERROR against FATAL, that says whether the
+  connection survived. The sixth goes back to the transaction every lesson
+  has been opening by hand and asks what it is when a program holds it, a
+  connection that is not autocommit so a forgotten commit is a rollback, a
+  block that commits on success and rolls back on failure, a savepoint
+  where blocks nest, the four transaction statuses, and the leaks that are
+  each a connection not left idle and clean. The seventh takes every
+  failure the module met and reads them as a group, a five-character code
+  whose first two are its class, the two class-40 codes that mean try the
+  whole transaction again against the deterministic ones that will fail the
+  same way forever, the diagnostics beyond the code, the terminated
+  connection that is replaced rather than retried, the write made
+  idempotent because its outcome cannot be seen, and one function that
+  turns a code into retry or reconnect or fail.
+minutes: 25
+draw: 15
+questions:
+  - id: e-cs-precedence
+    question: "A connection names a service, the service file sets `port`, and `PGPORT` is exported in the shell. Which port wins?"
+    options:
+      - text: The service file's, because a service entry beats the environment, which beats only the compiled-in default
+        correct: true
+      - The environment's, because PGPORT overrides everything that is not written in the string itself
+      - The compiled-in default, because naming a service disables all other sources
+      - It is an error to set the port in two places at once
+    explain: "The order is the string first, then the service entry, then the environment, then the compiled-in default. The surprise most people have backwards is that a service entry beats PGPORT, so an exported port cannot redirect a connection that names a service."
+  - id: e-cs-connect-timeout
+    question: "`connect_timeout` is set to 2 and the string lists three hosts, of which the first two are unreachable. Roughly how long before the third is tried?"
+    options:
+      - text: About four seconds, because connect_timeout is per host, so each unreachable host waits out its own two seconds
+        correct: true
+      - About two seconds, because the timeout is the deadline for the whole connection attempt
+      - About six seconds, two for each of the three hosts including the one that answers
+      - It fails at once, because a multi-host string is rejected when any host is unreachable
+    explain: "connect_timeout is counted per host, not per connection, and a connection attempt has no overall deadline of its own. Two unreachable hosts at two seconds each is about four seconds before the third host is reached."
+  - id: e-cs-connect-timeout-negative
+    question: "What does `connect_timeout=-5` do?"
+    options:
+      - text: It switches the timeout off, because any negative value disables it and the connection proceeds
+        correct: true
+      - It is rejected by the client as an invalid value before any packet is sent
+      - It waits five seconds and then retries indefinitely
+      - It is treated as five seconds, because the sign is ignored
+    explain: "A negative connect_timeout turns the timeout off, so connect_timeout=-5 connects. It is not an error and it is not read as a positive five."
+  - id: e-cs-host-hostaddr
+    question: "A string sets `host=nosuchname.invalid` and `hostaddr=127.0.0.1`. What happens?"
+    options:
+      - text: It connects, because hostaddr is the address libpq dials while host is only the name used for everything else
+        correct: true
+      - It fails to resolve the host name before any packet is sent
+      - It connects but only after the name resolution times out
+      - It is rejected because host and hostaddr cannot both be set
+    explain: "hostaddr is the address dialled; host is the name used for TLS, the password file, and logging. With hostaddr given, the unresolvable host name is never looked up, so the connection succeeds. host alone, with that name, fails with a could-not-translate-host-name error before a packet is sent."
+  - id: e-cs-options-space
+    question: "You pass `options=-c statement_timeout=5s` in a keyword string and the space inside it is not quoted. What goes wrong?"
+    options:
+      - text: It is read as two options, with the second word rejected as an invalid connection option
+        correct: true
+      - It works, because libpq re-joins the two words before sending them
+      - The space is sent to the server, which rejects the setting as malformed
+      - The whole string is rejected before parsing because of the unescaped space
+    explain: "The space in an options value has to survive the connection-string parser. Unquoted, it splits the value, and the second word is read as its own option and refused. Single quotes, a backslash escape, or %20 in a URI all keep it together."
+  - id: e-cs-options-unknown
+    question: "An `options=-c` sets a GUC the server has never heard of. Where does the failure come from?"
+    options:
+      - text: From the backend as a FATAL, because the client never reads the value and the server rejects the unknown setting at startup
+        correct: true
+      - From the client, which validates every GUC name before connecting
+      - From nowhere; an unknown setting is silently ignored
+      - From the backend, but only on the first statement that reads the setting
+    explain: "libpq does not interpret the value of an options setting, so an unknown GUC is not caught on the client. It arrives at the backend and is refused there as a FATAL during startup."
+  - id: e-cs-target-primary
+    question: "A server is not in recovery but has `default_transaction_read_only` on. How do `target_session_attrs=primary` and `target_session_attrs=read-write` each judge it?"
+    options:
+      - text: primary accepts it and read-write rejects it, because primary asks whether it is in recovery and read-write asks whether it can be written to
+        correct: true
+      - Both accept it, because a server not in recovery is always writable
+      - Both reject it, because a read-only default makes it look like a standby
+      - primary rejects it and read-write accepts it
+    explain: "primary and read-write are two different questions. A primary that has been set read-only is not in recovery, so primary accepts it, but it cannot be written to, so read-write walks past it."
+  - id: e-cs-service-vs-env
+    question: "Why can an exported `PGPORT` not redirect a connection that names a service?"
+    options:
+      - text: Because a service entry is consulted before the environment, so the entry's value is already chosen when the environment would be read
+        correct: true
+      - Because naming a service clears all PG-prefixed environment variables
+      - Because PGPORT only applies to connections that use the URI form
+      - Because the service file is read after the connection is already open
+    explain: "The precedence is string, then service, then environment, then default. The service entry beats the environment, which is the ordering most people expect the other way around."
+  - id: e-cs-password-file-localhost
+    question: "A password file has a line whose host field is `localhost`. Does it match a connection to `127.0.0.1`?"
+    options:
+      - text: No, because the host field is compared as written, and localhost is not the string 127.0.0.1
+        correct: true
+      - Yes, because localhost always resolves to 127.0.0.1 for matching
+      - Yes, because the password file ignores the host field for loopback addresses
+      - No, because a password file cannot have a host field at all
+    explain: "The password file is matched field by field as written. localhost and 127.0.0.1 are different strings, so a localhost line does not match a connection made to 127.0.0.1, even though they reach the same server."
+  - id: e-cs-password-file-mode
+    question: "A password file is left at mode 644. What does libpq do?"
+    options:
+      - text: It refuses to read the file, warning about group or world access, and then fails with no password supplied
+        correct: true
+      - It reads the file but prints a warning about the permissions
+      - It reads the file silently, because permissions are only advisory
+      - It rejects the connection string outright before looking at the file
+    explain: "The one permission check libpq makes on your behalf is on the password file: at mode 644 it refuses the file with a warning about group or world access, and the connection then fails with fe_sendauth no password supplied."
+  - id: e-cs-require-auth-none
+    question: "A client sets `require_auth=none` and the server asks for SCRAM. What happens?"
+    options:
+      - text: The client refuses and hangs up, because it was told to accept no authentication and the server demanded some
+        correct: true
+      - The client falls back to SCRAM, because none only means no preference
+      - The connection succeeds with no password, because none disables the server's request
+      - The server downgrades to trust to satisfy the client
+    explain: "require_auth=none means the client will not answer an authentication request. When the server asks for SCRAM, the requirement is not met and the client hangs up rather than answering."
+  - id: e-cs-sslmode-prefer
+    question: "A connection string sets no `sslmode`. What is the default and what does it mean for a plaintext server?"
+    options:
+      - text: prefer, which silently accepts a plaintext connection when the server does not offer SSL
+        correct: true
+      - require, so a plaintext server is refused
+      - disable, so SSL is never attempted
+      - verify-full, so the server certificate is always checked
+    explain: "prefer is the default, which means an ordinary connection string tries SSL and silently falls back to plaintext if the server does not support it. It does not fail on a plaintext server."
+  - id: e-cs-driver-dsn
+    question: "After connecting, psycopg reports the dsn it actually used. How does it differ from the string you gave?"
+    options:
+      - text: hostaddr is filled in, sslcertmode is added, and the password is removed
+        correct: true
+      - It is identical to the string you passed, character for character
+      - The password is included so you can see what was sent
+      - Only the host and port survive; every other option is dropped
+    explain: "psycopg's reported dsn has hostaddr resolved and filled in, sslcertmode added, and the password removed, which is why it is safe to log. conninfo_to_dict and make_conninfo convert in both directions."
+  - id: e-cs-log-connections
+    question: "With `log_connections` set to all, one connection produces three lines. What does the first one say about the application name?"
+    options:
+      - text: Its prefix shows app=[unknown] because the startup packet's application_name has not been applied yet, though the body names it
+        correct: true
+      - It shows the application name in the prefix, because the startup packet is read first
+      - It omits the application name entirely until the first statement runs
+      - It shows app=[unknown] for the whole session, because the prefix is fixed at connect time
+    explain: "The first line, connection authorized, carries app=[unknown] in its prefix because the application_name from the startup packet is not applied until just after. By the next line it is set."
+  - id: e-cs-ps-leak
+    question: "Where does everything in a connection string, password included, become visible on the client machine?"
+    options:
+      - text: In the process list, because the arguments are passed on the command line and ps shows them to anyone on the machine
+        correct: true
+      - Nowhere; libpq scrubs the password from memory immediately
+      - Only in the server log, never on the client
+      - Only to the root user, through a protected interface
+    explain: "A connection string passed as a command-line argument, password and all, is visible in ps to anyone on the client machine. This is why passwords belong in a password file or the environment, not in an argument."
+  - id: e-cs-pg-isready
+    question: "`pg_isready` is run against a server that is up. What does its exit status tell you?"
+    options:
+      - text: Zero, meaning the server is accepting connections; two means no response
+        correct: true
+      - Zero always, because pg_isready only reports whether the arguments parsed
+      - One, because a successful check returns the number of hosts tried
+      - It prints a message but has no exit status to branch on
+    explain: "pg_isready answers with an exit status: zero accepting, two no response. It takes every spelling of a connection string, including a multi-host one, and is the scriptable way to ask whether a server is there."
+  - id: e-pl-plain-role-count
+    question: "A server has `max_connections = 30`, `superuser_reserved_connections = 3`, and `reserved_connections = 0`. How many connections can a plain `LOGIN` role with no attributes open?"
+    options:
+      - text: 27, because the three superuser-reserved slots are counted inside max_connections and withheld from a plain role
+        correct: true
+      - 30, because the reservations are added on top of max_connections
+      - 33, because both reservation settings extend the ceiling
+      - 3, because a plain role may use only the reserved slots
+    explain: "The reservations are counted inside max_connections, not added to it. A plain role gets 30 minus 3 equals 27 and the 28th is refused with a message about slots reserved for the SUPERUSER attribute, which is the number that matters for sizing a pool."
+  - id: e-pl-too-many-clients
+    question: "The connection that exceeds `max_connections` for a superuser is refused with `sorry, too many clients already`. What is notable about that failure?"
+    options:
+      - text: It is a FATAL from the postmaster, so no backend was forked and nothing was authenticated
+        correct: true
+      - It is an ERROR from a backend that started and then exited
+      - It is a client-side error raised before any packet is sent
+      - It is a warning, and the connection succeeds anyway
+    explain: "The message comes from the postmaster before it forks a backend, so the connection is turned away at the door with no process created and no authentication attempted."
+  - id: e-pl-max-connections-restart
+    question: "Why does raising `max_connections` require a restart rather than a reload?"
+    options:
+      - text: Because it is a postmaster setting, and the postmaster allocates the connection slots once at startup
+        correct: true
+      - Because it rewrites the on-disk catalogue, which cannot be done while running
+      - Because every backend caches the value and they cannot be updated live
+      - It does not; max_connections can be changed with a reload
+    explain: "max_connections is a postmaster setting whose slots are allocated at startup, so changing it means a restart. A reload cannot resize the already-allocated shared structures."
+  - id: e-pl-size-from
+    question: "What should a connection pool be sized from?"
+    options:
+      - text: The work it does, roughly the arrival rate times how long each unit holds a connection
+        correct: true
+      - The number of application threads, one pool slot per thread
+      - max_connections, so the pool can use every slot the server has
+      - The number of CPU cores on the client machine
+    explain: "The pool size needed to keep up with R units per second each lasting L seconds is R times L, because R and L are things you can measure in production while the client count is not. A thousand threads each spending a millisecond per second need a pool of one."
+  - id: e-pl-drain-time
+    question: "Eight units of work, each a one-second `pg_sleep`, run through a pool of two. How long to drain them?"
+    options:
+      - text: Four seconds, because the drain time is N times L over K, here eight times one over two
+        correct: true
+      - One second, because the pool runs them all at once
+      - Eight seconds, because they run one after another
+      - Two seconds, one for each connection in the pool
+    explain: "The time to drain N units each lasting L through a pool of K is N times L over K. Eight one-second units through a pool of two is four seconds, and the arithmetic is exact because pg_sleep is exact."
+  - id: e-pl-server-sees
+    question: "Sixteen units of work run through a pool of four. How many backends does the server see?"
+    options:
+      - text: Four, the connections the pool opened, because server-side concurrency is the pool size regardless of the work behind it
+        correct: true
+      - Sixteen, one per unit of work
+      - One, because the pool multiplexes everything onto a single connection
+      - Four plus one monitor, so five
+    explain: "A pool makes the client-side concurrency whatever the application wants and the server-side concurrency a number you chose. Sixteen units through a pool of four are four backends, and the server never knew there were sixteen of anything."
+  - id: e-pl-discard-all
+    question: "What does `DISCARD ALL` reset on a connection?"
+    options:
+      - text: The session is returned to a fresh-connection state, resetting search_path and other settings to their defaults, dropping temporary tables, deallocating prepared statements, releasing advisory locks, and unlistening channels
+        correct: true
+      - Only the current transaction, rolling back any open work
+      - Only the prepared statements, leaving settings and temp tables in place
+      - The server's shared caches, so the next query plans from scratch
+    explain: "DISCARD ALL resets the session to what a fresh connection would have: settings back to default, temp tables dropped, prepared statements deallocated, advisory locks released, channels unlistened. It is what a pool runs on return unless it knows exactly what the borrower did."
+  - id: e-pl-repeatable-read-vacuum
+    question: "Why is a connection left idle in a `REPEATABLE READ` transaction and returned to a pool a vacuum problem?"
+    options:
+      - text: Because it holds a snapshot that pins the cluster's horizon, so no VACUUM anywhere can remove row versions it might still see
+        correct: true
+      - Because the idle connection consumes a worker that VACUUM needs
+      - Because REPEATABLE READ locks every table it touched until the connection closes
+      - Because DISCARD ALL cannot run while a snapshot is held
+    explain: "A session idle in a REPEATABLE READ transaction holds a snapshot, and a held snapshot holds back the horizon so VACUUM cannot reclaim dead rows cluster-wide. A pool that returns connections without rolling back at that isolation level becomes a bloat generator."
+  - id: e-pl-pool-rollback
+    question: "Why must a pool roll back a connection before handing it to the next borrower?"
+    options:
+      - text: Because a connection returned mid-transaction holds locks and a snapshot that the next borrower would inherit
+        correct: true
+      - Because rolling back is how the pool measures whether the connection is still alive
+      - Because the server refuses a borrow on a connection that has ever run a statement
+      - Because the rollback is what commits the previous borrower's work
+    explain: "A connection handed back inside a transaction carries locks and a snapshot, and the next borrower inherits both. The rollback in the pool's return path is the first thing a real pool does and the first thing a naive one forgets."
+  - id: e-pl-raise-max-cost
+    question: "What does raising `max_connections` from 30 to 2000 actually cost, according to what the postmaster computes?"
+    options:
+      - text: About ninety-five megabytes of shared memory, roughly fifty kilobytes a slot, which is the cheap part; the expensive part is the private memory of backends that actually connect
+        correct: true
+      - Nothing, because slots are free until a connection uses them
+      - Two gigabytes of shared memory, a megabyte per slot
+      - Only CPU, because each slot is a scheduler entry with no memory
+    explain: "The shared memory for the slots goes from about 145 MB to 240 MB, roughly fifty kilobytes a slot, which is cheap. The real cost is the per-backend private memory of the connections that actually open, which is a machine running out of memory long before the slots are the problem."
+  - id: e-pl-leak-between-clients
+    question: "Under pgbouncer transaction pooling, two clients share one server connection. What can one read of the other?"
+    options:
+      - text: Session state such as a statement_timeout or a temporary table, because the two clients are on the same server process and transaction pooling does not keep a session per client
+        correct: true
+      - Nothing, because pgbouncer gives each client its own session
+      - Only committed table data, which is shared by design
+      - The other client's password, because it is cached on the connection
+    explain: "Transaction pooling gives you the multiplexing and takes away the session. Two clients on one server process see each other's session state, so anything spanning more than one transaction, like a SET outside a transaction or a temp table, is unsafe through it."
+  - id: e-pl-connection-cost-labels
+    question: "pgbench is run twice with `-C`, once reporting a rate `without initial connection time` and once `including reconnection times`. Which run tells you what connecting costs?"
+    options:
+      - text: The second, because including reconnection times is the run where making a new connection per transaction is counted as the work
+        correct: true
+      - The first, because excluding the initial connection isolates the per-transaction cost
+      - Neither, because pgbench never measures connection cost
+      - Both report the same number, so the labels do not matter
+    explain: "With -C pgbench reconnects per transaction. The label including reconnection times is the run where connecting is the work, and comparing it to the without-initial-connection run is how you see that reusing a connection is some tens of times cheaper over a loopback socket."
+  - id: e-pl-32-clients
+    question: "Thirty-two pgbench clients are pointed at a server that allows thirty connections. What happens?"
+    options:
+      - text: The run never starts, because pgbench gives up on the client it could not connect
+        correct: true
+      - The run starts with thirty clients and queues the other two
+      - All thirty-two connect, because pgbench shares connections internally
+      - The server raises max_connections automatically to admit them
+    explain: "The arithmetic of the ceiling is a wall, not advice. Thirty-two clients against a thirty-connection server fails on the client it could not connect and the run never starts, which is what an application pool does less visibly when it is sized above the real ceiling."
+  - id: e-pl-pgbouncer-ceiling
+    question: "pgbouncer has `max_client_conn = 50`. The fifty-first client connects. What does it get, and why is fifty cheap here?"
+    options:
+      - text: A FATAL naming max_client_conn, and fifty idle client connections are fifty sockets of a few kilobytes rather than fifty server processes
+        correct: true
+      - A successful connection, because max_client_conn is only a hint
+      - The same too-many-clients error the server would give, with fifty backends spawned
+      - A silent queue with no limit, because the pooler never refuses a client
+    explain: "A pooler moves the ceiling rather than removing it: the fifty-first client is refused with a FATAL naming max_client_conn. The point is that fifty client connections to the pooler are cheap sockets, where fifty connections to the server would have been fifty processes."
+  - id: e-pl-psycopg-pool
+    question: "Does psycopg pool connections out of the box?"
+    options:
+      - text: No; pooling is a separate distribution, psycopg_pool, with its own release cycle, not part of the main package
+        correct: true
+      - Yes, every psycopg connection is drawn from a built-in pool
+      - Yes, but only when autocommit is enabled
+      - No, and psycopg cannot be pooled by any means
+    explain: "psycopg does not pool in its main package; psycopg_pool is a separate distribution. What it adds over a naive pool is worth knowing: a min and max size, a background thread that replaces dead connections, a max_lifetime, a reset hook, and a wait timeout."
+  - id: e-pl-port-behind-pooler
+    question: "A client connects to pgbouncer on port 6272 and asks `inet_server_port()`. It answers 6271, the server's port. Why?"
+    options:
+      - text: Because the function reports the port of the backend's own connection, and the backend's connection came from the pooler
+        correct: true
+      - Because pgbouncer rewrites the answer to hide its presence
+      - Because the client actually bypassed the pooler and reached the server directly
+      - Because inet_server_port always returns the default port
+    explain: "inet_server_port reports the port of the connection the backend has, and the backend was reached by the pooler, so it answers the server's port. A client has no way to tell from SQL that it is talking to a pooler rather than the server, which is the point and the danger."
+  - id: e-pb-log-dollar-one
+    question: "A log line ends with the query text `... where id = $1`. What does that tell you about how the query arrived?"
+    options:
+      - text: It was bound, so the statement and the value came in separate messages and the placeholder is still a placeholder in the log
+        correct: true
+      - It was built by string concatenation and the value was substituted before sending
+      - The server failed to substitute the parameter and logged the error
+      - The driver sent the literal 1 but the log masks it as $1
+    explain: "A bound query is logged as execute with the placeholder still present, because the value travelled in a separate Bind message and never entered the statement text. A built query is logged as statement with the literal in it."
+  - id: e-pb-five-of-each
+    question: "Five built queries and five bound queries that differ only in one value are run. How many distinct query texts does each produce in the log?"
+    options:
+      - text: Five for the built queries and one for the bound queries
+        correct: true
+      - Five for each, because the value changes every time
+      - One for each, because the server normalises them
+      - One for the built and five for the bound
+    explain: "The built queries carry the value in their text, so five values make five texts. The bound queries carry a placeholder, so five values make one text, which is what every tool that groups by query text sees."
+  - id: e-pb-placeholder-not-format
+    question: "In psycopg, the `%s` placeholder is not a Python format spec. What does the driver do with it?"
+    options:
+      - text: It rewrites `%s` to `$1`, and a literal percent sign must be doubled when parameters are passed
+        correct: true
+      - It runs Python's percent formatting on the string before sending it
+      - It sends the percent sign to the server unchanged in every case
+      - It treats %s as a comment and ignores it
+    explain: "%s is rewritten to $1 rather than interpolated. The consequence is that a literal percent, such as in a LIKE pattern, must be doubled when parameters are passed, so adding a parameter to a working LIKE query can break the pattern beside it."
+  - id: e-pb-int-type
+    question: "A Python `1` is passed as a parameter. What type is the server told it is?"
+    options:
+      - text: smallint, because a Python int is sent as the narrowest integer type that holds it, decided per value
+        correct: true
+      - integer, because that is the default integer type
+      - bigint, because Python integers are arbitrary precision
+      - text, because the driver does not know the column type
+    explain: "A Python int is sent as the narrowest integer type that holds it, decided per value: one is smallint, a hundred thousand is integer, a million million is bigint. float, bool and date go as themselves, while a str and a None are sent with no type at all."
+  - id: e-pb-bare-param-type
+    question: "Why does `select pg_typeof(%s)` with a bare string parameter fail to answer?"
+    options:
+      - text: Because a str is sent with no type, and there is nothing in the query to resolve it from, so the server reports it could not determine the data type of $1
+        correct: true
+      - Because pg_typeof cannot take a parameter at all
+      - Because the string is too long to infer a type from
+      - Because the driver refuses to send a bare parameter
+    explain: "A str is sent with no type for the server to resolve from context. With pg_typeof there is no context, so the server answers could not determine data type of parameter $1, which a cast fixes."
+  - id: e-pb-column-name-param
+    question: "Why is offering a column name through a placeholder in a `SELECT` list a worse bug than offering a table name in the `FROM` clause?"
+    options:
+      - text: Because the table name fails loudly with a syntax error, while the column name does not fail at all and quietly returns a constant once per row
+        correct: true
+      - Because the column name crashes the server while the table name only errors
+      - Because neither fails, so they are equally bad
+      - Because the column name is rejected by the client before sending
+    explain: "A table name as a parameter fails with syntax error at or near $1. A column name as a parameter does not fail; it returns the string as a constant once per row. Nothing in the stack says anything is wrong, which is why it is the worse of the two."
+  - id: e-pb-any-vs-in
+    question: "You want to pass a list of values for an `IN` test. What works, and what does `IN (%s)` with a tuple do?"
+    options:
+      - text: An = ANY(%s) with a list works, while IN (%s) with a tuple does not, because the collection is one parameter, not a parameter list
+        correct: true
+      - IN (%s) with a tuple works and = ANY is a slower alternative
+      - Both work identically
+      - Neither works; a list can never be a parameter
+    explain: "A collection is one parameter and not a parameter list. = ANY(%s) with a list is the form that works and that survives an empty collection, while IN (%s) with a tuple does not, and IN () is itself a syntax error."
+  - id: e-pb-multi-statement
+    question: "Two statements in one string run when there are no parameters, but adding one parameter makes them fail. Why?"
+    options:
+      - text: Because with no parameters psycopg uses the simple protocol, which allows multiple commands, but one parameter switches to the extended protocol, which refuses them
+        correct: true
+      - Because the second statement always fails regardless of parameters
+      - Because parameters can only be used in single-row queries
+      - Because the server caches the first statement and rejects the second
+    explain: "With no parameters psycopg uses the simple protocol, which runs two statements in one implicit transaction. The moment a parameter is added it uses the extended protocol, which refuses with cannot insert multiple commands into a prepared statement."
+  - id: e-pb-parameter-ceiling
+    question: "What is the ceiling on the number of parameters in one statement, and why that number?"
+    options:
+      - text: 65535, because the protocol's parameter-count field is sixteen bits, and libpq refuses more before anything is sent
+        correct: true
+      - 1664, because that is the limit on bound values
+      - 100, a fixed driver limit
+      - There is no ceiling; you can bind as many as memory allows
+    explain: "The parameter count stops at 65535 because the protocol field is sixteen bits, and libpq refuses more before sending. The 1664 limit people confuse it with is the number of output columns in a select list, a different ceiling."
+  - id: e-pb-named-threshold
+    question: "At which execution of the same bound statement does psycopg give it a prepared-statement name?"
+    options:
+      - text: The sixth, because the threshold defaults to five, so the first five run unnamed and the sixth is prepared
+        correct: true
+      - The first, because every bound statement is prepared immediately
+      - The second, once the text has been seen before
+      - Never, unless you call PREPARE in SQL
+    explain: "The prepare threshold defaults to five, so the sixth execution of the same text is given a name like _pg3_0 and the Parse is reused. You can override it with prepare=True, prepare=False, or a threshold of None or zero."
+  - id: e-pb-discard-driver
+    question: "A transaction-pooling pgbouncer runs `DISCARD ALL` on every release. What does that do to a psycopg connection holding prepared statements?"
+    options:
+      - text: The next use of a cached statement name fails, because DISCARD ALL deallocated it without telling the driver
+        correct: true
+      - Nothing, because prepared statements survive DISCARD ALL
+      - It reconnects the driver automatically
+      - It only clears temporary tables, leaving prepared statements intact
+    explain: "DISCARD ALL removes the prepared statement without telling the driver, so the next use of the cached name fails with prepared statement _pg3_0 does not exist. This is why the pooler's max_prepared_statements and the driver's threshold have to be decided together."
+  - id: e-pb-client-binding
+    question: "psycopg's client-side cursor binds a value and `mogrify` shows what it would send. How is `None` rendered?"
+    options:
+      - text: As NULL, with the quoting done by the driver using the current encoding, still over the simple protocol
+        correct: true
+      - As the string None in quotes
+      - As an empty string
+      - As a parameter placeholder, because None cannot be inlined
+    explain: "Client-side binding substitutes in the driver: an integer bare, a string quoted, an apostrophe doubled, and None as NULL. It is safe because the driver does the quoting with the encoding in hand, and it is still the simple protocol."
+  - id: e-pb-where-values-logged
+    question: "Which logging setting actually prints a bound parameter's value?"
+    options:
+      - text: Duration logging, which prints the value as a DETAIL Parameters line; statement logging never prints a parameter value at all
+        correct: true
+      - Statement logging, which includes the value in the statement line
+      - Connection logging, which records parameters at connect time
+      - No setting prints parameter values; they are never logged
+    explain: "This is the finding most people have backwards: statement logging never prints a parameter value, duration logging does, as a DETAIL Parameters line off both the Bind and the Execute, bounded by log_parameter_max_length."
+  - id: e-pb-failed-param-log
+    question: "A bound statement fails. Why does the log show no parameter value even with duration logging on?"
+    options:
+      - text: Because the error path is governed by log_parameter_max_length_on_error, which defaults to zero
+        correct: true
+      - Because a failed statement is never logged at all
+      - Because parameters are only logged on success by design, with no setting to change it
+      - Because the parameter value was never sent to the server
+    explain: "A failed statement prints no parameters until log_parameter_max_length_on_error is set, because it defaults to zero. The error path even spells its own word parameters in lower case."
+  - id: e-pb-pgstat-identical
+    question: "How can a built query and a bound query show character-for-character identical text in `pg_stat_statements`?"
+    options:
+      - text: Because the view normalises constants to $1, so a built query's literal and a bound query's placeholder both display as $1, under two different query identifiers
+        correct: true
+      - Because the two queries are actually the same query
+      - Because pg_stat_statements only records bound queries
+      - Because the built query is rewritten to use a placeholder before execution
+    explain: "pg_stat_statements normalises constants to $1, so a built query and a bound one can display identical text while carrying two different query identifiers. PostgreSQL 18 also folds a list of constants down so one application cannot fill the view at every list length."
+  - id: e-pb-executemany
+    question: "What does psycopg's `executemany` send for a bulk insert of many rows?"
+    options:
+      - text: One Parse and then a Bind and Execute per row, preparing the statement immediately
+        correct: true
+      - One statement per row, each with its values concatenated into the text
+      - A single statement with one placeholder per row
+      - A COPY stream, because executemany is COPY under the hood
+    explain: "executemany sends one Parse and a Bind and Execute per row and prepares immediately, which is the right answer to a bulk insert rather than building one placeholder per row or concatenating values into the text."
+  - id: e-si-what-injection-is
+    question: "What is SQL injection, reduced to one sentence?"
+    options:
+      - text: A value is pasted into the text of a query, the server parses the result, and the value was chosen to change what the statement means
+        correct: true
+      - A driver sends too many parameters and the server runs the extras
+      - An attacker guesses a password and logs in as another user
+      - The server runs out of memory parsing a long query
+    explain: "Injection is pasting a value into the query text so that the server parses it as syntax rather than data. Binding is the fix because it sends the statement and the values separately, so parsing is done before the value arrives."
+  - id: e-si-log-arrival
+    question: "A log line reads `execute <unnamed>: ... where name = $1`. What does the `$1` tell you about how the query arrived, for the purpose of injection?"
+    options:
+      - text: It was bound, so the value travelled separately and could not change the statement's meaning
+        correct: true
+      - It was concatenated, and the value is hidden behind $1 in the log
+      - The query failed to parse and the server logged a placeholder
+      - The server rejected the parameter as unsafe
+    explain: "A bound query logs the placeholder because the value never entered the statement text. A concatenated query logs as statement with the literal in it, which is the one log line that shows injection is even possible."
+  - id: e-si-number-not-safe
+    question: "A concatenated integer predicate like `id = 0 OR 1=1` returns every row. What does binding the same input do?"
+    options:
+      - text: It refuses the value as invalid input syntax for type integer, because the string is handed over to be read as an integer rather than planned
+        correct: true
+      - It runs the OR, because numbers cannot be injected
+      - It silently returns no rows
+      - It returns only the row with id zero
+    explain: "A number is not a safe place for concatenation either. The bound form hands the whole string over to be read as an integer, so 0 OR 1=1 is rejected as invalid input syntax rather than parsed as a predicate."
+  - id: e-si-stacked-statement
+    question: "A concatenated value closes the string, adds a semicolon, and appends a `DELETE`. Why does binding stop the delete?"
+    options:
+      - text: Because a bound query has no second statement to run, so the delete is never parsed as a command
+        correct: true
+      - Because the delete runs but is rolled back automatically
+      - Because binding escapes the semicolon
+      - Because the server refuses all deletes from bound queries
+    explain: "The concatenated delete runs through the simple protocol and empties the table. The bound form sends one statement with a placeholder, so there is no second statement to run and the row is still there."
+  - id: e-si-wildcard
+    question: "A `LIKE` pattern is bound as a parameter, yet a percent sign in the value still matches everything. Why, and what is the fix?"
+    options:
+      - text: Binding does not reach inside a LIKE pattern, so the fix is to escape the percent and underscore before they reach the pattern
+        correct: true
+      - Binding is broken for LIKE, so you must concatenate instead
+      - The server ignores bound LIKE patterns entirely
+      - The fix is to double the percent sign in the query text
+    explain: "A bound LIKE parameter is still a LIKE pattern, so a percent in the value matches everything. The fix is not binding but escaping the percent and underscore before they reach the pattern."
+  - id: e-si-hand-escaping
+    question: "Why is hand-doubling a quotation mark a fragile way to make a value safe?"
+    options:
+      - text: Because it is correct only while standard_conforming_strings is on, so the same input against a server that treats backslashes as escapes gets out of the string a different way
+        correct: true
+      - Because doubling a quote never works at all
+      - Because the server undoes the doubling before parsing
+      - Because it only works for numbers, not strings
+    explain: "Doubling a quotation mark by hand is correct only while standard_conforming_strings is on and a backslash is ordinary. Against a server told to treat backslashes as escapes, the value gets out of the string another way, which is why the driver's own quoting is the answer."
+  - id: e-si-column-name
+    question: "Why is offering a column name to `ORDER BY` through a placeholder a worse bug than offering a value to `WHERE`?"
+    options:
+      - text: Because it does not error, it quietly sorts by a constant, so nothing says anything is wrong
+        correct: true
+      - Because it deletes the table
+      - Because it always raises a syntax error that crashes the client
+      - Because it exposes the server's password
+    explain: "A column name offered through a placeholder does not error; it quietly sorts by a constant. That silence is what makes it the worse bug. The fix is a whitelist and composition through sql.Identifier."
+  - id: e-si-identifier
+    question: "What does psycopg's `sql.Identifier` do to a hostile table name?"
+    options:
+      - text: It quotes the name so a hostile identifier becomes a relation-does-not-exist error, with the table still standing
+        correct: true
+      - It runs the hostile name as a second statement
+      - It silently drops the table
+      - It converts the name to lower case and trusts it
+    explain: "sql.Identifier quotes the name, so an injected identifier turns into a relation does not exist error with the table still standing, rather than being parsed as SQL. A whitelist decides which names are allowed in the first place."
+  - id: e-si-second-order
+    question: "What is second-order injection?"
+    options:
+      - text: A value stored harmlessly as data on one query is read back and concatenated into another, so the escaping that was never done at write time lands at read time
+        correct: true
+      - An attack that needs two database connections at once
+      - Injection that only works on the second attempt
+      - A value that injects into two tables in one statement
+    explain: "Second-order injection is a value stored harmlessly as data on one query, then read back and concatenated into another. The danger moved to read time because the value was trusted when it was read back out."
+  - id: e-si-quote-ident
+    question: "Which server-side function quotes an identifier so it is safe to build into dynamic SQL?"
+    options:
+      - text: quote_ident, which quotes a name, alongside quote_literal for a value and format with per cent I and per cent L
+        correct: true
+      - quote_literal, which is for identifiers
+      - pg_escape, which handles both
+      - There is no server-side function for this
+    explain: "The server's own quoting functions are quote_literal for a value, quote_ident for an identifier, and format with per cent L and per cent I. Each defends against a value that would break a naive build."
+  - id: e-si-plpgsql
+    question: "A PL/pgSQL function builds its `EXECUTE` string. When is it injectable?"
+    options:
+      - text: When it builds the string by concatenation, exactly as application code is, while building it with format and per cent L is not
+        correct: true
+      - Never, because PL/pgSQL runs inside the server
+      - Always, because dynamic SQL cannot be made safe
+      - Only when called from an untrusted role
+    explain: "The same mistake lives inside the database: a function that builds its EXECUTE by concatenation is injectable exactly as application code is, while one that builds it with format per cent L is not. Running inside the server is no protection."
+  - id: e-si-least-privilege
+    question: "The union attack reads the salaries table from the learner connection but reads nothing from the app connection. Why?"
+    options:
+      - text: Because the app role is not granted the salaries table, so the row the attacker reached was never the role's to read
+        correct: true
+      - Because the app connection disables union queries
+      - Because the app role is read-only everywhere
+      - Because the attack only works over the learner's password
+    explain: "Least privilege bounds the blast radius. The app role can read accounts and is refused salaries, so the union attack that reads salaries from the learner connection reads nothing from the app connection, because the row it reached was never the role's to read."
+  - id: e-si-client-mogrify
+    question: "psycopg's client-side `mogrify` prints the string it would send. How does it render a Python `None`?"
+    options:
+      - text: As NULL, with an integer left bare, a string quoted, and an apostrophe doubled, because the driver does the quoting with the encoding in hand
+        correct: true
+      - As the four-letter word None in quotes
+      - As an empty string
+      - As a bound placeholder, because None cannot be inlined safely
+    explain: "Client-side quoting shows what it is: an integer bare, a string quoted, an apostrophe doubled, and None as NULL. It is safe because the driver does the quoting with the encoding in hand, and it is the driver's quoting, not your own, that is the answer."
+  - id: e-si-bound-returns-nothing
+    question: "A hostile string that returns the whole table when concatenated returns nothing when bound. Why nothing, rather than an error?"
+    options:
+      - text: Because the string is treated as a literal value to match, and no row's name equals that whole string, so the match simply fails
+        correct: true
+      - Because the server detects the attack and blanks the result
+      - Because bound queries always return empty on suspicious input
+      - Because the driver silently drops the query
+    explain: "By the time the value arrives the parsing is already done, so the hostile string is just a value to match against the column. No name equals that whole string, so the query returns nothing rather than erroring."
+  - id: e-si-concatenation-reads-salaries
+    question: "A concatenated `WHERE username` query welds on a `UNION` and reads a salaries table the query never named. What made that possible?"
+    options:
+      - text: The pasted value was parsed as syntax, so it could add a whole new query the original statement never contained
+        correct: true
+      - The salaries table was granted to every role by default
+      - The driver automatically joins related tables
+      - The union keyword bypasses all permissions
+    explain: "When a value is pasted into the query text, the server parses the result. A value chosen to be read as a UNION adds a second query, reaching a table the original statement never named, which is the whole of injection in one example."
+  - id: e-si-binding-not-performance
+    question: "Why is binding better understood as a correctness and safety decision than as a performance tweak?"
+    options:
+      - text: Because it is the thing that decides whether a quotation mark in someone's input is data or syntax
+        correct: true
+      - Because it always makes queries run faster
+      - Because it reduces the number of bytes sent to the server
+      - Because it compresses the query text
+    explain: "Binding was never a performance tweak but the thing that decides whether a quotation mark in somebody's input is data or syntax. The plan reuse and the monitoring benefits follow from the same separation, but the safety is the point."
+  - id: e-tc-defaults-off
+    question: "What is the default value of statement_timeout, lock_timeout, and the other server-side timeouts on a fresh PostgreSQL?"
+    options:
+      - text: Zero, which means off, so a brand-new PostgreSQL waits as long as it takes for anything
+        correct: true
+      - Thirty seconds, a safe default
+      - One minute for statements and five for locks
+      - They inherit the operating system's timeout
+    explain: "Every one of the five server-side timeouts is off by default, reported as zero milliseconds. That is why a brand-new PostgreSQL waits as long as it takes, and why bounding a statement is something you turn on."
+  - id: e-tc-statement-timeout-code
+    question: "A statement runs past statement_timeout. What SQLSTATE does the application see?"
+    options:
+      - text: 57014, which psycopg maps to QueryCanceled, with the cause named in the message
+        correct: true
+      - 55P03, LockNotAvailable
+      - 25P03, idle in transaction timeout
+      - 08006, connection failure
+    explain: "statement_timeout cancels the statement and the application sees 57014, QueryCanceled, canceling statement due to statement timeout. Two other things raise the same 57014 with a different message, so the message is what tells them apart."
+  - id: e-tc-set-local
+    question: "What does `SET LOCAL statement_timeout` do that plain `SET` does not?"
+    options:
+      - text: It changes the value only until the transaction ends, after which it reverts
+        correct: true
+      - It changes the value for every session on the server
+      - It makes the value durable across restarts
+      - It applies the timeout to locks instead of statements
+    explain: "SET changes the value for the session; SET LOCAL only until the transaction ends. The durable place is ALTER ROLE or ALTER DATABASE, and options=-c sets it for a whole connection from the moment it opens."
+  - id: e-tc-lock-timeout
+    question: "A statement gives up waiting for a lock. Which timeout fired, and what does it count that statement_timeout does not separate out?"
+    options:
+      - text: lock_timeout, which counts only the time spent waiting for a lock, while statement_timeout counts every kind of time including running
+        correct: true
+      - statement_timeout, because all waiting counts as running
+      - idle_in_transaction_session_timeout, because the session was idle
+      - transaction_timeout, because the whole transaction was slow
+    explain: "lock_timeout is the ceiling on waiting rather than running. The statement never ran, it only waited, so it gives up with 55P03, LockNotAvailable, a different SQLSTATE because it is a different event."
+  - id: e-tc-idle-in-transaction
+    question: "Why is idle_in_transaction_session_timeout described as a vacuum problem?"
+    options:
+      - text: Because an idle open transaction holds an old snapshot that stops VACUUM from cleaning up anywhere in the cluster
+        correct: true
+      - Because VACUUM cannot run while any timeout is set
+      - Because it deletes rows that VACUUM would have kept
+      - Because it only fires during a manual VACUUM
+    explain: "A transaction left open and idle is the worst thing for a busy database because its old snapshot stops VACUUM from cleaning up anywhere in the cluster. The timeout bounds that transaction and closes the connection with 25P03."
+  - id: e-tc-three-close
+    question: "What do idle_in_transaction_session_timeout, transaction_timeout, and idle_session_timeout do that statement_timeout and lock_timeout do not?"
+    options:
+      - text: They close the connection rather than cancelling a statement, so there is nothing to roll back, only a connection to reopen
+        correct: true
+      - They cancel the current statement but keep the connection
+      - They roll back the transaction and leave the connection idle
+      - They raise 57014 like the others
+    explain: "These three close the connection, reporting closed true, because the server hung up. There is nothing to retry on, only a connection to reopen, unlike a cancelled statement where the connection survives."
+  - id: e-tc-transaction-timeout
+    question: "Ten fast statements run inside one transaction, none of them slow enough to trip statement_timeout, yet the transaction is still ended. Which timeout did that?"
+    options:
+      - text: transaction_timeout, which bounds the whole transaction rather than any single statement
+        correct: true
+      - statement_timeout, on the tenth statement
+      - lock_timeout, because the statements waited
+      - idle_session_timeout, because the session was busy
+    explain: "transaction_timeout, from PostgreSQL 17, bounds a whole transaction that runs too long. A run of ten fast statements never trips statement_timeout but will trip here, because it measures the transaction, not the statement."
+  - id: e-tc-client-cancel-code
+    question: "A client sends a cancel request while its own query is blocked. What SQLSTATE comes back, and how does it differ from a statement_timeout?"
+    options:
+      - text: The same 57014 and QueryCanceled, differing only in the message, which reads canceling statement due to user request
+        correct: true
+      - A unique code reserved for client cancels
+      - 57P01, because the backend is terminated
+      - No SQLSTATE at all, because the cancel is client-side
+    explain: "A client cancel raises the very same 57014 and QueryCanceled that statement_timeout produces, with the message the only difference. A timeout and a client cancel are the same event to the server, distinguished in the message and not the code."
+  - id: e-tc-cancel-physical
+    question: "What is a client cancel request, physically?"
+    options:
+      - text: A second connection carrying the query's backend pid and a secret cancel key, sent best-effort
+        correct: true
+      - A flag set on the original connection's next packet
+      - A signal sent to the server's main process
+      - A rollback issued on the same connection
+    explain: "The driver opens a second connection carrying the query's backend pid and a secret cancel key and sends a cancel request on it, best-effort. psycopg's newer cancel_safe uses the current libpq function and is what new code should call."
+  - id: e-tc-cancel-vs-terminate
+    question: "How do pg_cancel_backend and pg_terminate_backend differ in what they leave behind?"
+    options:
+      - text: Cancel stops the statement and leaves the connection, raising 57014; terminate closes the whole connection, raising 57P01 with closed true
+        correct: true
+      - Both close the connection, differing only in the message
+      - Cancel closes the connection and terminate stops the statement
+      - Both stop the statement and neither touches the connection
+    explain: "pg_cancel_backend sends the same cancel a client would, raising 57014 with the user-request message. pg_terminate_backend closes the whole connection, raising 57P01 with closed true, so the SQLSTATE afterward tells an application which happened."
+  - id: e-tc-after-cancel
+    question: "A statement inside a transaction is cancelled. What does the next statement on that connection get, and what clears it?"
+    options:
+      - text: It fails with 25P02, current transaction is aborted, until a ROLLBACK, after which the connection works again
+        correct: true
+      - It runs normally, because the cancel only affected one statement
+      - It gets 57014 again until the connection is reopened
+      - It gets 25P03 and the connection closes
+    explain: "A cancelled statement aborts the whole transaction, so the next statement fails with 25P02 until a ROLLBACK. The connection is fine and the transaction is not, which is why the thing to do after catching 57014 is roll back and then decide whether to retry."
+  - id: e-tc-race
+    question: "A tenth-of-a-second statement_timeout races a two-second client cancel against the same query. Which one does the server obey?"
+    options:
+      - text: Whichever interrupt reaches the backend first, so the timeout always wins here and the message proves which did it
+        correct: true
+      - The client cancel, because it was issued explicitly
+      - Both, cancelling the statement twice
+      - Neither, because they conflict and the query completes
+    explain: "The server obeys whichever interrupt arrives first, while the second finds nothing to stop. With a tenth of a second against two seconds the timeout always wins, and because both share the code the message is the only record of which it was."
+  - id: e-tc-error-vs-fatal
+    question: "What does ERROR versus FATAL in the server log tell you about a timeout?"
+    options:
+      - text: ERROR is a cancelled statement you roll back and carry on from; FATAL is a terminated connection that cost you the connection
+        correct: true
+      - ERROR is recoverable and FATAL means the server crashed
+      - FATAL statements can be retried and ERROR ones cannot
+      - They are two words for the same severity
+    explain: "A cancelled statement is logged at ERROR and a terminated connection at FATAL. That single word sorts every timeout into the two groups: ERROR for the ones you roll back and carry on from, FATAL for the ones that cost you the connection."
+  - id: e-tc-under-ceiling
+    question: "A query finishes just under statement_timeout. What happens to it?"
+    options:
+      - text: Nothing, it returns normally, because the timeout is a ceiling and not a delay
+        correct: true
+      - It is cancelled anyway, to be safe
+      - It is slowed to exactly the timeout value
+      - It raises a warning but returns its rows
+    explain: "The timeout is a ceiling, not a delay. A query that finishes under it is untouched; only a statement that runs past the ceiling is cancelled."
+  - id: e-tc-idle-session-pooled
+    question: "Why is idle_session_timeout usually the wrong setting on a pooled connection?"
+    options:
+      - text: Because an idle pooled connection is doing its job, so closing it for being idle works against the pool
+        correct: true
+      - Because pooled connections cannot be closed by the server
+      - Because it would cancel statements that are still running
+      - Because the pool resets it to zero on every borrow
+    explain: "idle_session_timeout closes a connection idle outside any transaction. On a pooled connection that is usually wrong, because an idle pooled connection is doing its job, waiting to be borrowed, not leaking anything."
+  - id: e-tc-closed-true
+    question: "After a connection-terminating timeout fires, what does the connection report, and what is the only recovery?"
+    options:
+      - text: It reports closed true, and the only recovery is to reopen a connection, because the server hung up
+        correct: true
+      - It reports closed false, and a rollback recovers it
+      - It stays open and the next statement retries automatically
+      - It reports an error code you clear with COMMIT
+    explain: "The three connection-closing timeouts all report closed true because the server sent a final message and hung up. There is nothing to roll back and nothing to retry on, only a connection to reopen."
+  - id: e-tx-close-without-commit
+    question: "A psycopg connection inserts a row and is closed without a commit. What does a second connection see?"
+    options:
+      - text: The row is gone, because a psycopg connection is not autocommit by default and closing rolled the open transaction back
+        correct: true
+      - The row is there, because closing flushes pending work
+      - An error, because the connection was closed mid-transaction
+      - The row is there but marked uncommitted
+    explain: "A psycopg connection is not autocommit by default, so the insert opened a transaction and nothing is durable until commit. Closing rolled it back: in this driver forgetting to commit is not a no-op, it is a rollback."
+  - id: e-tx-autocommit-mid
+    question: "Why can you not turn autocommit on in the middle of a transaction?"
+    options:
+      - text: Because there is an open transaction whose fate the switch would have to decide, so the driver refuses with connection in transaction status INTRANS
+        correct: true
+      - Because autocommit can only be set before connecting
+      - Because the server forbids changing it after any query
+      - Because autocommit and transactions are mutually exclusive features
+    explain: "Turning autocommit on makes each statement its own transaction, but you cannot flip the switch mid-transaction because there is an open transaction whose fate the switch would have to decide. The driver refuses with cannot change autocommit now, connection in transaction status INTRANS."
+  - id: e-tx-block-raises
+    question: "A `conn.transaction()` block inserts a row and then raises. What is committed?"
+    options:
+      - text: Nothing from that block, because leaving through an exception rolls its transaction back
+        correct: true
+      - The inserted row, because it ran before the exception
+      - Everything up to the raise, which is then half-committed
+      - The row, but only if autocommit is on
+    explain: "A transaction block commits when the body ends normally and rolls back if the body raises. A failed block that inserts a row and raises leaves the count unchanged, because leaving through an exception rolled its transaction back."
+  - id: e-tx-nested-savepoint
+    question: "A `conn.transaction()` block is nested inside another. What does the inner block map to on the server?"
+    options:
+      - text: A savepoint, logged as SAVEPOINT, ROLLBACK TO, and RELEASE, while the outer block is the real BEGIN and COMMIT
+        correct: true
+      - A second independent transaction
+      - A new connection opened for the duration
+      - Nothing, because transactions cannot nest
+    explain: "A nested block is not a second transaction, it is a savepoint inside the first. The log shows the inner block as SAVEPOINT, its failure as ROLLBACK TO, and its tidy-up as RELEASE, while the outer block is the real BEGIN and COMMIT."
+  - id: e-tx-nested-partial
+    question: "An outer block inserts outer-A, a nested block inserts inner-B and fails, and the outer block continues to insert outer-C. Which rows are committed?"
+    options:
+      - text: opening, outer-A, and outer-C, because the inner failure rolled back only to its savepoint
+        correct: true
+      - Only opening, because the inner failure rolled back everything
+      - All four, because the outer block committed regardless
+      - opening and inner-B, because the inner work ran first
+    explain: "Savepoints roll back part of the work. The inner block's failure became ROLLBACK TO its savepoint, so inner-B is gone, but outer-A and outer-C, and the original opening row, are committed by the outer block."
+  - id: e-tx-inerror
+    question: "What does a transaction status of INERROR mean, and what clears it?"
+    options:
+      - text: The transaction has failed and will accept nothing but a rollback, which returns the status to IDLE
+        correct: true
+      - The connection has dropped and must be reopened
+      - A statement is still running and you must wait
+      - The server is in recovery and nothing can be done
+    explain: "The four names on conn.pgconn.transaction_status are IDLE for no transaction, INTRANS for a live one, INERROR for a transaction that has failed and will accept nothing but a rollback, and back to IDLE after that rollback."
+  - id: e-tx-poisoned
+    question: "A statement inside a transaction errors. What does the very next statement get?"
+    options:
+      - text: 25P02, current transaction is aborted, commands ignored until end of transaction block
+        correct: true
+      - The next statement runs normally, because errors are isolated
+      - 23505, the same code as the failing statement
+      - A connection-closed error
+    explain: "A statement that errors poisons the transaction, and every statement after is refused with 25P02 until the transaction ends. The danger is hand-rolled code that catches the first error, keeps going, and meets 25P02 on the very next line."
+  - id: e-tx-leaked-outside
+    question: "A transaction is opened and never ended. How does a second session see that backend, and what does it hold?"
+    options:
+      - text: As state idle in transaction in pg_stat_activity, holding its locks and its snapshot until someone ends it
+        correct: true
+      - As a crashed backend that the server restarts
+      - As an idle connection holding nothing
+      - As a running query that never completes
+    explain: "A leaked transaction shows in pg_stat_activity as state idle in transaction with a transaction start time set. An idle-in-transaction session is not idle in its effects: it holds its locks and its snapshot until someone ends it."
+  - id: e-tx-reset-on-return
+    question: "What do a pool's reset-on-return and a block's commit-or-rollback have in common?"
+    options:
+      - text: Both ensure a connection leaves your hands idle and clean, so the next user is not handed an open transaction
+        correct: true
+      - Both commit whatever work is pending
+      - Both reopen the connection from scratch
+      - Both are only needed when autocommit is off
+    explain: "A connection handed back dirty hands the next borrower an open transaction. The pool's defence is to reset on return, which is the same discipline as commit-or-rollback: a connection must leave your hands idle and clean."
+  - id: e-tx-read-only
+    question: "A connection is set read-only and then runs an `INSERT`. What happens?"
+    options:
+      - text: The insert is refused with 25006, cannot execute INSERT in a read-only transaction
+        correct: true
+      - The insert succeeds but is not durable
+      - The connection is closed for attempting a write
+      - The insert is silently ignored
+    explain: "Declaring a transaction will not write lets the server reject a write you did not intend before it happens, with 25006. On a replica it is the only kind of transaction you can run at all."
+  - id: e-tx-server-sees
+    question: "When a psycopg transaction block runs, what does the server actually receive?"
+    options:
+      - text: The same BEGIN, the work, and COMMIT a person would type, because the driver has no private notion of a transaction
+        correct: true
+      - A single compound message the server unpacks internally
+      - A special block command unique to the driver
+      - Nothing until the block ends, then the whole block at once
+    explain: "The driver sends the same BEGIN and COMMIT a person would type, logged as statements in order. The value of the driver's tools is not new machinery, it is not forgetting the COMMIT."
+  - id: e-tx-status-fresh
+    question: "What is the transaction status of a fresh connection before any statement runs?"
+    options:
+      - text: IDLE, meaning no transaction is open
+        correct: true
+      - INTRANS, because connecting opens a transaction
+      - INERROR, until the first successful statement
+      - ACTIVE, because the connection is live
+    explain: "A fresh connection reads IDLE: no transaction. The first statement opens a transaction and the status becomes INTRANS, returning to IDLE after the commit that finally saves the row."
+  - id: e-tx-autocommit-psql
+    question: "Turning autocommit on makes a psycopg connection behave like what, and what does its status never do?"
+    options:
+      - text: Like psql, each statement its own transaction, and the status never leaves IDLE
+        correct: true
+      - Like a read-only replica, refusing all writes
+      - Like a pool, resetting after every statement
+      - Like a savepoint, nesting each statement
+    explain: "Autocommit makes each statement its own transaction, committed the moment it finishes, which is what psql does and what you want for one-shot statements. The connection never leaves IDLE."
+  - id: e-tx-discipline
+    question: "What is the one-sentence discipline the whole lesson reduces to?"
+    options:
+      - text: One transaction per unit of work, opened as late as you can and ended as early as you can, through a block that commits on success and rolls back on failure
+        correct: true
+      - Keep one transaction open for the life of the connection
+      - Use autocommit for everything and never call commit
+      - Open a new connection for every statement
+    explain: "The discipline is one transaction per unit of work, opened as late as you can and ended as early as you can, on a connection idle before you start and idle again when you are done. Every leak in the lesson is a violation of that one sentence."
+  - id: e-tx-aborted-view
+    question: "A transaction has been poisoned by an error. What does the server's own view call its state?"
+    options:
+      - text: idle in transaction (aborted)
+        correct: true
+      - idle in transaction, with no further detail
+      - active, because a statement failed
+      - terminated, because the transaction is unusable
+    explain: "The server's view calls a poisoned transaction idle in transaction (aborted). A rollback clears it, after which the count is back to where it was and the connection works again."
+  - id: e-tx-third-session-locked
+    question: "A leaked transaction took `SELECT FOR UPDATE` on a row. What happens to a third session that tries to `UPDATE` that row?"
+    options:
+      - text: It gives up with canceling statement due to lock timeout, because the leak still holds the lock
+        correct: true
+      - It updates the row immediately, because the leak is idle
+      - It is told the row does not exist
+      - It commits but its change is lost
+    explain: "An idle-in-transaction session holds its locks until someone ends it. A third session's UPDATE of a row the leak had locked gives up with canceling statement due to lock timeout, which is why idle_in_transaction_session_timeout exists."
+  - id: e-ec-sqlstate-shape
+    question: "A SQLSTATE is five characters. What are the first two, and how do they relate to the psycopg exception class?"
+    options:
+      - text: The class, the coarse category, while psycopg maps each code to a named exception class on top of it
+        correct: true
+      - The subclass, the specific error within a category
+      - A checksum the driver verifies
+      - The server version that raised the error
+    explain: "A SQLSTATE is five characters where the first two are the class and the last three the subclass. psycopg puts the code on every exception as e.sqlstate and maps each one to a named exception class, but when you branch, e.sqlstate is the ground truth."
+  - id: e-ec-class-40
+    question: "What does class 40 tell you, and what is the right response?"
+    options:
+      - text: Transaction rollback, a transient failure, so the right response is to run the whole transaction again
+        correct: true
+      - A syntax error, so the right response is to fix the SQL
+      - A constraint violation, so the right response is to fix the data
+      - A connection failure, so the right response is to reconnect
+    explain: "Class 40 is transaction rollback: 40001 serialization_failure and 40P01 deadlock_detected. Both are transient and nothing you did was wrong on its own, so the right response is not to log a bug but to run the whole transaction again."
+  - id: e-ec-write-skew
+    question: "Why does the second committer of a write skew under SERIALIZABLE see 40001?"
+    options:
+      - text: Because the database cannot pretend the two concurrent transactions ran one after the other, so it fails one at commit
+        correct: true
+      - Because the second transaction wrote invalid data
+      - Because the second transaction held a lock too long
+      - Because the second connection timed out
+    explain: "A SERIALIZABLE transaction raises 40001 when the database cannot pretend two concurrent transactions ran one after the other. In a write skew each reads the same rows and updates a different one, and the second committer sees 40001 though nothing it did was wrong on its own."
+  - id: e-ec-deadlock-victim
+    question: "Two sessions deadlock and one gets 40P01. Who chose the victim, and what must your code be ready for?"
+    options:
+      - text: The server chose it, so your code must be ready to be either the victim or the survivor
+        correct: true
+      - The client that connected first, so order your connections carefully
+      - The application, which must pick a victim explicitly
+      - Neither, because both transactions are rolled back
+    explain: "After deadlock_timeout PostgreSQL runs a detector and kills one session so the other can finish. The server chose the victim, which is its call not yours, so your code must be ready to be either one."
+  - id: e-ec-bare-except
+    question: "Why is a bare `except` in a retry loop a bug?"
+    options:
+      - text: Because it would retry the errors that can never succeed, not just the transient class-40 ones
+        correct: true
+      - Because it catches keyboard interrupts
+      - Because it is slower than catching a specific class
+      - Because it hides the SQLSTATE from the logs
+    explain: "The retry loop is defined as much by what it does not catch. A bare except would retry deterministic failures like a duplicate key or a syntax error, which fail identically every time, so the loop must retry only 40001 and 40P01."
+  - id: e-ec-repeated-42601
+    question: "A statement run twice gives 42601 both times. What does that tell you?"
+    options:
+      - text: It is a deterministic failure that depends on the statement, not timing, so it will fail the same way forever and must not be retried
+        correct: true
+      - It is transient and the third attempt may succeed
+      - The connection is failing and should be replaced
+      - The server is overloaded
+    explain: "42601 is a syntax error, one of the deterministic failures that fail identically every time because they depend on the statement and the data rather than on timing. Class 42 does not retry; only class 40 does."
+  - id: e-ec-two-23505
+    question: "A table with two unique constraints raises 23505 for either one. How does application code tell them apart?"
+    options:
+      - text: By e.diag.constraint_name, which names the specific constraint such as users_email_key or users_username_key
+        correct: true
+      - By the SQLSTATE, which differs per constraint
+      - By the order in which the constraints were created
+      - They cannot be told apart from a single 23505
+    explain: "Sometimes the code is too coarse. psycopg carries the server's full report on e.diag, where constraint_name names which constraint was violated, which is how application code decides whether to tell the user their email or their username is taken."
+  - id: e-ec-not-null
+    question: "A NOT NULL violation raises 23502. Which diagnostic field is filled in, and why that one rather than constraint_name?"
+    options:
+      - text: column_name, because a not-null failure is about a column while a unique failure is about a constraint
+        correct: true
+      - constraint_name, the same as a unique violation
+      - table_name only, with no column detail
+      - None, because 23502 carries no diagnostics
+    explain: "A NOT NULL violation is 23502 where column_name is filled in, because a not-null failure is about a column while a unique failure is about a constraint. severity_nonlocalized gives ERROR and message_primary the human sentence."
+  - id: e-ec-terminated-connection
+    question: "A session is terminated by another, raising 57P01, and the next use of that connection raises a codeless error. How do you handle each?"
+    options:
+      - text: Replace the connection rather than retry, because 57P01 marks it closed and the codeless client-side error means there was nothing left to send a statement to
+        correct: true
+      - Retry both on the same connection after a rollback
+      - Reconnect on 57P01 but retry the codeless error in place
+      - Ignore the codeless error, because it has no SQLSTATE
+    explain: "57P01 admin_shutdown reports closed true because the server sent a final message and hung up. Reusing it raises the connection is closed, a client-side OperationalError with no SQLSTATE, because there was nothing left to send to. A dead connection is replaced, not retried."
+  - id: e-ec-idempotent
+    question: "A connection dies mid-write and you cannot tell whether the COMMIT reached the server. What is the sound fix?"
+    options:
+      - text: Make the write idempotent, for example a client-generated key written with ON CONFLICT DO NOTHING, so a retry recognises the first attempt's work
+        correct: true
+      - Add a cleverer error check to detect the duplicate
+      - Always retry the write, since duplicates are harmless
+      - Never retry, and report the write as failed
+    explain: "There is no error to check, so the answer is not a cleverer check but to make the write idempotent. A plain second insert raises 23505, while the ON CONFLICT DO NOTHING form does not raise and reports zero rows, turning a write you cannot see the outcome of into one you can simply try again."
+  - id: e-ec-classify-three
+    question: "The lesson collapses to a function that returns one of three words from a SQLSTATE. What are they, and for which codes?"
+    options:
+      - text: retry for class 40 after a rollback, reconnect for class 08 and the 57P0x shutdowns, and fail for everything else
+        correct: true
+      - commit, rollback, and abort, depending on severity
+      - log, ignore, and crash, depending on the subclass
+      - wait, retry, and reconnect, depending on the class
+    explain: "The function returns retry for the class-40 codes on the same connection after a rollback, reconnect when the connection itself is gone which is class 08 and the 57P0x administrator and crash shutdowns, and fail everything else, which means let the exception out because retrying it would only fail again."
+  - id: e-ec-lookup
+    question: "What does `psycopg.errors.lookup(code)` give you, and why is that useful?"
+    options:
+      - text: The exception class for that code, which sits in a tree whose shape is the handling
+        correct: true
+      - The human-readable message for that code
+      - The server version that defines the code
+      - A boolean saying whether the code is retryable
+    explain: "psycopg.errors.lookup hands back the exception class for any code, and that class sits in a tree: 40001 and 40P01 are both OperationalError, 23505 is IntegrityError, 42601 is ProgrammingError, all DatabaseError and under that Error. The tree's shape is the handling."
+  - id: e-ec-operational-vs-programming
+    question: "What is the difference between an OperationalError and a ProgrammingError as a cue for handling?"
+    options:
+      - text: An OperationalError is something transient worth retrying, a ProgrammingError is a bug in the SQL that fails the same way forever
+        correct: true
+      - An OperationalError is fatal and a ProgrammingError is recoverable
+      - Both are transient and both should be retried
+      - A ProgrammingError closes the connection and an OperationalError does not
+    explain: "An OperationalError is something transient, a ProgrammingError is a bug in the SQL that fails the same way forever, and an IntegrityError is a constraint the data violated. The class is the first branch because a whole class of codes usually wants the same handling."
+  - id: e-ec-rollback-before-retry
+    question: "Why must the retry loop roll back before each attempt?"
+    options:
+      - text: Because the failed transaction is aborted and will refuse every statement until it is rolled back
+        correct: true
+      - Because the rollback resets the connection's password
+      - Because without it the retry runs twice
+      - Because the server requires a rollback between any two statements
+    explain: "The retry loop rolls back before each attempt because the failed transaction is aborted. It also caps its attempts rather than looping forever and sleeps a short growing randomised time between them so colliding clients do not retry in lockstep."
+  - id: e-ec-code-is-ground-truth
+    question: "You are branching on an error in code. Why prefer `e.sqlstate` over the psycopg exception class?"
+    options:
+      - text: Because the code is the server's word that every PostgreSQL client in every language sees, while the class is psycopg's convenience on top of it
+        correct: true
+      - Because the class is often wrong
+      - Because the code is shorter to compare
+      - Because the class is only available in newer psycopg
+    explain: "The code is the server's word that every PostgreSQL client in every language sees, and the class is psycopg's convenience on top of it. So when you branch, e.sqlstate is the ground truth."
+  - id: e-ec-read-only-not-retryable
+    question: "A write refused inside a read-only transaction gives 25006. Does the retry loop retry it?"
+    options:
+      - text: No, because it is a deterministic failure like the class 23 and 42 codes, not a transient class-40 one
+        correct: true
+      - Yes, because any refused write is worth retrying
+      - Yes, because 25006 is in the retryable set
+      - Only after reconnecting
+    explain: "25006 is the same story as the other deterministic failures: it depends on the statement and the transaction, not on timing, so it fails identically every time. The rule falls out of the class, and classes 23, 42, and 25 do not retry."
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task here is handed a cluster of its own, built with `initdb` in the folder it works in, on a port of its own, listening on `127.0.0.1` with its socket in that folder, logging every statement with no prefix on its log lines and autovacuum off, because three of these tasks compare what a client sent with what the server wrote down and the course cluster's log cannot be read by your account. You write a Python program with `psycopg` and drive it to leave a few files behind, and each task is graded by reading those files.
+
+    A psycopg connection is not autocommit by default, so where a task only reads or runs one-shot statements open the connection with `autocommit=True`. Figures that a shared four-core machine cannot reproduce are not asked for: every line a check compares is an exact code, an exact status name, an exact message or a small count. Begin each file with the heading the task names, written exactly, so the file says what it holds.
+  tasks:
+    - id: p-ac-connecting-and-pooling
+      title: "Connecting, a pool of two, and DISCARD ALL"
+      goal: |
+        Work in `/home/learner/lab/exam-m61/t1`. A cluster has been built for you in `pgd` on port 6391, listening on `127.0.0.1` with its socket in the folder, logging every statement with no prefix on its log lines and autovacuum off. Write a program `prog.py` in that folder and drive it to leave three files behind.
+
+        Record in `conn.txt`, beginning with the line `=== a connection string parsed into its parts and rebuilt`, a URL taken apart and put back together: parse `postgresql://learner@127.0.0.1:6391/postgres?application_name=examapp&connect_timeout=5` into its options with `conninfo.conninfo_to_dict`, and print `host`, `port`, `dbname`, `user`, `application_name` and `connect_timeout`, one per line, each as `key=value` in that order. Then rebuild a connection string from that dict with `conninfo.make_conninfo`, parse it once more, and print `roundtrip host=127.0.0.1 port=6391` from the rebuilt options, to show the round trip kept the host and port.
+
+        Record in `pool.txt`, beginning with the line `=== a pool of two is two backends to the server`, that a pool of two connections is two backends to the server: open two connections at once and print `pool size: 2` from the number you hold, then the count of distinct `pg_backend_pid()` values across them as `distinct server backends: 2`, then, from a third connection, the number of client backends `pg_stat_activity` shows for those two pids as `server sees: 2`.
+
+        Record in `discard.txt`, beginning with the line `=== DISCARD ALL resets the session a pooled connection carried`, what `DISCARD ALL` undoes on a connection a pool would hand on: on one connection set `search_path` to `examns, public` and create a temporary table, then print the `search_path` read back and whether the temporary table exists as `search_path before: examns, public` and `temp table before:  1`; run `DISCARD ALL`; and print both again as `search_path after:  "$user", public` and `temp table after:   0`, aligned as shown, to prove the session went back to a fresh-connection state with the temporary table gone.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m61/t1
+      setup: |
+        mkdir -p /home/learner/lab/exam-m61/t1
+        cd /home/learner/lab/exam-m61/t1
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6391
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m61/t1'
+        fsync = off
+        autovacuum = off
+        log_statement = 'all'
+        log_line_prefix = ''
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'conninfo.conninfo_to_dict parses a URL or a keyword string to a dict; make_conninfo rebuilds one from a dict'
+        - 'pg_stat_activity has one row per backend; filter backend_type to client backend and the pids you hold'
+        - 'A temporary table lives in pg_class like any other, so count it there before and after DISCARD ALL'
+      checks:
+        - name: "a connection string parsed and rebuilt"
+          run: cd /home/learner/lab/exam-m61/t1 && test -s conn.txt && cat conn.txt
+          expect: |
+            === a connection string parsed into its parts and rebuilt
+            host=127.0.0.1
+            port=6391
+            dbname=postgres
+            user=learner
+            application_name=examapp
+            connect_timeout=5
+            roundtrip host=127.0.0.1 port=6391
+        - name: "a pool of two is two backends"
+          run: cd /home/learner/lab/exam-m61/t1 && test -s pool.txt && cat pool.txt
+          expect: |
+            === a pool of two is two backends to the server
+            pool size: 2
+            distinct server backends: 2
+            server sees: 2
+        - name: "DISCARD ALL resets the session"
+          run: cd /home/learner/lab/exam-m61/t1 && test -s discard.txt && cat discard.txt
+          expect: |
+            === DISCARD ALL resets the session a pooled connection carried
+            search_path before: examns, public
+            temp table before:  1
+            search_path after:  "$user", public
+            temp table after:   0
+    - id: p-ac-binding-and-injection
+      title: "Built against bound, injection, and inferred types"
+      goal: |
+        Work in `/home/learner/lab/exam-m61/t2`. A cluster has been built for you in `pgd` on port 6392, logging every statement with no prefix on its log lines. Create a table `people (id int primary key, name text)` and give it five rows with ids 1 to 5, then write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `bind.txt`, beginning with the line `=== built queries carry the value; bound queries carry a placeholder`, the one difference between building a query and binding it. Run `select name from people where id = <n>` five times with the id concatenated into the text, then five times with the id bound as a parameter. Then read the server's log and print `built: 5 log lines, 5 distinct texts` from the concatenated runs and `bound: 5 log lines, 1 distinct text` from the bound ones, then one example of each log line as `built line: LOG:  statement: select name from people where id = 1` and `bound line: LOG:  execute <unnamed>: select name from people where id = $1`.
+
+        Record in `inject.txt`, beginning with the line `=== a concatenated query is injectable; the bound form is not`, that a concatenated query is injectable where a bound one is not. With the hostile input `x' or '1'='1`, run `select count(*) from people where name = ...` once with the input concatenated into the text and once with it bound, and print `table has: 5`, then `built, crafted input matched: 5` from the concatenated run and `bound, same input matched: 0` from the bound one.
+
+        Record in `types.txt`, beginning with the line `=== the type the server was told for a Python integer`, the type the server was told for each value. Bind `1`, `100000` and `10 ** 12` to `select pg_typeof(%s)` and print each as `<value> -> <type>`, giving `1 -> smallint`, `100000 -> integer` and `1000000000000 -> bigint`; then bind the string `'42'` to `select pg_typeof(%s::int)` and print `'42'::int -> integer`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m61/t2
+      setup: |
+        mkdir -p /home/learner/lab/exam-m61/t2
+        cd /home/learner/lab/exam-m61/t2
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6392
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m61/t2'
+        fsync = off
+        autovacuum = off
+        log_statement = 'all'
+        log_line_prefix = ''
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'A built query logs as statement with the literal in it; a bound query logs as execute with the placeholder still $1'
+        - 'grep the server log for the two query shapes, then sort -u to count distinct texts'
+        - 'pg_typeof of a bound value reports the type the server was told, which for a Python int is the narrowest that holds it'
+      checks:
+        - name: "built against bound in the log"
+          run: cd /home/learner/lab/exam-m61/t2 && test -s bind.txt && cat bind.txt
+          expect: |
+            === built queries carry the value; bound queries carry a placeholder
+            built: 5 log lines, 5 distinct texts
+            bound: 5 log lines, 1 distinct text
+            built line: LOG:  statement: select name from people where id = 1
+            bound line: LOG:  execute <unnamed>: select name from people where id = $1
+        - name: "a concatenated query against a bound one"
+          run: cd /home/learner/lab/exam-m61/t2 && test -s inject.txt && cat inject.txt
+          expect: |
+            === a concatenated query is injectable; the bound form is not
+            table has: 5
+            built, crafted input matched: 5
+            bound, same input matched: 0
+        - name: "the type inferred for an integer"
+          run: cd /home/learner/lab/exam-m61/t2 && test -s types.txt && cat types.txt
+          expect: |
+            === the type the server was told for a Python integer
+            1 -> smallint
+            100000 -> integer
+            1000000000000 -> bigint
+            '42'::int -> integer
+    - id: p-ac-timeouts-and-transactions
+      title: "statement_timeout, transaction status, and a leak"
+      goal: |
+        Work in `/home/learner/lab/exam-m61/t3`. A cluster has been built for you in `pgd` on port 6393, logging every statement with no prefix on its log lines and autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `timeout.txt`, beginning with the line `=== a statement bounded by statement_timeout, and a fast one untouched`, a statement stopped by `statement_timeout` and a fast one left alone. Set `statement_timeout` to a few hundred milliseconds, run a `pg_sleep` past it, catch the error and print `slow: 57014 QueryCanceled` from its SQLSTATE and class name, then run `select 1` under the ceiling and print `fast under the ceiling: 1`.
+
+        Record in `status.txt`, beginning with the line `=== a connection's transaction status through its states`, a connection's transaction status through its four states. On a connection that is not autocommit, read the status with `psycopg.pq.TransactionStatus(conn.pgconn.transaction_status).name` as a fresh connection, after a statement opens a transaction, after a statement inside it errors, and after a rollback, printing `start: IDLE`, `in txn: INTRANS`, `after error: INERROR` and `after rollback: IDLE`.
+
+        Record in `leak.txt`, beginning with the line `=== a leaked transaction, poisoned, and recovered by rollback`, a leaked transaction seen from outside, poisoned, and recovered. Open a worker connection that is not autocommit and leave a transaction open on it; from a second connection read its row in `pg_stat_activity` and print `observed: idle in transaction`. Then on the worker run a statement that errors, try the next statement and print `next stmt: 25P02 InFailedSqlTransaction` from the refusal; read the worker's state again and print `observed: idle in transaction (aborted)`; then roll back and print `after rollback: 1` from a `select 1` that works again.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m61/t3
+      setup: |
+        mkdir -p /home/learner/lab/exam-m61/t3
+        cd /home/learner/lab/exam-m61/t3
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6393
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m61/t3'
+        fsync = off
+        autovacuum = off
+        log_statement = 'all'
+        log_line_prefix = ''
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'statement_timeout raises 57014, which psycopg maps to QueryCanceled'
+        - 'Read the transaction status from psycopg.pq.TransactionStatus(conn.pgconn.transaction_status).name'
+        - 'A statement that errors inside a transaction leaves it INERROR, and every statement after is refused with 25P02 until a rollback'
+      checks:
+        - name: "a statement bounded by statement_timeout"
+          run: cd /home/learner/lab/exam-m61/t3 && test -s timeout.txt && cat timeout.txt
+          expect: |
+            === a statement bounded by statement_timeout, and a fast one untouched
+            slow: 57014 QueryCanceled
+            fast under the ceiling: 1
+        - name: "the transaction status through its states"
+          run: cd /home/learner/lab/exam-m61/t3 && test -s status.txt && cat status.txt
+          expect: |
+            === a connection's transaction status through its states
+            start: IDLE
+            in txn: INTRANS
+            after error: INERROR
+            after rollback: IDLE
+        - name: "a leaked and aborted transaction recovered"
+          run: cd /home/learner/lab/exam-m61/t3 && test -s leak.txt && cat leak.txt
+          expect: |
+            === a leaked transaction, poisoned, and recovered by rollback
+            observed: idle in transaction
+            next stmt: 25P02 InFailedSqlTransaction
+            observed: idle in transaction (aborted)
+            after rollback: 1
+    - id: p-ac-codes-and-retries
+      title: "SQLSTATE shapes, a retry, and one decision from the class"
+      goal: |
+        Work in `/home/learner/lab/exam-m61/t4`. A cluster has been built for you in `pgd` on port 6394, with `deadlock_timeout` set low and autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `shape.txt`, beginning with the line `=== four failures, each with its SQLSTATE and class`, four failures each read as a code and a class. Against a one-column table with a primary key holding a single row, provoke a duplicate key, a select from a table that does not exist, a statement that will not parse, and a division by zero, and print each as its label, SQLSTATE and psycopg class name, aligned, giving `unique:      23505 UniqueViolation`, `undef table: 42P01 UndefinedTable`, `syntax:      42601 SyntaxError` and `div zero:    22012 DivisionByZero`.
+
+        Record in `retry.txt`, beginning with the line `=== a serialization conflict is retried; a unique violation is not`, the two codes that retry against one that does not. Force a serialization failure between two `SERIALIZABLE` transactions reading the same rows and updating different ones, then retry the losing transaction, printing `serializable attempt 1: 40001 -> retry` and `serializable attempt 2: committed`. Then drive a duplicate insert through the same retry wrapper and print `unique attempt 1: 23505 -> not retryable, give up`, because a unique violation is deterministic and the loop must let it through.
+
+        Record in `classify.txt`, beginning with the line `=== one decision from the SQLSTATE class`, one decision taken from the class of a code. Write a function that returns `retry` for the class-40 codes, `reconnect` for class 08 and the `57P0x` shutdowns, and `fail` for everything else, and run it over `40001`, `40P01`, `08006`, `57P01`, `23505`, `42601` and `57014`, printing each as `<code>  -> <decision>` aligned, giving retry, retry, reconnect, reconnect, fail, fail, fail in that order.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m61/t4
+      setup: |
+        mkdir -p /home/learner/lab/exam-m61/t4
+        cd /home/learner/lab/exam-m61/t4
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6394
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m61/t4'
+        fsync = off
+        autovacuum = off
+        log_statement = 'all'
+        log_line_prefix = ''
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'e.sqlstate is the server''s code; type(e).__name__ is the psycopg class psycopg.errors.lookup would return'
+        - 'Force a serialization failure by having two SERIALIZABLE transactions read the same rows before either updates'
+        - 'The decision follows the class: 40 retries, 08 and the 57P0x shutdowns reconnect, everything else fails'
+      checks:
+        - name: "four failures and their classes"
+          run: cd /home/learner/lab/exam-m61/t4 && test -s shape.txt && cat shape.txt
+          expect: |
+            === four failures, each with its SQLSTATE and class
+            unique:      23505 UniqueViolation
+            undef table: 42P01 UndefinedTable
+            syntax:      42601 SyntaxError
+            div zero:    22012 DivisionByZero
+        - name: "a conflict retried and a violation not"
+          run: cd /home/learner/lab/exam-m61/t4 && test -s retry.txt && cat retry.txt
+          expect: |
+            === a serialization conflict is retried; a unique violation is not
+            serializable attempt 1: 40001 -> retry
+            serializable attempt 2: committed
+            unique attempt 1: 23505 -> not retryable, give up
+        - name: "one decision from the class"
+          run: cd /home/learner/lab/exam-m61/t4 && test -s classify.txt && cat classify.txt
+          expect: |
+            === one decision from the SQLSTATE class
+            40001  -> retry
+            40P01  -> retry
+            08006  -> reconnect
+            57P01  -> reconnect
+            23505  -> fail
+            42601  -> fail
+            57014  -> fail

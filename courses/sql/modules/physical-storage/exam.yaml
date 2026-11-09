@@ -1,0 +1,2708 @@
+id: physical-storage-exam
+title: "Exam: [[physical-storage]]"
+intro: |
+  Seven lessons about where the bytes are. The first is the data directory,
+  one directory made in one go, with a directory per database named after its
+  oid and a file per relation named after a number that is the oid until
+  something rewrites the table, three forks beside it, a segment every
+  gigabyte, four catalogues whose files cannot be looked up in a catalogue
+  because they are the ones a starting server needs first, and a control file
+  of one page holding the constants the format depends on. The second is the
+  page, eight kilobyes of a header and an array of line pointers growing
+  forwards and tuples growing backwards with the free space in the middle,
+  where a delete leaves a pointer that still has an offset and a vacuum turns
+  it into one that has none, a heap only tuple costs no index entry, and the
+  three flag bits of the header are a summary of what is in the page. The
+  third is the tuple header, twenty three bytes padded to twenty four, two
+  transaction ids that are the whole visibility rule, a command id that is
+  sometimes an index into a per backend array instead, an address that points
+  at the next version or at itself, two bit masks that carry the column count
+  and the null bitmap flag and the lock state and the hint bits a plain select
+  writes, and a bitmap that exists only if the row has a null in it. The
+  fourth is TOAST, which compresses a value and then moves it out of the row
+  into chunks of 1996 bytes in a table of its own, leaving an eighteen byte
+  pointer whose six fields are the whole of detoasting, with four strategies
+  per column, a threshold that is a statement about the tuple rather than
+  about the value, and the one strategy that can refuse an insert. The fifth
+  is the two derived forks, a free space map that is a tree of one byte per
+  page rounded down to a multiple of 32 and maintained lazily by the insert
+  path, and a visibility map of two bits per page that only a vacuum can set
+  and that an index only scan is legal because of. The sixth is the log, one
+  stream per cluster cut into files of 16 MB, a position that is a byte offset
+  and nothing more exotic, a segment name that is three hexadecimal numbers
+  one of which is a timeline, a full page image logged the first time a page
+  is touched after a checkpoint, a replay distance that is a subtraction, and
+  a promotion that writes a new timeline number into every file afterwards.
+  The seventh collects the ceilings all of that implies, 63 characters from a
+  type and 1600 columns from eleven bits and 8160 bytes from the page and 2704
+  from a third of it and a gigabyte from a length header, and then what a row
+  costs when it is accepted, which is never just the bytes of its columns.
+
+  The questions are drawn from a pool, so two runs are not the same exam. The
+  practical half is four tasks, each in a cluster of its own on a port of its
+  own because almost every reading here is of a data directory your account
+  can open, and the last of them also reads the same ceilings out of the other
+  two engines.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-ps-cluster-is-a-directory
+    question: "What is a cluster, on disk?"
+    options:
+      - text: one directory, made in one go by initdb, holding every database and the log and the control file
+        correct: true
+      - one file per database, in a directory of the package's choosing
+      - a directory per database, with no shared files between them
+      - a block device the server formats for itself
+  - id: e-ps-base-directory-name
+    question: "What is the name of a database's directory under base?"
+    options:
+      - text: the oid of the database, so the directory name is a number you look up in pg_database
+        correct: true
+      - the name of the database, as it was created
+      - the name of the database with its owner after it
+      - a hash of the database name, so that two names cannot collide
+  - id: e-ps-table-file-path
+    question: "Where are a table's rows, given the database and the table?"
+    options:
+      - text: in base, then the database oid, then the relfilenode, with pg_relation_filepath doing the translation for you
+        correct: true
+      - in base, then the database name, then the table name
+      - in a single file per database, with the table as a prefix on every row
+      - in global, under the oid of the table
+  - id: e-ps-relfilenode-is-not-oid
+    question: "What is the difference between a relation's oid and its relfilenode?"
+    options:
+      - text: the oid identifies the relation for ever and the relfilenode names the file it is in now, which changes when the relation is rewritten
+        correct: true
+      - they are two names for the same number and are always equal
+      - the oid is per database and the relfilenode is per cluster
+      - the relfilenode is the oid plus the fork number
+  - id: e-ps-what-changes-filenode
+    question: "Which of these changes a table's relfilenode?"
+    options:
+      - text: truncate, cluster, vacuum full and an alter table that rewrites the table
+        correct: true
+      - a delete of every row
+      - an ordinary vacuum
+      - an insert that makes the table grow past a gigabyte
+  - id: e-ps-four-forks
+    question: "How many files can one relation have, and what are they?"
+    options:
+      - text: up to four forks, which are the main one, then _fsm, then _vm, then _init for an unlogged relation
+        correct: true
+      - exactly one, since a relation is a file
+      - two, which are the data and its index
+      - one per column, so that a column can be read without the others
+  - id: e-ps-segment-gigabyte
+    question: "What happens when a relation file reaches one gigabyte?"
+    options:
+      - text: the server starts a second segment with the same name and a dot one after it, and keeps counting
+        correct: true
+      - the insert is refused and the table has to be partitioned
+      - the file grows past a gigabyte, since there is no limit on a file
+      - the relation is moved to a tablespace of its own
+  - id: e-ps-relation-size-functions
+    question: "What is the difference between pg_relation_size and pg_total_relation_size?"
+    options:
+      - text: the first counts one fork of one relation and the second adds the other forks, the indexes and the TOAST table
+        correct: true
+      - the first is an estimate and the second is exact
+      - the first counts the pages in cache and the second the pages on disk
+      - the first excludes the free space in the pages and the second includes it
+  - id: e-ps-global-directory
+    question: "What is in the global directory?"
+    options:
+      - text: the relations shared by every database in the cluster, and the control file
+        correct: true
+      - the relations of the postgres database, which every client connects to
+      - the configuration files
+      - the write ahead log
+  - id: e-ps-filenode-map
+    question: "What does a relfilenode of zero mean?"
+    options:
+      - text: the relation is mapped, so its file number is in pg_filenode.map rather than in the catalogue
+        correct: true
+      - the relation has no rows yet and no file has been made
+      - the relation is a view, which has no file
+      - the relation was dropped and its row has not been cleaned up
+  - id: e-ps-why-mapped
+    question: "Why are a few catalogues mapped rather than having their file number in pg_class?"
+    options:
+      - text: because a starting server has to read them before it can read pg_class, so the number cannot be in the catalogue it is needed to open
+        correct: true
+      - because they are shared between databases
+      - because they are too large for one file
+      - because they have no columns of a fixed width
+  - id: e-ps-control-file
+    question: "What is pg_control?"
+    options:
+      - text: one page saying which build wrote the cluster, what the on disk constants are and where recovery would start
+        correct: true
+      - the list of databases in the cluster
+      - the configuration the server was started with
+      - the commit log, two bits per transaction
+  - id: e-ps-controldata-no-server
+    question: "What can pg_controldata do that a query cannot?"
+    options:
+      - text: read the control file with no server running, which is why it is the first thing to look at when a server will not start
+        correct: true
+      - change the recovery target of a stopped cluster
+      - repair a control file whose checksum is wrong
+      - print the contents of a heap page
+  - id: e-ps-config-file-location
+    question: "Where are the configuration files, and how do you find out?"
+    options:
+      - text: in the data directory by default and under /etc on a packaged install, and the server reports the path in the config_file setting
+        correct: true
+      - always in the data directory, since the server has no way to look anywhere else
+      - always under /etc, since the data directory holds only data
+      - in the directory the client connected from
+  - id: e-ps-pg-wal-segment-name
+    question: "What is a WAL segment, and what is its name?"
+    options:
+      - text: sixteen megabytes of log in a file named with twenty four hexadecimal characters, which are the timeline and then the position
+        correct: true
+      - one transaction, in a file named after its transaction id
+      - one checkpoint, in a file named after the time it happened
+      - one page, in a file named after the relation it belongs to
+  - id: e-ps-archive-status
+    question: "What is in pg_wal/archive_status?"
+    options:
+      - text: a marker file per segment, saying that the segment is ready for the archiver or that the archiver has taken it
+        correct: true
+      - a copy of every segment, kept until the archive confirms it
+      - the history files of the timelines the cluster has been on
+      - nothing at all, since archiving is done by a separate program
+  - id: e-ps-pg-xact
+    question: "What is pg_xact?"
+    options:
+      - text: the commit log, two bits per transaction saying committed or aborted or in progress or sub committed
+        correct: true
+      - the write ahead log, under its old name
+      - the list of transactions running now
+      - the undo log, holding the old version of every changed row
+  - id: e-ps-pg-multixact
+    question: "What is pg_multixact for?"
+    options:
+      - text: the groups of transactions that share a lock on one row, which is what an xmax has to name when there is more than one locker
+        correct: true
+      - the transactions of more than one database at once
+      - the subtransactions of a long transaction
+      - the two phase commit records of prepared transactions
+  - id: e-ps-tablespace-link
+    question: "What is in pg_tblspc?"
+    options:
+      - text: one symbolic link per tablespace, pointing at a directory with a version named subdirectory inside it
+        correct: true
+      - a copy of every relation that lives in a tablespace
+      - a file per tablespace, listing the relations in it
+      - nothing, since a tablespace is recorded only in the catalogue
+  - id: e-ps-tablespace-version-dir
+    question: "Why is there a version named subdirectory inside a tablespace directory?"
+    options:
+      - text: so that two clusters of different major versions can use the same tablespace directory without their files meeting
+        correct: true
+      - so that the server can tell which files it has upgraded
+      - so that the directory can be read by an older client
+      - so that a backup can tell one tablespace from another
+  - id: e-ps-postmaster-pid
+    question: "What is in postmaster.pid?"
+    options:
+      - text: eight lines, which are the process id, the data directory, the start time, the port, the socket directory, the listen address, the shared memory key and a status word
+        correct: true
+      - one line, the process id of the postmaster
+      - the command line the server was started with
+      - the pids of every backend the postmaster has started
+  - id: e-ps-postmaster-opts
+    question: "What is postmaster.opts for?"
+    options:
+      - text: it records the command line the running server was started with, so that pg_ctl restart can repeat it
+        correct: true
+      - it is the file the server reads its settings from
+      - it holds the settings a superuser changed with alter system
+      - it lists the options the build was configured with
+  - id: e-ps-clean-stop-leaves
+    question: "What does a clean stop leave behind?"
+    options:
+      - text: no postmaster.pid, a pg_stat/pgstat.stat file and a control file saying shut down
+        correct: true
+      - a postmaster.pid with a status word saying stopped
+      - an empty pg_wal, since the log is no longer needed
+      - nothing at all under the data directory except base
+  - id: e-ps-pgsql-tmp
+    question: "Where does a sort that does not fit in work_mem spill to?"
+    options:
+      - text: a pgsql_tmp directory under the database directory, or under a tablespace if temp_tablespaces names one, made only when something needs it
+        correct: true
+      - the write ahead log, as a temporary relation
+      - a file in the directory the client connected from
+      - shared buffers, which grow for the duration of the sort
+  - id: e-ps-log-temp-files
+    question: "What does setting log_temp_files to zero do?"
+    options:
+      - text: it logs every spill file with its path and its size, which is the cheapest way to find the queries that do not fit in memory
+        correct: true
+      - it stops the server writing spill files at all
+      - it deletes the spill files as soon as the query ends
+      - it makes the planner avoid plans that would spill
+  - id: e-ps-database-size-is-the-files
+    question: "What is pg_database_size?"
+    options:
+      - text: exactly the sum of the sizes of the files in the database directory, including the maps, the TOAST tables and the catalogue
+        correct: true
+      - an estimate from the catalogue's row counts
+      - the size of the user tables only
+      - the size of the database's share of shared buffers
+  - id: e-ps-logging-collector-off
+    question: "With logging_collector off, where do the server's messages go?"
+    options:
+      - text: to its standard error stream, so whoever started it decides where they land, and the log directory is not even created
+        correct: true
+      - to a file under the log directory, which the server creates on startup
+      - to the system journal, always
+      - nowhere, since the collector is what writes them
+  - id: e-ps-mysql-datadir
+    question: "How does MySQL lay the same thing out?"
+    options:
+      - text: one data directory with a subdirectory per database and a file per table named after the table, so a listing reads as a schema
+        correct: true
+      - one file for the whole server, with the tables inside it
+      - a directory per table, with a file per column
+      - a raw device, with no file names at all
+  - id: e-ps-sqlite-one-file
+    question: "What is the shape of a SQLite database on disk?"
+    options:
+      - text: one file whose size is the page size times the page count, with the schema and every table and index inside it
+        correct: true
+      - one file per table in a directory named after the database
+      - one file for the data and one for the schema
+      - one file plus a directory of indexes beside it
+  - id: e-ps-page-is-the-unit
+    question: "What is a relation file made of?"
+    options:
+      - text: a whole number of pages of block_size bytes, which is 8192 and is compiled into the server rather than configured
+        correct: true
+      - a stream of rows, with no fixed unit above the row
+      - a header and then one record per row, of whatever length the row needs
+      - pages whose size is set by a parameter at startup
+  - id: e-ps-page-header-size
+    question: "How large is a heap page header?"
+    options:
+      - text: 24 bytes, before the line pointer array starts
+        correct: true
+      - 8 bytes, since it holds only the checksum and the flags
+      - 32 bytes, the same as an aligned tuple header
+      - 64 bytes, one cache line
+  - id: e-ps-page-four-regions
+    question: "What are the four regions of a heap page, in order?"
+    options:
+      - text: the header, then the line pointer array growing up, then the free space, then the tuples growing down from the end
+        correct: true
+      - the header, then the tuples, then the line pointers, then the free space
+      - the header, then the free space, then the tuples, then a trailer
+      - the line pointers, then the header, then the tuples
+  - id: e-ps-lower-arithmetic
+    question: "How do you work out how many line pointers a page has?"
+    options:
+      - text: take lower, subtract the 24 byte header and divide by four, since a line pointer is four bytes
+        correct: true
+      - take upper and divide by the page size
+      - count the tuples, since there is one pointer per tuple and no more
+      - read it out of the page header, which stores the count directly
+  - id: e-ps-upper-meaning
+    question: "What does upper point at?"
+    options:
+      - text: the start of the lowest tuple on the page, so the free space is between lower and upper
+        correct: true
+      - the end of the line pointer array
+      - the first byte of the special space
+      - the highest byte any tuple has ever used
+  - id: e-ps-special-space
+    question: "What is the special space at the end of a page?"
+    options:
+      - text: room the access method keeps for itself, which for a btree is sixteen bytes holding the leaf's neighbours and its level
+        correct: true
+      - the free space left after the tuples
+      - the page's checksum and flags
+      - a copy of the page header, for recovery
+  - id: e-ps-ctid-halves
+    question: "What are the two halves of a ctid?"
+    options:
+      - text: the page number and the line pointer number, so the second half is a slot in the array rather than a byte offset
+        correct: true
+      - the page number and the byte offset of the tuple
+      - the file number and the page number
+      - the transaction id and the command id
+  - id: e-ps-lp-flags-values
+    question: "What do the four values of lp_flags mean?"
+    options:
+      - text: 0 is unused, 1 is a normal tuple, 2 is a redirect whose target slot is in the offset field, and 3 is dead
+        correct: true
+      - 0 is dead, 1 is live, 2 is frozen, 3 is locked
+      - 0 is unused, 1 is a heap tuple, 2 is an index tuple, 3 is a toast chunk
+      - 0 is clean, 1 is dirty, 2 is written, 3 is checksummed
+  - id: e-ps-redirect-target
+    question: "Where is the target of a redirecting line pointer?"
+    options:
+      - text: in the offset field of the same line pointer, which holds a slot number rather than a byte offset while the flag is a redirect
+        correct: true
+      - in the first four bytes of the tuple it points at
+      - in the page header, as a list of redirects
+      - in the index entry, which is rewritten by the prune
+  - id: e-ps-delete-line-pointer
+    question: "What does a delete change in the line pointer?"
+    options:
+      - text: nothing at all, since the delete writes a transaction id inside the tuple
+        correct: true
+      - it sets the flag to dead immediately
+      - it sets the flag to unused and frees the space
+      - it sets the length to zero
+  - id: e-ps-vacuum-compacts
+    question: "What does a vacuum do to the tuples left on a page?"
+    options:
+      - text: it removes the dead ones, frees their slots and moves the rest toward the end of the page, so offsets change but slots are never renumbered
+        correct: true
+      - it rewrites the page with the live tuples in slot order from the front
+      - it leaves the tuples alone and only marks the slots
+      - it renumbers the slots so that the live tuples are slots one upwards
+  - id: e-ps-why-slots-not-renumbered
+    question: "Why can a vacuum never renumber the slots on a page?"
+    options:
+      - text: because every index entry and every forward pointer names a slot, so a renumbering would have to find and rewrite all of them
+        correct: true
+      - because the slot number is part of the tuple header
+      - because the page header records the lowest slot in use
+      - because a slot number is the byte offset of the tuple
+  - id: e-ps-hot-same-page
+    question: "What happens on an update whose indexed columns did not change?"
+    options:
+      - text: the new version is written into the same page if there is room and the old version's t_ctid points at it, with no index entry written
+        correct: true
+      - the new version is written to the end of the file and both index entries are kept
+      - the old version is overwritten in place
+      - the new version goes to the TOAST table until a vacuum moves it
+  - id: e-ps-prune-redirect
+    question: "What does a prune do with a dead old version whose successor is on the same page?"
+    options:
+      - text: it replaces the old version with a redirecting line pointer, so the index entry still resolves to the live row
+        correct: true
+      - it deletes the old line pointer, and the index entry is corrected later
+      - it copies the new version back into the old version's space
+      - it marks the page full so nothing else is written to it
+  - id: e-ps-fillfactor
+    question: "What does fillfactor do?"
+    options:
+      - text: it declares a page full before it really is, so that later updates have room to put the new version on the same page
+        correct: true
+      - it sets the page size for the table
+      - it decides how much of a page a vacuum will reclaim
+      - it reserves space for the free space map
+  - id: e-ps-page-full-flag
+    question: "What does the page header flag PD_PAGE_FULL say?"
+    options:
+      - text: that a backend tried to put a tuple on the page and could not, which is the hint that makes the next writer prune the page first
+        correct: true
+      - that every slot in the line pointer array is in use
+      - that the page is at its fillfactor
+      - that every tuple on the page is visible to everyone
+  - id: e-ps-has-free-lines
+    question: "What does PD_HAS_FREE_LINES say?"
+    options:
+      - text: that at least one line pointer on the page is unused, so a writer can take a slot without growing the array
+        correct: true
+      - that the page has free space between lower and upper
+      - that the page has never held a tuple
+      - that the page can be truncated away
+  - id: e-ps-all-visible-flag
+    question: "What is the third page header flag, with the value four?"
+    options:
+      - text: all visible, which is the same claim the visibility map makes about the page, kept here so a backend holding the page need not read the map
+        correct: true
+      - all frozen, which is what a wraparound vacuum reads
+      - checksum valid, set when the page is read from disk
+      - page is in the buffer cache
+  - id: e-ps-checksum-zero
+    question: "Why is the checksum field zero in a page you read through pageinspect?"
+    options:
+      - text: because the checksum is computed on the way to disk, and the page you are reading came from the buffer cache
+        correct: true
+      - because checksums are off in this cluster
+      - because the function clears it before returning the page
+      - because a heap page has no checksum, only an index page does
+  - id: e-ps-pd-lsn
+    question: "What is pd_lsn in the page header for?"
+    options:
+      - text: the position of the last WAL record that changed the page, so recovery knows whether a record still has to be applied to it
+        correct: true
+      - the position in the file where the page starts
+      - the transaction that last wrote to the page
+      - a counter of how many times the page has been written
+  - id: e-ps-page-version
+    question: "What is in pd_pagesize_version?"
+    options:
+      - text: the page size and the layout version in one word, so a server can refuse a file whose pages it does not understand
+        correct: true
+      - the server's version number, written on every page
+      - the number of pages in the file
+      - the version of the access method that wrote the page
+  - id: e-ps-index-page-same-header
+    question: "How does an index page differ from a heap page?"
+    options:
+      - text: it has the same 24 byte header and line pointer array, with special space at the end that the access method uses
+        correct: true
+      - it has no header, since an index is a tree rather than a heap
+      - it has a header of a different size, decided by the access method
+      - it has the line pointers at the end rather than the front
+  - id: e-ps-btree-special-16
+    question: "What is in a btree page's sixteen bytes of special space?"
+    options:
+      - text: the page numbers of the leaf's neighbours, its level and its flags, which is what makes a leaf scan possible without going back up the tree
+        correct: true
+      - the keys the page covers, so that a search need not read the tuples
+      - the transaction that last changed the page
+      - a copy of the parent page's key
+  - id: e-ps-btree-leaf-level
+    question: "What does the level in a btree page's special space say?"
+    options:
+      - text: how far the page is above the leaves, with zero meaning it is a leaf
+        correct: true
+      - how many entries the page holds
+      - how many pages are at the same level
+      - which fork of the index the page belongs to
+  - id: e-ps-fsm-page-tree
+    question: "What is on a free space map page?"
+    options:
+      - text: a binary tree of one byte per heap page, each byte the free space divided by 32 and each parent the largest of its children
+        correct: true
+      - one row per heap page with the free space in bytes
+      - a bitmap with one bit per heap page
+      - a list of the pages that have any free space at all
+  - id: e-ps-fsm-byte-granularity
+    question: "Why is every number the free space map reports a multiple of 32?"
+    options:
+      - text: because the map stores one byte per page and a byte has 256 values for a page of 8192 bytes, so each step is 32 bytes
+        correct: true
+      - because a tuple is always a multiple of 32 bytes
+      - because the map rounds to the nearest cache line
+      - because the smallest tuple the server will write is 32 bytes
+  - id: e-ps-tuples-grow-down
+    question: "Why do the tuples grow down from the end of the page while the line pointers grow up from the front?"
+    options:
+      - text: so that both can grow into the same free space until they meet, without either having to be moved when the other grows
+        correct: true
+      - so that the newest tuple is always the first one read
+      - because a tuple is written backwards on disk
+      - so that a page can be truncated from the front
+  - id: e-ps-mysql-page-bytes
+    question: "What can you see of an InnoDB page from SQL?"
+    options:
+      - text: which pages are in the buffer pool and what they hold, through the buffer pool views, but not the bytes of a page
+        correct: true
+      - the bytes of any page, through a function that takes a page number
+      - nothing at all about pages
+      - the line pointer array, but not the records
+  - id: e-ps-sqlite-page-views
+    question: "What does SQLite give you for reading a page?"
+    options:
+      - text: a row per page from dbstat and the raw bytes of a page from sqlite_dbpage, with the page size declared in the file header
+        correct: true
+      - nothing, since the format is private to the library
+      - a function that prints a page as text
+      - a pragma that dumps the whole file in hexadecimal
+  - id: e-ps-header-23-padded
+    question: "How large is a heap tuple header?"
+    options:
+      - text: 23 bytes of fields padded to 24, which is larger than the data of many rows
+        correct: true
+      - 8 bytes, holding only the two transaction ids
+      - 16 bytes, holding the transaction ids and the flags
+      - it varies with the number of columns
+  - id: e-ps-xmin-xmax
+    question: "What are t_xmin and t_xmax?"
+    options:
+      - text: the transaction that inserted the tuple and the one that deleted or locked it, and together they are the whole visibility rule
+        correct: true
+      - the oldest and the newest transaction that has read the tuple
+      - the transaction that wrote the page and the one that last vacuumed it
+      - the first and the last command of the inserting transaction
+  - id: e-ps-xid-is-32-bit
+    question: "Why is there a freeze horizon at all?"
+    options:
+      - text: because the transaction ids in a tuple are 32 bits and wrap, so old tuples have to be marked visible to everyone before the counter comes round
+        correct: true
+      - because the commit log is deleted after a fixed time
+      - because an unfrozen tuple cannot be read by an index only scan
+      - because the ids in a tuple are 64 bits and the counter is 32
+  - id: e-ps-system-columns
+    question: "Which of the header's fields can you read without an extension?"
+    options:
+      - text: xmin, xmax, cmin, cmax and ctid, which are system columns on every table
+        correct: true
+      - none of them, since the header is not addressable from SQL
+      - all of them, through a function that returns the header as a row
+      - only ctid, since the rest are internal
+  - id: e-ps-cmin-cmax-same
+    question: "Why are cmin and cmax always equal?"
+    options:
+      - text: because they are two names for the same four bytes of the header, which hold one command id
+        correct: true
+      - because no transaction has yet inserted and deleted the same row
+      - because the server keeps them in step on every write
+      - because both are always zero in a committed row
+  - id: e-ps-command-id
+    question: "What does the command id in the header do?"
+    options:
+      - text: it tells the statements of one transaction apart, which is what makes a statement unable to see its own output
+        correct: true
+      - it counts how many commands have touched the row
+      - it records which client command inserted the row
+      - it is the position of the row within the insert
+  - id: e-ps-ctid-self
+    question: "What is in t_ctid of a row nobody has updated?"
+    options:
+      - text: the address of the tuple itself, so the row says its own page and slot
+        correct: true
+      - zero, since there is no next version
+      - the address of the first version of the row
+      - the address of the index entry that points at it
+  - id: e-ps-xmax-not-deleted
+    question: "What does a non zero xmax prove?"
+    options:
+      - text: nothing on its own, since a lock writes an xmax too and the lock only bit is what tells the two apart
+        correct: true
+      - that the row was deleted by that transaction
+      - that the row was updated by that transaction
+      - that the row is invisible to every snapshot
+  - id: e-ps-lock-only-bit
+    question: "Which bit says that an xmax is a lock rather than a delete?"
+    options:
+      - text: the lock only bit, which a select for update sets along with the lock mode
+        correct: true
+      - the xmax invalid bit, which is cleared by a delete
+      - the keys updated bit, which only a delete sets
+      - the updated bit, which only a delete sets
+  - id: e-ps-hint-bits-lazy
+    question: "What are the four hint bits, and who sets them?"
+    options:
+      - text: notes about whether the inserting and deleting transactions committed, written by the first reader that has to ask the commit log
+        correct: true
+      - flags the inserting transaction sets when it commits
+      - flags a vacuum sets and nothing else touches
+      - flags the page writer sets on the way to disk
+  - id: e-ps-select-dirties
+    question: "Why can a plain select dirty a page?"
+    options:
+      - text: because it looks a transaction up in the commit log and writes the answer back into the tuple as a hint bit
+        correct: true
+      - because it updates the last read time of the page
+      - because it has to take a lock on every row it reads
+      - because it moves the page to the front of the cache
+  - id: e-ps-first-read-slower
+    question: "Why is the first read of a freshly loaded table slower than the second?"
+    options:
+      - text: because the first reader has to consult the commit log for every tuple and write the hint bits, which the second reader then finds already set
+        correct: true
+      - because the pages are not in the cache yet and nothing else
+      - because the planner has no statistics until the second read
+      - because the visibility map is built during the first read
+  - id: e-ps-infomask2-column-count
+    question: "What is in the low eleven bits of t_infomask2?"
+    options:
+      - text: the number of columns present in the tuple, which is why a table may have at most 1600
+        correct: true
+      - the length of the tuple in words
+      - the number of null columns in the tuple
+      - the offset where the data starts
+  - id: e-ps-infomask2-flags
+    question: "Which three flags live above the column count in t_infomask2?"
+    options:
+      - text: keys updated, hot updated and heap only tuple
+        correct: true
+      - has nulls, has variable width and has external
+      - xmin committed, xmax committed and frozen
+      - lock only, is multi and combocid
+  - id: e-ps-hot-pair-of-flags
+    question: "Which pair of flags marks a heap only tuple update?"
+    options:
+      - text: hot updated on the old version and heap only tuple on the new one
+        correct: true
+      - updated on the old version and keys updated on the new one
+      - heap only tuple on both versions
+      - hot updated on the new version and heap only tuple on the old one
+  - id: e-ps-keys-updated-meaning
+    question: "What does the keys updated flag on an old version say?"
+    options:
+      - text: that the update changed a column an index depends on, so an index entry had to be written and the update could not be heap only
+        correct: true
+      - that the primary key of the table was changed
+      - that every column of the row was changed
+      - that the row was deleted rather than updated
+  - id: e-ps-t-hoff
+    question: "What does t_hoff report?"
+    options:
+      - text: the offset where the data starts, which is 24 for a row with no null bitmap and 32 when the bitmap pushes the header to the next multiple of eight
+        correct: true
+      - the length of the tuple including its header
+      - the offset of the tuple within the page
+      - the number of columns before the first null
+  - id: e-ps-null-bitmap-exists
+    question: "When does a tuple have a null bitmap?"
+    options:
+      - text: only when at least one of its columns is null, which is what the has nulls bit says
+        correct: true
+      - always, with a bit per column
+      - only when the table has more than eight columns
+      - only when a column with no default is left out of the insert
+  - id: e-ps-null-wide-table
+    question: "Why can one null make a ten column row larger rather than smaller?"
+    options:
+      - text: because the null saves the four bytes of its data while the bitmap costs eight bytes of header, since the bits round the header up from 24 to 32
+        correct: true
+      - because a null is stored as a special value of the column's type
+      - because the row has to be rewritten with every column at its full width
+      - because a null forces the row out of line into the TOAST table
+  - id: e-ps-null-narrow-table
+    question: "What does a null cost in an eight column table?"
+    options:
+      - text: nothing, because one byte of bitmap fits in the padding that was already there, so the row is smaller by the data the null saved
+        correct: true
+      - eight bytes, the same as in any table
+      - four bytes, the width of the column
+      - one byte, the bitmap itself
+  - id: e-ps-frozen-is-two-bits
+    question: "How is a frozen tuple marked?"
+    options:
+      - text: with the xmin committed and xmin invalid bits both set, which as raw bits is nonsense and is therefore free to mean frozen
+        correct: true
+      - with a bit of its own in the second info mask
+      - by writing the hard coded transaction id 2 into xmin
+      - by setting xmax to zero and clearing every hint bit
+  - id: e-ps-freeze-leaves-xmin
+    question: "What happens to the original xmin when a tuple is frozen?"
+    options:
+      - text: it is left in place, because the server stopped overwriting it with a hard coded value in version 9.4
+        correct: true
+      - it is overwritten with 2, the bootstrap transaction
+      - it is set to zero
+      - it is moved into the second info mask
+  - id: e-ps-freeze-horizon-moves
+    question: "What moves when a freezing vacuum runs?"
+    options:
+      - text: the relation's freeze horizon in the catalogue, whose age is what triggers a wraparound vacuum
+        correct: true
+      - the cluster's transaction counter, which is set back
+      - the oid of the relation
+      - the relation's file number
+  - id: e-ps-multixact-xmax
+    question: "What is in the xmax of a row that two transactions hold a share lock on?"
+    options:
+      - text: a multixact id with the is multi bit set, naming a list of transactions and their lock modes rather than one transaction
+        correct: true
+      - the id of the first of the two transactions
+      - the id of the last of the two transactions
+      - zero, since a share lock writes nothing into the row
+  - id: e-ps-multixact-fk
+    question: "Which everyday thing makes multixacts common?"
+    options:
+      - text: a foreign key check, which takes a key share lock that many child rows can hold on the same parent at once
+        correct: true
+      - an ordinary select, which takes a share lock on every row
+      - a vacuum, which locks every row it reads
+      - an index build, which locks the rows it indexes
+  - id: e-ps-combocid
+    question: "What is a combo command id?"
+    options:
+      - text: an index into a per backend array holding two command ids, used when one transaction both inserted and deleted the tuple and the four bytes have to say both
+        correct: true
+      - the command id of the last command of the transaction
+      - a command id shared by two transactions
+      - the command id plus the transaction id in one word
+  - id: e-ps-combocid-session-local
+    question: "Why does a combo command id live in the session's memory rather than on disk?"
+    options:
+      - text: because the only transaction that needs to tell those two commands apart is the one that wrote them
+        correct: true
+      - because it would not fit in the tuple header
+      - because it is rebuilt by recovery from the log
+      - because it is shared by every backend and so belongs in shared memory
+  - id: e-ps-mysql-hidden-columns
+    question: "Where does InnoDB keep the same information?"
+    options:
+      - text: in hidden columns of the clustered index record, with the old version of a row in the undo log that the rollback pointer leads to
+        correct: true
+      - in a header of its own on every page
+      - in a side table of transaction ids, one row per row
+      - nowhere, since it locks rather than keeping versions
+  - id: e-ps-sqlite-no-header
+    question: "What does SQLite put in front of a row?"
+    options:
+      - text: a cell header of serial type codes saying what each value is and how long it is, with no transaction ids at all
+        correct: true
+      - the same fixed header of transaction ids and flags
+      - a two byte length and nothing else
+      - a pointer to the row's version in the journal
+  - id: e-ps-toast-two-things
+    question: "What does TOAST do, and in what order?"
+    options:
+      - text: it compresses the value first and moves it out of the row only if the tuple still does not fit
+        correct: true
+      - it moves the value out of the row first and compresses it there
+      - it compresses the value and never moves it
+      - it moves every variable width value out of the row, whatever its size
+  - id: e-ps-toast-why-out-of-line
+    question: "Why does a value go out of line?"
+    options:
+      - text: because it is large after compression, not because it is large
+        correct: true
+      - because it is larger than the chunk size
+      - because its type has no declared length
+      - because the column was declared with no limit
+  - id: e-ps-toast-threshold
+    question: "What does the 2032 byte threshold apply to?"
+    options:
+      - text: the whole tuple, which is why the server keeps compressing and moving values out until the tuple fits
+        correct: true
+      - one value, which is moved out of line above that size
+      - the sum of the variable width columns only
+      - the chunk, which may not be larger than that
+  - id: e-ps-toast-chunk-size
+    question: "How large is a TOAST chunk, and where is that written down?"
+    options:
+      - text: 1996 bytes, in the control file, because it is one of the constants the on disk format depends on
+        correct: true
+      - 8192 bytes, the page size, in the catalogue
+      - 2032 bytes, compiled in and not readable at all
+      - whatever is left in the page, decided per value
+  - id: e-ps-toast-four-fit
+    question: "Why are the threshold and the chunk size the numbers they are?"
+    options:
+      - text: so that four tuples of the largest tolerated size fit in a page, and four chunks with their headers fit in a page of the TOAST table
+        correct: true
+      - so that a value is never split into more than four chunks
+      - so that a chunk fits in a disk sector
+      - so that a chunk is a power of two
+  - id: e-ps-toast-table-exists
+    question: "Which tables have a TOAST table?"
+    options:
+      - text: every table with at least one column of a variable width type, whether or not any value is ever large
+        correct: true
+      - only tables that hold a value too large for a page
+      - only tables with a text or bytea column
+      - every table, since any row may grow
+  - id: e-ps-reltoastrelid
+    question: "What does a reltoastrelid of zero mean?"
+    options:
+      - text: the table has no column that could ever need toasting, so no TOAST table was made for it
+        correct: true
+      - the TOAST table is empty
+      - the TOAST table is in another schema
+      - toasting is turned off for the table
+  - id: e-ps-toast-three-columns
+    question: "What are the three columns of a TOAST table?"
+    options:
+      - text: an oid identifying one toasted value, a sequence number from zero, and the piece itself as bytea
+        correct: true
+      - the table oid, the row's ctid and the value
+      - the column number, the row number and the value
+      - the value id, its length and the compressed bytes
+  - id: e-ps-toast-index
+    question: "What is the index on a TOAST table?"
+    options:
+      - text: unique on the value id and the sequence number, which is how a chunk is found given the value and the piece you want
+        correct: true
+      - unique on the value id alone
+      - a hash index on the chunk contents
+      - none, since the chunks are read in file order
+  - id: e-ps-toast-second-scan
+    question: "What does reading a toasted column cost that no plan line mentions?"
+    options:
+      - text: an index scan of the TOAST table's index and a read of every chunk of the value
+        correct: true
+      - a second scan of the table itself
+      - a sort of the chunks into sequence order
+      - nothing, since the chunks are in the same page as the row
+  - id: e-ps-toast-storage-plain-on-toast
+    question: "Why is the storage of all three TOAST table columns plain?"
+    options:
+      - text: because a TOAST table may not have a TOAST table of its own
+        correct: true
+      - because its columns are all of a fixed width
+      - because its rows are never larger than a chunk
+      - because it is read only to the server
+  - id: e-ps-toast-eighteen-bytes
+    question: "What does a toasted value leave behind in the row?"
+    options:
+      - text: eighteen bytes, which are a tag, the kind of pointer, the raw size, the stored size, the value id and the oid of the TOAST table
+        correct: true
+      - four bytes, the value id
+      - a ctid pointing at the first chunk
+      - nothing, since the column is simply absent from the row
+  - id: e-ps-toast-hasexternal
+    question: "Which bit does the row's info mask gain when a value goes out of line?"
+    options:
+      - text: the has external bit, which tells anything reading the tuple that a value has to be followed
+        correct: true
+      - the has variable width bit
+      - the has nulls bit
+      - the keys updated bit
+  - id: e-ps-toast-short-header
+    question: "What does a value shorter than 127 bytes carry?"
+    options:
+      - text: a one byte length header rather than four, which is the single most effective size saving in the storage layer
+        correct: true
+      - the same four byte header as any other value
+      - no header at all, since its length is in the catalogue
+      - a two byte header
+  - id: e-ps-toast-column-size-vs-octet
+    question: "What do pg_column_size and octet_length tell you together?"
+    options:
+      - text: what the value occupies where it is stored against its real length, which is the compression ratio
+        correct: true
+      - the length with and without the header
+      - the length in the row and the length in the TOAST table
+      - the declared width and the stored width
+  - id: e-ps-toast-compression-per-value
+    question: "Why is pg_column_compression a reading of one value rather than of the column?"
+    options:
+      - text: because the method is recorded with the value, so values written before the column's method changed keep the method they were compressed with
+        correct: true
+      - because the column has no method, only a default
+      - because the method is chosen per statement
+      - because compression is decided by the planner
+  - id: e-ps-toast-four-strategies
+    question: "What are the four storage strategies?"
+    options:
+      - text: plain, which never compresses or moves, extended, which does both, external, which moves but does not compress, and main, which prefers to keep the value in the row
+        correct: true
+      - plain, compressed, chunked and inline
+      - inline, offline, compressed and uncompressed
+      - default, compressed, external and toasted
+  - id: e-ps-toast-default-strategy
+    question: "What is the default strategy for a variable width type?"
+    options:
+      - text: extended, so the value is compressed and then moved out of line if the tuple still does not fit
+        correct: true
+      - main, which keeps the value in the row where it can
+      - external, which keeps the value readable in slices
+      - plain, with toasting applied only when the insert would fail
+  - id: e-ps-toast-external-prefix
+    question: "Why does external make reading a prefix of a large value cheaper?"
+    options:
+      - text: because an uncompressed value can be sliced, so a prefix fetches only the chunks that range falls in rather than the whole value
+        correct: true
+      - because the value is kept in the row where a substring is free
+      - because the chunks are stored in reverse order
+      - because the index on the TOAST table holds the first chunk inline
+  - id: e-ps-toast-main-preference
+    question: "What does main do with a value it cannot compress small enough?"
+    options:
+      - text: it moves it out of line anyway, because main is a preference and not a guarantee
+        correct: true
+      - it refuses the insert
+      - it keeps it in the row and lets the row exceed the page
+      - it compresses it with a stronger method
+  - id: e-ps-toast-plain-refusal
+    question: "What happens to a 20000 byte value in a column whose storage is plain?"
+    options:
+      - text: the insert is refused with a row is too big error naming a maximum of 8160 bytes
+        correct: true
+      - the value is silently truncated to what fits
+      - the value is moved out of line despite the setting
+      - the row is split across two pages
+  - id: e-ps-toast-8160
+    question: "Where does the 8160 in that message come from?"
+    options:
+      - text: the page less its header and one line pointer, aligned up to eight
+        correct: true
+      - the page less the TOAST chunk size
+      - the page less four chunk headers
+      - a compiled in constant with no arithmetic behind it
+  - id: e-ps-toast-one-gigabyte
+    question: "Why is one gigabyte the limit on a single value?"
+    options:
+      - text: because the length header is four bytes and two of its bits are spent on the flags that tell the forms of a value apart
+        correct: true
+      - because a TOAST table may hold at most that many chunks
+      - because the file a relation lives in stops at a gigabyte
+      - because the server allocates memory in gigabyte units
+  - id: e-ps-toast-detoast-steps
+    question: "What does detoasting a value consist of?"
+    options:
+      - text: taking the value id and the TOAST table oid out of the pointer, looking the chunks up by the index, concatenating them in sequence order and decompressing if the raw size says to
+        correct: true
+      - reading the next page of the relation, where the overflow is kept
+      - asking the planner for the value, which caches it
+      - following a ctid from the row to the chunk
+  - id: e-ps-toast-size-functions
+    question: "Which size function counts the TOAST table?"
+    options:
+      - text: pg_table_size, which adds the forks and the TOAST table and its index to the main fork
+        correct: true
+      - pg_relation_size, which is the whole of a relation
+      - only pg_total_relation_size, and nothing smaller
+      - none of them, since a TOAST table is counted on its own
+  - id: e-ps-toast-delete-chunks
+    question: "What happens to the chunks when the row is deleted?"
+    options:
+      - text: they are deleted in the same transaction by the same command, so they are as invisible to a new snapshot as the row was
+        correct: true
+      - they stay until a vacuum of the TOAST table removes them
+      - they are moved to a free list inside the TOAST table
+      - they are kept for as long as any snapshot could read the value
+  - id: e-ps-toast-autovacuum
+    question: "How does autovacuum treat a TOAST table?"
+    options:
+      - text: as a table in its own right, with its own thresholds, since it is a heap whose dead tuples are dead tuples
+        correct: true
+      - it never vacuums one, leaving it to the table's own vacuum
+      - it vacuums one only when the table is vacuumed
+      - it truncates one instead of vacuuming it
+  - id: e-ps-toast-mysql-overflow
+    question: "Where does InnoDB put a value too large for its record?"
+    options:
+      - text: in overflow pages of the same tablespace, with a 768 byte prefix kept inline in the compact row format and none in dynamic
+        correct: true
+      - in a chunk table like this server's, in a schema of its own
+      - in a file beside the tablespace, one per value
+      - in the undo log, until a purge moves it
+  - id: e-ps-toast-sqlite-overflow
+    question: "How does SQLite store a cell that does not fit in a page?"
+    options:
+      - text: it keeps the first part in the leaf and chains overflow pages of the same file, each holding the page size less four bytes for the pointer to the next
+        correct: true
+      - it writes the whole cell to a separate file
+      - it compresses the cell until it fits
+      - it splits the row across two leaves
+  - id: e-ps-maps-are-forks
+    question: "What are the two maps, on disk?"
+    options:
+      - text: forks of the relation, files beside the main one with the same file number and a suffix, both derived and both maintained by vacuum
+        correct: true
+      - tables in a schema of their own, one row per page
+      - pages at the front of the main file
+      - files in global, shared by every relation in the cluster
+  - id: e-ps-maps-could-be-deleted
+    question: "What would be lost if you deleted both maps?"
+    options:
+      - text: no rows at all, since both are derived and a vacuum rebuilds them
+        correct: true
+      - the free space in every page, which would have to be reclaimed again
+      - the visibility of every row, which would have to be recomputed by a freeze
+      - nothing could be read at all until the server was restarted
+  - id: e-ps-fsm-made-by-insert
+    question: "Which of the two maps exists before any vacuum has run?"
+    options:
+      - text: the free space map, because the insert path is what needs it and therefore what creates it
+        correct: true
+      - the visibility map, because an insert knows its own rows are visible
+      - both, since initdb makes them with the table
+      - neither, since both are made by the first vacuum
+  - id: e-ps-vm-made-by-vacuum
+    question: "Why is the visibility map created only by a vacuum?"
+    options:
+      - text: because a vacuum is the only thing that checks every tuple on a page, which is what setting a bit honestly requires
+        correct: true
+      - because only a vacuum may write to a fork
+      - because the map is too large to create during an insert
+      - because an insert does not know the oid of the fork
+  - id: e-ps-fork-size-zero
+    question: "What is the size of a fork that has never been written?"
+    options:
+      - text: zero, since the file does not exist and the size function says so rather than failing
+        correct: true
+      - one page, which is allocated with the relation
+      - an error, since the file cannot be found
+      - the same as the main fork
+  - id: e-ps-fsm-byte-per-page
+    question: "What does the free space map store per page?"
+    options:
+      - text: one byte, which is the free space divided by 32 and rounded down
+        correct: true
+      - two bytes, the free space in bytes
+      - four bytes, the offset of the free space in the page
+      - one bit, saying whether the page has any room
+  - id: e-ps-fsm-rounds-down
+    question: "Why does the map round down rather than to the nearest?"
+    options:
+      - text: so that it never promises more room than the page really has
+        correct: true
+      - so that the numbers are easier to read
+      - so that a page is never reported as completely full
+      - so that the byte fits in the tree's parent slots
+  - id: e-ps-fsm-is-a-tree
+    question: "Why is the free space map a tree rather than a flat array of bytes?"
+    options:
+      - text: so that finding a page with room in a million page table reads one node per level rather than a million bytes
+        correct: true
+      - so that the pages can be kept in free space order
+      - so that two inserts can search it at once
+      - so that it can be stored in less than one page
+  - id: e-ps-fsm-parent-is-max
+    question: "What does a parent node of the free space map hold?"
+    options:
+      - text: the largest of its children, so a search walks down from the root and stops at the first child large enough
+        correct: true
+      - the sum of its children
+      - the average of its children
+      - the page number of the child with the most room
+  - id: e-ps-fsm-leaves-per-page
+    question: "How many leaves does one page of the free space map have?"
+    options:
+      - text: 4096, so two levels of them cover sixteen million pages, which is why the map is three pages for any table you are likely to meet
+        correct: true
+      - 8192, one byte per byte of the page
+      - 256, one per value a byte can hold
+      - 32768, the same as a visibility map page
+  - id: e-ps-fsm-printed-skips-zeros
+    question: "Why does printing a free space map page give only a handful of lines for a three page table?"
+    options:
+      - text: because the printing skips every slot that is zero, leaving the path from the root to the one leaf that is not
+        correct: true
+      - because it prints only the first page of the map
+      - because it prints one line per heap page
+      - because the rest of the page is not yet allocated
+  - id: e-ps-delete-frees-nothing
+    question: "What does a delete do to the free space map?"
+    options:
+      - text: nothing, because the space is not free while the deleted rows are still visible to an older snapshot
+        correct: true
+      - it adds the space of the deleted rows to the page's byte
+      - it clears the page's byte so the page is not chosen
+      - it rebuilds the map from the page headers
+  - id: e-ps-why-delete-does-not-shrink
+    question: "What is the mechanism behind the sentence that a delete does not make a table smaller?"
+    options:
+      - text: the file keeps its pages and what a later vacuum changes is only that the server knows where the next row can go
+        correct: true
+      - the pages are returned to the operating system but the file keeps its size
+      - the rows are moved to the end of the file, which is then truncated
+      - the delete writes the rows to the TOAST table instead
+  - id: e-ps-fsm-is-a-hint
+    question: "What does the free space map tell you about a page that has just taken a row?"
+    options:
+      - text: what the last vacuum saw, which may now be wrong, because the map is a hint maintained lazily rather than an accounting of the heap
+        correct: true
+      - the exact free space, since an insert updates the byte
+      - nothing, since the byte is cleared by an insert
+      - the free space as it will be after the next vacuum
+  - id: e-ps-fsm-corrected-when
+    question: "When does an insert correct a value in the free space map?"
+    options:
+      - text: only when it goes to a page the map recommended and finds the row will not fit after all
+        correct: true
+      - on every insert, before the row is written
+      - on every insert, after the row is written
+      - never, since only a vacuum writes to the map
+  - id: e-ps-fsm-wrong-for-bloat
+    question: "Why is a query that reports free space from the map the wrong way to measure bloat?"
+    options:
+      - text: because it reports what the last vacuum saw, which is the right thing for choosing a page and the wrong thing for measuring anything
+        correct: true
+      - because it counts the free space twice for a page in two levels of the tree
+      - because it reports the free space of the TOAST table as well
+      - because the numbers are multiples of 32 and so too coarse to add up
+  - id: e-ps-vm-two-bits
+    question: "What do the two bits of the visibility map say?"
+    options:
+      - text: that every tuple on the page is visible to every transaction, and that every tuple on it is frozen
+        correct: true
+      - that the page has free space, and that it has free line pointers
+      - that the page is in the cache, and that it is dirty
+      - that the page has been vacuumed, and that it has been analysed
+  - id: e-ps-vm-all-visible-use
+    question: "What does the all visible bit let a reader do?"
+    options:
+      - text: skip the heap, which is what makes an index only scan legal
+        correct: true
+      - skip the index and read the heap directly
+      - skip the commit log when setting hint bits
+      - skip the page in a sequential scan
+  - id: e-ps-vm-all-frozen-use
+    question: "What does the all frozen bit let a vacuum do?"
+    options:
+      - text: skip the page even in the aggressive mode a wraparound vacuum runs in, since no transaction id on it could ever need rewriting
+        correct: true
+      - skip the page in an ordinary vacuum but not an aggressive one
+      - truncate the page away
+      - stop reading the free space map for that page
+  - id: e-ps-vm-page-header-copy
+    question: "Where is the all visible claim kept a second time?"
+    options:
+      - text: in the page header, as the flag with the value four, so a backend holding the page need not read the map
+        correct: true
+      - in the tuple header of every tuple on the page
+      - in the free space map, in the unused bits of the byte
+      - in the catalogue, as a column of pg_class
+  - id: e-ps-heap-fetches
+    question: "What is the Heap Fetches line of an index only scan a reading of?"
+    options:
+      - text: the visibility map, since every fetch is a page whose bit was not set
+        correct: true
+      - the free space map, since a fetch goes to a page with room
+      - the buffer cache, since a fetch is a page not in memory
+      - the index itself, since a fetch is a second descent
+  - id: e-ps-index-only-stopped-working
+    question: "What has happened when an index only scan starts fetching from the heap for every row?"
+    options:
+      - text: something wrote to the pages and cleared their bits, so the table needs vacuuming more often rather than the plan being wrong
+        correct: true
+      - the index is no longer covering and has to be rebuilt
+      - the planner has chosen a different plan with the same name
+      - the statistics are stale and an analyze will fix it
+  - id: e-ps-vm-page-covers
+    question: "How much of a table does one page of the visibility map cover?"
+    options:
+      - text: 32768 pages, which is 256 megabytes, so a vacuum reads one page to decide what to read next
+        correct: true
+      - 4096 pages, the same as a free space map leaf
+      - 8192 pages, one per byte of the page
+      - one page, since the map has two bits per page
+  - id: e-ps-vacuum-skip-threshold
+    question: "Why does a vacuum read all three pages of a three page table whose every page is marked?"
+    options:
+      - text: because it skips a run of all visible pages only when the run is at least 32 pages, since reading 31 pages in one request is cheaper than seeking past them
+        correct: true
+      - because the marks are only a hint and have to be checked
+      - because the first vacuum after a freeze always reads everything
+      - because a table under one megabyte is never skipped
+  - id: e-ps-vacuum-last-page
+    question: "Which page does a vacuum always visit?"
+    options:
+      - text: the last one, because that is where a truncation would start
+        correct: true
+      - the first one, because it holds the page zero header
+      - the page the free space map recommends
+      - none in particular, since the order is chosen by the prefetcher
+  - id: e-ps-truncate-vm-cost
+    question: "What does throwing the visibility map away cost?"
+    options:
+      - text: one full table scan to rebuild it, and nothing else, since no data is in it
+        correct: true
+      - a rewrite of the whole table
+      - the hint bits of every tuple, which have to be set again
+      - nothing, since it is rebuilt lazily by the next reader
+  - id: e-ps-vacuum-skip-option
+    question: "What changes in a verbose vacuum's first line when page skipping is disabled?"
+    options:
+      - text: it says aggressively vacuuming, which is the same mode a wraparound vacuum runs in
+        correct: true
+      - it says vacuuming every page, with the page count after it
+      - nothing, since the option changes only the pages read
+      - it says freezing, since skipping and freezing are the same switch
+  - id: e-ps-mysql-no-maps
+    question: "Why does InnoDB have no visibility map?"
+    options:
+      - text: because the old version of a row is in the undo log rather than in the page, so a page is never in the state the map would record
+        correct: true
+      - because its pages are too large for a map to be useful
+      - because it has no index only scans
+      - because it keeps the same information in the page header instead
+  - id: e-ps-sqlite-free-list
+    question: "What does SQLite keep instead of a free space map?"
+    options:
+      - text: a free list of whole pages chained from the file header, with no per page structure beyond the unused bytes dbstat reports
+        correct: true
+      - a bitmap of the pages with room in them
+      - one byte per page at the front of the file
+      - nothing at all, since the file only grows
+  - id: e-ps-lsn-is-an-offset
+    question: "What is an LSN?"
+    options:
+      - text: a byte offset into one continuous log stream for the whole cluster, so subtracting two of them gives a number of bytes
+        correct: true
+      - a transaction id, written in hexadecimal
+      - a page number in the write ahead log
+      - a record number, counting up from the start of the log
+  - id: e-ps-lsn-text-form
+    question: "What are the two halves of an LSN's text form?"
+    options:
+      - text: the high and the low 32 bits of a 64 bit offset, with the low half printed without leading zeros
+        correct: true
+      - the segment number and the offset inside it
+      - the timeline and the position
+      - the page number and the byte offset in the page
+  - id: e-ps-three-positions
+    question: "Which of the three WAL positions does a monitoring query usually want?"
+    options:
+      - text: the flushed one, because that is the position a commit waits for
+        correct: true
+      - the inserted one, because that is the furthest the server has got
+      - the written one, because that is what has left the server's memory
+      - any of them, since they are always equal
+  - id: e-ps-lsn-diff-signed
+    question: "What is the difference between subtracting two LSNs and using the difference function?"
+    options:
+      - text: the function keeps the sign, which is what a replication lag reading needs
+        correct: true
+      - the function returns bytes and the subtraction returns pages
+      - the subtraction fails on positions in different segments
+      - the function rounds to whole segments
+  - id: e-ps-segment-size
+    question: "How large is a WAL segment, and when is that decided?"
+    options:
+      - text: sixteen megabytes by default, fixed when initdb runs and recorded in the control file
+        correct: true
+      - sixteen megabytes always, compiled into the server
+      - one gigabyte, like a relation segment
+      - whatever max_wal_size divided by the checkpoint count comes to
+  - id: e-ps-segment-name-three-parts
+    question: "What are the three parts of a segment name?"
+    options:
+      - text: the timeline, the high half of the position, and which segment inside that half, as three eight digit hexadecimal numbers
+        correct: true
+      - the database oid, the timeline and the position
+      - the checkpoint number, the timeline and the offset
+      - the year, the day and a counter
+  - id: e-ps-256-segments
+    question: "Why are there 256 segments in one log?"
+    options:
+      - text: because the high half advances every four gigabytes and four gigabytes divided by sixteen megabytes is 256
+        correct: true
+      - because the third number is a byte and a byte has 256 values
+      - because a timeline may hold only 256 segments before it is rolled
+      - because the archive directory holds 256 files at a time
+  - id: e-ps-segment-from-arithmetic
+    question: "How do you work out which segment an LSN falls in without a function?"
+    options:
+      - text: divide the byte offset by the segment size, and the remainder is the offset inside that segment
+        correct: true
+      - divide the low half by the page size
+      - take the first two digits of the text form
+      - subtract the start of the timeline and divide by four gigabytes
+  - id: e-ps-switch-does-what
+    question: "What does a WAL switch do?"
+    options:
+      - text: it closes the current segment early and returns where it stopped, so the next write goes to the next name and the archiver can copy the closed one
+        correct: true
+      - it starts a new timeline
+      - it forces a checkpoint and deletes the old segments
+      - it flushes the log without closing anything
+  - id: e-ps-archive-markers
+    question: "What does a marker with done in its name mean?"
+    options:
+      - text: that the archive command succeeded for that segment, where a ready marker means it is still waiting
+        correct: true
+      - that the segment has been recycled
+      - that the segment has been replayed by a standby
+      - that the segment was written by this timeline
+  - id: e-ps-full-pg-wal-cause
+    question: "What is the usual cause of a full pg_wal?"
+    options:
+      - text: an archive command that keeps failing, so the ready markers and their segments pile up until it succeeds
+        correct: true
+      - a checkpoint that has not run since the server started
+      - a segment size that is too small for the write rate
+      - a standby that is reading the log too quickly
+  - id: e-ps-segments-recycled
+    question: "What happens to a segment the server no longer needs?"
+    options:
+      - text: it is renamed to a future name and kept, which is why a quiet cluster holds a steady number of files
+        correct: true
+      - it is deleted as soon as the checkpoint passes it
+      - it is compressed in place
+      - it is moved to the archive directory by the server itself
+  - id: e-ps-walinspect-block-reference
+    question: "What does a record's block reference name?"
+    options:
+      - text: a database, a relation file number and a block number, which is how recovery knows which page to apply the record to without knowing any table name
+        correct: true
+      - the table and the column the change touched
+      - the page in the log where the record is
+      - the transaction and the command that wrote it
+  - id: e-ps-log-holds-the-data
+    question: "What is in a heap insert record?"
+    options:
+      - text: the new version of the row itself, which is why the inserted data is readable in the record
+        correct: true
+      - the statement that was run
+      - the old and the new version of the page
+      - a pointer to the row in the data file
+  - id: e-ps-one-insert-three-records
+    question: "Why is one single row insert three records?"
+    options:
+      - text: because the heap gets the row, the index gets the key and the transaction gets a commit record
+        correct: true
+      - because every record is written three times for safety
+      - because the record is split across three pages of the log
+      - because the free space map and the visibility map are logged too
+  - id: e-ps-fpi-why
+    question: "Why does the first change to a page after a checkpoint log the whole page?"
+    options:
+      - text: because with checksums on a page cannot be written in a half torn state and trusted again, so recovery has to be able to put the page back from the log
+        correct: true
+      - because the checkpoint clears the page's log position
+      - because the page is read from disk again and so has to be logged
+      - because the change is always larger immediately after a checkpoint
+  - id: e-ps-fpi-hole
+    question: "What is left out of a full page image?"
+    options:
+      - text: the unused hole between the line pointers and the tuples
+        correct: true
+      - the page header, which recovery rebuilds
+      - the special space, which the access method rebuilds
+      - nothing, since the image is the whole page
+  - id: e-ps-fpi-second-update
+    question: "Why did one update log 4944 bytes and the next one 128?"
+    options:
+      - text: because the first touched the page for the first time after a checkpoint and the second found the page already covered by an image
+        correct: true
+      - because the first was a key update and the second was not
+      - because the second was written while the log was being switched
+      - because the first update had to be rolled back
+  - id: e-ps-checkpoint-timeout-trade
+    question: "What is the trade behind checkpoint_timeout?"
+    options:
+      - text: checkpointing more often pays for more full page images, and less often leaves recovery more log to replay
+        correct: true
+      - checkpointing more often makes each change larger for ever
+      - checkpointing less often means fewer pages are written at all
+      - there is no trade, since a checkpoint is free
+  - id: e-ps-redo-distance
+    question: "What does the distance from the redo location to the current position mean?"
+    options:
+      - text: how much log a crash would have to replay, which is what max_wal_size is a budget for
+        correct: true
+      - how much log the archive is behind
+      - how far a standby is behind the primary
+      - how much space is left in the current segment
+  - id: e-ps-redo-older-than-record
+    question: "Why is the redo location older than the checkpoint record itself?"
+    options:
+      - text: because the checkpoint had to begin somewhere, and recovery has to start from where it began rather than from where it finished
+        correct: true
+      - because the record is written before the checkpoint starts
+      - because the two are written by different processes
+      - because the record is in the next segment
+  - id: e-ps-controldata-with-server-down
+    question: "What can you still read with the server stopped?"
+    options:
+      - text: the control file, with pg_controldata, which holds the state, the positions, the timeline and the format constants
+        correct: true
+      - the catalogue, through a single user backend
+      - the write ahead log, through pg_walinspect
+      - the statistics file, through the statistics views
+  - id: e-ps-system-identifier
+    question: "What is the system identifier for?"
+    options:
+      - text: it is a random number a standby compares against to prove it is a copy of this cluster and not a different one
+        correct: true
+      - it identifies the build the server was compiled from
+      - it is the oid of the cluster in a replication catalogue
+      - it is the checksum of the control file
+  - id: e-ps-backup-label
+    question: "What is in backup_label?"
+    options:
+      - text: the position recovery must start from and the segment that position is in, which is the first thing to read when a restore refuses to start
+        correct: true
+      - the list of files the backup copied
+      - the settings the backup was taken with
+      - the time the backup finished and its size
+  - id: e-ps-what-makes-it-recover
+    question: "What makes a copied data directory start in recovery?"
+    options:
+      - text: the signal file beside it, not the state in the control file, which still says in production
+        correct: true
+      - the control file, which the backup writes as in recovery
+      - the presence of an archive directory
+      - the recovery target setting on its own
+  - id: e-ps-pitr-target-transaction
+    question: "Why is a transaction id a better recovery target than a clock reading?"
+    options:
+      - text: because it is exact, where a time can fall between two commits
+        correct: true
+      - because the log does not record times at all
+      - because a time is recorded only once per segment
+      - because a transaction id can be read from a standby
+  - id: e-ps-promotion-timeline
+    question: "What does a promotion change about the files written afterwards?"
+    options:
+      - text: the timeline goes up, so the first eight characters of every later segment name change and a history file records where the branch was
+        correct: true
+      - the segment size is reset to the default
+      - the segments start again at the first name of the old timeline
+      - nothing, since the names depend only on the position
+  - id: e-ps-timeline-why
+    question: "Why does a timeline exist at all?"
+    options:
+      - text: so that the log a promoted copy writes after a position cannot be confused with the log the original wrote after the same position
+        correct: true
+      - so that a backup can be dated
+      - so that the archive can be cleaned up by age
+      - so that two clusters can share one archive directory by accident
+  - id: e-ps-mysql-two-logs
+    question: "What are the two logs in MySQL, and what is each for?"
+    options:
+      - text: a fixed capacity redo ring inside the data directory for crash recovery, and a numbered binary log of statements or row changes for replication and point in time recovery
+        correct: true
+      - a redo log and an undo log, both for recovery
+      - one growing log cut into segments, and an archive of it
+      - a binary log for recovery and a relay log for replication
+  - id: e-ps-sqlite-two-journal-shapes
+    question: "What are the two ways SQLite can be crash safe?"
+    options:
+      - text: a rollback journal that copies the old contents of the pages a transaction changes and changes the pages in place, or a write ahead log that holds the new ones
+        correct: true
+      - a redo log and an undo log, both inside the database file
+      - a numbered series of segments, like this server's
+      - a checksum per page and nothing else
+  - id: e-ps-sqlite-wal-mode-persists
+    question: "Why does write ahead log mode survive closing the connection, unlike almost every other pragma?"
+    options:
+      - text: because the mode is recorded in the file itself, in the two format version bytes of the header
+        correct: true
+      - because the library remembers it per file name
+      - because the shm file keeps it
+      - because it is stored in a settings table in the database
+  - id: e-ps-identifier-63
+    question: "Why is the identifier limit 63 characters?"
+    options:
+      - text: because a name in the catalogues is the name type, which is 64 bytes long, and one of them is the terminator
+        correct: true
+      - because it is a round number chosen by the standard
+      - because a longer name would not fit in a page
+      - because it is the longest name any client can send
+  - id: e-ps-identifier-truncated
+    question: "What happens to a name longer than the limit?"
+    options:
+      - text: the server truncates it to 63 characters, says so in a notice, and the statement succeeds
+        correct: true
+      - the statement is refused with an error
+      - the name is kept whole and the catalogue column grows
+      - the name is hashed and the hash is used instead
+  - id: e-ps-identifier-two-names-same
+    question: "What follows from the truncation for two names that differ only after the 63rd character?"
+    options:
+      - text: they are the same name, which is a real source of confusion in generated schemas
+        correct: true
+      - the second one is refused as a duplicate name
+      - they are different names, since the full text is kept in a side table
+      - the server appends a number to the second one
+  - id: e-ps-generated-index-name
+    question: "Which name is the one to watch for truncation?"
+    options:
+      - text: a name the server builds for you, since an index name is the table name plus the column name plus a suffix and gets cut short enough to leave room for both
+        correct: true
+      - a role name, which is kept in a shared catalogue
+      - a schema name, which prefixes every other name
+      - a database name, which is also a directory name
+  - id: e-ps-1600-columns
+    question: "Why is the column limit 1600 rather than a round number?"
+    options:
+      - text: because the column count lives in the low eleven bits of the second info mask, and the rest of that word is flags
+        correct: true
+      - because 1600 columns is the most that fit in a page
+      - because the catalogue stores the count in a smallint
+      - because the parser will not accept a longer column list
+  - id: e-ps-system-columns-count
+    question: "How many system columns does a table have, beside the ones you declared?"
+    options:
+      - text: six, with negative attribute numbers, which is part of why those eleven bits need the room they do
+        correct: true
+      - two, the transaction ids
+      - one, the ctid
+      - none, since the system columns are computed rather than stored
+  - id: e-ps-dropped-column-counts
+    question: "Why does a dropped column not free a slot under the 1600 limit?"
+    options:
+      - text: because the attribute numbers of the columns after it would have to change and every stored tuple refers to them by number, so the row stays marked as dropped
+        correct: true
+      - because the catalogue row is kept for auditing
+      - because the column is only hidden until the next vacuum
+      - because the limit counts the columns ever declared on purpose, as a policy
+  - id: e-ps-table-full-forever
+    question: "What is the only way back for a table that has had 1600 columns?"
+    options:
+      - text: a rewrite into a new table, which is a design constraint for a schema that adds and drops columns on a schedule
+        correct: true
+      - a vacuum full, which renumbers the attributes
+      - dropping the columns and reindexing
+      - an alter table that resets the attribute counter
+  - id: e-ps-table-no-columns
+    question: "What does a row of a table with no columns at all cost?"
+    options:
+      - text: 24 bytes, which is the tuple header and the floor under every row in this server
+        correct: true
+      - nothing, since there is no data to store
+      - 8192 bytes, since it takes a page of its own
+      - 4 bytes, the line pointer alone
+  - id: e-ps-row-must-fit-one-page
+    question: "Why must a row fit in one page?"
+    options:
+      - text: because a tuple cannot span pages, which is why wide rows need compression and out of line storage to work at all
+        correct: true
+      - because a page is the unit the planner reads
+      - because the line pointer can only address one page
+      - because a tuple header has room for only one page number
+  - id: e-ps-max-row-8160
+    question: "Where does the 8160 byte maximum on one row come from?"
+    options:
+      - text: the page less its header and one line pointer, aligned up to eight
+        correct: true
+      - the page less four chunk headers
+      - the page less the TOAST threshold
+      - a compiled in constant unrelated to the page size
+  - id: e-ps-compression-did-the-work
+    question: "Why can two five thousand character values sit in a 165 byte row with an empty TOAST table?"
+    options:
+      - text: because they were compressible, so compression alone brought the tuple under the threshold and nothing had to leave the row
+        correct: true
+      - because they were stored as pointers to a shared value
+      - because the row was split across two pages
+      - because the TOAST table holds them without reporting a size
+  - id: e-ps-value-limit-one-gigabyte
+    question: "Why is one value limited to a gigabyte?"
+    options:
+      - text: because a variable width value carries a four byte length header of which two bits are flags, leaving thirty bits for the length
+        correct: true
+      - because a TOAST table may hold at most that many chunks
+      - because a relation segment stops at a gigabyte
+      - because the client protocol cannot carry more in one field
+  - id: e-ps-value-limit-when
+    question: "When does the error for an over large value arrive?"
+    options:
+      - text: before any memory is allocated, since the length is refused rather than the data
+        correct: true
+      - after the value has been built and compressed
+      - when the row is written to the page
+      - when the value is next read
+  - id: e-ps-index-entry-2704
+    question: "Why does an index entry stop at about a third of a page?"
+    options:
+      - text: because a btree page has to hold at least three entries for the tree to be searchable
+        correct: true
+      - because an entry is compressed and a third is the best ratio
+      - because the page's special space takes the other two thirds
+      - because an entry may not be larger than a TOAST chunk
+  - id: e-ps-index-entry-2722
+    question: "What is the relation between 2704 and a third of a page?"
+    options:
+      - text: a third of the usable page is 2722, and 2704 is that rounded down to leave room for the page's own bookkeeping
+        correct: true
+      - 2704 is a third of the page and 2722 is a third of the usable page
+      - 2722 is the limit and 2704 is what an entry of the maximum size takes
+      - they are unrelated numbers from different constants
+  - id: e-ps-index-hint-says
+    question: "What does the hint on that refusal tell you to do instead?"
+    options:
+      - text: index a hash of the value, or use the text search machinery
+        correct: true
+      - raise the page size and rebuild the cluster
+      - split the column into two columns
+      - use a hash index, which has no key limit
+  - id: e-ps-index-needs-incompressible
+    question: "Why does a demonstration of the index entry limit need md5 hashes glued together rather than repeated characters?"
+    options:
+      - text: because a compressible value is squeezed first and never reaches the limit, so the value has to be one pglz can do nothing with
+        correct: true
+      - because an index does not accept a value with repeated characters
+      - because repeated characters hash to the same entry
+      - because the limit applies only to hexadecimal text
+  - id: e-ps-index-max-keys
+    question: "How many columns may one index have?"
+    options:
+      - text: 32, which is a constant chosen when the server is compiled
+        correct: true
+      - 1600, the same as a table
+      - 16, the same as the other engine in the course
+      - as many as the table has
+  - id: e-ps-func-max-args
+    question: "How many arguments may a function have?"
+    options:
+      - text: 100, which is another compile time constant
+        correct: true
+      - 32, the same as an index
+      - 1600, the same as a table
+      - no fixed number, since the arguments are a list
+  - id: e-ps-32-terabytes
+    question: "Why is one table limited to 32 terabytes?"
+    options:
+      - text: because a block number is a 32 bit integer, so there are 2 to the 32 pages of 8192 bytes
+        correct: true
+      - because a relation may have at most 32768 segments
+      - because the file system will not hold more
+      - because the free space map cannot address more
+  - id: e-ps-limits-do-not-move
+    question: "Why do these numbers not move between releases?"
+    options:
+      - text: because every one of them comes from a type or a struct rather than from a policy
+        correct: true
+      - because the project promises not to change them
+      - because changing one would break the wire protocol
+      - because they are recorded in the control file of existing clusters
+  - id: e-ps-narrow-row-36
+    question: "What does a row of one boolean cost on disk?"
+    options:
+      - text: 36 bytes, of which one is yours, since the 24 byte header is aligned up to 32 and a four byte line pointer is added
+        correct: true
+      - one byte, the boolean itself
+      - 25 bytes, the header and the boolean
+      - 28 bytes, since a boolean is padded to a word
+  - id: e-ps-bool-same-as-int
+    question: "Why is a table of one integer exactly the same size as a table of one boolean?"
+    options:
+      - text: because both rows round up to the same multiple of eight, so a boolean column costs the same as an integer column
+        correct: true
+      - because the boolean is stored as an integer internally
+      - because the file is rounded up to whole pages either way
+      - because the integer is compressed to one byte
+  - id: e-ps-rows-a-page
+    question: "How do you work out how many of those rows fit in a page?"
+    options:
+      - text: the page less its header divided by the tuple rounded up to eight plus its four byte line pointer
+        correct: true
+      - the page divided by the tuple
+      - the page less its header divided by the tuple
+      - the page divided by the data bytes of the row
+  - id: e-ps-narrow-table-cost
+    question: "What does a hundred million narrow rows come to?"
+    options:
+      - text: about 3.6 gigabytes, of which a hundred megabytes is data, which is why a wide row is cheaper per byte than a narrow one
+        correct: true
+      - about a hundred megabytes, since that is the data
+      - about 2.4 gigabytes, the headers alone
+      - it cannot be predicted, since it depends on the fill factor
+  - id: e-ps-column-order-padding
+    question: "Why does the order of a table's columns change its size?"
+    options:
+      - text: because a fixed width value starts at a multiple of its alignment, so a column that ends short of one leaves padding that is stored
+        correct: true
+      - because the columns are compressed in declaration order
+      - because the catalogue stores the columns in order and charges for the list
+      - because the null bitmap is ordered by column
+  - id: e-ps-column-order-rule
+    question: "What rule falls out of the padding?"
+    options:
+      - text: declare the widest fixed width columns first and the narrowest last, and put the variable width ones at the end
+        correct: true
+      - declare the columns in alphabetical order
+      - declare the nullable columns first
+      - declare the variable width columns first so they are compressed together
+  - id: e-ps-typalign-letters
+    question: "Where is a type's alignment recorded, and how?"
+    options:
+      - text: in the catalogue, as a letter per alignment class, with d eight bytes and i four and s two and c one
+        correct: true
+      - in the column, as a number of bytes
+      - nowhere, since alignment is computed from the length
+      - in the page header, once per table
+  - id: e-ps-uuid-alignment
+    question: "Why does a uuid column never need padding?"
+    options:
+      - text: because it is sixteen bytes long with single byte alignment, so it can start anywhere
+        correct: true
+      - because it is stored as text
+      - because it is always the first column
+      - because it is a variable width type
+  - id: e-ps-padding-percentage
+    question: "What were the same three columns in the two orders worth?"
+    options:
+      - text: four bytes a row, which over a hundred thousand rows is three quarters of a megabyte and eighteen percent of the table
+        correct: true
+      - nothing measurable, since the columns hold the same bytes
+      - a page per thousand rows
+      - double the size, since the padding is per column
+  - id: e-ps-null-bitmap-when-free
+    question: "When is a null free and when does it cost?"
+    options:
+      - text: free in a narrow table whose bitmap fits in the padding, and eight bytes in a table wide enough to need a second byte of bitmap
+        correct: true
+      - always free, since a null is not stored
+      - always eight bytes, whatever the table
+      - four bytes, the width of the column it replaces
+  - id: e-ps-mysql-identifier-refusal
+    question: "How does MySQL treat a name that is too long?"
+    options:
+      - text: it refuses it outright, where this server truncates it, which is the difference between a stopped script and a broken schema
+        correct: true
+      - it truncates it in the same way and warns
+      - it accepts it and stores the full name
+      - it replaces it with a generated name
+  - id: e-ps-mysql-declared-4096
+    question: "What is the relation between MySQL's declared column limit and what a table will take?"
+    options:
+      - text: the server declares 4096 and InnoDB accepts a thousand and seventeen, so no table of that engine will ever reach the server's number
+        correct: true
+      - the two agree, and 4096 columns are accepted
+      - the engine allows more than the server declares
+      - the limit depends on the character set alone
+  - id: e-ps-mysql-two-row-limits
+    question: "What are the two row limits in MySQL, and what does each catch?"
+    options:
+      - text: a declared row size of 65535 bytes, which is a limit on what the columns say they can hold, and a record that has to fit in half a page, which the error names as 8126
+        correct: true
+      - a limit per column and a limit per table
+      - a limit on the row and a limit on the index entry
+      - a limit before compression and one after it
+  - id: e-ps-mysql-prefix-index
+    question: "How does MySQL let you index a column wider than its key limit?"
+    options:
+      - text: with a prefix index, since indexing the first 768 characters of a four byte character set is exactly 3072 bytes, and the catalogue records the prefix length
+        correct: true
+      - by compressing the key
+      - by indexing a hash of the column, as this server suggests
+      - it does not, and the column cannot be indexed at all
+  - id: e-ps-mysql-index-counts
+    question: "Which two index limits does MySQL refuse outright?"
+    options:
+      - text: more than sixteen columns in one index and more than 64 indexes on one table, both lower than this server's
+        correct: true
+      - more than 32 columns and more than 64 indexes, the same as this server
+      - more than eight columns and any number of indexes
+      - none, since both are settings
+  - id: e-ps-mysql-per-row-overhead
+    question: "Why does a thousand single integer rows cost more per row in InnoDB than here?"
+    options:
+      - text: because the row is a record in the clustered index carrying three hidden columns of nineteen bytes and a five byte record header
+        correct: true
+      - because its pages are four times the size and so four times as empty
+      - because it stores every integer as eight bytes
+      - because it keeps two copies of every row
+  - id: e-ps-sqlite-limits-are-compile-time
+    question: "Where do SQLite's limits come from?"
+    options:
+      - text: compile time constants, which you can read out of the library as rows
+        correct: true
+      - the file header, so they differ per database
+      - a settings table in the database
+      - the operating system's limits on a file
+  - id: e-ps-sqlite-error-exit-zero
+    question: "What is the catch when a SQLite statement exceeds a limit in a script?"
+    options:
+      - text: the error is reported by the statement while the shell still exits zero, so the script has to read the output rather than the status
+        correct: true
+      - the shell exits non zero and the output is empty
+      - the statement is silently ignored
+      - the file is left locked until the next connection
+  - id: e-ps-sqlite-no-identifier-limit
+    question: "Why does SQLite have no identifier limit?"
+    options:
+      - text: because there is no name type and no catalogue column of a fixed width, since the schema is stored as the text of the statement that made it
+        correct: true
+      - because names are hashed before they are stored
+      - because the limit is a compile option that is off by default
+      - because every name is stored in a separate file
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds a cluster of its own with `initdb` in the folder it works in, on a port of its own, with its socket in that folder and autovacuum off, because the course cluster data directory and its log cannot be read by your account and because every reading of a page or a map or a log position has to happen where nothing else is writing. Each task stops its cluster and removes the directory on the way through, so that running it twice gives the same files, and each is graded by reading the files you leave behind.
+
+    Settings go into `postgresql.conf` by appending to it rather than onto the `pg_ctl` command line, and a start is followed by waiting for `pg_isready` rather than by a sleep. Several of the numbers these readings produce are different on every run, which are oids and the names built from them and the pid and the start time of a postmaster, so each of those is replaced by a word or turned into a boolean or a count rather than written down. Many of the readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. The last reading of each task is the line that proves the cluster was stopped and its directory taken away.
+  tasks:
+    - id: p-ps-directory
+      title: A cluster of your own, read off the disk
+      goal: |
+        Work in `/home/learner/lab/exam-m55/one`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5471 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, install `pageinspect` in it, and stop it and remove the directory at the end, so that running the task twice gives the same files. Every reading below is of that cluster, never of the course one, because the course cluster data directory cannot be read by your account.
+
+        Record in `tree.txt` the port and the page size and the segment size as the server reports them, then how many entries there are at the top of the data directory and their names on one line, then how many lines the pid file has and the file itself with the three lines that move on every run replaced by a word in angle brackets, then the options file the postmaster was started with, then which file `pg_xact` holds and how many bytes it is, then the entry count of eleven of the small directories one per line, then how many entries `pg_wal` holds and how large one segment is, then the counts of the two directories inside it, then the databases in the catalogue beside the directories under `base`, and a boolean that every database oid is a directory.
+
+        Record in `files.txt` a boolean that the path of a table of yours is `base` and then two numbers, with the three fork sizes of a one page table, then the size of that file on disk, then the four fork sizes including the one that is only for unlogged relations, then a truncate with a boolean that the file number changed and a boolean that it is no longer the oid, then the three size functions of a table with an index in a wide reading, then the segment size of a relation in bytes and in units beside the log segment size and the toast chunk size, then the shared relations with how many of them are mapped, then how many files `global` holds, and that the control file and the file number map are both in it.
+
+        Record in `pages.txt` the six numbers of the header of a page holding five rows, with the line pointer count and the free space worked out from them, then every line pointer of that page with its offset and flags and length and forward pointer, then the same reading after a delete and again after a vacuum, where one slot is empty, then an update with the two flags that make a heap only tuple, then the same page after a second delete and a vacuum so that one slot is dead rather than empty, then the page flags with the three bits picked out, then the options the table was made with, then the one page of its index with its level and item counts, and the arithmetic of what a btree page holds.
+
+        Record in `control.txt` how many lines `pg_controldata` prints, then the six lines of it that are constants of the on disk format, then the same six numbers from SQL, then the two version numbers with a boolean that there is a system identifier, then the current segment name with its length and its three parts, then a switch with the segment it closed and the one it writes now and how many segments are in `pg_wal`, then the cluster state line while it is running, then the state after a clean stop with a line saying the pid file is gone and one saying the statistics file is there.
+      folder: /home/learner/lab/exam-m55/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m55/one
+        cd /home/learner/lab/exam-m55/one
+        rm -f tree.txt files.txt pages.txt control.txt initdb.log lab.log
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+      hints:
+        - 'Append settings to postgresql.conf rather than passing them to pg_ctl, because the socket directory has to be a path the client can reach'
+        - 'A fork that has never been written is zero bytes rather than an error, so the free space map of a one page table reads as 0'
+        - 'Mask the lines of the pid file that move with sed by line number, which are the pid and the start time and the shared memory key'
+        - 'A vacuum turns a deleted line pointer into an unused one only when nothing else points at it, so the second delete leaves a dead slot rather than an empty one'
+      checks:
+        - name: "the data directory and what is in it"
+          run: cd /home/learner/lab/exam-m55/one && test -s tree.txt && cat tree.txt
+          expect: |
+            5471|8192|16MB
+            entries at the top 24
+            PG_VERSION base global pg_commit_ts pg_dynshmem pg_hba.conf pg_ident.conf pg_logical pg_multixact pg_notify pg_replslot pg_serial pg_snapshots pg_stat pg_stat_tmp pg_subtrans pg_tblspc pg_twophase pg_wal pg_xact postgresql.auto.conf postgresql.conf postmaster.opts postmaster.pid
+            the pid file is 8 lines
+            <postmaster pid>
+            /home/learner/lab/exam-m55/one/pgd
+            <start time>
+            5471
+            /home/learner/lab/exam-m55/one
+            localhost
+            <shared memory>
+            ready   
+            /usr/lib/postgresql/18/bin/postgres "-D" "pgd"
+            pg_xact holds 0000 of 8192 bytes
+            pg_subtrans 1
+            pg_commit_ts 0
+            pg_notify 0
+            pg_serial 0
+            pg_snapshots 0
+            pg_twophase 0
+            pg_dynshmem 0
+            pg_replslot 0
+            pg_tblspc 0
+            pg_stat 0
+            pg_stat_tmp 0
+            pg_wal holds 3 entries and one segment is 16777216 bytes
+            archive_status holds 0 and summaries 0
+            3|3
+            t
+        - name: "a relation, its forks and its files"
+          run: cd /home/learner/lab/exam-m55/one && test -s files.txt && cat files.txt
+          expect: |
+            t|24576|24576|0
+            the file on disk is 24576 bytes
+            24576|24576|8192|0
+            t|f
+             main_fork | with_the_forks_and_toast | and_the_indexes 
+            -----------+--------------------------+-----------------
+                  8192 |                    16384 |           49152
+            (1 row)
+
+            1073741824|1024 MB|16777216|1996
+            46|46
+            global holds 59 files
+            the control file is in global
+            and so is the file number map
+        - name: "the page and its line pointers"
+          run: cd /home/learner/lab/exam-m55/one && test -s pages.txt && cat pages.txt
+          expect: |
+            44|7992|8192|8192|5|7948
+             lp | lp_off | lp_flags | lp_len | t_ctid 
+            ----+--------+----------+--------+--------
+              1 |   8152 |        1 |     34 | (0,1)
+              2 |   8112 |        1 |     34 | (0,2)
+              3 |   8072 |        1 |     34 | (0,3)
+              4 |   8032 |        1 |     34 | (0,4)
+              5 |   7992 |        1 |     34 | (0,5)
+            (5 rows)
+
+             lp | lp_off | lp_flags | lp_len 
+            ----+--------+----------+--------
+              1 |   8152 |        1 |     34
+              2 |   8112 |        1 |     34
+              3 |   8072 |        1 |     34
+              4 |   8032 |        1 |     34
+              5 |   7992 |        1 |     34
+            (5 rows)
+
+             lp | lp_off | lp_flags | lp_len 
+            ----+--------+----------+--------
+              1 |   8152 |        1 |     34
+              2 |      0 |        0 |      0
+              3 |   8112 |        1 |     34
+              4 |   8072 |        1 |     34
+              5 |   8032 |        1 |     34
+            (5 rows)
+
+             lp | lp_flags | t_ctid | hot_updated | heap_only 
+            ----+----------+--------+-------------+-----------
+              1 |        1 | (0,1)  |           0 |         0
+              2 |        1 | (0,2)  |           0 |     32768
+              3 |        1 | (0,2)  |       16384 |         0
+              4 |        1 | (0,4)  |           0 |         0
+              5 |        1 | (0,5)  |           0 |         0
+            (5 rows)
+
+             lp | lp_off | lp_flags | lp_len 
+            ----+--------+----------+--------
+              1 |   8152 |        1 |     34
+              2 |   8112 |        1 |     36
+              3 |      2 |        2 |      0
+              4 |   8072 |        1 |     34
+              5 |   8032 |        1 |     34
+            (5 rows)
+
+            4|0|0|4
+            {autovacuum_enabled=false,fillfactor=70}
+            l|4|0|0|8192
+            8152|16|24|4
+        - name: "the control file and the constants in it"
+          run: cd /home/learner/lab/exam-m55/one && test -s control.txt && cat control.txt
+          expect: |
+            pg_controldata prints 51 lines
+            Database block size:                  8192
+            Blocks per segment of large relation: 131072
+            WAL block size:                       8192
+            Bytes per WAL segment:                16777216
+            Maximum size of a TOAST chunk:        1996
+            Data page checksum version:           1
+            8192|131072|8192|16777216|1996|1
+            1800|202506291|t
+            000000010000000000000001|24|00000001|00000000|00000001
+            000000010000000000000001
+            000000010000000000000002|1
+            Database cluster state:               in production
+            the pid file is gone
+            the statistics file is there
+            Database cluster state:               shut down
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m55/one
+        W=/home/learner/lab/exam-m55/one
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5471" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5471 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5471 -d postgres"
+        $Q -tAc "select current_setting('port') as the_port, current_setting('block_size') as the_page_size, current_setting('wal_segment_size') as the_segment_size" > tree.txt
+        echo "entries at the top $(ls -1 pgd | wc -l)" >> tree.txt
+        echo $(ls -1 pgd) >> tree.txt
+        echo "the pid file is $(wc -l < pgd/postmaster.pid) lines" >> tree.txt
+        sed -e '1s/.*/<postmaster pid>/' -e '3s/.*/<start time>/' -e '7s/.*/<shared memory>/' pgd/postmaster.pid >> tree.txt
+        cat pgd/postmaster.opts >> tree.txt
+        echo "pg_xact holds $(ls -1 pgd/pg_xact) of $(ls -l pgd/pg_xact/0000 | awk '{print $5}') bytes" >> tree.txt
+        for X in pg_subtrans pg_commit_ts pg_notify pg_serial pg_snapshots pg_twophase pg_dynshmem pg_replslot pg_tblspc pg_stat pg_stat_tmp; do echo "$X $(ls -1 pgd/$X | wc -l)"; done >> tree.txt
+        echo "pg_wal holds $(ls -1 pgd/pg_wal | wc -l) entries and one segment is $(ls -l pgd/pg_wal/000000010000000000000001 | awk '{print $5}') bytes" >> tree.txt
+        echo "archive_status holds $(ls -1 pgd/pg_wal/archive_status | wc -l) and summaries $(ls -1 pgd/pg_wal/summaries | wc -l)" >> tree.txt
+        $Q -tAc "select count(*) as databases_in_the_catalogue, (select count(*) from pg_ls_dir('base') d where d ~ '^[0-9]+\$') as directories_under_base from pg_database" >> tree.txt
+        $Q -tAc "select count(*) = (select count(*) from pg_database) as every_database_oid_is_a_directory from pg_database d where exists (select 1 from pg_ls_dir('base') x where x = d.oid::text)" >> tree.txt
+        $Q -q -c "create table m1_t (id serial primary key, note text) with (autovacuum_enabled = false)" -c "insert into m1_t (note) select 'row ' || g from generate_series(1, 400) g" > /dev/null 2>&1
+        $Q -tAc "select pg_relation_filepath('m1_t') ~ '^base/[0-9]+/[0-9]+\$' as the_path_is_base_then_two_numbers, pg_relation_size('m1_t') as the_main_fork, pg_relation_size('m1_t', 'fsm') as the_free_space_map, pg_relation_size('m1_t', 'vm') as the_visibility_map" > files.txt
+        P=$($Q -tAc "select pg_relation_filepath('m1_t')")
+        echo "the file on disk is $(ls -l pgd/$P | awk '{print $5}') bytes" >> files.txt
+        $Q -q -c "vacuum m1_t" > /dev/null 2>&1
+        $Q -tAc "select pg_relation_size('m1_t') as the_main_fork, pg_relation_size('m1_t', 'fsm') as the_free_space_map, pg_relation_size('m1_t', 'vm') as the_visibility_map, pg_relation_size('m1_t', 'init') as the_init_fork" >> files.txt
+        B=$($Q -tAc "select relfilenode from pg_class where relname = 'm1_t'")
+        $Q -q -c "truncate m1_t" > /dev/null 2>&1
+        A=$($Q -tAc "select relfilenode from pg_class where relname = 'm1_t'")
+        $Q -tAc "select $B <> $A as a_truncate_is_a_new_file, (select oid = relfilenode from pg_class where relname = 'm1_t') as the_file_is_still_the_oid" >> files.txt
+        $Q -q -c "insert into m1_t (note) select repeat('x', 4000) from generate_series(1, 50) g" -c "create index m1_t_note on m1_t (note)" > /dev/null 2>&1
+        $Q -c "select pg_relation_size('m1_t') as main_fork, pg_table_size('m1_t') as with_the_forks_and_toast, pg_total_relation_size('m1_t') as and_the_indexes" >> files.txt
+        $Q -tAc "select blocks_per_segment * database_block_size as one_relation_segment, pg_size_pretty((blocks_per_segment * database_block_size)::bigint) as in_units, bytes_per_wal_segment as one_wal_segment, max_toast_chunk_size as a_toast_chunk from pg_control_init()" >> files.txt
+        $Q -tAc "select count(*) as shared_relations, count(*) filter (where relfilenode = 0) as of_those_mapped from pg_class where relisshared" >> files.txt
+        echo "global holds $(ls -1 pgd/global | wc -l) files" >> files.txt
+        test -f pgd/global/pg_control && echo "the control file is in global" >> files.txt
+        test -f pgd/global/pg_filenode.map && echo "and so is the file number map" >> files.txt
+        $Q -q -c "create extension pageinspect" -c "create table m1_p (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into m1_p select g, 'row ' || g from generate_series(1, 5) g" > /dev/null 2>&1
+        $Q -tAc "select lower, upper, special, pagesize, (lower - 24) / 4 as line_pointers, upper - lower as free_space from page_header(get_raw_page('m1_p', 0))" > pages.txt
+        $Q -c "select lp, lp_off, lp_flags, lp_len, t_ctid from heap_page_items(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -q -c "delete from m1_p where id = 2" > /dev/null 2>&1
+        $Q -c "select lp, lp_off, lp_flags, lp_len from heap_page_items(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -q -c "vacuum m1_p" > /dev/null 2>&1
+        $Q -c "select lp, lp_off, lp_flags, lp_len from heap_page_items(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -q -c "update m1_p set note = 'changed' where id = 3" > /dev/null 2>&1
+        $Q -c "select lp, lp_flags, t_ctid, t_infomask2 & 16384 as hot_updated, t_infomask2 & 32768 as heap_only from heap_page_items(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -q -c "vacuum m1_p" > /dev/null 2>&1
+        $Q -c "select lp, lp_off, lp_flags, lp_len from heap_page_items(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -tAc "select flags as page_flags, flags & 1 as has_free_lines, flags & 2 as page_full, flags & 4 as all_visible from page_header(get_raw_page('m1_p', 0))" >> pages.txt
+        $Q -q -c "alter table m1_p set (fillfactor = 70)" > /dev/null 2>&1
+        $Q -tAc "select reloptions from pg_class where relname = 'm1_p'" >> pages.txt
+        $Q -tAc "select type, live_items, dead_items, btpo_level, page_size from bt_page_stats('m1_p_pkey', 1)" >> pages.txt
+        $Q -tAc "select 8192 - 24 - 16 as a_btree_page_holds, 16 as the_special_space_of_a_btree, 24 as the_header, 4 as one_line_pointer" >> pages.txt
+        echo "pg_controldata prints $(pg_controldata -D pgd | wc -l) lines" > control.txt
+        pg_controldata -D pgd | grep -E "^(Database block size|Blocks per segment|WAL block size|Bytes per WAL segment|Maximum size of a TOAST chunk|Data page checksum version)" >> control.txt
+        $Q -tAc "select database_block_size, blocks_per_segment, wal_block_size, bytes_per_wal_segment, max_toast_chunk_size, data_page_checksum_version from pg_control_init()" >> control.txt
+        $Q -tAc "select pg_control_version, catalog_version_no, system_identifier > 0 as it_has_an_identifier from pg_control_system()" >> control.txt
+        $Q -tAc "select pg_walfile_name(pg_current_wal_lsn()) as the_segment, length(pg_walfile_name(pg_current_wal_lsn())) as characters, substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8) as the_timeline, substr(pg_walfile_name(pg_current_wal_lsn()), 9, 8) as the_high_half, substr(pg_walfile_name(pg_current_wal_lsn()), 17, 8) as which_segment" >> control.txt
+        $Q -tAc "select pg_walfile_name(pg_switch_wal()) as the_segment_it_closed" >> control.txt
+        $Q -tAc "select pg_walfile_name(pg_current_wal_lsn()) as the_one_it_writes_now, (select count(*) from pg_ls_dir('pg_wal') d where d ~ '^[0-9A-F]{24}\$') as segments_in_pg_wal" >> control.txt
+        pg_controldata -D pgd | grep "Database cluster state" >> control.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        test -f pgd/postmaster.pid || echo "the pid file is gone" >> control.txt
+        test -f pgd/pg_stat/pgstat.stat && echo "the statistics file is there" >> control.txt
+        pg_controldata -D pgd | grep "Database cluster state" >> control.txt
+        rm -rf pgd
+    - id: p-ps-header
+      title: Every flag a row can carry
+      goal: |
+        Work in `/home/learner/lab/exam-m55/two`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5472 with its socket in the folder you are working in, no prefix on its log lines, autovacuum off and a freeze age of zero, start it, install `pageinspect`, and stop it and remove the directory at the end. Transaction ids in a cluster that `initdb` has just made are the same on every run, so they can be written down.
+
+        Record in `header.txt` the port and the extension version and the row count of a two column table, then the whole tuple header of both its rows as ten columns with the two that are empty printed as a word, then three booleans saying that the header xmin is the system column and that nobody has deleted the row and that it points at its own slot, then the same rows through the system columns, then the three types of an id in a tuple and of the counter function and of an address, then the arithmetic of the header as the three numbers and the pointer and the two masks and the offset and what they add to and what that is padded to, then two rows inserted by one transaction with their command ids, then a snapshot as text with its two numbers, and the column count out of the second mask beside what the table has and the mask that holds it.
+
+        Record in `flags.txt` the info mask of a freshly inserted row with three bits picked out, then the same mask after one ordinary count with the bit the read added, then a deleted row with a boolean that the deleter is recorded and the mask and the lock only and keys updated bits, then a row locked for update with the same four readings, then a count proving the locked row is still there, then an update with the forward pointer and four flags of both versions, then an update of the key with the same reading of the new pair, then the forward pointer of every slot with a boolean whether it points at itself, then the mask before the freeze with the inserter, then the mask after a freezing vacuum with the bit it added and the other one set as well and a boolean that the inserter was left alone, then the age of both horizons, then two transactions holding a share lock at once with the xmax and the multi and lock only bits and the members with their modes and a count proving the row is alive, and a row inserted and deleted by one transaction with its combo index and the bit that says so.
+
+        Record in `nulls.txt` the rows and columns of an eight column table, then both its rows with the length and the header offset and the bitmap and the null flag, then the same for a ten column table which has a third row that is all nulls, then what the null saved in the eight column table beside what it cost in the ten column one, and the all null row with its header.
+
+        Record in `costs.txt` the whole row of one of those tables beside what the line pointer says with the header and the data split out, then the three tables with their column counts and file sizes, then the eight and ten column rows with the header they both carry and the four bytes a line pointer adds, then the six numbers of the header and the masks on one line, and the six bit values on another, with a line saying the cluster is stopped at the end.
+      folder: /home/learner/lab/exam-m55/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m55/two
+        cd /home/learner/lab/exam-m55/two
+        rm -f header.txt flags.txt nulls.txt costs.txt initdb.log lab.log
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+      hints:
+        - 'An xid has no greater than operator, so compare the xmax with the text of zero rather than with a number'
+        - 'The keys updated flag is about key columns rather than indexed ones, so update the primary key to see it set'
+        - 'Hold the two share locks from a background session and wait for the lock to appear in pg_locks rather than sleeping for a guessed number of seconds'
+        - 'Two share lockers do not fit in four bytes, so the xmax becomes the number of a multixact whose members are a list'
+      checks:
+        - name: "the twenty three bytes, field by field"
+          run: cd /home/learner/lab/exam-m55/two && test -s header.txt && cat header.txt
+          expect: |
+            5472|1.13|2
+             lp | t_xmin | t_xmax | command_id | t_ctid | t_infomask2 | t_infomask | t_hoff |  t_bits   | t_oid  
+            ----+--------+--------+------------+--------+-------------+------------+--------+-----------+--------
+              1 |    754 |      0 |          0 | (0,1)  |           2 |       2306 |     24 | no bitmap | no oid
+              2 |    754 |      0 |          0 | (0,2)  |           2 |       2306 |     24 | no bitmap | no oid
+            (2 rows)
+
+            t|t|t
+             id | xmin | xmax | cmin | cmax | ctid  
+            ----+------+------+------+------+-------
+              1 |  754 |    0 |    0 |    0 | (0,1)
+              2 |  754 |    0 |    0 |    0 | (0,2)
+            (2 rows)
+
+            xid|xid8|tid
+            12|6|4|1|23|24
+             lp | t_xmin | command_id 
+            ----+--------+------------
+              3 |    756 |          0
+              4 |    756 |          1
+            (2 rows)
+
+            757:757:|757|757
+            2|2|2047
+        - name: "every flag a row can carry"
+          run: cd /home/learner/lab/exam-m55/two && test -s flags.txt && cat flags.txt
+          expect: |
+            2050|2|2048|0
+            2306|256|256
+             lp | the_deleter_is_recorded | t_infomask | lock_only | keys_updated 
+            ----+-------------------------+------------+-----------+--------------
+              1 | t                       |        258 |         0 |         8192
+            (1 row)
+
+             lp | an_xmax_is_there | exclusive_lock | lock_only | keys_updated 
+            ----+------------------+----------------+-----------+--------------
+              2 | t                |             64 |       128 |         8192
+            (1 row)
+
+            1
+             lp | t_ctid | keys_updated | hot_updated | heap_only | updated 
+            ----+--------+--------------+-------------+-----------+---------
+              3 | (0,4)  |            0 |       16384 |         0 |       0
+              4 | (0,4)  |            0 |           0 |     32768 |    8192
+            (2 rows)
+
+             lp | t_ctid | keys_updated | hot_updated | heap_only 
+            ----+--------+--------------+-------------+-----------
+              4 | (0,5)  |         8192 |           0 |     32768
+              5 | (0,5)  |            0 |           0 |         0
+            (2 rows)
+
+             lp | t_ctid | it_points_at_itself 
+            ----+--------+---------------------
+              1 | (0,1)  | t
+              2 | (0,2)  | t
+              3 | (0,4)  | f
+              4 | (0,5)  | f
+              5 | (0,5)  | t
+            (5 rows)
+
+            2304|766
+            2816|512|256|766
+            0|0
+            1|4096|128
+             xid | mode 
+            -----+------
+             769 | sh
+             770 | sh
+            (2 rows)
+
+            1
+            0|32|t
+        - name: "the null bitmap and what it costs"
+          run: cd /home/learner/lab/exam-m55/two && test -s nulls.txt && cat nulls.txt
+          expect: |
+            2|8
+             lp | lp_len | t_hoff |  t_bits   | has_nulls 
+            ----+--------+--------+-----------+-----------
+              1 |     56 |     24 | no bitmap |         0
+              2 |     52 |     24 | 11111110  |         1
+            (2 rows)
+
+             lp | lp_len | t_hoff |      t_bits      | has_nulls 
+            ----+--------+--------+------------------+-----------
+              1 |     64 |     24 | no bitmap        |         0
+              2 |     68 |     32 | 1111111110000000 |         1
+              3 |     32 |     32 | 0000000000000000 |         1
+            (3 rows)
+
+            4|4|8
+            32|32
+        - name: "what a row costs beyond its data"
+          run: cd /home/learner/lab/exam-m55/two && test -s costs.txt && cat costs.txt
+          expect: |
+            32|32|24|8
+             relname | columns | the_file 
+            ---------+---------+----------
+             m2_n10  |      10 |     8192
+             m2_n8   |       8 |     8192
+             m2_t    |       2 |     8192
+            (3 rows)
+
+            56|64|24|4
+            24|23|2047|8192|16384|32768
+            256|512|768|4096|128|32
+            the cluster is stopped
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m55/two
+        W=/home/learner/lab/exam-m55/two
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5472" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" "vacuum_freeze_min_age = 0" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5472 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5472 -d postgres"
+        $Q -q -c "create extension pageinspect" -c "create table m2_t (id int, note text) with (autovacuum_enabled = false)" -c "insert into m2_t values (1, 'one'), (2, 'two')" > /dev/null 2>&1
+        $Q -tAc "select current_setting('port') as the_port, (select extversion from pg_extension where extname = 'pageinspect') as the_extension, (select count(*) from m2_t) as rows_in_the_table" > header.txt
+        $Q -c "select lp, t_xmin, t_xmax, t_field3 as command_id, t_ctid, t_infomask2, t_infomask, t_hoff, coalesce(t_bits, 'no bitmap') as t_bits, coalesce(t_oid::text, 'no oid') as t_oid from heap_page_items(get_raw_page('m2_t', 0))" >> header.txt
+        $Q -tAc "select t_xmin::text = (select xmin::text from m2_t where id = 1) as the_header_xmin_is_the_system_column, t_xmax = 0 as nobody_has_deleted_it, t_ctid::text = '(0,' || lp || ')' as it_points_at_itself from heap_page_items(get_raw_page('m2_t', 0)) where lp = 1" >> header.txt
+        $Q -c "select id, xmin, xmax, cmin, cmax, ctid from m2_t order by id" >> header.txt
+        $Q -tAc "select pg_typeof(xmin) as an_id_in_a_tuple, pg_typeof(pg_current_xact_id()) as the_counter_returns, pg_typeof(ctid) as an_address_is from m2_t limit 1" >> header.txt
+        $Q -tAc "select 4 + 4 + 4 as the_three_numbers, 6 as the_pointer, 2 + 2 as the_two_masks, 1 as the_offset, 4 + 4 + 4 + 6 + 2 + 2 + 1 as adds_to, 24 as padded_to" >> header.txt
+        $Q -q -c "begin" -c "insert into m2_t values (3, 'three')" -c "insert into m2_t values (4, 'four')" -c "commit" > /dev/null 2>&1
+        $Q -c "select lp, t_xmin, t_field3 as command_id from heap_page_items(get_raw_page('m2_t', 0)) where lp in (3, 4)" >> header.txt
+        $Q -tAc "select pg_current_snapshot()::text as a_snapshot, pg_snapshot_xmin(pg_current_snapshot()) as the_oldest_running, pg_snapshot_xmax(pg_current_snapshot()) as the_first_not_started" >> header.txt
+        $Q -tAc "select t_infomask2 & 2047 as columns_in_the_tuple, (select count(*) from pg_attribute where attrelid = 'm2_t'::regclass and attnum > 0) as columns_the_table_has, 2047 as the_low_eleven_bits from heap_page_items(get_raw_page('m2_t', 0)) where lp = 1" >> header.txt
+        $Q -q -c "create table m2_f (id int, note text) with (autovacuum_enabled = false)" -c "insert into m2_f values (1, 'one')" > /dev/null 2>&1
+        $Q -tAc "select t_infomask as before_any_read, t_infomask & 2 as has_variable_width, t_infomask & 2048 as xmax_invalid, t_infomask & 256 as xmin_committed from heap_page_items(get_raw_page('m2_f', 0)) where lp = 1" > flags.txt
+        $Q -q -c "select count(*) from m2_f" > /dev/null 2>&1
+        $Q -tAc "select t_infomask as after_one_count, t_infomask & 256 as xmin_committed, 256 as the_bit_it_added from heap_page_items(get_raw_page('m2_f', 0)) where lp = 1" >> flags.txt
+        $Q -q -c "create table m2_d (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into m2_d values (1, 'one'), (2, 'two'), (3, 'three')" -c "select count(*) from m2_d" > /dev/null 2>&1
+        $Q -q -c "delete from m2_d where id = 1" > /dev/null 2>&1
+        $Q -c "select lp, t_xmax::text <> '0' as the_deleter_is_recorded, t_infomask, t_infomask & 128 as lock_only, t_infomask2 & 8192 as keys_updated from heap_page_items(get_raw_page('m2_d', 0)) where lp = 1" >> flags.txt
+        $Q -q -c "begin" -c "select id from m2_d where id = 2 for update" -c "commit" > /dev/null 2>&1
+        $Q -c "select lp, t_xmax::text <> '0' as an_xmax_is_there, t_infomask & 64 as exclusive_lock, t_infomask & 128 as lock_only, t_infomask2 & 8192 as keys_updated from heap_page_items(get_raw_page('m2_d', 0)) where lp = 2" >> flags.txt
+        $Q -tAc "select count(*) as the_locked_row_is_still_there from m2_d where id = 2" >> flags.txt
+        $Q -q -c "update m2_d set note = 'changed' where id = 3" > /dev/null 2>&1
+        $Q -c "select lp, t_ctid, t_infomask2 & 8192 as keys_updated, t_infomask2 & 16384 as hot_updated, t_infomask2 & 32768 as heap_only, t_infomask & 8192 as updated from heap_page_items(get_raw_page('m2_d', 0)) where lp in (3, 4)" >> flags.txt
+        $Q -q -c "update m2_d set id = 30 where id = 3" > /dev/null 2>&1
+        $Q -c "select lp, t_ctid, t_infomask2 & 8192 as keys_updated, t_infomask2 & 16384 as hot_updated, t_infomask2 & 32768 as heap_only from heap_page_items(get_raw_page('m2_d', 0)) where lp in (4, 5)" >> flags.txt
+        $Q -c "select lp, t_ctid, t_ctid::text = '(0,' || lp || ')' as it_points_at_itself from heap_page_items(get_raw_page('m2_d', 0))" >> flags.txt
+        $Q -q -c "create table m2_z (id int) with (autovacuum_enabled = false)" -c "insert into m2_z values (1)" -c "select count(*) from m2_z" > /dev/null 2>&1
+        $Q -tAc "select t_infomask as before_the_freeze, t_xmin as the_inserter from heap_page_items(get_raw_page('m2_z', 0)) where lp = 1" >> flags.txt
+        $Q -q -c "vacuum freeze m2_z" > /dev/null 2>&1
+        $Q -tAc "select t_infomask as after_the_freeze, t_infomask & 512 as the_bit_it_added, t_infomask & 256 as xmin_committed_as_well, t_xmin as the_inserter_is_untouched from heap_page_items(get_raw_page('m2_z', 0)) where lp = 1" >> flags.txt
+        $Q -tAc "select age(relfrozenxid) as the_age_of_the_horizon, mxid_age(relminmxid) as the_multixact_horizon from pg_class where relname = 'm2_z'" >> flags.txt
+        $Q -q -c "create table m2_m (id int) with (autovacuum_enabled = false)" -c "insert into m2_m values (1)" -c "select count(*) from m2_m" > /dev/null 2>&1
+        (psql -w -X -h $W -p 5472 -d postgres -c "begin" -c "select id from m2_m where id = 1 for share" -c "select pg_sleep(12)" -c "commit") > /dev/null 2>&1 &
+        for I in 1 2 3 4 5 6 7 8 9 10 11 12; do [ "$($Q -tAc "select count(*) from pg_locks where locktype = 'transactionid' and mode = 'ExclusiveLock'")" -gt 0 ] && break; sleep 1; done
+        $Q -q -c "begin" -c "select id from m2_m where id = 1 for share" -c "commit" > /dev/null 2>&1
+        $Q -tAc "select t_xmax as the_xmax, t_infomask & 4096 as is_multi, t_infomask & 128 as lock_only from heap_page_items(get_raw_page('m2_m', 0)) where lp = 1" >> flags.txt
+        $Q -c "select * from pg_get_multixact_members('1') order by xid::text::bigint" >> flags.txt
+        $Q -tAc "select count(*) as the_shared_row_is_alive from m2_m" >> flags.txt
+        wait
+        $Q -q -c "create table m2_c (id int) with (autovacuum_enabled = false)" > /dev/null 2>&1
+        $Q -q -c "begin" -c "insert into m2_c values (1)" -c "delete from m2_c where id = 1" -c "commit" > /dev/null 2>&1
+        $Q -tAc "select t_field3 as the_combo_index, t_infomask & 32 as combocid, t_xmin = t_xmax as one_transaction_did_both from heap_page_items(get_raw_page('m2_c', 0)) where lp = 1" >> flags.txt
+        $Q -q -c "create table m2_n8 (a int, b int, c int, d int, e int, f int, g int, h int) with (autovacuum_enabled = false)" -c "insert into m2_n8 values (1, 2, 3, 4, 5, 6, 7, 8)" -c "insert into m2_n8 values (1, 2, 3, 4, 5, 6, 7, null)" > /dev/null 2>&1
+        $Q -tAc "select count(*) as rows_in_the_eight_column_table, (select count(*) from pg_attribute where attrelid = 'm2_n8'::regclass and attnum > 0) as columns from m2_n8" > nulls.txt
+        $Q -c "select lp, lp_len, t_hoff, coalesce(t_bits, 'no bitmap') as t_bits, t_infomask & 1 as has_nulls from heap_page_items(get_raw_page('m2_n8', 0))" >> nulls.txt
+        $Q -q -c "create table m2_n10 (a int, b int, c int, d int, e int, f int, g int, h int, i int, j int) with (autovacuum_enabled = false)" -c "insert into m2_n10 values (1, 2, 3, 4, 5, 6, 7, 8, 9, 10)" -c "insert into m2_n10 values (1, 2, 3, 4, 5, 6, 7, 8, 9, null)" -c "insert into m2_n10 values (null, null, null, null, null, null, null, null, null, null)" > /dev/null 2>&1
+        $Q -c "select lp, lp_len, t_hoff, coalesce(t_bits, 'no bitmap') as t_bits, t_infomask & 1 as has_nulls from heap_page_items(get_raw_page('m2_n10', 0))" >> nulls.txt
+        $Q -tAc "select (select lp_len from heap_page_items(get_raw_page('m2_n8', 0)) where lp = 1) - (select lp_len from heap_page_items(get_raw_page('m2_n8', 0)) where lp = 2) as the_null_saved_in_eight_columns, (select lp_len from heap_page_items(get_raw_page('m2_n10', 0)) where lp = 2) - (select lp_len from heap_page_items(get_raw_page('m2_n10', 0)) where lp = 1) as the_null_cost_in_ten_columns, 8 as bytes_of_header_a_second_byte_of_bitmap_costs" >> nulls.txt
+        $Q -tAc "select lp_len as the_all_null_row, t_hoff as its_header from heap_page_items(get_raw_page('m2_n10', 0)) where lp = 3" >> nulls.txt
+        $Q -tAc "select pg_column_size(t.*) as the_whole_row, (select lp_len from heap_page_items(get_raw_page('m2_t', 0)) where lp = 1) as the_line_pointer_says, 24 as the_header, pg_column_size(t.*) - 24 as the_data from m2_t t where id = 1" > costs.txt
+        $Q -c "select relname, relnatts as columns, pg_relation_size(oid) as the_file from pg_class where relname in ('m2_t', 'm2_n8', 'm2_n10') order by relname" >> costs.txt
+        $Q -tAc "select (select pg_column_size(t.*) from m2_n8 t limit 1) as eight_columns_of_integers, (select pg_column_size(t.*) from m2_n10 t limit 1) as ten_columns, 24 as the_header_both_carry, 4 as a_line_pointer_adds" >> costs.txt
+        $Q -tAc "select 24 as the_tuple_header, 23 as the_fields_before_padding, 2047 as the_column_count_mask, 8192 as keys_updated, 16384 as hot_updated, 32768 as heap_only_tuple" >> costs.txt
+        $Q -tAc "select 256 as xmin_committed, 512 as xmin_invalid, 256 + 512 as frozen_together, 4096 as xmax_is_multi, 128 as lock_only, 32 as combocid" >> costs.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        echo "the cluster is stopped" >> costs.txt
+        rm -rf pgd
+    - id: p-ps-toast
+      title: TOAST and the two derived forks
+      goal: |
+        Work in `/home/learner/lab/exam-m55/three`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5473 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, install `pageinspect` and `pg_freespacemap` and `pg_visibility`, and stop it and remove the directory at the end. The name of a toast table has the oid of its own table in it, so keep it in a shell variable rather than writing it down.
+
+        Record in `toast.txt` the port and the page size and the two toast constants, then four readings of the toast relation of a table with a text column as a boolean that it exists and its kind and its column count and its index count, then the storage letter of both columns with what each means, then a five character value with its real length and a chunk count of zero, then ten thousand identical characters with the ratio and the method and a chunk count still of zero, then four hundred md5 hashes glued together with the stored size and the real length and the method, then the chunks with the first and last sequence number and the bytes and the smallest and largest, then a boolean that the chunks are the stored size with what the arithmetic says, then every line pointer of the page with the external bit and the header offset, then the first two bytes of the pointer and the low half of the raw size read out of it with how many bytes of data the row holds and how many of them are the pointer, and the three size functions of the table.
+
+        Record in `strategies.txt` the four storage letters of four tables on one line, then the same four thousand character value in all four with what it takes and the method, then a boolean for the extended table and one for the plain one that each has a toast table, then the refusal a twenty thousand character value gets in the plain column, then the maximum the message names with the page header and one line pointer and the two aligned to eight, then the chunks under the external table with its row count, then the chunks a prefix read fetched, then the chunks a whole read fetched with a boolean that it is every chunk of that value, then the chunks right after a delete, and the chunks after a vacuum with the size of the toast file.
+
+        Record in `fsm.txt` the three forks of a one row table, then the pages and map pages and the visibility map of the same table with four hundred rows in it, then a vacuum and the free space of every page, then the pages the map knows about with the most any page has free and how many have nothing and how many values are not a multiple of 32, then the one page form with its type and the granularity and how many values a byte can hold, then the whole contents of a map page, then how many leaves a map page has and what one level of them covers in pages and in units, then the map right after a delete of every fourth row, then the map after a vacuum, then an insert with where it landed and what the map still says against the real gap from the page header, and a boolean that the map is behind the page.
+
+        Record in `vm.txt` how many functions the visibility extension has, then the map size and both summary numbers before any vacuum, then the same three after one, then every page with both bits and the copy the page header keeps, then an index only scan with its heap fetch count, then one update with how many pages are no longer all visible and the heap fetches of the same plan, then the plan again after a vacuum, then a freezing vacuum with the summary and the two check function counts, then a boolean that throwing the map away returns nothing with the size of the fork afterwards, then the plan once more, then the summary after one more vacuum, and what one map page covers in pages and in units beside the skip threshold and the bits a page takes.
+      folder: /home/learner/lab/exam-m55/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m55/three
+        cd /home/learner/lab/exam-m55/three
+        rm -f toast.txt strategies.txt fsm.txt vm.txt initdb.log lab.log
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+      hints:
+        - 'A value does not go out of line because it is large but because it is still large after compression, so use something pglz can do nothing with'
+        - 'The free space map is made by the insert path and the visibility map only by a vacuum, so the two forks do not appear at the same time'
+        - 'Read the chunk counter of the one toast index rather than summing every index whose name begins with pg_toast, because a fresh session detoasts catalogue rows of its own'
+        - 'Keep the predicate off the big column, because a where clause that calls length on it detoasts the whole value before the projection runs'
+      checks:
+        - name: "a toasted value, chunk by chunk"
+          run: cd /home/learner/lab/exam-m55/three && test -s toast.txt && cat toast.txt
+          expect: |
+            5473|8192|2032|1996
+            t|t|3|1
+             attname | attstorage | what_it_means 
+            ---------+------------+---------------
+             id      | p          | plain
+             body    | x          | extended
+            (2 rows)
+
+            6|5|0
+            125|10000|1.25|pglz|0
+            12800|12800|not compressed
+             chunks | the_first | the_last | the_bytes | the_smallest | the_largest 
+            --------+-----------+----------+-----------+--------------+-------------
+                  7 |         0 |        6 |     12800 |          824 |        1996
+            (1 row)
+
+            t|7
+             lp | lp_len | has_external | t_hoff 
+            ----+--------+--------------+--------
+              1 |     34 |            0 |     24
+              2 |    153 |            0 |     24
+              3 |     46 |            4 |     24
+            (3 rows)
+
+            1|18|12804|22|18
+            8192|65536|65536
+        - name: "every storage strategy and what it costs"
+          run: cd /home/learner/lab/exam-m55/three && test -s strategies.txt && cat strategies.txt
+          expect: |
+            m3_e e, m3_m m, m3_p p, m3_x x
+             strategy | it_takes | the_method 
+            ----------+----------+------------
+             extended |       56 | pglz
+             external |     4000 | none
+             main     |       56 | pglz
+             plain    |     4004 | none
+            (4 rows)
+
+            1|1
+            ERROR:  row is too big: size 20032, maximum size 8160
+            8160|24|4|32
+            10|2
+            1
+            7|t
+            3
+            3|8192
+        - name: "the free space map of a table of your own"
+          run: cd /home/learner/lab/exam-m55/three && test -s fsm.txt && cat fsm.txt
+          expect: |
+            8192|0|0
+            3|3|0
+             blkno | avail 
+            -------+-------
+                 0 |     0
+                 1 |     0
+                 2 |  3680
+            (3 rows)
+
+            3|3680|2|0
+            3680|smallint|32|256
+             fsm_page_contents 
+            -------------------
+             0: 115           +
+             1: 115           +
+             3: 115           +
+             7: 115           +
+             15: 115          +
+             31: 115          +
+             63: 115          +
+             127: 115         +
+             255: 115         +
+             511: 115         +
+             1023: 115        +
+             2048: 115        +
+             4097: 115        +
+             fp_next_slot: 0  +
+
+            (1 row)
+
+            4096|33554432|32 MB
+            3680
+            8480
+            (0,4)|1888|1852
+            t
+        - name: "the visibility map and what depends on it"
+          run: cd /home/learner/lab/exam-m55/three && test -s vm.txt && cat vm.txt
+          expect: |
+            8
+            0|0|0
+            8192|3|0
+             blkno | all_visible | all_frozen | pd_all_visible 
+            -------+-------------+------------+----------------
+                 0 | t           | f          | t
+                 1 | t           | f          | t
+                 2 | t           | f          | t
+            (3 rows)
+
+             Index Only Scan using m3_v_id on m3_v (actual rows=15.00 loops=1)
+               Heap Fetches: 0
+            2
+               Heap Fetches: 15
+               Heap Fetches: 0
+             all_visible | all_frozen 
+            -------------+------------
+                       3 |          3
+            (1 row)
+
+            0
+            0
+            t|0
+               Heap Fetches: 15
+             all_visible | all_frozen 
+            -------------+------------
+                       3 |          3
+            (1 row)
+
+            32768|256 MB|32|2
+            the cluster is stopped
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m55/three
+        W=/home/learner/lab/exam-m55/three
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5473" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5473 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5473 -d postgres"
+        $Q -q -c "create extension pageinspect" -c "create extension pg_freespacemap" -c "create extension pg_visibility" -c "create table m3_t (id int, body text) with (autovacuum_enabled = false)" > /dev/null 2>&1
+        $Q -tAc "select current_setting('port') as the_port, current_setting('block_size') as the_page_size, 2032 as the_tuple_threshold, max_toast_chunk_size as a_chunk from pg_control_init()" > toast.txt
+        $Q -tAc "select reltoastrelid <> 0 as it_has_a_toast_table, (select relkind from pg_class t where t.oid = c.reltoastrelid) as the_kind, (select count(*) from pg_attribute a where a.attrelid = c.reltoastrelid and a.attnum > 0) as its_columns, (select count(*) from pg_index i where i.indrelid = c.reltoastrelid) as its_indexes from pg_class c where c.relname = 'm3_t'" >> toast.txt
+        $Q -c "select attname, attstorage, case attstorage when 'p' then 'plain' when 'x' then 'extended' when 'e' then 'external' when 'm' then 'main' end as what_it_means from pg_attribute where attrelid = 'm3_t'::regclass and attnum > 0 order by attnum" >> toast.txt
+        T=$($Q -tAc "select reltoastrelid::regclass::text from pg_class where relname = 'm3_t'")
+        $Q -q -c "insert into m3_t values (1, 'short')" > /dev/null 2>&1
+        $Q -tAc "select pg_column_size(body) as five_characters_take, octet_length(body) as the_real_length, (select count(*) from $T) as chunks_so_far from m3_t where id = 1" >> toast.txt
+        $Q -q -c "insert into m3_t values (2, repeat('a', 10000))" > /dev/null 2>&1
+        $Q -tAc "select pg_column_size(body) as ten_thousand_characters_take, octet_length(body) as the_real_length, round(100.0 * pg_column_size(body) / octet_length(body), 2) as the_ratio, pg_column_compression(body) as the_method, (select count(*) from $T) as chunks_so_far from m3_t where id = 2" >> toast.txt
+        $Q -q -c "insert into m3_t select 3, string_agg(md5(g::text), '') from generate_series(1, 400) g" > /dev/null 2>&1
+        $Q -tAc "select pg_column_size(body) as the_stored_size, octet_length(body) as the_real_length, coalesce(pg_column_compression(body), 'not compressed') as the_method from m3_t where id = 3" >> toast.txt
+        $Q -c "select count(*) as chunks, min(chunk_seq) as the_first, max(chunk_seq) as the_last, sum(length(chunk_data)) as the_bytes, min(length(chunk_data)) as the_smallest, max(length(chunk_data)) as the_largest from $T" >> toast.txt
+        $Q -tAc "select (select sum(length(chunk_data)) from $T) = (select pg_column_size(body) from m3_t where id = 3) as the_chunks_are_the_value, ceil((select pg_column_size(body) from m3_t where id = 3)::numeric / 1996) as what_the_arithmetic_says" >> toast.txt
+        $Q -c "select lp, lp_len, t_infomask & 4 as has_external, t_hoff from heap_page_items(get_raw_page('m3_t', 0))" >> toast.txt
+        $Q -tAc "select get_byte(t_data, 4) as the_tag, get_byte(t_data, 5) as the_kind, get_byte(t_data, 6) + get_byte(t_data, 7) * 256 as the_raw_size_low_half, length(t_data) as bytes_of_data, length(t_data) - 4 as the_pointer_is from heap_page_items(get_raw_page('m3_t', 0)) where lp = 3" >> toast.txt
+        $Q -tAc "select pg_relation_size('m3_t') as the_main_fork, pg_table_size('m3_t') as with_the_forks_and_toast, pg_total_relation_size('m3_t') as and_the_indexes" >> toast.txt
+        $Q -q -c "create table m3_x (body text)" -c "create table m3_e (id int, body text)" -c "create table m3_m (body text)" -c "create table m3_p (body text)" -c "alter table m3_e alter column body set storage external" -c "alter table m3_m alter column body set storage main" -c "alter table m3_p alter column body set storage plain" > /dev/null 2>&1
+        $Q -tAc "select string_agg(c.relname || ' ' || a.attstorage::text, ', ' order by c.relname) as the_four_letters from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname in ('m3_x', 'm3_e', 'm3_m', 'm3_p') and a.attname = 'body'" > strategies.txt
+        $Q -q -c "insert into m3_x values (repeat('b', 4000))" -c "insert into m3_e values (1, repeat('b', 4000))" -c "insert into m3_m values (repeat('b', 4000))" -c "insert into m3_p values (repeat('b', 4000))" > /dev/null 2>&1
+        $Q -c "select 'extended' as strategy, pg_column_size(body) as it_takes, coalesce(pg_column_compression(body), 'none') as the_method from m3_x union all select 'external', pg_column_size(body), coalesce(pg_column_compression(body), 'none') from m3_e where id = 1 union all select 'main', pg_column_size(body), coalesce(pg_column_compression(body), 'none') from m3_m union all select 'plain', pg_column_size(body), coalesce(pg_column_compression(body), 'none') from m3_p" >> strategies.txt
+        $Q -tAc "select (select count(*) from pg_class where relname = 'm3_x' and reltoastrelid <> 0) as extended_has_one, (select count(*) from pg_class where relname = 'm3_p' and reltoastrelid <> 0) as plain_has_one_too" >> strategies.txt
+        $Q -c "insert into m3_p select repeat('c', 20000)" >> strategies.txt 2>&1
+        $Q -tAc "select 8192 - 24 - 8 as the_maximum_the_message_names, 24 as the_page_header, 4 as one_line_pointer, 32 as the_two_aligned_to_eight" >> strategies.txt
+        $Q -q -c "insert into m3_e select 2, string_agg(md5(g::text), '') from generate_series(1, 400) g" > /dev/null 2>&1
+        E=$($Q -tAc "select reltoastrelid::regclass::text from pg_class where relname = 'm3_e'")
+        TI="(select indexrelid from pg_index where indrelid = (select reltoastrelid from pg_class where relname = 'm3_e'))"
+        $Q -tAc "select count(*) as chunks_under_the_external_table, (select count(*) from m3_e) as rows_in_it from $E" >> strategies.txt
+        $Q -q -c "select pg_stat_reset()" > /dev/null 2>&1
+        $Q -q -c "select substr(body, 1, 10) from m3_e where id = 2" > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select coalesce(idx_scan, 0) from pg_stat_all_indexes where indexrelid = $TI")" -gt 0 ] && break; sleep 1; done
+        $Q -tAc "select idx_tup_fetch as chunks_a_prefix_fetched from pg_stat_all_indexes where indexrelid = $TI" >> strategies.txt
+        $Q -q -c "select pg_stat_reset()" > /dev/null 2>&1
+        $Q -q -c "select length(body) from m3_e where id = 2" > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select coalesce(idx_scan, 0) from pg_stat_all_indexes where indexrelid = $TI")" -gt 0 ] && break; sleep 1; done
+        $Q -tAc "select idx_tup_fetch as chunks_the_whole_value_fetched, idx_tup_fetch = ceil((select pg_column_size(body) from m3_e where id = 2)::numeric / 1996) as it_is_every_chunk_of_that_value from pg_stat_all_indexes where indexrelid = $TI" >> strategies.txt
+        $Q -q -c "delete from m3_e where id = 2" > /dev/null 2>&1
+        $Q -tAc "select count(*) as chunks_right_after_the_delete from $E" >> strategies.txt
+        $Q -q -c "vacuum m3_e" > /dev/null 2>&1
+        $Q -tAc "select count(*) as chunks_after_the_vacuum, pg_relation_size('$E') as the_toast_file from $E" >> strategies.txt
+        $Q -q -c "create table m3_f (id int, note text) with (autovacuum_enabled = false, fillfactor = 100)" -c "insert into m3_f select 1, 'one'" > /dev/null 2>&1
+        $Q -tAc "select pg_relation_size('m3_f') as the_main_fork, pg_relation_size('m3_f', 'fsm') as the_free_space_map, pg_relation_size('m3_f', 'vm') as the_visibility_map" > fsm.txt
+        $Q -q -c "insert into m3_f select g, 'row number ' || g from generate_series(2, 400) g" > /dev/null 2>&1
+        $Q -tAc "select pg_relation_size('m3_f') / 8192 as pages, pg_relation_size('m3_f', 'fsm') / 8192 as map_pages, pg_relation_size('m3_f', 'vm') as the_visibility_map_is" >> fsm.txt
+        $Q -q -c "vacuum m3_f" > /dev/null 2>&1
+        $Q -c "select blkno, avail from pg_freespace('m3_f')" >> fsm.txt
+        $Q -tAc "select count(*) as pages_the_map_knows, max(avail) as the_most_any_page_has, count(*) filter (where avail = 0) as pages_with_nothing, count(*) filter (where avail % 32 <> 0) as values_that_are_not_a_multiple_of_32 from pg_freespace('m3_f')" >> fsm.txt
+        $Q -tAc "select pg_freespace('m3_f', 2) as the_one_page_form, pg_typeof(pg_freespace('m3_f', 2)) as its_type, 32 as the_granularity, 8192 / 32 as the_values_a_byte_can_hold" >> fsm.txt
+        $Q -c "select * from fsm_page_contents(get_raw_page('m3_f', 'fsm', 2))" >> fsm.txt
+        $Q -tAc "select 4096 as leaves_on_a_map_page, 4096 * 8192 as pages_one_leaf_level_covers, pg_size_pretty((4096 * 8192)::bigint) as in_units" >> fsm.txt
+        $Q -q -c "delete from m3_f where id % 4 = 0" > /dev/null 2>&1
+        $Q -tAc "select sum(avail) as the_map_right_after_the_delete from pg_freespace('m3_f')" >> fsm.txt
+        $Q -q -c "vacuum m3_f" > /dev/null 2>&1
+        $Q -tAc "select sum(avail) as the_map_after_the_vacuum from pg_freespace('m3_f')" >> fsm.txt
+        $Q -q -c "insert into m3_f values (401, 'the new row')" > /dev/null 2>&1
+        $Q -tAc "select ctid as where_it_landed, (select avail from pg_freespace('m3_f') where blkno = 0) as the_map_still_says, (select upper - lower from page_header(get_raw_page('m3_f', 0))) as the_real_gap from m3_f where id = 401" >> fsm.txt
+        $Q -tAc "select (select avail from pg_freespace('m3_f') where blkno = 0) > (select upper - lower from page_header(get_raw_page('m3_f', 0))) as the_map_is_behind_the_page" >> fsm.txt
+        $Q -q -c "create table m3_v (id int, note text) with (autovacuum_enabled = false, fillfactor = 100)" -c "insert into m3_v select g, 'row number ' || g from generate_series(1, 400) g" -c "create index m3_v_id on m3_v (id)" -c "analyze m3_v" > /dev/null 2>&1
+        $Q -tAc "select count(*) as functions_pg_visibility_has from pg_depend d join pg_extension e on e.oid = d.refobjid where e.extname = 'pg_visibility' and d.classid = 'pg_proc'::regclass" > vm.txt
+        $Q -tAc "select pg_relation_size('m3_v', 'vm') as the_map_before_any_vacuum, (select all_visible from pg_visibility_map_summary('m3_v')) as all_visible_pages, (select all_frozen from pg_visibility_map_summary('m3_v')) as all_frozen_pages" >> vm.txt
+        $Q -q -c "vacuum m3_v" > /dev/null 2>&1
+        $Q -tAc "select pg_relation_size('m3_v', 'vm') as the_map_now, (select all_visible from pg_visibility_map_summary('m3_v')) as all_visible_pages, (select all_frozen from pg_visibility_map_summary('m3_v')) as all_frozen_pages" >> vm.txt
+        $Q -c "select blkno, all_visible, all_frozen, pd_all_visible from pg_visibility('m3_v')" >> vm.txt
+        $Q -c "explain (analyze on, costs off, timing off, summary off, buffers off) select id from m3_v where id between 1 and 15" 2>&1 | grep -E "Index Only Scan|Heap Fetches" >> vm.txt
+        $Q -q -c "update m3_v set note = 'changed' where id = 1" > /dev/null 2>&1
+        $Q -tAc "select count(*) as pages_no_longer_all_visible from pg_visibility('m3_v') where not all_visible" >> vm.txt
+        $Q -c "explain (analyze on, costs off, timing off, summary off, buffers off) select id from m3_v where id between 1 and 15" 2>&1 | grep -E "Heap Fetches" >> vm.txt
+        $Q -q -c "vacuum m3_v" > /dev/null 2>&1
+        $Q -c "explain (analyze on, costs off, timing off, summary off, buffers off) select id from m3_v where id between 1 and 15" 2>&1 | grep -E "Heap Fetches" >> vm.txt
+        $Q -q -c "vacuum freeze m3_v" > /dev/null 2>&1
+        $Q -c "select * from pg_visibility_map_summary('m3_v')" >> vm.txt
+        $Q -tAc "select count(*) as tuples_the_first_check_disagrees_about from pg_check_visible('m3_v')" >> vm.txt
+        $Q -tAc "select count(*) as tuples_the_second_check_disagrees_about from pg_check_frozen('m3_v')" >> vm.txt
+        $Q -tAc "select pg_truncate_visibility_map('m3_v')::text = '' as the_function_returns_nothing, pg_relation_size('m3_v', 'vm') as the_fork_is_now" >> vm.txt
+        $Q -c "explain (analyze on, costs off, timing off, summary off, buffers off) select id from m3_v where id between 1 and 15" 2>&1 | grep -E "Heap Fetches" >> vm.txt
+        $Q -q -c "vacuum m3_v" > /dev/null 2>&1
+        $Q -c "select * from pg_visibility_map_summary('m3_v')" >> vm.txt
+        $Q -tAc "select 32768 as pages_one_map_page_covers, pg_size_pretty((32768 * 8192)::bigint) as in_units, 32 as the_skip_threshold, 2 as bits_a_page" >> vm.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        echo "the cluster is stopped" >> vm.txt
+        rm -rf pgd
+    - id: p-ps-wal
+      title: The log, the limits and the other two engines
+      goal: |
+        Work in `/home/learner/lab/exam-m55/four`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5474 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, install `pg_walinspect`, and stop it and remove the directory at the end. The MySQL half works in the `learner` database on the course server and the SQLite half in files of your own, and both take everything of theirs out again.
+
+        Record in `wal.txt` a boolean that the insert point is never behind the write point and one that a quiet cluster has written what it flushed with the type of a position and the segment size, then a boolean that a position is two hexadecimal numbers with a slash with the high half and a boolean about the digits of the low half and the type a subtraction gives, then three booleans about what one insert cost and about the signed distance being symmetric and the log only moving forward, then the segment name with a boolean that there is an offset and the length of the name, then the timeline and the segment number out of the name with the segments in one log and what a log is in units, then the segments in `pg_wal` with the markers waiting, then a switch with the name it closed and the one it writes now, then the segments after it, then the extension version with its function count, then the records of one insert grouped by resource manager over the three that are the statement own, then the length of the commit record, then the first update after a checkpoint with a boolean that it carries an image and one that the image is most of it, then a second update of the same row with a boolean that it is only the change and one that there is no image, then the three settings behind that, then a boolean that the redo point is behind the current position with the segment recovery would start in and the timeline, then three booleans about the replay distance before and after a checkpoint, and the three columns of the recovery part of the control file on a cluster that never recovered.
+
+        Record in `limits.txt` the identifier limit with what one name value costs and the length of the name type, then a table whose name is too long with the notice the server prints and the name it kept with its length, then a table of 1600 columns with what the catalogue says and the system columns as well, then the refusal 1601 columns get, then a drop and an add with the refusal and how many attributes are recorded as dropped and the highest number, then a table with no columns at all with what one of its rows costs and the size of its file, then the refusal a ten thousand character value gets in a column that may not be toasted, then the maximum the message names with the page header and one line pointer beside the limit on one value in bytes and in units, then the refusal an index on an incompressible 3200 character value gets, then the prefix index that works, then the entry limit beside a third of a page with the index count, then the refusal a 33 column index gets, then the refusal a function of 101 arguments gets, then a hundred thousand rows of one boolean with the row and the file and the pages and the bytes a row and the rows a page, then the same three columns in two orders with both rows and what the columns hold and the difference in bytes and in units and as a percentage, and the six hard numbers on one line.
+
+        Record in `engines.txt` the packet limit and the page size and the row format of the other server with its identifier limit and the columns a table may declare, then the refusal a 65 character name gets, then the 64 character name that works with its length, then a table of 1017 columns with the count the catalogue reports, then the refusal 1018 get, then the refusal four maximum width varchar columns get, then two columns adding to 65200 bytes with the declared row limit and what a page allows, then the refusal an index on a 1024 character column gets, then the prefix index that works with the prefix it indexed and the key limit and that prefix in bytes, then the refusal a 17 part index gets, then the refusal a 65th index gets with the number that worked, then a thousand rows with the row count and the bytes a row and both lengths, then the three hidden columns with their total and the record header, and the drop with a count proving no table of mine is left.
+
+        Record in `compare.txt` a SQLite table of 2000 columns with its column count, then the refusal 2001 get with the tables in the file, then a name of 203 characters with the length it took, then how many compile options begin with MAX with four of them by name, then the page count limit with the terabytes a file could hold, then a database of a thousand single integer rows with its pages and page size and a line saying how many bytes the file is, then the payload and unused bytes and pages and the payload a row from `dbstat` with an integrity check, then a cluster of your own whose ten thousand boolean rows report the port and the row and the file and the bytes a row, and a three row table naming each engine with its limits and what a row costs beyond its data, with a line saying both clusters are stopped and the files are gone.
+      folder: /home/learner/lab/exam-m55/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m55/four
+        cd /home/learner/lab/exam-m55/four
+        rm -f wal.txt limits.txt engines.txt compare.txt initdb.log lab.log m4.db m4b.db
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd arch
+        mysql learner -e "drop table if exists m4_small, m4_key, m4_row, m4_1017, m4_1018, m4_4097, m4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" > /dev/null 2>&1
+      hints:
+        - 'A page that is nearly empty makes a small image because an image leaves out the hole, so fill the page before the checkpoint'
+        - 'Filter the block readings to the file number of your own table, because the sessions that read a position can log images of catalogue pages after a checkpoint'
+        - 'The identifier here is truncated with a notice and the statement succeeds, while the other server refuses the name outright'
+        - 'A dropped column is not removed from the catalogue because the attributes after it are addressed by number, so dropping one does not free a slot'
+      checks:
+        - name: "the log, a position and a segment name"
+          run: cd /home/learner/lab/exam-m55/four && test -s wal.txt && cat wal.txt
+          expect: |
+            t|t|pg_lsn|16MB
+            t|0|t|numeric
+            t|t|t
+            000000010000000000000001|t|24
+            1|1|256|4096 MB
+            1|0
+            000000010000000000000001|000000010000000000000002
+            1
+            1.1|4
+             resource_manager | records 
+            ------------------+---------
+             Btree            |       1
+             Heap             |       1
+             Transaction      |       1
+            (3 rows)
+
+            34
+             record_type | it_carries_an_image | the_image_is_most_of_it 
+            -------------+---------------------+-------------------------
+             HOT_UPDATE  | t                   | t
+            (1 row)
+
+             record_type | it_is_only_the_change | no_image_this_time 
+            -------------+-----------------------+--------------------
+             HOT_UPDATE  | t                     | t
+            (1 row)
+
+            data_checksums|on
+            full_page_writes|on
+            wal_log_hints|off
+            t|000000010000000000000002|1
+            t|t|t
+            0/0|0/0|f
+        - name: "the limits and what a row costs"
+          run: cd /home/learner/lab/exam-m55/four && test -s limits.txt && cat limits.txt
+          expect: |
+            63|64|64
+            NOTICE:  identifier "m4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" will be truncated to "m4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+            CREATE TABLE
+            m4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa|63
+            1600|6
+            psql:wide2.sql:1: ERROR:  tables can have at most 1600 columns
+            ALTER TABLE
+            ERROR:  tables can have at most 1600 columns
+            1|1600
+            24|8192
+            ERROR:  row is too big: size 10032, maximum size 8160
+            8160|24|4|1073741824|1024 MB
+            ERROR:  index row size 3216 exceeds btree version 4 maximum 2704 for index "m4_idx_t_idx"
+            DETAIL:  Index row references tuple (0,1) in relation "m4_idx".
+            HINT:  Values larger than 1/3 of a buffer page cannot be indexed.
+            Consider a function index of an MD5 hash of the value, or use full text indexing.
+            CREATE INDEX
+            2704|2722|1
+            psql:idx.sql:1: ERROR:  cannot use more than 32 columns in an index
+            psql:fn.sql:1: ERROR:  functions cannot have more than 100 arguments
+            25|3629056|443|36.3|225
+            44|40|16|786432|768 kB|15.1
+            32 TB|1024 MB|1600|32|100|63
+        - name: "the same limits in the other server"
+          run: cd /home/learner/lab/exam-m55/four && test -s engines.txt && cat engines.txt
+          expect: |
+            67108864	16384	dynamic	64	4096
+            ERROR 1059 (42000) at line 1: Identifier name 'm4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa' is too long
+            m4_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa	64
+            1017
+            ERROR 1117 (HY000) at line 1: Too many columns
+            ERROR 1118 (42000) at line 1: Row size too large. The maximum row size for the used table type, not counting BLOBs, is 65535. This includes storage overhead, check the manual. You have to change some columns to TEXT or BLOBs
+            65200	65535	8126
+            ERROR 1071 (42000) at line 1: Specified key was too long; max key length is 3072 bytes
+            m4_key_p	768	3072	3072
+            ERROR 1070 (42000) at line 1: Too many key parts specified; max 16 parts allowed
+            ERROR 1069 (42000) at line 1: Too many keys specified; max 64 keys allowed
+            64
+            1000	65	65536	3145728
+            6	6	7	19	5
+            0
+        - name: "SQLite and the three engines side by side"
+          run: cd /home/learner/lab/exam-m55/four && test -s compare.txt && cat compare.txt
+          expect: |
+            2000
+            Parse error near line 1: too many columns on s4_2001
+            1
+            203
+            17
+            MAX_COLUMN=2000
+            MAX_FUNCTION_ARG=127
+            MAX_LENGTH=1000000000
+            MAX_PAGE_COUNT=0xfffffffe
+            4294967294|16.0
+            5|4096
+            the file is 20480 bytes
+            3872|7587|4|3.87
+            ok
+            5474|25|368640|36.9
+               engine    |                      its_limits                      |        what_a_row_costs         
+            -------------+------------------------------------------------------+---------------------------------
+             this server | 1600 columns, 63 characters, 8160 bytes a row        | 36 bytes for one byte of data
+             MySQL       | 1017 columns, 64 characters, 8126 bytes a record     | 65 bytes for four bytes of data
+             SQLite      | 2000 columns, no name limit, a billion bytes a value | under four bytes a row
+            (3 rows)
+
+            both clusters are stopped and the files are gone
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m55/four
+        W=/home/learner/lab/exam-m55/four
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        rm -rf pgd arch
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5474" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5474 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5474 -d postgres"
+        $Q -q -c "create extension pg_walinspect" -c "create table m4_u (id int primary key, n int, pad text) with (autovacuum_enabled = false, fillfactor = 90)" -c "insert into m4_u select g, g, repeat('x', 60) from generate_series(1, 60) g" -c "select count(*) from m4_u" > /dev/null 2>&1
+        $Q -tAc "select pg_current_wal_insert_lsn() >= pg_current_wal_lsn() as the_insert_point_is_never_behind, pg_current_wal_lsn() = pg_current_wal_flush_lsn() as a_quiet_cluster_has_written_what_it_flushed, pg_typeof(pg_current_wal_flush_lsn()) as the_type, current_setting('wal_segment_size') as the_segment_size" > wal.txt
+        $Q -tAc "select pg_current_wal_lsn()::text ~ '^[0-9A-F]+/[0-9A-F]+\$' as two_hexadecimal_numbers_with_a_slash, split_part(pg_current_wal_lsn()::text, '/', 1) as the_high_half, length(split_part(pg_current_wal_lsn()::text, '/', 2)) <= 8 as the_low_half_is_at_most_eight_digits, pg_typeof(pg_current_wal_lsn() - '0/0'::pg_lsn) as a_subtraction_gives" >> wal.txt
+        A=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into m4_u values (61, 61, 'one more row')" > /dev/null 2>&1
+        B=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -tAc "select '$B'::pg_lsn - '$A'::pg_lsn between 100 and 1000 as one_insert_is_a_few_hundred_bytes, pg_wal_lsn_diff('$B', '$A') = -pg_wal_lsn_diff('$A', '$B') as the_signed_distance_is_symmetric, '$B'::pg_lsn > '$A'::pg_lsn as the_log_only_moves_forward" >> wal.txt
+        $Q -tAc "select pg_walfile_name(pg_current_wal_lsn()) as the_segment, (pg_walfile_name_offset(pg_current_wal_lsn())).file_offset > 0 as it_has_an_offset, length(pg_walfile_name(pg_current_wal_lsn())) as characters" >> wal.txt
+        $Q -tAc "select ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 1, 8))::bit(32)::int as the_timeline, ('x' || substr(pg_walfile_name(pg_current_wal_lsn()), 17, 8))::bit(32)::int as which_segment, 4294967296 / 16777216 as segments_in_one_log, pg_size_pretty(4294967296::bigint) as a_log_is" >> wal.txt
+        $Q -tAc "select (select count(*) from pg_ls_dir('pg_wal') d where d ~ '^[0-9A-F]{24}\$') as segments_before_the_switch, (select count(*) from pg_ls_dir('pg_wal/archive_status')) as markers_waiting" >> wal.txt
+        $Q -tAc "select pg_walfile_name(pg_switch_wal()) as the_one_it_closed, pg_walfile_name(pg_current_wal_lsn()) as the_one_it_writes_now" >> wal.txt
+        $Q -tAc "select (select count(*) from pg_ls_dir('pg_wal') d where d ~ '^[0-9A-F]{24}\$') as segments_after_the_switch" >> wal.txt
+        $Q -tAc "select extversion as pg_walinspect, (select count(*) from pg_depend d join pg_extension e on e.oid = d.refobjid where e.extname = 'pg_walinspect' and d.classid = 'pg_proc'::regclass) as its_functions from pg_extension where extname = 'pg_walinspect'" >> wal.txt
+        C=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into m4_u values (62, 62, 'and another')" > /dev/null 2>&1
+        D=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -c "select resource_manager, count(*) as records from pg_get_wal_records_info('$C', '$D') where resource_manager in ('Heap', 'Btree', 'Transaction') group by resource_manager order by resource_manager" >> wal.txt
+        $Q -tAc "select record_length as a_commit_record_is from pg_get_wal_records_info('$C', '$D') where resource_manager = 'Transaction'" >> wal.txt
+        $Q -q -c "checkpoint" > /dev/null 2>&1
+        E=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "update m4_u set n = n + 1 where id = 1" > /dev/null 2>&1
+        F2=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -c "select record_type, record_length > 4000 as it_carries_an_image, block_fpi_length > 4000 as the_image_is_most_of_it from pg_get_wal_block_info('$E', '$F2') where relfilenode = (select relfilenode from pg_class where relname = 'm4_u') and relforknumber = 0" >> wal.txt
+        G=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "update m4_u set n = n + 1 where id = 1" > /dev/null 2>&1
+        H=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -c "select record_type, record_length < 300 as it_is_only_the_change, block_fpi_length = 0 as no_image_this_time from pg_get_wal_block_info('$G', '$H') where relfilenode = (select relfilenode from pg_class where relname = 'm4_u') and relforknumber = 0" >> wal.txt
+        $Q -tAc "select name, setting from pg_settings where name in ('full_page_writes', 'wal_log_hints', 'data_checksums') order by name" >> wal.txt
+        $Q -tAc "select pg_current_wal_lsn() > redo_lsn as the_redo_point_is_behind_us, pg_walfile_name(redo_lsn) as the_segment_recovery_starts_in, timeline_id as the_timeline from pg_control_checkpoint()" >> wal.txt
+        $Q -q -c "insert into m4_u select g, g, 'filler' from generate_series(100, 300) g" > /dev/null 2>&1
+        I1=$($Q -tAc "select pg_wal_lsn_diff(pg_current_wal_lsn(), redo_lsn) from pg_control_checkpoint()")
+        $Q -q -c "checkpoint" > /dev/null 2>&1
+        I2=$($Q -tAc "select pg_wal_lsn_diff(pg_current_wal_lsn(), redo_lsn) from pg_control_checkpoint()")
+        $Q -tAc "select $I1 > 10000 as the_replay_distance_grew, $I2 < 1000 as and_the_checkpoint_collapsed_it, $I1 > $I2 as the_one_is_larger_than_the_other" >> wal.txt
+        $Q -tAc "select min_recovery_end_lsn::text as a_cluster_that_never_recovered, backup_start_lsn::text as and_was_never_restored, end_of_backup_record_required as nor_is_a_backup_in_progress from pg_control_recovery()" >> wal.txt
+        $Q -tAc "select current_setting('max_identifier_length') as the_identifier_limit, pg_column_size('x'::name) as one_name_value_costs, (select typlen from pg_type where typname = 'name') as the_name_type_is" > limits.txt
+        N=$(printf 'a%.0s' $(seq 1 61))
+        $Q -c "create table m4_$N (id int)" >> limits.txt 2>&1
+        $Q -tAc "select relname, length(relname) as it_kept from pg_class where relname like 'm4_aaa%'" >> limits.txt
+        $Q -tAc "select 'create table m4_1600 (' || string_agg(format('c%s int', g), ', ') || ')' from generate_series(1, 1600) g" > wide.sql
+        $Q -f wide.sql > /dev/null 2>&1
+        $Q -tAc "select relnatts as the_catalogue_says, (select count(*) from pg_attribute where attrelid = 'm4_1600'::regclass and attnum < 0) as system_columns_as_well from pg_class where relname = 'm4_1600'" >> limits.txt
+        $Q -tAc "select 'create table m4_1601 (' || string_agg(format('c%s int', g), ', ') || ')' from generate_series(1, 1601) g" > wide2.sql
+        $Q -f wide2.sql >> limits.txt 2>&1
+        $Q -c "alter table m4_1600 drop column c1" >> limits.txt 2>&1
+        $Q -c "alter table m4_1600 add column c1601 int" >> limits.txt 2>&1
+        $Q -tAc "select count(*) filter (where attisdropped) as dropped_but_still_recorded, max(attnum) as the_highest_number from pg_attribute where attrelid = 'm4_1600'::regclass and attnum > 0" >> limits.txt
+        $Q -q -c "create table m4_none ()" -c "insert into m4_none default values" > /dev/null 2>&1
+        $Q -tAc "select pg_column_size(t.*) as a_row_with_no_columns, pg_relation_size('m4_none') as its_file from m4_none t" >> limits.txt
+        $Q -q -c "create table m4_big (a text)" -c "alter table m4_big alter column a set storage plain" > /dev/null 2>&1
+        $Q -c "insert into m4_big values (repeat('x', 10000))" >> limits.txt 2>&1
+        $Q -tAc "select 8192 - 32 as the_maximum_the_message_names, 24 as a_page_header, 4 as one_line_pointer, (2^30)::bigint as the_varlena_limit, pg_size_pretty((2^30)::bigint) as in_units" >> limits.txt
+        $Q -q -c "create table m4_idx (t text)" -c "insert into m4_idx select string_agg(md5(g::text), '') from generate_series(1, 100) g" > /dev/null 2>&1
+        $Q -c "create index on m4_idx (t)" >> limits.txt 2>&1
+        $Q -c "create index on m4_idx (left(t, 2692))" >> limits.txt 2>&1
+        $Q -tAc "select 2704 as the_entry_limit, (8192 - 24) / 3 as a_third_of_a_page, (select count(*) from pg_index where indrelid = 'm4_idx'::regclass) as indexes_it_has" >> limits.txt
+        $Q -tAc "select 'create index m4_33 on m4_1600 (' || string_agg(format('c%s', g), ', ') || ')' from generate_series(2, 34) g" > idx.sql
+        $Q -f idx.sql >> limits.txt 2>&1
+        $Q -tAc "select 'create function m4_f(' || string_agg(format('a%s int', g), ', ') || ') returns int as \$q\$ select 1 \$q\$ language sql' from generate_series(1, 101) g" > fn.sql
+        $Q -f fn.sql >> limits.txt 2>&1
+        $Q -q -c "create table m4_bool (flag boolean) with (autovacuum_enabled = false, fillfactor = 100)" -c "insert into m4_bool select true from generate_series(1, 100000) g" > /dev/null 2>&1
+        $Q -tAc "select pg_column_size(t.*) as the_row, pg_relation_size('m4_bool') as the_file, pg_relation_size('m4_bool') / 8192 as pages, round(pg_relation_size('m4_bool')::numeric / 100000, 1) as bytes_a_row, (100000 / (pg_relation_size('m4_bool') / 8192)) as rows_a_page from m4_bool t limit 1" >> limits.txt
+        $Q -q -c "create table m4_pad1 (a int, b bigint, c int) with (autovacuum_enabled = false, fillfactor = 100)" -c "create table m4_pad2 (b bigint, a int, c int) with (autovacuum_enabled = false, fillfactor = 100)" -c "insert into m4_pad1 select 1, 2, 3 from generate_series(1, 100000) g" -c "insert into m4_pad2 select 2, 1, 3 from generate_series(1, 100000) g" > /dev/null 2>&1
+        $Q -tAc "select (select pg_column_size(t.*) from m4_pad1 t limit 1) as the_first_row, (select pg_column_size(t.*) from m4_pad2 t limit 1) as the_second_row, 16 as the_columns_hold, pg_relation_size('m4_pad1') - pg_relation_size('m4_pad2') as the_difference, pg_size_pretty((pg_relation_size('m4_pad1') - pg_relation_size('m4_pad2'))::bigint) as in_units, round(100.0 * (pg_relation_size('m4_pad1') - pg_relation_size('m4_pad2')) / pg_relation_size('m4_pad1'), 1) as as_a_percentage" >> limits.txt
+        $Q -tAc "select pg_size_pretty((4294967296::bigint * 8192)) as the_largest_table, pg_size_pretty((2^30)::bigint) as the_largest_value, 1600 as columns_a_table, 32 as columns_an_index, 100 as arguments_a_function, 63 as an_identifier" >> limits.txt
+        mysql learner -N -e "select @@max_allowed_packet, @@innodb_page_size, @@innodb_default_row_format, 64 as the_identifier_limit, 4096 as columns_a_table_may_declare" > engines.txt 2>&1
+        MN=$(printf 'a%.0s' $(seq 1 62))
+        mysql learner -e "create table m4_$MN (id int)" >> engines.txt 2>&1
+        MO=$(printf 'a%.0s' $(seq 1 61))
+        mysql learner -e "create table m4_$MO (id int)" >> engines.txt 2>&1
+        mysql learner -N -e "select table_name, length(table_name) as it_kept from information_schema.tables where table_schema = 'learner' and table_name like 'm4_aaa%'" >> engines.txt 2>&1
+        seq 1 1017 | awk '{printf "c%s int,", $1}' | sed -e 's/^/create table m4_1017 (/' -e 's/,$/);/' > wide.sql
+        mysql learner < wide.sql >> engines.txt 2>&1
+        mysql learner -N -e "select count(*) as columns_the_catalogue_reports from information_schema.columns where table_schema = 'learner' and table_name = 'm4_1017'" >> engines.txt 2>&1
+        seq 1 1018 | awk '{printf "c%s int,", $1}' | sed -e 's/^/create table m4_1018 (/' -e 's/,$/);/' > wide2.sql
+        mysql learner < wide2.sql >> engines.txt 2>&1
+        mysql learner -e "create table m4_row (a varchar(16383), b varchar(16383), c varchar(16383), d varchar(16383))" >> engines.txt 2>&1
+        mysql learner -e "create table m4_row (a varchar(16000), b varchar(300))" >> engines.txt 2>&1
+        mysql learner -N -e "select 65200 as two_columns_add_to, 65535 as the_declared_row_limit, 8126 as what_a_page_allows" >> engines.txt 2>&1
+        mysql learner -e "create table m4_key (p varchar(1024), index (p))" >> engines.txt 2>&1
+        mysql learner -e "create table m4_key (p varchar(1024), index m4_key_p (p(768)))" >> engines.txt 2>&1
+        mysql learner -N -e "select index_name, sub_part as the_prefix_it_indexed, 3072 as the_key_limit, 768 * 4 as that_prefix_in_bytes from information_schema.statistics where table_schema = 'learner' and table_name = 'm4_key'" >> engines.txt 2>&1
+        seq 1 17 | awk '{printf "c%s int,", $1}' | sed -e 's/^/create table m4_small (/' -e 's/,$/, index (/' > idx.sql
+        seq 1 17 | awk '{printf "c%s,", $1}' | sed -e 's/,$/));/' >> idx.sql
+        tr -d '\n' < idx.sql > idx2.sql
+        mysql learner < idx2.sql >> engines.txt 2>&1
+        mysql learner -e "create table m4_small (id int)" >> engines.txt 2>&1
+        for J in $(seq 1 64); do echo "alter table m4_small add index i$J (id);"; done > many.sql
+        mysql learner < many.sql >> engines.txt 2>&1
+        mysql learner -e "alter table m4_small add index i65 (id)" >> engines.txt 2>&1
+        mysql learner -N -e "select count(*) as indexes_that_worked from information_schema.statistics where table_schema = 'learner' and table_name = 'm4_small'" >> engines.txt 2>&1
+        mysql learner -e "insert into m4_small select 1 from information_schema.columns limit 1000" > /dev/null 2>&1
+        mysql learner -e "analyze table m4_small" > /dev/null 2>&1
+        mysql learner -N -e "select table_rows, avg_row_length as bytes_a_row, data_length, index_length from information_schema.tables where table_schema = 'learner' and table_name = 'm4_small'" >> engines.txt 2>&1
+        mysql learner -N -e "select 6 as a_row_id, 6 as a_transaction_id, 7 as a_rollback_pointer, 6 + 6 + 7 as the_hidden_columns, 5 as the_record_header" >> engines.txt 2>&1
+        mysql learner -e "drop table m4_1017, m4_row, m4_key, m4_small, m4_$MO" > /dev/null 2>&1
+        mysql learner -N -e "select count(*) as tables_of_mine_left from information_schema.tables where table_schema = 'learner' and table_name like 'm4%'" >> engines.txt 2>&1
+        seq 1 2000 | awk '{printf "c%s int,", $1}' | sed -e 's/^/create table s4_2000 (/' -e 's/,$/);/' > sq.sql
+        stdbuf -oL sqlite3 m4.db < sq.sql > compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select count(*) as columns from pragma_table_info('s4_2000')" >> compare.txt 2>&1
+        seq 1 2001 | awk '{printf "c%s int,", $1}' | sed -e 's/^/create table s4_2001 (/' -e 's/,$/);/' > sq2.sql
+        stdbuf -oL sqlite3 m4.db < sq2.sql >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select count(*) as tables_in_the_file from sqlite_master where type = 'table'" >> compare.txt 2>&1
+        LN=$(printf 'a%.0s' $(seq 1 200))
+        stdbuf -oL sqlite3 m4.db "create table s4_$LN (id int)" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select length(name) as the_length_it_took from sqlite_master where name like 's4_aaa%'" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select count(*) as options_beginning_with_max from pragma_compile_options where compile_options like 'MAX%'" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select compile_options from pragma_compile_options where compile_options in ('MAX_COLUMN=2000', 'MAX_LENGTH=1000000000', 'MAX_FUNCTION_ARG=127', 'MAX_PAGE_COUNT=0xfffffffe') order by compile_options" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4.db "select (select * from pragma_max_page_count()) as the_page_count_limit, round((select * from pragma_max_page_count()) * 4096.0 / 1024 / 1024 / 1024 / 1024, 1) as the_terabytes_a_file_could_hold" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4b.db "create table s4_one (n integer)" "insert into s4_one select value from generate_series(1, 1000)" "select (select * from pragma_page_count()) as pages, (select * from pragma_page_size()) as page_size" >> compare.txt 2>&1
+        echo "the file is $(stat -c %s m4b.db) bytes" >> compare.txt
+        stdbuf -oL sqlite3 m4b.db "select sum(payload) as the_payload, sum(unused) as unused_bytes, count(*) as pages, round(sum(payload) / 1000.0, 2) as the_payload_a_row from dbstat where name = 's4_one'" >> compare.txt 2>&1
+        stdbuf -oL sqlite3 m4b.db "pragma integrity_check" >> compare.txt 2>&1
+        $Q -q -c "create table m4_cmp (flag boolean) with (autovacuum_enabled = false, fillfactor = 100)" -c "insert into m4_cmp select true from generate_series(1, 10000) g" > /dev/null 2>&1
+        $Q -tAc "select current_setting('port') as the_port, pg_column_size(t.*) as the_row, pg_relation_size('m4_cmp') as the_file, round(pg_relation_size('m4_cmp')::numeric / 10000, 1) as bytes_a_row from m4_cmp t limit 1" >> compare.txt
+        $Q -c "select * from (values ('this server', '1600 columns, 63 characters, 8160 bytes a row', '36 bytes for one byte of data'), ('MySQL', '1017 columns, 64 characters, 8126 bytes a record', '65 bytes for four bytes of data'), ('SQLite', '2000 columns, no name limit, a billion bytes a value', 'under four bytes a row')) as t(engine, its_limits, what_a_row_costs)" >> compare.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd arch m4.db m4b.db
+        echo "both clusters are stopped and the files are gone" >> compare.txt

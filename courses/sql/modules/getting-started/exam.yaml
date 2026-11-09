@@ -1,0 +1,481 @@
+id: getting-started-exam
+title: "[[getting-started]] exam: a first table, in both engines"
+intro: |
+  The practical part asks you to build the same table in SQLite and in PostgreSQL and answer one question from both, to find three answers in the help that is installed on the machine, and to show what each engine does with a second writer.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-table-vs-file
+    question: A column in a table is declared integer and not null. What does the engine do that a CSV file cannot?
+    options:
+      - text: Refuse a row that leaves the column empty or puts a word in it, at the moment of the write
+        correct: true
+      - Convert the word into a number so that the row still loads
+      - Report the problem the next time somebody reads the file
+      - Nothing, since a declaration is only documentation
+    explain: A declared type and a not-null constraint are checked on the way in, so the refusal arrives with the write that broke the rule. A file of records holds whatever the writer put there, and the reader finds out later.
+  - id: e-primary-key-duplicate
+    question: A table has `id integer PRIMARY KEY` and already holds the row with id 4. You insert another row with id 4. What happens?
+    options:
+      - text: The insert fails and nothing is stored
+        correct: true
+      - Both rows are stored, and later reads see two
+      - The second row replaces the first
+      - The second row is stored with a new id
+    explain: A primary key is unique and the engine enforces it, so the statement fails. Replacing an existing row is what `ON CONFLICT DO UPDATE` asks for explicitly; it is never the default.
+  - id: e-sqlite-file-creation
+    question: You run the sqlite3 shell with a filename that does not exist and quit without running a statement. What is on disk?
+    options:
+      - text: Nothing, because the file is created by the first write
+        correct: true
+      - An empty file of zero bytes
+      - A file holding an empty schema, about four kilobytes
+      - A file and a journal beside it
+    explain: SQLite creates the database file when something is first written to it. Opening a name is not a write, so a session that only looks around leaves nothing behind.
+  - id: e-sqlite-dot-commands
+    question: Why is `.tables` not a SQL statement?
+    options:
+      - text: It is a command of the sqlite3 shell, which interprets lines beginning with a dot itself
+        correct: true
+      - It is SQL, but only in SQLite
+      - It is a PRAGMA with a shorter spelling
+      - It is SQL that the shell rewrites into a query against sqlite_master
+    explain: Dot commands belong to the shell, not to the engine, so they need no semicolon and are unavailable to a driver. A program asks `sqlite_master` instead.
+  - id: e-sqlite-continuation
+    question: You type a statement into the sqlite3 shell, press Enter, and the prompt changes to `(x1...>`. What is it telling you?
+    options:
+      - text: The statement is unfinished, and one quote or bracket is still open
+        correct: true
+      - The last statement produced one row
+      - The shell is waiting for a dot command
+      - The database is locked by another writer
+    explain: The continuation prompt means the parser has not seen the end of the statement; the characters in it count the open quotes and parentheses. A semicolon, or closing what is open, finishes it.
+  - id: e-psql-peer
+    question: In this sandbox, `psql` with no arguments connects with no password. Why?
+    options:
+      - text: The connection goes over a Unix socket, and the server trusts the operating system user it reports
+        correct: true
+      - The password is cached in the learner's home directory
+      - PostgreSQL has no passwords for superusers
+      - psql sends an empty password, which the server accepts
+    explain: Peer authentication over the socket asks the kernel who the other end is and maps that name to a role. Over TCP there is no such answer, which is why the same command against 127.0.0.1 asks for a password.
+  - id: e-psql-tcp-no-password
+    question: "`psql -w \"host=127.0.0.1 dbname=learner\"` fails at once with `fe_sendauth: no password supplied`. What does that tell you?"
+    options:
+      - text: The server asked for a password and `-w` forbade psql from prompting for one
+        correct: true
+      - The server is not listening on 127.0.0.1
+      - The learner role has no password set on the server
+      - The host name was not resolved
+    explain: The error comes from the client rather than the server. The exchange reached the point of asking for a password, and `-w` means never prompt; without it, psql would have waited at a prompt.
+  - id: e-conninfo-backend-pid
+    question: "`\\conninfo` reports a Backend PID. What is that process?"
+    options:
+      - text: The server process started for this one connection, which lives until the client disconnects
+        correct: true
+      - The postmaster, which every client shares
+      - The psql process on the client side
+      - The autovacuum worker assigned to this session
+    explain: PostgreSQL forks one backend per connection. That is why a thousand idle connections cost a thousand processes, and why pooling matters.
+  - id: e-template-databases
+    question: A fresh cluster lists `postgres`, `template0`, `template1` and your own database. What is `template1` for?
+    options:
+      - text: It is the pattern copied when a new database is created, so anything added to it appears in later databases
+        correct: true
+      - It is a backup of `postgres`, kept for recovery
+      - It holds the shared catalog that all databases read
+      - It is the database psql connects to when none is named
+    explain: "`CREATE DATABASE` copies `template1` by default; `template0` is the pristine copy that is never modified, so it can be used when an unmodified starting point is needed."
+  - id: e-select-row-count
+    question: psql prints `(3 rows)` under a result. Where does that line come from?
+    options:
+      - text: psql, which counts what it received and prints a footer
+        correct: true
+      - The server, as the last row of the result
+      - The `count(*)` that psql adds to every query
+      - The driver protocol, as a required trailer
+    explain: The footer is psql's own formatting, which is why `-t` removes it and a program using a driver never sees it. The server sends rows and a command tag.
+  - id: e-insert-tag
+    question: An insert of ten rows reports `INSERT 0 10`. What is the 0?
+    options:
+      - text: An OID, which is zero for ordinary tables and survives only for compatibility
+        correct: true
+      - The number of rows that failed
+      - The number of rows replaced
+      - The id of the first row inserted
+    explain: The tag is `INSERT <oid> <count>`. The OID field was for tables created with OIDs, which modern PostgreSQL does not have, so it is always zero; the count is what matters.
+  - id: e-order-by-nulls-desc
+    question: A column holds some nulls. You run `ORDER BY minutes DESC LIMIT 1` to find the largest. What do you get?
+    options:
+      - text: A row whose minutes are null, because nulls sort first in a descending order
+        correct: true
+      - The largest non-null value, because nulls are skipped
+      - An error, because nulls cannot be ordered
+      - The smallest value, because DESC reverses the nulls too
+    explain: PostgreSQL treats null as larger than everything for the purposes of sorting, so a descending sort puts nulls at the top. `ORDER BY minutes DESC NULLS LAST` asks for what you meant.
+  - id: e-alias-in-where
+    question: "`SELECT minutes / 60 AS hours FROM visits WHERE hours > 1` fails with `column \"hours\" does not exist`, but `ORDER BY hours` works. Why?"
+    options:
+      - text: WHERE is evaluated before the select list exists, and ORDER BY after it
+        correct: true
+      - ORDER BY accepts any expression, while WHERE accepts only columns
+      - The alias is only visible to clauses written after it on the line
+      - WHERE needs the alias in double quotes
+    explain: Clause order, not line order, decides. Rows are filtered before the select list is computed, so the alias does not exist yet; sorting happens after it is computed, so there it does.
+  - id: e-integer-division
+    question: "`SELECT 7 / 2` returns 3. What happened?"
+    options:
+      - text: Both operands are integers, so the division is integer division and the remainder is discarded
+        correct: true
+      - The result was rounded to the nearest integer
+      - The column was declared integer, so the value was truncated on output
+      - psql formatted the number without its decimals
+    explain: The types of the operands pick the operator. One operand written as `7.0`, or a cast, gives numeric division; `3.5` rounded to 3 would be rounding, which is not what truncation does with 7.9.
+  - id: e-limit-without-order
+    question: Why is `SELECT * FROM visits LIMIT 5` without an ORDER BY a poor way to take a page?
+    options:
+      - text: The engine may return any five rows, and a different five on the next run
+        correct: true
+      - LIMIT is not allowed without ORDER BY
+      - It always returns the five oldest rows, which is rarely what is wanted
+      - It scans the whole table before discarding rows
+    explain: Without a sort there is no defined order, so the rows you get depend on the plan and on the physical state of the table. A stable page needs a sort whose ties are broken.
+  - id: e-sqlite-busy-code
+    question: Two programs write to the same SQLite file at the same time, each touching a different table. What does the second one meet?
+    options:
+      - text: "`database is locked`, result code 5, unless it has set a busy timeout"
+        correct: true
+      - A wait of a few milliseconds, then success, because the tables differ
+      - A deadlock error naming both programs
+      - Silent corruption of the file
+    explain: SQLite's write lock covers the whole database file, so a second writer is refused with SQLITE_BUSY whatever it touches. A busy timeout turns the refusal into a wait.
+  - id: e-sqlite-timeout
+    question: What does `.timeout 10000` change?
+    options:
+      - text: A busy database is retried for up to ten seconds before the write gives up
+        correct: true
+      - A query that runs longer than ten seconds is cancelled
+      - The connection is closed after ten seconds of inactivity
+      - Writes are flushed to disk every ten seconds
+    explain: The busy timeout is how long to keep retrying a locked database. It is the first thing to set in a program that writes to a SQLite file, and its absence causes most reports of database is locked.
+  - id: e-postgres-row-lock
+    question: One session has updated row 1 inside an open transaction. Another updates row 2. What does the second session see?
+    options:
+      - text: "`UPDATE 1` straight away, because the lock is on the row"
+        correct: true
+      - A wait until the first transaction commits
+      - An error, because the table is locked
+      - A serialization failure it must retry
+    explain: PostgreSQL locks the rows a statement changes, so writers collide only on the same row. Had both wanted row 1, the second would have waited for the first to end.
+  - id: e-which-process-checkpointer
+    question: Among a running server's processes you find one called checkpointer. What does it do?
+    options:
+      - text: Writes modified pages out to the data files at intervals, so that recovery has less log to replay
+        correct: true
+      - Takes a backup of the cluster at intervals
+      - Checks the data files for corruption
+      - Decides when to run autovacuum
+    explain: The checkpointer flushes dirty pages and records a checkpoint; the walwriter flushes the log, the background writer trickles pages out between checkpoints, and the autovacuum launcher starts cleanup workers.
+  - id: e-strict-tables
+    question: In SQLite, what does declaring a table STRICT change?
+    options:
+      - text: A value of the wrong type for a column is refused instead of being stored as it is
+        correct: true
+      - The table may no longer be altered
+      - Every column becomes NOT NULL
+      - The table is stored without its rowid
+    explain: Without STRICT, a column's type is an affinity rather than a contract, and a word can be stored in an integer column. STRICT makes the declaration enforceable, which is how PostgreSQL has always behaved.
+  - id: e-engine-choice-desktop
+    question: You are shipping a desktop application that keeps its own notes and settings, used by one person on one machine. Which engine fits?
+    options:
+      - text: SQLite, because the data belongs to one program and there is nothing to operate
+        correct: true
+      - PostgreSQL, because real applications need a server
+      - SQLite for the settings and PostgreSQL for the notes
+      - Either, but PostgreSQL will be faster for one user
+    explain: An embedded engine has no process to run, no port and no backups to arrange, and one writer is all a single-user application has. A server earns its operational cost when the data is shared.
+  - id: e-engine-choice-shared
+    question: Three services, on three machines, must all write the same orders. Which engine fits?
+    options:
+      - text: PostgreSQL, because the data is shared and several writers need a server
+        correct: true
+      - SQLite on a network file system, which is simpler
+      - SQLite in each service, synchronised later
+      - Either, as long as the services take turns
+    explain: Writers on other machines are exactly what a server is for; a shared file over a network file system has no reliable locking, and three independent copies have no single truth.
+  - id: e-help-h-vs-question
+    question: You want the syntax of `ALTER TABLE`, and then you want to know what the psql command `\dt` does. Which two do you use?
+    options:
+      - text: "`\\h ALTER TABLE` for the statement, `\\?` for the psql command"
+        correct: true
+      - "`\\?` for the statement, `\\h` for the psql command"
+      - "`\\h` for both, since it covers everything psql knows"
+      - "`man psql` for both, since neither is built in"
+    explain: "`\\h` is help on SQL and `\\?` is help on psql itself. Asking `\\h` about a backslash command finds nothing."
+  - id: e-help-notation-braces
+    question: "A synopsis reads `EXPLAIN [ ( option [, ...] ) ] statement` and lists `FORMAT { TEXT | XML | JSON | YAML }` among the options. What do the braces mean?"
+    options:
+      - text: If you write FORMAT you must choose exactly one of the four words
+        correct: true
+      - All four formats are produced
+      - The four words are optional and may be combined
+      - The braces are literal characters to type
+    explain: Braces with bars are a required choice; square brackets mark what may be left out. Here the whole option list is optional, but a FORMAT inside it must name one format.
+  - id: e-help-url-version
+    question: "`\\h INSERT` ends with a URL containing `/docs/18/`. Why does the version in it matter?"
+    options:
+      - text: The manual is written per release, and the website's current version may document a server you are not running
+        correct: true
+      - The number is the page's revision, not the server's version
+      - It only matters for statements added after version 18
+      - It does not; the pages are identical across versions
+    explain: Syntax, defaults and options change between releases. `\h` links to the manual for the server you are connected to, and `SELECT version()` confirms which that is.
+  - id: e-sqlstate-class
+    question: An insert fails with SQLSTATE 23505. What do the first two characters tell you?
+    options:
+      - text: The class of the error, here an integrity constraint violation
+        correct: true
+      - The PostgreSQL major version that raised it
+      - The number of rows that failed
+      - The severity, from notice to panic
+    explain: SQLSTATE is a five-character code whose first two are the class. Class 23 is integrity constraint violation, and 23505 inside it is a unique violation; 22012 is in class 22, data exception.
+  - id: e-match-on-sqlstate
+    question: Your application must retry only when an insert collided with an existing key. What should it match on?
+    options:
+      - text: The SQLSTATE the driver reports, because the code is stable and the message is not
+        correct: true
+      - The words duplicate key in the error message
+      - Any error from the insert
+      - The LOCATION field, which names the function that raised it
+    explain: Messages are translated and reworded between releases; codes are not. The LOCATION is a file and line inside the server, useful only in a bug report.
+  - id: e-sqlite-help-pattern
+    question: You half remember a dot command that writes query output to a file. How do you find it without leaving the shell?
+    options:
+      - text: "`.help output`, which prints the dot commands matching a pattern"
+        correct: true
+      - "`\\? output`, as in psql"
+      - "`help 'output'`, which asks the engine"
+      - "`sqlite3 --help output`, which searches the manual"
+    explain: "`.help` takes a pattern and prints the matching commands with their descriptions. `\\?` is psql's and `help '...'` is MySQL's, where help is a set of tables inside the server."
+  - id: e-mysql-help-tables
+    question: MySQL answers `help 'select'` with a synopsis. Where does that text come from?
+    options:
+      - text: Tables inside the server, loaded when it was installed
+        correct: true
+      - A manual installed next to the mysql client
+      - The server's website, fetched on demand
+      - The client's built-in copy, as in psql
+    explain: MySQL's help is server-side data, so any client gets it over the connection and an installation whose help tables were never loaded has none at all.
+  - id: e-toast-total-size
+    question: A table with a one-megabyte value in a bytea column reports eight kilobytes from `pg_relation_size` and about a megabyte from `pg_total_relation_size`. Why the difference?
+    options:
+      - text: The value was moved to the table's TOAST table, which only the total counts
+        correct: true
+      - The first figure is the compressed size and the second the uncompressed one
+      - The first excludes the indexes and the second includes them
+      - The first is stale until the table is analysed
+    explain: Values too large for a page are stored out of line in a TOAST table. `pg_relation_size` measures the main table alone; the total adds the TOAST table, its index and the table's own indexes.
+  - id: e-dump-doubles-bytea
+    question: A plain `pg_dump` of a table holding one megabyte of photograph is about two megabytes. Why?
+    options:
+      - text: A dump writes bytea as hexadecimal text, two characters per byte
+        correct: true
+      - The dump stores the data twice for safety
+      - Dumps are uncompressed, and the column was compressed on disk
+      - The dump includes the TOAST table separately
+    explain: The plain format is SQL text, and bytes become hex digits. It is the clearest reason to keep large files in object storage and their facts in the database.
+  - id: e-dead-rows-after-delete
+    question: You insert a thousand rows into an empty table and delete all of them. What does the table look like on disk?
+    options:
+      - text: Empty to any query, but still holding a thousand dead row versions until it is vacuumed
+        correct: true
+      - Empty, and back to its original size at once
+      - Empty, with the space returned to the operating system
+      - Holding a thousand rows marked deleted that queries must skip for ever
+    explain: A delete marks a row version as gone; the space is reclaimed by vacuum, once no transaction can still see it. A queue table makes this happen faster than autovacuum's thresholds expect.
+  - id: e-queue-in-a-table
+    question: What does a message broker give a job queue that a table with SELECT ... FOR UPDATE SKIP LOCKED does not?
+    options:
+      - text: Fan-out to several consumers, retries with backoff, dead-letter handling and consumer groups
+        correct: true
+      - The ability for two consumers to take different rows at once
+      - Durability, which a table cannot offer
+      - Ordering, which SQL cannot express
+    explain: "`SKIP LOCKED` solves exactly the taking-turns problem, so a table works at a modest rate. The rest of a broker's job is the delivery machinery around it."
+  - id: e-leading-wildcard
+    question: There is a btree index on `body`. Why does `body LIKE '%beef%'` not use it?
+    options:
+      - text: A btree is ordered by the whole value, so a pattern with no fixed start gives it nothing to seek to
+        correct: true
+      - LIKE never uses an index
+      - The index would be used if the table were larger
+      - The planner needs ANALYZE before it can use an index for LIKE
+    explain: "`LIKE 'beef%'` can use a btree, because a prefix locates a range. For a substring, an index of trigrams, which stores every three-character sequence, is what can answer it."
+  - id: e-hot-row-ceiling
+    question: One row is taking ten thousand updates a second and latency is climbing. Which measure actually helps?
+    options:
+      - text: Spreading the count over many rows, or keeping it in a store built for atomic increments
+        correct: true
+      - Adding an index on the counter column
+      - Adding CPU cores to the server
+      - Raising the isolation level
+    explain: Updates to one row are serialized by a row lock, so neither cores nor indexes help and stricter isolation makes conflicts worse. The shape of the data has to change.
+  - id: e-second-store-cost
+    question: Which of these is the hardest cost of adding a second datastore beside PostgreSQL?
+    options:
+      - text: Two copies of the truth, written without one transaction around them
+        correct: true
+      - Another query language to learn
+      - The licence of the new store
+      - The extra memory it uses
+    explain: Learning and resources are predictable; a write that succeeds in one store and fails in the other is a consistency problem no retry fixes. Publishing changes out of the database is the honest way round it.
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab` and puts both servers back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the databases and the files you leave behind.
+  tasks:
+    - id: p-the-same-table-twice
+      title: The same table in both engines
+      goal: |
+        Work in `/home/learner/lab/exam-both`.
+
+        Build a table called `trips` in a SQLite database called `trips.db` and a table called `trips` in your `learner` database in PostgreSQL. Both get the same four columns: `id`, an integer primary key; `city`, text that cannot be null; `country`, text that cannot be null; and `minutes`, an integer that may be null. Declare the SQLite table STRICT.
+
+        Put these five rows in both, in this order: `(1, 'Cairo', 'EG', 34)`, `(2, 'Lagos', 'NG', 12)`, `(3, 'Cairo', 'EG', 51)`, `(4, 'Accra', 'GH', NULL)`, `(5, 'Tunis', 'TN', 20)`.
+
+        Then answer one question from each engine and write the answers to files, as bare lines with no headers and no row count:
+
+        - `longest.txt`: the city and minutes of the longest visit, as `city|minutes`, from SQLite. A null is not the longest.
+        - `by-country.txt`: one line per country that has any recorded minutes, as `country|total`, the total minutes per country, largest total first, from PostgreSQL.
+
+        Finally, try to insert `(1, 'Rabat', 'MA', 10)` into the PostgreSQL table and write the five-character SQLSTATE of the error to `collision.txt`.
+      folder: /home/learner/lab/exam-both
+      setup: |
+        mkdir -p /home/learner/lab/exam-both
+        rm -f /home/learner/lab/exam-both/trips.db
+        psql -q -c "DROP TABLE IF EXISTS trips"
+      hints:
+        - 'SQLite sorts a null below every number, so a plain `ORDER BY minutes DESC LIMIT 1` skips it; PostgreSQL sorts it above every number, which is what the empty total in the other file would do to your order.'
+        - '`sqlite3` prints bare lines already; psql needs `-tA` for them.'
+        - 'The SQLSTATE is hidden until you ask for it: `psql -c ''\set VERBOSITY verbose'' -c "INSERT ..."` prints it in front of the message.'
+      checks:
+        - name: Both engines hold the five rows, with the null where it belongs
+          run: cd /home/learner/lab/exam-both && test "$(sqlite3 trips.db 'SELECT count(*) FROM trips')" = 5 && test "$(sqlite3 trips.db 'SELECT count(*) FROM trips WHERE minutes IS NULL')" = 1 && test "$(psql -tAc 'SELECT count(*) FROM trips')" = 5 && test "$(psql -tAc 'SELECT count(*) FROM trips WHERE minutes IS NULL')" = 1 && echo both
+          expect: both
+        - name: The SQLite table is STRICT, and refuses a word in the integer column
+          run: cd /home/learner/lab/exam-both && sqlite3 trips.db "SELECT count(*) FROM sqlite_master WHERE name = 'trips' AND sql LIKE '%STRICT%'" && sqlite3 trips.db "BEGIN; INSERT INTO trips VALUES (9, 'Rabat', 'MA', 'ten')" 2>&1 | grep -c "INTEGER column"
+          expect: |
+            1
+            1
+        - name: The PostgreSQL table declares a primary key and two columns that cannot be null
+          run: psql -tAc "SELECT count(*) FROM pg_index i JOIN pg_class c ON c.oid = i.indrelid WHERE c.relname = 'trips' AND i.indisprimary" && psql -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name = 'trips' AND is_nullable = 'NO' AND column_name IN ('city', 'country')"
+          expect: |
+            1
+            2
+        - name: The longest visit is the one SQLite reports now
+          run: cd /home/learner/lab/exam-both && test -s longest.txt && test "$(cat longest.txt)" = "$(sqlite3 trips.db 'SELECT city || char(124) || minutes FROM trips ORDER BY minutes DESC NULLS LAST LIMIT 1')" && cat longest.txt
+          expect: Cairo|51
+        - name: The totals per country are the ones PostgreSQL reports now
+          run: cd /home/learner/lab/exam-both && test -s by-country.txt && test "$(cat by-country.txt)" = "$(psql -tAc 'SELECT country, sum(minutes) FROM trips WHERE minutes IS NOT NULL GROUP BY country ORDER BY 2 DESC')" && cat by-country.txt
+          expect: |
+            EG|85
+            TN|20
+            NG|12
+        - name: The collision's code is the one that collision reports
+          run: cd /home/learner/lab/exam-both && test "$(cat collision.txt)" = "$(psql -c '\set VERBOSITY verbose' -c "INSERT INTO trips VALUES (1, 'Rabat', 'MA', 10)" 2>&1 | sed -n 's/^ERROR[^0-9]*\([0-9A-Z][0-9A-Z]*\):.*/\1/p')" && cat collision.txt
+          expect: "23505"
+      solution: |
+        mkdir -p ~/lab/exam-both
+        cd ~/lab/exam-both
+        sqlite3 trips.db "CREATE TABLE trips (id INTEGER PRIMARY KEY, city TEXT NOT NULL, country TEXT NOT NULL, minutes INTEGER) STRICT"
+        sqlite3 trips.db "INSERT INTO trips VALUES (1, 'Cairo', 'EG', 34), (2, 'Lagos', 'NG', 12), (3, 'Cairo', 'EG', 51), (4, 'Accra', 'GH', NULL), (5, 'Tunis', 'TN', 20)"
+        psql -c "CREATE TABLE trips (id int PRIMARY KEY, city text NOT NULL, country text NOT NULL, minutes int)"
+        psql -c "INSERT INTO trips VALUES (1, 'Cairo', 'EG', 34), (2, 'Lagos', 'NG', 12), (3, 'Cairo', 'EG', 51), (4, 'Accra', 'GH', NULL), (5, 'Tunis', 'TN', 20)"
+        sqlite3 trips.db "SELECT city || '|' || minutes FROM trips ORDER BY minutes DESC NULLS LAST LIMIT 1" > longest.txt
+        psql -tAc "SELECT country, sum(minutes) FROM trips WHERE minutes IS NOT NULL GROUP BY country ORDER BY 2 DESC" > by-country.txt
+        psql -c '\set VERBOSITY verbose' -c "INSERT INTO trips VALUES (1, 'Rabat', 'MA', 10)"
+        psql -c '\set VERBOSITY verbose' -c "INSERT INTO trips VALUES (1, 'Rabat', 'MA', 10)" 2>&1 | sed -n 's/^ERROR[^0-9]*\([0-9A-Z][0-9A-Z]*\):.*/\1/p' > collision.txt
+        cat longest.txt by-country.txt collision.txt
+    - id: p-three-from-the-help
+      title: Three answers nobody told you
+      goal: |
+        Work in `/home/learner/lab/exam-help`, and answer all three from the help installed on this machine rather than from a search engine.
+
+        1. `DELETE` has a clause that hands back the rows it removed. Write its keyword, one word in capitals, to `deleting.txt`.
+        2. Write to `category.txt` the name of the MySQL help category that contains `SELECT`, spelled as the category list spells it.
+        3. Make a table reject a null, and write the five-character SQLSTATE of that refusal to `notnull.txt`.
+      folder: /home/learner/lab/exam-help
+      setup: |
+        mkdir -p /home/learner/lab/exam-help
+        psql -q -c "DROP TABLE IF EXISTS needs_a_value"
+      hints:
+        - 'The first is in the synopsis `\h DELETE` prints, as an optional clause at the end.'
+        - '`mysql -e "help contents"` lists the categories, and asking for one by name lists what is in it.'
+        - 'A column declared `NOT NULL` and an insert that leaves it out is enough; `\set VERBOSITY verbose` shows the code.'
+      checks:
+        - name: The DELETE keyword is one the statement's own synopsis contains
+          run: cd /home/learner/lab/exam-help && test -s deleting.txt && psql -c '\h DELETE' | grep -q -w "$(cat deleting.txt)" && cat deleting.txt
+          expect: RETURNING
+        - name: The category is one MySQL knows, and SELECT is in it
+          run: cd /home/learner/lab/exam-help && test -s category.txt && mysql -e "help '$(cat category.txt)'" | grep -c '^   SELECT$'
+          expect: "1"
+        - name: A table that refuses a null is there
+          run: psql -tAc "SELECT count(*) FROM information_schema.columns WHERE table_name = 'needs_a_value' AND is_nullable = 'NO'"
+          match: '[1-9][0-9]*'
+        - name: The code is the one that table's own refusal reports
+          run: cd /home/learner/lab/exam-help && test "$(cat notnull.txt)" = "$(psql -c '\set VERBOSITY verbose' -c "INSERT INTO needs_a_value DEFAULT VALUES" 2>&1 | sed -n 's/^ERROR[^0-9]*\([0-9A-Z][0-9A-Z]*\):.*/\1/p')" && cat notnull.txt
+          expect: "23502"
+      solution: |
+        mkdir -p ~/lab/exam-help
+        cd ~/lab/exam-help
+        psql -c '\h DELETE'
+        echo "RETURNING" > deleting.txt
+        mysql -e "help contents"
+        mysql -e "help 'data manipulation'" | head -20
+        echo "Data Manipulation" > category.txt
+        psql -c "CREATE TABLE needs_a_value (id int PRIMARY KEY, label text NOT NULL)"
+        psql -c '\set VERBOSITY verbose' -c "INSERT INTO needs_a_value DEFAULT VALUES"
+        psql -c '\set VERBOSITY verbose' -c "INSERT INTO needs_a_value DEFAULT VALUES" 2>&1 | sed -n 's/^ERROR[^0-9]*\([0-9A-Z][0-9A-Z]*\):.*/\1/p' > notnull.txt
+        cat deleting.txt category.txt notnull.txt
+    - id: p-two-writers
+      title: What each engine does with a second writer
+      goal: |
+        The button below prepares `/home/learner/lab/exam-writers`: a SQLite database `locked.db` with a `counter` table whose single row starts at 1, a script `hold.sh` that holds a write transaction on it open for four seconds, a PostgreSQL table `pairs` with rows 1 and 2 both at 0, and a file `hold.sql` that updates row 1 of `pairs` and holds its transaction open for six seconds.
+
+        Show what each engine does with a second writer, and leave the evidence behind.
+
+        1. While `hold.sh` runs, write to `locked.db` from `sqlite3` with no timeout. Put the error it prints into `busy.txt` and its exit status, as a bare number, into `busy-status.txt`.
+        2. Then write to `locked.db` again, this time waiting for the lock instead of failing, so that the counter ends at 2.
+        3. While `psql -f hold.sql` runs, update row 2 of `pairs` from another `psql`, adding 1 to it. It should not have to wait. When everything has finished, both rows must be at 1.
+      folder: /home/learner/lab/exam-writers
+      setup: |
+        @include shared/exam-writers.sh
+      hints:
+        - 'Start a holder in the background and give it a moment: `sh -c ''sh hold.sh & sleep 1; sqlite3 ...; wait''` keeps the job out of your own shell.'
+        - 'The waiting write needs `sqlite3 -cmd ".timeout 10000"`.'
+        - 'Redirect the refusal with `2>` to capture the message, and read `$?` on the next line for the status.'
+      checks:
+        - name: The refusal was recorded in SQLite's own words, with its status
+          run: cd /home/learner/lab/exam-writers && grep -c "database is locked" busy.txt && cat busy-status.txt
+          expect: |
+            1
+            5
+        - name: The counter moved exactly once, by the write that waited
+          run: cd /home/learner/lab/exam-writers && sqlite3 locked.db "UPDATE counter SET n = n WHERE id = 1" && sqlite3 locked.db "SELECT n FROM counter WHERE id = 1"
+          expect: "2"
+        - name: Both PostgreSQL rows were incremented, each by its own writer, and nothing is still holding a transaction
+          run: psql -tAc "SELECT id, n FROM pairs ORDER BY id" && psql -tAc "SELECT count(*) FROM pg_locks WHERE NOT granted" && psql -tAc "SELECT count(*) FROM pg_stat_activity WHERE state = 'idle in transaction'"
+          expect: |
+            1|1
+            2|1
+            0
+            0
+      solution: |
+        cd ~/lab/exam-writers
+        sh -c 'sh hold.sh & sleep 1; sqlite3 locked.db "UPDATE counter SET n = n + 1 WHERE id = 1" 2> busy.txt; echo $? > busy-status.txt; wait'
+        cat busy.txt busy-status.txt
+        sh -c 'sh hold.sh & sleep 1; sqlite3 -cmd ".timeout 10000" locked.db "UPDATE counter SET n = n + 1 WHERE id = 1"; wait'
+        sqlite3 locked.db "SELECT n FROM counter WHERE id = 1"
+        sh -c 'psql -q -f hold.sql >/dev/null & sleep 1; psql -c "UPDATE pairs SET n = n + 1 WHERE id = 2"; wait'
+        psql -c "SELECT id, n FROM pairs ORDER BY id"

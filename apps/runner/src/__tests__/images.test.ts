@@ -140,16 +140,27 @@ it("builds only the levels above the highest one that is there", async () => {
   expect(builds(docker)).toEqual([`build ${withDocker}`, `commit ${withBoth}`])
 })
 
-it("recreates a sandbox from the snapshot of what is on then", async () => {
-  const { docker, sandbox, profiles } = setup()
-  await sandbox.ensure({ profile: "linux", nodes: 1 })
-  await sandbox.setAddons("linux", ["rust"])
+it("recreates a sandbox from the snapshot of the last lesson's add-ons, and no others", async () => {
+  const { docker, sandbox, profiles } = setup({ linux: ["docker"] })
+  await sandbox.ensure({ profile: "linux", nodes: 1, addons: ["rust"] })
+  expect(sandbox.wanted()).toEqual({ linux: ["docker", "rust"] })
   docker.events = []
   await sandbox.reset("hard")
   const [base, withRust] = tags(profiles, ["rust"])
   expect(builds(docker)).toEqual([`build ${base}`, `commit ${withRust}`])
   expect(imageOf(docker, 1)).toBe(withRust)
+  expect(sandbox.wanted()).toEqual({ linux: ["rust"] })
   expect(sandbox.info.addons).toEqual([{ name: "rust", state: "ready", version: "1.0" }])
+})
+
+it("recreates a sandbox asked for without add-ons as Linux alone", async () => {
+  const { docker, sandbox, profiles } = setup({ linux: ["rust"] })
+  await sandbox.ensure({ profile: "linux", nodes: 1 })
+  expect(imageOf(docker, 1)).toBe(tags(profiles, ["rust"])[1])
+  await sandbox.reset("hard")
+  expect(imageOf(docker, 1)).toBe(tags(profiles, [])[0])
+  expect(sandbox.wanted()).toEqual({})
+  expect(sandbox.info.addons).toEqual([])
 })
 
 it("a level whose commit the engine refuses fails the start and drops the add-on", async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "bun:test"
 import { type AddonStatus, STOPPED } from "@switchyard/kit/protocol"
-import { addonBanner, addonNeed, addonQuestion, failureFor, listOf, machineReq, needFor, sandboxName } from "../requirement"
+import { addonBanner, addonNeed, failureFor, listOf, needFor, sandboxName } from "../requirement"
 
 const running = (profile: string, n: number, memory = 2048) => ({
   ...STOPPED,
@@ -43,20 +43,20 @@ describe("a lesson's add-ons", () => {
     addons: [{ name: "rust", state, ...extra }],
   })
 
-  it("asks for the ones the learner has not turned on, a stopped sandbox included", () => {
+  it("asks the runner for the ones the sandbox has not got, a stopped sandbox included", () => {
     expect(addonNeed(RUST, STOPPED, {})).toEqual({ kind: "missing", names: ["rust"] })
     expect(addonNeed(RUST, running("docker", 1), { linux: ["docker"] })).toEqual({ kind: "missing", names: ["rust"] })
     expect(addonNeed({ ...RUST, addons: ["docker", "rust"] }, STOPPED, { linux: ["docker"] })).toEqual({ kind: "missing", names: ["rust"] })
   })
 
-  it("leaves a start to the machine, and waits while they go on a running one", () => {
+  it("leaves a start to the sandbox, and waits while they go on a running one", () => {
     expect(addonNeed(RUST, STOPPED, { linux: ["rust"] })).toEqual({ kind: "ok" })
     expect(addonNeed(RUST, linux("waiting"), { linux: ["rust"] })).toEqual({ kind: "installing", names: ["rust"] })
     expect(addonNeed(RUST, linux("installing", { node: 1 }), { linux: ["rust"] })).toEqual({ kind: "installing", names: ["rust"] })
     expect(addonNeed(RUST, linux("ready", { version: "1.99.0" }), { linux: ["rust"] })).toEqual({ kind: "ok" })
   })
 
-  it("shows a failed install instead of asking again, so it never turns on in a loop", () => {
+  it("shows a failed install instead of asking again, so it never installs in a loop", () => {
     expect(addonNeed(RUST, linux("failed", { error: "boom" }), {})).toEqual({ kind: "failed", name: "rust", error: "boom" })
   })
 
@@ -65,10 +65,7 @@ describe("a lesson's add-ons", () => {
     expect(addonNeed(null, STOPPED, {})).toEqual({ kind: "ok" })
   })
 
-  it("starts the machine without them, since only the learner turns them on", () => {
-    expect(machineReq({ profile: "linux", nodes: 2, memory: 4096, addons: ["rust"] })).toEqual({ profile: "linux", nodes: 2, memory: 4096 })
-    expect(machineReq({ profile: "linux", nodes: 1, addons: ["rust"] })).toEqual({ profile: "linux", nodes: 1 })
-    // the machine's need is the same with add-ons or without: they never ask for a start or a switch
+  it("never ask for a start or a switch of their own: the sandbox's need is the same without them", () => {
     expect(needFor(RUST, running("linux", 1))).toEqual({ kind: "ok" })
     expect(needFor(RUST, STOPPED)).toEqual({ kind: "start" })
   })
@@ -83,41 +80,24 @@ describe("the words for add-ons", () => {
     expect(listOf(["Docker", "Go", "Rust"])).toBe("Docker, Go and Rust")
   })
 
-  it("asks with each add-on's own description, which says its size", () => {
-    expect(addonQuestion([{ title: "Rust", description: "Rust 1.99.0. About 2.4 GB on disk." }])).toEqual({
-      title: "Turn on Rust?",
-      text: "Rust 1.99.0. About 2.4 GB on disk. It stays on until you turn it off on the sandbox page.",
+  it("says what the lesson cannot check while they install, or once one failed", () => {
+    // the gate's request for them is on its way
+    expect(addonBanner({ kind: "missing", names: ["rust"] }, null, T)).toBeNull()
+    expect(addonBanner({ kind: "installing", names: ["rust"] }, null, T)).toEqual({
+      text: "Installing Rust for this lesson. Tasks that use it can be checked once it is in.",
     })
-    expect(
-      addonQuestion([
-        { title: "Docker", description: "D." },
-        { title: "Rust", description: "R." },
-      ]),
-    ).toEqual({
-      title: "Turn on Docker and Rust?",
-      text: "D. R. They stay on until you turn them off on the sandbox page.",
+    expect(addonBanner({ kind: "installing", names: ["docker", "rust"] }, null, T)).toEqual({
+      text: "Installing Docker and Rust for this lesson. Tasks that use them can be checked once they are in.",
     })
-  })
-
-  it("says what the lesson cannot check while they are off, going on, or failed", () => {
-    const quiet = { declined: false, error: null }
-    expect(addonBanner({ kind: "missing", names: ["rust"] }, quiet, T)).toBeNull()
-    expect(addonBanner({ kind: "missing", names: ["rust"] }, { declined: true, error: null }, T)).toEqual({
-      text: "This lesson uses Rust, which is off. Tasks that use it cannot be checked yet.",
-      button: "Turn on Rust",
-    })
-    expect(addonBanner({ kind: "installing", names: ["docker", "rust"] }, quiet, T)).toEqual({
-      text: "Turning on Docker and Rust. Tasks that use them can be checked once they are on.",
-    })
-    expect(addonBanner({ kind: "failed", name: "rust", error: "Installing Rust on node 2 failed (exit 100):\nE: Unable to fetch" }, quiet, T)).toEqual({
-      text: "Rust did not turn on. Installing Rust on node 2 failed (exit 100). The sandbox page has the rest of its output.",
+    expect(addonBanner({ kind: "failed", name: "rust", error: "Installing Rust on node 2 failed (exit 100):\nE: Unable to fetch" }, null, T)).toEqual({
+      text: "Rust did not install. Installing Rust on node 2 failed (exit 100). The sandbox page has the rest of its output.",
       button: "Try again",
     })
-    expect(addonBanner({ kind: "missing", names: ["rust"] }, { declined: false, error: "The sandbox connection closed." }, T)).toEqual({
-      text: "Rust did not turn on. The sandbox connection closed.",
+    expect(addonBanner({ kind: "missing", names: ["rust"] }, "The sandbox connection closed.", T)).toEqual({
+      text: "Rust did not install. The sandbox connection closed.",
       button: "Try again",
     })
-    expect(addonBanner({ kind: "ok" }, { declined: true, error: "x" }, T)).toBeNull()
+    expect(addonBanner({ kind: "ok" }, "x", T)).toBeNull()
   })
 
   it("names a course's sandbox with its add-ons", () => {

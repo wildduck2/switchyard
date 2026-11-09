@@ -3,7 +3,7 @@ title: Kubernetes
 icon: kubernetes
 # an outline: no lesson is written yet, so it stays a draft, shown in `bun run dev` only
 status: draft
-order: 4
+order: 5
 tagline: Pods, services and the cluster they run on.
 level: Beginner to advanced
 # the topics the catalog card shows under the course's name

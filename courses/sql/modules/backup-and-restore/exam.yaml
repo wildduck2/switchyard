@@ -1,0 +1,1585 @@
+id: backup-and-restore-exam
+title: "[[backup-and-restore]] exam: the dump, the copy, the globals, the proof and the policy"
+intro: |
+  Questions on the four formats a dump can take and what each one gives up, on pulling one table out of an archive of forty, on everything in a cluster that is not inside a database, on copying the pages themselves and on rolling an incremental into its parent, on what a verification proves and what it cannot, and on choosing a schedule and a retention from a recovery target you state first. Fifteen drawn per attempt.
+
+  The practical part asks you to read an archive and restore one table out of it, to lose the globals and then restore them in the right order, to take a base backup and verify three broken copies of it, and to build a chain of two nights, restore it and prune an archive by position.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-br-four-formats
+    question: "Which dump format can be dumped by several processes at once?"
+    options:
+      - text: Directory, because each table is a file of its own
+        correct: true
+      - Custom, because it has a table of contents
+      - Tar, because a tar file is a list of members
+      - Plain, because text can be appended by anybody
+  - id: e-br-plain-nonce
+    question: "Why are two plain dumps of an unchanged database never byte identical?"
+    options:
+      - text: The header carries a random token, and the restrict line that holds it differs in every dump
+        correct: true
+      - The rows come back in a different order each time
+      - The dump records how long it took to run
+      - A plain dump includes the transaction id it ran under
+  - id: e-br-plain-order
+    question: "In what order does a plain dump put a table definition, its rows and its primary key?"
+    options:
+      - text: The definition first, then the rows, then the key and the indexes at the end
+        correct: true
+      - The definition and the key together, then the rows
+      - The rows first, so that the key can be built against real data
+      - The key first, so that the rows are checked as they load
+  - id: e-br-plain-why-order
+    question: "What does building the indexes and constraints after the data buys?"
+    options:
+      - text: One sort instead of index maintenance per row, and one constraint check instead of one per row
+        correct: true
+      - A smaller dump file
+      - The ability to restore in parallel
+      - Protection against duplicate rows in the dump
+  - id: e-br-copy-not-insert
+    question: "Why is a plain dump roughly the size of the data it describes?"
+    options:
+      - text: The rows are written as COPY text rather than as INSERT statements
+        correct: true
+      - The dump is compressed by default
+      - Only changed rows are written
+      - The rows are written as a binary image of the pages
+  - id: e-br-search-path
+    question: "A plain dump empties the search path and names every object by its schema. What is that defending against?"
+    options:
+      - text: A restore writing into whatever schema happens to be first on somebody's path
+        correct: true
+      - A restore into a database with a different encoding
+      - A restore that runs out of disk
+      - A restore by a role that is not a superuser
+  - id: e-br-custom-magic
+    question: "What are the first five bytes of a custom format archive?"
+    options:
+      - text: A fixed magic string that identifies the file as a Postgres archive
+        correct: true
+      - The archive version number
+      - The length of the table of contents
+      - A gzip header
+  - id: e-br-toc-no-server
+    question: "What can be read out of a custom format archive with no server running at all?"
+    options:
+      - text: The whole table of contents, including every entry, its kind, its schema, its name and its owner
+        correct: true
+      - Nothing, because the archive is compressed
+      - Only the header comments naming the server version
+      - Only the row counts
+  - id: e-br-toc-enables
+    question: "What does holding the dependency information as data in a table of contents make possible?"
+    options:
+      - text: Reordering a restore, skipping part of it, and restoring in parallel
+        correct: true
+      - A smaller archive
+      - A restore into an older major version
+      - A restore without a password
+  - id: e-br-custom-no-parallel-dump
+    question: "Why can a custom format dump not be taken in parallel?"
+    options:
+      - text: One file cannot be written by several processes without a seek protocol, which is why the directory format exists
+        correct: true
+      - Because the archive has to be compressed in one pass
+      - Because the snapshot cannot be shared between processes
+      - Because the table of contents has to be written first
+  - id: e-br-directory-snapshot
+    question: "Why does a parallel directory dump need a server that can export a snapshot?"
+    options:
+      - text: Every worker has to see the same moment, so one transaction exports a snapshot the others join
+        correct: true
+      - Because the workers write into one file
+      - Because the directory format compresses each file
+      - Because the dump holds a lock on every table
+  - id: e-br-tar-two-refusals
+    question: "What are the two things the tar format refuses?"
+    options:
+      - text: Compression, because a member size goes in its header before the member is written, and a parallel restore, because a member is only found by reading the ones before it
+        correct: true
+      - A selective restore and a parallel dump
+      - A restore into another major version, and a data only restore
+      - Compression, and a restore over an existing database
+  - id: e-br-tar-choice
+    question: "What does the tar format offer over the custom and directory formats?"
+    options:
+      - text: Nothing, which is why it is in the lesson to be recognised and not chosen
+        correct: true
+      - A member that can be unpacked by any tar program, which the others cannot offer
+      - A smaller archive
+      - A faster restore
+  - id: e-br-compression-default
+    question: "What compression does a custom format dump use when nothing is asked for?"
+    options:
+      - text: gzip at a middling level, and the method is recorded in the archive so a restore does not have to be told
+        correct: true
+      - None at all
+      - zstd at its default level
+      - lz4, because it is the fastest
+  - id: e-br-compressed-plain
+    question: "A compressed plain dump came out smaller than the custom format dump of the same database. What does that buy?"
+    options:
+      - text: Nothing, because it cannot be listed, restored in part or restored in parallel
+        correct: true
+      - A faster restore, since there is less to read
+      - A portable archive that any version can restore
+      - The ability to restore one table
+  - id: e-br-psql-exit-zero
+    question: "A nightly job restores a plain dump with psql over a database that already has the objects in it. Ten statements fail. What is the exit status?"
+    options:
+      - text: Zero, because psql reports whether it could read and run the script and not whether the script worked
+        correct: true
+      - One, because statements failed
+      - Three, because the restore was incomplete
+      - Two, because the connection was reused
+  - id: e-br-on-error-stop
+    question: "What is the exit status of psql restoring the same dump with ON_ERROR_STOP set?"
+    options:
+      - text: Three, and it stops at the first error
+        correct: true
+      - Zero, because the variable only changes the output
+      - One, like any failing program
+      - Two, because the transaction was rolled back
+  - id: e-br-pg-restore-exit
+    question: "What does pg_restore do differently from psql when statements fail?"
+    options:
+      - text: It counts the errors, warns about them and exits one
+        correct: true
+      - It stops at the first error by default
+      - It rolls the whole restore back
+      - It retries each failed statement once
+  - id: e-br-single-transaction
+    question: "What does a restore in one transaction imply?"
+    options:
+      - text: Stopping at the first error, and a refusal to use several jobs
+        correct: true
+      - A faster restore, because there is one commit
+      - That the archive has to be in the directory format
+      - That indexes are built before the data
+  - id: e-br-clean-if-exists
+    question: "Which form makes a repeated restore over the same database quiet?"
+    options:
+      - text: The clean switch together with the one that tolerates an object not being there
+        correct: true
+      - The data only switch
+      - A restore in one transaction
+      - The switch that disables triggers
+  - id: e-br-pipe-toc-twice
+    question: "Why is the same custom dump larger when written to standard output than to a file?"
+    options:
+      - text: A pipe cannot be seeked, so the table of contents is written twice instead of being filled in afterwards
+        correct: true
+      - Standard output is not compressed
+      - The archive is padded to a block size
+      - A piped dump includes the row counts
+  - id: e-br-mysql-one-format
+    question: "How many archive formats does the MySQL dump program offer?"
+    options:
+      - text: None, because it writes SQL text and there is no restore program other than the client
+        correct: true
+      - Two, a text form and a binary form
+      - Four, as in Postgres
+      - One, a compressed archive
+  - id: e-br-mysql-extended
+    question: "A MySQL dump of two thousand rows holds one insert statement sixty thousand characters long. What is the consequence?"
+    options:
+      - text: It loads fast and cannot be split or diffed with line based tools
+        correct: true
+      - It cannot be restored by the client
+      - It is smaller than the same rows as COPY text
+      - The rows arrive in a random order
+  - id: e-br-sqlite-three-ways
+    question: "Of the three ways to get the contents out of a SQLite database, which two are databases rather than descriptions?"
+    options:
+      - text: The backup command and vacuum into, both of which are the equivalent of a physical copy
+        correct: true
+      - The dump and the backup command
+      - The dump and the csv output
+      - All three, because they all go through the connection
+  - id: e-br-sel-by-entry
+    question: "What does pg_restore select when it is given a table name?"
+    options:
+      - text: The entries whose name matches, which it runs without working out what they depend on
+        correct: true
+      - The table and everything it depends on, worked out from the table of contents
+      - The whole schema the table lives in
+      - The table and every constraint that refers to it
+  - id: e-br-sel-no-pk
+    question: "One table is restored out of an archive with the table switch. What arrives?"
+    options:
+      - text: The definition and the rows, with no primary key, no index and no foreign key
+        correct: true
+      - The definition, the rows and the primary key
+      - Everything the table needs, including its schema
+      - Only the rows, since the definition is a pre data entry
+  - id: e-br-sel-schema-entry
+    question: "Why does selecting a schema never create the schema itself?"
+    options:
+      - text: The entry that creates a schema has a dash where its own schema would be, so a schema selection never matches it
+        correct: true
+      - Because schemas are globals and live outside the dump
+      - Because the schema is created by the data entries
+      - Because a schema selection only matches tables
+  - id: e-br-sel-three-failures
+    question: "One table is restored into a database with nothing in it. Three statements fail with the same error. What is it?"
+    options:
+      - text: The schema does not exist, and the table entry, the owner change and the data entry each needed it
+        correct: true
+      - The table already exists
+      - The owning role does not exist
+      - The tablespace named in the dump is missing
+  - id: e-br-sel-strict-names
+    question: "A selective restore is given a pattern that matches nothing. What happens without the strict names switch?"
+    options:
+      - text: Nothing is restored, nothing is said and the status is zero
+        correct: true
+      - The restore fails with an error naming the pattern
+      - Everything is restored, since an empty selection means all
+      - The program asks which object was meant
+  - id: e-br-sel-qualified
+    question: "Why is a qualified name not found by the table switch?"
+    options:
+      - text: The pattern matches a name, not a schema and a name
+        correct: true
+      - Because the dot has to be escaped
+      - Because the schema has to be selected first
+      - Because qualified names only work in a filter file
+  - id: e-br-sel-intersect
+    question: "A schema selection and a table selection are given together. What is restored?"
+    options:
+      - text: Only the entries that match both, so a table in another schema restores nothing
+        correct: true
+      - Everything that matches either
+      - The table, and the schema is ignored
+      - The schema, and the table selection is ignored
+  - id: e-br-sel-list-comment
+    question: "In a list file, what does a leading semicolon do?"
+    options:
+      - text: It comments the line out, which is why the listing writes its own header that way
+        correct: true
+      - It marks the entry as data only
+      - It reverses the selection
+      - It separates two entries on one line
+  - id: e-br-sel-sections
+    question: "What are the three sections of a restore, in the order a full restore runs them?"
+    options:
+      - text: Pre data, then data, then post data
+        correct: true
+      - Schema, then indexes, then data
+      - Data, then constraints, then privileges
+      - Globals, then schema, then data
+  - id: e-br-sel-data-twice
+    question: "A data only restore of one table is run twice against a table that kept its primary key. What happens the second time?"
+    options:
+      - text: It fails on the key, because a data only restore adds rows and does not replace them
+        correct: true
+      - It succeeds, because the rows are identical
+      - It replaces the rows it loaded before
+      - It is refused, because the table is not empty
+  - id: e-br-sel-fk-empty-parent
+    question: "A data only restore loads a child table while its parent is empty. What happens?"
+    options:
+      - text: The whole copy fails on the foreign key and nothing is loaded
+        correct: true
+      - The rows that have a parent are loaded and the rest are skipped
+      - The foreign key is dropped and recreated
+      - The rows load and the key is marked not valid
+  - id: e-br-sel-disable-triggers
+    question: "What does the switch that disables triggers during a data only restore require, and why?"
+    options:
+      - text: Superuser rights, because it produces a state the database could not have reached on its own
+        correct: true
+      - A restore in one transaction, so that it can be rolled back
+      - The clean switch, so that the constraints are dropped first
+      - Nothing special, since it only affects the session
+  - id: e-br-sel-full-no-need
+    question: "Why does a full restore never need the triggers disabled?"
+    options:
+      - text: Because a full restore builds the foreign keys after the data is loaded
+        correct: true
+      - Because it runs as a superuser anyway
+      - Because it loads the parent tables first by name
+      - Because it loads the data in one transaction
+  - id: e-br-sel-filter-bad-line
+    question: "A filter file holds a line whose first word is neither include nor exclude. What happens?"
+    options:
+      - text: The program errors naming the file and the line number before anything is restored
+        correct: true
+      - The line is ignored
+      - The line is treated as an include
+      - The restore runs and reports the bad line at the end
+  - id: e-br-sel-transaction-size
+    question: "What does the switch that commits every so many entries imply?"
+    options:
+      - text: Exit on error, so the second run of a failing restore stops at the first problem
+        correct: true
+      - A restore in one transaction
+      - That the archive is in the directory format
+      - That the data is loaded before the definitions
+  - id: e-br-sel-directory-dat
+    question: "What is in a directory dump's file for one table?"
+    options:
+      - text: The COPY text for that table, an end of data marker and two blank lines, compressed
+        correct: true
+      - The create statement and the rows
+      - A binary image of the table's pages
+      - One insert statement per row
+  - id: e-br-sel-mysql-table
+    question: "A MySQL dump is given one table name. How complete is the result?"
+    options:
+      - text: More complete than the Postgres table switch gives, since the drop is included and the definition carries its own keys
+        correct: true
+      - Less complete, since only the rows are written
+      - The same, since both write a definition and rows
+      - It is refused, because a dump is per database
+  - id: e-br-sel-mysql-fk-off
+    question: "Every MySQL dump turns foreign key checking off for the length of the restore. What follows from that?"
+    options:
+      - text: A single table dump of a child reloads without complaining, and a half finished reload leaves rows that refer to nothing
+        correct: true
+      - A reload is always atomic
+      - The parent table is dumped as well
+      - The keys are rebuilt at the end
+  - id: e-br-sel-mysql-where
+    question: "Which selection does the MySQL dump program offer that pg_dump has no equivalent for?"
+    options:
+      - text: A row condition, which dumps only the rows that match
+        correct: true
+      - A schema selection
+      - A section selection
+      - A list file of entries
+  - id: e-br-sel-sed-range
+    question: "Pulling one table out of yesterday's text dump with a text editor works because of what, and what is the risk?"
+    options:
+      - text: The tables are in alphabetical order each introduced by a comment, and the risk is that somebody's data contains the marker
+        correct: true
+      - The dump holds one table per line, and the risk is a long line
+      - The dump is sorted by size, and the risk is picking the wrong half
+      - The dump has a table of contents, and the risk is that it is compressed
+  - id: e-br-sel-sqlite-missing
+    question: "A SQLite dump is asked for a table that does not exist. What happens?"
+    options:
+      - text: A transaction with nothing in it, and a status of zero
+        correct: true
+      - An error naming the table, and a status of one
+      - The whole database is dumped instead
+      - Nothing at all is written, and the status is one
+  - id: e-br-g-what-is-global
+    question: "Which of these cannot be carried by a dump of one database?"
+    options:
+      - text: The roles that own the tables, their memberships, and the tablespaces
+        correct: true
+      - The views and the functions
+      - The privileges granted on a table
+      - The comments on a table
+  - id: e-br-g-refers-not-creates
+    question: "A plain dump of a database holds seven lines that mention roles and tablespaces. What are they?"
+    options:
+      - text: Statements that hand objects to an owner, set a default tablespace or grant a privilege, every one of them naming something the dump does not create
+        correct: true
+      - Create statements for the roles and tablespaces the database needs
+      - Comments recording which roles existed when the dump was taken
+      - Checks that refuse the restore if a role is missing
+  - id: e-br-g-six-errors
+    question: "That dump is restored into an empty cluster with psql. What does the restore look like?"
+    options:
+      - text: A status of zero with several errors, after which the tables are owned by whoever ran psql and nothing else came back
+        correct: true
+      - A refusal, because the roles do not exist
+      - A clean restore, since the roles are created on demand
+      - A rollback, since one statement failed
+  - id: e-br-g-four-sections
+    question: "What are the four sections of a globals dump?"
+    options:
+      - text: The roles, the settings attached to roles, the memberships, and the tablespaces
+        correct: true
+      - The roles, the databases, the schemas and the tablespaces
+      - The roles, the privileges, the comments and the settings
+      - The roles, the passwords, the databases and the collations
+  - id: e-br-g-explicit-attributes
+    question: "Why is each role written as a bare create followed by an alter?"
+    options:
+      - text: So that every attribute is recorded explicitly, including the negative ones, rather than assumed from the defaults
+        correct: true
+      - Because a create cannot take attributes
+      - So that the password can be added separately
+      - So that the roles can be restored in parallel
+  - id: e-br-g-no-role-passwords
+    question: "What does the switch that leaves the passwords out of a globals dump produce?"
+    options:
+      - text: Roles with every other attribute, which simply cannot log in until a password is set
+        correct: true
+      - Roles with no login attribute at all
+      - A file that cannot be restored without a key
+      - Roles whose passwords are set to a known default
+  - id: e-br-g-bootstrap-error
+    question: "A globals dump is restored into an empty cluster. Which error happens every single time?"
+    options:
+      - text: The bootstrap superuser already exists, which is noise because the alter on the next line still applies the attributes
+        correct: true
+      - The tablespace location is not writable
+      - The template database is in use
+      - The encoding does not match
+  - id: e-br-g-granted-by
+    question: "A cluster restore stops at the membership line with permission denied, under a superuser with a different name from the one that took the dump. Why?"
+    options:
+      - text: The grant names the role that performed it, and a grant can only be made by that role or by one holding the admin option
+        correct: true
+      - Because the member role does not exist yet
+      - Because the superuser needs the create role attribute
+      - Because the dump was taken by a role that no longer exists
+  - id: e-br-g-role-and-database
+    question: "A setting attached to a role and a database together appears in which file?"
+    options:
+      - text: Neither the globals dump nor a plain dump, but a dump taken with the create switch
+        correct: true
+      - The globals dump, with the other role settings
+      - A plain dump of that database
+      - Nowhere, since it has to be set by hand
+  - id: e-br-g-create-switch
+    question: "What does the create switch add to a dump of one database?"
+    options:
+      - text: The create statement with its template, encoding and locale, the owner, the comment, the settings and the privileges on the database
+        correct: true
+      - The roles the database needs
+      - The tablespaces the tables live in
+      - A drop statement before the create
+  - id: e-br-g-three-ways
+    question: "What is the complete division of a cluster across the dump programs?"
+    options:
+      - text: A plain dump is the contents of a database, the create switch adds the database itself, and a globals dump adds what belongs to no database
+        correct: true
+      - A plain dump is one database and a globals dump is everything else
+      - A cluster dump is the only complete backup
+      - The create switch adds the roles, and the globals dump adds the tablespaces
+  - id: e-br-g-tablespace-in-use
+    question: "A tablespace create in a restored globals dump fails saying the directory is in use. What is happening?"
+    options:
+      - text: Another cluster already has a subdirectory named after its catalog version inside that directory
+        correct: true
+      - The directory is owned by the wrong user
+      - The tablespace name is already taken
+      - The directory is on a filesystem that cannot be used
+  - id: e-br-g-no-tablespaces
+    question: "What does the switch that removes tablespaces from a dump do?"
+    options:
+      - text: It removes both the create and every default tablespace line, so everything lands in the default with no error
+        correct: true
+      - It removes the create and leaves the tables where they were
+      - It renames the tablespaces to the default
+      - It refuses to dump a database with a tablespace in it
+  - id: e-br-g-template0
+    question: "Which database is never dumped by a cluster dump?"
+    options:
+      - text: template0, because anything in it would be a mistake
+        correct: true
+      - template1, because every cluster already has one
+      - postgres, because it is only an entry point
+      - None, since a cluster dump is the whole cluster
+  - id: e-br-g-clean-template1
+    question: "A cluster dump taken with the clean switch drops and recreates template1. How does it manage to drop a template?"
+    options:
+      - text: By turning the template flag off with an update straight onto the catalog first
+        correct: true
+      - By connecting to template0 and dropping it from there
+      - By using a force option on the drop
+      - It does not, and the drop is commented out
+  - id: e-br-g-single-transaction
+    question: "Why can a cluster restore never be one transaction?"
+    options:
+      - text: Because create database cannot run inside a transaction block
+        correct: true
+      - Because the globals have to be committed before the databases
+      - Because psql opens one connection per database
+      - Because the dump holds more statements than a transaction can carry
+  - id: e-br-g-which-database
+    question: "The cluster dump program is run against a cluster whose postgres database has been dropped. What happens?"
+    options:
+      - text: It tries postgres and then template1, and with both refusing it names template1, writes nothing and exits one
+        correct: true
+      - It reads the catalogs from the data directory instead
+      - It connects to the first database in alphabetical order
+      - It writes the globals and skips the databases
+  - id: e-br-g-no-archive
+    question: "Which format can a cluster dump be written in?"
+    options:
+      - text: SQL text and nothing else, so there is no selective restore, no parallel restore and no compression except through a pipe
+        correct: true
+      - Custom, like pg_dump
+      - Directory, so that each database is a file
+      - Tar, so that the globals are one member
+  - id: e-br-g-mysql-no-system
+    question: "On this MySQL server, how are the accounts dumped as statements?"
+    options:
+      - text: They are not, because the program has no switch for it, so the portable route is the server's own two statements per account
+        correct: true
+      - With the system switch, which writes the users and grants
+      - With the databases switch, which includes the accounts
+      - By dumping the grant tables, which is the only route and is portable
+  - id: e-br-g-mysql-grant-tables
+    question: "What is in a dump of the MySQL schema, and why is it tied to the major version?"
+    options:
+      - text: The catalog as rows, so a restore writes straight into tables that must have the same columns
+        correct: true
+      - Create user statements, which changed in the last release
+      - Only the help text, which is version specific
+      - A binary image of the privilege tables
+  - id: e-br-g-mysql-flush
+    question: "Why does a dump of the MySQL schema end with a flush of the privileges?"
+    options:
+      - text: Because the server keeps the grant tables in memory and a direct write is invisible until it reads them again
+        correct: true
+      - Because the dump leaves the tables locked
+      - Because the privileges have to be granted in a second pass
+      - Because the restore runs as the wrong account until it is flushed
+  - id: e-br-g-sqlite-globals
+    question: "Which properties of a SQLite file does a dump not carry?"
+    options:
+      - text: The page size, the journal mode and the two numbers an application uses to recognise its own files
+        correct: true
+      - The table definitions
+      - The indexes
+      - The row order
+  - id: e-br-g-sqlite-page-size
+    question: "When can a reloaded SQLite database be given its original page size?"
+    options:
+      - text: Only while it is empty, which is why the setting goes around the reload in one connection
+        correct: true
+      - At any time, with a pragma
+      - Only by rebuilding the file with vacuum into
+      - Never, since the page size is fixed at compile time
+  - id: e-br-pb-dump-vs-physical
+    question: "What can a physical copy do that a dump cannot?"
+    options:
+      - text: Be the starting point of a recovery to a chosen moment, and restore a cluster that will not start
+        correct: true
+      - Restore into another major version
+      - Restore one table
+      - Move between machines of different architectures
+  - id: e-br-pb-wal-level
+    question: "Which log level does a base backup need?"
+    options:
+      - text: Replica or above, because the copy streams the log beside itself
+        correct: true
+      - Minimal, since the backup takes its own checkpoint
+      - Logical, because the manifest is logical
+      - Any level, since the backup reads the files directly
+  - id: e-br-pb-two-slots
+    question: "How many walsender slots does one base backup with the default log method take?"
+    options:
+      - text: Two, because the backup itself is a walsender and the log stream is a second connection
+        correct: true
+      - One, for the backup
+      - None, because a backup is not replication
+      - One per tablespace
+  - id: e-br-pb-replication-line
+    question: "A base backup cannot connect although the password is right and the authentication file has a line for all databases. What is missing?"
+    options:
+      - text: A replication line, because a replication connection matches a replication line and never an all line
+        correct: true
+      - The role needs the superuser attribute
+      - A line for the backup program by name
+      - A certificate, since replication requires one
+  - id: e-br-pb-plain-tablespace
+    question: "A plain format backup of a cluster with a tablespace, taken on the same machine, fails. Why?"
+    options:
+      - text: A plain backup recreates each tablespace at the path it had on the source, which here is the live tablespace of the server being copied
+        correct: true
+      - Because a tablespace cannot be copied while the server is running
+      - Because the tablespace is on another filesystem
+      - Because the backup has no permission to read the tablespace
+  - id: e-br-pb-failed-removes
+    question: "What is left behind when a base backup fails partway?"
+    options:
+      - text: Nothing, because the program removes the directory it had created
+        correct: true
+      - A partial directory with no manifest in it
+      - A partial directory with a manifest describing what arrived
+      - The directory with a marker file saying it is incomplete
+  - id: e-br-pb-tablespace-map
+    question: "Where does a tar format backup record the original location of a tablespace?"
+    options:
+      - text: In a member of its own that maps the tablespace id to its path, which the plain format puts in a symbolic link
+        correct: true
+      - In the manifest, beside the file entries
+      - In the backup label
+      - Nowhere, because a tar backup drops the tablespace
+  - id: e-br-pb-label-lines
+    question: "What is in the backup label of a plain base backup?"
+    options:
+      - text: Seven lines, which are the position recovery begins at, its segment, the checkpoint record, the method, the source, the start time and the label, plus the timeline
+        correct: true
+      - Only the start position and the time
+      - The whole manifest in a shorter form
+      - The list of tablespaces and their locations
+  - id: e-br-pb-label-presence
+    question: "What does the presence of a backup label in a data directory tell a starting server?"
+    options:
+      - text: That this is a restored backup rather than a cluster that crashed
+        correct: true
+      - That the cluster is a standby
+      - That the cluster was shut down cleanly
+      - That a backup is in progress on this directory
+  - id: e-br-pb-label-renamed
+    question: "What happens to the backup label when the copy is started?"
+    options:
+      - text: It is renamed with an old suffix, which is how a started copy stops looking like a backup
+        correct: true
+      - It is deleted
+      - It is rewritten with the recovery end position
+      - It is left alone, which is why a copy can be started twice
+  - id: e-br-pb-manifest-keys
+    question: "What is in a backup manifest?"
+    options:
+      - text: A version, a list of files with sizes and checksums, a list of log ranges, the cluster's system identifier and a checksum over the manifest itself
+        correct: true
+      - A list of files and nothing else
+      - The label, the control file and the tablespace map
+      - The statements needed to recreate the cluster
+  - id: e-br-pb-manifest-times
+    question: "Why are two manifests of one unchanged cluster never identical?"
+    options:
+      - text: Every entry carries a modification time
+        correct: true
+      - The checksums are salted
+      - The file list is in a random order
+      - The manifest records how long the backup took
+  - id: e-br-pb-sha256-cost
+    question: "When is the stronger manifest checksum worth its extra size?"
+    options:
+      - text: When the backup goes somewhere you do not control, because one algorithm detects accidental damage and the other detects deliberate damage
+        correct: true
+      - When the backup is large, because it is faster
+      - When the cluster has page checksums turned off
+      - Always, since the default is deprecated
+  - id: e-br-pb-no-wal-fails
+    question: "A base backup taken with no log at all is started. What happens?"
+    options:
+      - text: It fails with an invalid checkpoint record and a line saying the required record could not be located
+        correct: true
+      - It starts and is missing the most recent transactions
+      - It starts in recovery and waits for the segments
+      - It refuses to start and names the missing manifest
+  - id: e-br-pb-remove-label-hint
+    question: "A failed start of such a copy suggests removing the backup label. Why does that advice come with a warning?"
+    options:
+      - text: Because it produces a cluster that starts and is wrong
+        correct: true
+      - Because the label is needed to verify the backup
+      - Because the label cannot be recreated
+      - Because removing it breaks the manifest checksum
+  - id: e-br-pb-fetch-risk
+    question: "What is the disadvantage of collecting the log at the end of a backup rather than streaming it?"
+    options:
+      - text: The segments have to still be there when the copy finishes, so on a busy server the backup fails at the last moment
+        correct: true
+      - The backup cannot be verified
+      - The log is not included at all
+      - It needs an extra connection
+  - id: e-br-pb-four-log-lines
+    question: "What does the log of a started base backup say, in order?"
+    options:
+      - text: The label was read and where redo begins, redo starting, the consistent recovery state reached, and the server ready
+        correct: true
+      - Crash recovery starting, the log replayed, the server ready
+      - The manifest verified, redo starting, the server ready
+      - The backup label removed, the cluster promoted, the server ready
+  - id: e-br-pb-server-compression
+    question: "What does compressing on the server rather than the client save?"
+    options:
+      - text: Network, because the bytes are compressed before they are sent
+        correct: true
+      - Processor time on the server
+      - Disk on the server
+      - Nothing, since the client compresses anyway
+  - id: e-br-pb-slot-disk-full
+    question: "A base backup creates a permanent replication slot for a standby that is never built. What happens next?"
+    options:
+      - text: The server keeps every segment the slot has not released, which fills the disk
+        correct: true
+      - The slot expires after the backup finishes
+      - The slot is dropped when the backup disconnects
+      - Nothing, because a slot only holds the log while a standby is connected
+  - id: e-br-pb-immediate-checkpoint
+    question: "What does asking for an immediate checkpoint change?"
+    options:
+      - text: The backup starts now rather than up to a whole checkpoint interval from now, at the cost of a burst of writes
+        correct: true
+      - The backup is smaller
+      - The log does not have to be streamed
+      - The backup is consistent, which it otherwise is not
+  - id: e-br-pb-target-refusals
+    question: "A backup written by the server itself refuses two things. What are they?"
+    options:
+      - text: Streaming the log, because that is a connection to the client, and naming a format, because a target already decides it
+        correct: true
+      - Compression and a manifest
+      - A tablespace mapping and a label
+      - A rate limit and an immediate checkpoint
+  - id: e-br-pb-incremental-prearranged
+    question: "Why can last night's backup not be the parent of tonight's incremental on a server where summarization was off last night?"
+    options:
+      - text: Because the summaries are written as the log is produced, so the decision has to be made before the parent backup is taken
+        correct: true
+      - Because the manifest of the parent is incomplete
+      - Because the parent has to be a full backup taken with the incremental switch
+      - Because summarization has to be on only at the moment the incremental is taken
+  - id: e-br-pb-incremental-stubs
+    question: "An incremental backup holds the same number of files as the full one it came from. How?"
+    options:
+      - text: The unchanged files are present as twelve byte stubs
+        correct: true
+      - The unchanged files are hard links to the full backup
+      - The file count is a coincidence of this cluster
+      - The unchanged files are empty
+  - id: e-br-pb-combine-chain
+    question: "What does putting an incremental back together need?"
+    options:
+      - text: Every backup in the chain present at once, read oldest first
+        correct: true
+      - Only the incremental and its manifest
+      - The parent backup and the archived log
+      - The incremental and a running server
+  - id: e-br-pb-incremental-as-datadir
+    question: "A server is pointed straight at an incremental backup directory. What happens?"
+    options:
+      - text: One fatal line saying this is an incremental backup and not a data directory, with no setting that lets it try
+        correct: true
+      - It starts with every table empty
+      - It starts in recovery and waits for the parent
+      - It starts and the stub files are filled in as they are read
+  - id: e-br-pb-no-one-database
+    question: "Why is there no switch to copy one database with a base backup?"
+    options:
+      - text: Because the catalogs, the log and the control file are shared, so a base backup is all or nothing
+        correct: true
+      - Because the connection string names a server and not a database
+      - Because a database can be in several tablespaces
+      - Because the manifest covers the whole cluster
+  - id: e-br-pb-control-pins
+    question: "Which control file fields decide whether another server can start a base backup?"
+    options:
+      - text: The catalog version, the data alignment, the float argument passing and the block size
+        correct: true
+      - The system identifier and the timeline
+      - The checkpoint position and the redo position
+      - The encoding and the locale
+  - id: e-br-pb-mysql-clone
+    question: "What does the MySQL clone statement produce?"
+    options:
+      - text: A complete data directory somewhere else, with instruction files telling the next server what to finish
+        correct: true
+      - A dump of every database
+      - A copy of the data directory that is ready to start with nothing left to do
+      - A binary log position and nothing else
+  - id: e-br-pb-mysql-clone-smaller
+    question: "A clone of a two hundred megabyte data directory came out at seventy six megabytes. Where did the difference go?"
+    options:
+      - text: Almost all of it is preallocated redo in the source that the clone does not need to write
+        correct: true
+      - The clone compresses the pages
+      - The clone leaves the indexes to be rebuilt
+      - The clone skips the undo tablespaces
+  - id: e-br-pb-mysql-cold-copy
+    question: "What makes a copy of a MySQL data directory taken with the server off a usable backup?"
+    options:
+      - text: The clean shutdown, which flushes everything and leaves nothing for recovery to do
+        correct: true
+      - The fact that cp preserves the file modes
+      - The redo log being copied with it
+      - The copy being taken into the same filesystem
+  - id: e-br-pb-mysql-hot-cp
+    question: "What happens when the same directory is copied while the server is running?"
+    options:
+      - text: A directory needing recovery from a redo log that was also being copied, which produces a server that starts and is wrong
+        correct: true
+      - A copy that cannot be opened at all
+      - A copy that is identical to a cold one
+      - A refusal, since the files are locked
+  - id: e-br-pb-sqlite-wal-copy
+    question: "A copy of a SQLite file is taken with cp while a connection has committed rows into its log. What is the copy?"
+    options:
+      - text: A valid database that passes an integrity check and has no tables in it at all
+        correct: true
+      - A corrupt file that will not open
+      - A database holding the rows, since the log is checkpointed on read
+      - A database holding the table definition but no rows
+  - id: e-br-v-two-questions
+    question: "What does a verification against a manifest prove?"
+    options:
+      - text: That the file list is right and that the bytes match the checksums the server recorded
+        correct: true
+      - That the backup will start as a server
+      - That the pages in the backup are sound
+      - That the rows in the backup are correct
+  - id: e-br-v-quiet
+    question: "Which form belongs in a scheduled job?"
+    options:
+      - text: The quiet one, which prints nothing on success and still prints every problem
+        correct: true
+      - The progress one, so that a stuck verification can be seen
+      - The exit on error one, so that the log stays short
+      - The plain one, so that the success line is recorded
+  - id: e-br-v-changed-file
+    question: "A file in a backup copy has the right name, the right size and the wrong contents. What does the verification say?"
+    options:
+      - text: A checksum mismatch, naming the file
+        correct: true
+      - That the file is present on disk but not in the manifest
+      - That the file has a different size on disk than in the manifest
+      - Nothing, since the size is right
+  - id: e-br-v-extra-file
+    question: "Why is a file that is not in the manifest an error rather than a warning?"
+    options:
+      - text: Because a backup directory with something extra in it is not the directory the server handed over
+        correct: true
+      - Because the extra file might overwrite a real one
+      - Because the manifest checksum covers the directory listing
+      - Because the extra file makes the backup too large to restore
+  - id: e-br-v-three-problems
+    question: "Three problems are reported in one run. What has to be done before the output can be quoted?"
+    options:
+      - text: The lines have to be sorted, because their order is not stable between runs
+        correct: true
+      - The run has to be repeated, because the first run stops early
+      - The exit on error switch has to be used
+      - Nothing, since the order follows the manifest
+  - id: e-br-v-exit-on-error
+    question: "What is the exit on error switch for?"
+    options:
+      - text: A check that only has to answer yes or no, since it gives exactly one line
+        correct: true
+      - A check that has to list every problem
+      - A verification of a tar backup
+      - A verification that has to be fast
+  - id: e-br-v-ignore
+    question: "What does the ignore switch take, and in which directions does it work?"
+    options:
+      - text: A path relative to the top of the backup, and it silences both an extra file and a missing one
+        correct: true
+      - A file name, and it silences only extra files
+      - A pattern, and it silences only checksum mismatches
+      - A directory, and it silences only files under it that changed
+  - id: e-br-v-skip-checksums
+    question: "What does skipping the checksums turn the verification into, and what does it still catch?"
+    options:
+      - text: A read of the directory rather than of every byte, which still catches a missing or truncated file
+        correct: true
+      - A read of the manifest only, which catches nothing
+      - A read of every byte without comparing them, which catches a changed file
+      - A verification that cannot fail at all
+  - id: e-br-v-no-manifest
+    question: "A verification is pointed at a live data directory. What does it say?"
+    options:
+      - text: That it could not open the manifest, which is the same error a backup with its manifest deleted gives
+        correct: true
+      - That the cluster is in production
+      - That the directory is not a backup
+      - Nothing, and it verifies the pages instead
+  - id: e-br-v-tar-hint
+    question: "A tar format backup is verified with no further switches. What comes back?"
+    options:
+      - text: An error saying the log reader cannot read tar files, and a hint naming the switch that turns the log check off
+        correct: true
+      - A checksum mismatch for the first member
+      - A successful verification, since the members carry their own checksums
+      - An error saying the manifest is missing
+  - id: e-br-v-truncated-member
+    question: "A tar member is truncated. What does the verification report?"
+    options:
+      - text: That the copy stream ended before the last file was finished, because the member stream is unpacked as it is read
+        correct: true
+      - A checksum mismatch for the archive
+      - That a file is present in the manifest but not on disk
+      - That the archive is not a tar file
+  - id: e-br-v-none-algorithm
+    question: "A backup whose manifest was written with no checksum algorithm is verified after sixteen bytes were written over one of its files. What happens?"
+    options:
+      - text: It verifies clean and reports success, which is worse than no verification at all
+        correct: true
+      - It reports a checksum mismatch, since the size is still recorded
+      - It refuses, because the manifest has no algorithm
+      - It reports that the file is present on disk but not in the manifest
+  - id: e-br-v-pg-checksums-refuses
+    question: "The page checker refuses to read a fresh backup copy. Why, and why is that correct?"
+    options:
+      - text: The control file copied from a running server says the cluster is in production, and the checker will not read pages out from under a server that might be writing them
+        correct: true
+      - The backup has no manifest, which the checker needs
+      - The backup is in tar format
+      - The pages are compressed in a backup and have to be expanded first
+  - id: e-br-v-four-checks-order
+    question: "What is the order of the four checks a restore test makes?"
+    options:
+      - text: The manifest, then the start, then the content, then the pages
+        correct: true
+      - The pages, then the manifest, then the start, then the content
+      - The start, then the pages, then the manifest, then the content
+      - The manifest, then the pages, then the start, then the content
+  - id: e-br-v-index-check-silent
+    question: "The index checker prints nothing at all when an index is sound. What follows for a script?"
+    options:
+      - text: It has to be wrapped so that something is printed, or there is nothing to compare against
+        correct: true
+      - Its exit status has to be read instead
+      - It has to be run twice
+      - It has to be run as a superuser
+  - id: e-br-v-basebackup-refuses
+    question: "A base backup is taken of a cluster with one damaged page. What happens?"
+    options:
+      - text: The program warns, names the file and block, says a checksum error occurred and exits one, leaving a partial directory with no manifest
+        correct: true
+      - The backup completes and the manifest records the damage
+      - The backup completes and the verification of it fails
+      - The backup completes, since page checksums are only read by the server
+  - id: e-br-v-faithful-copy
+    question: "The same backup is taken again with checksum verification turned off. What does verifying the copy say?"
+    options:
+      - text: That it verified successfully, because a faithful copy of a bad page is a faithful copy
+        correct: true
+      - That there is a checksum mismatch for the damaged file
+      - That the backup is incomplete
+      - That the page checksums do not match the manifest
+  - id: e-br-v-incremental-alone
+    question: "What does verifying an incremental backup say about its parent?"
+    options:
+      - text: Nothing at all, because its manifest describes its own stubs and changed blocks and refers to nothing outside the directory
+        correct: true
+      - That the parent is present and sound
+      - That the parent is missing, if it is
+      - That the chain is complete
+  - id: e-br-v-combined-after-delete
+    question: "A combined backup still verifies after the incremental it was built from has been deleted. Why?"
+    options:
+      - text: Because a combined backup is a complete backup with its own manifest and no stubs left
+        correct: true
+      - Because the manifest records the chain it came from
+      - Because the stub files were replaced with links
+      - Because the verification only reads the control file
+  - id: e-br-v-mysql-no-manifest
+    question: "What is the MySQL equivalent of a manifest verification?"
+    options:
+      - text: There is none, which leaves the page checker reading one file at a time
+        correct: true
+      - The check table statement, which compares the files against a list
+      - The clone status tables, which record every file copied
+      - The error log, which records the file list at each start
+  - id: e-br-v-mysql-missing-ibd
+    question: "A MySQL data file is simply removed while the server is down. What does the next start do?"
+    options:
+      - text: It starts, lists the table in the dictionary, and only a read of it fails, with the missing tablespace named in the error log
+        correct: true
+      - It refuses to start until the file is restored
+      - It recreates the file as an empty table
+      - It starts and drops the table from the dictionary
+  - id: e-br-v-sqlite-exit-zero
+    question: "A SQLite integrity check on a damaged database prints several findings. What is the exit status?"
+    options:
+      - text: Zero, which is the trap, because a script that checks the status reports a healthy database
+        correct: true
+      - One, like any failing check
+      - Eleven, as for a malformed image
+      - It depends on how many findings there were
+  - id: e-br-v-sqlite-hash
+    question: "Why do a live SQLite database and a copy of it taken through the connection give the same content hash?"
+    options:
+      - text: Because the hash is taken over the pages through the connection rather than over the file, so the log is part of what is hashed
+        correct: true
+      - Because the file is byte identical
+      - Because the hash ignores the free space
+      - Because the copy is taken after a checkpoint
+  - id: e-br-p-two-numbers
+    question: "What does a backup policy start with?"
+    options:
+      - text: How much work may be lost and how long you may be down, both stated out loud
+        correct: true
+      - A schedule and a retention
+      - A measurement of the database
+      - The choice between a dump and a physical copy
+  - id: e-br-p-rpo-setting
+    question: "Which setting decides how much work can be lost on a cluster that archives its log?"
+    options:
+      - text: The archive timeout, which is the longest a commit can sit in a segment that has not filled
+        correct: true
+      - The checkpoint timeout
+      - The backup schedule
+      - The number of walsenders
+  - id: e-br-p-rto-restore-from
+    question: "What decides how long a restore takes, more than the size of the backup does?"
+    options:
+      - text: Whether it is physical or logical, since a logical restore runs every statement and builds every index
+        correct: true
+      - Whether the backup is compressed
+      - Whether the backup is verified first
+      - Whether the archive is on the same machine
+  - id: e-br-p-log-is-most
+    question: "In a fourteen day policy of fulls, incrementals and archived log, which part is most of the disk?"
+    options:
+      - text: The log, by a wide margin
+        correct: true
+      - The full copies
+      - The incrementals
+      - The dumps
+  - id: e-br-p-archive-retention
+    question: "Why does the archive usually get a shorter retention than the backups?"
+    options:
+      - text: Because it is most of the bill, which means the oldest moment you can choose is nearer than the oldest backup you hold
+        correct: true
+      - Because segments are only useful for a few days
+      - Because the archive cannot be pruned by age
+      - Because a backup includes the log it needs anyway
+  - id: e-br-p-verify-then-link
+    question: "Why does a nightly script move the pointer to the latest backup only after the verification passes?"
+    options:
+      - text: So that a failed night leaves the pointer on the last good backup and tomorrow's incremental has a sound parent
+        correct: true
+      - Because the verification reads the pointer
+      - Because the pointer is what deletes the old backup
+      - Because the backup is not complete until the pointer moves
+  - id: e-br-p-fast-checkpoint
+    question: "Why does a nightly backup ask for an immediate checkpoint?"
+    options:
+      - text: Because a spread checkpoint means the backup starts some minutes from now and a nightly job has no reason to wait
+        correct: true
+      - Because it makes the backup smaller
+      - Because the log cannot be streamed otherwise
+      - Because the verification needs a checkpoint first
+  - id: e-br-p-history-file
+    question: "What is the backup history file in an archive, and what is it good for?"
+    options:
+      - text: A file the server writes when a backup finishes, holding the label plus the stop position and times, which is the record of which backups were really taken
+        correct: true
+      - A log of every segment the archiver copied
+      - The manifest of the backup, kept outside it
+      - A list of the backups that were deleted by retention
+  - id: e-br-p-restore-record
+    question: "What is the part of a weekly restore test that outlives the test?"
+    options:
+      - text: One line with a date on it saying what was restored and how much came back
+        correct: true
+      - The restored copy, kept until the next test
+      - The log of the restored server
+      - The manifest of the backup that was restored
+  - id: e-br-p-restored-copy-archive
+    question: "Why is archiving turned off on a restored copy before it is started?"
+    options:
+      - text: Because the copy inherits the archive command of the cluster it came from and would write into the same archive
+        correct: true
+      - Because a restored copy cannot archive
+      - Because archiving would slow the restore down
+      - Because the copy is on a different timeline
+  - id: e-br-p-find-mtime
+    question: "How is retention of the backups expressed?"
+    options:
+      - text: As an age, because a backup is a directory and a directory has an age
+        correct: true
+      - As a position, like the archive
+      - As a count of backups to keep
+      - As a total size on disk
+  - id: e-br-p-combine-order
+    question: "Two nights of a three night chain are combined, skipping the middle one. What happens?"
+    options:
+      - text: It refuses before writing anything, because each backup has to start where the previous one ended
+        correct: true
+      - It produces a backup that is missing one night of changes
+      - It produces a backup that cannot be started
+      - It succeeds, since each incremental is independent
+  - id: e-br-p-chain-one-object
+    question: "What follows from a chain of incrementals being one object?"
+    options:
+      - text: Retention has to delete whole chains, oldest first, rather than one directory at a time
+        correct: true
+      - Each incremental can be deleted once the next one exists
+      - The chain can be pruned from the front
+      - A chain can be verified only as a whole
+  - id: e-br-p-weekly-full
+    question: "Why does a policy take a fresh full backup on a schedule?"
+    options:
+      - text: To keep the chains short enough that losing one link is survivable
+        correct: true
+      - Because an incremental cannot be taken against an incremental
+      - Because the manifest of the full backup expires
+      - Because a combine can only read a week of backups
+  - id: e-br-p-archive-by-position
+    question: "Why is the archive pruned by position rather than by age?"
+    options:
+      - text: Because what makes a segment worth keeping is whether any backup you still have needs it
+        correct: true
+      - Because segments have no modification time
+      - Because the names of segments carry no date
+      - Because an age would delete the history files too
+  - id: e-br-p-cleanup-keeps-history
+    question: "What does the archive prune leave alone by default?"
+    options:
+      - text: The backup history files, because a history file is not a segment
+        correct: true
+      - The segment it is given and everything before it
+      - The compressed segments
+      - The most recent day of segments
+  - id: e-br-p-cleanup-extension
+    question: "A compressed archive is pruned every night and the job reports success, yet the disk fills. What is happening?"
+    options:
+      - text: Without the extension named, the program recognises nothing as a segment and deletes nothing, which also exits zero
+        correct: true
+      - The prune deletes the segments and leaves the compressed copies
+      - The prune cannot delete files it did not write
+      - The segments are being archived faster than they are pruned
+  - id: e-br-p-archive-cleanup-command
+    question: "Where does the archive prune happen with nobody scheduling anything?"
+    options:
+      - text: On a standby replaying an archive, through the setting the program was written for
+        correct: true
+      - On the primary, after each backup
+      - Inside the archive command itself
+      - In the archiver process, when the disk is low
+  - id: e-br-p-monitor-cumulative
+    question: "A check alarms when the archiver failure count is not zero. The command was broken for ten minutes last week. What does the check say today?"
+    options:
+      - text: It still alarms, because the count is cumulative for the life of the statistics
+        correct: true
+      - Nothing, because the count was cleared by the next success
+      - It alarms only until the stuck segment is archived
+      - It alarms once a day until the counters are reset
+  - id: e-br-p-monitor-right-question
+    question: "What should the check ask instead?"
+    options:
+      - text: Whether the last failed time is newer than the last archived time
+        correct: true
+      - Whether the failure count has grown since the last run
+      - Whether the archiver process is running
+      - Whether the archive directory has grown
+  - id: e-br-p-monitor-reset
+    question: "What does a check see straight after the archiver statistics are reset?"
+    options:
+      - text: Nothing at all in the view, which is a state the check has to report as nothing having reached the archive
+        correct: true
+      - The counters at zero and the times unchanged
+      - The same values, since a reset only clears the dashboards
+      - An error, because the view cannot be read during a reset
+  - id: e-br-p-insert-before-switch
+    question: "Why does breaking the archive command and switching the log prove nothing on its own?"
+    options:
+      - text: Because a switch does nothing at all when nothing has been written since the last switch, so the archiver has no segment to fail on
+        correct: true
+      - Because the archiver only reads the command at startup
+      - Because the archiver retries the old segment first
+      - Because a reload does not reach the archiver
+  - id: e-br-p-retention-horizon
+    question: "A row is deleted by a bad migration on the first of the month and noticed on the fifteenth. What does that tell you about a retention number?"
+    options:
+      - text: That it is a horizon as much as a bill, and the question behind it is how long your worst mistake can hide
+        correct: true
+      - That retention should always be a month
+      - That the backups should be verified more often
+      - That the archive should be kept as long as the backups
+  - id: e-br-p-same-filesystem
+    question: "What is a backup on the same filesystem as the database it protects?"
+    options:
+      - text: A copy, which survives exactly the failures that do not involve that filesystem
+        correct: true
+      - A valid backup, since the bytes are the same
+      - Useless, since a filesystem failure is the only thing that matters
+      - Fine, as long as it is verified
+  - id: e-br-p-globals-in-policy
+    question: "What does a nightly policy of per database dumps leave out, and what does it cost to include?"
+    options:
+      - text: The globals, which are a few hundred bytes and a second
+        correct: true
+      - The configuration, which cannot be dumped at all
+      - The log, which has to be archived separately
+      - Nothing, since a dump of every database is the cluster
+  - id: e-br-p-configuration
+    question: "Which kind of backup carries the cluster's configuration files without being asked?"
+    options:
+      - text: A physical copy, which has both files inside it
+        correct: true
+      - A plain dump, in its header settings
+      - A cluster dump, in its globals section
+      - Neither, so the files have to be kept separately
+  - id: e-br-p-application
+    question: "What does a backup policy not cover, however well it is followed?"
+    options:
+      - text: The application, since the schema in the backup is the schema the application ran against on that night
+        correct: true
+      - The indexes, which have to be rebuilt
+      - The privileges, which are not dumped
+      - The archive, which expires on its own
+  - id: e-br-p-mysql-source-data
+    question: "What does the switch that writes the log coordinate into a MySQL dump record, and why does it matter?"
+    options:
+      - text: Which binary log file and position the dump corresponds to, which is where a recovery replays the log from
+        correct: true
+      - The time the dump was taken, for retention
+      - The server id, so the dump can be restored onto a replica
+      - The size of the binary log at that moment
+  - id: e-br-p-mysql-expire
+    question: "How is the retention of a MySQL binary log usually expressed?"
+    options:
+      - text: As a server variable in seconds, which does the pruning on a timer with no cron job in it
+        correct: true
+      - As a count of files to keep
+      - As a size in bytes
+      - As a find by age, like the backups
+  - id: e-br-p-mysql-no-archive-command
+    question: "What has no equivalent in MySQL?"
+    options:
+      - text: The archive command, since the server keeps the log in its data directory until it expires
+        correct: true
+      - The log itself
+      - A dump of one database
+      - A cold copy of the data directory
+  - id: e-br-p-sqlite-two-copies
+    question: "A SQLite nightly script can take a page for page copy or a rebuild. What is the difference that matters?"
+    options:
+      - text: Size and time, since both hold the rows and both pass an integrity check
+        correct: true
+      - Whether the copy is safe on a live database
+      - Whether the copy keeps the journal mode
+      - Whether the copy can be restored
+  - id: e-br-p-sqlite-no-pitr
+    question: "What can a SQLite policy of nightly copies not offer, and what is the only answer to that?"
+    options:
+      - text: A recovery to a moment between the copies, so the answer is to take the copy more often
+        correct: true
+      - A verification, so the answer is to check the copy by hand
+      - A retention rule, so the answer is to keep every copy
+      - An off machine copy, so the answer is to copy the file twice
+  - id: e-br-p-schedule-proof
+    question: "Of the four things in the schedule, which one proves the others worked?"
+    options:
+      - text: The weekly restore test
+        correct: true
+      - The nightly verification
+      - The archive check every five minutes
+      - The monthly restore onto another machine
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Every task here builds a cluster of its own with `initdb`, because each of them restores a dump over something, damages a backup or breaks an archive command, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for the output of a program as well as its status, send both streams into the file and put the status on the line after it. Give every cluster its own port and its own socket directory, and stop it when you are done with it.
+  tasks:
+    - id: p-one-table-out
+      title: An archive, read and spent
+      goal: |
+        Work in `/home/learner/lab/exam-br/one`. Nothing is built for you.
+
+        Build a cluster on port 5891 in a `pg` directory with autovacuum off and a log prefix of nothing. Create a database `s_shop`, a schema `app` in it, and in that schema a table `customer` with an `id` of type int as the primary key and a `name` of type text, holding the rows for g from 1 to 200 written as the number and the text c followed by the number. Take a custom format dump of that database into `s.dump`.
+
+        Record in `magic.txt` the first five bytes of the archive, with no newline troubles, as one line.
+
+        Create a second database `r_shop`, create the schema `app` in it by hand, and restore only the customer table into it. Record in `prepared.txt` the number of rows that arrived.
+
+        Record in `indexes.txt` the number of indexes on the restored table, counted from the catalogs of the second database.
+
+        Then try to restore a table that is not in the archive at all, under the switch that turns a pattern matching nothing into an error, and record in `strict.txt` the output on the first line and the word `exit` followed by its status on the second.
+      folder: /home/learner/lab/exam-br/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-br/one
+        rm -f /home/learner/lab/exam-br/one/magic.txt /home/learner/lab/exam-br/one/prepared.txt /home/learner/lab/exam-br/one/indexes.txt /home/learner/lab/exam-br/one/strict.txt
+        if [ -f /home/learner/lab/exam-br/one/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/one/pg -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'head -c 5 gives the first five bytes, and a printf of a newline after it keeps the file one tidy line.'
+        - 'The table switch takes an unqualified name, so the schema is not part of the pattern.'
+        - 'A table restored by name arrives with no primary key, so the index count in pg_indexes is the one to write down.'
+        - 'The error from a pattern that matched nothing goes to standard error, so send both streams into the file.'
+      checks:
+        - name: what an archive starts with
+          run: cd /home/learner/lab/exam-br/one && test -s magic.txt && cat magic.txt
+          expect: |
+            PGDMP
+        - name: one table into a prepared database
+          run: cd /home/learner/lab/exam-br/one && test -s prepared.txt && cat prepared.txt
+          expect: |
+            200
+        - name: and what came with it
+          run: cd /home/learner/lab/exam-br/one && test -s indexes.txt && cat indexes.txt
+          expect: |
+            0
+        - name: a name that is not in there
+          run: cd /home/learner/lab/exam-br/one && test -s strict.txt && cat strict.txt
+          expect: |
+            pg_restore: error: table "nosuch" not found
+            exit 1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-br/one
+        rm -f magic.txt prepared.txt indexes.txt strict.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log s.dump
+        T=/home/learner/lab/exam-br/one
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5891 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5891 PGDATABASE=postgres
+        createdb s_shop
+        psql -w -q -d s_shop -c "create schema app"
+        psql -w -q -d s_shop -c "create table app.customer (id int primary key, name text)"
+        psql -w -q -d s_shop -c "insert into app.customer select g, 'c' || g from generate_series(1, 200) g"
+        pg_dump -d s_shop -F c -f s.dump
+        head -c 5 s.dump > magic.txt
+        printf '\n' >> magic.txt
+        createdb r_shop
+        psql -w -q -d r_shop -c "create schema app"
+        pg_restore -d r_shop -t customer s.dump
+        psql -w -tAq -d r_shop -c "select count(*) from app.customer" > prepared.txt
+        psql -w -tAq -d r_shop -c "select count(*) from pg_indexes where tablename = 'customer'" > indexes.txt
+        pg_restore -d r_shop --strict-names -t nosuch s.dump > strict.txt 2>&1
+        echo "exit $?" >> strict.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-globals-in-order
+      title: The globals, in both orders
+      goal: |
+        Work in `/home/learner/lab/exam-br/two`. Nothing is built for you.
+
+        Build a cluster on port 5892 in a `pg` directory with autovacuum off and a log prefix of nothing. In it create a role `app_own` that can log in with the password `labpass`, a database `g_shop` owned by that role, and in that database a table `t` with an `id` of type int as the primary key and a `v` of type text, holding the rows for g from 1 to 150 written as the number and the text v followed by the number, owned by `app_own`. Take a custom format dump of the database into `g.dump`, a globals dump into `g.sql`, and a second globals dump with the passwords left out into `gnp.sql`.
+
+        Record in `roles.txt` the number of lines in the plain text of the database dump that create a role on the first line, and the number in the globals dump on the second.
+
+        Build a second cluster on port 5893 in a `two` directory. Restore the database dump into a database called `g_shop` there without restoring the globals first, and record in `without.txt` the owner of the table as the catalogs of that cluster report it.
+
+        Then restore the globals into the second cluster, drop and recreate the database, restore the dump again, and record in `with.txt` the owner of the table now.
+
+        Record in `nopw.txt` the number of lines holding a password clause in the dump that was taken without them on the first line, and the number of role creations still in that file on the second.
+      folder: /home/learner/lab/exam-br/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-br/two
+        rm -f /home/learner/lab/exam-br/two/roles.txt /home/learner/lab/exam-br/two/without.txt /home/learner/lab/exam-br/two/with.txt /home/learner/lab/exam-br/two/nopw.txt
+        if [ -f /home/learner/lab/exam-br/two/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/two/pg -m immediate stop > /dev/null 2>&1; fi
+        if [ -f /home/learner/lab/exam-br/two/two/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/two/two -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'A plain dump of a database can be read by turning the archive back into text with pg_restore and a file, or by taking the dump in plain format as well.'
+        - 'The globals dump is the program that reads the shared catalogs, and the switch for the roles alone is not needed here.'
+        - 'The owner of a table is pg_tables.tableowner, read from the cluster the restore went into.'
+        - 'A database has to be dropped and recreated between the two restores, or the second restore fails on every object that is already there.'
+      checks:
+        - name: who creates the roles
+          run: cd /home/learner/lab/exam-br/two && test -s roles.txt && cat roles.txt
+          expect: |
+            0
+            2
+        - name: a restore without them
+          run: cd /home/learner/lab/exam-br/two && test -s without.txt && cat without.txt
+          expect: |
+            learner
+        - name: and in the right order
+          run: cd /home/learner/lab/exam-br/two && test -s with.txt && cat with.txt
+          expect: |
+            app_own
+        - name: a globals dump you can hand over
+          run: cd /home/learner/lab/exam-br/two && test -s nopw.txt && cat nopw.txt
+          expect: |
+            0
+            2
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-br/two
+        rm -f roles.txt without.txt with.txt nopw.txt g.dump g.sql gnp.sql plain.sql
+        if [ -f two/postmaster.pid ]; then pg_ctl -D two -m immediate stop > /dev/null; fi
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg two pg.log two.log
+        T=/home/learner/lab/exam-br/two
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5892 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5892 PGDATABASE=postgres
+        psql -w -q -c "create role app_own login password 'labpass'"
+        createdb -O app_own g_shop
+        psql -w -q -d g_shop -c "create table t (id int primary key, v text)"
+        psql -w -q -d g_shop -c "insert into t select g, 'v' || g from generate_series(1, 150) g"
+        psql -w -q -d g_shop -c "alter table t owner to app_own"
+        pg_dump -d g_shop -F c -f g.dump
+        pg_dumpall -g > g.sql
+        pg_dumpall -g --no-role-passwords > gnp.sql
+        pg_restore -f plain.sql g.dump
+        grep -c '^CREATE ROLE' plain.sql > roles.txt
+        grep -c '^CREATE ROLE' g.sql >> roles.txt
+        initdb -D two -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> two/postgresql.conf
+        pg_ctl -D two -l two.log -o "-p 5893 -k $T" start > /dev/null
+        createdb -p 5893 g_shop
+        pg_restore -p 5893 -d g_shop g.dump > /dev/null 2>&1
+        psql -w -p 5893 -d g_shop -tAq -c "select tableowner from pg_tables where tablename = 't'" > without.txt
+        psql -w -p 5893 -d postgres -q -f g.sql > /dev/null 2>&1
+        dropdb -p 5893 g_shop
+        createdb -p 5893 g_shop
+        pg_restore -p 5893 -d g_shop g.dump > /dev/null 2>&1
+        psql -w -p 5893 -d g_shop -tAq -c "select tableowner from pg_tables where tablename = 't'" > with.txt
+        grep -c 'PASSWORD' gnp.sql > nopw.txt
+        grep -c '^CREATE ROLE' gnp.sql >> nopw.txt
+        pg_ctl -D two -m fast stop > /dev/null
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-a-copy-and-its-proof
+      title: A copy, and three readings of it
+      goal: |
+        Work in `/home/learner/lab/exam-br/three`. Nothing is built for you.
+
+        Build a cluster on port 5894 in a `pg` directory with autovacuum off and a log prefix of nothing. Create a database `v_shop` and in it a table `reading` with an `id` of type int as the primary key and a `v` of type text, holding the rows for g from 1 to 400 written as the number and the text r followed by the number, and checkpoint. Take a base backup into a directory called `bb`.
+
+        Record in `label.txt` the number of lines in the backup label on the first line, and the value of its backup method line on the second.
+
+        Record in `good.txt` the output of verifying the backup on the first line and the word `exit` followed by its status on the second.
+
+        Copy the backup to `bc`, write the two characters `19` and a newline over its version file, and record in `broken.txt` the same two lines for that copy.
+
+        Copy the backup to `bs`, truncate its version file to one byte, and record in `sizes.txt` the output of verifying that copy with the checksums skipped on the first line and the word `exit` followed by its status on the second.
+      folder: /home/learner/lab/exam-br/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-br/three
+        rm -f /home/learner/lab/exam-br/three/label.txt /home/learner/lab/exam-br/three/good.txt /home/learner/lab/exam-br/three/broken.txt /home/learner/lab/exam-br/three/sizes.txt
+        if [ -f /home/learner/lab/exam-br/three/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/three/pg -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'grep -c with an empty pattern counts the lines of a file, and awk takes the third field of the method line.'
+        - 'A verification prints to standard error as well as standard output, so send both into the file.'
+        - 'cp -a copies a backup directory with its modes and times intact, and the version file is three bytes long.'
+        - 'truncate -s 1 makes a file one byte long, and the switch that skips the checksums still reads every size.'
+      checks:
+        - name: the label of the copy
+          run: cd /home/learner/lab/exam-br/three && test -s label.txt && cat label.txt
+          expect: |
+            7
+            streamed
+        - name: a verification that passes
+          run: cd /home/learner/lab/exam-br/three && test -s good.txt && cat good.txt
+          expect: |
+            backup successfully verified
+            exit 0
+        - name: a file whose contents changed
+          run: cd /home/learner/lab/exam-br/three && test -s broken.txt && cat broken.txt
+          expect: |
+            pg_verifybackup: error: checksum mismatch for file "PG_VERSION"
+            exit 1
+        - name: the size it reads anyway
+          run: cd /home/learner/lab/exam-br/three && test -s sizes.txt && cat sizes.txt
+          expect: |
+            pg_verifybackup: error: "PG_VERSION" has size 1 on disk but size 3 in the manifest
+            exit 1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-br/three
+        rm -f label.txt good.txt broken.txt sizes.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg bb bc bs pg.log
+        T=/home/learner/lab/exam-br/three
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5894 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5894 PGDATABASE=postgres
+        createdb v_shop
+        psql -w -q -d v_shop -c "create table reading (id int primary key, v text)"
+        psql -w -q -d v_shop -c "insert into reading select g, 'r' || g from generate_series(1, 400) g"
+        psql -w -q -d v_shop -c "checkpoint"
+        pg_basebackup -c fast -D bb
+        grep -c '' bb/backup_label > label.txt
+        grep 'BACKUP METHOD' bb/backup_label | awk '{print $3}' >> label.txt
+        pg_verifybackup bb > good.txt 2>&1
+        echo "exit $?" >> good.txt
+        cp -a bb bc
+        printf '19\n' > bc/PG_VERSION
+        pg_verifybackup bc > broken.txt 2>&1
+        echo "exit $?" >> broken.txt
+        cp -a bb bs
+        truncate -s 1 bs/PG_VERSION
+        pg_verifybackup -s bs > sizes.txt 2>&1
+        echo "exit $?" >> sizes.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-a-chain-and-a-prune
+      title: A chain, a restore test and a prune
+      goal: |
+        Work in `/home/learner/lab/exam-br/four`. Nothing is built for you.
+
+        Build a cluster on port 5895 in a `pg` directory with autovacuum off, a log prefix of nothing, the log summariser on, archiving on, and an archive command that copies each segment into an `arch` directory of your own. Create a database `c_shop` and in it a table `orders` with an `id` of type bigserial as the primary key and a `cents` of type int, holding one thousand rows. Take a full base backup into `night1`, add five hundred rows and switch the log, take an incremental into `night2`, add five hundred more and switch again, and take an incremental into `night3`.
+
+        Combine the three nights into a directory called `rs`. Record in `combined.txt` the number of files in it whose name starts with INCREMENTAL on the first line, and the output of verifying it on the second.
+
+        Start the combined backup as a server of its own on port 5896 with archiving off, and record in `rows.txt` one line reading the row count followed by the words `rows came back`.
+
+        Make a directory called `ac` holding six segment files named 000000010000000000000001 through 000000010000000000000006 and one backup history file named 000000010000000000000002.00000028.backup. Record in `prune.txt` one line reading the dry run names N files for a prune up to the sixth segment that includes the history files, with the real count in place of N, and on the second line and N file is left after the same prune for real.
+
+        Then break the archive command, insert a row, switch the log, and wait for the failure count to rise. Record in `monitor.txt` the word `failing` if the last failed time is newer than the last archived time. Put the real command back, wait until the stuck segment has been archived, and append the word `recovered` if the failure count is still above zero and the last attempt succeeded.
+      folder: /home/learner/lab/exam-br/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-br/four
+        rm -f /home/learner/lab/exam-br/four/combined.txt /home/learner/lab/exam-br/four/rows.txt /home/learner/lab/exam-br/four/prune.txt /home/learner/lab/exam-br/four/monitor.txt
+        if [ -f /home/learner/lab/exam-br/four/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/four/pg -m immediate stop > /dev/null 2>&1; fi
+        if [ -f /home/learner/lab/exam-br/four/rs/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-br/four/rs -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'An incremental is taken against the manifest of the backup before it, so night three names night two.'
+        - 'pg_combinebackup takes the backups oldest first and leaves no stub files behind at all.'
+        - 'A restored copy inherits the port and the archive command of the cluster it came from, so both have to be appended to its automatic configuration file.'
+        - 'The archiver statistics are in pg_stat_archiver, and the question that matters is which of the two times is newer, not what the failure count is.'
+      checks:
+        - name: three nights in one directory
+          run: cd /home/learner/lab/exam-br/four && test -s combined.txt && cat combined.txt
+          expect: |
+            0
+            backup successfully verified
+        - name: the restore test
+          run: cd /home/learner/lab/exam-br/four && test -s rows.txt && cat rows.txt
+          expect: |
+            2000 rows came back
+        - name: a prune by position
+          run: cd /home/learner/lab/exam-br/four && test -s prune.txt && cat prune.txt
+          expect: |
+            the dry run names 6 files
+            and 1 file is left
+        - name: the archive, broken and recovered
+          run: cd /home/learner/lab/exam-br/four && test -s monitor.txt && cat monitor.txt
+          expect: |
+            failing
+            recovered
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-br/four
+        rm -f combined.txt rows.txt prune.txt monitor.txt
+        if [ -f rs/postmaster.pid ]; then pg_ctl -D rs -m immediate stop > /dev/null; fi
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg arch ac night1 night2 night3 rs pg.log rs.log
+        T=/home/learner/lab/exam-br/four
+        mkdir -p arch ac
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" "summarize_wal = on" "archive_mode = on" "archive_command = 'cp %p $T/arch/%f'" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5895 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5895 PGDATABASE=postgres
+        createdb c_shop
+        psql -w -q -d c_shop -c "create table orders (id bigserial primary key, cents int)"
+        psql -w -q -d c_shop -c "insert into orders (cents) select g from generate_series(1, 1000) g"
+        psql -w -q -d c_shop -c "checkpoint"
+        pg_basebackup -c fast -D night1
+        psql -w -q -d c_shop -c "insert into orders (cents) select g from generate_series(1, 500) g"
+        psql -w -tAq -c "select pg_switch_wal()" > /dev/null
+        pg_basebackup -c fast -D night2 --incremental=night1/backup_manifest
+        psql -w -q -d c_shop -c "insert into orders (cents) select g from generate_series(1, 500) g"
+        psql -w -tAq -c "select pg_switch_wal()" > /dev/null
+        pg_basebackup -c fast -D night3 --incremental=night2/backup_manifest
+        pg_combinebackup -o rs night1 night2 night3
+        find rs -name 'INCREMENTAL*' | wc -l | awk '{print $1}' > combined.txt
+        pg_verifybackup rs >> combined.txt 2>&1
+        printf '%s\n' "port = 5896" "unix_socket_directories = '$T'" "archive_mode = off" >> rs/postgresql.auto.conf
+        pg_ctl -D rs -l rs.log start > /dev/null
+        timeout 90 sh -c 'until psql -w -p 5896 -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -p 5896 -d c_shop -tAq -c "select count(*) || ' rows came back' from orders" > rows.txt
+        pg_ctl -D rs -m fast stop > /dev/null
+        touch ac/000000010000000000000001 ac/000000010000000000000002 ac/000000010000000000000003 ac/000000010000000000000004 ac/000000010000000000000005 ac/000000010000000000000006
+        touch ac/000000010000000000000002.00000028.backup
+        pg_archivecleanup -n -b ac 000000010000000000000006 | wc -l | awk '{print "the dry run names " $1 " files"}' > prune.txt
+        pg_archivecleanup -b ac 000000010000000000000006
+        ls ac | wc -l | awk '{print "and " $1 " file is left"}' >> prune.txt
+        timeout 90 sh -c 'until [ "$(psql -w -tAq -c "select archived_count from pg_stat_archiver")" -gt 0 ]; do sleep 2; done'
+        psql -w -q -c "alter system set archive_command = 'false'"
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        timeout 90 sh -c 'until psql -w -tAq -c "show archive_command" | grep -q false; do sleep 1; done'
+        psql -w -q -d c_shop -c "insert into orders (cents) values (1)"
+        psql -w -tAq -c "select pg_switch_wal()" > /dev/null
+        timeout 120 sh -c 'until [ "$(psql -w -tAq -c "select failed_count from pg_stat_archiver")" -gt 0 ]; do sleep 2; done'
+        psql -w -tAq -c "select case when last_failed_time > last_archived_time then 'failing' else 'current' end from pg_stat_archiver" > monitor.txt
+        psql -w -q -c "alter system set archive_command = 'cp %p $T/arch/%f'"
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        timeout 120 sh -c 'until [ "$(psql -w -tAq -c "select last_archived_wal >= last_failed_wal from pg_stat_archiver")" = "t" ]; do sleep 2; done'
+        psql -w -tAq -c "select case when failed_count > 0 and last_failed_time < last_archived_time then 'recovered' else 'something else' end from pg_stat_archiver" >> monitor.txt
+        pg_ctl -D pg -m fast stop > /dev/null

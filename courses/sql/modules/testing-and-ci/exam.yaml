@@ -1,0 +1,805 @@
+id: testing-and-ci-exam
+title: "[[testing-and-ci]] exam: testing the database and running it in a pipeline"
+intro: |
+  Sixty questions on testing a database and running it on every change: building a fresh test database per run by copying a template instead of replaying every migration, loading the rows a test reads and keeping those fixtures honest, isolating each test by wrapping it in a transaction it rolls back and naming what that technique cannot cover, asserting both on a query's rows and on the error a constraint raises, running the database part of a pipeline by starting Postgres yourself in a container rather than trusting a service block a self-hosted runner ignores, and catching a plan that got worse by asserting on EXPLAIN output. Fifteen are drawn per attempt.
+
+  The practical part hands you this machine with a Postgres and the docker and act tools the pipeline lesson used. Four tasks, each in a folder of its own under `/home/learner/lab/exam-m63`: build a template and copy it per run and load the fixtures a test reads; isolate a test with a transaction and assert on rows and on the codes three constraints raise; run a workflow with act that starts Postgres itself, and show that the service-container form a self-hosted runner ignores fails and that cleanup runs whether the job passed or failed; and catch a performance regression by reading a query's plan before and after a dropped index. Each task builds its own cluster or repository and is graded by the files or the runs it leaves behind; leave the course's own cluster alone.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-tc-scratch-baseline
+    question: "Why is building a test database by running `CREATE DATABASE` and replaying every migration the slow baseline for a suite?"
+    options:
+      - text: "The migrations always produce the same schema, so replaying all of them on every run recomputes the same answer again and again -- pure overhead that grows with the migration history."
+        correct: true
+      - "CREATE DATABASE is the slow part, not the migrations."
+      - "Replaying migrations is fast; the slowness is in connecting to the new database."
+      - "The baseline is slow only because it runs the tests twice."
+    explain: "A real project has hundreds of migrations; replaying all of them per test database repeats identical work, which is the cost the template removes."
+  - id: e-tc-template-copy
+    question: "What does `CREATE DATABASE t1 TEMPLATE tmpl` do that makes it fast?"
+    options:
+      - text: "It copies the template's files on disk directly into the new database, so t1 holds the template's exact contents with no migrations replayed."
+        correct: true
+      - "It runs the migrations faster by caching them."
+      - "It creates an empty database and links it to the template at read time."
+      - "It copies only the schema, leaving the data to be reloaded."
+    explain: "TEMPLATE copies the database block for block; the migrations already ran once when the template was built, and the copy inherits their result."
+  - id: e-tc-every-db-template
+    question: "Every PostgreSQL database is created from a template. Which one does a plain `CREATE DATABASE t1` copy?"
+    options:
+      - text: "`template1`, which is why a brand-new database already has the system catalogs and any extensions template1 carries."
+        correct: true
+      - "template0, always, regardless of what is installed."
+      - "The database you are connected to when you run the statement."
+      - "None; a plain CREATE DATABASE builds an empty database from nothing."
+    explain: "Plain CREATE DATABASE copies template1; naming your own template just points the same machinery at a database that already has your schema."
+  - id: e-tc-counting-saving
+    question: "Preparing five test databases: from scratch is five times `(1 create + 10 migrations)`; from a template is one build of 11 plus five copies. What does the template save?"
+    options:
+      - text: "It replays the ten migrations once instead of fifty times: 16 statements against 55, with the saving growing as the migration count grows."
+        correct: true
+      - "Nothing measurable, since copying a database costs as much as replaying migrations."
+      - "It saves only on the CREATE DATABASE statements, not the migrations."
+      - "It doubles the work, because the template must also be built."
+    explain: "The template runs the migrations once, then copies; scratch replays them for every database, so the gap widens with history length."
+  - id: e-tc-datistemplate
+    question: "What does setting `datistemplate` to true on a database do?"
+    options:
+      - text: "It lets a non-owner use the database as a template to copy, and it protects the database from an accidental `DROP DATABASE`."
+        correct: true
+      - "It makes the database read-only for everyone."
+      - "It speeds up CREATE DATABASE by pre-caching the files."
+      - "It marks the database for automatic backup."
+    explain: "The flag both allows a shared base to be copied by many runs and refuses a DROP, guarding the template you depend on."
+  - id: e-tc-copy-needs-no-connections
+    question: "Why must other sessions be kept off a template while a `CREATE DATABASE ... TEMPLATE` copy runs?"
+    options:
+      - text: "The copy reads the template's files as a consistent snapshot, so PostgreSQL refuses the copy if any other session is connected to the template."
+        correct: true
+      - "Other sessions would corrupt the copy but it would still succeed."
+      - "A connected session makes the copy slower but is otherwise fine."
+      - "There is no such restriction; many sessions may use a template at once."
+    explain: "A template being copied must have no other connections, so the on-disk files are a stable source for the block-for-block copy."
+  - id: e-tc-per-run-clean
+    question: "How does the template approach give each test run a clean database of its own?"
+    options:
+      - text: "Each run copies the template into a fresh database and drops it afterward, so no run inherits another run's writes."
+        correct: true
+      - "Each run truncates every table in a shared database before it starts."
+      - "Each run connects to the template directly and rolls back at the end."
+      - "Each run reuses the same database and deletes rows by hand."
+    explain: "A fresh copy per run, dropped on the way out, is the clean-state guarantee; the template itself is never written to by a test."
+  - id: e-tc-template-identical
+    question: "Compared with building from scratch, what is true of the schema in a database copied from a template?"
+    options:
+      - text: "It is identical: the template was built by the same migrations, so the copy has the same tables, indexes and seed rows, just without replaying them."
+        correct: true
+      - "It is a subset, missing the indexes, which must be rebuilt."
+      - "It can differ, because copying may skip constraints."
+      - "It is identical only if the template was built in the same session."
+    explain: "The copy is the template's exact contents, so the schema matches a scratch build while skipping the migration replay."
+  - id: e-tc-fixture-definition
+    question: "In a test suite, what is a fixture?"
+    options:
+      - text: "The rows a test needs in place before it runs, loaded into the test database so the test has something to read."
+        correct: true
+      - "A function that asserts the test passed."
+      - "A copy of the production database used for testing."
+      - "The migration that creates the schema."
+    explain: "A fixture is the known starting data a test reads; the schema comes from migrations, the data from fixtures."
+  - id: e-tc-factory
+    question: "What does a factory do that a hand-written fixture row does not?"
+    options:
+      - text: "It builds a valid row from defaults, filling the columns the test does not care about, so a test names only the fields it is about."
+        correct: true
+      - "It runs the migrations before each test."
+      - "It asserts on the row after inserting it."
+      - "It deletes the row when the test ends."
+    explain: "A factory supplies valid defaults for every required column, so tests set only the fields that matter to them and stay readable."
+  - id: e-tc-fixtures-honest
+    question: "A new NOT NULL column is added to a table. What keeps the fixtures honest?"
+    options:
+      - text: "The factory must supply the new column, or every row it builds fails to insert -- which surfaces the fixtures that no longer match the schema."
+        correct: true
+      - "Nothing; fixtures are independent of the schema."
+      - "The database fills the column with a default silently, so fixtures never need changing."
+      - "The test framework rewrites the fixtures automatically."
+    explain: "Fixtures must satisfy the current schema; a required column with no default breaks factory rows until the factory is updated, which is the point."
+  - id: e-tc-fixture-fk-honest
+    question: "Why should a book fixture reference an author that the fixtures also create?"
+    options:
+      - text: "The foreign key refuses an orphan, so a book pointing at a missing author fails to load -- fixtures must satisfy the constraints the schema declares."
+        correct: true
+      - "The database invents the missing author automatically."
+      - "Foreign keys are not enforced during fixture loading."
+      - "An orphan book loads fine and is only a problem in production."
+    explain: "Fixtures must respect foreign keys like any write; a child row needs its parent present, or the insert is rejected."
+  - id: e-tc-fixture-minimal
+    question: "Why keep fixtures minimal -- only the rows a test actually reads?"
+    options:
+      - text: "Extra rows make the test slower to set up and harder to reason about, and a test that depends on data it did not declare breaks when that data changes."
+        correct: true
+      - "Minimal fixtures are required by the database; large ones are rejected."
+      - "Large fixtures cannot be loaded into a template."
+      - "There is no reason; more data always makes a test stronger."
+    explain: "A test should set up exactly what it asserts on; unrelated rows add cost and hidden dependencies."
+  - id: e-tc-fixture-deterministic
+    question: "Why should fixture rows use fixed ids and values rather than random ones?"
+    options:
+      - text: "So the test's assertions are reproducible: a fixed fixture produces the same counts and rows every run, and a failure means a real change, not a random seed."
+        correct: true
+      - "Random values are rejected by the database."
+      - "Fixed values load faster than random ones."
+      - "Random values are fine; determinism does not matter in tests."
+    explain: "Deterministic fixtures make a test's expected output exact, so a failure is a signal rather than noise."
+  - id: e-tc-tx-two-ways
+    question: "What are the two ways to return a test database to a clean state between tests, and which is the usual default?"
+    options:
+      - text: "Recreate it from a template, or wrap each test in a transaction and roll it back; rollback is the default because it undoes the test's writes with one statement."
+        correct: true
+      - "Truncate every table, or delete every row; truncate is the default."
+      - "Reconnect, or restart the cluster; reconnect is the default."
+      - "Commit after each test, or roll back; commit is the default."
+    explain: "Recreating is thorough but copies a database per test; rollback undoes just the test's writes cheaply, so most frameworks use it by default."
+  - id: e-tc-tx-fixture-survives
+    question: "A test opens a transaction, inserts a row, asserts on it, and the harness rolls back. What is in the committed database afterward?"
+    options:
+      - text: "Only the committed fixture: the insert lived inside the transaction and the rollback threw it away, so the next test starts clean."
+        correct: true
+      - "The fixture plus the inserted row, which the rollback kept."
+      - "Nothing; the rollback cleared the fixture too."
+      - "The inserted row only; the fixture was replaced."
+    explain: "A rollback undoes only the transaction's own writes; the committed fixture predates the transaction and survives."
+  - id: e-tc-tx-keeps-connection
+    question: "What does rolling a test back keep that recreating the database would throw away?"
+    options:
+      - text: "The connection and its session state: the rollback resets the transaction, not the session, so the same warm backend serves the next test."
+        correct: true
+      - "Nothing; both discard the connection."
+      - "The committed fixture, which recreating would keep too."
+      - "The sequence values, which recreating also keeps."
+    explain: "ROLLBACK ends the transaction but leaves the session open; recreating the database forces a reconnect."
+  - id: e-tc-savepoint-commit
+    question: "Code under test runs its own `BEGIN`/`COMMIT`. How does a transactional harness keep its rollback working?"
+    options:
+      - text: "It maps the code's BEGIN/COMMIT to a savepoint and RELEASE SAVEPOINT, so the code believes it committed while the harness still rolls the whole test back."
+        correct: true
+      - "It ignores the code's COMMIT entirely, which errors."
+      - "It opens a second database for the code's transaction."
+      - "It disables transactions in the code under test."
+    explain: "RELEASE SAVEPOINT makes the code's writes visible in the outer transaction like a commit; the outer ROLLBACK still undoes everything."
+  - id: e-tc-savepoint-rollback
+    question: "The code under test rolls its own transaction back. How does the harness survive that?"
+    options:
+      - text: "The code's ROLLBACK maps to ROLLBACK TO SAVEPOINT, which undoes the code's work while leaving the outer transaction open."
+        correct: true
+      - "The code's rollback destroys the harness transaction, which must reconnect."
+      - "The harness commits to protect itself from the code's rollback."
+      - "A code rollback is impossible inside a wrapped test."
+    explain: "ROLLBACK TO SAVEPOINT absorbs the code's rollback into the savepoint, so the wrapper is not destroyed by it."
+  - id: e-tc-rollback-cross-connection
+    question: "Which case can a transactional (rollback) test NOT cover?"
+    options:
+      - text: "A committed write that a second connection must see: a rollback keeps the write invisible to other connections, so a cross-connection test needs a real commit and the recreate path."
+        correct: true
+      - "A single insert asserted on and undone."
+      - "A test that inserts and deletes inside its transaction."
+      - "A test that reads the committed fixture."
+    explain: "Rollback-wrapped writes never commit, so another connection cannot see them; that test needs a real commit, which is why recreate exists alongside rollback."
+  - id: e-tc-rollback-sequence
+    question: "A rollback-wrapped test inserts a row whose id comes from a sequence, then rolls back. What happens to the sequence?"
+    options:
+      - text: "The sequence value is not rolled back: sequences advance outside transactions, so the next id is not reused -- a test asserting on exact id values can be fooled."
+        correct: true
+      - "The sequence is rolled back with the row, so the id is reused."
+      - "The sequence is reset to its start on rollback."
+      - "Sequences are transactional, so nothing advances."
+    explain: "Sequences are non-transactional by design; a rollback leaves the counter advanced, which a test that pins exact ids must account for."
+  - id: e-tc-two-kinds-of-test
+    question: "The lesson on testing queries and constraints names two different kinds of test. What are they?"
+    options:
+      - text: "Asserting on the rows a query returns, and asserting on the error a constraint raises -- a success case and a failure case, tested differently."
+        correct: true
+      - "Asserting on timing, and asserting on disk usage."
+      - "Asserting on the schema, and asserting on the migrations."
+      - "Asserting on the plan, and asserting on the fixtures."
+    explain: "One test checks that a query returns the right rows; the other checks that a bad write is rejected with the right error."
+  - id: e-tc-assert-rows
+    question: "How do you test that a query returns the right rows, reproducibly?"
+    options:
+      - text: "Run it against a fixed fixture and assert on the exact rows and their order, so the same input always yields the same expected output."
+        correct: true
+      - "Run it and assert only that it returned some rows."
+      - "Run it twice and compare the two results."
+      - "Run it against production and spot-check by eye."
+    explain: "A deterministic fixture plus an exact expected result makes a query test a real assertion rather than a smoke test."
+  - id: e-tc-assert-error
+    question: "How do you test that a constraint rejects a bad write?"
+    options:
+      - text: "Provoke the violation, catch the error, and assert on its SQLSTATE code -- confirming the write was refused for the reason you expected."
+        correct: true
+      - "Insert the bad row and check it is absent afterward."
+      - "Assert that the whole program crashed."
+      - "Read the server log for the word error."
+    explain: "The test deliberately breaks a rule and asserts the specific SQLSTATE, proving the constraint fired as intended."
+  - id: e-tc-sqlstate-23505
+    question: "A duplicate value in a primary key or unique column raises which SQLSTATE?"
+    options:
+      - text: "23505, unique_violation."
+        correct: true
+      - "23502, not_null_violation."
+      - "23503, foreign_key_violation."
+      - "23514, check_violation."
+    explain: "A uniqueness conflict is 23505; asserting on the code pins the exact failure."
+  - id: e-tc-sqlstate-23502
+    question: "A null in a NOT NULL column raises which SQLSTATE?"
+    options:
+      - text: "23502, not_null_violation."
+        correct: true
+      - "23505, unique_violation."
+      - "23503, foreign_key_violation."
+      - "23514, check_violation."
+    explain: "A missing required value is 23502."
+  - id: e-tc-sqlstate-23503
+    question: "An orphan child row that references a missing parent raises which SQLSTATE?"
+    options:
+      - text: "23503, foreign_key_violation."
+        correct: true
+      - "23502, not_null_violation."
+      - "23505, unique_violation."
+      - "23514, check_violation."
+    explain: "A foreign-key conflict is 23503."
+  - id: e-tc-class-23
+    question: "What do the SQLSTATEs 23505, 23502, 23503 and 23514 have in common?"
+    options:
+      - text: "They all begin with class 23, integrity constraint violation -- the family of errors a constraint raises when a write breaks a rule."
+        correct: true
+      - "They are all syntax errors."
+      - "They all mean the connection was lost."
+      - "They are all warnings, not errors."
+    explain: "Class 23 is integrity constraint violation; the last three digits name the specific constraint that fired."
+  - id: e-tc-assert-code-not-message
+    question: "Why assert on the SQLSTATE code rather than the text of the error message?"
+    options:
+      - text: "The code is stable, but the message text can change with the server version or the locale, so a message-based assertion is brittle."
+        correct: true
+      - "The message is always empty, so there is nothing to assert on."
+      - "The code is easier to read than the message."
+      - "There is no difference; both are equally stable."
+    explain: "SQLSTATE is a fixed contract; message wording is not, so tests assert on the code."
+  - id: e-tc-aborted-transaction
+    question: "A statement fails inside a transaction and the test carries on to the next statement. What happens, and how do you avoid it when provoking errors?"
+    options:
+      - text: "The transaction is poisoned -- every later statement fails with 25P02 until a rollback -- so a test that provokes errors and continues uses an autocommit connection."
+        correct: true
+      - "The next statement runs normally; a failure does not affect the transaction."
+      - "The connection is dropped and must be reopened."
+      - "The failure is ignored and the transaction commits anyway."
+    explain: "A failed statement aborts the transaction; autocommit isolates each provoked error so one failure does not block the next assertion."
+  - id: e-tc-pipeline-bare-runner
+    question: "A pipeline job starts on a runner. What must it do about the database its tests need?"
+    options:
+      - text: "Build one itself on every run -- bring a server up, load the schema, test, and tear it down -- because the runner is a fresh machine with nothing of yours but the checked-out code."
+        correct: true
+      - "Reuse the database left over from the previous run."
+      - "Connect to the production database over the network."
+      - "Assume a Postgres is already listening on localhost:5432."
+    explain: "The test database does not exist until the job creates it; a pipeline builds and tears down its own database each run."
+  - id: e-tc-services-hosted
+    question: "What does a `services: postgres` block with a health check do on a GitHub-hosted runner?"
+    options:
+      - text: "The runner starts the image as a side-car container, maps its port onto the job's localhost, and holds the steps until the health check passes."
+        correct: true
+      - "It installs Postgres as a package and starts it as a system service."
+      - "It runs the image as an ordinary step in the step list."
+      - "It is documentation only and has no effect."
+    explain: "On hosted runners the service feature starts containers before the job and gates the steps on their health."
+  - id: e-tc-services-ignored
+    question: "You run a service-container workflow with act, which behaves like a self-hosted runner, and the first psql step fails with `connection refused`. Why?"
+    options:
+      - text: "The services feature belongs to GitHub's hosted-runner agent; a self-hosted runner and act read the block and start no container, so nothing listens on that port."
+        correct: true
+      - "act cannot run Postgres images."
+      - "The health-check syntax was wrong, so the container was killed."
+      - "The port mapping needs sudo, which act lacks."
+    explain: "Services are started by the hosted agent, not the workflow language; without that agent the block is silently skipped."
+  - id: e-tc-false-pass
+    question: "On a self-hosted runner that ignores services, a workflow points its tests at port 5432 and the machine already runs a Postgres there. What is the danger?"
+    options:
+      - text: "The tests connect to whatever database already owns 5432 and pass or fail for reasons unrelated to the database the workflow meant to start -- a green run against the wrong database that nobody rechecks."
+        correct: true
+      - "The job fails with connection refused, exactly as on an unused port."
+      - "Docker refuses to bind 5432, so the job errors clearly."
+      - "The two servers merge their data automatically."
+    explain: "A silent connection to the wrong database is more dangerous than a failure, because a passing run is trusted."
+  - id: e-tc-self-start
+    question: "Why does starting Postgres yourself with a `docker run` step run the same on a hosted runner, a self-hosted runner and act?"
+    options:
+      - text: "The step depends only on docker and psql, which every runner has, instead of on the hosted-runner-only services feature."
+        correct: true
+      - "docker run is a GitHub Action shipped to every runner."
+      - "act rewrites docker run into a services block."
+      - "Self-hosted runners enable services when a docker run step is present."
+    explain: "Using only tools every runner has makes the database come up the same way regardless of who runs the job."
+  - id: e-tc-isready-loop
+    question: "The start step runs `docker run -d` and then loops on `pg_isready`. What breaks if you drop the loop?"
+    options:
+      - text: "docker run returns when the container is created, not when Postgres accepts connections, so the next step can race the server and fail intermittently with connection refused."
+        correct: true
+      - "Nothing; docker run blocks until Postgres is ready."
+      - "The container never starts without the loop."
+      - "psql would hang forever waiting for the server."
+    explain: "There is a gap between the container existing and the server opening its socket; without a readiness wait a step can connect in that gap and fail."
+  - id: e-tc-always-cleanup
+    question: "The teardown step is marked `if: always()`. What does that buy, and what goes wrong without it?"
+    options:
+      - text: "The cleanup runs whether the job passed or failed, so a failed run still removes its container; without it, cleanup is skipped after a failure and dead containers pile up on a self-hosted runner."
+        correct: true
+      - "It makes the step run first, before the others."
+      - "It retries the step until it succeeds."
+      - "It forces the whole job to report success."
+    explain: "A step is skipped by default once an earlier one failed; if: always() runs the teardown on every outcome."
+  - id: e-tc-chosen-port
+    question: "The self-start workflow maps the container's 5432 onto host port 55432 rather than 5432. Why?"
+    options:
+      - text: "So the pipeline's database cannot collide with a Postgres already listening on the default 5432 -- the stray-server trap, avoided by not reaching for the busy default."
+        correct: true
+      - "Postgres cannot bind 5432 inside a container."
+      - "act requires port 55432."
+      - "Higher port numbers are faster."
+    explain: "A non-default host port keeps the tests pointed at the database you started, not one that already owns 5432."
+  - id: e-tc-pipeline-catches
+    question: "A change seeds one book too few. The migration prints `INSERT 0 3` and succeeds, but the job fails. What caught it, and what happened to the container?"
+    options:
+      - text: "The test did -- it asserted four books and got three, failing the job -- and because the teardown is if: always(), the container was still removed."
+        correct: true
+      - "The migration failed, because inserting three rows is a schema error."
+      - "Nothing caught it; a passing migration means a passing suite."
+      - "The job failed, so the container was left behind."
+    explain: "The schema was valid, so migrate succeeded; only the test asserting on counts could catch the wrong data, and the always() teardown still ran."
+  - id: e-tc-prefer-self-start
+    question: "What is the portable rule for giving a pipeline a database?"
+    options:
+      - text: "Prefer starting Postgres yourself on a port you chose to a services block, unless you know the runner supports service containers, and never point the tests at a port something else might own."
+        correct: true
+      - "Always use services, because it is the least code."
+      - "Always point the tests at 5432, the standard port."
+      - "Reuse the production database to save time."
+    explain: "Self-start runs everywhere; services depends on a hosted feature, and a shared port invites the false-pass trap."
+  - id: e-tc-explain-regression
+    question: "How do you catch a query whose plan got worse?"
+    options:
+      - text: "Assert on its EXPLAIN output in a test, so a change that turns an index scan into a sequential scan fails the test."
+        correct: true
+      - "Time the query and fail if it is slow."
+      - "Count the rows it returns and fail if they change."
+      - "Run it twice and compare the two durations."
+    explain: "EXPLAIN exposes the plan shape; asserting on it catches a regression that a row-count or timing test would miss."
+  - id: e-tc-assert-node-not-cost
+    question: "An EXPLAIN-based test should assert on what, to avoid being flaky?"
+    options:
+      - text: "The scan node type (Index Scan versus Seq Scan), not the cost numbers or the timing, which vary with statistics and the machine."
+        correct: true
+      - "The exact total cost, which is stable across runs."
+      - "The wall-clock time the query took."
+      - "The number of buffers read, which never changes."
+    explain: "Node type is a stable plan property; costs and timings vary, so asserting on them makes the test flaky."
+  - id: e-tc-analyze-first
+    question: "Why run `ANALYZE` before asserting on a plan in a test?"
+    options:
+      - text: "So the planner's estimates reflect the current data rather than stale statistics, making the plan it chooses deterministic for the fixture."
+        correct: true
+      - "ANALYZE rewrites the query to be faster."
+      - "ANALYZE is required before any SELECT runs."
+      - "ANALYZE disables the cost model so the plan is fixed."
+    explain: "Fresh statistics make the planner's choice reproducible; without ANALYZE the plan can depend on when autovacuum last ran."
+  - id: e-tc-costs-off
+    question: "Why use `EXPLAIN (COSTS OFF)` when asserting on a plan?"
+    options:
+      - text: "It removes the varying cost estimates from the output, leaving the stable plan shape to assert on."
+        correct: true
+      - "It makes the query run faster."
+      - "It runs the query and reports actual times."
+      - "It is required for EXPLAIN to work at all."
+    explain: "COSTS OFF strips the numbers that vary, so the test compares plan structure rather than estimates."
+  - id: e-tc-drop-index-plan
+    question: "A selective query uses an index scan. You drop the index and re-run EXPLAIN. What does the plan become?"
+    options:
+      - text: "A sequential scan, because with no index the planner has no other way to find the rows -- the regression the test is meant to catch."
+        correct: true
+      - "An index scan on the primary key instead."
+      - "The same index scan, cached from before."
+      - "A parallel scan that is faster than the index."
+    explain: "Dropping the only useful index leaves a full table scan; the plan node changes from an index scan to a Seq Scan."
+  - id: e-tc-timing-flaky
+    question: "Why is asserting on a query's wall-clock time a flaky test?"
+    options:
+      - text: "Timing depends on the machine's load, cache state and other work, so the same query varies run to run even when nothing about it changed."
+        correct: true
+      - "Timing is exact and never varies, so the test is too strict."
+      - "The database refuses to report timing."
+      - "Timing is only available with superuser rights."
+    explain: "On a shared or variably-loaded machine, duration is noise; the plan shape is the stable thing to assert on."
+  - id: e-tc-stale-stats
+    question: "Why can a plan assertion change without the query or schema changing?"
+    options:
+      - text: "The planner's row estimates come from statistics that go stale as data changes, so the same query can switch plans until ANALYZE refreshes them."
+        correct: true
+      - "The planner chooses plans at random."
+      - "Plans change only when the PostgreSQL version changes."
+      - "Plans never change once a query is first run."
+    explain: "Stale statistics can flip the planner's choice; running ANALYZE on known data pins the plan for the test."
+  - id: e-tc-plan-regression-def
+    question: "In an EXPLAIN-based test, what counts as a regression worth failing on?"
+    options:
+      - text: "The scan node changed for the worse -- for example an index scan became a sequential scan -- which means a query that was cheap is now reading the whole table."
+        correct: true
+      - "The total cost estimate went up by one."
+      - "The query returned the same rows in a different order."
+      - "The query took one millisecond longer."
+    explain: "A worse plan node is a real, repeatable regression; cost drift of one or a timing wobble is not."
+  - id: e-tc-explain-vs-analyze
+    question: "What is the difference between `EXPLAIN` and `EXPLAIN ANALYZE`?"
+    options:
+      - text: "EXPLAIN shows the planned plan without running the query; EXPLAIN ANALYZE runs it and reports the actual rows and times alongside the estimates."
+        correct: true
+      - "They are the same command with different spellings."
+      - "EXPLAIN runs the query; EXPLAIN ANALYZE only plans it."
+      - "EXPLAIN ANALYZE rewrites the query to be faster."
+    explain: "EXPLAIN is plan-only; ANALYZE executes the query to show what really happened, which a plan-shape test usually does not need."
+  - id: e-tc-pipeline-act-local
+    question: "In the course, what does `act` let you do with a workflow?"
+    options:
+      - text: "Run a real GitHub Actions workflow file on this machine, like a self-hosted runner, without reaching GitHub -- so you see what a runner does with the file."
+        correct: true
+      - "Upload the workflow to GitHub and run it there."
+      - "Lint the workflow without running it."
+      - "Convert the workflow into a shell script."
+    explain: "act executes the workflow's jobs locally the way a self-hosted runner would, which is how the lesson runs the pipeline offline."
+  - id: e-tc-actionlint
+    question: "The service-container workflow is wrong on a self-hosted runner, yet `actionlint` reports nothing. Why?"
+    options:
+      - text: "The block is valid YAML and valid workflow syntax; that a self-hosted runner ignores services is a run-time behaviour, not a static error a linter can see."
+        correct: true
+      - "actionlint does not check services blocks at all."
+      - "actionlint only runs on GitHub, not locally."
+      - "The workflow has a syntax error that actionlint missed."
+    explain: "A linter checks static validity; the failure only appears at run time when a step tries to reach a database that was never started."
+  - id: e-tc-migrate-step
+    question: "In the self-start workflow, the Migrate step runs `psql -v ON_ERROR_STOP=1 -f sql/schema.sql`. Why `ON_ERROR_STOP=1`?"
+    options:
+      - text: "So psql stops and returns a non-zero exit on the first SQL error, failing the step instead of plowing on and reporting success."
+        correct: true
+      - "So psql ignores errors and always succeeds."
+      - "So psql runs each statement in its own transaction."
+      - "So psql prints more detail about each statement."
+    explain: "Without ON_ERROR_STOP, psql continues past errors and exits 0; the flag makes a failed migration fail the step."
+  - id: e-tc-pager-ci
+    question: "The workflows set `PAGER: cat`. What problem does that avoid under act?"
+    options:
+      - text: "A psql that returns rows on a terminal would launch a pager and hang; PAGER=cat makes it print and exit instead."
+        correct: true
+      - "It makes psql connect faster."
+      - "It is required for psql to read a file."
+      - "It changes the SQLSTATE psql reports."
+    explain: "On a tty psql pages its output; forcing cat avoids a hang when a step returns rows."
+  - id: e-tc-pg-env
+    question: "The test reads `PGHOST`, `PGPORT`, `PGUSER`, `PGPASSWORD` and `PGDATABASE`. Why take connection details from the environment?"
+    options:
+      - text: "So the same test runs against whatever database the workflow points it at, by setting those variables, without changing the test's code."
+        correct: true
+      - "Because psycopg cannot take a connection string."
+      - "Because the environment is faster than a DSN."
+      - "Because the variables are required for the test to compile."
+    explain: "The PG* variables let the workflow aim the test at its chosen database, keeping the test independent of the connection details."
+  - id: e-tc-one-fresh-db
+    question: "What is the lifecycle of the database the self-start pipeline creates?"
+    options:
+      - text: "One fresh database built from nothing for the run, used once, and removed when the job ends -- exactly what a test database should be."
+        correct: true
+      - "A long-lived database reused across many runs."
+      - "A copy of production kept for the week."
+      - "A database that persists until a human deletes it."
+    explain: "The container is created, migrated, tested against and torn down within the job; nothing of it survives the run."
+  - id: e-tc-constraint-survives-port
+    question: "Across the module, why is a constraint-error test (asserting a SQLSTATE) a durable test?"
+    options:
+      - text: "The SQLSTATE a constraint raises is a stable contract across versions, so the test keeps meaning the same thing as the code and the server evolve."
+        correct: true
+      - "Because constraints are never changed once written."
+      - "Because the error message is always identical."
+      - "Because the test runs only on one PostgreSQL version."
+    explain: "Asserting on the code rather than the message ties the test to a stable contract, which is why such tests age well."
+  - id: e-tc-template-vs-rollback
+    question: "A test must verify that a committed write is visible to a second connection. Which cleanup strategy does it force, and why?"
+    options:
+      - text: "Recreate-from-template, because the write must really commit for another connection to see it -- which rules out the rollback strategy that never commits."
+        correct: true
+      - "Rollback, because it is always faster."
+      - "Either works equally; the choice is arbitrary."
+      - "Truncation, because it commits implicitly."
+    explain: "A cross-connection visibility test needs a real commit; rollback-wrapped writes stay invisible, so recreate is the strategy that fits."
+  - id: e-tc-module-shape
+    question: "Putting the module together: what does a well-run database test suite do on every change?"
+    options:
+      - text: "Build a fresh database from a template, load minimal honest fixtures, isolate each test (usually by rollback), assert on rows and on constraint errors, catch plan regressions, and run it all in a pipeline that starts its own Postgres."
+        correct: true
+      - "Run the tests against production once a week by hand."
+      - "Replay every migration per test and assert only on timing."
+      - "Trust a services block and point every test at port 5432."
+    explain: "The module's pieces compose: fast fresh databases, honest fixtures, isolated tests, assertions on success and failure, plan-regression guards, and a portable pipeline."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task works in a folder of its own under `/home/learner/lab/exam-m63` and builds everything it needs there: the database tasks each get a cluster built with `initdb` on a port of their own, listening on `127.0.0.1` with its socket in the folder and autovacuum off, and the pipeline task gets a small repository with the docker and act tools the pipeline lesson used. Leave the course's own cluster and the shared machine alone: never touch a port outside your task, and drop any database you create.
+
+    For the database tasks you write a program `prog.py` with `psycopg` and drive it to leave the named files behind, each beginning with the heading the task gives, written exactly; a check reads each file. A psycopg connection is not autocommit by default, so where a task provokes a constraint error and carries on, open the connection with `autocommit=True`, and where it must show a transaction rolled back, open a plain connection and hold it. For the pipeline task you write and run the workflows with act, capturing each run's log and exit code into the files the task names. Every line a check compares is a fixed, deterministic value -- a table count, a statement count, a SQLSTATE, a plan node, a row list, or a run's exit -- so the output reproduces exactly across runs.
+  tasks:
+    - id: p-tc-template-and-fixtures
+      title: "A fresh database per run, and the fixtures a test reads"
+      goal: |
+        Work in `/home/learner/lab/exam-m63/t1`. A cluster is running there in `pgd` on port 6610, with the default `postgres` database and nothing of yours yet. Write `prog.py` with psycopg (connect through 127.0.0.1:6610) and drive it to leave three files behind, each beginning with the heading named, written exactly.
+
+        Record in `template.txt`, beginning with the line `=== build the template once, copy it per run`, the template approach. Create a database `tmpl` and replay three migrations into it (an `author` table, a `book` table with a foreign key to it, and a `tag` table) and print `template built once: 3 migrations, 3 tables`; copy it with `create database r1 template tmpl` and, reading the copy, print `r1 copied from tmpl: 3 tables, 0 migrations replayed`; then count the statements to prepare five test databases and print `5 fresh databases: from scratch 20 statements, from a template 9`.
+
+        Record in `fixtures.txt`, beginning with the line `=== fixtures load the rows a test reads`, the fixtures. Into `r1` load a fixture of two authors and four books and print `fixtures loaded: 2 authors, 4 books`; confirm the foreign key is honest by counting orphan books and print `every book has an author: True`.
+
+        Record in `clean.txt`, beginning with the line `=== each run gets a clean copy; the run that loaded keeps its rows`, the per-run clean state. Copy the template again into `r2`, read it and print `a fresh copy r2 starts clean: 0 authors`; read `r1` and print `the copy that loaded fixtures keeps them: 2 authors`; then drop `r1`, `r2` and `tmpl` and print `each run drops its database on the way out: True`.
+      folder: /home/learner/lab/exam-m63/t1
+      setup: |
+        mkdir -p /home/learner/lab/exam-m63/t1
+        cd /home/learner/lab/exam-m63/t1
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6610
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m63/t1'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'CREATE DATABASE cannot run inside a transaction, so open the psycopg connection to the postgres database with autocommit=True for the create and drop statements.'
+        - 'Connect to each copied database by name to count its tables in information_schema.tables where table_schema is public, and its author rows.'
+        - 'A template being copied must have no other connections, so close your connection to tmpl before copying it, and count orphans with a left join where the author id is null.'
+      checks:
+        - name: "the template is built once and copied per run"
+          run: cd /home/learner/lab/exam-m63/t1 && test -s template.txt && cat template.txt
+          expect: |
+            === build the template once, copy it per run
+            template built once: 3 migrations, 3 tables
+            r1 copied from tmpl: 3 tables, 0 migrations replayed
+            5 fresh databases: from scratch 20 statements, from a template 9
+        - name: "the fixtures load and respect the foreign key"
+          run: cd /home/learner/lab/exam-m63/t1 && test -s fixtures.txt && cat fixtures.txt
+          expect: |
+            === fixtures load the rows a test reads
+            fixtures loaded: 2 authors, 4 books
+            every book has an author: True
+        - name: "each run gets a clean copy"
+          run: cd /home/learner/lab/exam-m63/t1 && test -s clean.txt && cat clean.txt
+          expect: |
+            === each run gets a clean copy; the run that loaded keeps its rows
+            a fresh copy r2 starts clean: 0 authors
+            the copy that loaded fixtures keeps them: 2 authors
+            each run drops its database on the way out: True
+    - id: p-tc-isolate-and-assert
+      title: "Isolate a test, and assert on rows and on errors"
+      goal: |
+        Work in `/home/learner/lab/exam-m63/t2`. A cluster is running there in `pgd` on port 6620 with a database `app` holding an `author` table (id, name not null) seeded with two authors, Ada and Grace, and a `book` table (id, author_id referencing author, title not null). Write `prog.py` with psycopg (connect through 127.0.0.1:6620) and drive it to leave three files behind, each beginning with the heading named, written exactly.
+
+        Record in `rollback.txt`, beginning with the line `=== wrap a test in a transaction and roll it back`, the isolation technique. On a plain (non-autocommit) connection, print the committed count `the committed fixture before the test: 2`; insert a third author inside the transaction and print `inside the transaction, after the insert: 3`; roll back and print `after ROLLBACK, the fixture is back: 2`.
+
+        Record in `query.txt`, beginning with the line `=== assert on a query's rows`, a rows assertion. Select the author names ordered by name and print `authors by name: ['Ada', 'Grace']`, then print whether the count matches the fixture with `the row count matches the fixture of two: True`.
+
+        Record in `constraint.txt`, beginning with the line `=== assert on the error a constraint raises`, three constraint errors. On an autocommit connection, provoke a duplicate primary key, a null name, and an orphan book, printing each as `<what> raised: <sqlstate> (<name>)` with the lines `duplicate id raised: 23505 (unique_violation)`, `null name raised: 23502 (not_null_violation)` and `orphan book raised: 23503 (foreign_key_violation)`; then print `all three are class 23, integrity: True`.
+      folder: /home/learner/lab/exam-m63/t2
+      setup: |
+        mkdir -p /home/learner/lab/exam-m63/t2
+        cd /home/learner/lab/exam-m63/t2
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6620
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m63/t2'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6620 -U learner app
+        psql -h 127.0.0.1 -p 6620 -U learner -w -d app -q \
+          -c "create table author(id int primary key, name text not null)" \
+          -c "create table book(id int primary key, author_id int not null references author(id), title text not null)" \
+          -c "insert into author values (1,'Ada'),(2,'Grace')"
+      hints:
+        - 'Show the rollback on a plain connection (the psycopg default is not autocommit), so the insert and the ROLLBACK act on one held transaction.'
+        - 'Provoke the three constraint errors on a separate autocommit connection so one failure does not poison the next, and read e.sqlstate for the code.'
+        - 'The names map 23505 to unique_violation, 23502 to not_null_violation and 23503 to foreign_key_violation; all three begin with 23.'
+      checks:
+        - name: "the test is isolated by a transaction and rolled back"
+          run: cd /home/learner/lab/exam-m63/t2 && test -s rollback.txt && cat rollback.txt
+          expect: |
+            === wrap a test in a transaction and roll it back
+            the committed fixture before the test: 2
+            inside the transaction, after the insert: 3
+            after ROLLBACK, the fixture is back: 2
+        - name: "a query's rows are asserted"
+          run: cd /home/learner/lab/exam-m63/t2 && test -s query.txt && cat query.txt
+          expect: |
+            === assert on a query's rows
+            authors by name: ['Ada', 'Grace']
+            the row count matches the fixture of two: True
+        - name: "three constraints raise their class-23 codes"
+          run: cd /home/learner/lab/exam-m63/t2 && test -s constraint.txt && cat constraint.txt
+          expect: |
+            === assert on the error a constraint raises
+            duplicate id raised: 23505 (unique_violation)
+            null name raised: 23502 (not_null_violation)
+            orphan book raised: 23503 (foreign_key_violation)
+            all three are class 23, integrity: True
+    - id: p-tc-postgres-in-a-pipeline
+      title: "Run the database part of a pipeline, and avoid the service-container trap"
+      goal: |
+        Work in `/home/learner/lab/exam-m63/t3`, a git repository holding `sql/schema.sql` (two authors, four books), `test_books.py` (it asserts two authors, four books and zero orphans and prints a line), a self-start workflow `.github/workflows/ci.yml` that starts Postgres as a container named `px3` on host port 55463, waits on pg_isready, migrates, tests and stops it with `if: always()`, and a service-container workflow `.github/workflows/ci-services.yml` on port 5441. The postgres:18-alpine image is already pulled. Run the workflows with act and leave the files the checks read.
+
+        Run the self-start workflow and capture it: `PAGER=cat act push -W .github/workflows/ci.yml > self.log 2>&1 </dev/null; echo $? > self.exit`. Run the service-container workflow the same way into `svc.log` and `svc.exit`. Then make a bad change -- drop the fourth book from `sql/schema.sql` -- and run the self-start workflow into `broke.log` and `broke.exit`, record how many `px3` containers remain into `broke.left`, remove any leftover `px3`, and restore the schema with `git checkout -- sql/schema.sql`.
+      folder: /home/learner/lab/exam-m63/t3
+      setup: |
+        set -e
+        W=/home/learner/lab/exam-m63/t3
+        docker rm -f px3 >/dev/null 2>&1 || true
+        rm -rf $W; mkdir -p $W/sql $W/.github/workflows; cd $W
+        git init -q; git config user.email a@b.c; git config user.name lab
+        cat > sql/schema.sql <<'SQL'
+        create table author (id int primary key, name text not null);
+        create table book (id int primary key, author_id int not null references author(id), title text not null);
+        insert into author values (1, 'Ada'), (2, 'Grace');
+        insert into book values (1, 1, 'Notes'), (2, 1, 'Engine'), (3, 2, 'Compiler'), (4, 2, 'Bug');
+        SQL
+        cat > test_books.py <<'PY'
+        import os, psycopg
+        dsn = (f"host={os.environ['PGHOST']} port={os.environ['PGPORT']} "
+               f"user={os.environ['PGUSER']} password={os.environ['PGPASSWORD']} dbname={os.environ['PGDATABASE']}")
+        with psycopg.connect(dsn, connect_timeout=5, autocommit=True) as c:
+            authors = c.execute("select count(*) from author").fetchone()[0]
+            books = c.execute("select count(*) from book").fetchone()[0]
+            orphans = c.execute(
+                "select count(*) from book b left join author a on a.id=b.author_id where a.id is null"
+            ).fetchone()[0]
+            assert authors == 2, f"authors: want 2 got {authors}"
+            assert books == 4, f"books: want 4 got {books}"
+            assert orphans == 0, f"orphan books: want 0 got {orphans}"
+            print(f"ok: {authors} authors, {books} books, {orphans} orphans")
+        PY
+        cat > .github/workflows/ci.yml <<'YML'
+        name: ci
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            env:
+              PGHOST: 127.0.0.1
+              PGPORT: "55463"
+              PGUSER: postgres
+              PGPASSWORD: secret
+              PGDATABASE: postgres
+              PAGER: cat
+            steps:
+              - uses: actions/checkout@v7
+              - name: Start Postgres
+                run: |
+                  docker run -d --name px3 -e POSTGRES_PASSWORD=$PGPASSWORD -p $PGPORT:5432 postgres:18-alpine
+                  for i in $(seq 1 30); do pg_isready -h $PGHOST -p $PGPORT -q && break; sleep 1; done
+              - name: Migrate
+                run: psql -v ON_ERROR_STOP=1 -w -f sql/schema.sql
+              - name: Test
+                run: python3 test_books.py
+              - name: Stop Postgres
+                if: always()
+                run: docker rm -f px3
+        YML
+        cat > .github/workflows/ci-services.yml <<'YML'
+        name: ci
+        on: push
+        jobs:
+          test:
+            runs-on: ubuntu-latest
+            services:
+              postgres:
+                image: postgres:18-alpine
+                env:
+                  POSTGRES_PASSWORD: secret
+                ports:
+                  - 5441:5432
+                options: >-
+                  --health-cmd "pg_isready -U postgres"
+                  --health-interval 2s
+                  --health-retries 15
+            env:
+              PGHOST: 127.0.0.1
+              PGPORT: "5441"
+              PGUSER: postgres
+              PGPASSWORD: secret
+              PGDATABASE: postgres
+              PAGER: cat
+            steps:
+              - uses: actions/checkout@v7
+              - name: Migrate
+                run: psql -v ON_ERROR_STOP=1 -w -f sql/schema.sql
+              - name: Test
+                run: python3 test_books.py
+        YML
+        docker pull -q postgres:18-alpine >/dev/null 2>&1 || docker pull postgres:18-alpine >/dev/null 2>&1 || true
+        git add -A && git commit -qm base >/dev/null 2>&1
+        echo "setup done"
+      hints:
+        - 'Run act from the repository root with stdin from /dev/null and the exit captured on the same line, so each exit belongs to its act run.'
+        - 'The service-container run fails at the first psql because act, like a self-hosted runner, ignores the services block and starts no database on 5441.'
+        - 'Drop the fourth book with sed on the single insert line, remove px3 between runs, and measure the leftover with docker ps -aq --filter name=px3 | wc -l before you remove it.'
+      checks:
+        - name: "the self-start pipeline started a database and the test passed"
+          run: 'grep -q "ok: 2 authors, 4 books, 0 orphans" /home/learner/lab/exam-m63/t3/self.log && [ "$(cat /home/learner/lab/exam-m63/t3/self.exit)" = 0 ] && echo tested'
+          expect: tested
+        - name: "the service-container workflow failed with no database"
+          run: '[ "$(cat /home/learner/lab/exam-m63/t3/svc.exit)" != 0 ] && grep -qiE "connection.*refused|Job failed" /home/learner/lab/exam-m63/t3/svc.log && echo nodb'
+          expect: nodb
+        - name: "the broken job failed but if-always cleanup removed the container"
+          run: '[ "$(cat /home/learner/lab/exam-m63/t3/broke.exit)" != 0 ] && [ "$(cat /home/learner/lab/exam-m63/t3/broke.left)" = 0 ] && echo cleaned'
+          expect: cleaned
+    - id: p-tc-performance-regression
+      title: "Catch a performance regression in a plan"
+      goal: |
+        Work in `/home/learner/lab/exam-m63/t4`. A cluster is running there in `pgd` on port 6640 with a database `app` holding an `events` table of five thousand rows (one row has `kind` = `rare`, the rest `common`), an index `events_kind` on `kind`, and fresh statistics from ANALYZE. Write `prog.py` with psycopg (connect through 127.0.0.1:6640) and drive it to leave two files behind, each beginning with the heading named, written exactly.
+
+        Record in `plan.txt`, beginning with the line `=== a query's plan, before and after a dropped index`, the regression. With the index present, read the plan of `select * from events where kind = 'rare'` with `explain (costs off)` and print whether it is a sequential scan: `with the index, the scan is sequential: False`. Then drop the index, run `analyze events` again, read the plan once more and print `without the index, the scan is sequential: True`. Then print `dropping the index regressed the plan to a sequential scan: True`.
+
+        Record in `flaky.txt`, beginning with the line `=== why an EXPLAIN test can be flaky, and how to keep it honest`, the discipline. Print `assert the scan node type, not the cost or the timing: True` and `run ANALYZE first so the plan reflects the data, not stale stats: True`.
+      folder: /home/learner/lab/exam-m63/t4
+      setup: |
+        mkdir -p /home/learner/lab/exam-m63/t4
+        cd /home/learner/lab/exam-m63/t4
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6640
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m63/t4'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6640 -U learner app
+        psql -h 127.0.0.1 -p 6640 -U learner -w -d app -q \
+          -c "create table events(id int primary key, kind text not null)" \
+          -c "insert into events select g, case when g=1 then 'rare' else 'common' end from generate_series(1,5000) g" \
+          -c "create index events_kind on events(kind)" \
+          -c "analyze events"
+      hints:
+        - 'Read the plan with explain (costs off) and test whether the text contains Seq Scan, rather than asserting on cost numbers that vary.'
+        - 'Use an autocommit connection; drop the index with drop index events_kind and run analyze events before reading the plan again.'
+        - 'The selective query on kind = rare uses the index while it exists and must fall back to a sequential scan once it is gone.'
+      checks:
+        - name: "the plan regresses from an index scan to a sequential scan"
+          run: cd /home/learner/lab/exam-m63/t4 && test -s plan.txt && cat plan.txt
+          expect: |
+            === a query's plan, before and after a dropped index
+            with the index, the scan is sequential: False
+            without the index, the scan is sequential: True
+            dropping the index regressed the plan to a sequential scan: True
+        - name: "the discipline that keeps an EXPLAIN test honest"
+          run: cd /home/learner/lab/exam-m63/t4 && test -s flaky.txt && cat flaky.txt
+          expect: |
+            === why an EXPLAIN test can be flaky, and how to keep it honest
+            assert the scan node type, not the cost or the timing: True
+            run ANALYZE first so the plan reflects the data, not stale stats: True

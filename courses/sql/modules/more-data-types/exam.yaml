@@ -1,0 +1,765 @@
+id: more-data-types-exam
+title: "[[more-data-types]] exam: addresses, bits, shapes, rows, documents, money, catalog numbers, pseudo-types and large objects"
+intro: |
+  Sixty questions on the nine types this module took apart, fifteen drawn per attempt: the address that carries its mask and the network that refuses a stray bit, the bit string whose cast pads on the right, the plane where a point has no equality and the nearest neighbour comes out of an index, the row value whose fields need parentheses and whose null is neither, the XML that is checked on the way in and shredded into rows, the money that counts cents in a borrowed locale, the catalog numbers that print as names, the pseudo-types that describe functions rather than columns, and the large object that outlives its row. The practical part asks you to take an address apart, find its subnet and read a flag, to measure shapes, find the nearest place and fill one field of a missing row, to read documents into rows and divide money without losing a cent, and to follow a renamed sequence, call a polymorphic and a record function, and count the pages of a large object.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-net-inet-to-cidr
+    question: "What does `'10.1.5.10/24'::inet::cidr` return?"
+    options:
+      - text: "10.1.5.0/24, because the cast from inet clears the host bits"
+        correct: true
+      - "An error, because the value has bits set to the right of its mask"
+      - "10.1.5.10/24, unchanged, because the mask fits"
+      - "10.1.5.10/32, because a cidr keeps every bit of a host"
+    explain: "Typed as a cidr literal, the same text is refused with the detail Value has bits set to right of mask. A cast from an inet value clears those bits instead, as network() does."
+  - id: e-net-text-cast
+    question: "What does `'192.168.1.5'::inet::text` return, and what gives the address alone?"
+    options:
+      - text: "192.168.1.5/32, and host() gives 192.168.1.5"
+        correct: true
+      - "192.168.1.5, and the cast already is the address alone"
+      - "192.168.1.5/24, and host() gives 192.168.1.5"
+      - "An error, because inet has no cast to text"
+    explain: "The cast to text always writes the mask, /32 for a single IPv4 host, though the inet value displays without it. host() drops the mask whatever it is, which is also how to compare two values that name the same machine with different masks."
+  - id: e-net-row-size
+    question: "`pg_column_size('192.168.1.5'::inet)` is 10, but the same address stored in a table row is 7. Why?"
+    options:
+      - text: "A short value in a row has a one-byte length header instead of a four-byte one"
+        correct: true
+      - "The table compresses every inet column"
+      - "The row stores an IPv4 address without its family byte"
+      - "The row leaves out the mask length, which the literal carries"
+    explain: "Both hold a family byte, a mask length byte and four address bytes. Only the header differs: four bytes in memory, one on disk for a value this short. An IPv6 address takes 22 and 19 the same way."
+  - id: e-net-contain-self
+    question: "A query lists the networks inside 10.1.0.0/16, and the list should include 10.1.0.0/16 itself. Which operator does it use?"
+    options:
+      - text: "<<=, because << means strictly inside and leaves the network itself out"
+        correct: true
+      - "<<, because a network contains itself"
+      - "&&, because it is the containment operator"
+      - ">>, because the larger network goes on the right"
+    explain: "<< and >> are strict, so no value is inside itself. <<= and >>= include equality, and && asks whether either side contains the other, which for networks is the same as overlapping."
+  - id: e-net-families
+    question: "What does `'192.168.1.5'::inet << '2001:db8::/32'::inet` return?"
+    options:
+      - text: "False, because an IPv4 address is never inside an IPv6 network"
+        correct: true
+      - "An error, because the two families cannot be compared"
+      - "Null, because the comparison is undefined across families"
+      - "True, because every IPv4 address maps into IPv6"
+    explain: "Containment across families is simply false, and inet_same_family says which case you are in. In a sort every IPv4 value comes before every IPv6 one."
+  - id: e-net-btree-range
+    question: "How does a B-tree index on an inet column answer `WHERE addr << '10.0.5.0/24'`?"
+    options:
+      - text: "The planner turns the containment into a range, addr > 10.0.5.0/24 and addr <= 10.0.5.255, and scans that run of the index"
+        correct: true
+      - "It cannot, because << has no B-tree support"
+      - "It reads the whole index and filters every entry"
+      - "Only once the inet_ops operator class is named in the index"
+    explain: "A network sorts just before the addresses inside it, so they form one run of the index, and the plan shows the range as the Index Cond with the original test as a filter. The opposite question, which networks contain an address, is not a run, and needs a GiST index with inet_ops."
+  - id: e-net-eui64
+    question: "What does `'08:00:2b:01:02:03'::macaddr::macaddr8` return?"
+    options:
+      - text: "08:00:2b:ff:fe:01:02:03, with ff and fe put between the two halves"
+        correct: true
+      - "08:00:2b:01:02:03:00:00, padded at the end"
+      - "00:00:08:00:2b:01:02:03, padded at the start"
+      - "An error, because a six-byte address cannot become an eight-byte one"
+    explain: "The cast turns an EUI-48 into an EUI-64 by inserting FF and FE after the three bytes that name the manufacturer. trunc() keeps those three bytes and zeroes the rest, which groups devices by maker."
+  - id: e-bits-int-cast
+    question: "What do `5::bit(8)` and `257::bit(8)` return?"
+    options:
+      - text: "00000101 and 00000001, because an integer cast keeps the low bits"
+        correct: true
+      - "00000101 and an error, because 257 does not fit in eight bits"
+      - "10100000 and 10000000, because the bits are padded on the right"
+      - "00000101 and 11111111, because a value too large saturates"
+    explain: "An integer cast pads on the left and keeps the rightmost bits, so 256 gives eight zeros and -1 eight ones. A cast from a shorter bit string pads on the right instead: B'10'::bit(4) is 1000."
+  - id: e-bits-different-sizes
+    question: "What does `B'1100' & B'101'` do?"
+    options:
+      - text: "It fails, because the two bit strings have different lengths"
+        correct: true
+      - "It pads B'101' on the right to 1010 and gives 1000"
+      - "It pads B'101' on the left to 0101 and gives 0100"
+      - "It returns null"
+    explain: "And, or and exclusive or demand equal lengths, and the error says cannot AND bit strings of different sizes. Keeping every mask the width of the column avoids it."
+  - id: e-bits-xor
+    question: "Which operator is exclusive or between two bit strings in PostgreSQL?"
+    options:
+      - text: "#, because ^ raises a number to a power"
+        correct: true
+      - "^, as in C"
+      - "XOR"
+      - "~, the same symbol as not"
+    explain: "B'1100' # B'1010' is 0110, and on integers 12 # 10 is 6. MySQL spells it ^, and SQLite has no exclusive or at all, so there it is written as (a | b) - (a & b)."
+  - id: e-bits-sort
+    question: "In what order do the varbit values 1, 011, 10 and 100 sort?"
+    options:
+      - text: "011, 1, 10, 100, compared bit by bit from the left like text"
+        correct: true
+      - "1, 10, 011, 100, by the number each one stands for"
+      - "100, 011, 10, 1, the longest first"
+      - "They cannot be sorted, because their lengths differ"
+    explain: "A bit string compares from its first bit, and a string that is a prefix of another sorts before it. Cast to an integer when the numbers are what matter."
+  - id: e-bits-varbit-insert
+    question: "A column is declared `varbit(4)`. What happens to an insert of `B'10101'`?"
+    options:
+      - text: "It fails, with bit string too long for type bit varying(4)"
+        correct: true
+      - "It is truncated to 1010 and stored"
+      - "It is truncated to 0101 and stored"
+      - "It is stored with all five bits, since varbit is variable"
+    explain: "An explicit cast truncates, so `'10101'::varbit(4)` is 1010, but an insert treats the extra bit as a mistake. A shorter value, such as B'10', is stored as it is."
+  - id: e-bits-partial-index
+    question: "A table of a hundred thousand rows has a few with the flag `B'0100'` set. Which index makes `WHERE p & B'0100' = B'0100'` fast?"
+    options:
+      - text: "A partial index whose WHERE clause is that same condition"
+        correct: true
+      - "A B-tree index on p"
+      - "A GiST index on p"
+      - "A hash index on p"
+    explain: "An index on p orders or hashes whole values, and the rows with one bit set are not a range of them. A partial index holds exactly those rows, and the plan reads it with an index-only scan, while a test of any other flag still reads the whole table."
+  - id: e-geo-point-equal
+    question: "What does `point '(1,1)' = point '(1,1)'` do?"
+    options:
+      - text: "It fails, because the point type has no = operator"
+        correct: true
+      - "It returns true"
+      - "It returns false, because two floats are never equal"
+      - "It returns null"
+    explain: "Points have only ~=, the same-as operator, so GROUP BY and DISTINCT on a point column fail too. Grouping by p[0] and p[1] works, and so does keeping the coordinates in two columns."
+  - id: e-geo-tolerance
+    question: "What does `point '(0,0)' ~= point '(0.0000001,0)'` return?"
+    options:
+      - text: "True, because the geometric comparisons treat a difference below a millionth as none"
+        correct: true
+      - "False, because the two points differ"
+      - "An error, because ~= is defined only for boxes"
+      - "Null, because the difference is below the precision of a float"
+    explain: "The tolerance is 1e-06, so (0.001,0) is not the same point. It is also why (0.1,0.2) + (0.2,0.1), which prints as 0.30000000000000004 in each coordinate, is the same as (0.3,0.3)."
+  - id: e-geo-polygon-area
+    question: "How do you get the area of the polygon `((0,0),(4,0),(4,4),(0,4))`?"
+    options:
+      - text: "area(path(polygon)), because area() has no form for a polygon"
+        correct: true
+      - "area(polygon), which returns 16"
+      - "@@ polygon, which returns the area"
+      - "width(polygon) * height(polygon)"
+    explain: "area(polygon) does not exist. Turned into a closed path, the square gives 16. An open path has no area, and area() returns null for one."
+  - id: e-geo-closed-path
+    question: "Why is the length of `path '((0,0),(3,4),(3,0))'` 12 while `path '[(0,0),(3,4),(3,0)]'` is 9?"
+    options:
+      - text: "Parentheses make the path closed, and its length includes the segment back to the start"
+        correct: true
+      - "A closed path counts every point twice"
+      - "Square brackets drop the last segment of a path"
+      - "A closed path is measured around its bounding box"
+    explain: "The open path is 5 and then 4. Closing it adds the 3 from (3,0) back to (0,0). isopen and isclosed say which kind a path is."
+  - id: e-geo-box-corners
+    question: "What does `box '(3,1),(1,3)'` print?"
+    options:
+      - text: "(3,3),(1,1), the upper right corner and then the lower left"
+        correct: true
+      - "(3,1),(1,3), as it was written"
+      - "(1,1),(3,3), the lower left corner first"
+      - "An error, because the corners are not given in order"
+    explain: "Any two opposite corners give the same box, and it is stored and printed with the upper right corner first. That is why ~= finds box '(0,0),(2,2)' and box '(2,2),(0,0)' the same."
+  - id: e-geo-knn-plan
+    question: "With a GiST index on p, what does the plan of `SELECT id FROM places ORDER BY p <-> point '(100.3,200.6)' LIMIT 3` show?"
+    options:
+      - text: "An Index Scan with an Order By line, and no Sort node"
+        correct: true
+      - "A Seq Scan feeding a Sort node"
+      - "An Index Scan with the distance as its Index Cond"
+      - "A Bitmap Heap Scan feeding a Sort node"
+    explain: "The index hands the rows back nearest first, so the scan stops after three. The same index answers containment, such as p <@ box, as an Index Cond."
+  - id: e-geo-lonlat-order
+    question: "earthdistance's `<@>` gives 213.5 miles from Paris to London with each point written as `point(longitude, latitude)`. What happens if the coordinates of both points are swapped?"
+    options:
+      - text: "It returns 250.8, a plausible distance that is wrong"
+        correct: true
+      - "It returns the same 213.5, because the operator is symmetric"
+      - "It fails, because a latitude above 90 is refused"
+      - "It returns the distance in kilometres instead"
+    explain: "<@> expects longitude first and gives miles. ll_to_earth takes the opposite order, latitude first, and earth_distance gives metres, 343916 for the same trip. Neither can tell a swapped pair from a real one."
+  - id: e-comp-alias
+    question: "A query gives the customers table the alias c. How does it read the zip field of the composite column home?"
+    options:
+      - text: "(c.home).zip"
+        correct: true
+      - "c.home.zip"
+      - "c.(home).zip"
+      - "(c).home.zip"
+    explain: "The parentheses go around the whole column reference, alias included, so the dot after them picks a field. Without them, c.home.zip reads as the column zip of a table home in a schema c, and the query has no such table."
+  - id: e-comp-set
+    question: "Which statement changes only the city field of the composite column home?"
+    options:
+      - text: "UPDATE customers SET home.city = 'Capital City'"
+        correct: true
+      - "UPDATE customers SET (home).city = 'Capital City'"
+      - "UPDATE customers SET home = home || 'Capital City'"
+      - "None, because a composite column is replaced whole"
+    explain: "Only a column can stand on the left of SET, so the field needs no parentheses there, and (home).city is a syntax error. Everywhere a field is read, the parentheses are needed."
+  - id: e-comp-quoting
+    question: "How does `ROW('', NULL, ' ')::address` print?"
+    options:
+      - text: '("",," ")'
+        correct: true
+      - '(,," ")'
+      - '("",NULL," ")'
+      - '(,,)'
+    explain: 'A field holding a comma, a parenthesis, a double quote or a space is wrapped in double quotes, so the space comes out as " ". An empty string is written as "" and a null as nothing at all between the commas, which is the only way to tell the two apart.'
+  - id: e-comp-partly-filled
+    question: "A row's home is (,,00001), with only the zip set. Which test is true for it and false for a home that is null?"
+    options:
+      - text: "NOT (home IS NULL)"
+        correct: true
+      - "home IS NOT NULL"
+      - "home IS NULL"
+      - "home <> NULL"
+    explain: "On a row value IS NULL is true only when every field is null, and IS NOT NULL only when none is, so both are false for this one. NOT (home IS NULL) separates a partly filled value from a missing one, and home <> NULL is null for every row."
+  - id: e-comp-null-field
+    question: "What do `ROW(1,NULL) = ROW(1,NULL)` and `ROW(1,NULL) = ROW(2,NULL)` return?"
+    options:
+      - text: "Null, and false"
+        correct: true
+      - "True, and false"
+      - "Null, and null"
+      - "False, and false"
+    explain: "Rows compare field by field. In the second, the first fields, 1 and 2, decide it before the null is reached; in the first, the equal first fields leave the answer to the null. IS NOT DISTINCT FROM treats two nulls as equal and returns true."
+  - id: e-comp-alter
+    question: "Which change to the type address is refused while a table column uses it?"
+    options:
+      - text: "ALTER ATTRIBUTE zip TYPE int"
+        correct: true
+      - "ADD ATTRIBUTE country text"
+      - "RENAME ATTRIBUTE zip TO postcode"
+      - "DROP ATTRIBUTE country"
+    explain: "Adding, renaming and dropping a field are allowed, and the stored values follow, a new field showing as null. Changing a field's type would mean rewriting every stored value, and the error names the column that uses the type."
+  - id: e-comp-index
+    question: "Which statement builds an index on the city field of home?"
+    options:
+      - text: "CREATE INDEX ON customers (((home).city))"
+        correct: true
+      - "CREATE INDEX ON customers ((home).city)"
+      - "CREATE INDEX ON customers (home.city)"
+      - "CREATE INDEX ON customers (city OF home)"
+    explain: "The column list has its own parentheses, an expression in it needs another pair, and the field read needs a third. With one pair too few the parser meets the dot after (home) and stops with a syntax error."
+  - id: e-xml-equality
+    question: "How can two xml values be compared?"
+    options:
+      - text: "Only after casting both to text, because xml has no = operator"
+        correct: true
+      - "With =, which compares the parsed documents"
+      - "With ~=, which ignores whitespace"
+      - "With xml_is_well_formed, which returns true when they match"
+    explain: "Without equality an xml column cannot be grouped, made DISTINCT or indexed directly. The text comparison is literal: <a /> and <a></a> keep the form they were typed in, and compare unequal."
+  - id: e-xml-content
+    question: "With xmloption at its default, what does `'x<b/>y'::xml` do?"
+    options:
+      - text: "It is accepted, because the default is content, which allows text around elements"
+        correct: true
+      - "It is refused, because a value needs one root element"
+      - "It is accepted only as XMLPARSE (DOCUMENT 'x<b/>y')"
+      - "It is stored without any check"
+    explain: "SHOW xmloption says content. XMLPARSE (DOCUMENT ...) and SET xmloption = document demand a single root element and refuse this value, and IS DOCUMENT tells you which kind a stored value is."
+  - id: e-xml-xpath-array
+    question: "What does `xpath('/order/nothing', doc)` return when nothing matches, and why?"
+    options:
+      - text: "An empty array, because xpath always returns xml[], one element per match"
+        correct: true
+      - "Null, because there is no match"
+      - "An empty string"
+      - "An error saying the path matched nothing"
+    explain: "Even a single match comes back in an array, so a value is taken as element [1] and cast: (xpath('/order/customer/text()', doc))[1]::text. An XPath expression that computes a value, such as sum(/order/item/qty), comes back as a one-element array too."
+  - id: e-xml-escaping
+    question: "A document is `<a>x &amp; y</a>`. What do `(xpath('/a/text()', d))[1]::text` and an xmltable text column with PATH 'text()' give?"
+    options:
+      - text: "x &amp; y from xpath, and x & y from xmltable"
+        correct: true
+      - "x & y from both"
+      - "x &amp; y from both"
+      - "x & y from xpath, and x &amp; y from xmltable"
+    explain: "xpath returns xml nodes, and a text node cast to text keeps its escaping, even through string(). xmltable converts each value to the type of its column, and that unescapes it."
+  - id: e-xml-namespace
+    question: "A document's root element declares a default namespace. Why does `xpath('/root/v/text()', doc)` return an empty array?"
+    options:
+      - text: "The elements are in that namespace, and a name without a prefix in the path means no namespace"
+        correct: true
+      - "xpath ignores documents that declare namespaces"
+      - "text() is not allowed once a namespace is declared"
+      - "The namespace has to be removed from the document first"
+    explain: "Passing ARRAY[ARRAY['x','urn:demo']] as the third argument maps the prefix x to the namespace, and /x:root/x:v/text() then finds the value."
+  - id: e-xml-missing-column
+    question: "In xmltable, what does a column get when its path matches nothing for one row?"
+    options:
+      - text: "Null, or its DEFAULT if one is given, and an error if the column is NOT NULL"
+        correct: true
+      - "An empty string"
+      - "Nothing, because the row is skipped"
+      - "An error, in every case"
+    explain: "note text PATH 'note' DEFAULT 'none' gave none for each item. A value that is there but does not convert, such as abc for an int column, is an error whatever the defaults."
+  - id: e-xml-index
+    question: "How can a lookup of the customer named inside an xml column use an index?"
+    options:
+      - text: "Index the expression (xpath('/order/customer/text()', doc))[1]::text, and query with the same expression"
+        correct: true
+      - "CREATE INDEX ON orders (doc)"
+      - "A GIN index on doc"
+      - "It cannot, because no index can involve an xml column"
+    explain: "xml has no default operator class for B-tree, so the column cannot be indexed as it is. An expression index on the text taken out of it can, and the planner uses it when the query repeats the expression."
+  - id: e-money-comma
+    question: "In this sandbox, whose lc_monetary is a C locale, what does `'12,34'::money` read as?"
+    options:
+      - text: "$1,234.00, because the comma is skipped as a thousands separator"
+        correct: true
+      - "$12.34, because the comma is read as the decimal point"
+      - "An error, because the comma is in the wrong place"
+      - "$12.00, because the input stops at the comma"
+    explain: "Money input skips the thousands separator wherever it appears, so twelve euros and thirty-four cents written the European way become twelve hundred dollars. The full European form 1.234,56 is refused only because it has a comma after the point."
+  - id: e-money-division
+    question: "What do `'2'::money / 3` and `'2'::money / 3.0` return?"
+    options:
+      - text: "$0.66 and $0.67, because dividing by an integer truncates and dividing through a float rounds"
+        correct: true
+      - "$0.67 and $0.67"
+      - "$0.66 and $0.66"
+      - "$0.67 and $0.66"
+    explain: "An integer divisor divides the count of cents as integers, which cuts toward zero. There is no division of money by numeric, so 3.0 becomes double precision, and that result is rounded to a cent. One amount divided by another is a double precision ratio."
+  - id: e-money-compare
+    question: "What does `'1.10'::money = 1.1` do?"
+    options:
+      - text: "It fails, because there is no operator between money and numeric"
+        correct: true
+      - "It returns true"
+      - "It returns false, because 1.1 has one decimal place"
+      - "It casts 1.1 to money and returns true"
+    explain: "money adds, subtracts and compares only with money, and money + 1 fails the same way. Casting one side, 1.1::money or the column to numeric, makes the comparison work."
+  - id: e-money-avg
+    question: "Which aggregate does not exist for money?"
+    options:
+      - text: "avg, so the column is averaged as numeric and cast back"
+        correct: true
+      - "sum"
+      - "max"
+      - "min"
+    explain: "sum, min and max work. avg(v::numeric)::money gave $1.83 for 1.10, 2.20 and 2.20, the cast back rounding the average to a cent."
+  - id: e-money-float
+    question: "What does `1.5::float8::money` do?"
+    options:
+      - text: "It fails, because there is no cast from double precision to money"
+        correct: true
+      - "It returns $1.50"
+      - "It returns $2.00, rounding to the dollar"
+      - "It returns $1.00, truncating"
+    explain: "pg_cast lists casts into money from integer, bigint and numeric only. Going through numeric works: 1.5::float8::numeric::money is $1.50."
+  - id: e-money-split
+    question: "Splitting 100.00 three ways as round(100.00 / 3, 2) gives three shares that add up to what?"
+    options:
+      - text: "99.99, so one share has to take the missing cent"
+        correct: true
+      - "100.00"
+      - "100.01"
+      - "99.98"
+    explain: "Each share rounds to 33.33 and the remainder is lost. Counting in cents, 10000 / 3 is 3333 with 1 left over, so the first share gets the extra cent: 33.34, 33.33 and 33.33, which add up to 100.00."
+  - id: e-oid-quoted-name
+    question: "A table was created with the quoted name Mixed Case, space included. What does `'Mixed Case'::regclass` do?"
+    options:
+      - text: "It fails with invalid name syntax, because the text is read the way an identifier is written"
+        correct: true
+      - "It finds the table"
+      - "It finds the table only when its schema is in search_path"
+      - "It returns null"
+    explain: "An unquoted name is folded to lower case and cannot hold a space. Putting the double quotes inside the literal finds the table, and the output quotes the name the same way."
+  - id: e-oid-to-regclass
+    question: "Which expression returns null instead of an error for a table that does not exist?"
+    options:
+      - text: "to_regclass('nosuch')"
+        correct: true
+      - "'nosuch'::regclass"
+      - "'nosuch'::regclass::oid"
+      - "regclass('nosuch')"
+    explain: "The cast raises relation nosuch does not exist. to_regclass, and to_regtype and its siblings for the other kinds, return null, which suits a script that checks before it acts."
+  - id: e-oid-compare
+    question: "Why is `'pg_type'::regclass < 'pg_class'::regclass` true, when pg_class comes first as text?"
+    options:
+      - text: "A reg value prints as a name but compares as the oid underneath, and the oid of pg_type is the lower number"
+        correct: true
+      - "regclass compares names in reverse order"
+      - "The comparison is between the schemas the tables are in"
+      - "The comparison uses the size of each table"
+    explain: "pg_type is 1247 and pg_class 1259. ORDER BY on a reg column follows the numbers; cast to text to sort by name."
+  - id: e-oid-regoperator
+    question: "What does `'+'::regoper` do?"
+    options:
+      - text: "It fails, because more than one operator is named +; regoperator takes the argument types too"
+        correct: true
+      - "It returns the integer addition operator"
+      - "It returns every operator named +"
+      - "It returns the oid 551"
+    explain: "'+(integer,integer)'::regoperator is 551. A prefix operator writes NONE for its missing left operand, as in -(NONE,integer). regproc and regprocedure split the same way for functions."
+  - id: e-oid-text-default
+    question: "A column default is written as `nextval('ticket_numbers'::text)` instead of with regclass. What changes?"
+    options:
+      - text: "The name is looked up on every call and no dependency is recorded, so a rename or a drop breaks the default"
+        correct: true
+      - "Nothing; both are stored the same way"
+      - "The default refuses to run until the sequence is renamed"
+      - "The default is evaluated once, when the table is created"
+    explain: "The stored expression becomes nextval(('ticket_numbers'::text)::regclass), and pg_depend gains no row for it. A regclass constant stores the oid, so it follows a rename, and it makes DROP SEQUENCE refuse while the default uses it."
+  - id: e-oid-dangling
+    question: "A regclass column holds a table that has since been dropped. What does the row print?"
+    options:
+      - text: "A bare number, the oid the table had"
+        correct: true
+      - "Null"
+      - "The name the table had"
+      - "Nothing, because the drop deleted the row"
+    explain: "A stored reg value is only the number and records no dependency, so it did not stop the drop. A dump writes the name instead, and loading it looks the name up again on the new server, where the number is different."
+  - id: e-pseudo-no-column
+    question: "What happens to `CREATE TABLE p (a anyelement)`?"
+    options:
+      - text: "It fails, because a column cannot have a pseudo-type"
+        correct: true
+      - "It creates a column that accepts a value of any type"
+      - "It creates a text column"
+      - "It creates the column, and the first insert fixes its type"
+    explain: "Pseudo-types describe what a function takes or returns, never what a table stores. pg_type marks them with typtype p, and there are twenty-six."
+  - id: e-pseudo-unknown-pair
+    question: "first_of takes two anyelement arguments. Why does `first_of('a', 'b')` fail?"
+    options:
+      - text: "Both literals are of type unknown, so nothing decides what anyelement is"
+        correct: true
+      - "Text values are not allowed for anyelement"
+      - "The function has no body for text"
+      - "anyelement accepts only numbers"
+    explain: "A bare literal has no type until something gives it one. With one typed argument the other literal is read as that type, which is why first_of(1, 'x') fails on x as an integer, and a cast such as 'a'::text fixes the call."
+  - id: e-pseudo-result-input
+    question: "Why is `CREATE FUNCTION bad(a int) RETURNS anyelement` refused?"
+    options:
+      - text: "A polymorphic result needs at least one polymorphic argument to take its type from"
+        correct: true
+      - "SQL functions cannot return a pseudo-type"
+      - "An int argument cannot be returned as anyelement without a cast"
+      - "Polymorphic functions must be written in PL/pgSQL"
+    explain: "The type of anyelement is decided at each call by the arguments. With none of them polymorphic there is nothing to decide it from, and the error is cannot determine result data type."
+  - id: e-pseudo-anycompatible
+    question: "Why does `array_append(ARRAY[1, 2], 2.5)` return {1,2,2.5} as numeric[]?"
+    options:
+      - text: "It is declared with anycompatiblearray and anycompatible, which promote both arguments to a common type"
+        correct: true
+      - "Arrays always store numeric values"
+      - "The 2.5 is truncated to fit the integer array and then widened back"
+      - "array_append casts every element to text first"
+    explain: "With anyarray and anyelement an integer array and a numeric would have to match exactly. The anycompatible family looks for a type every argument can be cast to, as first_of2(1, 2.5) did when it returned 1 as numeric."
+  - id: e-pseudo-record-mismatch
+    question: "pair() returns record from SELECT 1, 'a'::text. What does `SELECT * FROM pair() AS t(n int, s int)` do?"
+    options:
+      - text: "It fails, because the column list says int where the function returns text"
+        correct: true
+      - "It casts a to an integer and fails on that"
+      - "It returns 1 and null"
+      - "It ignores the list and returns 1 and a"
+    explain: "A function returning record leaves the caller to describe the columns, and the list is checked against what the function returns: Final statement returns text instead of integer at column 2. Without a list at all, FROM pair() is refused."
+  - id: e-pseudo-any
+    question: 'What can a function whose argument is of type "any" do that one taking anyelement cannot?'
+    options:
+      - text: "Take arguments of different types in one call, as concat and num_nulls do"
+        correct: true
+      - "Return a value of any type it chooses"
+      - "Be written in SQL"
+      - "Accept a null"
+    explain: 'anyelement makes every argument of that type the same. "any" lets each one differ, but only a function written in C can use it: SQL and PL/pgSQL functions refuse it.'
+  - id: e-pseudo-tsvector-cast
+    question: "Why does `'fat cats'::tsvector @@ 'cat'::tsquery` return false?"
+    options:
+      - text: "The cast keeps each word as written, so cats is not cat; to_tsvector would reduce it"
+        correct: true
+      - "@@ needs an index on the column"
+      - "A tsquery needs & between its words"
+      - "The cast removes the word cats as a stop word"
+    explain: "A cast to tsvector takes the words as lexemes already, with no stemming. to_tsvector('english', 'fat cats') stems cats to cat, and the match is true."
+  - id: e-lo-pages
+    question: "How is a large object of 5000 bytes stored?"
+    options:
+      - text: "As three rows of pg_largeobject, two pages of 2048 bytes and one of 904"
+        correct: true
+      - "As one bytea value in the row that refers to it"
+      - "As a file in the data directory named after its oid"
+      - "As five rows of 1000 bytes each"
+    explain: "Each page is a row keyed by the oid of the object and the page number, and pg_largeobject_metadata holds one row per object with its owner. The table that uses the object holds only its oid."
+  - id: e-lo-hole
+    question: "lo_put writes three bytes at offset 10000 of an object holding five. What is stored for the bytes in between?"
+    options:
+      - text: "Nothing; the pages in between do not exist and read back as zero bytes"
+        correct: true
+      - "Spaces, written to fill the gap"
+      - "Nothing, because a write past the end is refused"
+      - "A copy of the first five bytes, repeated"
+    explain: "After the write only pages 0 and 4 exist, and lo_get reads the missing range as zeros, so the object is 10003 bytes long. It is the same idea as a sparse file."
+  - id: e-lo-modes
+    question: "What do the modes 262144, 131072 and 393216 mean as the second argument of lo_open?"
+    options:
+      - text: "Read, write, and both"
+        correct: true
+      - "Write, read, and both"
+      - "Read, append, and truncate"
+      - "Byte offsets to open the object at"
+    explain: "262144 is hexadecimal 40000, the read flag, and 131072 is 20000, the write flag; 393216 is the two added. A descriptor opened with 262144 refuses lowrite with was not opened for writing, and every descriptor lasts only until its transaction ends."
+  - id: e-lo-export-owner
+    question: "Who owns the file that a server-side `lo_export(500003, '/tmp/lo-out.txt')` writes?"
+    options:
+      - text: "The postgres operating system user, because the server process writes it"
+        correct: true
+      - "The learner, who ran the query"
+      - "root, because the server starts as root"
+      - "Whoever owns /tmp"
+    explain: 'The server-side functions read and write files as the server, so they reach only what the postgres user can: lo_import of a file under the home directory, mode 750, was refused. psql''s \lo_import and \lo_export move the file on the client side instead, as the user running psql.'
+  - id: e-lo-lastoid
+    question: 'Which psql variable holds the oid that \lo_import has just created?'
+    options:
+      - text: "LASTOID"
+        correct: true
+      - "OID"
+      - "LASTVAL"
+      - "LO_OID"
+    explain: 'psql sets LASTOID after \lo_import, and later backslash commands can use it, as \lo_export :LASTOID copy.txt and \lo_unlink :LASTOID did.'
+  - id: e-lo-manage
+    question: "What does the lo module's lo_manage trigger do when an update points a row's column at a different large object?"
+    options:
+      - text: "It unlinks the object the row pointed at before"
+        correct: true
+      - "It copies the old object into the new one"
+      - "It refuses the update"
+      - "Nothing, because it acts on deletes only"
+    explain: "lo_manage unlinks the old object on an update that changes the number and on a delete. It fires for single rows, so TRUNCATE and DROP TABLE still leave orphans for vacuumlo."
+  - id: e-lo-dump-t
+    question: "What does `pg_dump -t images` do with the large objects that the oid column of the table points at?"
+    options:
+      - text: "It leaves them out, unless -b adds every large object of the database"
+        correct: true
+      - "It includes them, because the column refers to them"
+      - "It dumps them inline as bytea values"
+      - "It refuses to dump a table that refers to large objects"
+    explain: "A dump of one table holds the numbers and not the objects, so a restore elsewhere points at nothing. A whole-database dump includes the large objects, and -B leaves them out of one."
+
+practical:
+  intro: |
+    Four tasks. Each one sets up whatever it needs and writes its answers to files that are checked for their content rather than for the query that produced them, so any route to the right value counts.
+  tasks:
+    - id: p-the-subnet-and-the-flag
+      title: The subnet, and the flag
+      goal: |
+        Work in `/home/learner/lab/exam-more-data-types/addresses`.
+
+        The setup creates `nets (name text, net cidr)` holding the networks campus `172.16.0.0/12`, lab `172.20.0.0/16`, rack `172.20.7.0/24` and guest `192.168.50.0/24`, and `perms (name text, p bit(4))` holding eve `1010`, fay `0011`, gus `0110` and hal `1001`.
+
+        Write four files, as bare lines with no headers:
+
+        - `parts.txt`: one line, pipe separated, the host, the mask length, the network and the broadcast address of `172.20.7.33/20` as an inet.
+        - `subnet.txt`: five lines, one per host in address order, pipe separated, each of the hosts `10.0.0.1`, `172.20.7.9`, `172.20.200.1`, `172.21.0.1` and `192.168.50.7` and the name of the most specific network in `nets` that contains it, empty when none does.
+        - `casts.txt`: one line, pipe separated, `B'11'` cast to `bit(6)`, that value as an integer, the integer 3 cast to `bit(6)`, and the inet `172.20.7.33/20` cast to cidr.
+        - `flags.txt`: the names in `perms` whose rightmost bit is set, one per line, in name order.
+      folder: /home/learner/lab/exam-more-data-types/addresses
+      setup: |
+        mkdir -p /home/learner/lab/exam-more-data-types/addresses
+        rm -f /home/learner/lab/exam-more-data-types/addresses/*.txt
+        psql -q -c "DROP TABLE IF EXISTS nets, perms CASCADE" \
+          -c "CREATE TABLE nets (name text, net cidr)" \
+          -c "INSERT INTO nets VALUES ('campus','172.16.0.0/12'), ('lab','172.20.0.0/16'), ('rack','172.20.7.0/24'), ('guest','192.168.50.0/24')" \
+          -c "CREATE TABLE perms (name text, p bit(4))" \
+          -c "INSERT INTO perms VALUES ('eve', B'1010'), ('fay', B'0011'), ('gus', B'0110'), ('hal', B'1001')"
+      hints:
+        - 'host() drops the mask, while network() and broadcast() keep it.'
+        - 'A host can sit in several nested networks; order the ones that contain it by mask length and keep the longest.'
+        - 'A cast from a bit string pads on the right, and a cast from an integer pads on the left.'
+      checks:
+        - name: The address taken apart
+          run: cd /home/learner/lab/exam-more-data-types/addresses && test -s parts.txt && cat parts.txt
+          expect: "172.20.7.33|20|172.20.0.0/20|172.20.15.255/20"
+        - name: The most specific network wins
+          run: cd /home/learner/lab/exam-more-data-types/addresses && test -s subnet.txt && cat subnet.txt
+          expect: |
+            10.0.0.1|
+            172.20.7.9|rack
+            172.20.200.1|lab
+            172.21.0.1|campus
+            192.168.50.7|guest
+        - name: Two paddings and a cleared host
+          run: cd /home/learner/lab/exam-more-data-types/addresses && test -s casts.txt && cat casts.txt
+          expect: "110000|48|000011|172.20.0.0/20"
+        - name: The last bit
+          run: cd /home/learner/lab/exam-more-data-types/addresses && test -s flags.txt && cat flags.txt
+          expect: |
+            fay
+            hal
+      solution: |
+        cd ~/lab/exam-more-data-types/addresses
+        psql -tAc "SELECT host('172.20.7.33/20'::inet), masklen('172.20.7.33/20'::inet), network('172.20.7.33/20'::inet), broadcast('172.20.7.33/20'::inet)" > parts.txt
+        psql -tAc "SELECT h.a, (SELECT name FROM nets WHERE h.a << net ORDER BY masklen(net) DESC LIMIT 1) FROM (VALUES ('10.0.0.1'::inet), ('172.20.7.9'), ('172.20.200.1'), ('172.21.0.1'), ('192.168.50.7')) h(a) ORDER BY h.a" > subnet.txt
+        psql -tAc "SELECT B'11'::bit(6), B'11'::bit(6)::int, 3::bit(6), '172.20.7.33/20'::inet::cidr" > casts.txt
+        psql -tAc "SELECT name FROM perms WHERE p & B'0001' = B'0001' ORDER BY name" > flags.txt
+        cat parts.txt subnet.txt casts.txt flags.txt
+    - id: p-the-nearest-place-and-the-partial-row
+      title: The nearest place, and the partial row
+      goal: |
+        Work in `/home/learner/lab/exam-more-data-types/shapes`.
+
+        The setup creates `places (id int, p point)` holding a point at every whole x and y from 0 to 9, with the id ten times x plus y, a type `address (street text, city text, zip text)`, and `customers (id int, name text, home address)` holding five customers, one of whom, lee, has no home.
+
+        Write four files, as bare lines with no headers:
+
+        - `measure.txt`: one line, pipe separated, the distance from `(1,1)` to `(7,9)`, the area of the box with corners `(1,2)` and `(4,7)`, and the area of the polygon with corners `(0,0)`, `(6,0)`, `(6,3)` and `(0,3)`.
+        - `nearest.txt`: three lines, the ids of the three places nearest to `(6.6,2.3)`, nearest first.
+        - `cities.txt`: before any change, one line per city in order, pipe separated, the city of the homes and the number of customers in it, with the customer who has no home as a group of its own.
+        - `filled.txt`: after setting only the city of the home of lee to `Shelbyville`, one line, pipe separated, that home, whether it is null and whether it is not null.
+      folder: /home/learner/lab/exam-more-data-types/shapes
+      setup: |
+        mkdir -p /home/learner/lab/exam-more-data-types/shapes
+        rm -f /home/learner/lab/exam-more-data-types/shapes/*.txt
+        psql -q -c "DROP TABLE IF EXISTS places, customers CASCADE" \
+          -c "DROP TYPE IF EXISTS address CASCADE" \
+          -c "CREATE TABLE places (id int, p point)" \
+          -c "INSERT INTO places SELECT x * 10 + y, point(x, y) FROM generate_series(0,9) x, generate_series(0,9) y" \
+          -c "CREATE TYPE address AS (street text, city text, zip text)" \
+          -c "CREATE TABLE customers (id int, name text, home address)" \
+          -c "INSERT INTO customers VALUES (1, 'ivy', ROW('4 Pine Ct', 'Ogdenville', '20001')), (2, 'jon', ROW('7 Ash Ln', 'North Haverbrook', '20002')), (3, 'kim', ROW('5 Fir St', 'Ogdenville', '20003')), (4, 'lee', NULL), (5, 'max', ROW('8 Oak Dr', 'Ogdenville', '20004'))"
+      hints:
+        - 'area() has no form for a polygon, but it has one for the closed path a polygon turns into.'
+        - 'The distance operator in ORDER BY, with a LIMIT, gives the nearest rows first.'
+        - 'A field of a null composite can be set, and the value that results is neither null nor not null.'
+      checks:
+        - name: A distance and two areas
+          run: cd /home/learner/lab/exam-more-data-types/shapes && test -s measure.txt && cat measure.txt
+          expect: "10|15|18"
+        - name: The three nearest places
+          run: cd /home/learner/lab/exam-more-data-types/shapes && test -s nearest.txt && cat nearest.txt
+          expect: |
+            72
+            62
+            73
+        - name: The missing home is a group of its own
+          run: cd /home/learner/lab/exam-more-data-types/shapes && test -s cities.txt && cat cities.txt
+          expect: |
+            North Haverbrook|1
+            Ogdenville|3
+            |1
+        - name: One field set, and the row is neither
+          run: cd /home/learner/lab/exam-more-data-types/shapes && test -s filled.txt && cat filled.txt
+          expect: "(,Shelbyville,)|f|f"
+      solution: |
+        cd ~/lab/exam-more-data-types/shapes
+        psql -tAc "SELECT point '(1,1)' <-> point '(7,9)', area(box '(1,2),(4,7)'), area(path(polygon '((0,0),(6,0),(6,3),(0,3))'))" > measure.txt
+        psql -tAc "SELECT id FROM places ORDER BY p <-> point '(6.6,2.3)' LIMIT 3" > nearest.txt
+        psql -tAc "SELECT (home).city, count(*) FROM customers GROUP BY (home).city ORDER BY (home).city" > cities.txt
+        psql -q -c "UPDATE customers SET home.city = 'Shelbyville' WHERE name = 'lee'"
+        psql -tAc "SELECT home, home IS NULL, home IS NOT NULL FROM customers WHERE name = 'lee'" > filled.txt
+        cat measure.txt nearest.txt cities.txt filled.txt
+    - id: p-the-document-and-the-cent
+      title: The document, and the cent
+      goal: |
+        Work in `/home/learner/lab/exam-more-data-types/documents`.
+
+        The setup creates `shipments (id int, doc xml)` holding three documents, each a `shipment` with a `to` element naming the destination and one or more `box` elements, each with a `code` attribute and `kg` and `fee` elements.
+
+        Write four files, as bare lines with no headers:
+
+        - `boxes.txt`: one line per shipment in id order, pipe separated, the id, the destination as text and the number of boxes as an integer.
+        - `weights.txt`: one line per box code in order, pipe separated, the code and the total of its kilograms across all shipments.
+        - `money.txt`: one line, pipe separated, `5` as money divided by the integer 3, the same divided by `3.0`, and `9` as money divided by `4` as money.
+        - `split.txt`: 50.00 split into three shares that add up to it exactly, one line per share, the amount with two decimal places, the larger shares first.
+      folder: /home/learner/lab/exam-more-data-types/documents
+      setup: |
+        mkdir -p /home/learner/lab/exam-more-data-types/documents
+        rm -f /home/learner/lab/exam-more-data-types/documents/*.txt
+        psql -q -c "DROP TABLE IF EXISTS shipments CASCADE" \
+          -c "CREATE TABLE shipments (id int, doc xml)" \
+          -c "INSERT INTO shipments VALUES (1, '<shipment ref=\"S1\"><to>oslo</to><box code=\"K1\"><kg>3</kg><fee>4.25</fee></box><box code=\"K2\"><kg>7</kg><fee>9.10</fee></box></shipment>'), (2, '<shipment ref=\"S2\"><to>rome</to><box code=\"K1\"><kg>2</kg><fee>4.25</fee></box></shipment>'), (3, '<shipment ref=\"S3\"><to>lima</to><box code=\"K3\"><kg>1</kg><fee>2.00</fee></box><box code=\"K2\"><kg>4</kg><fee>9.10</fee></box><box code=\"K1\"><kg>6</kg><fee>4.25</fee></box></shipment>')"
+      hints:
+        - 'xpath returns an array of xml; take element [1] and cast it to text, and cast a count through text to an integer.'
+        - 'xmltable turns each box into a row, and those rows can be grouped like any others.'
+        - 'Money divided by an integer truncates the count of cents. For the split, work in cents and give the leftover cents to the first shares.'
+      checks:
+        - name: Each shipment read with xpath
+          run: cd /home/learner/lab/exam-more-data-types/documents && test -s boxes.txt && cat boxes.txt
+          expect: |
+            1|oslo|2
+            2|rome|1
+            3|lima|3
+        - name: The boxes shredded and summed
+          run: cd /home/learner/lab/exam-more-data-types/documents && test -s weights.txt && cat weights.txt
+          expect: |
+            K1|11
+            K2|11
+            K3|1
+        - name: Truncated, rounded, and a ratio
+          run: cd /home/learner/lab/exam-more-data-types/documents && test -s money.txt && cat money.txt
+          expect: "$1.66|$1.67|2.25"
+        - name: No cent lost
+          run: cd /home/learner/lab/exam-more-data-types/documents && test -s split.txt && cat split.txt
+          expect: |
+            16.67
+            16.67
+            16.66
+      solution: |
+        cd ~/lab/exam-more-data-types/documents
+        psql -tAc "SELECT id, (xpath('/shipment/to/text()', doc))[1]::text, (xpath('count(/shipment/box)', doc))[1]::text::int FROM shipments ORDER BY id" > boxes.txt
+        psql -tAc "SELECT x.code, sum(x.kg) FROM shipments s, xmltable('/shipment/box' PASSING s.doc COLUMNS code text PATH '@code', kg int PATH 'kg') x GROUP BY x.code ORDER BY x.code" > weights.txt
+        psql -tAc "SELECT '5'::money / 3, '5'::money / 3.0, '9'::money / '4'::money" > money.txt
+        psql -tAc "SELECT (5000 / 3 + (n <= 5000 % 3)::int) * 0.01 FROM generate_series(1, 3) n ORDER BY n" > split.txt
+        cat boxes.txt weights.txt money.txt split.txt
+    - id: p-the-name-the-type-and-the-page
+      title: The name, the type, and the page
+      goal: |
+        Work in `/home/learner/lab/exam-more-data-types/catalog`.
+
+        The setup creates `orders_log (id serial, note text)` and removes large object 700001 if it is there.
+
+        Write four files, as bare lines with no headers:
+
+        - `default.txt`: after renaming the sequence behind `orders_log.id` to `log_numbers`, one line, the default expression of `orders_log.id` as `pg_get_expr` prints it.
+        - `poly.txt`: after creating a function `pick(a anycompatible, b anycompatible)` returning `anycompatible` whose body is `SELECT coalesce(a, b)`, one line, pipe separated, `pick(NULL, 7)`, `pick(2, 3.5)` and the type of `pick(2, 3.5)`.
+        - `record.txt`: after creating a function `triple()` returning `record` whose body is `SELECT 2, 'b'::text, true`, one line, every column of `triple()` read in `FROM` as `n int`, `s text` and `f boolean`.
+        - `pages.txt`: after creating large object 700001 holding 10000 bytes, each the byte `cd`, one line, pipe separated, the number of pages stored for it and the length of the last page.
+      folder: /home/learner/lab/exam-more-data-types/catalog
+      setup: |
+        mkdir -p /home/learner/lab/exam-more-data-types/catalog
+        rm -f /home/learner/lab/exam-more-data-types/catalog/*.txt
+        psql -q -c "DROP TABLE IF EXISTS orders_log CASCADE" \
+          -c "DROP SEQUENCE IF EXISTS log_numbers CASCADE" \
+          -c "DROP FUNCTION IF EXISTS pick(anycompatible, anycompatible), triple() CASCADE" \
+          -c "CREATE TABLE orders_log (id serial, note text)"
+        psql -tAc "SELECT lo_unlink(oid) FROM pg_largeobject_metadata WHERE oid = 700001" > /dev/null
+      hints:
+        - 'The sequence of a serial column is named after the table and the column, and pg_attrdef holds the default that pg_get_expr turns back into text.'
+        - 'anycompatible finds a type both arguments can become, and a bare NULL leaves the choice to the other one.'
+        - 'pg_largeobject keeps one row per page, keyed by loid and pageno, and a page holds at most 2048 bytes.'
+      checks:
+        - name: The default followed the rename
+          run: cd /home/learner/lab/exam-more-data-types/catalog && test -s default.txt && cat default.txt
+          expect: "nextval('log_numbers'::regclass)"
+        - name: One function for two types
+          run: cd /home/learner/lab/exam-more-data-types/catalog && test -s poly.txt && cat poly.txt
+          expect: "7|2|numeric"
+        - name: A record the caller described
+          run: cd /home/learner/lab/exam-more-data-types/catalog && test -s record.txt && cat record.txt
+          expect: "2|b|t"
+        - name: Five pages, the last one short
+          run: cd /home/learner/lab/exam-more-data-types/catalog && test -s pages.txt && cat pages.txt
+          expect: "5|1808"
+      solution: |
+        cd ~/lab/exam-more-data-types/catalog
+        psql -q -c "ALTER SEQUENCE orders_log_id_seq RENAME TO log_numbers"
+        psql -tAc "SELECT pg_get_expr(adbin, adrelid) FROM pg_attrdef WHERE adrelid = 'orders_log'::regclass" > default.txt
+        psql -q -c "CREATE FUNCTION pick(a anycompatible, b anycompatible) RETURNS anycompatible LANGUAGE sql AS 'SELECT coalesce(a, b)'"
+        psql -tAc "SELECT pick(NULL, 7), pick(2, 3.5), pg_typeof(pick(2, 3.5))" > poly.txt
+        psql -q -c "CREATE FUNCTION triple() RETURNS record LANGUAGE sql AS 'SELECT 2, ''b''::text, true'"
+        psql -tAc "SELECT * FROM triple() AS t(n int, s text, f boolean)" > record.txt
+        psql -tAc "SELECT lo_from_bytea(700001, decode(repeat('cd', 10000), 'hex'))" > /dev/null
+        psql -tAc "SELECT count(*), (SELECT length(data) FROM pg_largeobject WHERE loid = 700001 ORDER BY pageno DESC LIMIT 1) FROM pg_largeobject WHERE loid = 700001" > pages.txt
+        cat default.txt poly.txt record.txt pages.txt

@@ -1,0 +1,2705 @@
+id: text-search-exam
+title: "Exam: [[text-search]]"
+intro: |
+  Six lessons about searching text inside the database rather than beside it.
+  The first is the two types and the one operator between them, which is that
+  a document becomes a sorted list of lexemes with their positions and a
+  question becomes a tree of lexemes and operators, and the match between
+  them answers a boolean and nothing else. The second is the only place where
+  the meaning of a search is decided, since a configuration is a mapping from
+  each kind of token to a list of dictionaries, and whether the plural finds
+  the singular and whether a product name survives being stemmed are
+  properties of that mapping rather than of the query. The third gives the
+  matches an order, with two ranking functions that take a weight array and a
+  normalization flag, and ends on the reading that explains most of the
+  disappointment a search box causes, which is that the rank knows nothing
+  about how rare a word is in the corpus. The fourth is the one the three
+  before it were waiting for, since a search that reads every row has not
+  been indexed at all, and it measures what each of the two index kinds
+  serves, what neither of them can check, and what the pending list costs.
+  The fifth is the other kind of closeness, for the words a stemmer turns
+  into themselves, with trigrams and edit distance and the phonetic codes and
+  the two index kinds that make one of them usable. The sixth answers
+  honestly when the thing the other five built is not enough, by standing a
+  dedicated engine beside the database, feeding it from a queue table written
+  by a trigger, and writing down what the second copy costs.
+
+  The questions are drawn from a pool covering all six lessons, and the
+  practical half is four tasks that build their own tables and configurations
+  and indexes and drop them again. Two of them end in the course MySQL server
+  and a SQLite file, because three of the readings that matter most are
+  differences between the engines rather than facts about one of them.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tvq-storage
+    question: "The catalogue gives the vector type the extended storage class and the query type the plain one. What does that difference mean?"
+    options:
+      - text: a large vector can be compressed and moved out of line, and a query cannot
+        correct: true
+      - a vector may be null and a query may not
+      - a vector is indexable and a query is not
+      - a vector is variable length and a query is fixed
+  - id: e-tvq-category
+    question: "Both search types report the category U in the catalogue. What is that category?"
+    options:
+      - text: the one every type that is not one of the built in families falls into
+        correct: true
+      - the category of every type that can hold text
+      - the category of every type an index can be built on
+      - the category reserved for types an extension installed
+  - id: e-tvq-typlen
+    question: "Both types report a length of minus one. What does that say about them?"
+    options:
+      - text: they are variable length, so each value carries its own length
+        correct: true
+      - they are passed by reference rather than by value
+      - they have no fixed alignment
+      - they are internal types with no input function
+  - id: e-tvq-fewer
+    question: "The same sentence gives four lexemes under the english configuration and eight under simple. Why?"
+    options:
+      - text: english drops the stop words and stems what is left, and simple does neither
+        correct: true
+      - english keeps only the words it has a dictionary entry for
+      - simple splits on every character that is not a letter and english does not
+      - english merges the words that share a stem into one lexeme
+  - id: e-tvq-onlystop
+    question: "What does a string of nothing but stop words convert to under the english configuration?"
+    options:
+      - text: the empty vector, which is not a null and not an error
+        correct: true
+      - a null, because nothing survived the dictionary
+      - a vector holding the words with no positions
+      - an error naming the first stop word
+  - id: e-tvq-positions
+    question: "A sentence beginning with two stop words gives its first lexeme the position three. Why?"
+    options:
+      - text: a stop word uses up its position even though no lexeme is stored for it
+        correct: true
+      - positions are counted from one and the first two are reserved
+      - the parser counts the whitespace between the words as a position
+      - the dictionary adds a position for the word it dropped
+  - id: e-tvq-oneparser
+    question: "Why are the kinds of token the same under every stock configuration?"
+    options:
+      - text: a stock server has one parser, and the configuration only decides what happens after it
+        correct: true
+      - every configuration is a copy of the same one
+      - the kinds of token are a property of the type rather than of the parser
+      - each configuration names the same list of dictionaries
+  - id: e-tvq-weightall
+    question: "What does the two argument form of the weight function do?"
+    options:
+      - text: it sets that weight on every lexeme in the vector
+        correct: true
+      - it sets that weight on the lexemes that have no weight yet
+      - it sets that weight on the first lexeme only
+      - it filters the vector down to the lexemes that already hold that weight
+  - id: e-tvq-weightone
+    question: "How do you put a weight on one lexeme of a vector and leave the rest alone?"
+    options:
+      - text: pass the lexemes to weight as a third argument, an array of text
+        correct: true
+      - weight the whole vector and then strip the others
+      - concatenate a one lexeme vector that already carries the weight
+      - there is no way to do it, since a weight belongs to the vector
+  - id: e-tvq-default
+    question: "Which weight does a lexeme carry when nothing has weighted it?"
+    options:
+      - text: D, the lowest of the four
+        correct: true
+      - A, the highest of the four
+      - none at all, and the column reads empty
+      - whichever the configuration names
+  - id: e-tvq-concat
+    question: "What does concatenating two vectors do to the positions of the right hand one?"
+    options:
+      - text: it shifts them up by the highest position on the left
+        correct: true
+      - it leaves them alone, so the two sets of positions overlap
+      - it strips them, since only the left side keeps positions
+      - it renumbers both sides from one in lexeme order
+  - id: e-tvq-filter
+    question: "What does the filter function do to a vector?"
+    options:
+      - text: it keeps only the lexemes carrying one of the weights it was given
+        correct: true
+      - it removes the lexemes carrying one of the weights it was given
+      - it keeps only the lexemes that appear more than once
+      - it removes the positions and leaves the weights
+  - id: e-tvq-strip
+    question: "What does the stripping function take out of a vector?"
+    options:
+      - text: the positions and the weights, leaving the lexemes alone
+        correct: true
+      - the positions only, leaving the weights
+      - the weights only, leaving the positions
+      - the lexemes that no query could match
+  - id: e-tvq-stripweight
+    question: "You weight a vector whose positions have been stripped. What does the result hold?"
+    options:
+      - text: weights with no positions, because the weight does not need one
+        correct: true
+      - nothing, because a weight is stored with a position
+      - the positions come back, since weighting rebuilds them
+      - an error, because a stripped vector cannot be weighted
+  - id: e-tvq-length
+    question: "What does the length function count in a vector?"
+    options:
+      - text: the distinct lexemes, however many positions each one has
+        correct: true
+      - the positions, which is the number of words that survived
+      - the characters the vector takes when it is printed
+      - the bytes the vector takes on disk
+  - id: e-tvq-tobare
+    question: "What happens when the operator builder is handed a plain sentence with a bare word between two words?"
+    options:
+      - text: it refuses with a syntax error naming the query
+        correct: true
+      - it joins the words with the and operator
+      - it treats the whole sentence as one lexeme
+      - it returns the empty query
+  - id: e-tvq-plainop
+    question: "Somebody types an or operator into a search box whose input goes through the plain builder. What does the builder do with it?"
+    options:
+      - text: it treats it as text and joins everything with and, so the or quietly becomes an and
+        correct: true
+      - it keeps the or and builds the query the user meant
+      - it refuses, naming the operator it found
+      - it drops the whole term the operator was part of
+  - id: e-tvq-phrase
+    question: "What does the phrase builder produce from two words?"
+    options:
+      - text: the two lexemes joined by the distance operator, so their order matters
+        correct: true
+      - the two lexemes joined by and, with the order recorded separately
+      - one lexeme holding both words
+      - the two lexemes joined by or, since a phrase matches either
+  - id: e-tvq-websearch
+    question: "What makes the web search builder the one to put behind a search box?"
+    options:
+      - text: it understands quoted phrases and the word or and a leading minus, and never raises
+        correct: true
+      - it is the only one that stems the words it is given
+      - it is immutable, so an index can be built on it
+      - it reads the configuration from the session rather than its argument
+  - id: e-tvq-numnode
+    question: "What does the node counting function tell you about a query?"
+    options:
+      - text: how many lexemes and operators it holds
+        correct: true
+      - how many documents it is likely to match
+      - how many index entries it will read
+      - how many distinct lexemes it holds, ignoring the operators
+  - id: e-tvq-emptyquery
+    question: "A query built from nothing but stop words is matched against a document that holds those words. What is the answer?"
+    options:
+      - text: false, because the query is empty and an empty query matches nothing
+        correct: true
+      - true, because the words are in the document
+      - null, because the query has nothing in it
+      - an error raised by the match operator
+  - id: e-tvq-dangling
+    question: "The operator builder is given a query beginning with an and operator. What happens?"
+    options:
+      - text: a syntax error, because the operator has nothing on its left
+        correct: true
+      - the operator is dropped and the rest is parsed
+      - the query parses and matches nothing
+      - the operator is treated as a lexeme
+  - id: e-tvq-match
+    question: "What does the match operator between a vector and a query return?"
+    options:
+      - text: a boolean, which is why ordering the results needs a ranking function as well
+        correct: true
+      - a real number between zero and one
+      - the count of matching positions
+      - the subset of the vector the query matched
+  - id: e-tvq-negation
+    question: "What does a negation in a query ask for?"
+    options:
+      - text: documents that do not hold the lexeme
+        correct: true
+      - documents where the lexeme is not in the first position
+      - documents where the lexeme carries no weight
+      - documents where the lexeme appears once at most
+  - id: e-tvq-distance
+    question: "What does the distance operator in a query mean?"
+    options:
+      - text: the two lexemes are exactly that many positions apart, in that order
+        correct: true
+      - the two lexemes are at most that many positions apart
+      - the two lexemes are in the same document within that many words of each other, in either order
+      - the two lexemes are in the same sentence, with the number naming which one
+  - id: e-tvq-prefix
+    question: "What does a star after a lexeme in a query do?"
+    options:
+      - text: it matches every lexeme that begins with it
+        correct: true
+      - it matches every lexeme that ends with it
+      - it matches the lexeme however it is spelled
+      - it marks the lexeme as optional
+  - id: e-tvq-weightinquery
+    question: "What does a weight written after a lexeme in a query do?"
+    options:
+      - text: it matches only where that lexeme carries one of the named weights
+        correct: true
+      - it raises the rank of the documents where the lexeme carries that weight
+      - it weights the lexeme in the document as a side effect of matching
+      - nothing, since weights belong to vectors rather than to queries
+  - id: e-tvq-notext
+    question: "Why can a vector not be shown to a person as the text they searched?"
+    options:
+      - text: it keeps lexemes rather than words, and the original text is not in it at all
+        correct: true
+      - it keeps the words but loses the whitespace between them
+      - it is compressed, so reading it back needs the configuration
+      - it keeps only the words a dictionary recognised
+  - id: e-tvq-sorted
+    question: "In what order are the lexemes of a vector stored?"
+    options:
+      - text: sorted and deduplicated, with the positions of a repeated word gathered under one entry
+        correct: true
+      - in the order the words appeared in the document
+      - in order of how many times each one appears
+      - in the order the dictionaries answered
+  - id: e-tvq-cast
+    question: "What does casting a piece of text to the vector type do?"
+    options:
+      - text: it parses the text as a written out vector rather than converting a document
+        correct: true
+      - it converts the document under the session configuration
+      - it converts the document under the english configuration
+      - it refuses, since the conversion needs a configuration
+  - id: e-cfg-catalogues
+    question: "A stock server holds one parser and five templates. What does the count of templates tell you?"
+    options:
+      - text: every dictionary anybody can create without writing C is one of those five with its options filled in
+        correct: true
+      - five is the number of languages the server ships dictionaries for
+      - a configuration may name at most five dictionaries
+      - each template is one kind of token the parser produces
+  - id: e-cfg-template
+    question: "What is a text search template?"
+    options:
+      - text: the C code of a kind of dictionary, named by its initialisation and lexize functions
+        correct: true
+      - a configuration with no mappings filled in yet
+      - a stop word file that other dictionaries copy from
+      - the list of token kinds a parser can produce
+  - id: e-cfg-dictionary
+    question: "What is a dictionary, as the catalogue stores it?"
+    options:
+      - text: a template plus the options that template reads
+        correct: true
+      - a file of words in the shared data directory
+      - a mapping from a kind of token to a list of lexemes
+      - a compiled shared library the server loads on demand
+  - id: e-cfg-threeanswers
+    question: "A dictionary is asked about a token. What are its three possible answers?"
+    options:
+      - text: an array with a lexeme, an empty array meaning a stop word, or a null meaning ask the next dictionary
+        correct: true
+      - a lexeme, a null, or an error
+      - an array of lexemes, an empty array, or the token unchanged
+      - a lexeme, the empty string, or a null
+  - id: e-cfg-emptyvsnull
+    question: "What is the difference between a dictionary answering with an empty array and answering with a null?"
+    options:
+      - text: the empty array says the token is a stop word and ends the chain, and the null passes it on
+        correct: true
+      - the empty array passes it on and the null ends the chain
+      - both end the chain, and the difference is only what gets logged
+      - the empty array is an error condition and the null is normal
+  - id: e-cfg-simplestop
+    question: "Why does a configuration built on the simple dictionary keep the word the?"
+    options:
+      - text: because that dictionary has no stop word list at all, which is a property of the dictionary
+        correct: true
+      - because the configuration did not name a stop word file
+      - because the word is too short for the parser to drop
+      - because stop words are only dropped when a stemmer is in the chain
+  - id: e-cfg-stopfirst
+    question: "In what order does a snowball dictionary do its two jobs?"
+    options:
+      - text: it checks the stop list against the token as written, and only what survives reaches the stemmer
+        correct: true
+      - it stems first and checks the stop list against the stem
+      - it checks the stop list twice, before and after stemming
+      - it stems first and the stop list is consulted by the configuration rather than the dictionary
+  - id: e-cfg-plural
+    question: "A stop list holds a word in its singular form only. What happens to the plural?"
+    options:
+      - text: it survives the stop check and is stemmed, giving a lexeme equal to the singular
+        correct: true
+      - it is dropped too, because the stemmer runs first
+      - it is dropped, because the stop check is made against the stem
+      - it raises nothing and is indexed as written, with no stemming
+  - id: e-cfg-stopfile
+    question: "Where does a stop word list live and what is in it?"
+    options:
+      - text: a file of one word per line in the shared data directory, named in the options of the dictionary
+        correct: true
+      - a table in the database the configuration belongs to
+      - a column of the dictionary catalogue row
+      - a compiled array inside the template
+  - id: e-cfg-whatis
+    question: "What is a configuration?"
+    options:
+      - text: a mapping from each kind of token the parser produces to a list of dictionaries
+        correct: true
+      - a parser plus a stop word file
+      - a dictionary with a language name attached
+      - a named set of server settings the search functions read
+  - id: e-cfg-copy
+    question: "What is the usual way to build a configuration of your own?"
+    options:
+      - text: copy one that works, which brings all its mappings, and change the rows you care about
+        correct: true
+      - create an empty one and add a mapping per kind of token
+      - edit the catalogue rows of the stock one in place
+      - write a template in C and let the server fill in the mappings
+  - id: e-cfg-mapsimple
+    question: "You alter a configuration so that words map to the simple dictionary. What is the commonest surprise?"
+    options:
+      - text: the stop words come back, because the dictionary that replaced the stemmer has no stop list
+        correct: true
+      - the positions are renumbered, because the dictionary does not consume them
+      - the configuration can no longer be used in an index
+      - the other kinds of token lose their mappings as well
+  - id: e-cfg-dropmapping
+    question: "You drop the mapping for a kind of token entirely. What does a document holding that token look like afterwards?"
+    options:
+      - text: the token is still produced and nothing is indexed for it, and nothing complains
+        correct: true
+      - the conversion raises an error naming the kind of token
+      - the token is indexed as written, with no dictionary applied
+      - the parser stops producing that kind of token
+  - id: e-cfg-dropdebug
+    question: "How does the debug function show a kind of token with no mapping?"
+    options:
+      - text: the row is there with the token and an empty dictionary column
+        correct: true
+      - the row is missing from the output
+      - the dictionary column holds the name of the parser
+      - the row is there with a null lexeme array and a warning
+  - id: e-cfg-droptwice
+    question: "A setup script drops the same mapping twice. What happens the second time?"
+    options:
+      - text: an error, unless the statement carries the clause that turns it into a notice
+        correct: true
+      - nothing at all, since dropping a missing mapping is a no operation
+      - a notice, which is the default for a missing mapping
+      - the whole configuration is dropped
+  - id: e-cfg-lexize
+    question: "What does the lexize function answer?"
+    options:
+      - text: what one named dictionary makes of one token
+        correct: true
+      - what the whole configuration makes of one token
+      - what the parser makes of one string
+      - which dictionary in a chain answered a token
+  - id: e-cfg-debug
+    question: "What does the debug function give you that nothing else in the server does?"
+    options:
+      - text: the dictionaries each token will be asked, in order, and which one answered
+        correct: true
+      - the positions each lexeme was given
+      - the size of the vector the sentence will produce
+      - the index entries the sentence will write
+  - id: e-cfg-synstar
+    question: "A synonym file has an entry whose replacement ends in a star. What does that mean?"
+    options:
+      - text: the replacement is a prefix, so the lexeme it produces matches as one
+        correct: true
+      - the entry applies to every word beginning with the one on the left
+      - the entry is case sensitive
+      - the entry is a stop word rule rather than a synonym
+  - id: e-cfg-synnull
+    question: "A synonym dictionary is asked about a word its file does not hold. What does it answer, and why does that matter?"
+    options:
+      - text: a null, so the next dictionary in the list gets the token
+        correct: true
+      - an empty array, which is why a synonym dictionary goes last
+      - the token unchanged, which is why nothing is lost
+      - an error, which is why its file has to be complete
+  - id: e-cfg-ownstop
+    question: "You name a stop word file of your own in a snowball dictionary. What happens to the language list?"
+    options:
+      - text: it is replaced, so your file has to hold every word that is to be dropped
+        correct: true
+      - it is added to, so both lists are consulted
+      - it is consulted first and yours second
+      - it is ignored for the words in your file and used for the rest
+  - id: e-cfg-ispell
+    question: "What can an ispell dictionary do that a snowball one cannot?"
+    options:
+      - text: split a compound word into the real words it is made of
+        correct: true
+      - answer more than one token at a time
+      - drop a word without consulting a stop list
+      - produce a lexeme for a word it has never seen
+  - id: e-cfg-ispellnull
+    question: "Why does a configuration using an ispell dictionary still need a stemmer after it?"
+    options:
+      - text: because a word the word list does not hold comes back as a null, and would otherwise not be indexed at all
+        correct: true
+      - because the ispell dictionary cannot stem the parts it split out
+      - because the stemmer is what consumes the positions
+      - because an ispell dictionary refuses anything that is not a word
+  - id: e-cfg-thesaurus
+    question: "What makes a thesaurus different from every other kind of dictionary?"
+    options:
+      - text: it can see more than one token at a time, and replaces a sequence of words
+        correct: true
+      - it is the only one that can be given options
+      - it is the only one that can return an empty array
+      - it runs before the parser rather than after it
+  - id: e-cfg-thespos
+    question: "Two words are replaced by one lexeme through a thesaurus. What happens to the position of the word after them?"
+    options:
+      - text: it goes down, because the two tokens that were consumed took one position between them
+        correct: true
+      - it stays where it was, since positions are assigned by the parser
+      - it goes up, because the replacement is counted as well
+      - it is dropped, because the replacement has no position
+  - id: e-cfg-theslongest
+    question: "A thesaurus file holds a two word rule and a three word rule that start the same way. Which one wins?"
+    options:
+      - text: the longest match, whatever order the rules are written in
+        correct: true
+      - the first one in the file
+      - the last one in the file, since later rules override earlier ones
+      - neither, since overlapping rules are refused when the dictionary is created
+  - id: e-cfg-thesdict
+    question: "Why does a thesaurus have to name another dictionary?"
+    options:
+      - text: to normalise its own input, so the rules are matched against lexemes rather than raw words
+        correct: true
+      - to answer the tokens its own file does not hold
+      - to supply the stop word list it does not have
+      - to decide which kinds of token it applies to
+  - id: e-cfg-volatility
+    question: "Why can the one argument form of the conversion function not be used in an index?"
+    options:
+      - text: it reads a setting, so its answer can change, which makes it stable rather than immutable
+        correct: true
+      - it is written in C rather than SQL
+      - it needs a parser, and a parser is not available while an index is built
+      - it returns a different type from the two argument form
+  - id: e-cfg-setting
+    question: "What does the one argument form read to decide the configuration?"
+    options:
+      - text: a per session setting with a database wide default
+        correct: true
+      - the configuration named in the index definition
+      - the locale of the database
+      - the first configuration in the catalogue
+  - id: e-cfg-dependency
+    question: "Why does the server refuse to drop a dictionary a configuration uses, rather than cascading?"
+    options:
+      - text: because dropping it would silently change what an index built with that configuration contains
+        correct: true
+      - because a dictionary may be in use by another session at the time
+      - because the catalogue has no way to remove one row of a mapping
+      - because the dictionary holds the stop word file the server needs
+  - id: e-cfg-mysqlstop
+    question: "MySQL has no configuration object. What is the closest thing to two configurations over the same text?"
+    options:
+      - text: two full text indexes built while two different stop word tables were in force
+        correct: true
+      - two schemas with different server variables
+      - two collations on the same column
+      - two parser plugins named in the same index
+  - id: e-cfg-mysqlreadonly
+    question: "The minimum word length and the size of an ngram in MySQL are read only variables. What does changing one cost?"
+    options:
+      - text: a server restart and a rebuild of every full text index in the instance
+        correct: true
+      - a rebuild of the one index that needs the new value
+      - nothing, since the value is read when the query runs
+      - a new stop word table and a reload of the data
+  - id: e-cfg-sqlitetok
+    question: "Where does SQLite make the choice a configuration makes, and when can it be changed?"
+    options:
+      - text: in the tokenizer named when the virtual table is created, which can never be changed afterwards
+        correct: true
+      - in a server variable read when the query runs
+      - in an argument to the match operator
+      - in a pragma set per connection
+  - id: e-rnk-shapes
+    question: "The two ranking functions have four argument lists each. What are they?"
+    options:
+      - text: the vector and the query, the same two with a weight array in front, with a normalization integer after, and both extras together
+        correct: true
+      - the vector and the query, with a configuration, with a limit, and with both
+      - the vector and the query in either order, with and without a weight array
+      - one list per normalization flag the function accepts
+  - id: e-rnk-default
+    question: "What is the default weight array a plain ranking call uses?"
+    options:
+      - text: a tenth and a fifth and two fifths and one, which is D then C then B then A
+        correct: true
+      - one and two fifths and a fifth and a tenth, which is A then B then C then D
+      - four equal numbers, so the weights do nothing until an array is given
+      - one for A and nothing for the other three
+  - id: e-rnk-shortarray
+    question: "What happens when a ranking function is given an array of three numbers?"
+    options:
+      - text: an error at run time naming the array as too short
+        correct: true
+      - the missing weight is taken as zero
+      - the missing weight is taken as the default for that label
+      - the array is ignored and the default is used
+  - id: e-rnk-null
+    question: "What does a ranking function return when either argument is null?"
+    options:
+      - text: a null, which sorts last by default and is not the same as the zero a non matching document scores
+        correct: true
+      - zero, the same as a document that does not match
+      - an error, since neither argument may be null
+      - the rank of the other argument alone
+  - id: e-rnk-repeat
+    question: "One occurrence of a word, then two, then three. What do the three ranks do?"
+    options:
+      - text: they climb and flatten, so the second occurrence is worth more than the third
+        correct: true
+      - they climb in proportion to the count
+      - they are all the same, since the rank counts distinct lexemes
+      - they climb and then fall once the count passes the length penalty
+  - id: e-rnk-flagzero
+    question: "What does the normalization flag zero mean?"
+    options:
+      - text: no normalization at all, so a long document is not penalised for its length
+        correct: true
+      - divide by the logarithm of the length
+      - divide by the length
+      - map the score into the unit interval
+  - id: e-rnk-flag32
+    question: "Which normalization flag is the one to reach for when a number has to be shown to a person?"
+    options:
+      - text: the one that maps the score into the unit interval
+        correct: true
+      - the one that divides by the length
+      - the one that divides by the logarithm of the length
+      - none of them, since no flag bounds the score
+  - id: e-rnk-bits
+    question: "Two normalization bits are added together. What does the sum do?"
+    options:
+      - text: it applies both divisors in turn
+        correct: true
+      - it applies the larger of the two
+      - it applies neither, since the sum is not a valid flag
+      - it applies the first one and ignores the second
+  - id: e-rnk-cd
+    question: "What does the cover density function count that the frequency one does not?"
+    options:
+      - text: the distance between the matched positions, so a pair of words next to each other beats the same pair far apart
+        correct: true
+      - how rare each matched lexeme is in the table
+      - how many distinct lexemes of the query matched
+      - the weights of the matched lexemes
+  - id: e-rnk-stripped
+    question: "A vector has had its positions stripped. What do the two ranking functions give?"
+    options:
+      - text: the density one gives zero and the frequency one still gives a score
+        correct: true
+      - both give zero
+      - both give the same score as before
+      - the density one raises an error and the frequency one gives a score
+  - id: e-rnk-weighttitle
+    question: "Why is weighting the title above the body the measurement behind the usual advice?"
+    options:
+      - text: because under four equal numbers the document with the word in its title loses its place at the top
+        correct: true
+      - because the title is shorter, so the length penalty favours it anyway
+      - because a title match is a phrase match and a body match is not
+      - because the index can check a weight and so the plan improves as well
+  - id: e-rnk-pair
+    question: "The same document is ranked against three different queries and gets three different numbers. What does that say about a rank?"
+    options:
+      - text: it is a property of a pair, not of a document
+        correct: true
+      - it is a property of the document under the query configuration
+      - it is a property of the query, so every document scores the same
+      - it is a property of the index the query used
+  - id: e-rnk-noidf
+    question: "A word is in nine hundred and ninety seven of a thousand documents. How many distinct ranks does that match set have?"
+    options:
+      - text: one, because the server has no inverse document frequency and every document matched it the same way
+        correct: true
+      - as many as there are documents, since each length differs
+      - two, one for the title matches and one for the body matches
+      - none, since a word that common is treated as a stop word
+  - id: e-rnk-ties
+    question: "A search over a common word produces a thousand ties. What has to be in the order by for the result to be stable?"
+    options:
+      - text: a second column, since the order inside the ties is whatever the plan happened to produce
+        correct: true
+      - a different normalization flag, which breaks the ties
+      - the density function instead of the frequency one
+      - nothing, since the server orders equal ranks by the primary key
+  - id: e-rnk-notprob
+    question: "What is wrong with showing a rank to a person as a percentage match?"
+    options:
+      - text: it is not a probability and not comparable between two queries or two flags
+        correct: true
+      - it is comparable but its scale depends on the number of documents
+      - it is a probability but only under one of the normalization flags
+      - nothing, which is why the unit interval flag exists
+  - id: e-rnk-planfive
+    question: "Why is the best five of a common word a sort over a sequential scan?"
+    options:
+      - text: because the rank is computed per row and the index knows nothing about it
+        correct: true
+      - because five rows are too few for the planner to use an index
+      - because the ordering column is not in the index
+      - because a sort is cheaper than a bitmap scan for a limit
+  - id: e-rnk-headlinecount
+    question: "The marking up function is in the select list of a query with a limit and an order by on the rank. How many times does it run?"
+    options:
+      - text: five times, since the function runs on the rows the plan produced
+        correct: true
+      - once per matching row, because the limit is applied last
+      - once per row in the table
+      - twice per output row, once for the rank and once for the markup
+  - id: e-rnk-headlineopt
+    question: "What is the one optimisation that stops the marking up function running over every matching row?"
+    options:
+      - text: put the limit in a subquery and call the function outside it
+        correct: true
+      - name the configuration in the call, which makes it immutable
+      - build an index on the function
+      - use the density function for the ordering instead
+  - id: e-rnk-headlinenomatch
+    question: "The marking up function is given a query the text does not match. What comes back?"
+    options:
+      - text: the beginning of the text, with nothing marked
+        correct: true
+      - an empty string
+      - a null
+      - an error naming the query
+  - id: e-rnk-headlinevector
+    question: "The marking up function is given the vector instead of the text. What happens?"
+    options:
+      - text: it refuses, because a vector has no text left in it to mark up
+        correct: true
+      - it marks up the lexemes and returns them in order
+      - it returns the vector unchanged
+      - it returns a null
+  - id: e-rnk-markers
+    question: "What does the options form of the marking up function let you name?"
+    options:
+      - text: the markers it wraps a match in and the sizes of the fragments
+        correct: true
+      - the configuration and the weight array
+      - the normalization flag and the maximum rank
+      - the dictionaries to consult while marking up
+  - id: e-rnk-mysqlexpr
+    question: "How is a relevance score written in MySQL?"
+    options:
+      - text: the same expression that filters, written in the select list
+        correct: true
+      - a function taking the column and the search string
+      - a column of the full text index that can be selected
+      - a session variable set by the search
+  - id: e-rnk-mysqlidf
+    question: "What does the MySQL score have that the Postgres rank does not?"
+    options:
+      - text: the rarity of the word in the table, so a word in every row scores below one and a rare one above it
+        correct: true
+      - the distance between the matched words
+      - a weight per column
+      - a bounded range between zero and one
+  - id: e-rnk-mysqlonecol
+    question: "A full text index covers two columns and a query asks for the score of one of them. What happens?"
+    options:
+      - text: it is refused, because a score belongs to an index rather than to a column
+        correct: true
+      - the score is computed over that column alone
+      - the score is computed over both columns and a warning is raised
+      - the query runs without the index and scores every row
+  - id: e-rnk-sqlitesign
+    question: "What sign does the SQLite ranking function give, and which way is better?"
+    options:
+      - text: negative, and more negative is a better match
+        correct: true
+      - negative, and closer to zero is a better match
+      - positive, and larger is a better match
+      - positive, and smaller is a better match
+  - id: e-rnk-sqliteweights
+    question: "What can the SQLite ranking function do that neither of the other two engines can?"
+    options:
+      - text: take a weight per column in the query itself, so two queries over the same stored documents can weight them differently
+        correct: true
+      - rank without reading the documents
+      - return a score comparable between two queries
+      - order by the score inside the index
+  - id: e-rnk-sqlitepair
+    question: "Which pair of SQLite functions does the job the Postgres marking up function does on its own?"
+    options:
+      - text: the one that cuts a fragment out and the one that wraps the matches in markers
+        correct: true
+      - the one that scores and the one that counts the matches
+      - the one that tokenizes and the one that stems
+      - the one that reads the index and the one that reads the stored text
+  - id: e-rnk-count
+    question: "How many ranking functions and how many marking up functions does a stock Postgres server have?"
+    options:
+      - text: two names with four argument lists each, and a dozen spellings of the marking up one
+        correct: true
+      - one of each, with options
+      - four ranking functions, one per normalization flag
+      - one ranking function per configuration
+  - id: e-rnk-arrayorder
+    question: "The weight array is written the other way round from the default. What happens to the four scores?"
+    options:
+      - text: their order turns around, which is the whole of what the argument does
+        correct: true
+      - nothing, since the array is matched to the labels by name
+      - they are all the same, since the array must sum to one
+      - the call is refused, since the array has to be in ascending order
+  - id: e-rnk-length
+    question: "The same single match is scored in a one word document and in a sixty word one under the default flag. What do the two numbers do?"
+    options:
+      - text: they are the same, because the default flag applies no length normalization
+        correct: true
+      - the long document scores lower, because the default flag divides by the length
+      - the long document scores higher, because it holds more positions
+      - the long document scores zero, because the match is below the threshold
+  - id: e-ift-methods
+    question: "Three access methods accept a vector. Which of them can search inside a document?"
+    options:
+      - text: the inverted index and the generalised tree index, with the third one there only because every type with an equality gets one
+        correct: true
+      - all three, with the tree one being slowest
+      - only the inverted index, with the other two there for ordering
+      - only the generalised tree index, since the inverted one needs an extension
+  - id: e-ift-expression
+    question: "An index is built on a function of a column. When is it used?"
+    options:
+      - text: only when the query repeats that function exactly
+        correct: true
+      - whenever the query mentions the column
+      - whenever the query uses any function that returns the same type
+      - only when the function is named in the query with the same configuration, whatever the spelling
+  - id: e-ift-onearg
+    question: "The index names the two argument conversion and the query writes the one argument spelling. What does the plan do?"
+    options:
+      - text: a sequential scan, because it is a different expression and a less constant one
+        correct: true
+      - a bitmap scan, since the session configuration matches the index
+      - a bitmap scan with a recheck
+      - it refuses, naming the configuration mismatch
+  - id: e-ift-generated
+    question: "Why is a generated column refused when its expression uses the one argument conversion?"
+    options:
+      - text: a stored generated column needs an immutable expression, and that form is only stable
+        correct: true
+      - a generated column may not call a function at all
+      - the column would have to be rewritten whenever the setting changed
+      - a generated column may not be of the vector type
+  - id: e-ift-storedcost
+    question: "What does storing the vector in a generated column do to the size of the table?"
+    options:
+      - text: it roughly doubles it, because the column is a second copy of the text in its parsed form
+        correct: true
+      - it leaves it alone, since the column is computed when it is read
+      - it shrinks it, since the parsed form is smaller than the text
+      - it grows it by the size of the index, which moves into the table
+  - id: e-ift-why-column
+    question: "What is the practical argument for a stored column over an index on the expression?"
+    options:
+      - text: anybody can see what is indexed by looking at the table definition
+        correct: true
+      - the column can be indexed and the expression cannot
+      - the column is cheaper to keep up to date
+      - the column can be used with the one argument conversion
+  - id: e-ift-phrase
+    question: "A phrase query over an inverted index on a vector. What does the index do with it?"
+    options:
+      - text: it narrows to the rows holding both lexemes and the recheck enforces the distance
+        correct: true
+      - it refuses, since a phrase needs positions the index does not hold
+      - it returns every row holding either lexeme
+      - it falls back to a sequential scan
+  - id: e-ift-weight
+    question: "Why does a query asking for a word in one weight return index rows and then throw them all away?"
+    options:
+      - text: a weight is the one thing the index cannot check, so the recheck does it against the heap
+        correct: true
+      - the weights are stored in a second index that was not built
+      - the index holds only the lexemes carrying the default weight
+      - the planner mistook the weight for a prefix
+  - id: e-ift-negation
+    question: "Why is a negation a sequential scan?"
+    options:
+      - text: an inverted index can find the documents that hold a lexeme and not the ones that do not
+        correct: true
+      - a negation is not a valid index condition for any method
+      - the planner has no estimate for a negation
+      - the recheck would have to read every row anyway
+  - id: e-ift-orderrank
+    question: "Why is an order by on the rank a sort over a sequential scan even with an index on the vector?"
+    options:
+      - text: the index has no idea what the rank is, and cannot produce an order in any case
+        correct: true
+      - the rank is computed from the table rather than the index
+      - the sort is cheaper than reading the index in order
+      - the index can order but only by lexeme
+  - id: e-ift-limitseq
+    question: "A limit of twenty over a word a quarter of the table holds gives a sequential scan that stops after twenty rows. Is that a failure?"
+    options:
+      - text: no, it is correct, since one row in four matches and the scan finds twenty of them almost at once
+        correct: true
+      - yes, the planner should have used the index and read twenty entries
+      - yes, because the limit makes the index cheaper by definition
+      - no, but only because the table is small enough to fit in memory
+  - id: e-ift-properties
+    question: "Which two index properties explain why every plan over an inverted index is a bitmap scan?"
+    options:
+      - text: it can neither return a value nor impose an order
+        correct: true
+      - it is lossy and it has no visibility map
+      - it cannot be unique and it cannot be partial
+      - it has no ordering operators and no equality operator
+  - id: e-ift-gistprefix
+    question: "The same prefix query through each kind of index. What is the difference?"
+    options:
+      - text: the inverted index returns the two matching entries and the tree index returns everything and rechecks almost all of it
+        correct: true
+      - the tree index refuses a prefix and the inverted one answers it
+      - both return the same entries and the tree index is faster
+      - the inverted index rechecks and the tree index does not
+  - id: e-ift-siglen
+    question: "Where is the signature length of a tree index on a vector given?"
+    options:
+      - text: as a parameter of the operator class, not as an index option
+        correct: true
+      - as an index option in the with clause
+      - as a server setting read when the index is built
+      - as a second argument to the operator class name in the query
+  - id: e-ift-siglen-when
+    question: "When does a longer signature actually help?"
+    options:
+      - text: with documents holding many more distinct lexemes than a short corpus has
+        correct: true
+      - with a corpus of short documents, where the recheck is worst
+      - with a prefix query, which a longer signature answers exactly
+      - with an ordering query, which a longer signature makes possible
+  - id: e-ift-pending
+    question: "Two thousand rows are inserted into a table with an inverted index. Why does the index grow so much more than its contents?"
+    options:
+      - text: the new entries go into a list of pages appended to the index rather than into the tree
+        correct: true
+      - every insert writes a new version of every entry it touches
+      - the index is rebuilt in place and the old pages are kept
+      - the planner disabled the index during the insert and it was rebuilt afterwards
+  - id: e-ift-cleaner
+    question: "The cleaner moves the pending list into the tree. What does it leave behind?"
+    options:
+      - text: an index larger than it was before the cleaner ran, which only a rebuild gives back
+        correct: true
+      - an index the same size as before the inserts
+      - an index smaller than before, since the entries are packed
+      - an index with the pending list still in it, marked as free
+  - id: e-ift-fastupdate
+    question: "What is the trade the pending list makes?"
+    options:
+      - text: the option that makes inserts cheap is the option that makes the index large
+        correct: true
+      - the option that makes inserts cheap is the option that makes searches wrong
+      - the option that makes the index small is the option that loses the positions
+      - the option that makes inserts cheap needs a second index for the searches
+  - id: e-ift-multirefusal
+    question: "An integer is added to an inverted index on a vector. What is the refusal and what fixes it?"
+    options:
+      - text: the type has no default operator class for that method, and an extension supplies one
+        correct: true
+      - a multicolumn index may hold only one lossy column, and reordering the columns fixes it
+      - an inverted index accepts only one column, and a second index fixes it
+      - the integer must be cast to text, and a cast in the index definition fixes it
+  - id: e-ift-extdep
+    question: "Why can the extension that supplies that operator class not be dropped while the index exists?"
+    options:
+      - text: the index depends on the operator class the extension defines
+        correct: true
+      - the extension holds the index definition in its own catalogue
+      - the extension is marked as not droppable once it has been used
+      - dropping it would leave the index without a recheck function
+  - id: e-ift-partial
+    question: "A partial index on the last quarter of a table. When is it used?"
+    options:
+      - text: only when the query repeats its predicate
+        correct: true
+      - whenever the query matches rows in that quarter
+      - whenever the planner estimates fewer rows than the whole index holds
+      - always, since a partial index is cheaper to read
+  - id: e-ift-count
+    question: "What should you look at before adding another index to a table of documents?"
+    options:
+      - text: the total size of the indexes already there against the size of the table, with the scan count of each one
+        correct: true
+      - the number of distinct lexemes in the corpus
+      - the ratio of the pending list to the tree
+      - the number of configurations in the catalogue
+  - id: e-ift-mysqlnoindex
+    question: "A full text search in MySQL with no full text index. What happens?"
+    options:
+      - text: an error, so there is no way to try the search before paying for the index
+        correct: true
+      - a slow sequential scan, like Postgres
+      - a warning and an empty result
+      - a sequential scan using the ngram parser as a fallback
+  - id: e-ift-mysqlaux
+    question: "Where does a MySQL full text index really live?"
+    options:
+      - text: in a set of auxiliary tables, several of which hold the index itself
+        correct: true
+      - in the index length the catalogue prints for the table
+      - in the table itself, as a hidden column
+      - in a file beside the tablespace, outside the catalogue
+  - id: e-ift-mysqlngram
+    question: "What is the ngram parser for?"
+    options:
+      - text: substring search, and languages that do not put spaces between words
+        correct: true
+      - stemming words the default parser leaves alone
+      - indexing phrases rather than words
+      - replacing the stop word list with a fixed size window
+  - id: e-ift-mysqlpick
+    question: "When is the parser of a MySQL full text index chosen?"
+    options:
+      - text: when the index is created, with no way to change it afterwards
+        correct: true
+      - when the query runs, in the against clause
+      - when the server starts, from a variable
+      - when the table is created, for every index on it
+  - id: e-ift-sqlitetables
+    question: "One declaration of a full text table in SQLite makes five tables. What are the other four?"
+    options:
+      - text: shadow tables holding the index and the sizes and the configuration and the term index
+        correct: true
+      - one per column of the declared table
+      - copies of the base table at four points in time
+      - the index, its free list, its lock table and its journal
+  - id: e-ift-sqliteindexis
+    question: "What is the difference between a SQLite full text index and an index in the other two engines?"
+    options:
+      - text: it is a table, so it is maintained by statements rather than by the engine
+        correct: true
+      - it is a file beside the database rather than inside it
+      - it is rebuilt on every query
+      - it holds no positions, so it cannot answer a phrase
+  - id: e-ift-sqlitetrigger
+    question: "A row is inserted into the base table of an external content full text index. When does the search find it?"
+    options:
+      - text: once a trigger has put it into the index, since nothing does it automatically
+        correct: true
+      - immediately, since the index reads the base table
+      - after the next optimize
+      - after the next vacuum
+  - id: e-ift-sqlitecontentless
+    question: "What does a contentless full text table return for the columns of a matching row, and what does it refuse?"
+    options:
+      - text: nothing at all, and it refuses a delete outright
+        correct: true
+      - the text as stored, and it refuses an update
+      - the rowid only, and it refuses an insert without a rowid
+      - the tokens rather than the text, and it refuses a phrase query
+  - id: e-sim-why
+    question: "Why can a search over a vector not find a word that was typed wrong?"
+    options:
+      - text: both sides are stemmed, and a stemmer turns a misspelling into a misspelling
+        correct: true
+      - the stop list drops anything it does not recognise
+      - the vector holds no positions for an unknown word
+      - the parser refuses a token that is not a real word
+  - id: e-sim-three
+    question: "What are the three different questions people ask about two strings that are not equal?"
+    options:
+      - text: how many three letter runs they share, how many single character edits separate them, and whether they sound the same read out
+        correct: true
+      - how many characters they share, how many words they share, and whether one is a prefix of the other
+      - how far apart their stems are, how far apart their lengths are, and whether they fold to the same form
+      - how many trigrams they share, how many stop words they share, and whether they are in the same language
+  - id: e-sim-stock
+    question: "How many of those three measures are in a stock server?"
+    options:
+      - text: none, so each one comes from an extension
+        correct: true
+      - all three, in the catalogue from the start
+      - one, with the other two in extensions
+      - two, with only the phonetic codes missing
+  - id: e-sim-settings
+    question: "A script sets the trigram similarity threshold as its first statement and fails with an unknown parameter. Why?"
+    options:
+      - text: the setting does not exist until something has called into the extension and loaded its library
+        correct: true
+      - the setting may only be set by a superuser
+      - the setting is read only and must be given at server start
+      - the setting belongs to the index rather than to the session
+  - id: e-sim-trgmcount
+    question: "How many trigrams does a five letter word have?"
+    options:
+      - text: six, because it is padded with two spaces in front and one behind
+        correct: true
+      - five, one per letter
+      - three, the runs of three letters inside it
+      - four, the letters minus one
+  - id: e-sim-empty
+    question: "What does the trigram function give for the empty string?"
+    options:
+      - text: an empty array, rather than a null
+        correct: true
+      - a null
+      - an array holding one trigram of spaces
+      - an error
+  - id: e-sim-score
+    question: "How is the trigram similarity of two strings computed?"
+    options:
+      - text: the shared count divided by the number of distinct trigrams in both
+        correct: true
+      - the shared count divided by the number in the shorter one
+      - the shared count divided by the number in the longer one
+      - the shared count divided by the number of characters in both
+  - id: e-sim-substitution
+    question: "One letter of a six letter word is changed. Why is the score not closer to one?"
+    options:
+      - text: the changed letter is in three of the trigrams on each side, so three of the trigrams on each side are lost
+        correct: true
+      - one changed letter costs one trigram on each side
+      - the score counts characters rather than trigrams
+      - the padding trigrams are not counted, which makes the fraction smaller
+  - id: e-sim-hyphen
+    question: "A hyphenated word and the same two words spelled with a space give the same trigrams. Why?"
+    options:
+      - text: anything that is not a letter or a digit is a separator, and the case is folded
+        correct: true
+      - the hyphen is in the stop list
+      - the function removes punctuation before padding
+      - the two strings have the same length, so their trigram sets must match
+  - id: e-sim-boolop
+    question: "The boolean similarity operator takes no threshold argument. Where does its threshold come from?"
+    options:
+      - text: a session setting, so two clients with two different settings get two different answers from the same query
+        correct: true
+      - the operator class of the index it uses
+      - a fixed value compiled into the extension
+      - the length of the shorter of the two strings
+  - id: e-sim-wordsim
+    question: "What does the word similarity function do that the plain one does not?"
+    options:
+      - text: it finds the best run inside a longer string, so a sentence holding the word is not penalised for its length
+        correct: true
+      - it compares whole words rather than trigrams
+      - it folds the accents before comparing
+      - it ignores the order of the words
+  - id: e-sim-strict
+    question: "What does the strict word similarity function add?"
+    options:
+      - text: it only considers runs that are whole words, so a suffix glued on scores lower
+        correct: true
+      - it requires the two strings to be the same length
+      - it requires every word of the query to appear
+      - it refuses a string with punctuation in it
+  - id: e-sim-distance
+    question: "Why does each boolean similarity operator have a distance beside it?"
+    options:
+      - text: a distance can be used in an order by and a boolean cannot
+        correct: true
+      - a distance is cheaper to compute than a similarity
+      - a distance is indexable and a similarity is not
+      - a distance has no threshold to read
+  - id: e-sim-threshold-table
+    question: "What makes a threshold defensible?"
+    options:
+      - text: the same count at several thresholds, and the rows that drop out at each one
+        correct: true
+      - a value that is the midpoint of the range
+      - the default, since it is what the extension author chose
+      - the value at which the index is used rather than a sequential scan
+  - id: e-sim-gin-opclass
+    question: "Why does an inverted trigram index have to name its operator class?"
+    options:
+      - text: the default class for a text column is the tree one, which knows nothing about similarity
+        correct: true
+      - a text column has no default class for that method
+      - the class carries the threshold the operators read
+      - the class decides whether the index holds positions
+  - id: e-sim-gin-size
+    question: "Why is an inverted trigram index nearly as large as the table?"
+    options:
+      - text: it holds every trigram of every row
+        correct: true
+      - it holds a copy of every row for the recheck
+      - it holds the similarity of every pair of rows
+      - it holds one entry per character of every row
+  - id: e-sim-pattern
+    question: "A pattern with wildcards at both ends and only two characters between them is a sequential scan. Why?"
+    options:
+      - text: two characters are not a trigram, and nothing in the plan says so
+        correct: true
+      - the planner estimates too many rows to use the index
+      - the index was built with the wrong operator class for patterns
+      - a pattern with a wildcard in front is never indexable
+  - id: e-sim-knn
+    question: "Which index kind can answer the nearest five words with no sort, and why?"
+    options:
+      - text: the tree one, because only it can produce an order
+        correct: true
+      - the inverted one, because it holds every trigram
+      - either, since both support the distance operator
+      - neither, since a nearest neighbour query is always a sort
+  - id: e-sim-knn-nothreshold
+    question: "Why is a nearest neighbour query the right shape for a suggestion list?"
+    options:
+      - text: it needs no threshold, so it always returns the same number of suggestions
+        correct: true
+      - it is the only query the inverted index can answer
+      - it returns the rows in the order they were inserted
+      - it reads no heap blocks at all
+  - id: e-sim-knn-ties
+    question: "Two of the nearest words are exactly the same distance away. What does a listing of them need?"
+    options:
+      - text: a second ordering column, since the order between equal distances is whatever the index produced
+        correct: true
+      - a larger limit, so both are included
+      - a different distance operator
+      - nothing, since the index orders equal distances by rowid
+  - id: e-sim-levenshtein
+    question: "What does each of a substitution and a deletion and an insertion cost by default in the edit distance function?"
+    options:
+      - text: one each
+        correct: true
+      - one for a substitution and two for the other two
+      - two for a substitution and one for the other two
+      - one each, except at the end of the string where they are free
+  - id: e-sim-costs
+    question: "A substitution is given a cost of five. Two words one substitution apart now measure two. Why?"
+    options:
+      - text: the cheapest route became a delete and an insert
+        correct: true
+      - the function caps the cost at twice the default
+      - the cost argument is divided by the length
+      - the substitution is no longer considered at all
+  - id: e-sim-cap
+    question: "What does the capped form of the edit distance return when the real distance is above the cap?"
+    options:
+      - text: one more than the cap, which is how the work is bounded
+        correct: true
+      - the cap itself
+      - a null
+      - the real distance, with the cap only affecting the speed
+  - id: e-sim-doclimit
+    question: "Why is the edit distance ruled out for documents?"
+    options:
+      - text: its input is limited to a couple of hundred characters
+        correct: true
+      - it has no operator class, so it cannot be indexed
+      - it folds the accents, which a document needs kept
+      - it is only stable, so it cannot be used in an index
+  - id: e-sim-opclasses
+    question: "There are two operator classes for trigrams and none for edit distance. What arrangement does that imply for a search box?"
+    options:
+      - text: a trigram index to narrow, and edit distance to rank what it returned
+        correct: true
+      - an index on the edit distance expression, and trigrams to rank
+      - a phonetic index to narrow, and trigrams to rank
+      - no index at all, since the ranking has to read every row anyway
+  - id: e-sim-phonetic
+    question: "What does the phonetic code of a word give you?"
+    options:
+      - text: a short code two spellings of the same sounding name share
+        correct: true
+      - the stem of the word in the language it belongs to
+      - the trigrams of the word in sorted order
+      - the number of edits from the word to its dictionary form
+  - id: e-sim-unaccent-vol
+    question: "Why is an index on the one argument accent folding function refused?"
+    options:
+      - text: it resolves its dictionary by name at run time, so it is only stable
+        correct: true
+      - it is written in C, so its volatility is unknown
+      - it needs a configuration, which an index cannot name
+      - it returns a different type from its argument
+  - id: e-sim-wrapper
+    question: "What makes an immutable wrapper around that function acceptable?"
+    options:
+      - text: it names the dictionary, so its answer can only change if somebody changes that dictionary
+        correct: true
+      - the catalogue checks the declaration against the body
+      - the wrapper is written in C, which makes it safe
+      - the wrapper caches the dictionary, so it cannot be reloaded
+  - id: e-sim-unaccent-rules
+    question: "The accent folding rules file holds more than accents. What else is in it?"
+    options:
+      - text: rules for letters that have no accented form at all, such as the German sharp s
+        correct: true
+      - the stop words of every language the server ships
+      - the stemming rules for the languages that need them
+      - the synonyms the accent dictionary applies first
+  - id: e-sim-prefix-not-fold
+    question: "Why is a prefix not a fold?"
+    options:
+      - text: more rows begin with the same three letters than fold to the word
+        correct: true
+      - a prefix is case sensitive and a fold is not
+      - a prefix cannot use an index and a fold can
+      - a fold keeps the accents and a prefix removes them
+  - id: e-sim-shortterm
+    question: "Why is a trigram index weakest on a short search term?"
+    options:
+      - text: a four letter word has five trigrams and three of them are padding, so the index returns many rows the recheck throws away
+        correct: true
+      - a short term is below the similarity threshold by definition
+      - the index stores no entries for strings shorter than a trigram
+      - a short term matches every row, so the planner avoids the index
+  - id: e-sim-mysqlcollation
+    question: "How does MySQL answer the accent question, and what does that cost?"
+    options:
+      - text: with a collation, so the fold cannot be forgotten and cannot be turned off for one query
+        correct: true
+      - with a function, so it has to be written into every query
+      - with a server variable, so it applies to the whole instance
+      - with a stop word table, so it applies per index
+  - id: e-sim-mysqlfunc
+    question: "A function in a MySQL where clause has no index until what exists?"
+    options:
+      - text: a functional index, which needs the expression in an extra pair of brackets
+        correct: true
+      - a generated column with the same expression
+      - a full text index on the column the function reads
+      - a second collation on the column
+  - id: e-sim-sqlitefold
+    question: "What does SQLite ship of this lesson, and what does it not?"
+    options:
+      - text: one phonetic function and a tokenizer option that folds accents as it indexes, and nothing else
+        correct: true
+      - the edit distance and the phonetic codes, but no trigrams
+      - the trigrams and the threshold, but no phonetic codes
+      - all three measures, but no index support for any of them
+  - id: e-sim-sqliteupper
+    question: "Why does the SQLite case folding leave an accented letter alone?"
+    options:
+      - text: the built in folding is ASCII only
+        correct: true
+      - the column was declared with a binary collation
+      - the folding happens in the tokenizer rather than in the function
+      - the letter is stored as two code points
+  - id: e-sim-dropchain
+    question: "Dropping the accent extension is refused. What does the chain of dependencies look like?"
+    options:
+      - text: the wrapper depends on the dictionary, two indexes depend on the wrapper, and a configuration depends on the dictionary
+        correct: true
+      - the two indexes depend on the extension directly
+      - the configuration depends on the wrapper, which depends on the extension
+      - the table depends on the wrapper through its generated column
+  - id: e-ogd-uncommitted
+    question: "What is the one thing no search engine outside the database can do?"
+    options:
+      - text: return a row from inside the transaction that wrote it, before that transaction has committed
+        correct: true
+      - return the rows in the order the database would
+      - count the matching rows without reading them
+      - search two columns in one question
+  - id: e-ogd-rollback
+    question: "A search inside a transaction sees three documents and two after it is rolled back. Why can no engine outside the database do the same?"
+    options:
+      - text: the row it would have to return does not exist anywhere outside the database at that moment
+        correct: true
+      - the engine has no way to be told about a rollback
+      - the engine would need the same transaction identifier
+      - the engine indexes asynchronously, so it is always a little behind
+  - id: e-ogd-filter
+    question: "A word and a column asked as one question. What does the plan look like?"
+    options:
+      - text: one plan where the index narrows on the word and the filter removes the rows the column disagrees with
+        correct: true
+      - two plans joined, one per condition
+      - a sequential scan, since the two conditions cannot be combined
+      - a bitmap of two indexes, one per condition, always
+  - id: e-ogd-facet
+    question: "A count per group over the matching set of a word every document holds. What does the planner do?"
+    options:
+      - text: it reads the whole table, since there is nothing to narrow
+        correct: true
+      - it reads the index, since the group is in it
+      - it refuses, since an aggregate cannot be computed over a match
+      - it reads the index and then the heap for every entry
+  - id: e-ogd-rank-same
+    question: "A word in two documents out of two thousand and a word in all of them get the same rank to eight places. Why?"
+    options:
+      - text: both appear once in a body of about the same length, and that is all the function is given
+        correct: true
+      - the ranks were both clipped to the same maximum
+      - the two words have the same stem
+      - the rank is rounded to eight places, which hides the difference
+  - id: e-ogd-noidf
+    question: "What does the absence of an inverse document frequency mean for a search box?"
+    options:
+      - text: it has no idea which of the words the user typed was the informative one
+        correct: true
+      - it cannot rank at all without a second query
+      - it ranks a common word above a rare one
+      - it has to read the whole corpus for every query
+  - id: e-ogd-sortplan
+    question: "Which index property makes the best five by rank a sort over a sequential scan?"
+    options:
+      - text: the index cannot produce an order, so the rank is computed for every matching row before five are kept
+        correct: true
+      - the index cannot return a value, so the heap is read anyway
+      - the index is lossy, so the recheck has to run first
+      - the index holds no positions, so the rank cannot be computed from it
+  - id: e-ogd-moreworse
+    question: "What happens to the cost of the best five by rank as the corpus grows?"
+    options:
+      - text: it gets worse, since the rank is computed for every matching row
+        correct: true
+      - it stays the same, since only five rows are returned
+      - it gets better, since the planner switches to the index
+      - it stays the same until the match set no longer fits in memory
+  - id: e-ogd-oneconfig
+    question: "Why is there one configuration per index?"
+    options:
+      - text: a query written against another configuration is another expression, which that index does not cover
+        correct: true
+      - the index stores the configuration name in every entry
+      - an index may name only one dictionary chain
+      - the planner refuses an index whose configuration is not the session default
+  - id: e-ogd-suffix
+    question: "The other end of a word is not expressible in the query language. What is the only way to ask for it, and what does it cost?"
+    options:
+      - text: a pattern with a wildcard in front, which is a sequential scan
+        correct: true
+      - a prefix query with the word reversed, which uses the index
+      - a similarity operator, which uses a trigram index
+      - a negation of the prefix, which uses the index with a recheck
+  - id: e-ogd-proximity
+    question: "What does the near operator of a dedicated engine do that a distance in a query cannot?"
+    options:
+      - text: it takes a window, so a pair three words apart is found by a window of three
+        correct: true
+      - it ignores the order of the two words
+      - it counts the distance in characters rather than in words
+      - it works without positions in the index
+  - id: e-ogd-tsquery-window
+    question: "How is a window of three spelled in a query language whose distance operator is exact?"
+    options:
+      - text: as an or of every distance in the window
+        correct: true
+      - as a distance of three, which includes everything closer
+      - as a phrase with two words of padding
+      - it cannot be spelled at all
+  - id: e-ogd-bm25
+    question: "What does the score of a dedicated engine have that the rank does not?"
+    options:
+      - text: the rarity of the word in the corpus, which is worth a factor of millions between a common word and a rare one
+        correct: true
+      - the distance between the matched words
+      - a bounded range between zero and one
+      - a weight per column
+  - id: e-ogd-orderinengine
+    question: "What can the engine do with its score in one statement that the index could not?"
+    options:
+      - text: order by it
+        correct: true
+      - compute it without reading the documents
+      - compare it against the score of another query
+      - store it beside the document for later
+  - id: e-ogd-unindexed
+    question: "A column of a full text table is declared unindexed. What does that mean?"
+    options:
+      - text: the engine stores the value and does not index it, so it can be read back but not searched
+        correct: true
+      - the column is neither stored nor indexed, and reads come back empty
+      - the column is indexed without positions
+      - the column is stored in a shadow table and read with a join
+  - id: e-ogd-text-compare
+    question: "Every column of a full text table is text. What goes wrong when an identifier that came in as an integer is queried with a bare number?"
+    options:
+      - text: nothing is matched and nothing complains
+        correct: true
+      - the query is refused, naming the type
+      - the number is cast and the row is found
+      - every row is matched, since the comparison is always true
+  - id: e-ogd-queue-why
+    question: "Why is the feed a table written by a trigger rather than a message sent from the application?"
+    options:
+      - text: the row is written by the transaction that changed the data, so a rolled back change leaves nothing to drain
+        correct: true
+      - a trigger is faster than a message
+      - the application has no way to know which rows changed
+      - a message cannot carry the whole document
+  - id: e-ogd-trigger-what
+    question: "What does the trigger on the documents table do?"
+    options:
+      - text: it writes one row per changed row into the queue, and does not talk to the engine at all
+        correct: true
+      - it sends the document to the engine and records the result
+      - it marks the row as stale and lets the engine poll for it
+      - it writes the whole document into the queue, so the drain needs no second read
+  - id: e-ogd-hole
+    question: "A rolled back transaction leaves a hole in the queue sequence. Why?"
+    options:
+      - text: a sequence hands out numbers outside the transaction and does not give them back
+        correct: true
+      - the queue row was written and then deleted
+      - the sequence is cached per session and the cache was lost
+      - the trigger took a number before deciding not to write a row
+  - id: e-ogd-hole-drain
+    question: "What does that hole force on the drain?"
+    options:
+      - text: it has to remember the highest number it has seen, since a reader waiting for the missing one waits forever
+        correct: true
+      - it has to read the queue in reverse order
+      - it has to lock the sequence while it reads
+      - it has to re-read the whole queue on every pass
+  - id: e-ogd-watermark
+    question: "Why does the drain take a watermark before it reads?"
+    options:
+      - text: so anything arriving while the loop runs has a higher number and is still there next time
+        correct: true
+      - so the engine knows how many rows to expect
+      - so the queue can be locked for the duration of the drain
+      - so the sequence can be reset afterwards
+  - id: e-ogd-drain-loop
+    question: "The drain deletes the document from the engine by its identifier and puts it back unless the operation was a delete. Why is that the whole loop?"
+    options:
+      - text: it handles an insert and an update and a delete without knowing which one it was
+        correct: true
+      - it is the only order the engine allows
+      - it avoids a second read of the queue
+      - it keeps the engine identifiers contiguous
+  - id: e-ogd-stale-window
+    question: "A delete that has not been drained leaves the row gone from the database and the document still in the engine. What does that force on anything built over the engine?"
+    options:
+      - text: every result has to be read back from the database, so the engine is not allowed to be the source of any field the user sees
+        correct: true
+      - the engine has to be queried twice and the results intersected
+      - the drain has to run inside the same transaction as the delete
+      - the engine has to hold a copy of the deleted rows as well
+  - id: e-ogd-drift
+    question: "A document is inserted straight into the engine, which the database never had. What detects it?"
+    options:
+      - text: nothing, except a reconciliation job somebody has to write
+        correct: true
+      - the next drain, which rebuilds the engine from the database
+      - a foreign key between the two stores
+      - the engine itself, which refuses an identifier it has not seen
+  - id: e-ogd-alter
+    question: "A field to filter on is wanted in the engine. What is the refusal and what does it mean in practice?"
+    options:
+      - text: a full text table cannot be altered, so every document has to be loaded into a new one
+        correct: true
+      - a full text table may hold only two columns, so another table is needed
+      - a full text table may not hold an integer, so the field has to be text
+      - a full text table refuses a column that is not tokenized, so it has to be indexed
+  - id: e-ogd-shape
+    question: "The database table has five columns and the engine has two. What does that say about the engine?"
+    options:
+      - text: it is a search index with the text attached, rather than a table
+        correct: true
+      - it normalises the columns it does not need
+      - it holds only the columns the query named
+      - it compresses the columns into one
+  - id: e-ogd-idbytes
+    question: "A search over a common word returns the identifiers of every matching document. Why is that an argument for paging?"
+    options:
+      - text: the identifiers alone come to kilobytes before anything is sent anywhere, to ask for documents the database already has
+        correct: true
+      - the engine cannot return more than a page of rows at a time
+      - the identifiers have to be sorted before they can be used
+      - the database refuses an in list of that size
+  - id: e-ogd-invoice
+    question: "What is on the invoice for the second copy, beyond the bytes it takes?"
+    options:
+      - text: a process to run, a version to upgrade, a backup that is not the database backup, and an ordering between the two restores
+        correct: true
+      - a second licence and a second schema migration tool
+      - a network round trip per query and nothing else
+      - a second index on the database side to keep them in step
+  - id: e-ogd-trigram-cost
+    question: "A trigram index is added to a full text table of two thousand short documents. What does it cost?"
+    options:
+      - text: it nearly quadruples the file, and dropping it with a vacuum gives every byte back
+        correct: true
+      - it doubles the file and the space cannot be reclaimed
+      - it costs nothing, since it shares the existing shadow tables
+      - it halves the file, since the trigram index replaces the word one
+  - id: e-ogd-trigram-plan
+    question: "What is the only arrangement in any of the three engines where a pattern with a wildcard in front is answered by an index?"
+    options:
+      - text: a full text table declared with the trigram tokenizer
+        correct: true
+      - an inverted trigram index in Postgres on the text column
+      - a MySQL ngram full text index
+      - a Postgres index on the reversed text
+  - id: e-ogd-mysql-middle
+    question: "Why is MySQL the useful middle of this argument?"
+    options:
+      - text: its score has rarity in it, which is the thing Postgres lacks, with no second system to run
+        correct: true
+      - it has the only full text index that can be ordered inside
+      - it is the only engine of the three that can search inside a transaction
+      - it has a near operator that takes a window
+  - id: e-ogd-mysql-stem
+    question: "What does the MySQL full text search cost you for that rarity?"
+    options:
+      - text: there is no stemming at all, so the singular and the plural are different words
+        correct: true
+      - there are no phrase queries
+      - there is no way to search two columns at once
+      - the score cannot be used in an order by
+  - id: e-ogd-mysql-vars
+    question: "What is the practical difference between the MySQL choices and naming a configuration in a function call?"
+    options:
+      - text: they are server variables, some read only, so changing one means restarting the server and rebuilding every full text index in the instance
+        correct: true
+      - they are per index objects, so each index has to be dropped and rebuilt
+      - they are per session, so two clients can disagree
+      - they are per column, so the whole table has to be rewritten
+  - id: e-ogd-when
+    question: "For a great many applications, what is the right answer to which search engine to use?"
+    options:
+      - text: the database, until one of the things it does not do is the thing the application needs
+        correct: true
+      - a dedicated engine, since the database was never meant for text
+      - both, with the database as a cache in front of the engine
+      - neither, since a pattern match is enough for most search boxes
+  - id: e-ogd-cluster
+    question: "Which of the things a dedicated engine is bought for cannot be shown with a file on one machine?"
+    options:
+      - text: an index split across machines and searched in parallel
+        correct: true
+      - a score with rarity in it
+      - a proximity window
+      - a tokenizer that indexes every run of three characters
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, builds the tables and the configurations and the indexes it needs and drops them again on the way out, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Several of these readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. Two of the tasks end in the course MySQL server and a SQLite file of their own, and the last reading of each of those is the count or the listing that proves nothing was left behind.
+
+  tasks:
+    - id: p-ts-vectors
+      title: The two types, and the configuration behind them
+      goal: |
+        Work in `/home/learner/lab/exam-m49/one`. Nothing is built for you.
+
+        Name every object of your own with an `ob_` prefix, drop anything left from an earlier run before you start, and end with nothing of your own in either catalogue.
+
+        Record in `types.txt` the catalogue row of each of the two search types with its category and its preferred flag and its alignment, then one sentence converted under each of two configurations with how many lexemes each one has, then the parts the parser found in a short string as rows, then what the three forms of the same sentence cost in bytes.
+
+        Record in `vector.txt` a vector written out by hand, then what a string of nothing but stop words converts to and whether it equals the empty vector, then the positions a stop word uses up, then a weight put on a whole vector and on one lexeme of it, then a title and a body weighted differently in one vector, then the function that keeps only one weight and what it leaves, then what a weight does to a vector whose positions were stripped.
+
+        Record in `queries.txt` the refusal the operator builder gives for a sentence with a bare word between two words, then the same question written with each of the four builders, then what the plain builder does with an operator somebody typed, then how many nodes each of two queries has, then what a query of nothing but stop words becomes, then the refusal for an operator with nothing to apply to.
+
+        Record in `config.txt` how many rows each of the four text search catalogues holds, then the five templates with the function each one uses to turn a token into lexemes, then how many mappings two configurations have, then the three answers a dictionary can give for four tokens, then the two steps the debug function shows for one sentence, then a configuration of your own copied from one that works with one mapping altered and one dropped, then the same sentence under yours and under the stock one, then the same drop twice with and without the clause that makes a missing mapping a notice, then the volatility of both forms of the conversion function, then the refusal to drop a dictionary a configuration uses with everything it lists, then the count that proves nothing is left.
+      folder: /home/learner/lab/exam-m49/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m49/one
+        cd /home/learner/lab/exam-m49/one
+        rm -f types.txt vector.txt queries.txt config.txt
+        psql -w -q -d learner -c "drop text search configuration if exists ob_c1 cascade" > /dev/null 2>&1
+      hints:
+        - 'The two types are named in the catalogue beside every other type, so filter on their names rather than looking for a category of their own.'
+        - 'A string of nothing but stop words does not fail and does not give a null, so compare what it gives against the empty vector written out.'
+        - 'Three of the four query builders accept a bare sentence and one of them refuses it, so write the refusal down rather than working around it.'
+        - 'A configuration is a mapping from a kind of token to a list of dictionaries, so copy one that works and change one row of it instead of building one from nothing.'
+      checks:
+        - name: "The two types and what they cost"
+          run: cd /home/learner/lab/exam-m49/one && test -s types.txt && cat types.txt
+          expect: |
+            the two catalogue rows:
+            tsquery|-1|U|p
+            tsvector|-1|U|x
+            one sentence under two configurations:
+            'cat':2 'dog':7 'run':4 'watch':8
+            'and':5 'cats':2 'dogs':7 'running':4 'the':1,6 'them':9 'watched':8 'were':3
+            how many lexemes each one has:
+            4|8
+            the parts as rows:
+            cat|{2}|{D}
+            mat|{6}|{D}
+            sat|{3}|{D}
+            what the three forms cost:
+            51|58|38
+        - name: "A vector and its weights"
+          run: cd /home/learner/lab/exam-m49/one && test -s vector.txt && cat vector.txt
+          expect: |
+            a vector written by hand:
+            'apple' 'zebra'|'apple':3 'zebra':1
+            nothing but stop words:
+            |t
+            the positions a stop word uses up:
+            'cat':2 'dog':6 'sat':3
+            a weight on the whole vector and on one lexeme:
+            'cat':1A 'dog':2A|'cat':1B 'dog':2
+            a title and a body in one vector:
+            'cat':1A,3 'sat':4
+            the filter and the empty vector:
+            'cat':1A|t
+            a weight on a stripped vector:
+            'cat' 'dog'
+        - name: "The four builders and their refusals"
+          run: cd /home/learner/lab/exam-m49/one && test -s queries.txt && cat queries.txt
+          expect: |
+            the operator builder on a plain sentence:
+            ERROR:  syntax error in tsquery: "cats and dogs"
+            the same question written four ways:
+            'cat' & 'dog'|'cat' & 'dog'|'cat' <-> 'dog'|!'cat' | 'dog'
+            what the plain builder does with an operator:
+            'cat' & 'dog'
+            how many nodes each one has:
+            3|5
+            a query of nothing but stop words:
+            t|f
+            an operator with nothing to apply to:
+            ERROR:  syntax error in tsquery: "& cats"
+        - name: "The catalogues and a configuration of your own"
+          run: cd /home/learner/lab/exam-m49/one && test -s config.txt && cat config.txt
+          expect: |
+            what the four catalogues hold:
+            1|5|30|30
+            the five templates:
+            ispell|dispell_lexize
+            simple|dsimple_lexize
+            snowball|dsnowball_lexize
+            synonym|dsynonym_lexize
+            thesaurus|thesaurus_lexize
+            how many mappings two configurations have:
+            19|19
+            what a dictionary answers:
+            {}|{cat}|{the}|{xyzzyx}
+            the two steps for one sentence:
+            blank| ||
+            asciiword|cats|english_stem|{cat}
+            asciiword|the|english_stem|{}
+            a configuration of my own:
+            19
+            one sentence under each:
+            'cats':2 'running':4 'the':1 'were':3|'cat':2 'run':4
+            the same drop twice:
+            ERROR:  mapping for token type "url" does not exist
+            NOTICE:  mapping for token type "url" does not exist, skipping
+            the volatility of both forms:
+            1|s|3
+            2|i|3
+            the refusal to drop a dictionary in use:
+            ERROR:  cannot drop text search dictionary english_stem because other objects depend on it
+            DETAIL:  text search configuration english depends on text search dictionary english_stem
+            text search configuration hindi depends on text search dictionary english_stem
+            text search configuration russian depends on text search dictionary english_stem
+            text search configuration ob_c1 depends on text search dictionary english_stem
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            nothing left:
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m49/one
+        rm -f types.txt vector.txt queries.txt config.txt
+        echo "the two catalogue rows:" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select typname, typlen, typcategory, typstorage from pg_type where typname in ('tsvector', 'tsquery') order by typname" >> types.txt
+        echo "one sentence under two configurations:" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsvector('english', 'The cats were running and the dogs watched them') as stemmed" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsvector('simple', 'The cats were running and the dogs watched them') as plain" >> types.txt
+        echo "how many lexemes each one has:" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select length(to_tsvector('english', 'The cats were running and the dogs watched them')) as stemmed, length(to_tsvector('simple', 'The cats were running and the dogs watched them')) as plain" >> types.txt
+        echo "the parts as rows:" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select lexeme, positions, weights from unnest(to_tsvector('english', 'the cat sat on the mat')) order by lexeme" >> types.txt
+        echo "what the three forms cost:" >> types.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_column_size('The cats were running and the dogs watched them'::text) as text, pg_column_size(to_tsvector('english', 'The cats were running and the dogs watched them')) as vector, pg_column_size(strip(to_tsvector('english', 'The cats were running and the dogs watched them'))) as stripped" >> types.txt
+        echo "a vector written by hand:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select 'zebra apple'::tsvector as sorted, 'apple:3 zebra:1'::tsvector as with_positions" >> vector.txt
+        echo "nothing but stop words:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsvector('english', 'the and of') as vector, to_tsvector('english', 'the and of') = ''::tsvector as is_the_empty_vector" >> vector.txt
+        echo "the positions a stop word uses up:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsvector('english', 'the cat sat on the dog') as vector" >> vector.txt
+        echo "a weight on the whole vector and on one lexeme:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select setweight(to_tsvector('english', 'cat dog'), 'A') as whole, setweight(to_tsvector('english', 'cat dog'), 'B', '{cat}') as one_lexeme" >> vector.txt
+        echo "a title and a body in one vector:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select setweight(to_tsvector('english', 'cats'), 'A') || setweight(to_tsvector('english', 'the cat sat'), 'D') as doc" >> vector.txt
+        echo "the filter and the empty vector:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select ts_filter(setweight(to_tsvector('english', 'cats'), 'A') || setweight(to_tsvector('english', 'the cat sat'), 'D'), '{a}') as titles_only, (to_tsvector('english', 'cat') || ''::tsvector) = to_tsvector('english', 'cat') as empty_changes_nothing" >> vector.txt
+        echo "a weight on a stripped vector:" >> vector.txt
+        psql -w -d learner -q -tA -F '|' -c "select setweight(strip(to_tsvector('english', 'cat dog')), 'A') as unchanged" >> vector.txt
+        echo "the operator builder on a plain sentence:" >> queries.txt
+        psql -w -d learner -q -tA -c "select to_tsquery('english', 'cats and dogs')" >> queries.txt 2>&1
+        echo "the same question written four ways:" >> queries.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsquery('english', 'cats & dogs') as operators, plainto_tsquery('english', 'cats dogs') as plain, phraseto_tsquery('english', 'cats dogs') as phrase, websearch_to_tsquery('english', '-cats or dogs') as web" >> queries.txt
+        echo "what the plain builder does with an operator:" >> queries.txt
+        psql -w -d learner -q -tA -F '|' -c "select plainto_tsquery('english', 'cats | dogs') as quietly_an_and" >> queries.txt
+        echo "how many nodes each one has:" >> queries.txt
+        psql -w -d learner -q -tA -F '|' -c "select numnode(to_tsquery('english', 'cats & dogs')) as an_and, numnode(phraseto_tsquery('english', 'one two three')) as a_phrase" >> queries.txt
+        echo "a query of nothing but stop words:" >> queries.txt
+        psql -w -d learner -q -tA -F '|' -c "select plainto_tsquery('english', 'the and of')::text = '' as prints_as_empty, plainto_tsquery('english', 'the and of') is null as is_null" >> queries.txt
+        echo "an operator with nothing to apply to:" >> queries.txt
+        psql -w -d learner -q -tA -c "select to_tsquery('english', '& cats')" >> queries.txt 2>&1
+        echo "what the four catalogues hold:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_ts_parser) as parsers, (select count(*) from pg_ts_template) as templates, (select count(*) from pg_ts_dict) as dictionaries, (select count(*) from pg_ts_config) as configurations" >> config.txt
+        echo "the five templates:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select tmplname, tmpllexize::text from pg_ts_template order by tmplname" >> config.txt
+        echo "how many mappings two configurations have:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_ts_config_map m join pg_ts_config c on c.oid = m.mapcfg where c.cfgname = 'english') as english, (select count(*) from pg_ts_config_map m join pg_ts_config c on c.oid = m.mapcfg where c.cfgname = 'simple') as simple" >> config.txt
+        echo "what a dictionary answers:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select ts_lexize('english_stem', 'the') as a_stop_word, ts_lexize('english_stem', 'cats') as a_word, ts_lexize('simple', 'the') as the_simple_dictionary, ts_lexize('english_stem', 'xyzzyx') as stemmed_anyway" >> config.txt
+        echo "the two steps for one sentence:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select alias, token, dictionary::text, lexemes from ts_debug('english', 'the cats') order by token" >> config.txt
+        echo "a configuration of my own:" >> config.txt
+        psql -w -d learner -q -c "create text search configuration ob_c1 (copy = english)" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select count(*) as mappings_copied from pg_ts_config_map m join pg_ts_config c on c.oid = m.mapcfg where c.cfgname = 'ob_c1'" >> config.txt
+        psql -w -d learner -q -c "alter text search configuration ob_c1 alter mapping for asciiword, word with simple" >> config.txt
+        echo "one sentence under each:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select to_tsvector('ob_c1', 'the cats were running') as mine, to_tsvector('english', 'the cats were running') as english" >> config.txt
+        psql -w -d learner -q -c "alter text search configuration ob_c1 drop mapping for url, url_path" >> config.txt
+        echo "the same drop twice:" >> config.txt
+        psql -w -d learner -q -c "alter text search configuration ob_c1 drop mapping for url" >> config.txt 2>&1
+        psql -w -d learner -q -c "alter text search configuration ob_c1 drop mapping if exists for url" >> config.txt 2>&1
+        echo "the volatility of both forms:" >> config.txt
+        psql -w -d learner -q -tA -F '|' -c "select pronargs, provolatile, count(*) as n from pg_proc where proname = 'to_tsvector' group by pronargs, provolatile order by pronargs" >> config.txt
+        echo "the refusal to drop a dictionary in use:" >> config.txt
+        psql -w -d learner -q -c "drop text search dictionary english_stem" >> config.txt 2>&1
+        psql -w -d learner -q -c "drop text search configuration ob_c1" >> config.txt
+        echo "nothing left:" >> config.txt
+        psql -w -d learner -q -tA -c "select count(*) as configurations_left from pg_ts_config where cfgname like 'ob%'" >> config.txt
+    - id: p-ts-ranking
+      title: Ranking a thousand documents, and what the ordering costs
+      goal: |
+        Work in `/home/learner/lab/exam-m49/two`. Nothing is built for you.
+
+        Name every object with an `oc_` prefix, drop anything left from an earlier run before you start, and end with nothing of your own in the database. One section needs a table of a thousand documents with a title and a body and a stored vector weighting the title above the body, with one word in all of them, one word in a quarter of them and one word in three of them.
+
+        Record in `ranking.txt` how many ranking functions and how many marking up functions the catalogue holds, then the plain call against the same call with the default weight array written out, then the refusal for an array of three numbers, then what a null on either side gives, then one word under each of the four labels, then the same array the other way round, then one occurrence against two and three, then the same single match in a one word document and a sixty word one.
+
+        Record in `flags.txt` the same document under four normalization flags, then two bits and their sum, then both ranking functions on a pair of words next to each other and on the same pair ten words apart, then what each of them gives for a vector whose positions were stripped.
+
+        Record in `table.txt` the three documents that match the rare word in rank order, then the same three under four equal weights, then one document against three different queries, then how many documents hold each of two words and how many distinct ranks the whole match set of the common word has.
+
+        Record in `cost.txt` the plan for the best five of the common word, then the plan for the best two of the rare one, then the plan for the marking up function over every matching row, then the plan for the same function written outside a subquery that carries the limit, then one body marked up, then what the same function gives for a query the text does not match, then its refusal when it is given the vector instead of the text, then the count that proves nothing is left.
+      folder: /home/learner/lab/exam-m49/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m49/two
+        cd /home/learner/lab/exam-m49/two
+        rm -f ranking.txt flags.txt table.txt cost.txt
+        psql -w -q -d learner -c "drop table if exists oc_t1" > /dev/null 2>&1
+      hints:
+        - 'The default weight array is four numbers in the order the labels are not written in, so print the plain call and the spelled out call side by side and read which way round it is.'
+        - 'A rank is a property of a pair, so the same document against three queries gives three numbers and none of them is a property of the document.'
+        - 'The normalization flags are a bit mask, so two of them added apply both divisors in turn rather than choosing one.'
+        - 'The marking up function runs once per row the plan produces, so putting the limit in a subquery underneath it is the whole difference between five calls and every matching row.'
+      checks:
+        - name: "The two functions and their arguments"
+          run: cd /home/learner/lab/exam-m49/two && test -s ranking.txt && cat ranking.txt
+          expect: |
+            how many of each kind of function:
+            8|12
+            the plain call and the default array written out:
+            0.06079270|0.06079270
+            an array of three numbers:
+            ERROR:  array of weight is too short
+            a null on either side:
+            t|t|0
+            one word under each of the four labels:
+            0.60792700|0.24317100|0.12158500|0.06079270
+            the array the other way round:
+            0.06079270|0.60792700
+            one occurrence, two, and three:
+            0.06079270|0.07599090|0.08274560
+            a short document and a long one:
+            0.06079270|0.06079270
+        - name: "The flags and the two kinds of score"
+          run: cd /home/learner/lab/exam-m49/two && test -s flags.txt && cat flags.txt
+          expect: |
+            the same document under four flags:
+            0.06079270|0.01363240|0.00289489|0.05730880
+            two bits and their sum:
+            0.03039640|0.03835590|0.01917800
+            the two functions on an adjacent pair and a distant one:
+            0.09910320|0.02966780|0.10000000|0.00909091
+            a stripped vector under both:
+            0.00000000|0.00000000
+        - name: "A thousand documents in rank order"
+          run: cd /home/learner/lab/exam-m49/two && test -s table.txt && cat table.txt
+          expect: |
+            the three matching documents in rank order:
+            1|0.60792700
+            3|0.07599090
+            2|0.06079270
+            the same three under four equal weights:
+            3|0.75990900
+            1|0.60792700
+            2|0.60792700
+            one document against three queries:
+            0.07599090|0.07235030|0.06079270
+            how many documents hold each word, and how many ranks:
+            1000|1
+        - name: "What the ordering and the markup cost"
+          run: cd /home/learner/lab/exam-m49/two && test -s cost.txt && cat cost.txt
+          expect: |
+            the best five of a common word:
+                                      QUERY PLAN                          
+            --------------------------------------------------------------
+             Limit (actual rows=5.00 loops=1)
+               ->  Sort (actual rows=5.00 loops=1)
+                     Sort Key: (ts_rank(doc, '''common'''::tsquery)) DESC
+                     Sort Method: top-N heapsort  Memory: 25kB
+                     ->  Seq Scan on oc_t1 (actual rows=1000.00 loops=1)
+                           Filter: (doc @@ '''common'''::tsquery)
+            (8 rows)
+
+            the best two of a rare word:
+                                           QUERY PLAN                                
+            -------------------------------------------------------------------------
+             Limit (actual rows=2.00 loops=1)
+               ->  Sort (actual rows=2.00 loops=1)
+                     Sort Key: (ts_rank(doc, '''pangolin'''::tsquery)) DESC
+                     Sort Method: quicksort  Memory: 25kB
+                     ->  Bitmap Heap Scan on oc_t1 (actual rows=3.00 loops=1)
+                           Recheck Cond: (doc @@ '''pangolin'''::tsquery)
+                           Heap Blocks: exact=1
+                           ->  Bitmap Index Scan on oc_g1 (actual rows=3.00 loops=1)
+                                 Index Cond: (doc @@ '''pangolin'''::tsquery)
+                                 Index Searches: 1
+            (12 rows)
+
+            the marking up function over every match:
+                               QUERY PLAN                    
+            -------------------------------------------------
+             Seq Scan on oc_t1 (actual rows=1000.00 loops=1)
+               Filter: (doc @@ '''common'''::tsquery)
+            (4 rows)
+
+            and the same function outside the limit:
+                                            QUERY PLAN                                
+            --------------------------------------------------------------------------
+             Subquery Scan on x (actual rows=5.00 loops=1)
+               ->  Limit (actual rows=5.00 loops=1)
+                     ->  Sort (actual rows=5.00 loops=1)
+                           Sort Key: (ts_rank(oc_t1.doc, '''common'''::tsquery)) DESC
+                           Sort Method: top-N heapsort  Memory: 25kB
+                           ->  Seq Scan on oc_t1 (actual rows=1000.00 loops=1)
+                                 Filter: (doc @@ '''common'''::tsquery)
+            (9 rows)
+
+            one body marked up:
+            this body holds common filler words and the number 2 and a <b>pangolin</b>
+            the same function given a query the text does not match:
+            the cat sat on the mat
+            and given the vector instead of the text:
+            ERROR:  function ts_headline(unknown, tsvector, tsquery) does not exist
+            LINE 1: select ts_headline('english', doc, to_tsquery('english', 'pa...
+                           ^
+            HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+            nothing left:
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m49/two
+        rm -f ranking.txt flags.txt table.txt cost.txt
+        echo "how many of each kind of function:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_proc where proname like 'ts_rank%') as ranking, (select count(*) from pg_proc where proname like 'ts_headline%') as marking_up" >> ranking.txt
+        echo "the plain call and the default array written out:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'the cat sat'), to_tsquery('english', 'cat'))::numeric, 8) as plain, round(ts_rank('{0.1, 0.2, 0.4, 1.0}', to_tsvector('english', 'the cat sat'), to_tsquery('english', 'cat'))::numeric, 8) as spelled_out" >> ranking.txt
+        echo "an array of three numbers:" >> ranking.txt
+        psql -w -d learner -q -tA -c "select ts_rank('{0.1, 0.2, 0.4}', to_tsvector('english', 'cat'), to_tsquery('english', 'cat'))" >> ranking.txt 2>&1
+        echo "a null on either side:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select ts_rank(null::tsvector, to_tsquery('english', 'cat')) is null as a_null_vector, ts_rank(to_tsvector('english', 'cat'), null::tsquery) is null as a_null_query, ts_rank(to_tsvector('english', 'dog'), to_tsquery('english', 'cat')) as no_match" >> ranking.txt
+        echo "one word under each of the four labels:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(setweight(to_tsvector('english', 'cat'), 'A'), to_tsquery('english', 'cat'))::numeric, 8) as a, round(ts_rank(setweight(to_tsvector('english', 'cat'), 'B'), to_tsquery('english', 'cat'))::numeric, 8) as b, round(ts_rank(setweight(to_tsvector('english', 'cat'), 'C'), to_tsquery('english', 'cat'))::numeric, 8) as c, round(ts_rank(setweight(to_tsvector('english', 'cat'), 'D'), to_tsquery('english', 'cat'))::numeric, 8) as d" >> ranking.txt
+        echo "the array the other way round:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank('{1.0, 0.4, 0.2, 0.1}', setweight(to_tsvector('english', 'cat'), 'A'), to_tsquery('english', 'cat'))::numeric, 8) as a, round(ts_rank('{1.0, 0.4, 0.2, 0.1}', setweight(to_tsvector('english', 'cat'), 'D'), to_tsquery('english', 'cat'))::numeric, 8) as d" >> ranking.txt
+        echo "one occurrence, two, and three:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'cat'), to_tsquery('english', 'cat'))::numeric, 8) as once, round(ts_rank(to_tsvector('english', 'cat cat'), to_tsquery('english', 'cat'))::numeric, 8) as twice, round(ts_rank(to_tsvector('english', 'cat cat cat'), to_tsquery('english', 'cat'))::numeric, 8) as three_times" >> ranking.txt
+        echo "a short document and a long one:" >> ranking.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'cat'), to_tsquery('english', 'cat'))::numeric, 8) as one_word_default, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 60)), to_tsquery('english', 'cat'))::numeric, 8) as sixty_words_default" >> ranking.txt
+        echo "the same document under four flags:" >> flags.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 0)::numeric, 8) as none, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 1)::numeric, 8) as log_length, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 2)::numeric, 8) as length, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 32)::numeric, 8) as into_the_unit_interval" >> flags.txt
+        echo "two bits and their sum:" >> flags.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 8)::numeric, 8) as eight, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 16)::numeric, 8) as sixteen, round(ts_rank(to_tsvector('english', 'cat ' || repeat('filler ', 20)), to_tsquery('english', 'cat'), 24)::numeric, 8) as both" >> flags.txt
+        echo "the two functions on an adjacent pair and a distant one:" >> flags.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(to_tsvector('english', 'the cat dog ran'), to_tsquery('english', 'cat & dog'))::numeric, 8) as frequency_near, round(ts_rank(to_tsvector('english', 'the cat ' || repeat('filler ', 10) || ' dog'), to_tsquery('english', 'cat & dog'))::numeric, 8) as frequency_far, round(ts_rank_cd(to_tsvector('english', 'the cat dog ran'), to_tsquery('english', 'cat & dog'))::numeric, 8) as density_near, round(ts_rank_cd(to_tsvector('english', 'the cat ' || repeat('filler ', 10) || ' dog'), to_tsquery('english', 'cat & dog'))::numeric, 8) as density_far" >> flags.txt
+        echo "a stripped vector under both:" >> flags.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(strip(to_tsvector('english', 'the cat dog ran')), to_tsquery('english', 'cat & dog'))::numeric, 8) as frequency, round(ts_rank_cd(strip(to_tsvector('english', 'the cat dog ran')), to_tsquery('english', 'cat & dog'))::numeric, 8) as density" >> flags.txt
+        psql -w -d learner -q -c "create table oc_t1 (id int primary key, title text, body text, doc tsvector generated always as (setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(body, '')), 'D')) stored)"
+        psql -w -d learner -q -c "insert into oc_t1 (id, title, body) select g, case when g = 1 then 'the pangolin' else 'document ' || g end, 'this body holds common filler words and the number ' || g || case when g = 2 then ' and a pangolin' when g = 3 then ' and a pangolin and another pangolin' else '' end from generate_series(1, 1000) g"
+        psql -w -d learner -q -c "create index oc_g1 on oc_t1 using gin (doc)"
+        psql -w -d learner -q -c "vacuum (analyze) oc_t1"
+        echo "the three matching documents in rank order:" >> table.txt
+        psql -w -d learner -q -tA -F '|' -c "select id, round(ts_rank(doc, to_tsquery('english', 'pangolin'))::numeric, 8) as rank from oc_t1 where doc @@ to_tsquery('english', 'pangolin') order by rank desc, id" >> table.txt
+        echo "the same three under four equal weights:" >> table.txt
+        psql -w -d learner -q -tA -F '|' -c "select id, round(ts_rank('{1.0, 1.0, 1.0, 1.0}', doc, to_tsquery('english', 'pangolin'))::numeric, 8) as rank from oc_t1 where doc @@ to_tsquery('english', 'pangolin') order by rank desc, id" >> table.txt
+        echo "one document against three queries:" >> table.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(ts_rank(doc, to_tsquery('english', 'pangolin'))::numeric, 8) as one_word, round(ts_rank(doc, to_tsquery('english', 'pangolin & common'))::numeric, 8) as two_words, round(ts_rank(doc, to_tsquery('english', 'common'))::numeric, 8) as the_common_word from oc_t1 where id = 3" >> table.txt
+        echo "how many documents hold each word, and how many ranks:" >> table.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from oc_t1 where doc @@ to_tsquery('english', 'common')) as matching, (select count(distinct round(ts_rank(doc, to_tsquery('english', 'common'))::numeric, 8)) from oc_t1 where doc @@ to_tsquery('english', 'common')) as distinct_ranks" >> table.txt
+        echo "the best five of a common word:" >> cost.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from oc_t1 where doc @@ to_tsquery('english', 'common') order by ts_rank(doc, to_tsquery('english', 'common')) desc limit 5" 2>&1 | grep -v "Time:" >> cost.txt
+        echo "the best two of a rare word:" >> cost.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from oc_t1 where doc @@ to_tsquery('english', 'pangolin') order by ts_rank(doc, to_tsquery('english', 'pangolin')) desc limit 2" 2>&1 | grep -v "Time:" >> cost.txt
+        echo "the marking up function over every match:" >> cost.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select ts_headline('english', body, to_tsquery('english', 'common')) from oc_t1 where doc @@ to_tsquery('english', 'common')" 2>&1 | grep -v "Time:" >> cost.txt
+        echo "and the same function outside the limit:" >> cost.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select ts_headline('english', body, to_tsquery('english', 'common')) from (select body, doc from oc_t1 where doc @@ to_tsquery('english', 'common') order by ts_rank(doc, to_tsquery('english', 'common')) desc limit 5) x" 2>&1 | grep -v "Time:" >> cost.txt
+        echo "one body marked up:" >> cost.txt
+        psql -w -d learner -q -tA -c "select ts_headline('english', body, to_tsquery('english', 'pangolin')) from oc_t1 where id = 2" >> cost.txt
+        echo "the same function given a query the text does not match:" >> cost.txt
+        psql -w -d learner -q -tA -c "select ts_headline('english', 'the cat sat on the mat', to_tsquery('english', 'pangolin'))" >> cost.txt
+        echo "and given the vector instead of the text:" >> cost.txt
+        psql -w -d learner -q -tA -c "select ts_headline('english', doc, to_tsquery('english', 'pangolin')) from oc_t1 where id = 2" >> cost.txt 2>&1
+        psql -w -d learner -q -c "drop table oc_t1"
+        echo "nothing left:" >> cost.txt
+        psql -w -d learner -q -tA -c "select count(*) as tables_left from pg_tables where schemaname = 'public' and tablename like 'oc%'" >> cost.txt
+    - id: p-ts-indexing
+      title: Indexing two thousand documents in three engines
+      goal: |
+        Work in `/home/learner/lab/exam-m49/three`. Nothing is built for you.
+
+        Name every object with an `od_` prefix in all three engines, put the SQLite file in the task folder, drop anything left from an earlier run before you start, and end with nothing of your own anywhere. One section needs a table of two thousand documents with a title and a body where one word is in two of them and one word is in a quarter of them.
+
+        Record in `ways.txt` the access methods that accept a vector with the operator class each one offers and how many operators that class serves, then the two word counts and what the table costs, then the pages the search reads with no index, then the plan and the size of an index on the expression, then what the one argument spelling of the same conversion does to that plan, then the refusal for a generated column built with it, then the three sizes once one stored vector exists, then the plan against the column.
+
+        Record in `serves.txt` a prefix and a phrase and the two words the phrase is made of, then the same word asked for in each of two weights, then the plan for the weight the index cannot check, then the plan for a negation, then the plan for five rows of the word a quarter of the table holds, then what the index can return and what it can order.
+
+        Record in `kinds.txt` whether the tree index is smaller than the inverted one, then one word through the tree index, then the same prefix through each kind, then the definition the server stored for an index asking for a longer signature, then the size of the inverted index before and after two thousand inserts, then the pages the cleaner moved and the size it left and the size after a rebuild, then the same inserts with the pending list turned off, then the refusal for an integer in an inverted index, then the refusal to drop the extension that fixes it while the index exists, then what an index over part of the table costs and the plan that uses it, then the scan counts, then the counts that prove nothing is left.
+
+        Record in `engines.txt` what MySQL does for a full text search with no full text index and what is available instead, then how many auxiliary tables the index really is, then the search with its plan, then a prefix and a substring in boolean mode, then the counts that prove nothing is left, then in SQLite what one declaration of an external content table made, then the search with its plan, then a row inserted into the base table with no trigger and then with one, then what a contentless table returns and what it refuses, then the proof that the file is gone.
+      folder: /home/learner/lab/exam-m49/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m49/three
+        cd /home/learner/lab/exam-m49/three
+        rm -f ways.txt serves.txt kinds.txt engines.txt od.db
+        psql -w -q -d learner -c "drop table if exists od_t1" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists btree_gin" > /dev/null 2>&1
+        mysql learner -e "drop table if exists od_m1" > /dev/null 2>&1
+      hints:
+        - 'An index on a function of a column is only used when the query repeats that function exactly, so the one argument spelling is a different expression as well as a less constant one.'
+        - 'A weight is not in the index, so a question about one weight returns index rows and then throws them away in the recheck.'
+        - 'The pending list is what makes the inverted index cheap to insert into and large afterwards, so read its size before the inserts, after them, after the cleaner and after a rebuild.'
+        - 'A MySQL full text index is a set of auxiliary tables rather than bytes on the table, so count them in the InnoDB catalogue rather than reading the index length.'
+      checks:
+        - name: "The two ways to write an index"
+          run: cd /home/learner/lab/exam-m49/three && test -s ways.txt && cat ways.txt
+          expect: |
+            the access methods that accept a vector:
+            btree|tsvector_ops
+            gin|tsvector_ops
+            gist|tsvector_ops
+            how many operators each class serves:
+            tsvector_ops|8
+            the three counts and what the table costs:
+            2|500|237568
+            the search with no index:
+               Buffers: shared hit=33
+            the plan through an index on the expression:
+                                                                 QUERY PLAN                                                     
+            --------------------------------------------------------------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=2.00 loops=1)
+               Recheck Cond: (to_tsvector('english'::regconfig, ((title || ' '::text) || body)) @@ '''pangolin'''::tsquery)
+               Heap Blocks: exact=2
+               ->  Bitmap Index Scan on od_e1 (actual rows=2.00 loops=1)
+                     Index Cond: (to_tsvector('english'::regconfig, ((title || ' '::text) || body)) @@ '''pangolin'''::tsquery)
+                     Index Searches: 1
+            (8 rows)
+
+            what the index costs:
+            155648|237568
+            the one argument spelling of the same conversion:
+                                                 QUERY PLAN                                     
+            ------------------------------------------------------------------------------------
+             Seq Scan on od_t1 (actual rows=2.00 loops=1)
+               Filter: (to_tsvector(((title || ' '::text) || body)) @@ '''pangolin'''::tsquery)
+               Rows Removed by Filter: 1998
+            (5 rows)
+
+            a generated column built the wrong way:
+            ERROR:  generation expression is not immutable
+            the three sizes with one stored vector:
+            524288|155648|155648
+            the plan against the column:
+                                     QUERY PLAN                          
+            -------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=2.00 loops=1)
+               Recheck Cond: (doc @@ '''pangolin'''::tsquery)
+               Heap Blocks: exact=2
+               ->  Bitmap Index Scan on od_g1 (actual rows=2.00 loops=1)
+                     Index Cond: (doc @@ '''pangolin'''::tsquery)
+                     Index Searches: 1
+            (8 rows)
+        - name: "What the index serves and what it does not"
+          run: cd /home/learner/lab/exam-m49/three && test -s serves.txt && cat serves.txt
+          expect: |
+            a prefix, a phrase, and the two words it is made of:
+            2|2|2
+            the same word in each of the two weights:
+            2|0
+            the plan for the weight the index cannot check:
+                                     QUERY PLAN                          
+            -------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=0.00 loops=1)
+               Recheck Cond: (doc @@ '''pangolin'':A'::tsquery)
+               Rows Removed by Index Recheck: 2
+               Heap Blocks: exact=2
+               ->  Bitmap Index Scan on od_g1 (actual rows=2.00 loops=1)
+                     Index Cond: (doc @@ '''pangolin'':A'::tsquery)
+                     Index Searches: 1
+            (9 rows)
+
+            the plan for a negation:
+                               QUERY PLAN                    
+            -------------------------------------------------
+             Seq Scan on od_t1 (actual rows=1998.00 loops=1)
+               Filter: (doc @@ '!''pangolin'''::tsquery)
+               Rows Removed by Filter: 2
+            (5 rows)
+
+            the plan for five rows of a word a quarter of the table holds:
+                                 QUERY PLAN                     
+            ----------------------------------------------------
+             Limit (actual rows=5.00 loops=1)
+               ->  Seq Scan on od_t1 (actual rows=5.00 loops=1)
+                     Filter: (doc @@ '''alpha'''::tsquery)
+                     Rows Removed by Filter: 15
+            (6 rows)
+
+            what the index can return and order:
+            f|f
+        - name: "The two kinds, the pending list and the rest"
+          run: cd /home/learner/lab/exam-m49/three && test -s kinds.txt && cat kinds.txt
+          expect: |
+            the two index kinds side by side:
+            t
+            one word through the tree index:
+                                     QUERY PLAN                          
+            -------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=2.00 loops=1)
+               Recheck Cond: (doc @@ '''pangolin'''::tsquery)
+               Heap Blocks: exact=2
+               ->  Bitmap Index Scan on od_s1 (actual rows=2.00 loops=1)
+                     Index Cond: (doc @@ '''pangolin'''::tsquery)
+                     Index Searches: 1
+            (8 rows)
+
+            the same prefix through each kind:
+                                       QUERY PLAN                           
+            ----------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=2.00 loops=1)
+               Recheck Cond: (doc @@ '''pangol'':*'::tsquery)
+               Rows Removed by Index Recheck: 1998
+               Heap Blocks: exact=61
+               ->  Bitmap Index Scan on od_s1 (actual rows=2000.00 loops=1)
+                     Index Cond: (doc @@ '''pangol'':*'::tsquery)
+                     Index Searches: 1
+            (9 rows)
+
+            where a longer signature is asked for:
+            CREATE INDEX od_s2 ON public.od_t1 USING gist (doc tsvector_ops (siglen='256'))
+            the index before and after two thousand inserts:
+            155648
+            540672
+            what the cleaner moved and what it left:
+            47
+            696320
+            303104
+            the same inserts with the pending list turned off:
+            311296|0
+            an integer in an inverted index:
+            ERROR:  data type integer has no default operator class for access method "gin"
+            HINT:  You must specify an operator class for the index or define a default operator class for the data type.
+            the refusal to drop the extension the index needs:
+            ERROR:  cannot drop extension btree_gin because other objects depend on it
+            DETAIL:  index od_m1 depends on operator class int4_ops for access method gin
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            an index over part of the table:
+            155648|49152
+                                         QUERY PLAN                             
+            --------------------------------------------------------------------
+             Bitmap Heap Scan on od_t1 (actual rows=1.00 loops=1)
+               Recheck Cond: ((doc @@ '''pangolin'''::tsquery) AND (id > 1500))
+               Heap Blocks: exact=1
+               ->  Bitmap Index Scan on od_p1 (actual rows=1.00 loops=1)
+                     Index Cond: (doc @@ '''pangolin'''::tsquery)
+                     Index Searches: 1
+            (8 rows)
+
+            the scan counts:
+            od_g1|7
+            od_p1|1
+            od_t1_pkey|4
+            nothing left in this engine:
+            0|0
+        - name: "The same index in the other two engines"
+          run: cd /home/learner/lab/exam-m49/three && test -s engines.txt && cat engines.txt
+          expect: |
+            a full text search with no full text index:
+            ERROR 1191 (HY000) at line 1: Can't find FULLTEXT index matching the column list
+            the only thing available instead:
+            +---+
+            | n |
+            +---+
+            | 2 |
+            +---+
+            where the index really is:
+            +------------------+
+            | auxiliary_tables |
+            +------------------+
+            |               11 |
+            +------------------+
+            the search and its plan:
+            +---+
+            | n |
+            +---+
+            | 2 |
+            +---+
+            type	possible_keys	key
+            fulltext	od_f1	od_f1
+            a prefix and a substring:
+            +----------+-------------+
+            | a_prefix | a_substring |
+            +----------+-------------+
+            |        2 |           0 |
+            +----------+-------------+
+            nothing left in that engine:
+            +-------------+------------------+
+            | tables_left | auxiliary_tables |
+            +-------------+------------------+
+            |           0 |                0 |
+            +-------------+------------------+
+            the same index as a table of its own:
+            what one declaration made:
+            od_b1          od_x1_config   od_x1_docsize
+            od_x1          od_x1_data     od_x1_idx    
+            the search and its plan:
+            2
+            QUERY PLAN
+            `--SCAN od_x1 VIRTUAL TABLE INDEX 0:M2
+            a row inserted with no trigger and then with one:
+            2
+            3
+            a contentless index:
+            1|nothing stored
+            Error: stepping, cannot DELETE from contentless fts5 table: od_x2
+            nothing left anywhere:
+            No such file or directory
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m49/three
+        rm -f ways.txt serves.txt kinds.txt engines.txt od.db
+        echo "the access methods that accept a vector:" >> ways.txt
+        psql -w -d learner -q -tA -F '|' -c "select a.amname, o.opcname from pg_opclass o join pg_am a on a.oid = o.opcmethod join pg_type t on t.oid = o.opcintype where t.typname = 'tsvector' order by a.amname, o.opcname" >> ways.txt
+        echo "how many operators each class serves:" >> ways.txt
+        psql -w -d learner -q -tA -F '|' -c "select o.opcname, count(*) as operators from pg_opclass o join pg_type t on t.oid = o.opcintype join pg_amop p on p.amopfamily = o.opcfamily where t.typname = 'tsvector' group by o.opcname order by o.opcname" >> ways.txt
+        psql -w -d learner -q -c "create table od_t1 (id int primary key, title text, body text)"
+        psql -w -d learner -q -c "insert into od_t1 select g, 'document ' || g, 'this body holds common filler words and the number ' || g || ' and ' || (array['alpha', 'beta', 'gamma', 'delta'])[1 + g % 4] || case when g % 1000 = 0 then ' and one pangolin' else '' end from generate_series(1, 2000) g"
+        psql -w -d learner -q -c "vacuum (analyze) od_t1"
+        echo "the three counts and what the table costs:" >> ways.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from od_t1 where to_tsvector('english', title || ' ' || body) @@ to_tsquery('english', 'pangolin')) as in_two, (select count(*) from od_t1 where to_tsvector('english', title || ' ' || body) @@ to_tsquery('english', 'alpha')) as in_a_quarter, pg_relation_size('od_t1') as table_bytes from od_t1 limit 1" >> ways.txt
+        echo "the search with no index:" >> ways.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off, buffers) select id from od_t1 where to_tsvector('english', title || ' ' || body) @@ to_tsquery('english', 'pangolin')" 2>&1 | grep -v "Time:" | grep "shared hit" | head -1 >> ways.txt
+        psql -w -d learner -q -c "create index od_e1 on od_t1 using gin (to_tsvector('english', title || ' ' || body))"
+        echo "the plan through an index on the expression:" >> ways.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where to_tsvector('english', title || ' ' || body) @@ to_tsquery('english', 'pangolin')" 2>&1 | grep -v "Time:" >> ways.txt
+        echo "what the index costs:" >> ways.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('od_e1') as index_bytes, pg_relation_size('od_t1') as table_bytes" >> ways.txt
+        echo "the one argument spelling of the same conversion:" >> ways.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where to_tsvector(title || ' ' || body) @@ to_tsquery('english', 'pangolin')" 2>&1 | grep -v "Time:" >> ways.txt
+        echo "a generated column built the wrong way:" >> ways.txt
+        psql -w -d learner -q -c "alter table od_t1 add column doc tsvector generated always as (to_tsvector(title || ' ' || body)) stored" >> ways.txt 2>&1
+        psql -w -d learner -q -c "alter table od_t1 add column doc tsvector generated always as (setweight(to_tsvector('english', coalesce(title, '')), 'A') || setweight(to_tsvector('english', coalesce(body, '')), 'D')) stored"
+        psql -w -d learner -q -c "create index od_g1 on od_t1 using gin (doc)"
+        psql -w -d learner -q -c "vacuum (analyze) od_t1"
+        echo "the three sizes with one stored vector:" >> ways.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('od_t1') as table_bytes, pg_relation_size('od_e1') as expression_index, pg_relation_size('od_g1') as column_index" >> ways.txt
+        echo "the plan against the column:" >> ways.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'pangolin')" 2>&1 | grep -v "Time:" >> ways.txt
+        psql -w -d learner -q -c "drop index od_e1"
+        echo "a prefix, a phrase, and the two words it is made of:" >> serves.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from od_t1 where doc @@ to_tsquery('english', 'pangol:*')) as a_prefix, (select count(*) from od_t1 where doc @@ phraseto_tsquery('english', 'one pangolin')) as a_phrase, (select count(*) from od_t1 where doc @@ to_tsquery('english', 'one & pangolin')) as the_two_words" >> serves.txt
+        echo "the same word in each of the two weights:" >> serves.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from od_t1 where doc @@ to_tsquery('english', 'pangolin:D')) as in_the_body, (select count(*) from od_t1 where doc @@ to_tsquery('english', 'pangolin:A')) as in_the_title" >> serves.txt
+        echo "the plan for the weight the index cannot check:" >> serves.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'pangolin:A')" 2>&1 | grep -v "Time:" >> serves.txt
+        echo "the plan for a negation:" >> serves.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', '!(pangolin)')" 2>&1 | grep -v "Time:" >> serves.txt
+        echo "the plan for five rows of a word a quarter of the table holds:" >> serves.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'alpha') limit 5" 2>&1 | grep -v "Time:" >> serves.txt
+        echo "what the index can return and order:" >> serves.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_index_column_has_property('od_g1'::regclass, 1, 'returnable') as can_return, pg_index_column_has_property('od_g1'::regclass, 1, 'orderable') as can_order" >> serves.txt
+        psql -w -d learner -q -c "create index od_s1 on od_t1 using gist (doc)"
+        echo "the two index kinds side by side:" >> kinds.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('od_s1') < pg_relation_size('od_g1') as the_tree_is_smaller" >> kinds.txt
+        echo "one word through the tree index:" >> kinds.txt
+        psql -w -d learner -q -c "begin" -c "drop index od_g1" -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'pangolin')" -c "rollback" 2>&1 | grep -v "Time:" >> kinds.txt
+        echo "the same prefix through each kind:" >> kinds.txt
+        psql -w -d learner -q -c "begin" -c "drop index od_g1" -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'pangol:*')" -c "rollback" 2>&1 | grep -v "Time:" >> kinds.txt
+        psql -w -d learner -q -c "drop index od_s1"
+        psql -w -d learner -q -c "create index od_s2 on od_t1 using gist (doc tsvector_ops(siglen = 256))"
+        echo "where a longer signature is asked for:" >> kinds.txt
+        psql -w -d learner -q -tA -c "select pg_get_indexdef('od_s2'::regclass)" >> kinds.txt
+        psql -w -d learner -q -c "drop index od_s2"
+        echo "the index before and after two thousand inserts:" >> kinds.txt
+        psql -w -d learner -q -tA -c "select pg_relation_size('od_g1') as before_inserts" >> kinds.txt
+        psql -w -d learner -q -c "insert into od_t1 (id, title, body) select g, 'document ' || g, 'this body holds common filler words and the number ' || g || ' and gamma' from generate_series(2001, 4000) g"
+        psql -w -d learner -q -tA -c "select pg_relation_size('od_g1') as after_inserts" >> kinds.txt
+        echo "what the cleaner moved and what it left:" >> kinds.txt
+        psql -w -d learner -q -tA -c "select gin_clean_pending_list('od_g1') as pages_moved" >> kinds.txt
+        psql -w -d learner -q -tA -c "select pg_relation_size('od_g1') as after_the_cleaner" >> kinds.txt
+        psql -w -d learner -q -c "reindex index od_g1"
+        psql -w -d learner -q -tA -c "select pg_relation_size('od_g1') as after_a_rebuild" >> kinds.txt
+        psql -w -d learner -q -c "delete from od_t1 where id > 2000"
+        psql -w -d learner -q -c "reindex index od_g1"
+        psql -w -d learner -q -c "alter index od_g1 set (fastupdate = off)"
+        echo "the same inserts with the pending list turned off:" >> kinds.txt
+        psql -w -d learner -q -c "insert into od_t1 (id, title, body) select g, 'document ' || g, 'this body holds common filler words and the number ' || g || ' and gamma' from generate_series(2001, 4000) g"
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('od_g1') as after_inserts, gin_clean_pending_list('od_g1') as pages_moved" >> kinds.txt
+        psql -w -d learner -q -c "delete from od_t1 where id > 2000"
+        psql -w -d learner -q -c "alter index od_g1 reset (fastupdate)"
+        psql -w -d learner -q -c "reindex index od_g1"
+        psql -w -d learner -q -c "vacuum (analyze) od_t1"
+        echo "an integer in an inverted index:" >> kinds.txt
+        psql -w -d learner -q -c "create index od_m1 on od_t1 using gin (doc, id)" >> kinds.txt 2>&1
+        psql -w -d learner -q -c "create extension btree_gin"
+        psql -w -d learner -q -c "create index od_m1 on od_t1 using gin (doc, id)"
+        echo "the refusal to drop the extension the index needs:" >> kinds.txt
+        psql -w -d learner -q -c "drop extension btree_gin" >> kinds.txt 2>&1
+        psql -w -d learner -q -c "drop index od_m1"
+        psql -w -d learner -q -c "drop extension btree_gin"
+        echo "an index over part of the table:" >> kinds.txt
+        psql -w -d learner -q -c "create index od_p1 on od_t1 using gin (doc) where id > 1500"
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('od_g1') as whole_table, pg_relation_size('od_p1') as last_quarter" >> kinds.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from od_t1 where doc @@ to_tsquery('english', 'pangolin') and id > 1500" 2>&1 | grep -v "Time:" >> kinds.txt
+        echo "the scan counts:" >> kinds.txt
+        psql -w -d learner -q -tA -F '|' -c "select indexrelname, idx_scan from pg_stat_user_indexes where relname = 'od_t1' order by indexrelname" >> kinds.txt
+        psql -w -d learner -q -c "drop table od_t1"
+        echo "nothing left in this engine:" >> kinds.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_tables where schemaname = 'public' and tablename like 'od%') as tables_left, (select count(*) from pg_extension where extname = 'btree_gin') as extensions_left" >> kinds.txt
+        mysql learner --default-character-set=utf8mb4 -e "create table od_m1 (id int primary key, title varchar(80), body text)"
+        mysql learner --default-character-set=utf8mb4 -e "set session cte_max_recursion_depth = 5000; insert into od_m1 with recursive s(n) as (select 1 union all select n + 1 from s where n < 2000) select n, concat('document ', n), concat('this body holds common filler words and the number ', n, ' and ', elt(1 + n % 4, 'alpha', 'beta', 'gamma', 'delta'), if(n % 1000 = 0, ' and one pangolin', '')) from s"
+        mysql learner --default-character-set=utf8mb4 -e "analyze table od_m1" > /dev/null
+        echo "a full text search with no full text index:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -t -e "select count(*) as n from od_m1 where match(title, body) against ('pangolin')" >> engines.txt 2>&1
+        echo "the only thing available instead:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -t -e "select count(*) as n from od_m1 where body like '%pangolin%'" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "create fulltext index od_f1 on od_m1 (title, body)" 2>/dev/null
+        mysql learner --default-character-set=utf8mb4 -e "analyze table od_m1" > /dev/null
+        echo "where the index really is:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -t -e "select count(*) as auxiliary_tables from information_schema.innodb_tables where name like 'learner/fts_%'" >> engines.txt
+        echo "the search and its plan:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -t -e "select count(*) as n from od_m1 where match(title, body) against ('pangolin')" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -e "explain select id from od_m1 where match(title, body) against ('pangolin')" | cut -f5,6,7 >> engines.txt
+        echo "a prefix and a substring:" >> engines.txt
+        mysql learner --default-character-set=utf8mb4 -t -e "select (select count(*) from od_m1 where match(title, body) against ('pangol*' in boolean mode)) as a_prefix, (select count(*) from od_m1 where match(title, body) against ('angoli' in boolean mode)) as a_substring" >> engines.txt
+        mysql learner -e "drop table od_m1"
+        echo "nothing left in that engine:" >> engines.txt
+        mysql learner -t -e "select (select count(*) from information_schema.tables where table_schema = 'learner' and table_name like 'od%') as tables_left, (select count(*) from information_schema.innodb_tables where name like 'learner/fts_%') as auxiliary_tables" >> engines.txt
+        echo "the same index as a table of its own:" >> engines.txt
+        sqlite3 od.db "create table od_b1 (id integer primary key, title text, body text)"
+        sqlite3 od.db "with recursive s(n) as (select 1 union all select n + 1 from s where n < 2000) insert into od_b1 select n, 'document ' || n, 'this body holds common filler words and the number ' || n || case when n % 1000 = 0 then ' and one pangolin' else '' end from s"
+        sqlite3 od.db "create virtual table od_x1 using fts5(title, body, content = 'od_b1', content_rowid = 'id')"
+        sqlite3 od.db "insert into od_x1 (od_x1) values ('rebuild')"
+        echo "what one declaration made:" >> engines.txt
+        sqlite3 od.db ".tables" >> engines.txt
+        echo "the search and its plan:" >> engines.txt
+        sqlite3 od.db "select count(*) as n from od_x1 where od_x1 match 'pangolin'" >> engines.txt
+        sqlite3 od.db "explain query plan select rowid from od_x1 where od_x1 match 'pangolin'" >> engines.txt
+        echo "a row inserted with no trigger and then with one:" >> engines.txt
+        sqlite3 od.db "insert into od_b1 values (3001, 'document 3001', 'another pangolin')"
+        sqlite3 od.db "select count(*) as n from od_x1 where od_x1 match 'pangolin'" >> engines.txt
+        sqlite3 od.db "create trigger od_tr1 after insert on od_b1 begin insert into od_x1 (rowid, title, body) values (new.id, new.title, new.body); end"
+        sqlite3 od.db "insert into od_b1 values (3002, 'document 3002', 'a third pangolin')"
+        sqlite3 od.db "select count(*) as n from od_x1 where od_x1 match 'pangolin'" >> engines.txt
+        echo "a contentless index:" >> engines.txt
+        sqlite3 od.db "create virtual table od_x2 using fts5(text, content = '')"
+        sqlite3 od.db "insert into od_x2 (rowid, text) values (1, 'a pangolin eats ants')"
+        sqlite3 od.db "select count(*) as matching, coalesce(nullif(text, ''), 'nothing stored') as what_it_returns from od_x2 where od_x2 match 'pangolin' group by 2" >> engines.txt
+        sqlite3 od.db "delete from od_x2 where rowid = 1" >> engines.txt 2>&1
+        rm -f od.db
+        echo "nothing left anywhere:" >> engines.txt
+        ls od.db 2>&1 | sed 's/.*: //' >> engines.txt
+    - id: p-ts-similarity
+      title: Closeness, and a search engine beside the database
+      goal: |
+        Work in `/home/learner/lab/exam-m49/four`. Nothing is built for you.
+
+        Name every object with an `oe_` prefix, put the SQLite file in the task folder, drop anything left from an earlier run before you start, and end with nothing of your own in the database and no file. One section needs a table of fifty thousand and sixteen words where fifty thousand of them are the first eight characters of a hash and the other sixteen are spellings planted on purpose, and another needs five hundred documents with a tag and a stored vector where one word is in every document and one word is in two of them.
+
+        Record in `close.txt` how many functions each of the three extensions brought, then how many operators the trigram one has with how many of its settings exist before any of its functions is called and how many after, then the trigrams of one six letter word with the counts for one letter and for the empty string, then four scores against the same word, then the threshold the boolean operator reads with what it answers at the default and at four fifths, then the three similarity functions on a sentence that holds the word and on the word with a suffix glued on, then a distance beside two of those scores.
+
+        Record in `indexes.txt` the same count at six thresholds, then the ten best rows, then the pages the search reads with no index, then the pages it reads with an inverted trigram index and the plan, then three patterns through that index of which one is not answered by it, then the plan for the nearest five before and after a tree index exists, then the five nearest words themselves, then five pairs by edit distance with what changing the cost of a substitution does and what the capped form returns, then the phonetic codes, then how many operator classes each of the two measures has, then the plan for a filter on edit distance, then the folded form of an accented word with the volatility that refuses an index on it, then the plan an immutable wrapper makes possible.
+
+        Record in `engine.txt` the three word counts, then the plan for a word and a column as one question, then a count per group over the matching set, then the matching set joined to another table, then how many distinct ranks the common word has with the two ranks beside each other, then what the index can bitmap and return and order, then the plan for the best five by rank, then the count a search sees inside a transaction that is rolled back and the count after it, then what the table and its index cost, then the documents loaded into an engine of your own with how many tables one declaration made, then the score of each of the two documents and of the common word, then the best match on its own, then two proximity windows and a phrase and the refusal for the other end of a word, then the count and the plan a trigram tokenizer gives for a pattern.
+
+        Record in `feed.txt` the queue row one insert makes, then the queue inside a transaction that is rolled back and the count after it, then the hole the sequence left, then fifty more documents with how deep the queue gets, then both sides before the drain, then the watermark the drain takes first, then both sides after it, then a delete that has not been drained seen from all three places, then a document the database never had, then the refusal for the field that was not thought of, then the columns on each side with the bytes of ids a common word returns and which of the two copies is smaller, then the counts and the listing that prove nothing is left.
+      folder: /home/learner/lab/exam-m49/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m49/four
+        cd /home/learner/lab/exam-m49/four
+        rm -f close.txt indexes.txt engine.txt feed.txt oe.db
+        psql -w -q -d learner -c "drop table if exists oe_w1, oe_t1, oe_q1, oe_r1" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop function if exists oe_unac(text), oe_feed()" > /dev/null 2>&1
+        psql -w -q -d learner -c "drop extension if exists pg_trgm, unaccent, fuzzystrmatch" > /dev/null 2>&1
+      hints:
+        - 'The settings the boolean operators read do not exist until something has loaded the extension library, so call one of its functions in the same session before counting them.'
+        - 'An inverted trigram index can only answer a pattern that holds a whole trigram, so a pattern with two characters between the wildcards is a sequential scan and the plan does not say why.'
+        - 'Only one of the two index kinds can produce an order, so the nearest five is a sort over the whole table until the tree index exists.'
+        - 'The queue row is written by the transaction that changed the data, so a rolled back change leaves nothing to drain and the sequence number it took is gone for good.'
+      checks:
+        - name: "The three ways to be close"
+          run: cd /home/learner/lab/exam-m49/four && test -s close.txt && cat close.txt
+          expect: |
+            how many functions each extension brought:
+            fuzzystrmatch|11
+            pg_trgm|31
+            unaccent|4
+            the trigram operators and the settings that appear once one is called:
+            10
+            0
+            t
+            3
+            the trigrams of one word and of the short cases:
+            {"  n"," nu","eg ",meg,nut,tme,utm}|7|2|{}
+            four scores against the same word:
+            1.00000000|0.40000000|0.44444400|0.00000000
+            the threshold the operator reads and what it changes:
+            0.3|t|f
+            0.8|f
+            the three similarity functions on a sentence and on a suffix:
+            0.25000000|1.00000000|1.00000000
+            0.54545500|0.85714300|0.54545500
+            a distance beside each score:
+            0.60000000|0.00000000
+        - name: "The two index kinds and the other measures"
+          run: cd /home/learner/lab/exam-m49/four && test -s indexes.txt && cat indexes.txt
+          expect: |
+            the same count at six thresholds:
+            12|10|10|6|5|1
+            the ten best rows:
+            nutmeg|1.00000000
+            nutmeeg|0.66666700
+            nutmegg|0.66666700
+            nutmegs|0.66666700
+            nutme|0.62500000
+            nutmegged|0.54545500
+            nutmg|0.44444400
+            utmeg|0.44444400
+            nutmeg and mace|0.43750000
+            nutmig|0.40000000
+            the cost with no index:
+               Buffers: shared hit=271
+            the same query with an inverted index:
+               Buffers: shared hit=16
+                                      QUERY PLAN                          
+            --------------------------------------------------------------
+             Bitmap Heap Scan on oe_w1 (actual rows=10.00 loops=1)
+               Recheck Cond: (w % 'nutmeg'::text)
+               Rows Removed by Index Recheck: 2
+               Heap Blocks: exact=1
+            three patterns through the same index:
+             Bitmap Heap Scan on oe_w1 (actual rows=10.00 loops=1)
+               ->  Bitmap Index Scan on oe_g1 (actual rows=10.00 loops=1)
+             Bitmap Heap Scan on oe_w1 (actual rows=10.00 loops=1)
+               ->  Bitmap Index Scan on oe_g1 (actual rows=10.00 loops=1)
+             Seq Scan on oe_w1 (actual rows=13.00 loops=1)
+               Rows Removed by Filter: 50003
+            the nearest five with no tree index:
+             Limit (actual rows=5.00 loops=1)
+               ->  Sort (actual rows=5.00 loops=1)
+                     Sort Key: ((w <-> 'nutmeg'::text))
+                     Sort Method: top-N heapsort  Memory: 25kB
+                     ->  Seq Scan on oe_w1 (actual rows=50016.00 loops=1)
+            the nearest five with one:
+             Limit (actual rows=5.00 loops=1)
+               ->  Index Scan using oe_s1 on oe_w1 (actual rows=5.00 loops=1)
+                     Order By: (w <-> 'nutmeg'::text)
+            the five nearest words themselves:
+            nutmeg|0.00000000
+            nutmeeg|0.33333300
+            nutmegg|0.33333300
+            nutmegs|0.33333300
+            nutme|0.37500000
+            five pairs by edit distance and what the costs do:
+            1|1|1|6|1|3
+            the phonetic codes:
+            N352|N352|4|NTMK|NTMK
+            how many operator classes each measure has:
+            2|0
+            the rows within two edits and what it costs:
+             Seq Scan on oe_w1 (actual rows=8.00 loops=1)
+               Rows Removed by Filter: 50008
+            folding an accent and the index that needs a promise:
+            cafe|4|s
+            ERROR:  functions in index expression must be marked IMMUTABLE
+            the plan the wrapper makes possible:
+             Index Scan using oe_u1 on oe_w1 (actual rows=1.00 loops=1)
+               Index Cond: (oe_unac(w) = 'nutmeg'::text)
+        - name: "What no engine outside the database can do"
+          run: cd /home/learner/lab/exam-m49/four && test -s engine.txt && cat engine.txt
+          expect: |
+            the three word counts:
+            2|500|500
+            a word and a column as one question:
+                                     QUERY PLAN                          
+            -------------------------------------------------------------
+             Bitmap Heap Scan on oe_t1 (actual rows=2.00 loops=1)
+               Recheck Cond: (doc @@ '''nutmeg'''::tsquery)
+               Filter: (tag = 0)
+               Heap Blocks: exact=2
+               ->  Bitmap Index Scan on oe_g2 (actual rows=2.00 loops=1)
+                     Index Cond: (doc @@ '''nutmeg'''::tsquery)
+                     Index Searches: 1
+            (9 rows)
+
+            a count per group over the matching set:
+            0|125
+            1|125
+            2|125
+            3|125
+            the matching set joined to another table:
+            first|125
+            fourth|125
+            second|125
+            third|125
+            why both words got the same rank:
+            1|0.06079270|0.06079270
+            what the index can return and order:
+            t|f|f
+            the plan for the best five by rank:
+             Limit (actual rows=5.00 loops=1)
+               ->  Sort (actual rows=5.00 loops=1)
+                     Sort Key: (ts_rank(doc, '''common'''::tsquery)) DESC
+                     Sort Method: top-N heapsort  Memory: 25kB
+                     ->  Seq Scan on oe_t1 (actual rows=500.00 loops=1)
+            a search inside a transaction that is rolled back, and after it:
+            3
+            2
+            what the database and its index cost:
+            106496|57344
+            standing an engine beside it:
+            500
+            what one declaration made:
+            6
+            the score for each of the two documents and for the common word:
+            200|-4.554687
+            400|-4.400136
+            the common word scores -0.000001
+            the best match on its own:
+            200
+            proximity as a window, and the end of a word:
+            2
+            1
+            1
+            Error: stepping, unknown special query: utmeg
+            the tokenizer that answers a pattern:
+            2
+            QUERY PLAN
+            `--SCAN oe_x2 VIRTUAL TABLE INDEX 0:L0
+        - name: "Feeding the engine and what the copy costs"
+          run: cd /home/learner/lab/exam-m49/four && test -s feed.txt && cat feed.txt
+          expect: |
+            the queue row one insert makes:
+            1|501|insert
+            the queue inside a transaction that is rolled back, and after it:
+            2
+            1|1
+            the hole the sequence left:
+            1|501
+            3|503
+            fifty more documents and how deep the queue gets:
+            52|53
+            both sides before the drain:
+            552
+            500
+            the watermark the drain takes first:
+            53
+            both sides after it:
+            0|552
+            552
+            a delete that has not been drained:
+            0|1
+            1
+            a document the database never had:
+            1
+            0
+            the field that was not thought of:
+            Error: in prepare, virtual tables may not be altered
+            the shape of the copy and what the result set weighs:
+            4|2088
+            2
+            172032
+            the second copy is smaller
+            nothing left anywhere:
+            0|0|0
+            No such file or directory
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-m49/four
+        rm -f close.txt indexes.txt engine.txt feed.txt oe.db
+        psql -w -d learner -q -c "create extension pg_trgm"
+        psql -w -d learner -q -c "create extension unaccent"
+        psql -w -d learner -q -c "create extension fuzzystrmatch"
+        echo "how many functions each extension brought:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select e.extname, count(*) as functions from pg_depend d join pg_extension e on e.oid = d.refobjid join pg_proc p on p.oid = d.objid where e.extname in ('pg_trgm', 'unaccent', 'fuzzystrmatch') group by e.extname order by e.extname" >> close.txt
+        echo "the trigram operators and the settings that appear once one is called:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select count(*) as operators from pg_operator o join pg_depend d on d.objid = o.oid join pg_extension e on e.oid = d.refobjid where e.extname = 'pg_trgm'" -c "select count(*) as settings_before from pg_settings where name like 'pg_trgm.%'" -c "select similarity('a', 'b') >= 0 as one_call_into_the_extension" -c "select count(*) as settings_after from pg_settings where name like 'pg_trgm.%'" >> close.txt
+        echo "the trigrams of one word and of the short cases:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select show_trgm('nutmeg') as trigrams, array_length(show_trgm('nutmeg'), 1) as how_many, array_length(show_trgm('x'), 1) as one_letter, show_trgm('')::text as nothing" >> close.txt
+        echo "four scores against the same word:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(similarity('nutmeg', 'nutmeg')::numeric, 8) as itself, round(similarity('nutmeg', 'nutmig')::numeric, 8) as one_substitution, round(similarity('nutmeg', 'nutmg')::numeric, 8) as one_shorter, round(similarity('nutmeg', 'cardamom')::numeric, 8) as unrelated" >> close.txt
+        echo "the threshold the operator reads and what it changes:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select current_setting('pg_trgm.similarity_threshold') as threshold, ('nutmeg' % 'nutmig') as above_the_default, ('nutmeg' % 'cardamom') as unrelated_above_it" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "set pg_trgm.similarity_threshold = 0.8" -c "select current_setting('pg_trgm.similarity_threshold') as threshold, ('nutmeg' % 'nutmig') as one_substitution_still_matches" >> close.txt
+        echo "the three similarity functions on a sentence and on a suffix:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(similarity('nutmeg', 'a pinch of nutmeg in the pan')::numeric, 8) as plain, round(word_similarity('nutmeg', 'a pinch of nutmeg in the pan')::numeric, 8) as best_run, round(strict_word_similarity('nutmeg', 'a pinch of nutmeg in the pan')::numeric, 8) as whole_words" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(similarity('nutmeg', 'nutmegged')::numeric, 8) as plain, round(word_similarity('nutmeg', 'nutmegged')::numeric, 8) as best_run, round(strict_word_similarity('nutmeg', 'nutmegged')::numeric, 8) as whole_words" >> close.txt
+        echo "a distance beside each score:" >> close.txt
+        psql -w -d learner -q -tA -F '|' -c "select round(('nutmeg' <-> 'nutmig')::numeric, 8) as plain_distance, round(('nutmeg' <<-> 'a pinch of nutmeg in the pan')::numeric, 8) as word_distance" >> close.txt
+        psql -w -d learner -q -c "create table oe_w1 (id int primary key, w text)"
+        psql -w -d learner -q -c "insert into oe_w1 select g, left(md5(g::text), 8) from generate_series(1, 50000) g"
+        psql -w -d learner -q -c "insert into oe_w1 values (50001, 'nutmeg'), (50002, 'nutmig'), (50003, 'nutmg'), (50004, 'nutmegg'), (50005, 'nutmeeg'), (50006, 'nutmegs'), (50007, 'cardamom'), (50008, 'turmeric'), (50009, 'a pinch of nutmeg in the pan'), (50010, 'grate the nutmeg over it'), (50011, 'nutmegged'), (50012, 'nutme'), (50013, 'utmeg'), (50014, 'muteng'), (50015, 'nutmeg and mace'), (50016, 'mace')"
+        psql -w -d learner -q -c "vacuum (analyze) oe_w1"
+        echo "the same count at six thresholds:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.2) as at_two_tenths, (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.3) as at_three_tenths, (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.4) as at_four_tenths, (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.5) as at_half, (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.6) as at_three_fifths, (select count(*) from oe_w1 where similarity(w, 'nutmeg') >= 0.7) as at_seven_tenths" >> indexes.txt
+        echo "the ten best rows:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select w, round(similarity(w, 'nutmeg')::numeric, 8) as score from oe_w1 where similarity(w, 'nutmeg') >= 0.3 order by 2 desc, 1 limit 10" >> indexes.txt
+        echo "the cost with no index:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off, buffers) select w from oe_w1 where w % 'nutmeg'" 2>&1 | grep -v "Time:" | grep "shared hit" | head -1 >> indexes.txt
+        psql -w -d learner -q -c "create index oe_g1 on oe_w1 using gin (w gin_trgm_ops)"
+        echo "the same query with an inverted index:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off, buffers) select w from oe_w1 where w % 'nutmeg'" 2>&1 | grep -v "Time:" | grep "shared hit" | head -1 >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where w % 'nutmeg'" 2>&1 | grep -v "Time:" | head -6 >> indexes.txt
+        echo "three patterns through the same index:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where w like '%utme%'" 2>&1 | grep -v "Time:" | grep -E "Scan|Rows Removed" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where w ilike '%UTME%'" 2>&1 | grep -v "Time:" | grep -E "Scan|Rows Removed" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where w like '%ut%'" 2>&1 | grep -v "Time:" | grep -E "Scan|Rows Removed" >> indexes.txt
+        echo "the nearest five with no tree index:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 order by w <-> 'nutmeg' limit 5" 2>&1 | grep -v "Time:" | grep -E "Scan|Sort|Limit" >> indexes.txt
+        psql -w -d learner -q -c "create index oe_s1 on oe_w1 using gist (w gist_trgm_ops)"
+        echo "the nearest five with one:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 order by w <-> 'nutmeg' limit 5" 2>&1 | grep -v "Time:" | grep -E "Scan|Sort|Limit|Order By" >> indexes.txt
+        echo "the five nearest words themselves:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select w, round((w <-> 'nutmeg')::numeric, 8) as distance from oe_w1 order by 2, 1 limit 5" >> indexes.txt
+        psql -w -d learner -q -c "drop index oe_s1"
+        echo "five pairs by edit distance and what the costs do:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select levenshtein('nutmeg', 'nutmig') as one_substitution, levenshtein('nutmeg', 'nutmg') as one_deletion, levenshtein('nutmeg', 'nutmegg') as one_insertion, levenshtein('nutmeg', 'cardam') as unrelated, levenshtein('nutmeg', 'nutmig', 1, 5, 1) as substitution_costing_five, levenshtein_less_equal('nutmeg', 'cardam', 2) as capped_at_two" >> indexes.txt
+        echo "the phonetic codes:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select soundex('nutmeg') as one_code, soundex('nutmig') as the_other, difference('nutmeg', 'nutmig') as on_a_scale_of_four, metaphone('nutmeg', 10) as longer_code, dmetaphone('nutmeg') as double_metaphone" >> indexes.txt
+        echo "how many operator classes each measure has:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_opclass o join pg_depend d on d.objid = o.oid join pg_extension e on e.oid = d.refobjid where e.extname = 'pg_trgm') as for_trigrams, (select count(*) from pg_opclass o join pg_depend d on d.objid = o.oid join pg_extension e on e.oid = d.refobjid where e.extname = 'fuzzystrmatch') as for_edit_distance" >> indexes.txt
+        echo "the rows within two edits and what it costs:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where levenshtein(w, 'nutmeg') <= 2" 2>&1 | grep -v "Time:" | grep -E "Scan|Rows Removed" >> indexes.txt
+        echo "folding an accent and the index that needs a promise:" >> indexes.txt
+        psql -w -d learner -q -tA -F '|' -c "select unaccent(U&'\0063\0061\0066\00E9') as folded, length(unaccent(U&'\0063\0061\0066\00E9')) as how_long, provolatile as volatility from pg_proc where proname = 'unaccent' and pronargs = 1" >> indexes.txt
+        psql -w -d learner -q -c "create index oe_u1 on oe_w1 (unaccent(w))" >> indexes.txt 2>&1
+        psql -w -d learner -q -c "create function oe_unac(t text) returns text language sql immutable return unaccent('unaccent', t)"
+        psql -w -d learner -q -c "create index oe_u1 on oe_w1 (oe_unac(w))"
+        psql -w -d learner -q -c "vacuum (analyze) oe_w1"
+        echo "the plan the wrapper makes possible:" >> indexes.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select w from oe_w1 where oe_unac(w) = 'nutmeg'" 2>&1 | grep -v "Time:" | grep -E "Scan|Index Cond" >> indexes.txt
+        psql -w -d learner -q -c "drop table oe_w1"
+        psql -w -d learner -q -c "drop function oe_unac(text)"
+        psql -w -d learner -q -c "create table oe_t1 (id int primary key, tag int, body text)"
+        psql -w -d learner -q -c "insert into oe_t1 select g, g % 4, 'this document holds common filler words and the number ' || g || case when g = 200 then ' and one small nutmeg' when g = 400 then ' and one very small nutmeg' else '' end from generate_series(1, 500) g"
+        psql -w -d learner -q -c "alter table oe_t1 add column doc tsvector generated always as (to_tsvector('english', body)) stored"
+        psql -w -d learner -q -c "create index oe_g2 on oe_t1 using gin (doc)"
+        psql -w -d learner -q -c "create table oe_r1 (tag int primary key, label text)"
+        psql -w -d learner -q -c "insert into oe_r1 values (0, 'first'), (1, 'second'), (2, 'third'), (3, 'fourth')"
+        psql -w -d learner -q -c "vacuum (analyze) oe_t1, oe_r1"
+        echo "the three word counts:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from oe_t1 where doc @@ to_tsquery('english', 'nutmeg')) as the_rare_word, (select count(*) from oe_t1 where doc @@ to_tsquery('english', 'common')) as in_every_document, (select count(*) from oe_t1) as documents" >> engine.txt
+        echo "a word and a column as one question:" >> engine.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from oe_t1 where doc @@ to_tsquery('english', 'nutmeg') and tag = 0" 2>&1 | grep -v "Time:" >> engine.txt
+        echo "a count per group over the matching set:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select tag, count(*) as n from oe_t1 where doc @@ to_tsquery('english', 'common') group by tag order by tag" >> engine.txt
+        echo "the matching set joined to another table:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select r.label, count(*) as n from oe_t1 t join oe_r1 r on r.tag = t.tag where t.doc @@ to_tsquery('english', 'common') group by r.label order by r.label" >> engine.txt
+        echo "why both words got the same rank:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(distinct ts_rank(doc, to_tsquery('english', 'common'))) from oe_t1 where doc @@ to_tsquery('english', 'common')) as distinct_ranks_of_the_common_word, (select round(ts_rank(doc, to_tsquery('english', 'common'))::numeric, 8) from oe_t1 where id = 200) as the_common_word, (select round(ts_rank(doc, to_tsquery('english', 'nutmeg'))::numeric, 8) from oe_t1 where id = 200) as the_rare_word" >> engine.txt
+        echo "what the index can return and order:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_index_has_property('oe_g2'::regclass, 'bitmap_scan') as bitmap_scan, pg_index_column_has_property('oe_g2'::regclass, 1, 'returnable') as can_return, pg_index_column_has_property('oe_g2'::regclass, 1, 'orderable') as can_order" >> engine.txt
+        echo "the plan for the best five by rank:" >> engine.txt
+        psql -w -d learner -q -c "explain (analyze, timing off, costs off, buffers off) select id from oe_t1 where doc @@ to_tsquery('english', 'common') order by ts_rank(doc, to_tsquery('english', 'common')) desc limit 5" 2>&1 | grep -v "Time:" | grep -E "Scan|Sort|Limit" >> engine.txt
+        echo "a search inside a transaction that is rolled back, and after it:" >> engine.txt
+        psql -w -d learner -q -c "begin" -c "insert into oe_t1 (id, tag, body) values (9001, 0, 'another nutmeg in flight')" -c "select count(*) as while_it_is_in_flight from oe_t1 where doc @@ to_tsquery('english', 'nutmeg')" -c "rollback" -tA >> engine.txt
+        psql -w -d learner -q -tA -c "select count(*) as after_it_was_rolled_back from oe_t1 where doc @@ to_tsquery('english', 'nutmeg')" >> engine.txt
+        psql -w -d learner -q -c "vacuum (analyze) oe_t1"
+        echo "what the database and its index cost:" >> engine.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('oe_t1') as table_bytes, pg_relation_size('oe_g2') as index_bytes" >> engine.txt
+        echo "standing an engine beside it:" >> engine.txt
+        sqlite3 oe.db "create virtual table oe_x1 using fts5(doc_id unindexed, text)"
+        psql -w -d learner -q -tA -F '|' -c "select id, body from oe_t1 order by id" | sqlite3 oe.db ".mode list" ".separator |" ".import /dev/stdin oe_x1"
+        sqlite3 oe.db "select count(*) as loaded from oe_x1" >> engine.txt
+        echo "what one declaration made:" >> engine.txt
+        sqlite3 oe.db "select count(*) as tables from sqlite_master where type = 'table' and name like 'oe_x1%'" >> engine.txt
+        echo "the score for each of the two documents and for the common word:" >> engine.txt
+        sqlite3 oe.db "select doc_id, printf('%.6f', bm25(oe_x1)) as score from oe_x1 where oe_x1 match 'nutmeg' order by doc_id" >> engine.txt
+        sqlite3 oe.db "select printf('%.6f', bm25(oe_x1)) from oe_x1 where oe_x1 match 'common'" | sort -u | sed 's/^/the common word scores /' >> engine.txt
+        echo "the best match on its own:" >> engine.txt
+        sqlite3 oe.db "select doc_id from oe_x1 where oe_x1 match 'nutmeg' order by bm25(oe_x1) limit 1" >> engine.txt
+        echo "proximity as a window, and the end of a word:" >> engine.txt
+        sqlite3 oe.db "select count(*) as a_window_of_two from oe_x1 where oe_x1 match 'NEAR(one nutmeg, 2)'" >> engine.txt
+        sqlite3 oe.db "select count(*) as a_window_of_one from oe_x1 where oe_x1 match 'NEAR(one nutmeg, 1)'" >> engine.txt
+        sqlite3 oe.db "select count(*) as a_phrase from oe_x1 where oe_x1 match '\"one small nutmeg\"'" >> engine.txt
+        sqlite3 oe.db "select count(*) from oe_x1 where oe_x1 match '*utmeg'" >> engine.txt 2>&1
+        echo "the tokenizer that answers a pattern:" >> engine.txt
+        sqlite3 oe.db "create virtual table oe_x2 using fts5(text, tokenize = 'trigram')"
+        sqlite3 oe.db "insert into oe_x2 select text from oe_x1"
+        sqlite3 oe.db "select count(*) as a_pattern_with_the_trigram_tokenizer from oe_x2 where text like '%utme%'" >> engine.txt
+        sqlite3 oe.db "explain query plan select rowid from oe_x2 where text like '%utme%'" >> engine.txt
+        sqlite3 oe.db "drop table oe_x2"
+        sqlite3 oe.db "vacuum"
+        psql -w -d learner -q -c "create table oe_q1 (seq bigserial primary key, doc_id int not null, op text not null)"
+        psql -w -d learner -q -c "create function oe_feed() returns trigger language plpgsql as 'begin insert into oe_q1 (doc_id, op) values (coalesce(new.id, old.id), lower(tg_op)); return null; end'"
+        psql -w -d learner -q -c "create trigger oe_tr1 after insert or update or delete on oe_t1 for each row execute function oe_feed()"
+        echo "the queue row one insert makes:" >> feed.txt
+        psql -w -d learner -q -c "insert into oe_t1 (id, tag, body) values (501, 1, 'a nutmeg arrives late')"
+        psql -w -d learner -q -tA -F '|' -c "select seq, doc_id, op from oe_q1 order by seq" >> feed.txt
+        echo "the queue inside a transaction that is rolled back, and after it:" >> feed.txt
+        psql -w -d learner -q -c "begin" -c "insert into oe_t1 (id, tag, body) values (502, 2, 'a nutmeg that never arrives')" -c "select count(*) as queued_while_in_flight from oe_q1" -c "rollback" -tA >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select count(*) as queued_after, max(seq) as highest_number from oe_q1" >> feed.txt
+        echo "the hole the sequence left:" >> feed.txt
+        psql -w -d learner -q -c "insert into oe_t1 (id, tag, body) values (503, 3, 'a third nutmeg')"
+        psql -w -d learner -q -tA -F '|' -c "select seq, doc_id from oe_q1 order by seq" >> feed.txt
+        echo "fifty more documents and how deep the queue gets:" >> feed.txt
+        psql -w -d learner -q -c "insert into oe_t1 (id, tag, body) select g, g % 4, 'this document holds common filler words and the number ' || g from generate_series(504, 553) g"
+        psql -w -d learner -q -tA -F '|' -c "select count(*) as queued, max(seq) as highest_number from oe_q1" >> feed.txt
+        echo "both sides before the drain:" >> feed.txt
+        psql -w -d learner -q -tA -c "select count(*) as in_the_database from oe_t1" >> feed.txt
+        sqlite3 oe.db "select count(*) as in_the_engine from oe_x1" >> feed.txt
+        echo "the watermark the drain takes first:" >> feed.txt
+        S1=$(psql -w -d learner -q -tA -c "select coalesce(max(seq), 0) from oe_q1")
+        echo "$S1" >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select q.seq, q.doc_id, q.op, coalesce(t.body, '') from oe_q1 q left join oe_t1 t on t.id = q.doc_id where q.seq <= $S1 order by q.seq" | while IFS='|' read -r A B C D; do sqlite3 oe.db "delete from oe_x1 where doc_id = '$B'"; if [ "$C" != "delete" ]; then sqlite3 oe.db "insert into oe_x1 (doc_id, text) values ('$B', '$D')"; fi; done
+        psql -w -d learner -q -c "delete from oe_q1 where seq <= $S1"
+        echo "both sides after it:" >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from oe_q1) as still_queued, (select count(*) from oe_t1) as in_the_database" >> feed.txt
+        sqlite3 oe.db "select count(*) as in_the_engine from oe_x1" >> feed.txt
+        echo "a delete that has not been drained:" >> feed.txt
+        psql -w -d learner -q -c "delete from oe_t1 where id = 200"
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from oe_t1 where id = 200) as in_the_database, (select count(*) from oe_q1) as waiting_in_the_queue" >> feed.txt
+        sqlite3 oe.db "select count(*) as still_in_the_engine from oe_x1 where doc_id = '200'" >> feed.txt
+        echo "a document the database never had:" >> feed.txt
+        sqlite3 oe.db "insert into oe_x1 (doc_id, text) values ('99999', 'a nutmeg nobody stored')"
+        sqlite3 oe.db "select count(*) as in_the_engine from oe_x1 where doc_id = '99999'" >> feed.txt
+        psql -w -d learner -q -tA -c "select count(*) as in_the_database from oe_t1 where id = 99999" >> feed.txt
+        echo "the field that was not thought of:" >> feed.txt
+        sqlite3 oe.db "alter table oe_x1 add column tag" >> feed.txt 2>&1
+        echo "the shape of the copy and what the result set weighs:" >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from information_schema.columns where table_name = 'oe_t1') as columns_in_the_database, (select sum(length(id::text) + 1) from oe_t1 where doc @@ to_tsquery('english', 'common')) as bytes_of_ids" >> feed.txt
+        sqlite3 oe.db "select count(*) as columns_in_the_engine from pragma_table_info('oe_x1')" >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select pg_relation_size('oe_t1') + pg_relation_size('oe_g2') as both_in_the_database" >> feed.txt
+        P1=$(psql -w -d learner -q -tA -c "select pg_relation_size('oe_t1') + pg_relation_size('oe_g2')")
+        E1=$(stat -c %s oe.db)
+        [ $E1 -lt $P1 ] && echo "the second copy is smaller" >> feed.txt || echo "the second copy is larger" >> feed.txt
+        psql -w -d learner -q -c "drop trigger oe_tr1 on oe_t1"
+        psql -w -d learner -q -c "drop function oe_feed()"
+        psql -w -d learner -q -c "drop table oe_t1, oe_q1, oe_r1"
+        psql -w -d learner -q -c "drop extension pg_trgm"
+        psql -w -d learner -q -c "drop extension unaccent"
+        psql -w -d learner -q -c "drop extension fuzzystrmatch"
+        rm -f oe.db
+        echo "nothing left anywhere:" >> feed.txt
+        psql -w -d learner -q -tA -F '|' -c "select (select count(*) from pg_tables where schemaname = 'public' and tablename like 'oe%') as tables_left, (select count(*) from pg_extension where extname in ('pg_trgm', 'unaccent', 'fuzzystrmatch')) as extensions_left, (select count(*) from pg_proc where proname like 'oe%' and pronamespace = 'public'::regnamespace) as functions_left" >> feed.txt
+        ls oe.db 2>&1 | sed 's/.*: //' >> feed.txt

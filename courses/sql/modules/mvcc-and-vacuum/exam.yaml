@@ -1,0 +1,1000 @@
+id: mvcc-and-vacuum-exam
+title: "[[mvcc-and-vacuum]] exam: versions, visibility and the space they cost"
+intro: |
+  Questions on the update that writes a second copy of a row and the six columns that describe it, the snapshot that decides which copy a statement sees and the bit the first reader writes back into the page, the two numbers that say how much of a file is nothing and the five functions that each answer a different question about the size of a table, the report an ordinary vacuum prints and the eleven labels in it beside the command with the similar name that rewrites the file, the sixteen settings the daemon decides by and the arithmetic you can do yourself, the counter that goes round and the two bits that stop a row ever having to be compared against it again, and the five things that can hold the removal horizon back of which only two are a session anybody would notice. Fifteen drawn per attempt.
+
+  The practical part asks you to read two versions of one row off a raw page and watch the first reader pay for the lookup, to measure what dead versions cost and what each kind of cleanup gives back, to take a planner estimate from nothing to exact and prove which command rewrote the file, and to compute the daemon's two lines for yourself, freeze a table and then find the session that stops a vacuum removing anything.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rv-what-an-update-does
+    question: "What does an UPDATE of one column of one row do to the heap?"
+    options:
+      - text: It writes a complete new version of the row and marks the old one as superseded
+        correct: true
+      - It changes the column in place and leaves the rest of the row alone
+      - It writes only the changed column to a side file
+      - It deletes the row and inserts a new one in the same position
+    explain: "There is no in-place update. The old version stays on a page with its xmax set to the updating transaction, and the new version is written wherever there is room, which is why an update of every row in a table nearly doubles its size."
+  - id: e-rv-six-columns
+    question: "Which pair of system columns says which transaction wrote a version and which superseded it?"
+    options:
+      - text: xmin and xmax
+        correct: true
+      - ctid and tableoid
+      - cmin and cmax
+      - xmin and ctid
+    explain: "xmin is the writer and xmax is the transaction that deleted or updated it, zero while nothing has. cmin and cmax are command ids within a transaction, ctid is the position, and tableoid is the table, which only means anything when reading from a partitioned parent."
+  - id: e-rv-ctid-is-not-an-id
+    question: "Why is ctid not an identifier for a row?"
+    options:
+      - text: It is the page and line pointer the version sits at, so every update of the row changes it
+        correct: true
+      - It is an identifier, but only within one transaction
+      - It is random and assigned at insert
+      - It identifies the row but is reused after a vacuum
+    explain: "A ctid is a position. An application that stores one and comes back later may find a version that no longer exists, which is why a primary key exists and why a full rewrite of a table invalidates every ctid anybody wrote down."
+  - id: e-rv-hot-update
+    question: "What makes an update heap-only?"
+    options:
+      - text: No indexed column changed and the new version fits on the same page, so no index entry is needed
+        correct: true
+      - The table has no indexes at all
+      - The update ran inside an explicit transaction
+      - The row was smaller after the update than before
+    explain: "Both conditions have to hold. The index entry still points at the old line pointer and a chain on the page leads to the current version, which is why an update of an unindexed column is enormously cheaper than one that touches the key."
+  - id: e-rv-index-entries
+    question: "A table has one index. An update changes the indexed column. How many index entries now exist for that row?"
+    options:
+      - text: Two, one for each version, until a vacuum removes the entry pointing at the dead one
+        correct: true
+      - One, because the index entry is updated in place
+      - One, because the index is rebuilt at commit
+      - Two, but the second is only created at the next vacuum
+    explain: "Every version that an index can reach needs its own entry. This is the expensive half of an update on a heavily indexed table, and the expensive half of the vacuum that cleans up after it."
+  - id: e-rv-vacuum-and-size
+    question: "Every row in a table is updated and the table doubles in size. An ordinary vacuum then runs. What happens to the file?"
+    options:
+      - text: It stays the same size, with half of it now free space this table can reuse
+        correct: true
+      - It halves, because the dead versions are removed
+      - It grows further while the vacuum works, then halves
+      - It stays the same size and the free space is returned to the operating system
+    explain: "Vacuum gives space back to the table, not to the operating system. Only pages at the very end of a file can be handed back, and only a full rewrite or a reclaim command moves the rest."
+  - id: e-rv-dead-after-rollback
+    question: "A transaction updates a thousand rows and rolls back. What is in the table?"
+    options:
+      - text: A thousand live rows and a thousand dead versions, because the rollback did not unwrite anything
+        correct: true
+      - A thousand live rows and nothing else
+      - A thousand live rows, and the dead versions are removed at the rollback
+      - Two thousand live rows until the next vacuum
+    explain: "The new versions were written to pages before the outcome was known. A rollback makes them invisible, not absent, and they wait for a vacuum exactly as a committed update's old versions do."
+  - id: e-rv-line-pointer
+    question: "A vacuum removes a dead version from a page. What happens to the line pointer it occupied?"
+    options:
+      - text: It is freed for reuse, which is why the page can hold new versions without the file growing
+        correct: true
+      - It is removed, and the later line pointers shift down
+      - It stays pointing at the dead version until the page is rewritten
+      - It is removed, and every index entry is renumbered
+    explain: "Line pointers cannot shift, because index entries hold their numbers. They are marked unused and reused, which is how a table of stable size absorbs updates for ever."
+  - id: e-rv-pruning
+    question: "A select on a page with several dead heap-only versions can remove them without any vacuum. What is that called?"
+    options:
+      - text: Page pruning, which happens during ordinary access when a page is visited
+        correct: true
+      - An implicit vacuum, which updates the statistics too
+      - A checkpoint, which cleans pages as it writes them
+      - Nothing, only vacuum can remove a version
+    explain: "Pruning removes versions whose whole chain is dead from the page being visited, with no index work. It is why a small table full of heap-only updates often needs no vacuum at all, and why a demonstration that wants dead rows to survive has to create them after the holder took its snapshot."
+  - id: e-rv-mysql-undo
+    question: "Where does InnoDB put the previous version of an updated row?"
+    options:
+      - text: In the undo log, with the row in the index updated in place
+        correct: true
+      - On the same page as the new version, as PostgreSQL does
+      - In a shadow copy of the table
+      - Nowhere, because it locks readers out instead
+    explain: "The clustered index holds the current row and a pointer back through the undo records. An update-heavy table therefore does not double in the same way, and the thing that grows instead is the undo log and its history list."
+  - id: e-rv-sqlite-versions
+    question: "How many versions of a row does SQLite keep?"
+    options:
+      - text: One, because a writer holds the whole file and there is nobody to hide an old version from
+        correct: true
+      - Two, the current one and the one in the rollback journal
+      - As many as there are open read transactions
+      - One per page in the write-ahead log
+    explain: "There is no versioning to choose between, which is why none of this module's row-level machinery exists there. The old content is in the journal or the log for recovery, not for other readers to see."
+  - id: e-rv-two-versions-visible
+    question: "A page holds three versions of one row. How many does a query return?"
+    options:
+      - text: One, chosen by the statement's snapshot
+        correct: true
+      - Three, because all three are on the page
+      - One, chosen by whichever has the highest xmin
+      - It depends on the isolation level, which may return two
+    explain: "The page is not the answer, it is the raw material. A snapshot and the commit log decide which single version each statement can see, and the raw page is the only way to see all three at once."
+  - id: e-sv-three-parts
+    question: "A snapshot prints as three parts. What are they?"
+    options:
+      - text: The oldest transaction still running, the cut-off above which everything is invisible, and the list of transactions below the cut-off that were still running
+        correct: true
+      - The transaction id, the command id and the isolation level
+      - The first and last visible row positions and the table
+      - The oldest and newest committed transactions and the current time
+    explain: "The third part is often empty, so a printed snapshot frequently ends in a colon with nothing after it. The cut-off handles everything issued after the snapshot in one stroke and the list handles the holes."
+  - id: e-sv-missing-from-the-list
+    question: "A transaction is running, and it is not in the snapshot's list. How is that possible?"
+    options:
+      - text: Its id is at or above the cut-off, so it is already invisible by being above it and there is nothing to list
+        correct: true
+      - The list only holds transactions that have written something
+      - The list is a sample, not a complete record
+      - It has not yet run its first statement
+    explain: "The list exists for transactions below the cut-off, which would otherwise look committed. A transaction newer than the snapshot needs no entry, and it appears in the list only once the cut-off has moved past it."
+  - id: e-sv-no-id
+    question: "A transaction has run three selects and nothing else. What is its transaction id?"
+    options:
+      - text: It has none, because ids are a finite resource and reading does not need one
+        correct: true
+      - The id of the last transaction that committed
+      - Zero, which is reserved for readers
+      - It has one, assigned at the first statement
+    explain: "An id appears the moment it writes. This is why the function that answers the question without assigning one exists, and why a read-only session can still hold a horizon with no id at all."
+  - id: e-sv-xact-status
+    question: "Which three answers can the commit log give about a transaction id?"
+    options:
+      - text: Committed, aborted and in progress
+        correct: true
+      - Committed and aborted only
+      - Visible, invisible and frozen
+      - Committed, rolled back and frozen
+    explain: "Visibility needs both the snapshot, which says which ids were running, and the commit log, which says how each one ended. The flag bits in a row header are a cache of exactly these answers."
+  - id: e-sv-own-snapshot
+    question: "Is a transaction visible in its own snapshot?"
+    options:
+      - text: No, because its id is at the cut-off, and reading its own writes is handled by command ids instead
+        correct: true
+      - Yes, otherwise it could not read its own writes
+      - Yes, because it is in the list of running transactions
+      - Only at repeatable read
+    explain: "The two mechanisms are separate and it is easy to conflate them. The snapshot decides what other transactions did, and the command ids decide what this one did earlier in itself."
+  - id: e-sv-when-taken
+    question: "At the default isolation level, when is a snapshot taken?"
+    options:
+      - text: At the start of each statement, so two statements in one transaction can see different data
+        correct: true
+      - At BEGIN, and held until COMMIT
+      - At the first write
+      - Once per connection
+    explain: "Read committed takes a fresh snapshot per statement, which is why a transaction that waits between two selects can see rows committed in between. One level up, one snapshot is taken by the first query and kept."
+  - id: e-sv-hint-bits
+    question: "A row has just been inserted and committed, and nobody has read it. Is the committed flag bit in its header set?"
+    options:
+      - text: No, it is written back the first time a reader works the answer out of the commit log
+        correct: true
+      - Yes, the committing transaction sets it
+      - Yes, the write-ahead log sets it at commit
+      - No, and only vacuum ever sets it
+    explain: "That is why the first query over freshly written data is slower than the ones after it, and why a plain select can dirty pages and cause write traffic in a read-only workload. Reading the raw page does not count, because it performs no visibility check."
+  - id: e-sv-map-who-sets-it
+    question: "Which process sets the all-visible bit in the visibility map?"
+    options:
+      - text: Vacuum, which is why a table that nobody deletes from still needs vacuuming
+        correct: true
+      - The transaction that wrote the rows, at commit
+      - The first reader of the page
+      - The checkpointer, when it writes the page out
+    explain: "Neither the writer nor the reader marks the page. Until a vacuum visits, every page is unmarked however long ago its rows committed, and no index-only scan can skip the table."
+  - id: e-sv-index-only
+    question: "Why does an index-only scan need the visibility map?"
+    options:
+      - text: An index entry says nothing about visibility, so without an all-visible page the row has to be visited anyway
+        correct: true
+      - To find out which pages the index covers
+      - To know which index entries are dead
+      - It does not, it needs only the index
+    explain: "The map is what makes the scan possible. One updated row clears the bit on two pages, the old version's and the new one's, and the plan then reports heap fetches while still being called index-only, because the name describes what it tried to do."
+  - id: e-sv-second-bit
+    question: "What sets the all-frozen bit in the visibility map?"
+    options:
+      - text: Only a vacuum that freezes, either because it was told to or because the table was old enough
+        correct: true
+      - Any ordinary vacuum, at the same time as the all-visible bit
+      - The first reader after a freeze
+      - A checkpoint
+    explain: "The two bits are separate and an ordinary vacuum on a young table sets only the first. The second is the one that lets a wraparound vacuum skip the page entirely."
+  - id: e-sv-mysql-read-view
+    question: "A MySQL transaction at the default level runs BEGIN, waits four seconds while another session commits, then reads. What does it see?"
+    options:
+      - text: The committed row, because its read view is created at the first read and not at the BEGIN
+        correct: true
+      - Not the row, because the view was fixed at BEGIN
+      - An error about a changed snapshot
+      - The row, but only after a commit and a second read
+    explain: "Four extra words on the begin fix the view at the instant it starts. PostgreSQL has no equivalent, since its snapshot is taken by the first query and cannot be taken earlier, and the portable fact is that a transaction opened early and read late reads the database as of the read."
+  - id: e-sv-sqlite-data-version
+    question: "What does SQLite offer in place of a snapshot?"
+    options:
+      - text: A file-wide counter that tells a connection somebody else has committed since it last looked
+        correct: true
+      - A per-row version number
+      - A list of running transactions
+      - A read view per transaction, as MySQL has
+    explain: "That is enough to invalidate a cache and nothing like enough to choose between versions, because the question never arises. A reader holds the file still instead."
+  - id: e-db-what-bloat-is
+    question: "Which extension reads every page of a table to give exact live and dead byte counts?"
+    options:
+      - text: pgstattuple
+        correct: true
+      - pageinspect
+      - pg_visibility
+      - amcheck
+    explain: "It answers seven columns including the file length, the live and dead tuple counts and their bytes, and the free space. The price is a full read of the table, which is why the approximate form exists."
+  - id: e-db-free-space-on-load
+    question: "A freshly loaded table reports ten per cent free space. Is that waste?"
+    options:
+      - text: No, it is the ends of pages where no further row would fit
+        correct: true
+      - Yes, it is space left by the loader and reclaimed by the first vacuum
+      - Yes, it is dead versions not yet counted
+      - No, it is the free space map
+    explain: "A page is a fixed size and rows do not divide into it evenly. Ten per cent at the ends of pages is normal, and it is the number to compare a bloated table against rather than zero."
+  - id: e-db-exact-or-estimate
+    question: "What does the approximate form of the measurement use instead of reading every page?"
+    options:
+      - text: The visibility and free space maps, which is cheap enough to run across a whole database
+        correct: true
+      - The planner's row estimate
+      - A sample of a few hundred random pages
+      - The statistics collector's counters only
+    explain: "It came within two tenths of a percentage point of the exact figure, which is far more precision than the decision needs, since the only thing the number is usually used for is telling a bloated table from a healthy one."
+  - id: e-db-which-size
+    question: "Which function answers the size of a table including its indexes and its out-of-line storage?"
+    options:
+      - text: pg_total_relation_size
+        correct: true
+      - pg_relation_size
+      - pg_table_size
+      - pg_indexes_size
+    explain: "The heap alone is what the bloat measurement calls the table length, the table size adds the maps and the out-of-line storage table, and the total adds the indexes. A monitoring query that reports one of these as the size of the table is telling you something true and not the thing you wanted."
+  - id: e-db-truncate-from-the-end
+    question: "Two identical tables each lose half their rows, one the newest half and one the oldest. Which file gets shorter after a vacuum?"
+    options:
+      - text: The one whose newest rows went, because the empty pages are at the end
+        correct: true
+      - Both, because vacuum compacts the file
+      - Neither, because vacuum never shortens a file
+      - The one whose oldest rows went, because the survivors move down
+    explain: "Vacuum cannot move a surviving row, because moving it changes its position and positions are what indexes hold. Empty pages at the end can be handed back, which is why the first case rarely needs attention and the second eventually does."
+  - id: e-db-index-bloat
+    question: "Half an index's entries are deleted and the table is vacuumed. What happened to the index?"
+    options:
+      - text: The entries went and the pages stayed, at half their density, because vacuum does not merge index pages
+        correct: true
+      - The pages were merged and the index halved
+      - Nothing, because index entries are removed only by a rebuild
+      - The index was rebuilt automatically
+    explain: "Merging pages in a tree other sessions are reading is harder than it looks, so it is not attempted. Heap bloat is a vacuum problem and index bloat is a rebuild problem, and a scattered delete pattern leaves the index in worse shape than the heap."
+  - id: e-db-the-holder
+    question: "A vacuum runs on a table with five hundred dead versions while another session sits in a transaction holding one snapshot. What does it remove?"
+    options:
+      - text: Nothing, and the exact and estimated counts agree that nothing was removed
+        correct: true
+      - All five hundred, because the other session is not writing
+      - Half of them, those older than the snapshot
+      - Nothing, and it reports an error about a concurrent transaction
+    explain: "This is the mechanism behind every story about a disk filled by one forgotten session. Nothing is wrong with the vacuum or the table or the settings, since the vacuum ran and had nothing it was allowed to touch."
+  - id: e-db-fillfactor
+    question: "What does lowering a table's fillfactor buy?"
+    options:
+      - text: Room on each page for later versions, so more updates can be heap-only and the index churns less
+        correct: true
+      - A smaller table, because rows are packed tighter
+      - Faster sequential scans
+      - Fewer pages read per index lookup
+    explain: "Half of every page reserved turned ninety-nine heap-only updates into two and a half thousand and saved five pages, at the price of starting out twice as large. A write-once table wants the default, because reserved space there is waste that never gets used."
+  - id: e-db-fillfactor-when-applied
+    question: "A table already holds a million rows and its fillfactor is lowered. What changes?"
+    options:
+      - text: Nothing until the pages are written again, because the setting applies only to pages written after it is set
+        correct: true
+      - Every page is rewritten with the new reserve at the next vacuum
+      - The change is rejected on a non-empty table
+      - The table is rewritten immediately
+    explain: "A rewrite is what applies it to existing data. This is why the setting belongs in the create statement for a table you know will be updated, rather than being discovered as a fix later."
+  - id: e-db-vacuum-gives-back
+    question: "Who gets the space an ordinary vacuum frees?"
+    options:
+      - text: The table, which can reuse it for new versions
+        correct: true
+      - The operating system, as free disk space
+      - The tablespace, for any table in it
+      - Nobody, until a full rewrite runs
+    explain: "This is the single most surprising number in the module, and the reason a table that has been vacuumed still occupies the same space on disk. It is not a failure, it is the design."
+  - id: e-db-mysql-free-space-cache
+    question: "A MySQL table loses ninety per cent of its rows and the information schema still reports no free space. Why?"
+    options:
+      - text: The per-table figures are cached for a day by default, so a query without the session setting in front of it can report numbers from before the delete
+        correct: true
+      - The delete has not been purged yet
+      - Free space is only reported after an optimize
+      - The information schema never reports free space for InnoDB
+    explain: "With the cache off it is still an estimate. Reporting the information schema's row count as the number of rows in a table is wrong by a margin nobody can predict, for the same reason."
+  - id: e-db-sqlite-incremental
+    question: "Which SQLite setting lets a file really shrink without a full rewrite?"
+    options:
+      - text: Incremental reclaim, chosen when the database is created so the pointer map exists from the beginning
+        correct: true
+      - The page cache size
+      - Write-ahead mode
+      - The journal size limit
+    explain: "Without that pointer map there is no way to know which page to move where, so the pragma is accepted, does nothing and reports no error. The only route back is the full rewrite, and the choice is made once at creation, in practice by a library's defaults."
+  - id: e-va-four-info-lines
+    question: "A verbose vacuum of one table prints four information lines. Why four?"
+    options:
+      - text: The out-of-line storage table is vacuumed in the same command and reported on separately
+        correct: true
+      - One line per index, plus the table
+      - One line per phase of the vacuum
+      - Three are progress and one is the result
+    explain: "A table with a text column owns a storage table whether or not any value is long enough to live there. The command does both and the report says so, which is the first thing to notice before reading any of the numbers."
+  - id: e-va-index-scan-needed
+    question: "Why does the report single out whether an index scan was needed?"
+    options:
+      - text: Removing index entries that point at dead line pointers is the expensive half of a vacuum on an indexed table
+        correct: true
+      - Because an index scan means the index is corrupt
+      - Because it decides whether the statistics were updated
+      - Because it is the only part that can be switched off
+    explain: "Dead line pointers cannot be freed while an index still points at them, so the index has to be scanned. That is the work the index cleanup switch defers, and the reason a vacuum of a table with many indexes takes far longer than its size suggests."
+  - id: e-va-reltuples-minus-one
+    question: "A new table of five thousand rows reports reltuples of minus one. What does that mean?"
+    options:
+      - text: Nobody has looked yet, which is deliberately different from zero
+        correct: true
+      - The table is empty
+      - The value overflowed
+      - The statistics are stale and must be reset
+    explain: "Zero is the honest answer for an empty table, so a separate value is needed for not knowing. The planner falls back to a row count worked out from the size of the file, which is how an estimate of twenty-six appeared for a true seven hundred and fourteen."
+  - id: e-va-analyze-what-it-fixes
+    question: "One ANALYZE takes an estimate from twenty-six rows to seven hundred and fourteen, which is exactly right. Where did the new number come from?"
+    options:
+      - text: The row count times the stored frequency of that value in the list of common values
+        correct: true
+      - A count of the matching rows during the analyze
+      - The histogram's bucket width
+      - The index's statistics
+    explain: "Fourteen and three tenths per cent is a seventh, and a seventh of five thousand is seven hundred and fourteen. On a table with an index it is exactly this number that decides between the two access methods."
+  - id: e-va-n-distinct-minus-one
+    question: "A column's n_distinct is minus one. What does that say?"
+    options:
+      - text: It is a ratio rather than a count, meaning every value is distinct
+        correct: true
+      - The column has not been analyzed
+      - The column is entirely null
+      - There are more distinct values than rows, which is impossible and flagged
+    explain: "Storing it as a ratio means the estimate survives the table doubling, which a count would not. A positive number is a count of distinct values and a negative one is a fraction of the row count."
+  - id: e-va-mcv-or-histogram
+    question: "Why does a column with seven values get a list of common values and no histogram, while a key column gets neither?"
+    options:
+      - text: Seven values all fit in the list, leaving nothing for a histogram to describe, and five thousand distinct values with no favourites leave nothing to list
+        correct: true
+      - Histograms are only built for text columns
+      - The key column is indexed, so its statistics live in the index
+      - A column gets a histogram only when it has more than a hundred values
+    explain: "The two arrays are alternatives for most columns, not a pair. The correlation beside them is the number that decides whether an index scan over a range reads in long runs or jumps about."
+  - id: e-va-sample-size
+    question: "The statistics target is a hundred. How much of a fifty million row table does ANALYZE read?"
+    options:
+      - text: Thirty thousand rows from a few thousand random pages, whatever the table holds
+        correct: true
+      - All of it, because the target is a number of buckets
+      - One per cent of it
+      - A hundred pages
+    explain: "The target is three hundred times itself in rows sampled. On a small table that happens to be the whole table and the figures are exact; on a large one they are projected, which is why a row count from the statistics is never the number of rows."
+  - id: e-va-vacuum-full-mechanism
+    question: "What does VACUUM FULL actually do?"
+    options:
+      - text: It writes a new file containing only the live rows and rebuilds the indexes
+        correct: true
+      - It vacuums every page rather than only the dirty ones
+      - It vacuums the table and all its indexes without rewriting them
+      - It vacuums every table in the database
+    explain: "The three consequences follow from the mechanism. Room for a second copy is needed exactly when somebody is running it because the disk is filling, the indexes are rebuilt which is both a benefit and much of the cost, and the lock excludes readers."
+  - id: e-va-full-and-readers
+    question: "A reader holds a snapshot and a read lock on a table for eight seconds. An ordinary vacuum and a full one are each tried. What happens?"
+    options:
+      - text: The ordinary one returns at once and the full one waits, because there is no version of a rewrite that lets somebody read the old file halfway through
+        correct: true
+      - Both wait for the reader
+      - Both return at once
+      - The ordinary one waits and the full one proceeds, because it takes a new file
+    explain: "An open snapshot limits what an ordinary vacuum may remove rather than making it wait, which is why it can run on a live system. That settles the scheduling in one bit."
+  - id: e-va-truncate-off
+    question: "What does turning truncation off in a vacuum avoid?"
+    options:
+      - text: The brief exclusive lock needed to tell everybody the pages at the end of the file no longer exist
+        correct: true
+      - The index scan
+      - Writing the visibility map
+      - Freezing rows
+    explain: "That lock is sometimes the only part of a vacuum anybody notices. With the switch the file stayed at six pages, and the next vacuum without it dropped the same table to two."
+  - id: e-va-index-cleanup-off
+    question: "A vacuum runs with index cleanup off, and then an ordinary one runs. What does the second one report?"
+    options:
+      - text: No tuples removed, and it does the full index scan anyway
+        correct: true
+      - The same work again, with the dead line pointers now freed without an index scan
+      - An error, because the previous vacuum left the table inconsistent
+      - Nothing to do, because the first vacuum finished the work
+    explain: "The switch defers the work rather than saving it. What it buys is a vacuum that finishes quickly when the reason for running it has nothing to do with indexes."
+  - id: e-va-index-vacuum-count
+    question: "The progress view shows an index vacuum count above one. What does that mean?"
+    options:
+      - text: The dead line pointers did not fit in memory, so every index is being scanned more than once
+        correct: true
+      - More than one index is being vacuumed
+      - The vacuum has been restarted
+      - The table is being vacuumed aggressively
+    explain: "It is the commonest reason a vacuum takes far longer than expected, and the fix is a memory setting rather than anything about the table. The phase column says where the time is going and the block counters give a percentage."
+  - id: e-av-two-lines
+    question: "What decides whether the daemon vacuums a table?"
+    options:
+      - text: A fixed threshold plus a fraction of the stored row count, compared against the counter of dead rows
+        correct: true
+      - The age of the table's oldest transaction id alone
+      - The size of the table in pages
+      - A fixed number of dead rows, the same for every table
+    explain: "Fifty plus a fifth of the row count for a vacuum, fifty plus a tenth for an analyze, worked out separately for the two jobs against two counters the collector maintains. It is arithmetic you can do yourself, which is the fastest way to find out why an untouched table has not been vacuumed."
+  - id: e-av-scale-factor-on-a-big-table
+    question: "Why does the default fraction matter most on the largest tables?"
+    options:
+      - text: A fifth of a billion rows is two hundred million dead rows before anything happens
+        correct: true
+      - Large tables are vacuumed less often by design
+      - The fraction is applied twice on partitioned tables
+      - The daemon skips tables above a size limit
+    explain: "A newer cap bounds the untuned case at a hundred million, which does not remove the reason to lower the fraction per table, since a hundred million dead rows is still an enormous amount of bloat. It does mean the untuned case is bounded rather than proportional."
+  - id: e-av-per-table
+    question: "A storage parameter lowers one table's vacuum fraction. What has to be reloaded or restarted?"
+    options:
+      - text: Nothing, because the parameters are read from the catalog when the daemon considers the table
+        correct: true
+      - The server, since autovacuum settings are read at startup
+      - The configuration, with a reload
+      - The daemon's workers, which cache the settings
+    explain: "The table that was not due a moment ago now is. The reset leaves the column holding nothing at all rather than holding the defaults, which is how a monitoring query finds the tuned tables."
+  - id: e-av-insert-rule
+    question: "A table is only ever inserted into, so it has no dead rows at all. Why does the daemon still visit it?"
+    options:
+      - text: A second rule counts inserts, and the work is marking pages all-visible and spreading the freezing out
+        correct: true
+      - It does not, which is why such tables are never vacuumed
+      - To rebuild the indexes
+      - To update the row count only
+    explain: "For years an insert-only table meant a visibility map never updated, no index-only scans and a freeze that arrived all at once. Nothing is reclaimed because there is nothing to reclaim, and the marking is what makes the index-only scan possible."
+  - id: e-av-worker-in-the-view
+    question: "An autovacuum worker appears in the activity view. What is in its query column?"
+    options:
+      - text: The daemon describing itself, with the jobs it decided were due after a colon
+        correct: true
+      - The SQL of the vacuum command it is running
+      - Null, because it is not a client backend
+      - The name of the table only
+    explain: "The two words after the colon say which jobs were due. The single most useful column is on neither that view nor the progress view, and it is the wait event."
+  - id: e-av-wait-event
+    question: "A worker's wait event says it is asleep on the vacuum delay. What does that tell you?"
+    options:
+      - text: It is being throttled by configuration, so the lever is the cost settings and not anything about the table
+        correct: true
+      - It is waiting for a lock held by a client
+      - It is waiting for the disk
+      - It has finished and is about to exit
+    explain: "That distinguishes a throttled worker from one competing for a lock or for the disk, which call for entirely different responses. The default cost settings work out to a few megabytes a second of dirtied pages, which is deliberately gentle."
+  - id: e-av-cost-tally
+    question: "How is the vacuum cost tally counted?"
+    options:
+      - text: One for a page already in memory, two for a page read and twenty for a page dirtied, with a sleep when the limit is passed
+        correct: true
+      - One per page visited, whatever happens to it
+      - One per row removed
+      - One per millisecond of work
+    explain: "A hand-typed vacuum has a delay of zero, so the throttle is the daemon's alone. The daemon's cost limit of minus one does not mean no limit but use the other one, shared out between however many workers are running, so three workers do not do three times the work."
+  - id: e-av-cancel
+    question: "An autovacuum worker is cancelled. What happens next?"
+    options:
+      - text: The table is still over its threshold, so another worker comes at the next wake-up and rescans the pages not yet reached
+        correct: true
+      - The table is skipped until it is written to again
+      - The daemon stops until it is restarted
+      - The table's autovacuum setting is turned off automatically
+    explain: "Cancelling is safe and almost always pointless. Turning the table's autovacuum off is what actually stops it coming back, and that is a decision to vacuum another way rather than not at all."
+  - id: e-av-counters-timer
+    question: "A table is analyzed, then ten thousand rows are inserted, and the insert counter reads eleven and a half thousand. Why?"
+    options:
+      - text: The counters are accumulated in the backend and flushed on a timer, so the analyze reported its reset before the pending count had been flushed
+        correct: true
+      - The counter includes the rows read by the analyze
+      - The counter is a running total that is never reset
+      - The analyze failed to reset it
+    explain: "It corrects itself at the next analyze and is the right trade for numbers written by every statement on the server. It is nonetheless what the daemon decides on, which is worth knowing before trusting a single reading."
+  - id: e-av-logging
+    question: "Which setting makes the log name every autovacuum that took too long?"
+    options:
+      - text: The autovacuum logging duration, which ships at ten minutes and logs all of them at zero
+        correct: true
+      - The statement logging duration
+      - The autovacuum naptime
+      - The log line prefix
+    explain: "It is the fastest way to find out what the daemon did all night. The default already names the ones that ran unreasonably long, which is usually where to start."
+  - id: e-av-switch-off
+    question: "What does turning autovacuum off for a table actually do to the work?"
+    options:
+      - text: It saves it up rather than reducing it, ending either in a table that is mostly dead versions or in the wraparound emergency
+        correct: true
+      - It reduces the work, because fewer vacuums run
+      - It defers only the statistics, which the planner can live without
+      - It stops the daemon from vacuuming any table in the database
+    explain: "There are two defensible uses, a table vacuumed on a schedule instead and a table being loaded, and one indefensible one. The emergency vacuum ignores the setting entirely, because it has to."
+  - id: e-av-mysql-purge
+    question: "What is the MySQL equivalent of the autovacuum daemon?"
+    options:
+      - text: The purge thread, which removes undo records in batches
+        correct: true
+      - The InnoDB cleaner, which merges index pages
+      - The event scheduler
+      - There is none, purging happens at commit
+    explain: "Its lag limit of zero means the engine will never slow incoming writes to let the purge catch up, which is the opposite shape to the PostgreSQL settings, since those throttle the cleanup to protect the application rather than the application to protect the cleanup."
+  - id: e-av-sqlite-daemon
+    question: "What cleans up a SQLite database in the background?"
+    options:
+      - text: Nothing, because the library runs inside the application and only when the application calls it
+        correct: true
+      - A background thread started at the first write
+      - The operating system's file system trim
+      - An automatic incremental vacuum on every commit
+    explain: "Five hundred rows deleted left one free page and nothing anywhere that will ever come and do anything about it. There is no daemon and no thread and no process."
+  - id: e-fw-how-far-apart
+    question: "The transaction counter is thirty-two bits wide and goes round. How far apart can two ids be?"
+    options:
+      - text: About two point one billion, because ids are compared by age on a circle and half of it is behind the present
+        correct: true
+      - About four and a quarter billion, the whole counter
+      - As far as you like, because the comparison is exact
+      - Two hundred million, which is where the daemon intervenes
+    explain: "An id too far behind stops reading as old and starts reading as being in the future. The failure is not that the numbers run out but that a row silently changes meaning."
+  - id: e-fw-what-freezing-writes
+    question: "What does freezing a row change in it?"
+    options:
+      - text: Two flag bits, with the stored transaction id left exactly as it was
+        correct: true
+      - The xmin, which is replaced by a reserved value
+      - The whole row, which is rewritten
+      - Nothing in the row, only the visibility map
+    explain: "The two bits together say committed and invalid for the same writer, which read separately contradict each other and are therefore a combination that could never arise on its own and was free to be given a third meaning. This is why reading the writer column tells you nothing about whether a row is frozen."
+  - id: e-fw-relfrozenxid
+    question: "What does a table's relfrozenxid promise?"
+    options:
+      - text: That no row in the table holds an id older than that in a position where it still has to be resolved
+        correct: true
+      - That no row in the table holds an id older than that
+      - That the table was last vacuumed at that id
+      - That every row in the table is frozen
+    explain: "A row can hold an id older than the horizon and be frozen, which looks like a contradiction only if the horizon is read as being about the numbers on the pages rather than about which of them still need resolving. An index's value is zero, because index entries carry no transaction ids at all."
+  - id: e-fw-age-moves
+    question: "A table has not been written to since Tuesday. Ten thousand transactions happen elsewhere on the server. What is the table's age?"
+    options:
+      - text: Ten thousand older, because age is measured from the present and the present moves with the server
+        correct: true
+      - Unchanged, because nothing touched the table
+      - Unchanged until the next vacuum recomputes it
+      - Ten thousand younger, because the counter advances
+    explain: "A table not written to since Tuesday is not safe, it is simply not the thing anybody is thinking about. On a busy server the distance grows by a billion in a day and a half."
+  - id: e-fw-min-age
+    question: "What does the freeze minimum age decide?"
+    options:
+      - text: What gets frozen on the pages a vacuum has decided to visit
+        correct: true
+      - Whether the vacuum visits every page
+      - How old a table must be before the daemon vacuums it
+      - The age at which the server refuses new transaction ids
+    explain: "The other setting, the table age, decides where the vacuum goes. The minimum decides what it does when it arrives, and separating the two is the whole of the lesson."
+  - id: e-fw-min-age-zero
+    question: "A vacuum with the freeze minimum at zero runs on a table of nearly seven thousand pages that was vacuumed a moment ago. How much does it freeze?"
+    options:
+      - text: One page, because the setting applies only to pages the vacuum visits and the map let it skip the rest
+        correct: true
+      - The whole table, because nothing is too young to freeze
+      - Nothing, because the table age threshold was not reached
+      - Half the table, those pages not marked all-frozen
+    explain: "This is why the advice everybody repeats does almost nothing. A freeze minimum of zero is not a way to freeze a table but a way to freeze the parts of a table a vacuum was going to look at anyway, and the switch on the command forces both decisions at once."
+  - id: e-fw-aggressive
+    question: "What does the word aggressive in a vacuum's report mean?"
+    options:
+      - text: The table age threshold was reached, so it is visiting every page rather than only those the map says to
+        correct: true
+      - It is ignoring the cost delay
+      - It is holding an exclusive lock
+      - It is rewriting the file
+    explain: "It is the only way the horizon moves past rows nobody has touched. The failsafe, which is a different thing, drops the cost delay and skips index cleanup and arrives much later."
+  - id: e-fw-max-age-ignores
+    question: "A table has autovacuum turned off in its storage parameters. Which vacuum comes anyway?"
+    options:
+      - text: The wraparound one at the daemon's maximum age, because a table whose owner turned autovacuum off is exactly the table that gets into trouble
+        correct: true
+      - None, the setting is absolute
+      - The insert-triggered one
+      - Only a manual one
+    explain: "The documentation says so plainly and it is the single most important exception to that switch. It is why the switch is survivable at all."
+  - id: e-fw-failsafe
+    question: "What happens when a table's age passes the failsafe threshold?"
+    options:
+      - text: The vacuum drops its cost delay and skips index cleanup, which is a signal rather than a setting to copy
+        correct: true
+      - The server refuses new transaction ids
+      - The database is taken offline for a single-user vacuum
+      - Writes are blocked while reads continue
+    explain: "It arrives at one point six billion, long after the routine wraparound vacuum at two hundred million. The refusal to assign new ids comes later still, and even then the fix is a vacuum."
+  - id: e-fw-the-emergency
+    question: "A server stops accepting writes because of transaction id exhaustion. What does that say about the people running it?"
+    options:
+      - text: Nobody was looking, because every step is visible weeks ahead in three catalog columns
+        correct: true
+      - The hardware was too slow to vacuum in time
+      - The default settings are unsafe
+      - A single-user vacuum was needed and nobody knew the command
+    explain: "Reads continue and writes stop, and the fix is still a vacuum. Knowing the order the steps arrive in is what turns a crisis into a calendar entry."
+  - id: e-fw-multixact
+    question: "A row is locked for sharing by two sessions at once. What goes in its header?"
+    options:
+      - text: An id that stands for a set of transactions, with a flag saying it is not a transaction id
+        correct: true
+      - The newest of the two transaction ids
+      - Both ids, in the two command id columns
+      - Nothing, because share locks are held in memory
+    explain: "One vacuum freezes both counters away, which is why there is nothing extra to monitor in the ordinary case. It matters where foreign keys take share locks on the same rows from many sessions, and the warning that arrives then names a counter the reader has never heard of."
+  - id: e-fw-mysql-no-freeze
+    question: "Why does MySQL have no setting with the word freeze in its name?"
+    options:
+      - text: Its transaction ids are forty-eight bits wide, which lasts about nine years at a million write transactions a second
+        correct: true
+      - It freezes rows automatically at commit
+      - It reuses transaction ids immediately after commit
+      - Its ids are not stored in the row at all
+    explain: "There is nothing to freeze and the id in the row stays an id for ever. What there is to watch instead is the undo log, and that is a size rather than an age."
+  - id: e-wh-your-own-session
+    question: "A query counts the sessions holding a removal horizon on an idle server and gets one. What is it?"
+    options:
+      - text: The session asking, because a statement has a snapshot while it runs
+        correct: true
+      - An autovacuum worker
+      - The checkpointer
+      - A stale entry left by the last disconnection
+    explain: "Every query of this kind excludes its own process id for that reason, and filters on the backend kind as well, since an autovacuum worker in the middle of a table legitimately holds a horizon of its own."
+  - id: e-wh-not-yet-removable
+    question: "A vacuum reports no tuples removed and five hundred dead but not yet removable. What does that mean?"
+    options:
+      - text: It worked correctly and was not permitted to act, because something can still see those versions
+        correct: true
+      - It ran out of memory for dead line pointers
+      - The table needs the rewriting form instead
+      - The dead versions are on pages the map let it skip
+    explain: "It is the diagnostic line, not a failure. Running it again changes nothing until the holder has gone, which is why a vacuum that works an hour later tells you nothing about the cause."
+  - id: e-wh-idle-in-transaction
+    question: "A session is idle in transaction at the default level, having updated one row. What is it holding?"
+    options:
+      - text: Its own transaction id, and no snapshot at all
+        correct: true
+      - A snapshot taken when the transaction began
+      - A snapshot refreshed as it idles
+      - Nothing, until it runs another statement
+    explain: "Read committed releases the snapshot, not the transaction id. The damage is measured from its first write rather than from when it went idle, which on a request that holds a transaction through a slow external call is the whole request."
+  - id: e-wh-prepared
+    question: "Why is a forgotten prepared transaction the hardest holder to find?"
+    options:
+      - text: It has no session, so nothing appears in the activity view, and it survives a restart
+        correct: true
+      - It holds the horizon only for one table
+      - It appears only in the log
+      - It can be seen only while its original session is connected
+    explain: "Detaching it from the session so it can outlive one is the entire point of preparing it. It has a row in its own view and nowhere else, and it holds the horizon for as long as it sits there."
+  - id: e-wh-resolving
+    question: "A prepared transaction is rolled back by name. When does the horizon move?"
+    options:
+      - text: At once, with no restart and nothing else to do
+        correct: true
+      - At the next checkpoint
+      - At the next autovacuum run
+      - Only after the server is restarted
+    explain: "Whether it should be committed or rolled back is a question about the application that prepared it, not about vacuum. Either answer frees the horizon immediately."
+  - id: e-wh-slot-holds
+    question: "An unused logical replication slot exists. What does it hold back?"
+    options:
+      - text: Write-ahead log from the point it has reached, and the catalog horizon, but not ordinary tables
+        correct: true
+      - Everything a standby would hold, including ordinary tables
+      - Only disk space for log files
+      - Nothing until a subscriber connects
+    explain: "A user table vacuumed normally with the slot in place. Decoding needs to know what the tables looked like at each change, so the catalog rows are held, and the slot that holds user table versions is a physical one with a standby reporting its horizon back."
+  - id: e-wh-slot-limit
+    question: "The write-ahead log retention limit for slots is minus one by default. What does that mean?"
+    options:
+      - text: No limit, which is why an abandoned slot can fill a disk
+        correct: true
+      - One segment, the minimum
+      - The limit is taken from the checkpoint settings
+      - Slots are dropped automatically when the disk fills
+    explain: "Setting it bounds the damage by letting the server throw away log a slot still needed, which breaks that slot rather than the server. That is a trade worth making on purpose rather than discovering."
+  - id: e-wh-five-sources
+    question: "What does the five-branch holder query buy over looking at the activity view?"
+    options:
+      - text: Three of the five sources are not sessions at all, and the line that is not zero names which of five fixes is needed
+        correct: true
+      - It shows how long each holder has been there
+      - It is the only way to see an idle transaction
+      - It removes the holders it finds
+    explain: "It costs five counts against four views and runs in milliseconds. It does not say how long or how bad, which the individual views do, but it turns a vague complaint about vacuum into one of five concrete jobs."
+  - id: e-wh-timeout-order
+    question: "A session was killed by the idle-in-transaction timeout two seconds after going idle, but its client learned of it six seconds later. Why?"
+    options:
+      - text: The server ended the connection at once and the client found out on its next statement, which was the commit
+        correct: true
+      - The server waits for the client to speak before ending the connection
+      - The message is queued until the full timeout has elapsed
+      - The client retried silently for six seconds
+    explain: "The horizon was freed immediately, which is the point of the setting. That asymmetry is why setting it globally is a decision about the application as well as the server, since the loss reaches it as a failed commit."
+  - id: e-wh-which-timeout
+    question: "Which timeout ends a connection that is idle outside any transaction?"
+    options:
+      - text: The idle session timeout, which is about connection slots rather than about the horizon
+        correct: true
+      - The idle-in-transaction timeout
+      - The transaction timeout
+      - The statement timeout
+    explain: "A connection idle outside a transaction holds nothing, so it is not a holder at all. The four settings in increasing order of bluntness are the statement, the idle transaction, the transaction however busy, and the idle connection."
+  - id: e-wh-mysql-holder
+    question: "Which of the five holders does MySQL not have?"
+    options:
+      - text: The replication slot, because a replica that is behind costs log files rather than a horizon
+        correct: true
+      - The prepared transaction, because it has no two-phase commit
+      - The idle transaction, because it ends transactions automatically
+      - The reading transaction, because readers never block purge
+    explain: "Prepared transactions exist under the XA statements and hold the same way, and an open transaction is the usual holder on both engines. The symptom moves from a growing table to a growing history list."
+  - id: e-wh-sqlite-holder
+    question: "A SQLite database in write-ahead mode has a log file that keeps growing. What is wrong?"
+    options:
+      - text: Something is holding a read transaction open, so the log cannot be folded back and reset
+        correct: true
+      - The database needs vacuuming
+      - Write-ahead mode never shrinks its log by design
+      - The page size is too small for the write volume
+    explain: "There are no dead versions, so the victim is the checkpoint rather than a table. A truncating checkpoint returns busy while any reader is in a transaction and succeeds the moment it ends, and the last connection to leave folds the log in and deletes it."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A vacuum's report goes to standard error, so it has to be redirected before it can be filtered, and a background session has to be waited for rather than slept after. Three of these tasks need an extension, and every table they use has autovacuum turned off so that nothing arrives halfway through a measurement.
+  tasks:
+    - id: p-what-a-page-holds
+      title: Two versions on a page, and who pays to read them
+      goal: |
+        Work in `/home/learner/lab/exam-mvcc/one`. The table `xm_a (id int primary key, n int, s text)` holds three rows and has been vacuumed, and the extensions for reading raw pages and the visibility map are installed.
+
+        Update the row with id one twice, changing only the unindexed column. Record in `vers.txt` one line of `line_pointers|superseded` for page zero, counting every line pointer on the page and how many of those versions have a non-zero xmax.
+
+        Then record in `hot.txt` one line of `updates|heap_only` for the table from the statistics view, waiting for the counters to arrive rather than sleeping.
+
+        Then insert a fourth row and, without reading the table, record in `hint.txt` whether the committed flag bit is set in that version's header, read from the raw page. Run one ordinary select over the table and record the same answer again, so the file holds two lines.
+
+        Finally record in `map.txt` one line of `all_visible|all_frozen` for page zero after an ordinary vacuum, and a second line after a vacuum that freezes.
+      folder: /home/learner/lab/exam-mvcc/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-mvcc/one
+        rm -f /home/learner/lab/exam-mvcc/one/*.txt
+        psql -q -c "drop extension if exists pageinspect cascade" -c "create extension pageinspect" > /dev/null
+        psql -q -c "drop extension if exists pg_visibility cascade" -c "create extension pg_visibility" > /dev/null
+        psql -q -c "drop table if exists xm_a" 2>/dev/null
+        psql -q -c "create table xm_a (id int primary key, n int, s text) with (autovacuum_enabled = off)" -c "insert into xm_a select g, g, 'row ' || g from generate_series(1, 3) g" -c "vacuum xm_a"
+      hints:
+        - 'heap_page_items over get_raw_page lists every line pointer on a page, and t_xmax has to go through text before it can be compared with a number.'
+        - 'The fourth row lands on the sixth line pointer, and the committed flag is the bit worth 256 in t_infomask.'
+        - 'Reading a raw page performs no visibility check, so it does not set the bit; one ordinary select does.'
+      checks:
+        - name: Five line pointers, two of them superseded
+          run: cd /home/learner/lab/exam-mvcc/one && test -s vers.txt && cat vers.txt
+          expect: |
+            5|2
+        - name: Both updates were heap-only
+          run: cd /home/learner/lab/exam-mvcc/one && test -s hot.txt && cat hot.txt
+          expect: |
+            2|2
+        - name: The first reader writes the bit back
+          run: cd /home/learner/lab/exam-mvcc/one && test -s hint.txt && cat hint.txt
+          expect: |
+            f
+            t
+        - name: Vacuum marks the page, and only the freezing form sets the second bit
+          run: cd /home/learner/lab/exam-mvcc/one && test -s map.txt && cat map.txt
+          expect: |
+            t|f
+            t|t
+      solution: |
+        cd /home/learner/lab/exam-mvcc/one
+        psql -q -c "update xm_a set n = n + 1 where id = 1"
+        psql -q -c "update xm_a set n = n + 1 where id = 1"
+        psql -tA -F'|' -c "select count(*) as line_pointers, count(*) filter (where t_xmax::text::bigint <> 0) as superseded from heap_page_items(get_raw_page('xm_a', 0))" > vers.txt
+        until [ "$(psql -tAc "select coalesce(n_tup_upd, 0) from pg_stat_user_tables where relname = 'xm_a'")" = "2" ]; do sleep 0.2; done
+        psql -tA -F'|' -c "select n_tup_upd, n_tup_hot_upd from pg_stat_user_tables where relname = 'xm_a'" > hot.txt
+        psql -q -c "insert into xm_a values (4, 4, 'row 4')"
+        psql -tAc "select (t_infomask & 256) <> 0 from heap_page_items(get_raw_page('xm_a', 0)) where lp = 6" > hint.txt
+        psql -q -c "select count(*) from xm_a" > /dev/null
+        psql -tAc "select (t_infomask & 256) <> 0 from heap_page_items(get_raw_page('xm_a', 0)) where lp = 6" >> hint.txt
+        psql -q -c "vacuum xm_a"
+        psql -tA -F'|' -c "select all_visible, all_frozen from pg_visibility_map('xm_a', 0)" > map.txt
+        psql -q -c "vacuum freeze xm_a"
+        psql -tA -F'|' -c "select all_visible, all_frozen from pg_visibility_map('xm_a', 0)" >> map.txt
+    - id: p-what-the-versions-cost
+      title: What the dead versions cost, and what each cleanup gives back
+      goal: |
+        Work in `/home/learner/lab/exam-mvcc/two`. The table `xm_b (id int primary key, n int)` holds a thousand rows and has been vacuumed, and the extension that measures a table by reading every page is installed.
+
+        Record in `loaded.txt` one line of `live|dead` from the exact measurement of the table as it stands.
+
+        Then update every row, setting the column to itself, and record the same pair in `grown.txt`.
+
+        Then note the length of the main file, vacuum, and record in `kept.txt` one line of `file_the_same|dead`, where the first field says whether the file is exactly the length it was before the vacuum and the second is the dead version count now.
+
+        Finally delete every row with an id above five hundred, vacuum again, and record in `index.txt` the number of leaf pages in the primary key index, then rebuild that index and record the number again, so the file holds two lines.
+      folder: /home/learner/lab/exam-mvcc/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-mvcc/two
+        rm -f /home/learner/lab/exam-mvcc/two/*.txt
+        psql -q -c "drop extension if exists pgstattuple cascade" -c "create extension pgstattuple" > /dev/null
+        psql -q -c "drop table if exists xm_b" 2>/dev/null
+        psql -q -c "create table xm_b (id int primary key, n int) with (autovacuum_enabled = off)" -c "insert into xm_b select g, g from generate_series(1, 1000) g" -c "vacuum xm_b"
+      hints:
+        - 'The exact measurement names its live count tuple_count and its dead one dead_tuple_count.'
+        - 'Capture the file length in a shell variable with pg_relation_size before the vacuum, and compare the new one against it inside the next query.'
+        - 'The index measurement is a second function from the same extension, and it takes the index name rather than the table name.'
+      checks:
+        - name: A thousand live versions and no dead ones
+          run: cd /home/learner/lab/exam-mvcc/two && test -s loaded.txt && cat loaded.txt
+          expect: |
+            1000|0
+        - name: One update that changed nothing left a thousand of each
+          run: cd /home/learner/lab/exam-mvcc/two && test -s grown.txt && cat grown.txt
+          expect: |
+            1000|1000
+        - name: Vacuum freed the versions and kept the file
+          run: cd /home/learner/lab/exam-mvcc/two && test -s kept.txt && cat kept.txt
+          expect: |
+            t|0
+        - name: Vacuum emptied the index pages and only the rebuild removed them
+          run: cd /home/learner/lab/exam-mvcc/two && test -s index.txt && cat index.txt
+          expect: |
+            4
+            2
+      solution: |
+        cd /home/learner/lab/exam-mvcc/two
+        psql -tA -F'|' -c "select tuple_count, dead_tuple_count from pgstattuple('xm_b')" > loaded.txt
+        psql -q -c "update xm_b set n = n"
+        psql -tA -F'|' -c "select tuple_count, dead_tuple_count from pgstattuple('xm_b')" > grown.txt
+        B=$(psql -tAc "select pg_relation_size('xm_b')")
+        psql -q -c "vacuum xm_b"
+        psql -tA -F'|' -c "select pg_relation_size('xm_b') = $B as file_the_same, dead_tuple_count from pgstattuple('xm_b')" > kept.txt
+        psql -q -c "delete from xm_b where id > 500" -c "vacuum xm_b"
+        psql -tAc "select leaf_pages from pgstatindex('xm_b_pkey')" > index.txt
+        psql -q -c "reindex index xm_b_pkey"
+        psql -tAc "select leaf_pages from pgstatindex('xm_b_pkey')" >> index.txt
+    - id: p-the-two-commands
+      title: The estimate, the report and the rewrite
+      goal: |
+        Work in `/home/learner/lab/exam-mvcc/three`. The table `xm_e (id int primary key, k int, s text)` holds five thousand rows, where the second column cycles through seven values. Nothing has vacuumed or analyzed it.
+
+        Record in `est.txt` the planner's stored row count for the table as it stands, then run one analyze and record it again, so the file holds two lines of a whole number each.
+
+        Then record in `stats.txt` one line of `cycling|key`, the number of distinct values analyze stored for the cycling column and for the key.
+
+        Then delete the five hundred lowest ids and record in `report.txt` the one line of the verbose vacuum's report that begins with the word tuples, for the table itself and not for its storage table.
+
+        Finally note the table's file number and its page count, run the form of vacuum that rewrites the file, and record in `rewrite.txt` one line of `new_file|fewer_pages`, each field saying whether that is now true.
+      folder: /home/learner/lab/exam-mvcc/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-mvcc/three
+        rm -f /home/learner/lab/exam-mvcc/three/*.txt
+        psql -q -c "drop table if exists xm_e" 2>/dev/null
+        psql -q -c "create table xm_e (id int primary key, k int, s text) with (autovacuum_enabled = off)" -c "insert into xm_e select g, g % 7, 'row ' || g from generate_series(1, 5000) g"
+      hints:
+        - 'The stored row count is reltuples in pg_class, and it is a real number, so cast it to an integer type to print it without a decimal part.'
+        - 'The number of distinct values per column is n_distinct in pg_stats, which is keyed by tablename and attname.'
+        - 'The report arrives on standard error and the storage table is reported after the table, so redirect, filter for the line and keep only the first one.'
+      checks:
+        - name: Nobody has looked, and then somebody has
+          run: cd /home/learner/lab/exam-mvcc/three && test -s est.txt && cat est.txt
+          expect: |
+            -1
+            5000
+        - name: Seven values in one column and a ratio in the other
+          run: cd /home/learner/lab/exam-mvcc/three && test -s stats.txt && cat stats.txt
+          expect: |
+            7|-1
+        - name: Five hundred removed and none left behind
+          run: cd /home/learner/lab/exam-mvcc/three && test -s report.txt && cat report.txt
+          expect: |
+            tuples: 500 removed, 4500 remain, 0 are dead but not yet removable
+        - name: The rewrite put the table in a new and shorter file
+          run: cd /home/learner/lab/exam-mvcc/three && test -s rewrite.txt && cat rewrite.txt
+          expect: |
+            t|t
+      solution: |
+        cd /home/learner/lab/exam-mvcc/three
+        psql -tAc "select reltuples::bigint from pg_class where relname = 'xm_e'" > est.txt
+        psql -q -c "analyze xm_e"
+        psql -tAc "select reltuples::bigint from pg_class where relname = 'xm_e'" >> est.txt
+        psql -tA -F'|' -c "select (select n_distinct from pg_stats where tablename = 'xm_e' and attname = 'k') as cycling, (select n_distinct from pg_stats where tablename = 'xm_e' and attname = 'id') as key" > stats.txt
+        psql -q -c "delete from xm_e where id <= 500"
+        psql -c "vacuum (verbose) xm_e" 2>&1 | grep -E "^tuples:" | head -1 > report.txt
+        N=$(psql -tAc "select relfilenode from pg_class where relname = 'xm_e'")
+        P=$(psql -tAc "select pg_relation_size('xm_e') / 8192")
+        psql -q -c "vacuum full xm_e"
+        psql -tA -F'|' -c "select relfilenode <> $N as new_file, pg_relation_size('xm_e') / 8192 < $P as fewer_pages from pg_class where relname = 'xm_e'" > rewrite.txt
+    - id: p-the-daemon-and-the-holder
+      title: The daemon's arithmetic, a freeze, and the session that stops one
+      goal: |
+        Work in `/home/learner/lab/exam-mvcc/four`. The table `xm_f (id int primary key, n int)` holds ten thousand rows, has been vacuumed and analyzed, and has autovacuum turned off in its storage parameters.
+
+        Record in `line.txt` one line of `vacuum_at|analyze_at`, the two dead-row and changed-row counts at which the daemon would consider this table due, computed from the four general settings and the table's own stored row count, as whole numbers.
+
+        Then set the table's own vacuum scale factor to a hundredth, record the table's storage parameters in `tuned.txt`, reset that one parameter and record them again, so the file holds two lines.
+
+        Then run a vacuum that freezes and record in `frozen.txt` one line of three fields, whether every version on page zero now has both freeze bits set, whether both bits of the visibility map are set for that page, and whether the table's frozen horizon is within five of the present.
+
+        Finally start a background session that opens a transaction, updates the row with id one and then waits several seconds before committing. Wait for it to be idle inside its transaction, then update the two hundred rows with ids two to two hundred and one, and record in `holder.txt` the verbose vacuum's line beginning with the word tuples, followed by a second line of `source|held` naming the one source of a held horizon whose count is not zero.
+      folder: /home/learner/lab/exam-mvcc/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-mvcc/four
+        rm -f /home/learner/lab/exam-mvcc/four/*.txt
+        psql -q -c "drop extension if exists pageinspect cascade" -c "create extension pageinspect" > /dev/null
+        psql -q -c "drop extension if exists pg_visibility cascade" -c "create extension pg_visibility" > /dev/null
+        psql -q -tAc "select 'rollback prepared ' || quote_literal(gid) || ';' from pg_prepared_xacts" 2>/dev/null | psql -q -tA 2>/dev/null
+        psql -q -c "drop table if exists xm_f" 2>/dev/null
+        psql -q -c "create table xm_f (id int primary key, n int) with (autovacuum_enabled = off)" -c "insert into xm_f select g, g from generate_series(1, 10000) g" -c "vacuum xm_f" -c "analyze xm_f"
+      hints:
+        - 'The four settings are the vacuum and analyze thresholds and their scale factors, read with current_setting and cast to a numeric before being multiplied by reltuples.'
+        - 'The two freeze bits in t_infomask are worth 768 together, and the frozen horizon is age of relfrozenxid in pg_class.'
+        - 'Poll the activity view for a client backend whose state is idle in transaction, and build the holder line from the five-source union with a filter for counts above zero.'
+      checks:
+        - name: The two lines the daemon would use
+          run: cd /home/learner/lab/exam-mvcc/four && test -s line.txt && cat line.txt
+          expect: |
+            2050|1050
+        - name: The override set, and the reset leaving only what is still set
+          run: cd /home/learner/lab/exam-mvcc/four && test -s tuned.txt && cat tuned.txt
+          expect: |
+            {autovacuum_enabled=off,autovacuum_vacuum_scale_factor=0.01}
+            {autovacuum_enabled=off}
+        - name: Frozen on the page, in the map and in the catalog
+          run: cd /home/learner/lab/exam-mvcc/four && test -s frozen.txt && cat frozen.txt
+          expect: |
+            t|t|t
+        - name: Two hundred dead, none removable, and the session that holds them
+          run: cd /home/learner/lab/exam-mvcc/four && test -s holder.txt && cat holder.txt
+          expect: |
+            tuples: 0 removed, 10038 remain, 200 are dead but not yet removable
+            writing session|1
+      solution: |
+        cd /home/learner/lab/exam-mvcc/four
+        psql -tA -F'|' -c "select (current_setting('autovacuum_vacuum_threshold')::numeric + current_setting('autovacuum_vacuum_scale_factor')::numeric * c.reltuples)::bigint as vacuum_at, (current_setting('autovacuum_analyze_threshold')::numeric + current_setting('autovacuum_analyze_scale_factor')::numeric * c.reltuples)::bigint as analyze_at from pg_class c where c.relname = 'xm_f'" > line.txt
+        psql -q -c "alter table xm_f set (autovacuum_vacuum_scale_factor = 0.01)"
+        psql -tAc "select reloptions from pg_class where relname = 'xm_f'" > tuned.txt
+        psql -q -c "alter table xm_f reset (autovacuum_vacuum_scale_factor)"
+        psql -tAc "select reloptions from pg_class where relname = 'xm_f'" >> tuned.txt
+        psql -q -c "vacuum freeze xm_f"
+        psql -tA -F'|' -c "select (select count(*) filter (where t_infomask & 768 = 768) = count(*) from heap_page_items(get_raw_page('xm_f', 0))) as every_row_frozen, (select all_visible and all_frozen from pg_visibility_map('xm_f', 0)) as both_bits, (select age(relfrozenxid) < 5 from pg_class where relname = 'xm_f') as horizon_at_the_present" > frozen.txt
+        ( { printf "begin;\nupdate xm_f set n = n + 1 where id = 1;\n"; sleep 10; printf "commit;\n"; } | psql -q > /dev/null 2>&1 ) & until psql -tAc "select count(*) from pg_stat_activity where state = 'idle in transaction' and backend_type = 'client backend'" | grep -qx 1; do sleep 0.1; done; psql -q -c "update xm_f set n = n + 1 where id between 2 and 201"; psql -c "vacuum (verbose) xm_f" 2>&1 | grep -E "^tuples:" | head -1 > holder.txt; psql -tA -F'|' -c "select source, held from (select 'prepared transaction' as source, count(*) as held from pg_prepared_xacts union all select 'replication slot', count(*) from pg_replication_slots where xmin is not null or catalog_xmin is not null union all select 'session with a snapshot', count(*) from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid() and backend_type = 'client backend' union all select 'standby feeding back', count(*) from pg_stat_replication where backend_xmin is not null union all select 'writing session', count(*) from pg_stat_activity where backend_xid is not null and pid <> pg_backend_pid() and backend_type = 'client backend') s where held > 0 order by source" >> holder.txt; wait

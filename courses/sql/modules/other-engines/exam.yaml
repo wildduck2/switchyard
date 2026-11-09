@@ -1,0 +1,743 @@
+id: other-engines-exam
+title: "[[other-engines]] exam: SQLite, MySQL and the SQL that ports"
+intro: |
+  Sixty questions on the three engines beside PostgreSQL: how SQLite types a value by affinity rather than by column and what it offers under concurrent readers and writers, how MySQL splits the SQL layer from InnoDB and stores a table inside its clustered primary key, how the three engines each pick a different default isolation level and let a different anomaly through, the SQL that runs unchanged everywhere and the handful of edges that do not -- the upsert, RETURNING, the meaning of the pipe, the boolean, the identifier quote and the auto-key -- and what a schema loses when it is ported from one engine to another. Fifteen are drawn per attempt.
+
+  The practical part hands you this folder and the two servers the course runs, and asks you to type a value under each SQLite affinity and read the concurrency WAL offers, to build the schema on InnoDB and read the clustered key and the catalogue back, to show a non-repeatable read that PostgreSQL allows and MySQL prevents and a gap lock InnoDB takes and PostgreSQL does not, and to port a schema to SQLite naming every type it maps, every loss it takes and every constraint that survives.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ts-value-type
+    question: "In SQLite, where does a value's type live, and what does `typeof(x)` report?"
+    options:
+      - text: "Type is a property of each value, not the column; typeof reports that value's storage class"
+        correct: true
+      - "Type is fixed by the column declaration; typeof reports the declared column type"
+      - "typeof reports the column's affinity, which every value in the column shares"
+      - "Type lives on the table; typeof reports whether the table is STRICT"
+    explain: "SQLite is dynamically typed: each value carries its own storage class and typeof returns it; the column only has an affinity."
+  - id: e-ts-five-classes
+    question: "What are SQLite's five storage classes?"
+    options:
+      - text: "NULL, INTEGER, REAL, TEXT and BLOB"
+        correct: true
+      - "NULL, INTEGER, FLOAT, VARCHAR and BLOB"
+      - "BOOLEAN, INTEGER, REAL, TEXT and DATE"
+      - "NULL, NUMERIC, REAL, TEXT and BLOB"
+    explain: "There are exactly five storage classes: NULL, INTEGER, REAL, TEXT and BLOB. NUMERIC is an affinity, not a storage class."
+  - id: e-ts-affinity-varchar
+    question: "What affinity does a column declared `varchar(9)` get, and why?"
+    options:
+      - text: "TEXT affinity, because the declared type contains CHAR"
+        correct: true
+      - "NUMERIC affinity, because varchar carries a length"
+      - "BLOB affinity, because varchar is not a built-in SQLite type"
+      - "No affinity, because varchar is neither INTEGER nor REAL"
+    explain: "A declared type containing CHAR, CLOB or TEXT takes TEXT affinity; the length in parentheses is ignored."
+  - id: e-ts-int-affinity-lossless
+    question: "Into an INTEGER-affinity column you insert the text `123` and the real `45.0`. What is stored?"
+    options:
+      - text: "The integer 123 and the integer 45, because each converts to an integer without loss"
+        correct: true
+      - "The text 123 and the real 45.0, unchanged"
+      - "The integer 123 and the real 45.0, since 45.0 has a decimal point"
+      - "Nothing; both are rejected because they are not integer literals"
+    explain: "INTEGER affinity converts a value to an integer when it is lossless: the string 123 becomes 123 and 45.0 becomes 45."
+  - id: e-ts-any-escape
+    question: "Why would you declare a column `any` inside a STRICT table?"
+    options:
+      - text: "ANY opts that one column out of STRICT enforcement, so it keeps dynamic typing and stores each value in its own class"
+        correct: true
+      - "ANY makes the column reject every value, acting as a placeholder"
+      - "ANY forces the column to BLOB affinity so it stores raw bytes only"
+      - "ANY is required on the primary key of every STRICT table"
+    explain: "In a STRICT table ANY is the escape hatch: that column keeps dynamic typing and stores a value exactly as given while the rest of the table is enforced."
+  - id: e-ts-text-affinity
+    question: "You insert the integer `123` into a column with TEXT affinity. What is stored, and as what class?"
+    options:
+      - text: "The text 123, because TEXT affinity converts a number to its text form"
+        correct: true
+      - "The integer 123, because affinity never touches an integer"
+      - "The real 123.0"
+      - "Nothing; the integer is rejected by a text column"
+    explain: "TEXT affinity converts a numeric value to its text form, so the integer 123 is stored as the string 123."
+  - id: e-ts-no-type-blob
+    question: "A column is declared with no type at all. How does it treat the values it receives?"
+    options:
+      - text: "It has BLOB affinity and keeps every value in whatever class it arrives as"
+        correct: true
+      - "It has TEXT affinity and stores everything as text"
+      - "It has NUMERIC affinity and prefers numbers"
+      - "It is rejected at CREATE TABLE because a type is required"
+    explain: "A column with no type has BLOB affinity, which applies no conversion: each value keeps its own storage class."
+  - id: e-ts-numeric-nonnumeric
+    question: "A column with NUMERIC affinity receives the text `abc`. What is stored?"
+    options:
+      - text: "The text abc, because NUMERIC only converts values that look like a number"
+        correct: true
+      - "The integer 0, as a fallback"
+      - "Nothing; abc is rejected by a numeric column"
+      - "A BLOB holding the bytes of abc"
+    explain: "NUMERIC affinity converts text that looks numeric to INTEGER or REAL but leaves non-numeric text as TEXT."
+  - id: e-ts-integer-primary-key
+    question: "What does declaring a column `integer primary key` do in an ordinary (rowid) SQLite table?"
+    options:
+      - text: "It makes the column an alias for the rowid, so its value is the row's 64-bit rowid"
+        correct: true
+      - "It builds a separate unique index over an ordinary integer column"
+      - "It makes the table WITHOUT ROWID automatically"
+      - "It turns on AUTOINCREMENT for the column by default"
+    explain: "In a rowid table INTEGER PRIMARY KEY aliases the rowid itself: no separate index, and the stored value is the rowid."
+  - id: e-ts-strict-rejects
+    question: "In a table created with `strict`, you insert the text `abc` into a column declared `integer`. What happens?"
+    options:
+      - text: "It is rejected with an error, because STRICT enforces the declared type instead of applying affinity"
+        correct: true
+      - "It is stored as text, because affinity still applies"
+      - "It is converted to the integer 0"
+      - "The table cannot be created; STRICT forbids an integer column"
+    explain: "A STRICT table turns affinity off and enforces the declared type, so non-integer text in an integer column is an error."
+  - id: e-pr-wal-persists
+    question: "You run `pragma journal_mode=WAL` once from one connection. What is true of later connections?"
+    options:
+      - text: "The mode is written into the database file header and persists, so every later connection opens in WAL"
+        correct: true
+      - "Each connection must set WAL again, because the pragma is per-connection"
+      - "Only that one connection uses WAL; others stay on the rollback journal"
+      - "The pragma is rejected unless every connection is closed first"
+    explain: "journal_mode=WAL is recorded in the file header and persists across connections, so it is set once at deploy."
+  - id: e-pr-wal-shm
+    question: "In WAL mode a `-wal` and a `-shm` file appear beside the database. What are they?"
+    options:
+      - text: "The -wal holds committed frames not yet checkpointed; the -shm is a shared-memory index into it"
+        correct: true
+      - "Two rollback journals, one per reader"
+      - "Backup copies SQLite makes before each write"
+      - "Temporary files left by a crash that must be deleted by hand"
+    explain: "The -wal is the write-ahead log of committed-but-not-checkpointed frames; the -shm is its shared-memory index. A clean final close folds them in."
+  - id: e-pr-synchronous-pairing
+    question: "What is the standard production pairing of journal_mode and synchronous, and what does it risk?"
+    options:
+      - text: "WAL with synchronous NORMAL: durable across a crash, risking only the last transaction on a power cut"
+        correct: true
+      - "WAL with synchronous FULL: it risks nothing and is the fastest option"
+      - "DELETE with synchronous OFF: durable and fast"
+      - "WAL with synchronous OFF: safe because WAL protects every write"
+    explain: "WAL paired with synchronous NORMAL is fast and crash-safe; a power cut can lose only the last transaction, not corrupt the file."
+  - id: e-pr-second-writer-busy
+    question: "By default, what happens when a second connection tries to write while another holds the write lock?"
+    options:
+      - text: "It fails at once with SQLITE_BUSY, because the default busy_timeout is 0"
+        correct: true
+      - "It waits indefinitely until the first writer commits"
+      - "It is silently queued and applied after the first commits"
+      - "It opens a second write lock, since SQLite allows two writers"
+    explain: "With the default busy_timeout of 0 a blocked writer gets SQLITE_BUSY immediately; a timeout makes it retry internally instead."
+  - id: e-pr-two-immediate-writers
+    question: "Two connections both run `BEGIN IMMEDIATE` to write, with no busy_timeout set. What is the outcome?"
+    options:
+      - text: "The first takes the write lock; the second is refused with database is locked until the first commits"
+        correct: true
+      - "Both proceed; SQLite merges their writes at commit"
+      - "Both are rolled back to avoid a deadlock"
+      - "The second upgrades to a shared write lock and both commit"
+    explain: "Only one connection may write at a time: the second BEGIN IMMEDIATE is refused with database is locked."
+  - id: e-pr-wal-reader-snapshot
+    question: "In WAL mode a reader begins a transaction seeing 3 rows; the writer then commits a 4th. What does the reader see?"
+    options:
+      - text: "Still 3 rows, its snapshot, until its own transaction ends; the writer never blocked it"
+        correct: true
+      - "4 rows immediately, because WAL makes writes visible at once"
+      - "An error, because the reader's snapshot is now stale"
+      - "3 rows, but the writer was blocked until the reader finished"
+    explain: "WAL lets a reader and the writer run at once: the reader keeps its snapshot while the writer commits, and neither blocks the other."
+  - id: e-pr-rollback-blocks
+    question: "In the default rollback-journal mode, a reader holds a read lock and a writer tries to commit. What happens?"
+    options:
+      - text: "The writer is blocked, because committing needs exclusive access to the whole file"
+        correct: true
+      - "Both proceed, as in WAL mode"
+      - "The reader is evicted so the writer can commit"
+      - "The write is written to a side file and merged later"
+    explain: "The rollback journal needs the whole file exclusively to commit, so an open reader blocks the writer outright. WAL removes this limitation."
+  - id: e-pr-checkpoint
+    question: "What does a WAL checkpoint do, and when does it run on its own?"
+    options:
+      - text: "It folds the -wal file's committed frames back into the database, running automatically about every 1000 pages"
+        correct: true
+      - "It deletes the database and rebuilds it from the -wal"
+      - "It runs on every commit, which is why WAL is slower"
+      - "It only ever runs when you call wal_checkpoint by hand"
+    explain: "A checkpoint merges committed WAL frames into the database; by default wal_autocheckpoint triggers one about every 1000 pages."
+  - id: e-pr-concurrency-model
+    question: "Which sentence best states SQLite's concurrency model?"
+    options:
+      - text: "Many readers and one writer at once in WAL; many readers or one writer in the rollback journal; only one writer at a time in every mode"
+        correct: true
+      - "Many readers and many writers at once in WAL mode"
+      - "One reader and one writer at a time in every mode"
+      - "Unlimited concurrency, limited only by the busy_timeout"
+    explain: "SQLite is one-writer, many-reader: WAL allows readers alongside the single writer; the rollback journal does not; only one connection ever writes at a time."
+  - id: e-pr-wrong-when
+    question: "For which workload is SQLite the wrong choice?"
+    options:
+      - text: "Many clients that must write at the same instant, because only one connection ever writes at a time"
+        correct: true
+      - "A single application reading and writing a local file"
+      - "A read-heavy workload with one writer, using WAL"
+      - "An embedded device with one process holding the database"
+    explain: "SQLite serialises writers: one writer at a time. Many simultaneous writers are exactly where it is the wrong engine."
+  - id: e-mi-default-engine
+    question: "What storage engine does `create table t (...)` use on MySQL 8.4 when you name none?"
+    options:
+      - text: "InnoDB, the default since 5.5: transactional, row-locking and crash-safe"
+        correct: true
+      - "MyISAM, still the default for new tables"
+      - "MEMORY, until the table is first flushed to disk"
+      - "Whichever engine the last table used"
+    explain: "InnoDB has been the default engine since MySQL 5.5; you get it without writing ENGINE=."
+  - id: e-mi-clustered-order
+    question: "You insert ids 3, 1, 2 into an InnoDB table and run `SELECT id FROM t` with no ORDER BY. What order comes back?"
+    options:
+      - text: "1, 2, 3, because the table is stored inside its primary-key index in key order"
+        correct: true
+      - "3, 1, 2, the insertion order"
+      - "A random order that changes between runs"
+      - "2, 1, 3, the order InnoDB packs onto the page"
+    explain: "InnoDB clusters the table in its primary-key index, so rows are physically stored in key order and read back 1, 2, 3."
+  - id: e-mi-secondary-ref
+    question: "What does a secondary index in InnoDB store as its reference to a row?"
+    options:
+      - text: "The primary-key value, so a secondary lookup is a two-step walk through the clustered index"
+        correct: true
+      - "A physical pointer to the row's page and offset"
+      - "The row's internal 6-byte id"
+      - "A copy of the whole row for covering reads"
+    explain: "Because rows move within the clustered index, a secondary index stores the primary-key value, not a physical pointer, making the lookup two steps."
+  - id: e-mi-no-pk
+    question: "You create an InnoDB table with no primary key and no unique-not-null column. What does InnoDB do?"
+    options:
+      - text: "It adds a hidden clustered index on a 6-byte internal row id you cannot query"
+        correct: true
+      - "It stores the table as a heap with no clustered index"
+      - "It refuses to create the table"
+      - "It promotes the first NOT NULL column to the primary key"
+    explain: "A table with no declared key still gets a clustered index: a hidden GEN_CLUST_INDEX on a 6-byte internal row id. Always declare a primary key."
+  - id: e-mi-narrow-key
+    question: "Why is a narrow, monotonic AUTO_INCREMENT integer the usual InnoDB primary key?"
+    options:
+      - text: "It appends new rows at the end of the index and stays small, and every secondary index carries a copy of it"
+        correct: true
+      - "It is the only type InnoDB allows as a primary key"
+      - "It disables the clustered index, which is faster"
+      - "It stops InnoDB from enforcing foreign keys, which is faster"
+    explain: "A narrow monotonic key appends at the index end and keeps every secondary index small, since each one copies the primary key. A wide random key like a UUID scatters inserts and bloats secondaries."
+  - id: e-mi-dynamic-rowformat
+    question: "In InnoDB's default DYNAMIC row format, what happens to a very long TEXT or BLOB column?"
+    options:
+      - text: "It is moved to overflow pages, with a 20-byte pointer left in the row"
+        correct: true
+      - "It is truncated to fit the row on one page"
+      - "It is stored inline, which is why long rows span pages"
+      - "It is compressed until it fits in the row"
+    explain: "DYNAMIC keeps short rows inline and moves a long TEXT or BLOB off to overflow pages with a 20-byte pointer: InnoDB's answer to what PostgreSQL does with TOAST."
+  - id: e-mi-fk-enforced
+    question: "You insert a book whose author_id matches no row in authors, on InnoDB. What happens?"
+    options:
+      - text: "The insert is refused with error 1452, because InnoDB enforces foreign keys"
+        correct: true
+      - "The insert succeeds; MySQL never enforces foreign keys"
+      - "The insert succeeds but a warning is logged"
+      - "The author row is created automatically"
+    explain: "InnoDB enforces foreign keys (unlike MyISAM): an orphan child row is refused with error 1452. The constraint needs an index on the referencing column."
+  - id: e-mi-index-types
+    question: "In `information_schema.innodb_indexes`, one index shows type 3 and another type 0. What are they?"
+    options:
+      - text: "Type 3 is the clustered unique primary key; type 0 is a plain secondary index"
+        correct: true
+      - "Type 3 is a full-text index; type 0 is a spatial index"
+      - "Type 3 is a secondary index; type 0 is the clustered index"
+      - "Both are secondary indexes at different fill levels"
+    explain: "The low bit of the type marks a clustered index: type 3 is the clustered unique primary key, type 0 a plain secondary index. There is one clustered index per table, and it is the table."
+  - id: e-mi-boolean-tinyint
+    question: "You declare a column `flag BOOLEAN` in MySQL. What does SHOW CREATE TABLE report?"
+    options:
+      - text: "tinyint(1), because BOOLEAN is an alias for tinyint(1)"
+        correct: true
+      - "boolean, a distinct one-byte type"
+      - "bit(1)"
+      - "enum with values true and false"
+    explain: "MySQL has no real boolean type: BOOLEAN is an alias for tinyint(1), which is what SHOW CREATE reports."
+  - id: e-mi-schema-port
+    question: "Porting the PostgreSQL schema to MySQL, what replaces a `serial` primary key?"
+    options:
+      - text: "An int unsigned AUTO_INCREMENT column"
+        correct: true
+      - "A serial column, which MySQL also supports natively"
+      - "A bigint GENERATED ALWAYS AS IDENTITY column"
+      - "A rowid column, created automatically"
+    explain: "MySQL has no serial type; the near-verbatim port is int unsigned AUTO_INCREMENT, which assigns 1, 2, 3 and appends at the index end."
+  - id: e-il-defaults
+    question: "What are the default isolation levels of PostgreSQL, MySQL (InnoDB) and SQLite?"
+    options:
+      - text: "PostgreSQL read committed, MySQL repeatable read, SQLite serializable"
+        correct: true
+      - "All three default to read committed"
+      - "PostgreSQL repeatable read, MySQL read committed, SQLite serializable"
+      - "All three default to serializable"
+    explain: "Each engine picks a different default: PostgreSQL read committed, MySQL InnoDB repeatable read, SQLite always serializable with a single writer."
+  - id: e-il-four-levels
+    question: "Which anomaly does repeatable read forbid that read committed allows?"
+    options:
+      - text: "The non-repeatable read: a row read twice in one transaction changing underneath it"
+        correct: true
+      - "The dirty read: seeing another transaction's uncommitted write"
+      - "The phantom read: new rows appearing in a re-run range"
+      - "The lost update: two writes overwriting each other"
+    explain: "The ladder forbids one more anomaly per level; repeatable read adds the non-repeatable read to what read committed already forbids."
+  - id: e-il-read-uncommitted-pg
+    question: "You set `read uncommitted` on PostgreSQL. What do you actually get?"
+    options:
+      - text: "Read committed behaviour: PostgreSQL never performs dirty reads, though it reports the name you asked for"
+        correct: true
+      - "True dirty reads of other transactions' uncommitted rows"
+      - "An error: PostgreSQL does not accept that level name"
+      - "Serializable behaviour, the safest level"
+    explain: "PostgreSQL accepts all four level names but never does dirty reads, so read uncommitted behaves as read committed while reporting its own name."
+  - id: e-il-nonrepeatable-pg
+    question: "On PostgreSQL's default level A reads a row as 100, B updates it to 200 and commits, then A reads again. What does A see?"
+    options:
+      - text: "200, because read committed lets each statement see what was committed before it"
+        correct: true
+      - "100, because A holds a snapshot from its first read"
+      - "An error, because the row changed under A"
+      - "Null, because the old row version was removed"
+    explain: "Read committed re-reads the latest committed value each statement, so A's second read returns 200. This is the non-repeatable read, allowed by design."
+  - id: e-il-repeatable-pg
+    question: "You rerun that scenario on PostgreSQL at repeatable read. What does A's second read return after B commits 200?"
+    options:
+      - text: "100, because A took a snapshot at its first read and holds it until it ends"
+        correct: true
+      - "200, same as read committed"
+      - "An error aborting A"
+      - "It blocks until B commits, then returns 200"
+    explain: "Repeatable read gives A a snapshot at its first read; B's later commit is invisible, so A reads 100 both times."
+  - id: e-il-mysql-prevents
+    question: "You run the non-repeatable-read scenario against MySQL on its default level, with no SET. What does A's second read return?"
+    options:
+      - text: "100, because MySQL's default repeatable read already holds a read snapshot"
+        correct: true
+      - "200, because MySQL defaults to read committed"
+      - "An error, because MySQL aborts the conflict"
+      - "A value that changes between runs"
+    explain: "MySQL's default is repeatable read, so the same code that gives 200 on PostgreSQL's default gives 100 twice on MySQL."
+  - id: e-il-write-jump-mysql
+    question: "On MySQL at repeatable read A's snapshot shows 100; B commits 200; A then runs `UPDATE t SET bal=bal+1`. What does A read next?"
+    options:
+      - text: "201, because the write applied to the current committed row 200, not to A's snapshot"
+        correct: true
+      - "101, because the write applied to A's snapshot of 100"
+      - "An error, because the row changed"
+      - "200, because the write was ignored"
+    explain: "Under MySQL repeatable read a read is served from the snapshot but a write applies to the current row, so bal=bal+1 runs on 200 and A reads 201, silently losing B's value."
+  - id: e-il-pg-refuses-write
+    question: "You run that same write scenario on PostgreSQL at repeatable read: A reads its snapshot, B commits, A writes. What happens?"
+    options:
+      - text: "PostgreSQL raises a serialization failure (40001) and aborts A, handing the conflict back to retry"
+        correct: true
+      - "The write silently applies to the snapshot value and A reads 101"
+      - "The write applies to the current row and A reads 201, as on MySQL"
+      - "The write blocks until B's transaction is rolled back"
+    explain: "PostgreSQL detects the write-write conflict at repeatable read and aborts A with SQLSTATE 40001; the application retries. MySQL instead lets the lost update through."
+  - id: e-il-innodb-gap
+    question: "On MySQL at repeatable read A runs `SELECT k FROM t WHERE k BETWEEN 10 AND 20 FOR UPDATE` (rows 10 and 20); B inserts k=15. What happens to B?"
+    options:
+      - text: "B's insert fails with error 1205, a lock-wait timeout, because InnoDB gap-locks the range"
+        correct: true
+      - "B's insert succeeds; InnoDB locks only the two rows returned"
+      - "B's insert succeeds after A commits, with no error"
+      - "B deadlocks with A and both abort"
+    explain: "InnoDB takes a next-key lock under repeatable read, locking the rows and the gaps between and around them, so B's insert of 15 waits and fails with 1205."
+  - id: e-il-pg-no-gap
+    question: "You run that same locking read and insert on PostgreSQL. What happens to the insert of k=15?"
+    options:
+      - text: "It succeeds without blocking, a phantom that PostgreSQL forbids only at serializable"
+        correct: true
+      - "It fails with a lock-wait timeout, as on InnoDB"
+      - "It aborts A with a serialization failure"
+      - "It blocks until A commits"
+    explain: "PostgreSQL takes no gap lock, so B inserts 15 into A's locked range without blocking. PostgreSQL forbids that phantom only at serializable, by detecting it at commit rather than locking gaps."
+  - id: e-wp-portable-core
+    question: "Which statement runs unchanged on PostgreSQL, MySQL and SQLite?"
+    options:
+      - text: "SELECT with WHERE, JOIN, GROUP BY, ORDER BY and LIMIT n OFFSET m"
+        correct: true
+      - "An upsert with INSERT ON CONFLICT DO UPDATE"
+      - "An INSERT with a RETURNING clause"
+      - "A paging query with OFFSET ROWS FETCH FIRST ROWS ONLY"
+    explain: "The portable core -- SELECT, WHERE, JOIN, GROUP BY, ORDER BY, LIMIT n OFFSET m -- is identical on all three. The differences live at the edges."
+  - id: e-wp-upsert
+    question: "How is an insert-or-update written on each engine?"
+    options:
+      - text: "PostgreSQL and SQLite share INSERT ON CONFLICT DO UPDATE; MySQL uses INSERT ... ON DUPLICATE KEY UPDATE"
+        correct: true
+      - "All three use INSERT ON CONFLICT DO UPDATE"
+      - "All three use MERGE"
+      - "PostgreSQL uses ON DUPLICATE KEY UPDATE; MySQL and SQLite use ON CONFLICT"
+    explain: "PostgreSQL and SQLite share ON CONFLICT (id) DO UPDATE (SQLite spells the pseudo-table excluded in lower case); MySQL writes INSERT ... AS new ON DUPLICATE KEY UPDATE."
+  - id: e-wp-returning
+    question: "You want the generated id straight back from an INSERT. What works on each engine?"
+    options:
+      - text: "RETURNING works on PostgreSQL and SQLite; on MySQL it is a syntax error, so you read LAST_INSERT_ID in a second statement"
+        correct: true
+      - "RETURNING works on all three engines"
+      - "RETURNING works only on MySQL; the others use LAST_INSERT_ID"
+      - "None support it; all three need a second SELECT"
+    explain: "PostgreSQL and SQLite return the key with RETURNING; MySQL raises error 1064 on it, so you insert then call LAST_INSERT_ID -- two round trips."
+  - id: e-wp-limits
+    question: "Which paging clause is portable across all three engines, and which is not?"
+    options:
+      - text: "LIMIT n OFFSET m is portable; OFFSET ROWS FETCH FIRST ROWS ONLY is a syntax error on MySQL"
+        correct: true
+      - "OFFSET ROWS FETCH FIRST ROWS ONLY is portable; LIMIT is PostgreSQL-only"
+      - "Both are portable"
+      - "Neither is portable; each engine needs its own paging syntax"
+    explain: "LIMIT n OFFSET m is understood by all three; the SQL-standard FETCH FIRST form runs on PostgreSQL but is a syntax error on MySQL. The most portable form is often not the standard one."
+  - id: e-wp-booleans
+    question: "You declare a BOOLEAN column and store true. What type and value do you read back on MySQL and SQLite?"
+    options:
+      - text: "The integer 1 on both: MySQL BOOLEAN is tinyint(1) and SQLite has no boolean type"
+        correct: true
+      - "The boolean true on both"
+      - "The text true on both"
+      - "1 on MySQL and true on SQLite"
+    explain: "Neither has a real boolean: MySQL BOOLEAN is an alias for tinyint(1) and SQLite stores integers, so true reads back as 1 on both. Compare against 0 and 1."
+  - id: e-wp-concat-trap
+    question: "What does `'a' || 'b'` evaluate to on MySQL with default settings, and why is that a portability trap?"
+    options:
+      - text: "It evaluates to 0: MySQL reads || as logical OR, so the strings become 0 and OR to 0, with no error"
+        correct: true
+      - "It evaluates to ab, the same as PostgreSQL and SQLite"
+      - "It raises a syntax error, so the bug is caught"
+      - "It evaluates to NULL, which propagates"
+    explain: "On PostgreSQL and SQLite || concatenates; on MySQL it is logical OR by default, so the result is a silently wrong 0. Use CONCAT, which means string concatenation on all three."
+  - id: e-wp-quoting
+    question: "On MySQL a column is named order; you select it with order wrapped in double quotes. What comes back?"
+    options:
+      - text: "The literal string order for every row, because MySQL reads a double-quoted order as a string constant"
+        correct: true
+      - "The column's values, because double quotes quote an identifier"
+      - "A syntax error, because order is reserved"
+      - "NULL for every row"
+    explain: "MySQL quotes identifiers with backticks; a double-quoted order is a string literal, so the query returns the text order for every row. Another silent wrong answer."
+  - id: e-wp-autokey
+    question: "How is an auto-incrementing primary key declared on PostgreSQL, MySQL and SQLite?"
+    options:
+      - text: "PostgreSQL GENERATED ALWAYS AS IDENTITY (or serial), MySQL AUTO_INCREMENT, SQLite INTEGER PRIMARY KEY"
+        correct: true
+      - "All three use AUTO_INCREMENT"
+      - "All three use SERIAL"
+      - "PostgreSQL AUTO_INCREMENT, MySQL IDENTITY, SQLite ROWID"
+    explain: "The surrogate key counts up on all three but is declared three ways: IDENTITY or serial, AUTO_INCREMENT, and INTEGER PRIMARY KEY (an alias for the rowid)."
+  - id: e-wp-cannot-share
+    question: "Which of these cannot be shared across the three engines unchanged?"
+    options:
+      - text: "The upsert clause, RETURNING, the meaning of ||, the boolean type, the identifier quote and the auto-key declaration"
+        correct: true
+      - "SELECT, WHERE, JOIN, GROUP BY and ORDER BY"
+      - "LIMIT n OFFSET m and COALESCE"
+      - "CASE and CAST"
+    explain: "The divergent edges are the upsert, RETURNING, the meaning of ||, the boolean type, the identifier quote and the auto-key declaration. The shared core is everything else."
+  - id: e-wp-rule
+    question: "Which set of choices keeps the most SQL portable across the three engines?"
+    options:
+      - text: "CONCAT over ||, LIMIT n OFFSET m over FETCH FIRST, and an explicit 0 or 1 for truth"
+        correct: true
+      - "|| over CONCAT, FETCH FIRST over LIMIT, and a real boolean literal"
+      - "Double quotes for every identifier and RETURNING everywhere"
+      - "ON CONFLICT everywhere and a UUID primary key"
+    explain: "The portable discipline: CONCAT not ||, LIMIT n OFFSET m not FETCH FIRST, an explicit 0 or 1 for truth, and a key column rewritten per engine."
+  - id: e-ps-source-types
+    question: "Why does the source PostgreSQL schema use a serial, a varchar(50), a boolean, a numeric(10,2) and a timestamptz?"
+    options:
+      - text: "Each is a type SQLite has no direct equal for, so the port must make a decision at every column"
+        correct: true
+      - "They are the only types PostgreSQL supports"
+      - "They are chosen because SQLite copies each one exactly"
+      - "They are the types MySQL rejects, to show MySQL is weaker"
+    explain: "The six columns exercise the type system: each is a type SQLite lacks by that name, so the port becomes a decision at every column."
+  - id: e-ps-serial-becomes
+    question: "Porting the schema to SQLite, what does a `serial` PRIMARY KEY column become?"
+    options:
+      - text: "An INTEGER PRIMARY KEY, an alias for the rowid, with the owned sequence lost"
+        correct: true
+      - "A serial column, which SQLite supports"
+      - "An AUTOINCREMENT column backed by a sequence table"
+      - "A TEXT column holding the generated id"
+    explain: "serial maps to INTEGER PRIMARY KEY (the rowid alias). The port keeps a counting key but loses PostgreSQL's owned sequence."
+  - id: e-ps-nothing-lost
+    question: "In the port from PostgreSQL to SQLite, which source type is carried over with nothing lost?"
+    options:
+      - text: "text, which maps to TEXT with no constraint or precision to drop"
+        correct: true
+      - "numeric(10,2), whose scale SQLite keeps"
+      - "timestamptz, stored as a real timestamp"
+      - "boolean, stored as a real boolean"
+    explain: "Only text ports cleanly: it becomes TEXT with nothing to lose. Every other type gives up a length, a scale, a two-valued type or a time zone."
+  - id: e-ps-first-confirmation
+    question: "After moving the rows to SQLite, what is the first and simplest confirmation that the move worked?"
+    options:
+      - text: "The row counts match: the same number of authors and books went in as came out"
+        correct: true
+      - "The values read back byte-for-byte identical to PostgreSQL"
+      - "The SQLite file is the same size as the PostgreSQL table"
+      - "The type map has no entries left"
+    explain: "The first check is that counts match -- two authors and two books in, two and two out. The values then show what the port changed."
+  - id: e-ps-length-lost
+    question: "A name column was varchar(50) in PostgreSQL. After the port to SQLite's TEXT, what happens to a 100-character name?"
+    options:
+      - text: "SQLite accepts it, because TEXT has no length; the limit simply stops existing and must be re-added as a CHECK"
+        correct: true
+      - "SQLite truncates it to 50 characters"
+      - "SQLite rejects it, as PostgreSQL did"
+      - "SQLite stores it but marks the row invalid"
+    explain: "SQLite TEXT has no length, so the varchar(50) limit does not error on the port -- it stops existing. Re-add it as CHECK (length(name) <= 50)."
+  - id: e-ps-scale-lost
+    question: "numeric(10,2) stored 9.999 as 10.00 in PostgreSQL. What does the ported SQLite NUMERIC column store?"
+    options:
+      - text: "9.999 unchanged, because NUMERIC affinity keeps whatever it is handed and has no fixed scale"
+        correct: true
+      - "10.00, the same rounded value"
+      - "10, an integer"
+      - "The text 9.999"
+    explain: "PostgreSQL rounds to the fixed scale; SQLite's NUMERIC affinity keeps 9.999 as a float. The usual fix is to store integer cents."
+  - id: e-ps-tz-lost
+    question: "A timestamptz value 08:00:00+02 is ported to SQLite. How is it stored?"
+    options:
+      - text: "As an ISO 8601 text string, normalised to 06:00 UTC before it is written, because SQLite has no timestamp type"
+        correct: true
+      - "As a real timestamptz that keeps the +02 offset"
+      - "As an integer epoch with the offset preserved"
+      - "As the text 08:00:00+02, byte for byte"
+    explain: "SQLite has no timestamp type, so the value is stored as text; 08:00+02 is normalised to 06:00 UTC. Pick one format -- ISO 8601 in UTC -- and store every value in it."
+  - id: e-ps-survived
+    question: "Which constraints survive the port from PostgreSQL to SQLite unchanged?"
+    options:
+      - text: "CHECK, NOT NULL and PRIMARY KEY, because they are not tied to a lost type"
+        correct: true
+      - "Only PRIMARY KEY; the others are dropped"
+      - "None; SQLite enforces no constraints"
+      - "Only the foreign key, which SQLite enforces by default"
+    explain: "Constraints not tied to a type carry over: CHECK still rejects a negative price, NOT NULL a missing name, PRIMARY KEY a duplicate id. Only guarantees that lived inside a lost type go with it."
+  - id: e-ps-fk-inert
+    question: "The ported schema keeps its REFERENCES clause. Why can an orphan row still be inserted in SQLite?"
+    options:
+      - text: "SQLite parses the clause but leaves foreign keys off by default, so it is inert until a connection runs PRAGMA foreign_keys=ON"
+        correct: true
+      - "SQLite dropped the REFERENCES clause during the port"
+      - "SQLite enforces foreign keys only on DELETE, not INSERT"
+      - "The referenced table was not ported"
+    explain: "SQLite ports the REFERENCES clause but has foreign keys off by default; the key is inert until the connection runs PRAGMA foreign_keys=ON, so orphans are silently accepted."
+  - id: e-ps-rule
+    question: "What is the rule for a finished port?"
+    options:
+      - text: "Map each type to an affinity, move the data, confirm by counts and a read-back, name the losses, re-add what mattered as a CHECK, turn on foreign keys, and write the report"
+        correct: true
+      - "Move the data and confirm the counts; the port is then complete"
+      - "Copy the DDL verbatim and let SQLite adapt it"
+      - "Export to a neutral format and import it, trusting the tool"
+    explain: "A port is a translation: map type to affinity, move and confirm the data, name what was lost, re-add it as a CHECK, run PRAGMA foreign_keys=ON, and write the change-and-loss report. The port is not done until everything it altered is on the page."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task works in a folder of its own under `/home/learner/lab/exam-m65`, and drives whichever engines it names: SQLite files that live in the folder and are removed on the way out, the course MySQL server through `pymysql` in a database of your own that you create and drop, and the course PostgreSQL cluster through `psycopg` in a schema of your own that you create and drop. Leave the two shared servers exactly as you found them: never run `set global` or `set persist` on MySQL, and drop every database and schema you make.
+
+    A `psycopg` connection is autocommit here; where a task holds a transaction open to show an isolation level, it opens a second connection and sequences the two by hand. Every line a check compares is a fixed, deterministic value -- a storage class, an engine name, an index type, an error number, a balance after a commit, a boolean mapped to an integer -- so the output reproduces exactly across runs. Begin each file with the heading the task names, written exactly, so the file says what it holds.
+  tasks:
+    - id: p-oe-sqlite-typing-and-concurrency
+      title: "SQLite typing, the production pairing and the concurrency it offers"
+      goal: |
+        Work in `/home/learner/lab/exam-m65/t1`. Nothing is made for you; this task uses only SQLite files in the folder, each removed on the way out. Write a program `prog.py` and drive it to leave three files behind, each beginning with the heading named, written exactly.
+
+        Record in `typing.txt`, beginning with the line `=== a value's type lives on the value; a column has an affinity`, how SQLite types a value. Into an INTEGER-affinity column insert the text 123, the real 45.0, the text abc and the text 12.5, and for each print `INTEGER affinity stores <repr> as <typeof>:<value>`; into a TEXT-affinity column insert the integer 123 and print `TEXT affinity stores the integer 123 as <typeof>:<value>`; into a column with no declared type insert 123, the text 123 and 45.0 and print `a no-type column keeps each value's class: <c1>, <c2>, <c3>`; into a NUMERIC-affinity column insert the text abc and print `NUMERIC affinity keeps non-numeric text as <typeof>:<value>`; then in a STRICT table insert the text abc into an integer column, catch the failure and print `a STRICT integer column rejects the text 'abc': IntegrityError`.
+
+        Record in `production.txt`, beginning with the line `=== WAL set once persists; synchronous NORMAL is the production pairing`, how to set a file up for production. Open a fresh database and print its journal mode, switch it to WAL and print the new mode, open a second connection and print the mode it sees, print whether the `-wal` and `-shm` files are present, set synchronous to NORMAL and print the value it reads back, then on a raw connection (timeout 0) read busy_timeout, set it to 3000 and print both.
+
+        Record in `concurrency.txt`, beginning with the line `=== only one connection writes at a time; WAL lets a reader run beside the writer`, the concurrency SQLite offers. With two connections both running BEGIN IMMEDIATE, catch the second's failure and print `with two writers, the second is refused: <message>`; then in WAL, with a reader holding a transaction over a three-row table while a second connection inserts a fourth row and commits, print `a WAL reader sees <n> rows during a concurrent commit` and `the same reader sees <n> rows after its transaction ends`, then `only one connection ever writes at a time: True`.
+
+        Remove the files on your way out; the grader reads the three you leave behind.
+      folder: /home/learner/lab/exam-m65/t1
+      setup: |
+        mkdir -p /home/learner/lab/exam-m65/t1
+        cd /home/learner/lab/exam-m65/t1
+        rm -rf *.txt *.db *.db-wal *.db-shm *.sqlite *.sqlite-wal *.sqlite-shm prog.py
+      hints:
+        - 'A value''s storage class comes from typeof(); affinity is a column property, so insert into a column of each affinity and read typeof back'
+        - 'The -wal and -shm files appear once a connection opens the database in WAL mode; a raw sqlite3.connect(timeout=0) leaves busy_timeout at its default of 0'
+        - 'In WAL a reader must hold an explicit transaction (BEGIN) to keep its snapshot; a second BEGIN IMMEDIATE on a connection opened with timeout=0 fails at once with database is locked'
+      checks:
+        - name: "a value's type and the affinity rules"
+          run: cd /home/learner/lab/exam-m65/t1 && test -s typing.txt && cat typing.txt
+          expect: |
+            === a value's type lives on the value; a column has an affinity
+            INTEGER affinity stores '123' as integer:123
+            INTEGER affinity stores 45.0 as integer:45
+            INTEGER affinity stores 'abc' as text:abc
+            INTEGER affinity stores '12.5' as real:12.5
+            TEXT affinity stores the integer 123 as text:123
+            a no-type column keeps each value's class: integer:123, text:123, real:45.0
+            NUMERIC affinity keeps non-numeric text as text:abc
+            a STRICT integer column rejects the text 'abc': IntegrityError
+        - name: "WAL and the production pairing"
+          run: cd /home/learner/lab/exam-m65/t1 && test -s production.txt && cat production.txt
+          expect: |
+            === WAL set once persists; synchronous NORMAL is the production pairing
+            a fresh database opens in journal_mode: delete
+            after pragma journal_mode=WAL, the mode is: wal
+            a second connection also sees journal_mode: wal
+            the -wal and -shm files are present: True
+            synchronous under WAL set to NORMAL reads back: 1
+            busy_timeout starts at 0 and after setting 3000 reads back: 3000
+        - name: "the concurrency SQLite offers"
+          run: cd /home/learner/lab/exam-m65/t1 && test -s concurrency.txt && cat concurrency.txt
+          expect: |
+            === only one connection writes at a time; WAL lets a reader run beside the writer
+            with two writers, the second is refused: database is locked
+            a WAL reader sees 3 rows during a concurrent commit
+            the same reader sees 4 rows after its transaction ends
+            only one connection ever writes at a time: True
+    - id: p-oe-mysql-and-innodb
+      title: "InnoDB as the default, the clustered key and the catalogue"
+      goal: |
+        Work in `/home/learner/lab/exam-m65/t2`. The MySQL server the course runs is already up; create a database of your own called `oe65_t2`, do your work in it through `pymysql`, and drop it on the way out so the server is left exactly as found. Never run `set global` or `set persist`. Write a program `prog.py` and leave three files behind.
+
+        Record in `engine.txt`, beginning with `=== InnoDB is the default engine; SHOW CREATE echoes it`, what a bare create table gives you. Create an `authors` table (an `int unsigned auto_increment` primary key, a `varchar(50)` not-null name and a `boolean`) and a `books` table with a foreign key to it; read the engine from `information_schema.tables` and print `a bare CREATE TABLE uses the engine: InnoDB`; from SHOW CREATE TABLE print whether it reports ENGINE=InnoDB, whether the boolean is reported as tinyint(1), and whether InnoDB added a KEY on the foreign-key column.
+
+        Record in `clustered.txt`, beginning with `=== the primary key is the table; a secondary index carries it`, how InnoDB stores a table. Insert authors with ids 3, 1, 2 and read them back with no ORDER BY, printing the key order; create a table with no primary key and print whether it got a hidden GEN_CLUST_INDEX; create an AUTO_INCREMENT table, insert three rows and print the ids it assigned with the next value.
+
+        Record in `catalog.txt`, beginning with `=== InnoDB enforces foreign keys; the catalog names the index types`, what the catalogue says. Insert a book whose `author_id` matches no author, catch the failure and print the error number; then from `information_schema.innodb_indexes` print the type of the primary key and the type of the secondary index.
+
+        Drop the database on your way out; the grader reads the three files.
+      folder: /home/learner/lab/exam-m65/t2
+      setup: |
+        mkdir -p /home/learner/lab/exam-m65/t2
+        cd /home/learner/lab/exam-m65/t2
+        rm -rf *.txt *.db *.db-wal *.db-shm *.sqlite *.sqlite-wal *.sqlite-shm prog.py
+      hints:
+        - 'Read the engine and the next AUTO_INCREMENT from information_schema.tables; SHOW CREATE TABLE gives the ENGINE=, the tinyint(1) and the KEY on the foreign-key column'
+        - 'A table with no primary key gets a GEN_CLUST_INDEX, found by joining information_schema.innodb_indexes to innodb_tables on table_id'
+        - 'An orphan foreign-key insert raises pymysql.err.IntegrityError whose e.args[0] is 1452; in innodb_indexes the primary key is type 3 and a plain secondary index is type 0'
+      checks:
+        - name: "InnoDB as the default engine"
+          run: cd /home/learner/lab/exam-m65/t2 && test -s engine.txt && cat engine.txt
+          expect: |
+            === InnoDB is the default engine; SHOW CREATE echoes it
+            a bare CREATE TABLE uses the engine: InnoDB
+            SHOW CREATE reports ENGINE=InnoDB: True
+            a BOOLEAN column is reported as tinyint(1): True
+            InnoDB adds a KEY on the foreign-key column: True
+        - name: "the clustered key and the hidden one"
+          run: cd /home/learner/lab/exam-m65/t2 && test -s clustered.txt && cat clustered.txt
+          expect: |
+            === the primary key is the table; a secondary index carries it
+            rows inserted 3,1,2 read back in key order: [1, 2, 3]
+            a table with no primary key gets a hidden GEN_CLUST_INDEX: True
+            AUTO_INCREMENT assigns [1, 2, 3] with the next value 4
+        - name: "foreign keys and the index types"
+          run: cd /home/learner/lab/exam-m65/t2 && test -s catalog.txt && cat catalog.txt
+          expect: |
+            === InnoDB enforces foreign keys; the catalog names the index types
+            an orphan foreign-key insert is refused with error 1452
+            the primary key is a clustered index of type 3
+            a secondary index is of type 0
+    - id: p-oe-isolation-and-locking
+      title: "The three defaults, a non-repeatable read and a gap lock"
+      goal: |
+        Work in `/home/learner/lab/exam-m65/t3`. You drive all three engines: the course PostgreSQL cluster through `psycopg`, the course MySQL server through `pymysql`, and SQLite. Build a schema `oe65_t3` in PostgreSQL and a database `oe65_t3` in MySQL, each with an `acct` row of balance 100 and an `rng` table holding 10 and 20, and drop both on the way out. Never run `set global` or `set persist`. Write a program `prog.py` and leave three files behind.
+
+        Record in `defaults.txt`, beginning with `=== each engine picks a different default isolation level`, the three defaults. Read PostgreSQL's with `SHOW transaction_isolation` and MySQL's with `SELECT @@transaction_isolation`, printing each, then print the line `SQLite is serializable with a single writer`.
+
+        Record in `anomaly.txt`, beginning with `=== PostgreSQL's default allows a non-repeatable read; MySQL's prevents it`, the mirror anomaly. On PostgreSQL's default read committed, with A reading bal, B committing 200 and A reading again, print `PostgreSQL read committed: A reads 100, then 200 after B commits`; run the same against MySQL on repeatable read and print `MySQL repeatable read: A reads 100, then 100 after B commits`.
+
+        Record in `locking.txt`, beginning with `=== InnoDB gap-locks a range; PostgreSQL does not`, the gap-lock contrast. On MySQL at repeatable read, with A holding `SELECT k ... BETWEEN 10 AND 20 FOR UPDATE` and B inserting 15, catch B's failure and print the error number; run the same locking read and insert on PostgreSQL and print that the insert succeeds. Set `innodb_lock_wait_timeout` to 1 so a blocked insert fails quickly.
+
+        Drop the schema and the database on your way out; the grader reads the three files.
+      folder: /home/learner/lab/exam-m65/t3
+      setup: |
+        mkdir -p /home/learner/lab/exam-m65/t3
+        cd /home/learner/lab/exam-m65/t3
+        rm -rf *.txt *.db *.db-wal *.db-shm *.sqlite *.sqlite-wal *.sqlite-shm prog.py
+      hints:
+        - 'Read PostgreSQL''s level with SHOW transaction_isolation and MySQL''s with SELECT @@transaction_isolation; SQLite has no level to choose'
+        - 'For the non-repeatable read open connection A on each engine, read, let B update and commit, then read again; on MySQL take the snapshot by reading once after START TRANSACTION at REPEATABLE READ'
+        - 'Set innodb_lock_wait_timeout=1 so the gap-locked insert fails with error 1205; on PostgreSQL the same FOR UPDATE takes no gap lock, so the insert of 15 succeeds'
+      checks:
+        - name: "the three default isolation levels"
+          run: cd /home/learner/lab/exam-m65/t3 && test -s defaults.txt && cat defaults.txt
+          expect: |
+            === each engine picks a different default isolation level
+            PostgreSQL default: read committed
+            MySQL (InnoDB) default: REPEATABLE-READ
+            SQLite is serializable with a single writer
+        - name: "a non-repeatable read, allowed and prevented"
+          run: cd /home/learner/lab/exam-m65/t3 && test -s anomaly.txt && cat anomaly.txt
+          expect: |
+            === PostgreSQL's default allows a non-repeatable read; MySQL's prevents it
+            PostgreSQL read committed: A reads 100, then 200 after B commits
+            MySQL repeatable read: A reads 100, then 100 after B commits
+        - name: "a gap lock, taken and not taken"
+          run: cd /home/learner/lab/exam-m65/t3 && test -s locking.txt && cat locking.txt
+          expect: |
+            === InnoDB gap-locks a range; PostgreSQL does not
+            InnoDB locks the gaps: an insert of 15 into a locked range fails with error 1205
+            PostgreSQL takes no gap lock: the same insert of 15 succeeds
+    - id: p-oe-portable-and-porting
+      title: "The portable core, the two traps, and a schema ported to SQLite"
+      goal: |
+        Work in `/home/learner/lab/exam-m65/t4`. You drive all three engines: the course PostgreSQL cluster through `psycopg` (schema `oe65_t4`), the course MySQL server through `pymysql` (database `oe65_t4`), and a throwaway SQLite file. Drop the schema and the database and remove the file on the way out. Write a program `prog.py` and leave three files behind.
+
+        Record in `portable.txt`, beginning with `=== the shared core runs everywhere; the pipe and the quote are traps`, what is portable and what is not. On each engine build a three-row `letters` table (a, b, c) and run `... ORDER BY id LIMIT 1 OFFSET 1`, printing that all three return the second row; on MySQL print what `'a' || 'b'` evaluates to beside what `CONCAT('a','b')` gives; and on MySQL select a column named order with order wrapped in double quotes and print the string it returns.
+
+        Record in `port.txt`, beginning with `=== a port maps each type to an affinity and records what it loses`, the type map and the move. Print the five mappings -- serial, varchar(50), boolean, numeric(10,2) and timestamptz -- each with the affinity it takes and what it loses; then build a two-row PostgreSQL `author` table and move it into SQLite, printing that the counts match, that a ported boolean true reads back as 1, and that PostgreSQL rounds 9.999 to 10.00 under numeric(10,2) while SQLite's NUMERIC keeps 9.999.
+
+        Record in `report.txt`, beginning with `=== the losses re-added, the foreign key turned on, the constraints that survived`, the report. Re-add the varchar length as a CHECK and show it still rejects a 51-character name; show the foreign key is inert with foreign_keys off and rejects an orphan once PRAGMA foreign_keys=ON; and show that CHECK, NOT NULL and PRIMARY KEY survive the port unchanged.
+
+        Drop the schema and the database and remove the file on your way out; the grader reads the three files.
+      folder: /home/learner/lab/exam-m65/t4
+      setup: |
+        mkdir -p /home/learner/lab/exam-m65/t4
+        cd /home/learner/lab/exam-m65/t4
+        rm -rf *.txt *.db *.db-wal *.db-shm *.sqlite *.sqlite-wal *.sqlite-shm prog.py
+      hints:
+        - 'The portable core is SELECT with ORDER BY and LIMIT n OFFSET m; on MySQL || is logical OR (so ''a'' || ''b'' is 0) while CONCAT concatenates, and a double-quoted identifier is read as a string'
+        - 'Move the rows by reading them from PostgreSQL and inserting into SQLite, converting a boolean to 1 or 0; PostgreSQL rounds 9.999 to the fixed scale while SQLite''s NUMERIC keeps whatever it is handed'
+        - 'PRAGMA foreign_keys is a no-op inside a transaction, so set it on an autocommit connection (isolation_level=None); re-add the varchar length as CHECK(length(name)<=50)'
+      checks:
+        - name: "the portable core and the two traps"
+          run: cd /home/learner/lab/exam-m65/t4 && test -s portable.txt && cat portable.txt
+          expect: |
+            === the shared core runs everywhere; the pipe and the quote are traps
+            LIMIT 1 OFFSET 1 returns the second row on all three: PostgreSQL=b MySQL=b SQLite=b
+            on MySQL 'a' || 'b' is 0 but CONCAT('a','b') is ab
+            on MySQL a double-quoted order returns the string: order
+        - name: "the type map and the move"
+          run: cd /home/learner/lab/exam-m65/t4 && test -s port.txt && cat port.txt
+          expect: |
+            === a port maps each type to an affinity and records what it loses
+            serial -> INTEGER PRIMARY KEY (owned sequence lost)
+            varchar(50) -> TEXT (length lost)
+            boolean -> INTEGER (two-valued type lost)
+            numeric(10,2) -> NUMERIC (fixed scale lost)
+            timestamptz -> TEXT (type and time zone lost)
+            two authors in, two authors out: counts match: True
+            boolean true ported to SQLite reads back as: 1
+            PostgreSQL numeric(10,2) stores 9.999 as 10.00; SQLite NUMERIC keeps 9.999
+        - name: "the losses, the foreign key and what survived"
+          run: cd /home/learner/lab/exam-m65/t4 && test -s report.txt && cat report.txt
+          expect: |
+            === the losses re-added, the foreign key turned on, the constraints that survived
+            the varchar length re-added as a CHECK still rejects a 51-character name: yes
+            the foreign key is inert with foreign_keys off and rejects an orphan once it is on: yes
+            CHECK, NOT NULL and PRIMARY KEY survive the port unchanged: yes

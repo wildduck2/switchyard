@@ -1,0 +1,1066 @@
+id: transactions-exam
+title: "[[transactions]] exam: grouping, undoing and bounding work"
+intro: |
+  Questions on the statement that opens a transaction and the two that end it and what the server gives a transaction only when it writes, the switch that does not exist here and the message boundary that decides what shares a transaction when nobody wrote BEGIN, the state a failed statement leaves behind that refuses every later statement and the four things it still accepts, the mark you can rewind to and the transaction ids each one costs, the schema change that rolls back and the short list that refuses to be wrapped, the five timeouts that all ship at zero and the damage an idle transaction does measured in pages, and the commit that happens in two halves and the orphan that outlives the session, the connection and the server. Fifteen drawn per attempt.
+
+  The practical part asks you to prove what a transaction holds and what another session sees while it holds it, to get out of the aborted state two ways and show the one that silently does nothing, to roll back a schema change and then find the statement that will not be wrapped, and to bound a statement, kill an idle transaction and leave a prepared one behind long enough to watch vacuum give up.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-bc-when-an-id-is-assigned
+    question: "A transaction runs BEGIN, then three selects, then COMMIT. What does `pg_current_xact_id_if_assigned()` return inside it?"
+    options:
+      - text: Null, because a transaction is given a transaction id only when it first writes
+        correct: true
+      - Null until the COMMIT, which assigns one so the transaction can be recorded
+      - A number, because BEGIN assigns the id
+      - A number, but a different one for each statement
+    explain: "Transaction ids are a finite shared resource, so the server hands one out at the first write and never for a read-only transaction. The function that does not have the `_if_assigned` suffix assigns one as a side effect of being called."
+  - id: e-bc-two-statements-two-ids
+    question: "Two inserts are sent as two separate `-c` options with no BEGIN anywhere, each recording `pg_current_xact_id()`. How many distinct ids land in the table?"
+    options:
+      - text: Two, because each option is its own message and therefore its own transaction
+        correct: true
+      - One, because they share a connection
+      - One, because psql wraps a whole invocation in a transaction
+      - Two, but only because the inserts were to different pages
+    explain: "Each `-c` is a separate message and gets its own implicit transaction. The same two inserts inside one BEGIN share one id, and so do two inserts sent as one string."
+  - id: e-bc-end-and-abort
+    question: "What do `END` and `ABORT` do?"
+    options:
+      - text: END is a synonym for COMMIT and ABORT is a synonym for ROLLBACK, both inherited from older syntax
+        correct: true
+      - END closes the session and ABORT cancels the running statement
+      - END commits only if nothing failed, and ABORT always rolls back
+      - They are the SQL standard spellings, and BEGIN and COMMIT are the extensions
+    explain: "They are exact synonyms and report the tags COMMIT and ROLLBACK. START TRANSACTION is the standard spelling of BEGIN."
+  - id: e-bc-disconnect
+    question: "A session runs BEGIN and one insert, and then the client exits without committing. What happens to the row?"
+    options:
+      - text: It is lost, because the server rolls back an open transaction when the connection goes away
+        correct: true
+      - It is committed, because the server assumes a clean exit means success
+      - It stays pending until another session commits it
+      - The server waits for the client to come back for a configurable period
+    explain: "An open transaction whose connection ends is rolled back. This is why a script that exits mid-transaction leaves nothing behind, and why a prepared transaction, which is not rolled back, is such a different thing."
+  - id: e-bc-rollback-and-space
+    question: "A transaction inserts a thousand rows and then rolls back. What does the table's size on disk do?"
+    options:
+      - text: It grows, because the rows were written to pages and the rollback only marks them dead
+        correct: true
+      - It stays the same, because nothing was ever written
+      - It grows and then shrinks when the rollback completes
+      - It stays the same until the next checkpoint, then grows
+    explain: "A rollback does not unwrite anything. The rows are there as dead tuples, the table has grown from one page to five, and the statistics view counts a thousand dead tuples waiting for vacuum."
+  - id: e-bc-commit-outside
+    question: "What does a bare `COMMIT` with no transaction open report?"
+    options:
+      - text: A warning that there is no transaction in progress, and the tag COMMIT
+        correct: true
+      - An error, which leaves the session unusable until a rollback
+      - Nothing at all, because it is a no-op
+      - The tag ROLLBACK, because there was nothing to commit
+    explain: "Both COMMIT and ROLLBACK outside a transaction warn and report their own tag. A nested BEGIN warns in the same way and the second one is ignored."
+  - id: e-bc-nested-begin
+    question: "A session that is already in a transaction sends BEGIN again. What happens?"
+    options:
+      - text: A warning that there is already a transaction in progress, and the second BEGIN does nothing
+        correct: true
+      - A new nested transaction opens, which can be committed independently
+      - An error, and the transaction is aborted
+      - The first transaction is committed and a second one opens
+    explain: "There is no nesting of BEGIN. The warning is the only signal, and a program that relies on nesting needs savepoints instead."
+  - id: e-bc-visibility-of-uncommitted
+    question: "One session has updated a row inside an open transaction and is sleeping. What does another session reading that row see?"
+    options:
+      - text: The old value, because an uncommitted change is invisible to everyone else
+        correct: true
+      - The new value, because read committed reads the latest version
+      - It blocks until the first session commits
+      - An error saying the row is locked
+    explain: "Readers do not block and do not see uncommitted work. Only a writer touching the same row would block."
+  - id: e-bc-transaction-timestamp
+    question: "Inside one transaction, which of `transaction_timestamp()`, `statement_timestamp()` and `clock_timestamp()` returns the same value for every statement?"
+    options:
+      - text: Only transaction_timestamp, which is what now() returns
+        correct: true
+      - All three, because the transaction fixes the time
+      - transaction_timestamp and statement_timestamp
+      - Only clock_timestamp, which is read once per transaction
+    explain: "now() is transaction_timestamp. statement_timestamp advances with each statement and clock_timestamp advances continuously, so inside a single statement the first two are equal to the stored values and the others are not."
+  - id: e-bc-rolled-back-xid
+    question: "A transaction writes one row and rolls back. Was a transaction id consumed?"
+    options:
+      - text: Yes, because the id is assigned at the first write and a rollback does not give it back
+        correct: true
+      - No, because nothing was committed
+      - No, because the id is only recorded at commit
+      - Only if the transaction also read something
+    explain: "The id is assigned at the first write, regardless of the outcome. This is why a loop of failing transactions still consumes ids and brings the next freeze round forward."
+  - id: e-bc-mysql-myisam
+    question: "In MySQL, a table using the MyISAM engine has a row inserted inside a transaction that is then rolled back. What is in the table?"
+    options:
+      - text: The row, because the engine does not support transactions and the rollback is silently ineffective for it
+        correct: true
+      - Nothing, because the server rolls back at the statement level
+      - Nothing, because MySQL converts MyISAM tables to InnoDB inside a transaction
+      - The statement fails with an error about the engine
+    explain: "The rollback is not an error and raises no warning that the application sees. Whether a transaction means anything in MySQL depends on the engine of every table it touches."
+  - id: e-bc-sqlite-nested
+    question: "What does SQLite answer to `begin; begin;`?"
+    options:
+      - text: An error saying a transaction cannot be started within a transaction
+        correct: true
+      - Nothing, because the second begin is ignored with a warning
+      - It opens a nested transaction, which savepoints then manage
+      - It commits the first transaction and opens a second
+    explain: "SQLite makes this an error where this server makes it a warning. A script that has lost track of where it is finds out immediately in SQLite and does not here."
+
+  - id: e-ac-no-setting
+    question: "How many rows does `select count(*) from pg_settings where name like '%autocommit%'` return on PostgreSQL 18?"
+    options:
+      - text: Zero, because a server-side switch for this was removed long ago
+        correct: true
+      - One, holding on by default
+      - One, holding off by default
+      - Two, one for the session and one for the database
+    explain: "A server-side switch would change the meaning of every statement every client sends in a way no client could detect. The setting that used to exist was removed, and the behaviour is decided by the client."
+  - id: e-ac-message-boundary
+    question: "Two inserts are sent as one string in a single `-c` option, and the second one divides by zero. What is in the table afterwards?"
+    options:
+      - text: Nothing, because the implicit transaction wraps the whole message and it rolled back
+        correct: true
+      - The first row, because each statement in the string commits as it finishes
+      - The first row, because the error only aborts the statement that raised it
+      - Nothing, but only because both statements were inserts
+    explain: "The rule in the protocol is about messages, not statements. The same three statements as three separate options leave two rows, because the first committed before the error and the third ran after it."
+  - id: e-ac-script-file
+    question: "A four-line SQL file is run with `psql -f`, and the third line fails. What happens?"
+    options:
+      - text: Each line is its own message and its own transaction, so the error is reported by file and line and the fourth line still runs
+        correct: true
+      - The whole file is one transaction and nothing is kept
+      - psql stops at the error and the fourth line does not run
+      - The first two lines are rolled back and the fourth runs
+    explain: "A file behaves like a sequence of separate statements. Three rows survive a failing four-line file, which is almost never what a migration wants, and the flag that wraps the file is the fix."
+  - id: e-ac-single-transaction
+    question: "What does `psql --single-transaction -f file.sql` do that plain `-f` does not?"
+    options:
+      - text: It puts a BEGIN before the first statement and a COMMIT after the last, so a failure anywhere keeps nothing
+        correct: true
+      - It stops at the first error
+      - It retries each failing statement once
+      - It runs the whole file as one message
+    explain: "With the flag, a failure produces two errors: the real one, and the aborted-state refusal of everything after it, followed by a rollback at end of input. It is a different flag from the one that stops the script at an error."
+  - id: e-ac-psql-variables
+    question: "What are psql's defaults for AUTOCOMMIT, ON_ERROR_ROLLBACK and ON_ERROR_STOP?"
+    options:
+      - text: on, off and off
+        correct: true
+      - on, on and off
+      - off, off and on
+      - on, off and on
+    explain: "AUTOCOMMIT on means psql does not send a BEGIN of its own. Turning it off makes psql open a transaction before the first statement, which is how an insert gets lost at end of input."
+  - id: e-ac-on-error-rollback
+    question: "What does `\\set ON_ERROR_ROLLBACK on` actually do?"
+    options:
+      - text: It makes psql send a savepoint before every statement and roll back to it when one fails
+        correct: true
+      - It makes psql roll back the whole transaction when a statement fails
+      - It makes psql stop the script at the first error
+      - It makes the server ignore errors inside a transaction
+    explain: "It converts all-or-nothing into most-of-it, which is right at a prompt and wrong in a script. It also costs one transaction id per statement, so a hundred-insert file consumes a hundred and one."
+  - id: e-ac-driver-default
+    question: "A psycopg connection is opened with no arguments beyond the connection string, an insert is executed, and the program closes the connection. What happened to the row?"
+    options:
+      - text: Nothing was committed, because the driver's autocommit attribute is false and closing rolls back
+        correct: true
+      - It was committed, because closing a connection flushes the work
+      - It was committed, because the driver commits each statement
+      - The close raised an error about an open transaction
+    explain: "The driver makes the opposite default choice from psql. The status after the insert is INTRANS, nothing in the program looks wrong, and the row never existed."
+  - id: e-ac-context-manager
+    question: "What does using a psycopg connection as a context manager do at the end of the block?"
+    options:
+      - text: It commits if the block ended normally and rolls back if an exception left it
+        correct: true
+      - It closes the connection without committing
+      - It commits whatever happened, because the work is already done
+      - It rolls back always, and an explicit commit is still required
+    explain: "Any way out that is not success undoes the work, which is the pattern to reach for. The connection itself stays open after the block."
+  - id: e-ac-inerror
+    question: "A psycopg connection executes a statement that raises, and the program catches the exception and carries on. What happens to the next statement?"
+    options:
+      - text: It raises a different exception class, because the connection is in the error state until a rollback
+        correct: true
+      - It runs normally, because the driver rolled back the failed statement
+      - It raises the same exception again
+      - It blocks until the connection is reset
+    explain: "The first failure gives the real error and the second gives the aborted-state one, so a handler that catches and continues reports the second error rather than the first."
+  - id: e-ac-what-a-driver-holds
+    question: "A program with autocommit off runs one select and then spends four seconds on a web request. What does `pg_stat_activity` show, and what is being held?"
+    options:
+      - text: State idle in transaction, holding a snapshot that stops vacuum anywhere in the database, plus any locks taken and a connection slot
+        correct: true
+      - State idle, holding only a connection slot
+      - State active, because the transaction is still running
+      - State idle in transaction, but holding nothing, because the select took no locks
+    explain: "Four seconds is harmless and the same shape on every request is a bloat and lock incident. The query column shows the statement that already finished, which is the column people misread."
+  - id: e-ac-mysql-autocommit
+    question: "Where does MySQL put the autocommit switch that PostgreSQL does not have?"
+    options:
+      - text: On the server, as a session variable that defaults to on and can be set per connection
+        correct: true
+      - In the client only, like psql
+      - In the connection string, which the server never sees
+      - Nowhere; MySQL behaves exactly like PostgreSQL here
+    explain: "The behaviour is much the same; the difference is where it is configured. A pool that sets it off in an init command arrives with it off and no line of application code says so."
+  - id: e-ac-sqlite-bail
+    question: "A two-statement SQLite script has a parse error between the statements. What does the command line tool do, and what does the bail flag change?"
+    options:
+      - text: By default it reports the error and carries on, so both surrounding statements commit; the bail flag stops the script but does not undo what already committed
+        correct: true
+      - By default it stops; the bail flag makes it carry on
+      - By default it wraps the file in a transaction; the bail flag removes the wrapper
+      - Both forms roll the whole file back
+    explain: "The flag that stops the script is not the flag that wraps the file in a transaction, in any of the three engines."
+
+  - id: e-ab-implicit-failure
+    question: "Two statements are sent as two separate messages with no BEGIN anywhere; the first divides by zero. What happens to the second?"
+    options:
+      - text: It runs normally, because the implicit transaction around the failure opened, failed and ended by itself
+        correct: true
+      - It is refused, because the connection is in the aborted state
+      - It runs but is rolled back at the end of the session
+      - It raises the same error again
+    explain: "The aborted state only exists inside an explicit transaction. Outside one there is nothing left over for the next statement to trip on."
+  - id: e-ab-two-codes
+    question: "A select that cannot possibly fail is sent after a division by zero inside a transaction. Which SQLSTATE does it raise?"
+    options:
+      - text: 25P02, which is not a complaint about that statement at all because the server never looked at it
+        correct: true
+      - 22012, the same code the division raised
+      - 00000, because the statement succeeded but returned nothing
+      - 3B001, because the transaction has no savepoint to fall back to
+    explain: "22012 is a real complaint about a real statement and 25P02 is not. Error reporting that keeps the last or the most frequent error keeps the one that means nothing."
+  - id: e-ab-what-is-refused
+    question: "Inside an aborted transaction, which of these is refused?"
+    options:
+      - text: Establishing a new savepoint
+        correct: true
+      - ROLLBACK
+      - COMMIT
+      - ROLLBACK TO a savepoint established before the error
+    explain: "Putting a savepoint in once things have gone wrong is the obvious recovery idea and is exactly the statement the state will not take. A read, and even a SHOW of a setting, are refused too."
+  - id: e-ab-commit-in-aborted
+    question: "What does COMMIT do in an aborted transaction?"
+    options:
+      - text: It ends the transaction, commits nothing, raises nothing, and reports the tag ROLLBACK
+        correct: true
+      - It raises an error saying the transaction is aborted
+      - It commits the statements that ran before the failure
+      - It is refused like every other statement
+    explain: "The only signal is a command tag most drivers hide, which is why a deploy script can conclude that a migration worked. The exit status is zero too."
+  - id: e-ab-no-such-savepoint
+    question: "In an aborted transaction, `rollback to savepoint nope` where no such savepoint was ever established raises 3B001 rather than 25P02. What does that tell you?"
+    options:
+      - text: The statement was considered on its own merits and rejected, rather than being refused for the state of the transaction
+        correct: true
+      - The transaction is no longer aborted
+      - The savepoint existed but was released
+      - 3B001 and 25P02 are the same error with different spellings
+    explain: "ROLLBACK TO SAVEPOINT is one of the four statements the aborted state accepts, so the server actually looked at this one and found the name missing."
+  - id: e-ab-what-it-holds
+    question: "A session wrote a row and then hit an error inside its transaction, and has been sitting in state idle in transaction (aborted) for ten minutes. What is it holding?"
+    options:
+      - text: A connection slot and nothing else; the backend released its transaction id, its start time and all its locks when it aborted
+        correct: true
+      - Every lock the transaction took, until it rolls back
+      - Its transaction id, which pins the vacuum horizon
+      - The same things a healthy open transaction holds
+    explain: "Another session can go and write the very row that session updated, immediately. The aborted state is the less dangerous of the two, though a connection returned to a pool in it refuses the next borrower's first statement."
+  - id: e-ab-savepoint-rescue
+    question: "Three inserts around a duplicate key failure, with a savepoint before the failing one and a rollback to it afterwards, are sent as separate messages. How many rows land?"
+    options:
+      - text: Three, because only the failing statement was undone
+        correct: true
+      - Two, because the savepoint discarded the insert before it
+      - None, because the duplicate key aborted the transaction
+      - One, because the rescue only saves the statement after it
+    explain: "The rescue reports the tag ROLLBACK and the commit afterwards reports COMMIT. The same seven statements sent as one string leave one row, because the server abandons the rest of a message at the first error."
+  - id: e-ab-one-string-trap
+    question: "The same rescue sequence is sent as one multi-statement string instead of separate messages, and a statement in the middle fails. What happens to the savepoint rollback that follows it?"
+    options:
+      - text: It is never executed, never refused and never reported, because the server abandons the rest of the message at the first error
+        correct: true
+      - It runs and rescues the transaction as before
+      - It is refused with the aborted-state error
+      - It runs but has no effect because the savepoint was discarded
+    explain: "The only evidence of this failure is the missing rows. It is the strongest argument for sending statements one at a time when the order matters."
+  - id: e-ab-exception-block
+    question: "A PL/pgSQL block with an exception clause catches a division by zero inside a transaction. What state is the transaction in afterwards?"
+    options:
+      - text: Healthy, because the block body ran in a subtransaction and only that was rolled back
+        correct: true
+      - Aborted, because the error still reached the transaction
+      - Healthy, but only until the next statement
+      - Committed, because the handler ended the transaction
+    explain: "This is the one place an error inside a transaction does not abort it, and it costs one subtransaction per entry. A handler inside a loop over a million rows is a million of them."
+  - id: e-ab-exit-status
+    question: "A script runs BEGIN, a failing statement, and ROLLBACK through psql. What is psql's exit status?"
+    options:
+      - text: Zero, unless ON_ERROR_STOP is set, in which case it is three
+        correct: true
+      - Three, because a statement failed
+      - One, because the transaction did not commit
+      - Zero always, because the rollback succeeded
+    explain: "A deploy script that tests the exit status concludes the migration worked. The flag that changes this also stops the script at the error."
+  - id: e-ab-driver-classes
+    question: "In psycopg, what is the difference between catching DivisionByZero and catching InFailedSqlTransaction?"
+    options:
+      - text: The first describes a bug in a query and the second describes a program that kept using a connection it had already broken
+        correct: true
+      - They are aliases for the same condition
+      - The first is raised by the driver and the second by the server
+      - The second is raised only when autocommit is on
+    explain: "Their SQLSTATEs are 22012 and 25P02. The status after each is INERROR, and a rollback brings the connection back to IDLE."
+  - id: e-ab-mysql-carry-on
+    question: "In MySQL, a client told to carry on past errors runs a transaction in which one insert fails on a duplicate key, and commits at the end. What is committed?"
+    options:
+      - text: The rows on both sides of the failure, so the transaction commits with a hole in it
+        correct: true
+      - Nothing, because the error aborted the transaction
+      - Only the rows before the failure
+      - Only the rows after the failure
+    explain: "This is what a savepoint around every statement would give you here. Porting a routine that catches an error and carries on is a matter of deciding where the savepoints go, not of changing messages."
+
+  - id: e-sp-the-tag
+    question: "What command tag does `ROLLBACK TO SAVEPOINT s1` report?"
+    options:
+      - text: ROLLBACK, the same word a full rollback reports
+        correct: true
+      - SAVEPOINT
+      - ROLLBACK TO
+      - RELEASE
+    explain: "The only way to know which happened is to know what was sent, which matters when you are reading a log rather than writing the statements."
+  - id: e-sp-release
+    question: "What does `RELEASE SAVEPOINT s1` do to the work done after the savepoint?"
+    options:
+      - text: Nothing; it discards the mark, so the work merges into the enclosing transaction and lands because of the commit
+        correct: true
+      - It commits that work immediately
+      - It rolls that work back
+      - It commits that work only if the enclosing transaction later commits, which is what makes it different from doing nothing
+    explain: "The name is gone afterwards, so a later rollback to it is an error. The work was always going to land on a commit; the release only removes the ability to undo it."
+  - id: e-sp-stack
+    question: "A transaction plants savepoints a then b, then rolls back to a. What happens to b?"
+    options:
+      - text: It is discarded along with everything after a, so rolling back to b afterwards is an error
+        correct: true
+      - It survives, because rolling back to an outer savepoint does not touch inner names
+      - It is renamed to a
+      - It survives but refers to the state at a
+    explain: "That error is an ordinary statement error, so it aborts the transaction and costs the whole unit of work. An out-of-order rewind does not fail safely."
+  - id: e-sp-shadowing
+    question: "A transaction uses the same savepoint name twice. What does a rollback to that name find?"
+    options:
+      - text: The most recent one; releasing it then uncovers the first
+        correct: true
+      - The first one, because the second was rejected as a duplicate
+      - An error about a duplicate savepoint name
+      - Both, rolling back to the earliest
+    explain: "This is the argument for generating names rather than letting a helper plant the word its caller used. Names fold to lower case like any identifier."
+  - id: e-sp-reuse
+    question: "After `ROLLBACK TO SAVEPOINT s1`, is s1 still usable?"
+    options:
+      - text: Yes, the mark stays in place, so the same savepoint can serve a retry loop
+        correct: true
+      - No, it is consumed by the rollback
+      - Only once more
+      - Only if it is released and planted again
+    explain: "Rolling back to a savepoint does not remove it. Releasing it does."
+  - id: e-sp-what-a-rewind-releases
+    question: "A transaction plants a savepoint, updates a row, and rolls back to the savepoint. What locks does it still hold on that table?"
+    options:
+      - text: None, because the rewind discarded the subtransaction that held them and the parent never touched the table
+        correct: true
+      - The row lock, until the transaction ends
+      - A table-level lock but not the row lock
+      - All of them, because locks are held until commit
+    explain: "Another session can write the row immediately while the first still sits in its transaction. That makes a savepoint a usable way to touch something contended briefly inside a long transaction."
+  - id: e-sp-ids-per-savepoint
+    question: "A transaction does three inserts with two writing savepoints between them. How many transaction ids does it consume?"
+    options:
+      - text: Three, one for the top level and one for each subtransaction that wrote
+        correct: true
+      - One, because it is one transaction
+      - Two, one per savepoint
+      - Five, one per statement
+    explain: "The same three inserts with no savepoints consume one. Two savepoints that write nothing consume none, because an id is assigned at the first write."
+  - id: e-sp-measuring-ids
+    question: "Why can `pg_current_xact_id()` not be used to measure what a savepoint costs?"
+    options:
+      - text: It reports the top level id inside a subtransaction, so it cannot see the cost
+        correct: true
+      - It assigns an id as a side effect, which doubles the count
+      - It is not available inside a transaction block
+      - It returns null inside a subtransaction
+    explain: "The measurement uses the xmax of a current snapshot, which is the next id the server will hand out and assigns nothing."
+  - id: e-sp-subtransaction-cache
+    question: "What is the significance of sixty-four live subtransactions in one backend?"
+    options:
+      - text: It is the size of the per-backend cache, beyond which the backend spills to a shared cache every other backend then has to read
+        correct: true
+      - It is the maximum number of savepoints a transaction may have
+      - It is the point at which the transaction is automatically committed
+      - It is the number of subtransactions per transaction id
+    explain: "The other cost is the shared finite counter, which brings the next freeze round forward. The shared cache is one of the eight entries in the SLRU statistics list."
+  - id: e-sp-invisible-savepoints
+    question: "Which of these issues a savepoint without the word appearing anywhere in your code?"
+    options:
+      - text: A PL/pgSQL block with an exception clause, once per entry whether or not anything fails
+        correct: true
+      - A plain BEGIN
+      - Any statement that takes a row lock
+      - A query that uses a CTE
+    explain: "The psql variable that takes one before every statement and a driver's nested transaction block do the same thing. A handler inside a loop over ten million rows is a wraparound warning weeks later with no obvious cause."
+  - id: e-sp-mysql-ddl
+    question: "In MySQL, a transaction plants a savepoint, inserts a row, creates a table, and then rolls back to the savepoint. What happens?"
+    options:
+      - text: The rollback is an error saying the savepoint does not exist, and the inserted row is already committed
+        correct: true
+      - The rollback works and undoes the insert, leaving the table
+      - The rollback works and undoes both
+      - The create table is refused inside a transaction
+    explain: "Any statement that commits implicitly deletes every savepoint, and DDL commits implicitly. The row the savepoint was protecting is permanent by the time the rewind runs."
+  - id: e-sp-sqlite-outermost
+    question: "What does SQLite do with a savepoint planted when no transaction is open?"
+    options:
+      - text: It starts one, and releasing that outermost savepoint commits it
+        correct: true
+      - It refuses it, as PostgreSQL does
+      - It accepts it silently and the savepoint does nothing, as MySQL does
+      - It raises an error only when the savepoint is used
+    explain: "The three statements double as transaction control there. Of the three engines only PostgreSQL's refusal tells you that your code has lost track of where it is."
+
+  - id: e-dd-create-rolls-back
+    question: "Why can a CREATE TABLE be rolled back in PostgreSQL?"
+    options:
+      - text: Because it inserted a row into a catalog table, and the rollback discards that row like any other
+        correct: true
+      - Because the server keeps a separate undo log for schema changes
+      - Because the file on disk is not created until commit
+      - Because the planner replays the schema from the write-ahead log
+    explain: "The catalog is ordinary tables, so a schema change obeys the same visibility and rollback rules as any write. A drop and a truncate roll back for the same reason."
+  - id: e-dd-truncate
+    question: "A test suite truncates a table inside a transaction and then rolls back. What is in the table?"
+    options:
+      - text: Everything that was there before, because TRUNCATE rolls back here
+        correct: true
+      - Nothing, because truncate is a file operation
+      - Nothing, because truncate commits implicitly
+      - Everything, but only if the table had no indexes
+    explain: "This is why the pattern works here and does not in the engine that implements truncate as a file operation."
+  - id: e-dd-plain-f-migration
+    question: "A four-statement migration file is run with plain `psql -f` and the third statement fails. What state is the schema in?"
+    options:
+      - text: Whatever the first two statements made, plus whatever the fourth made after the failure, which no version of the migration intended
+        correct: true
+      - Untouched, because the file is one transaction
+      - Whatever the first two made, because psql stops at the error
+      - Untouched, because PostgreSQL rolls back DDL automatically
+    explain: "The argument for transactional DDL is that a migration either happened or it did not, with no third state to diagnose at two in the morning. The flag that wraps the file is what gives you that."
+  - id: e-dd-concurrently-in-a-message
+    question: "`create index concurrently` is sent as the first of two statements in one string, with no BEGIN written anywhere. What happens?"
+    options:
+      - text: It is refused for running inside a transaction block, because the rule is about messages
+        correct: true
+      - It succeeds, because no BEGIN was written
+      - It succeeds but the second statement is refused
+      - It is refused for a different reason, because a multi-statement string is not a transaction
+    explain: "A multi-statement message is one implicit transaction, and this statement manages its own transaction boundaries, so it cannot run inside one."
+  - id: e-dd-whats-refused
+    question: "Which of these runs happily inside a transaction block?"
+    options:
+      - text: Plain REINDEX
+        correct: true
+      - VACUUM
+      - CREATE DATABASE
+      - ALTER SYSTEM
+    explain: "Plain REINDEX and plain ANALYZE are not on the refusal list; only the concurrent form of a rebuild is. The others either manage their own transaction boundaries, create files and directories nothing can undo, or write a configuration file."
+  - id: e-dd-from-a-function
+    question: "A DO block executes a concurrent index build. What happens, and why is the message different?"
+    options:
+      - text: It is refused with a message saying it cannot be executed from a function, because a function body runs inside the calling transaction
+        correct: true
+      - It succeeds, because the DO block has its own transaction
+      - It is refused with the same message as outside a function
+      - It succeeds but leaves an invalid index
+    explain: "The context lines name the statement and the line of the inline code block, which is how you find it in a long function."
+  - id: e-dd-failed-concurrent-index
+    question: "A unique index built concurrently fails because the values are duplicated. What is left behind?"
+    options:
+      - text: An index that is neither valid nor ready, zero bytes, holding its name, maintained by every write, which must be dropped by hand
+        correct: true
+      - Nothing, because the failure rolled it back
+      - A valid index covering only the non-duplicated rows
+      - A valid index that the planner ignores
+    explain: "It is the one thing in the lesson that does not roll back, and a direct consequence of the build not being in a transaction."
+  - id: e-dd-enum
+    question: "A transaction adds a value to an enum type and then tries to use it. What happens?"
+    options:
+      - text: The use is refused as unsafe, with a hint that new enum values must be committed first, although the addition itself would have rolled back normally
+        correct: true
+      - Both work, because the addition is visible inside its own transaction
+      - The addition is refused inside a transaction
+      - Both work but the value disappears on commit
+    explain: "Adding a value and backfilling with it needs two migrations. The sequence is the other thing in SQL that changes the database and cannot be rolled back."
+  - id: e-dd-locks-held
+    question: "A transaction runs five ALTER TABLE statements and then does other work for a minute before committing. What do readers of those tables experience?"
+    options:
+      - text: They queue behind all five exclusive locks for as long as the whole transaction takes, even though the alters finished long ago
+        correct: true
+      - They queue only while each alter is running
+      - They read the old definition without blocking
+      - They block only if they also write
+    explain: "A lock taken inside a transaction is held until the transaction ends. Putting several schema changes in one transaction multiplies the window, which is the cost of transactional DDL."
+  - id: e-dd-catalog-bloat
+    question: "Ten transactions each create a three-column table and roll back. What is left behind?"
+    options:
+      - text: No tables and ten dead rows in pg_class
+        correct: true
+      - No tables and nothing else
+      - Ten tables, because the catalog rows survive
+      - No tables, but the catalog is vacuumed automatically at rollback
+    explain: "A test suite that does this thousands of times per run, or a deploy that retries a failing migration in a loop, turns catalog bloat into slow planning for every query in the database."
+  - id: e-dd-driver-pattern
+    question: "A psycopg connection with default settings tries to build an index concurrently. What happens, and what is the fix?"
+    options:
+      - text: It raises ActiveSqlTransaction because the driver opened a transaction; the fix is a separate connection with autocommit on
+        correct: true
+      - It succeeds, because the driver detects the statement and commits first
+      - It raises a syntax error
+      - It succeeds but the index is invalid
+    explain: "The pattern is one connection with autocommit off for the migration and a separate autocommit connection for the concurrent builds."
+  - id: e-dd-mysql-implicit-commit
+    question: "In MySQL, a transaction inserts a row, creates a table, and then rolls back. What is in the table?"
+    options:
+      - text: The row, because the create committed the insert on its way past and the rollback had nothing to undo
+        correct: true
+      - Nothing, because the rollback undid both
+      - Nothing, and the create table was refused
+      - The row, but only because the table used MyISAM
+    explain: "Every DDL statement commits the transaction it finds itself in before doing its own work, and nothing warns. An explicit transaction around a migration file is decoration, and no flag turns this off."
+
+  - id: e-to-defaults
+    question: "What are the shipped defaults for statement_timeout, lock_timeout, idle_in_transaction_session_timeout, idle_session_timeout and transaction_timeout?"
+    options:
+      - text: All five are zero, and all five have context user so any client may set them for itself
+        correct: true
+      - All five are zero, but only a superuser may change them
+      - statement_timeout defaults to thirty seconds and the rest to zero
+      - They default to zero in the session and to a minute at the server level
+    explain: "A fresh server will let one statement run for a day and one transaction sit open for a week. The first two cancel a statement and the last three close the connection."
+  - id: e-to-per-statement
+    question: "A transaction with statement_timeout set to three hundred milliseconds runs for six hundred. What happens?"
+    options:
+      - text: Nothing is cancelled, because no single statement came close to the limit
+        correct: true
+      - The transaction is cancelled at three hundred milliseconds
+      - The transaction is cancelled at the first statement that crosses the cumulative limit
+      - The connection is closed
+    explain: "The limit is per statement even when several statements arrive in one message, where so much else about the protocol is per message."
+  - id: e-to-do-block
+    question: "A DO block runs two sleeps of two tenths of a second each under a three hundred millisecond limit. What happens?"
+    options:
+      - text: It is cancelled, because the server treats the whole block as one statement, and the context lines name the line of PL/pgSQL it was executing
+        correct: true
+      - Nothing, because each sleep is its own statement
+      - Nothing, because a DO block is not subject to the limit
+      - It is cancelled, and the context names the DO keyword rather than a line
+    explain: "The edge of the per-statement rule is anything the server treats as one statement."
+  - id: e-to-after-the-cancel
+    question: "statement_timeout cancels a statement inside a transaction. What is the state afterwards?"
+    options:
+      - text: Aborted, so the next statement is refused for the state and the commit reports rollback
+        correct: true
+      - Healthy, because a timeout is a special failure the transaction recovers from
+      - The connection is closed
+      - Only the cancelled statement is undone, and the transaction carries on
+    explain: "The SQLSTATE of the cancel is the same one a user pressing control C produces, so from the application side a cancelled statement is a cancelled statement either way."
+  - id: e-to-set-local
+    question: "A plain `SET statement_timeout` is issued inside a transaction that then commits. What is the setting afterwards?"
+    options:
+      - text: The new value, because a plain SET is kept by a commit and discarded by a rollback, so the successful path is the one that leaks
+        correct: true
+      - The old value, because SET inside a transaction is always local
+      - The old value, because the commit resets session settings
+      - The new value, but only until the next statement
+    explain: "SET LOCAL lasts until the end of the transaction whichever way it ends. On a pooled connection the leaked value reaches the next borrower."
+  - id: e-to-role-vs-database
+    question: "statement_timeout is set to four hundred milliseconds with ALTER DATABASE and to two hundred and fifty with ALTER ROLE for the connecting role. Which wins?"
+    options:
+      - text: The role one, at two hundred and fifty
+        correct: true
+      - The database one, at four hundred
+      - The smaller of the two, whichever setting it came from
+      - Neither; the two conflict and the session gets zero
+    explain: "Both are rows in one catalog table, and both are undone with a reset rather than by setting zero, so the value falls back instead of being pinned to off."
+  - id: e-to-connection-option
+    question: "Why is passing the limit as a connection option the form to prefer?"
+    options:
+      - text: Because it applies from the first statement and cannot be forgotten on a reconnect
+        correct: true
+      - Because it cannot be overridden by the session
+      - Because it is the only form a pooled connection respects
+      - Because it applies to the transaction rather than the statement
+    explain: "A SET sent after connecting leaves a window, and a reconnect in a pool loses it entirely unless something sends it again."
+  - id: e-to-lock-timeout
+    question: "Why set lock_timeout smaller than statement_timeout rather than relying on statement_timeout alone?"
+    options:
+      - text: Because a statement blocked on a lock is still a statement, and the two produce different messages, so the logs say whether a statement was slow or blocked
+        correct: true
+      - Because statement_timeout does not apply while a statement is waiting for a lock
+      - Because lock_timeout is the only one that works on an update
+      - Because statement_timeout cannot be set below a second
+    explain: "The same update cancelled by each produces the same context line naming the tuple, and two different error messages."
+  - id: e-to-idle-in-transaction-fatal
+    question: "idle_in_transaction_session_timeout fires. What does the client see?"
+    options:
+      - text: A FATAL rather than an ERROR, because the server is ending the session and not the statement
+        correct: true
+      - An ERROR, after which the connection is still usable
+      - Nothing; the transaction is rolled back and the session carries on
+      - A warning, followed by a rollback
+    explain: "Its SQLSTATE sits in the same class as the aborted-state error, because both are about the state of the transaction. A driver sees the connection closed, with nothing to roll back and nothing to reuse."
+  - id: e-to-what-an-idle-transaction-holds
+    question: "Which idle transaction does NOT stop vacuum reclaiming dead rows?"
+    options:
+      - text: A read committed one that has only read
+        correct: true
+      - A repeatable read one that has only read
+      - A read committed one that has written
+      - A repeatable read one that has written
+    explain: "Read committed holds a snapshot for one statement and is given an id only at the first write, so an idle read-only one at that level holds neither. Any of the others pins the horizon for every table in the database."
+  - id: e-to-the-bloat
+    question: "A table of a thousand rows is updated and vacuumed five times. It goes from eighteen pages to thirty-five with nothing else running. What does it reach with one idle repeatable read transaction sitting elsewhere?"
+    options:
+      - text: A hundred and four pages, because each vacuum reclaims nothing and the next round writes new pages
+        correct: true
+      - Thirty-five pages, because the idle transaction does not touch that table
+      - Eighteen pages, because vacuum catches up at the end
+      - Fifty-three pages, because only some rounds are affected
+    explain: "Eight seconds of an ordinary update pattern and an ordinary idle transaction. The second cost is planning, since the estimates are built from those page counts."
+  - id: e-to-cancel-does-nothing
+    question: "`pg_cancel_backend` is run on a session that is idle in transaction and returns true. What happened?"
+    options:
+      - text: Nothing useful; there is no running statement to cancel, so the session is still idle and still holding what it held
+        correct: true
+      - The transaction was rolled back and its locks released
+      - The connection was closed
+      - The session was moved to the aborted state
+    explain: "This is a genuinely common waste of minutes during an incident. pg_terminate_backend is the one that ends it, and the query should carry an age clause so it does not also kill a session that went idle a millisecond ago."
+  - id: e-to-mysql-hole
+    question: "MySQL's max_execution_time is set and an UPDATE whose subquery takes over a second runs. What happens?"
+    options:
+      - text: Nothing is interrupted, because the setting applies only to read-only top level selects
+        correct: true
+      - The update is interrupted like a select would be
+      - The update is interrupted only if it holds a lock
+      - The update is refused because the setting cannot apply to it
+    explain: "The same hole covers insert-select, delete with a subquery and anything inside a procedure, which are exactly the statements that hold write locks. There is also a quieter catch where an interrupted benchmark reports success."
+
+  - id: e-tp-context
+    question: "Why can max_prepared_transactions not be raised on a running server?"
+    options:
+      - text: Its context is postmaster, because the server sizes a shared memory slot per prepared transaction once at startup
+        correct: true
+      - Because changing it would invalidate existing prepared transactions
+      - Because only a superuser may change it, and superusers connect through a pool
+      - Because it is stored in the data directory rather than the configuration file
+    explain: "ALTER SYSTEM writes the new value down and pg_settings reports pending_restart as true, but a reload achieves nothing. This is also why you cannot raise it in an emergency."
+  - id: e-tp-the-tag
+    question: "What does the session that ran PREPARE TRANSACTION hold afterwards?"
+    options:
+      - text: Nothing; it is outside any transaction and cannot even see the rows it just wrote
+        correct: true
+      - The transaction, until it commits or rolls it back
+      - The locks, until it disconnects
+      - A read-only view of its own uncommitted rows
+    explain: "The statement reports a command tag the way COMMIT and ROLLBACK do, because it ends the transaction as far as the session is concerned. The transaction now belongs to the database."
+  - id: e-tp-null-pid
+    question: "What is unusual about the pg_locks rows of a prepared transaction?"
+    options:
+      - text: Their pid is null, so a join to pg_stat_activity on pid silently drops them
+        correct: true
+      - They are not in pg_locks at all until the transaction is committed
+      - Their mode is always AccessExclusiveLock
+      - They show as not granted
+    explain: "Most lock investigation queries join on pid, which is how a prepared transaction blocks a production system for an hour while everybody stares at a query that shows nothing."
+  - id: e-tp-restart
+    question: "What does restarting the server do to a prepared transaction?"
+    options:
+      - text: Nothing; it is on disk, it comes back with the server, and it goes on holding what it held
+        correct: true
+      - Rolls it back, like any open transaction whose connection ended
+      - Commits it, since it promised it could commit
+      - Rolls it back only if the shutdown was unclean
+    explain: "An idle transaction is a problem a bounce solves and this is a problem a bounce does not touch."
+  - id: e-tp-horizon
+    question: "A prepared transaction updated one row in the database orders. Where can vacuum no longer reclaim dead rows?"
+    options:
+      - text: In every table in orders, and nowhere else on the server
+        correct: true
+      - Only in the table it updated
+      - In every table in every database
+      - Nowhere; a prepared transaction has already written everything to disk
+    explain: "A held transaction id pins the horizon for its whole database. Another database's vacuum reclaims normally, which is the one real limit on the damage."
+  - id: e-tp-drop-database
+    question: "DROP DATABASE says the database is being accessed by other users, and nothing is connected to it. What is the explanation?"
+    options:
+      - text: A prepared transaction belongs to that database, which the DETAIL line of the error says
+        correct: true
+      - The statistics view lags, so the connection count is stale
+      - A background worker is attached to it
+      - The template database is in use
+    explain: "The headline error is the same one a live connection produces. A team that reads only the first line goes hunting for connections to kill and finds none."
+  - id: e-tp-wont-start
+    question: "What is the recovery from a server that refuses to start because there are more prepared transactions on disk than max_prepared_transactions allows?"
+    options:
+      - text: Start it once with the setting overridden on the command line, then clear the transactions and fix the stored configuration
+        correct: true
+      - Delete the prepared transaction files from the data directory
+      - Start it in single-user mode, which ignores the setting
+      - Restore from the last backup, since the state cannot be recovered
+    explain: "pg_ctlcluster passes options straight through to the server, so no file has to be edited. The setting does not have to go to zero for this to happen; lowering it below the number on disk does the same."
+  - id: e-tp-cannot-prepare
+    question: "Which of these prevents a transaction from being prepared?"
+    options:
+      - text: It declared a cursor WITH HOLD
+        correct: true
+      - It ran at the repeatable read isolation level
+      - It took an explicit table lock
+      - It updated a million rows
+    explain: "A WITH HOLD cursor does the work of materialising itself at commit, and there is nowhere to do that when the commit arrives from another session. Operating on a temporary object is refused for a similar reason."
+  - id: e-tp-no-transaction
+    question: "PREPARE TRANSACTION is issued with no transaction open. What happens?"
+    options:
+      - text: A warning that there is no transaction in progress, and the tag ROLLBACK, so a script checking only exit status will not notice
+        correct: true
+      - An error naming the gid
+      - An empty prepared transaction is created
+      - Nothing at all, with no message
+    explain: "It is the one case in the lesson where the server lets something through quietly."
+  - id: e-tp-not-prepare
+    question: "What is the difference between PREPARE and PREPARE TRANSACTION?"
+    options:
+      - text: PREPARE makes a prepared statement that lives in the session and vanishes with it; they appear in different catalog views
+        correct: true
+      - PREPARE is the older spelling of the same statement
+      - PREPARE prepares a transaction without naming it
+      - PREPARE is the client-side form and PREPARE TRANSACTION the server-side one
+    explain: "The two counts are the tell: one prepared statement in pg_prepared_statements, zero prepared transactions in pg_prepared_xacts."
+  - id: e-tp-orphan-direction
+    question: "An untraceable prepared transaction is three days old. What is the safer way to clear it?"
+    options:
+      - text: Roll it back, because the work was never visible and committing it could disagree with a decision some transaction manager already recorded
+        correct: true
+      - Commit it, because it already promised it could commit
+      - Delete its row from pg_prepared_xacts
+      - Restart the server, which clears it
+    explain: "Build the statement with quote_literal, because a gid is arbitrary text a transaction manager chose and can contain a quote."
+  - id: e-tp-mysql-xa
+    question: "A dangling prepared XA transaction in MySQL is blocking an update. What does the blocked statement report?"
+    options:
+      - text: The ordinary lock wait timeout, error 1205, whose advice to restart the transaction is useless because the retry blocks again
+        correct: true
+      - An error naming the XA transaction that holds the lock
+      - Nothing; the update waits indefinitely
+      - A deadlock error, since neither side can proceed
+    explain: "From the blocked side a dangling XA transaction is indistinguishable from a slow one. The recovery statement lists it, and its hexadecimal variant exists because transaction manager identifiers are rarely printable."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. An error is written to standard error, so it has to be redirected before it can be filtered or saved, and a background session has to be waited for rather than slept after.
+  tasks:
+    - id: p-what-a-transaction-holds
+      title: What a transaction has and what others see
+      goal: |
+        Work in `/home/learner/lab/exam-transactions/one`. The table `xt_t (id int primary key, n int)` holds one row, `(1, 1)`. The table `xt_x (n int, x xid8)` is empty, and `xt_g (id int primary key, n int)` holds one row and has been vacuumed.
+
+        First show when the server hands out a transaction id. Open a transaction that only reads `xt_t` and record whether an id has been assigned, then open one that inserts a row into `xt_t` and roll it back, recording the same thing.
+
+        Then show what decides whether two statements share a transaction. Insert two rows into `xt_x`, each recording `pg_current_xact_id()`, as one string in a single option, and record the number of rows and the number of distinct ids. Empty the table and do the same two inserts as two separate options, and record the same pair again.
+
+        Then insert a thousand rows into `xt_g` inside a transaction that rolls back, and record how many rows the table holds and how many eight kilobyte pages it occupies.
+
+        Finally, start a background session that opens a transaction, sets `xt_t`'s row to 99, waits a few seconds and commits. Wait for it to take its row lock, then record the value another session reads and how many other client backends are in a transaction. When it has finished, record the value again.
+
+        Write four files:
+
+        - `ids.txt`: two lines, whether an id was assigned in the reading transaction and in the writing one.
+        - `msg.txt`: two lines, `count|distinct` for the one string form and then for the two option form.
+        - `grew.txt`: two lines, the row count and the page count after the rollback.
+        - `seen.txt`: three lines, the value seen during, the number of other sessions in a transaction, and the value seen after.
+      folder: /home/learner/lab/exam-transactions/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-transactions/one
+        rm -f /home/learner/lab/exam-transactions/one/*.txt
+        psql -q -c "drop table if exists xt_t" -c "drop table if exists xt_x" -c "drop table if exists xt_g"
+        psql -q -c "create table xt_t (id int primary key, n int)" -c "insert into xt_t values (1, 1)"
+        psql -q -c "create table xt_x (n int, x xid8)"
+        psql -q -c "create table xt_g (id int primary key, n int)" -c "insert into xt_g values (1, 1)" -c "vacuum xt_g"
+      hints:
+        - 'The function with the if_assigned suffix answers null when no id has been handed out, and the one without it assigns one as a side effect of being called.'
+        - 'pg_relation_size answers bytes, and a page is 8192 of them.'
+        - 'Poll pg_locks for the row lock rather than sleeping, and use the shell builtin that waits for a background job before reading the value again.'
+      checks:
+        - name: An id is handed out at the first write and not before
+          run: cd /home/learner/lab/exam-transactions/one && test -s ids.txt && cat ids.txt
+          expect: |
+            t
+            f
+        - name: The message boundary decides what shares a transaction
+          run: cd /home/learner/lab/exam-transactions/one && test -s msg.txt && cat msg.txt
+          expect: |
+            2|1
+            2|2
+        - name: A rollback leaves the pages behind
+          run: cd /home/learner/lab/exam-transactions/one && test -s grew.txt && cat grew.txt
+          expect: |
+            1
+            5
+        - name: Uncommitted work is invisible and the session is countable
+          run: cd /home/learner/lab/exam-transactions/one && test -s seen.txt && cat seen.txt
+          expect: |
+            1
+            1
+            99
+      solution: |
+        cd /home/learner/lab/exam-transactions/one
+        psql -q -tA -c "BEGIN; select count(*) from xt_t; select pg_current_xact_id_if_assigned() is null as a; ROLLBACK" | tail -1 > ids.txt
+        psql -q -tA -c "BEGIN; insert into xt_t values (2, 2); select pg_current_xact_id_if_assigned() is null as a; ROLLBACK" >> ids.txt
+        psql -q -c "truncate xt_x" -c "insert into xt_x values (1, pg_current_xact_id()); insert into xt_x values (2, pg_current_xact_id())"
+        psql -q -tA -F '|' -c "select count(*), count(distinct x) from xt_x" > msg.txt
+        psql -q -c "truncate xt_x" -c "insert into xt_x values (1, pg_current_xact_id())" -c "insert into xt_x values (2, pg_current_xact_id())"
+        psql -q -tA -F '|' -c "select count(*), count(distinct x) from xt_x" >> msg.txt
+        psql -q -c "BEGIN; insert into xt_g select g, g from generate_series(100, 1099) g; ROLLBACK"
+        psql -q -tA -c "select count(*) from xt_g" -c "select pg_relation_size('xt_g') / 8192 as pages" > grew.txt
+        (printf "BEGIN;\nupdate xt_t set n = 99 where id = 1;\nselect pg_sleep(4);\nCOMMIT;\n" | psql -q -tA > /dev/null 2>&1) &
+        until psql -tAc "select count(*) from pg_locks where relation = 'xt_t'::regclass and mode = 'RowExclusiveLock'" | grep -qx 1; do sleep 0.1; done
+        psql -q -tA -c "select n from xt_t where id = 1" -c "select count(*) from pg_stat_activity where xact_start is not null and pid <> pg_backend_pid() and backend_type = 'client backend'" > seen.txt
+        wait
+        psql -q -tAc "select n from xt_t where id = 1" >> seen.txt
+        cat ids.txt msg.txt grew.txt seen.txt
+    - id: p-out-of-the-aborted-state
+      title: Out of the aborted state, and what it costs
+      goal: |
+        Work in `/home/learner/lab/exam-transactions/two`. The table `xt_a (id int primary key)` holds the row 1, and `xt_n (id int)` is empty.
+
+        First record the two SQLSTATEs a failure inside a transaction produces. Run a transaction that divides by zero and then runs a select that cannot fail, with psql set to verbose, and keep only the lines that begin with the word ERROR.
+
+        Then show what a commit does in that state. Run a transaction that divides by zero and then commits, and keep the first three lines, tags included.
+
+        Then rescue a transaction twice over. Send, as separate statements, a transaction that inserts 2, plants a savepoint, inserts 1 and fails on the duplicate, rewinds to the savepoint, inserts 3 and commits; record what the table holds. Put the table back to one row and send exactly the same seven statements as a single string; record what the table holds then.
+
+        Finally measure what a savepoint costs. Using the xmax of a current snapshot before and after, record how many transaction ids are consumed by a transaction that inserts three rows into `xt_n` with two savepoints between them, and then by a transaction that inserts three rows with none.
+
+        Write four files:
+
+        - `codes.txt`: two lines, the two verbose ERROR lines.
+        - `tags.txt`: three lines, the first three lines of the committing transaction.
+        - `rescued.txt`: two lines, the table contents after the separate statements and after the single string.
+        - `cost.txt`: two lines, the number of ids with savepoints and without.
+      folder: /home/learner/lab/exam-transactions/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-transactions/two
+        rm -f /home/learner/lab/exam-transactions/two/*.txt
+        psql -q -c "drop table if exists xt_a" -c "drop table if exists xt_n"
+        psql -q -c "create table xt_a (id int primary key)" -c "insert into xt_a values (1)"
+        psql -q -c "create table xt_n (id int)"
+      hints:
+        - 'The psql variable that adds the SQLSTATE to every message is VERBOSITY, and setting it inside a piped script needs the backslash form.'
+        - 'string_agg with an order by inside it gives a stable one line summary of a small table.'
+        - 'pg_snapshot_xmax of a current snapshot is the next id the server will hand out, and reading it assigns nothing.'
+      checks:
+        - name: Two codes, one of which is not about the statement that got it
+          run: cd /home/learner/lab/exam-transactions/two && test -s codes.txt && cat codes.txt
+          expect: |
+            ERROR:  22012: division by zero
+            ERROR:  25P02: current transaction is aborted, commands ignored until end of transaction block
+        - name: The commit reports a rollback
+          run: cd /home/learner/lab/exam-transactions/two && test -s tags.txt && cat tags.txt
+          expect: |
+            BEGIN
+            ERROR:  division by zero
+            ROLLBACK
+        - name: The same seven statements, two packagings, two outcomes
+          run: cd /home/learner/lab/exam-transactions/two && test -s rescued.txt && cat rescued.txt
+          expect: |
+            1,2,3
+            1
+        - name: Each writing savepoint costs a transaction id
+          run: cd /home/learner/lab/exam-transactions/two && test -s cost.txt && cat cost.txt
+          expect: |
+            3
+            1
+      solution: |
+        cd /home/learner/lab/exam-transactions/two
+        printf '\\set VERBOSITY verbose\nbegin;\nselect 1/0;\nselect 1;\nrollback;\n' | psql -q 2>&1 | grep -E "^ERROR" > codes.txt
+        printf 'begin;\nselect 1/0;\ncommit;\n' | psql 2>&1 | head -3 > tags.txt
+        printf 'begin;\ninsert into xt_a values (2);\nsavepoint s1;\ninsert into xt_a values (1);\nrollback to savepoint s1;\ninsert into xt_a values (3);\ncommit;\n' | psql -q > /dev/null 2>&1
+        psql -q -tAc "select string_agg(id::text, ',' order by id) from xt_a" > rescued.txt
+        psql -q -c "truncate xt_a" -c "insert into xt_a values (1)"
+        psql -q -tA -c "BEGIN; insert into xt_a values (2); savepoint s1; insert into xt_a values (1); rollback to savepoint s1; insert into xt_a values (3); COMMIT" > /dev/null 2>&1
+        psql -q -tAc "select string_agg(id::text, ',' order by id) from xt_a" >> rescued.txt
+        A=$(psql -q -tAc "select pg_snapshot_xmax(pg_current_snapshot())")
+        psql -q -tA -c "BEGIN; insert into xt_n values (10); savepoint s1; insert into xt_n values (11); savepoint s2; insert into xt_n values (12); COMMIT" > /dev/null
+        B=$(psql -q -tAc "select pg_snapshot_xmax(pg_current_snapshot())")
+        echo "$((B - A))" > cost.txt
+        A=$(psql -q -tAc "select pg_snapshot_xmax(pg_current_snapshot())")
+        psql -q -tA -c "BEGIN; insert into xt_n values (20); insert into xt_n values (21); insert into xt_n values (22); COMMIT" > /dev/null
+        B=$(psql -q -tAc "select pg_snapshot_xmax(pg_current_snapshot())")
+        echo "$((B - A))" >> cost.txt
+        cat codes.txt tags.txt rescued.txt cost.txt
+    - id: p-schema-changes-that-undo
+      title: Schema changes that undo, and one that does not
+      goal: |
+        Work in `/home/learner/lab/exam-transactions/three`. Nothing called `xt_s`, `xt_a2` or `xt_u` exists.
+
+        First show that a schema change is an ordinary write. Inside one transaction create `xt_s (id int)`, insert a row, and record the number of rows in it and the number of catalog rows naming it, then roll back and record the catalog count again.
+
+        Then write a four statement migration file that creates `xt_a2` with a primary key, adds a column to it, creates `xt_a2` a second time, and inserts a row. Run it plainly and record the first line of the error, then the number of columns the table ended up with and the number of rows in it. Drop the table and run the same file as a single transaction, recording the first two lines and then the number of catalog rows naming it.
+
+        Finally, create `xt_u (n int)` with the value 1 twice. Ask for an ordinary concurrent index on it inside a transaction block and keep the first line. Then ask for a unique concurrent index outside one and keep the first two lines, and then record whether the index it left behind is valid, whether it is ready, and how big it is in words rather than bytes.
+
+        Write four files:
+
+        - `inside.txt`: three lines, the two counts from inside the transaction and the catalog count after the rollback.
+        - `plain.txt`: three lines, the error, the column count and the row count.
+        - `wrapped.txt`: three lines, the two errors and the catalog count.
+        - `refused.txt`: four lines, the refusal inside a transaction block, the two lines of the failed unique build, and the state of the index it left.
+      folder: /home/learner/lab/exam-transactions/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-transactions/three
+        rm -f /home/learner/lab/exam-transactions/three/*.txt /home/learner/lab/exam-transactions/three/*.sql
+        psql -q -c "drop table if exists xt_s" -c "drop table if exists xt_a2" -c "drop table if exists xt_u"
+      hints:
+        - 'pg_class holds one row per table, and information_schema.columns one row per column.'
+        - 'The psql flag that wraps a file in one transaction is not the flag that stops the script at an error.'
+        - 'pg_index has a column for valid and a column for ready, and pg_size_pretty turns a byte count into words.'
+      checks:
+        - name: A created table is real inside its transaction and gone after it
+          run: cd /home/learner/lab/exam-transactions/three && test -s inside.txt && cat inside.txt
+          expect: |
+            1
+            1
+            0
+        - name: A plain run leaves the half finished migration behind
+          run: cd /home/learner/lab/exam-transactions/three && test -s plain.txt && cat plain.txt
+          expect: |
+            psql:m.sql:3: ERROR:  relation "xt_a2" already exists
+            2
+            1
+        - name: Wrapped in one transaction it leaves nothing
+          run: cd /home/learner/lab/exam-transactions/three && test -s wrapped.txt && cat wrapped.txt
+          expect: |
+            psql:m.sql:3: ERROR:  relation "xt_a2" already exists
+            psql:m.sql:4: ERROR:  current transaction is aborted, commands ignored until end of transaction block
+            0
+        - name: The build that cannot be wrapped, and the index it leaves
+          run: cd /home/learner/lab/exam-transactions/three && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+            ERROR:  could not create unique index "xt_u_n"
+            DETAIL:  Key (n)=(1) is duplicated.
+            f|f|0 bytes
+      solution: |
+        cd /home/learner/lab/exam-transactions/three
+        psql -q -tA -c "BEGIN; create table xt_s (id int); insert into xt_s values (1); select count(*) from xt_s; select count(*) from pg_class where relname = 'xt_s'; ROLLBACK" > inside.txt
+        psql -q -tAc "select count(*) from pg_class where relname = 'xt_s'" >> inside.txt
+        printf 'create table xt_a2 (id int primary key);\nalter table xt_a2 add column w text;\ncreate table xt_a2 (id int);\ninsert into xt_a2 values (1);\n' > m.sql
+        psql -q -f m.sql 2>&1 | head -1 > plain.txt
+        psql -q -tA -c "select count(*) from information_schema.columns where table_name = 'xt_a2'" -c "select count(*) from xt_a2" >> plain.txt
+        psql -q -c "drop table xt_a2"
+        psql -q -1 -f m.sql 2>&1 | head -2 > wrapped.txt
+        psql -q -tAc "select count(*) from pg_class where relname = 'xt_a2'" >> wrapped.txt
+        psql -q -c "create table xt_u (n int)" -c "insert into xt_u values (1), (1)"
+        psql -q -c "BEGIN" -c "create index concurrently xt_u_n on xt_u (n)" -c "ROLLBACK" 2>&1 | head -1 > refused.txt
+        psql -q -c "create unique index concurrently xt_u_n on xt_u (n)" 2>&1 | head -2 >> refused.txt
+        psql -q -tA -F '|' -c "select indisvalid, indisready, pg_size_pretty(pg_relation_size('xt_u_n')) from pg_index where indexrelid = 'xt_u_n'::regclass" >> refused.txt
+        cat inside.txt plain.txt wrapped.txt refused.txt
+    - id: p-bounds-and-orphans
+      title: Bounding a statement, killing a session, leaving an orphan
+      goal: |
+        Work in `/home/learner/lab/exam-transactions/four`. The table `xt_l (id int primary key, v int)` holds `(1, 0)`, `xt_k (id int, v int)` holds one row, and `xt_v (id int)` holds a thousand rows and has been vacuumed. Prepared transactions are enabled and none exist.
+
+        First bound a statement. Set `statement_timeout` to two hundred milliseconds for one session and run a statement that sleeps for a second, keeping everything it printed.
+
+        Then let the server close an abandoned session. Start a background psql that sets `idle_in_transaction_session_timeout` to one second, opens a transaction, updates the row in `xt_l`, and only sends its commit several seconds later, with everything it prints going to a log. Wait for the word FATAL to appear in that log rather than sleeping, and keep the first four lines.
+
+        Then leave an orphan. Prepare a transaction named `xt-orphan` that updates the row in `xt_k`. Delete every row from `xt_v`, run a verbose vacuum on it and keep the line that counts tuples, then record the gid, the database and whether a transaction id is still held.
+
+        Finally clear it. Roll the prepared transaction back, run the verbose vacuum again and keep its tuple line, then record how many prepared transactions are left.
+
+        Write four files:
+
+        - `bound.txt`: two lines, the tag and the error.
+        - `killed.txt`: four lines, the first four lines the background session printed.
+        - `orphan.txt`: two lines, the tuple count and then `gid|database|has_xid`.
+        - `freed.txt`: two lines, the tuple count and the number of prepared transactions.
+      folder: /home/learner/lab/exam-transactions/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-transactions/four
+        rm -f /home/learner/lab/exam-transactions/four/*.txt /home/learner/lab/exam-transactions/four/*.log
+        for d in $(psql -tAc "select distinct database from pg_prepared_xacts"); do psql -q -tAc "select 'rollback prepared ' || quote_literal(gid) || ';' from pg_prepared_xacts where database = current_database()" -d "$d" | psql -q -tA -d "$d"; done
+        if [ "$(psql -tAc "show max_prepared_transactions")" = "0" ]; then psql -q -c "alter system set max_prepared_transactions = 10"; sudo pg_ctlcluster 18 main restart; until psql -tAc "select 1" > /dev/null 2>&1; do sleep 0.2; done; fi
+        psql -q -c "drop table if exists xt_l" -c "drop table if exists xt_k" -c "drop table if exists xt_v"
+        psql -q -c "create table xt_l (id int primary key, v int)" -c "insert into xt_l values (1, 0)"
+        psql -q -c "create table xt_k (id int, v int)" -c "insert into xt_k values (1, 0)" -c "vacuum xt_k"
+        psql -q -c "create table xt_v (id int)" -c "insert into xt_v select g from generate_series(1, 1000) g" -c "vacuum xt_v"
+      hints:
+        - 'A session running pg_sleep is active rather than idle, so the waiting has to happen in the shell between two pieces of input rather than in the server.'
+        - 'Poll the log file with grep until the line you are waiting for exists, instead of guessing how long the server will take.'
+        - 'A verbose vacuum writes its report to standard error, and the prepared transaction has to be rolled back before vacuum can do anything.'
+      checks:
+        - name: The slow statement was cancelled
+          run: cd /home/learner/lab/exam-transactions/four && test -s bound.txt && cat bound.txt
+          expect: |
+            SET
+            ERROR:  canceling statement due to statement timeout
+        - name: The abandoned session was closed by the server
+          run: cd /home/learner/lab/exam-transactions/four && test -s killed.txt && cat killed.txt
+          expect: |
+            SET
+            BEGIN
+            UPDATE 1
+            FATAL:  terminating connection due to idle-in-transaction timeout
+        - name: The orphan holds an id and stops vacuum
+          run: cd /home/learner/lab/exam-transactions/four && test -s orphan.txt && cat orphan.txt
+          expect: |
+            tuples: 0 removed, 1000 remain, 1000 are dead but not yet removable
+            xt-orphan|learner|t
+        - name: Clearing it releases the horizon
+          run: cd /home/learner/lab/exam-transactions/four && test -s freed.txt && cat freed.txt
+          expect: |
+            tuples: 1000 removed, 0 remain, 0 are dead but not yet removable
+            0
+      solution: |
+        cd /home/learner/lab/exam-transactions/four
+        psql -tA -c "set statement_timeout = '200ms'" -c "select pg_sleep(1)" > bound.txt 2>&1
+        ((printf "set idle_in_transaction_session_timeout = '1s';\nBEGIN;\nupdate xt_l set v = 1 where id = 1;\n"; sleep 6; printf "COMMIT;\n") | psql -tA > idle.log 2>&1) &
+        until grep -q FATAL idle.log; do sleep 0.2; done
+        head -4 idle.log > killed.txt
+        wait
+        printf "BEGIN;\nupdate xt_k set v = 1;\nPREPARE TRANSACTION 'xt-orphan';\n" | psql -q -tA
+        psql -q -c "delete from xt_v"
+        psql -c "vacuum (verbose) xt_v" 2>&1 | grep tuples: > orphan.txt
+        psql -q -tA -F '|' -c "select gid, database, transaction is not null from pg_prepared_xacts" >> orphan.txt
+        psql -q -tAc "ROLLBACK PREPARED 'xt-orphan'"
+        psql -c "vacuum (verbose) xt_v" 2>&1 | grep tuples: > freed.txt
+        psql -q -tAc "select count(*) from pg_prepared_xacts" >> freed.txt
+        cat bound.txt killed.txt orphan.txt freed.txt

@@ -1,0 +1,906 @@
+id: constraints-exam
+title: "[[constraints]] exam: the rules the table will not let you break"
+intro: |
+  Seventy-five questions on the nine rules a table can carry and the catalog letters behind them, the null that walks through a check and the two that collide only when you say so, the index that is the constraint and the refusal that tells you to drop the constraint instead, the five letters of a referential action and the cascade that counts only what you named, the swap that needs the check moved to commit time and the operator that refuses an overlap, and the two statements that put a rule on a table whose rows already break it, fifteen drawn per attempt.
+
+  The practical part asks you to build one table carrying five rules and collect all five refusals, to watch a cascade and a null action work on two children of one parent, to keep one room from being booked twice while the cancelled bookings go anywhere, and to put a rule on a full table in two steps and measure the lock each one takes.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-nn-sqlstate
+    question: "An insert fails with null value in column email of relation person violates not-null constraint. Which SQLSTATE should the application match to turn that into a message about a required field?"
+    options:
+      - text: 23502
+        correct: true
+      - 23505, which is the code every constraint shares
+      - 23514, since the standard treats a not-null as a check
+      - 42703, because a column was named that the row did not supply
+    explain: "The not-null violation has its own code, 23502, and matching the code rather than the English is what keeps the handler working when the server is upgraded or runs in another language. 23514 is the check violation and 23505 the unique one."
+  - id: e-nn-standard-view
+    question: "A schema tool reads information_schema.table_constraints and reports a CHECK constraint on a table where you declared nothing but NOT NULL. What happened?"
+    options:
+      - text: The standard defines a not-null as a check constraint, so the view reports it as one
+        correct: true
+      - The tool is reading a leftover row from an older version of the table
+      - PostgreSQL rewrites every not-null into a check when the table is created
+      - The view counts the not-null twice, once as itself and once as a check
+    explain: "information_schema is the standard view, and the standard has no separate not-null constraint type. The native catalog is more precise, and since PostgreSQL 18 pg_constraint holds a row with contype n for it."
+  - id: e-nn-contype
+    question: "On PostgreSQL 18, what does pg_constraint hold for a column declared NOT NULL?"
+    options:
+      - text: A row with contype n and a name of its own, which you may choose
+        correct: true
+      - Nothing, since a not-null lives only in pg_attribute
+      - A row with contype c, holding the expression col IS NOT NULL
+      - A row with contype n that is created only when the column is also indexed
+    explain: "PostgreSQL 18 made not-null a real constraint with its own letter, a name such as t_col_not_null when you do not supply one, and all the usual constraint machinery, including NOT VALID. attnotnull in pg_attribute is still set, and is what the planner and the clients read."
+  - id: e-nn-cost
+    question: "What does ALTER TABLE t ALTER COLUMN c SET NOT NULL cost on a table of a hundred million rows?"
+    options:
+      - text: A scan of every row under AccessExclusiveLock, with no rewrite of the table
+        correct: true
+      - A rewrite of the whole table, since the row header changes
+      - Nothing but a catalog write, because nullability is metadata
+      - A scan under ShareUpdateExclusiveLock, so readers and writers continue
+    explain: "The server has to prove no null is there, which means reading every row, and it holds the strongest lock while it does. Nothing is rewritten, because a null is stored in the row header bitmap rather than in the column. Adding the constraint NOT VALID and validating it later is how the scan is moved out of the window."
+  - id: e-nn-not-valid
+    question: "ALTER TABLE t ADD CONSTRAINT c NOT NULL col NOT VALID is run on a table with one null in col. What is true afterwards?"
+    options:
+      - text: Every new row is refused a null, and the existing null row stays where it is
+        correct: true
+      - The existing null is rewritten as an empty string
+      - Nothing changes until VALIDATE CONSTRAINT is run
+      - The statement is refused, because a not-null cannot be marked NOT VALID
+    explain: "NOT VALID means the rule applies from now on without reading what is already there, which is what stops the problem growing while you clean up. Validation is a second statement, under a far weaker lock, and until it succeeds the constraint is a promise about the future only."
+  - id: e-nn-is-nullable
+    question: "A column has a NOT VALID not-null constraint and one null row left over. What does information_schema.columns say, and what should you read instead?"
+    options:
+      - text: is_nullable is NO, which is wrong about the data, so read convalidated in pg_constraint
+        correct: true
+      - is_nullable is YES until the constraint is validated
+      - is_nullable is UNKNOWN, which is the state the standard defines for this case
+      - The column does not appear in the view until the constraint is valid
+    explain: "The view answers from attnotnull, which is set as soon as the constraint exists, so it reports a column that cannot be null while a null sits in it. The only field that tells the two states apart is convalidated, which is why a monitoring query over it is worth having."
+  - id: e-nn-add-column
+    question: "A table holds two rows. ALTER TABLE t ADD COLUMN b text NOT NULL is run. What happens?"
+    options:
+      - text: It is refused because the column would contain nulls, and adding a DEFAULT lets it through and writes that value into both rows
+        correct: true
+      - It succeeds, and the two existing rows get an empty string
+      - It succeeds, because a column added to a table has no rows to check yet
+      - It is refused, and the only way through is to add the column nullable and tighten it afterwards
+    explain: "There is nothing to put in the new column for the rows already there, so the server refuses. A DEFAULT answers that question, and since PostgreSQL 11 the default is recorded rather than written into every row, so the statement is fast even on a large table."
+  - id: e-nn-sqlite-add-column
+    question: "SQLite refuses ALTER TABLE t ADD COLUMN b text NOT NULL with Cannot add a NOT NULL column with default value NULL. What does that tell you?"
+    options:
+      - text: The same problem as PostgreSQL has, reported at parse time, and a DEFAULT clause is the answer
+        correct: true
+      - SQLite cannot add a not-null column at all, with or without a default
+      - The table has to be empty before a not-null column can be added
+      - SQLite needs the column added in a transaction with the rows updated inside it
+    explain: "Both engines refuse for the same reason, that the existing rows have no value for the new column, and both accept the statement once a DEFAULT says what that value is. SQLite reports it before touching the table, which is why the message mentions the default rather than the rows."
+  - id: e-ck-null-walks
+    question: "A column has CHECK (price > 0). What happens to an insert with a null price?"
+    options:
+      - text: It is accepted, because null > 0 is null rather than false, and a check refuses only false
+        correct: true
+      - It is refused, because null is not greater than zero
+      - It is refused, with the not-null violation code
+      - It is accepted and the price is stored as zero
+    explain: "A check passes unless the expression evaluates to false, and three valued logic makes any comparison with null unknown. A check and a not-null are two different rules and a column that needs both has to declare both."
+  - id: e-ck-both-present
+    question: "Which expression requires that a and b are both present and different?"
+    options:
+      - text: num_nulls(a, b) = 0 AND a <> b
+        correct: true
+      - a <> b, which is false when either is null
+      - a IS NOT NULL AND b IS NOT NULL OR a <> b
+      - coalesce(a, b) IS NOT NULL AND a <> b
+    explain: "a <> b is null, not false, when either side is null, so it lets a half empty row through. num_nulls counts the nulls among its arguments, which says in one call what two IS NOT NULL tests say in two, and the inequality then does the work it was written for."
+  - id: e-ck-every-update
+    question: "A table has CHECK (length(note) < 100) and an update sets only the price column of one row. Is the check evaluated?"
+    options:
+      - text: Yes, because every update writes a new row version and every check on the table runs for it
+        correct: true
+      - No, because the constraint does not mention the price column
+      - Only if the note column is indexed
+      - Only on the first update after the constraint was added
+    explain: "There is no such thing as updating one column. The row is rewritten whole and goes through every constraint on the table, which is why a slow expression in a check is paid for on every write, and why a row that breaks a NOT VALID constraint cannot be updated at all."
+  - id: e-ck-no-subquery
+    question: "Which of these can a CHECK constraint not express?"
+    options:
+      - text: That the value appears in another table, because a subquery is refused outright
+        correct: true
+      - That two columns of the same row disagree
+      - That a text column matches a regular expression
+      - That a date is not in the future, by comparing it with a fixed date
+    explain: "A check sees one row and nothing else, and the parser refuses a subquery in it. Looking something up in another table is a foreign key, which has the machinery to notice when the other table changes. A check that calls a function reading another table is accepted and then lies, because nothing rechecks it."
+  - id: e-ck-volatile
+    question: "Why is CHECK (d <= current_date) a trap, even though it is accepted and refuses tomorrow for today?"
+    options:
+      - text: The expression is re-evaluated when a dump is restored, so rows that were valid when written fail the load
+        correct: true
+      - current_date cannot be used in DDL and is silently replaced with the date of creation
+      - The check is evaluated once a day by autovacuum, which rejects the table
+      - The constraint makes the table unindexable
+    explain: "A check has to be immutable to be trustworthy, because the server assumes a row that passed once still passes. current_date passes the parser and then changes under it, and a restore is where that shows up, with a load failing on rows nobody has touched for years."
+  - id: e-ck-table-level
+    question: "CREATE TABLE t (a int CHECK (a > b), b int) is accepted. What does the catalog hold?"
+    options:
+      - text: One table constraint named t_check, with both column numbers in conkey
+        correct: true
+      - One column constraint on a, named t_a_check, with one column in conkey
+      - Two constraints, one for each column the expression names
+      - Nothing, because a column constraint may not mention another column
+    explain: "A check written beside a column but mentioning another is promoted to a table constraint, which is why the generated name has no column in it. conkey holds every column the expression reads, which is how the server knows when to evaluate it."
+  - id: e-ck-sqlstate
+    question: "A check violation prints an ERROR naming the constraint and a DETAIL line. What is in the DETAIL line, and which code is raised?"
+    options:
+      - text: The whole failing row, and 23514
+        correct: true
+      - The column that failed and its value, and 23514
+      - The expression that evaluated to false, and 23502
+      - Nothing useful, since a check reports no detail, and 23000
+    explain: "The DETAIL is Failing row contains with every column of the row in it, which is more than a not-null gives you and more than a validation of existing rows gives you. The code 23514 is the check violation, distinct from 23502 for a not-null."
+  - id: e-ck-mysql
+    question: "A check constraint is violated on MySQL 8.4. What is reported?"
+    options:
+      - text: Error 3819, naming the constraint, which is called t_chk_1 if you did not name it
+        correct: true
+      - Error 23514, the same code PostgreSQL uses
+      - A warning, with the row written anyway
+      - Error 1062, the duplicate entry error, since checks are implemented as indexes
+    explain: "MySQL has enforced check constraints since 8.0.16 and reports 3819 with the constraint name. The automatic name is the table, chk and a number, so a schema with unnamed checks produces messages that say little about what went wrong."
+  - id: e-u-nulls-many
+    question: "A column is declared UNIQUE and two rows are inserted with a null in it. What happens?"
+    options:
+      - text: Both are accepted, because no null equals another null, so there is nothing to refuse
+        correct: true
+      - The second is refused with a duplicate key error
+      - Both are accepted and the second null is stored as an empty string
+      - The first is accepted and the second is silently dropped
+    explain: "A unique constraint refuses equal values, and null is never equal to anything, including another null. A column that must hold at most one unknown needs NULLS NOT DISTINCT, and a column that must hold no unknown at all needs NOT NULL."
+  - id: e-u-nulls-not-distinct
+    question: "What does UNIQUE NULLS NOT DISTINCT change?"
+    options:
+      - text: Nulls collide with each other, so the column accepts at most one of them
+        correct: true
+      - Nulls are refused outright, as if the column were NOT NULL
+      - Nulls are stored but excluded from the index
+      - Nothing, since it is the default behaviour spelled out
+    explain: "The clause, added in PostgreSQL 15, makes the index treat nulls as equal, which is the behaviour some other engines have always had. The default remains NULLS DISTINCT, so a plain unique column takes as many nulls as you care to write."
+  - id: e-u-index-only
+    question: "Which of these can a unique index do that a unique constraint cannot?"
+    options:
+      - text: Cover only some of the rows, or an expression computed from the columns
+        correct: true
+      - Refuse duplicates without blocking writers while it is built
+      - Serve as the arbiter of an INSERT ON CONFLICT
+      - Be dropped without dropping anything else
+    explain: "A partial index with a WHERE clause, or one over lower(email), has no constraint equivalent, which is how the one active row per key pattern is written. An ON CONFLICT clause is happy with either, and a plain unique index can be dropped on its own, while one that belongs to a constraint cannot."
+  - id: e-u-drop-index
+    question: "DROP INDEX is run on the index behind a unique constraint. What happens?"
+    options:
+      - text: It is refused, with a hint to drop the constraint instead
+        correct: true
+      - The index goes and the constraint is left unenforced
+      - Both go, since they are the same object
+      - The index is rebuilt immediately by the constraint
+    explain: "The constraint depends on the index, and the dependency is recorded, so the drop is refused and the message names the constraint. Dropping the constraint takes the index with it, which is the one statement that does both."
+  - id: e-u-concurrently
+    question: "Why must CREATE UNIQUE INDEX CONCURRENTLY run outside a transaction block?"
+    options:
+      - text: It works in several passes and commits between them
+        correct: true
+      - It takes a lock that a transaction may not hold
+      - It writes to the catalog twice, which a transaction cannot roll back
+      - It needs the session to be idle, which a transaction prevents
+    explain: "The point of the concurrent build is that writers continue, which it achieves by scanning the table twice with a wait in between, each step committed. A transaction cannot contain its own commits, so the server refuses. A failed build leaves an invalid index behind, which has to be dropped by hand."
+  - id: e-u-on-conflict-needs
+    question: "An INSERT with ON CONFLICT (a) DO NOTHING runs on a table with no unique constraint or index on a. What happens?"
+    options:
+      - text: It is refused, because nothing matches the conflict specification
+        correct: true
+      - It inserts the row, since there is no conflict to find
+      - It does nothing, as the clause says
+      - It creates the index it needs
+    explain: "An upsert needs an arbiter, and the arbiter is an index. Without one the server cannot know which rows would conflict, so it refuses rather than guess. The message names the specification, and the fix is the constraint the table should have had."
+  - id: e-u-23505-detail
+    question: "A duplicate is refused on a unique column. What do the two lines of the error say?"
+    options:
+      - text: Duplicate key value violates unique constraint, naming the index, then Key (a)=(1) already exists
+        correct: true
+      - New row violates unique constraint, then the whole failing row
+      - Unique violation, then the names of the two conflicting rows
+      - Conflicting key value violates unique constraint, then the pair of conflicting keys
+    explain: "The DETAIL names the column and the value, which is enough to tell a person which identifier is taken, and the constraint named is the index. The conflicting key value wording with a pair of keys belongs to an exclusion constraint, which refuses a relation rather than an equality."
+  - id: e-u-partitioned
+    question: "Why must a unique constraint on a partitioned table include every partition key column?"
+    options:
+      - text: Each partition has an index of its own and there is none spanning all of them
+        correct: true
+      - The planner cannot otherwise route a lookup to one partition
+      - The standard requires it, although PostgreSQL could do without
+      - Because partition keys are always part of the primary key
+    explain: "Uniqueness is enforced by indexes, and a partitioned table has one per partition. Including the partition key means a duplicate can only ever land in the same partition as the row it collides with, which makes the local indexes enough. A key that leaves it out would need a global index, which does not exist."
+  - id: e-pk-three-things
+    question: "What does declaring one column PRIMARY KEY create?"
+    options:
+      - text: A unique index, a not-null constraint on the column, and one catalog row marking the key
+        correct: true
+      - A unique index and nothing else
+      - A clustered table, with the rows stored in key order
+      - A unique index and a sequence to fill the column
+    explain: "Three objects from two words, which is why the psql description of the table shows the index under Indexes and pg_constraint holds rows with contype p and contype n. The rows are not stored in key order in PostgreSQL, which is where InnoDB differs, and nothing fills the column unless you ask for an identity or a default."
+  - id: e-pk-only-one
+    question: "A table needs its email column unique as well as its id. What do you declare?"
+    options:
+      - text: A unique constraint on email, since a table may have only one primary key
+        correct: true
+      - A second primary key on email
+      - A primary key over id and email together
+      - A unique index on email, because a constraint would be refused
+    explain: "Only one primary key is allowed, and a second is refused with a message saying the table already has one. A unique constraint is the same machinery without the special status, and the difference that remains is that the primary key is what other tables reference by default and what replication identifies rows by."
+  - id: e-pk-drop
+    question: "A primary key is dropped with ALTER TABLE DROP CONSTRAINT on PostgreSQL 18. What is left?"
+    options:
+      - text: The index goes with the constraint and the column stays not null, with a catalog row of its own
+        correct: true
+      - The column becomes nullable again, since the not-null came from the key
+      - The index remains and has to be dropped separately
+      - The drop is refused while any other table references the table
+    explain: "The not-null that the key implied is now a constraint in its own right and survives the drop, which is a change from earlier versions, where dropping the key left the column not null with nothing recording why. Making the column nullable again takes DROP NOT NULL."
+  - id: e-pk-composite-order
+    question: "A table declares PRIMARY KEY (b, a). Which lookups can that index answer on its own?"
+    options:
+      - text: One on b alone, or on b and a together, but not one on a alone
+        correct: true
+      - Any lookup naming either column
+      - Only one naming both columns
+      - One on a alone, since the index is sorted on every column
+    explain: "A composite btree is sorted on its first column, then its second within that, so it answers a leftmost prefix. A lookup on a alone has no contiguous range to read, which is why the column order of a composite key is a design decision rather than a formality."
+  - id: e-pk-using-index
+    question: "Why add a primary key to a large live table with CREATE UNIQUE INDEX CONCURRENTLY and then ADD CONSTRAINT USING INDEX?"
+    options:
+      - text: The build runs without blocking readers and writers, and only the short adoption takes the strongest lock
+        correct: true
+      - It is the only way to get a primary key on a table that already has rows
+      - The adopted index is smaller than one the constraint would build
+      - It avoids the not-null constraint, which would need its own scan
+    explain: "A plain ADD CONSTRAINT PRIMARY KEY builds the index under AccessExclusiveLock, so the table is unavailable for the whole build. The concurrent index does the slow part under a weak lock, and the adoption is a catalog change with a rename notice. The column still has to be not null first, which is its own scan."
+  - id: e-pk-replica-identity
+    question: "What happens to updates and deletes on a published table with no primary key and the default replica identity?"
+    options:
+      - text: They cannot be published, because the subscriber has nothing to identify the row by
+        correct: true
+      - They are published with the whole old row in place of a key
+      - They are published, and the subscriber matches rows by position
+      - The publication refuses to be created in the first place
+    explain: "Logical replication sends a key to say which row changed, and the default replica identity is the primary key. A keyless table therefore has to buy one, either by adding a key, or with REPLICA IDENTITY FULL, which sends every column and makes the subscriber scan for the row."
+  - id: e-pk-sqlite-text
+    question: "A SQLite table declares code text primary key. What does it do with two rows whose code is null?"
+    options:
+      - text: It accepts both, because only an INTEGER PRIMARY KEY is implicitly not null
+        correct: true
+      - It refuses the second, as every other engine does
+      - It refuses both, since a primary key may not be text
+      - It accepts both and stores them as empty strings
+    explain: "The rule is a documented quirk kept for compatibility: a primary key column is not implicitly not null unless it is the INTEGER PRIMARY KEY, which is the rowid itself. A text primary key in SQLite therefore needs NOT NULL written out."
+  - id: e-pk-innodb
+    question: "What does InnoDB do with the primary key that PostgreSQL does not?"
+    options:
+      - text: It stores the rows in key order, so the choice of key decides the physical layout
+        correct: true
+      - It refuses a composite primary key
+      - It allows two primary keys on one table
+      - It builds the key index without a table scan
+    explain: "An InnoDB table is a clustered index on its primary key, so a wide or randomly ordered key spreads writes over the whole file and makes every secondary index carry the key with it. PostgreSQL keeps the heap separate, which is why the choice is weightier in MySQL than in PostgreSQL."
+  - id: e-fk-two-refusals
+    question: "An application must tell one person that the department they chose does not exist, and another that a department cannot be deleted while it has staff. What does it match on?"
+    options:
+      - text: The constraint name and the first words of the message, because both refusals share SQLSTATE 23503
+        correct: true
+      - Two different SQLSTATEs, one per direction
+      - The table named in the message, which differs between the two
+      - The DETAIL line, which is the only part that differs
+    explain: "Insert or update on table child violates and update or delete on table parent violates are the two sentences, and both are 23503. The code alone cannot tell them apart, so the handler reads the start of the message or decides from the statement it just ran."
+  - id: e-fk-null-skips
+    question: "A referencing column is nullable and a row is inserted with a null in it. What happens?"
+    options:
+      - text: The row is accepted, because a null means the row references nothing and the check is skipped
+        correct: true
+      - The row is refused, since null is not a key in the parent
+      - The row is accepted and the column is set to the parent default
+      - The row is accepted only if the constraint is MATCH FULL
+    explain: "A foreign key says that a value, if present, names a parent. Absence is not a violation, which is how an optional reference is written. MATCH FULL changes only the composite case, where it refuses a key that is part null and part not."
+  - id: e-fk-conindid
+    question: "What does conindid point at for a foreign key row in pg_constraint?"
+    options:
+      - text: The unique index on the parent that the constraint depends on
+        correct: true
+      - The index on the referencing column, created with the constraint
+      - The primary key index of the child table
+      - Nothing, since a foreign key needs no index
+    explain: "The constraint leans on a unique index in the parent to look a key up, and that dependency is why the parent index cannot be dropped while the constraint exists. The child gets no index at all, which is the one every schema has to add by hand."
+  - id: e-fk-child-index
+    question: "Deleting one row from a small parent table has become slow, with ten million rows in the child. What is the likely cause?"
+    options:
+      - text: There is no index on the referencing column, so every parent delete scans the child
+        correct: true
+      - The constraint is deferred and the check piles up until commit
+      - The parent index has bloated and needs a reindex
+      - The delete is cascading, which rewrites the child table
+    explain: "The parent side of a foreign key runs a query against the child for every row removed or re-keyed, and without an index that query is a sequential scan. PostgreSQL creates the parent side index for you and never the child side one, so a referencing column almost always wants an index of its own."
+  - id: e-fk-target
+    question: "A foreign key names a parent column with no unique constraint and no unique index. What happens?"
+    options:
+      - text: It is refused, with a message that there is no unique constraint matching the given keys
+        correct: true
+      - It is accepted, and duplicate parents are matched by the first row found
+      - It is accepted and a unique index is created on the parent
+      - It is accepted but marked NOT VALID
+    explain: "A reference has to identify one row, so the target must be provably unique. Naming no column at all is allowed and means the primary key. A unique index without a constraint is accepted as a target, which is one of the few places the two are interchangeable."
+  - id: e-fk-truncate
+    question: "TRUNCATE on a table referenced by a foreign key is refused. Why?"
+    options:
+      - text: TRUNCATE does not fire row triggers, so it cannot check the children, and refusing is safer than orphaning them
+        correct: true
+      - The children would have to be deleted first, which TRUNCATE cannot do
+      - TRUNCATE takes a lock the constraint already holds
+      - The constraint is deferred and TRUNCATE cannot defer
+    explain: "The referential machinery is implemented as triggers, and TRUNCATE bypasses them because it removes rows wholesale rather than one at a time. The HINT offers the two ways out, truncating both tables in one statement or asking for CASCADE, which truncates the children too."
+  - id: e-fk-match-full
+    question: "A composite reference over two nullable columns is declared MATCH FULL. Which rows does it accept?"
+    options:
+      - text: Rows where both columns are null, and rows where both are non-null and name a real parent
+        correct: true
+      - Only rows where both columns are non-null
+      - Any row with at least one null, and matching rows otherwise
+      - The same rows the default matching accepts
+    explain: "MATCH FULL refuses the mixture, with a DETAIL line saying it does not allow mixing of null and nonnull key values, and still lets an all null row through, because such a row references nothing. The default, MATCH SIMPLE, accepts any row with a null anywhere in the key, which is the surprise in most schemas."
+  - id: e-fk-sqlite-pragma
+    question: "A SQLite database has run for years with foreign keys declared but never enforced. What does turning enforcement on require?"
+    options:
+      - text: Setting the pragma on every connection, and running foreign_key_check once to find the rows already broken
+        correct: true
+      - One ALTER DATABASE statement, after which the keys are enforced for everyone
+      - Rebuilding every table that holds a reference
+      - Nothing, since declared keys are always enforced from the next write
+    explain: "foreign_keys is off by default and is per connection, so one client can enforce while another does not. Nothing checked the rows written while it was off, and foreign_key_check is the pragma that lists them, one row per offending child."
+  - id: e-ra-default
+    question: "A foreign key is declared with no ON DELETE clause. What happens when someone deletes a parent row that has children?"
+    options:
+      - text: The delete is refused, because the default action is NO ACTION
+        correct: true
+      - The children are deleted with it
+      - The children have their referencing column set to null
+      - The delete succeeds and the children are left orphaned
+    explain: "Refusing is the default, and the letter in confdeltype is a. Every other action is something you asked for, which is worth remembering when reading a schema someone else wrote: silence means the strictest behaviour."
+  - id: e-ra-restrict
+    question: "Where does RESTRICT differ from NO ACTION?"
+    options:
+      - text: RESTRICT always checks immediately, so a transaction cannot delete the parent and then tidy up the children
+        correct: true
+      - RESTRICT refuses the delete and NO ACTION allows it
+      - RESTRICT applies to deletes only and NO ACTION to both
+      - RESTRICT cascades to grandchildren and NO ACTION does not
+    explain: "Both refuse, and the difference is when. NO ACTION is checkable at the end of the statement, and if the constraint is deferrable it can be put off to commit time, which leaves room for a transaction that deletes a parent and then repoints its children. RESTRICT cannot be deferred at all."
+  - id: e-ra-cascade-tag
+    question: "DELETE FROM parent WHERE id = 4 removes one parent row and, through ON DELETE CASCADE, two child rows. What does psql report?"
+    options:
+      - text: DELETE 1, because the tag counts only the rows removed from the table that was named
+        correct: true
+      - DELETE 3, the total of every row removed
+      - DELETE 1 and a notice naming the cascade
+      - Two tags, one per table
+    explain: "The tag is about the statement, not the consequences, so a cascade that quietly removes thousands of rows reports the handful you asked for. Counting what the cascade did means reading the child table, which is why a cascade on a large schema is worth rehearsing in a transaction that rolls back."
+  - id: e-ra-set-null-not-null
+    question: "A referencing column is NOT NULL and its foreign key says ON DELETE SET NULL. What happens?"
+    options:
+      - text: The declaration is accepted, and a parent delete fails with a not-null violation when the action fires
+        correct: true
+      - The declaration is refused, since the two rules contradict each other
+      - The parent delete is refused, as if the action were NO ACTION
+      - The null is written and the not-null is skipped for the action
+    explain: "Nothing compares the two rules at creation time, so the schema looks fine until the day somebody deletes a parent. The error names the not-null constraint and the statement the constraint generated, which is the only clue that a referential action rather than the application wrote that null."
+  - id: e-ra-set-default-missing
+    question: "ON DELETE SET DEFAULT is declared on a column whose default is 99, and no parent row has that key. When is the problem noticed?"
+    options:
+      - text: When the action fires, as a child side foreign key error naming the key 99
+        correct: true
+      - When the constraint is created, since the default is checked against the parent
+      - Never, because SET DEFAULT skips the check
+      - When the default is changed, which revalidates the constraint
+    explain: "SET DEFAULT writes the default into the child and then the constraint checks it like any other value, so a default with no parent row turns one refusal into another. A catch all parent row, inserted before the constraint, is what makes the action usable."
+  - id: e-ra-on-update-when
+    question: "A foreign key has ON UPDATE CASCADE. Which statement fires it?"
+    options:
+      - text: Only an update that changes a referenced column
+        correct: true
+      - Any update to the parent row
+      - Any update to either table
+      - Only an update that changes the parent primary key, whatever the constraint references
+    explain: "The action is attached to the referenced columns, so changing a label on the parent fires nothing, and changing the key renumbers every child. That is the difference between a key you can change and one you cannot, and the reason a surrogate key is usually left alone."
+  - id: e-ra-set-null-columns
+    question: "What does ON DELETE SET NULL (y) do on a reference over columns x and y?"
+    options:
+      - text: Nulls only y, leaving x as it was, which is enough to stop the row referencing anything
+        correct: true
+      - Nulls both columns, since the key is one unit
+      - Is refused, because the column list is not allowed on SET NULL
+      - Nulls y only if x is already null
+    explain: "The column list, added in PostgreSQL 15, lets a partial key be broken deliberately, leaving the rest of the row readable. Under the default matching a key with one null references nothing, so one column is all the action needs to touch."
+  - id: e-ra-mysql-set-default
+    question: "A schema with ON DELETE SET DEFAULT is loaded into MySQL on InnoDB. What happens?"
+    options:
+      - text: The declaration is accepted and reported back, but a parent delete is refused with error 1451
+        correct: true
+      - The statement is refused with a syntax error
+      - The action works as it does in PostgreSQL
+      - The action is silently changed to SET NULL
+    explain: "InnoDB parses and stores SET DEFAULT and then never performs it, so SHOW CREATE TABLE displays an action the engine will not carry out, and the delete fails as if the action were NO ACTION. A rule that is reported and not performed is worse than one that is refused."
+  - id: e-df-swap
+    question: "Why is UPDATE t SET n = 3 - n refused on a table with a plain unique constraint on n holding 1 and 2?"
+    options:
+      - text: The rows are rewritten one at a time, and the first new value collides with one still there
+        correct: true
+      - The expression is not immutable, so the index cannot be maintained
+      - An update that touches every row is treated as a delete and an insert
+      - The finished table would hold two rows with the same value
+    explain: "The end state is perfectly unique. The refusal comes from the middle of the statement, where the first row has already been given 2 and the second still holds it, and no ordering fixes that. Moving the check off the index insertion is the only answer."
+  - id: e-df-commit-time
+    question: "A transaction updates a row so that a deferred unique constraint is violated, then selects the table, then commits. What does it see, and what happens?"
+    options:
+      - text: The select shows the duplicate rows, and the commit fails and rolls the whole transaction back
+        correct: true
+      - The select shows the duplicate rows, and the commit succeeds
+      - The select is refused, since the table is in an invalid state
+      - The update is refused at once, as if the constraint were immediate
+    explain: "A deferred constraint lets the transaction read its own invalid rows, which is what makes multi-statement rearrangement possible. The check runs at commit, and a failure there takes everything with it, so nothing invalid is ever stored."
+  - id: e-df-initially-immediate
+    question: "A unique constraint is DEFERRABLE INITIALLY IMMEDIATE. Which of these works without SET CONSTRAINTS?"
+    options:
+      - text: A single UPDATE that swaps two values, because the check now runs at the end of the statement
+        correct: true
+      - Two UPDATE statements that swap the values one at a time
+      - Nothing, since INITIALLY IMMEDIATE behaves exactly like a plain constraint
+      - An INSERT ON CONFLICT on the deferrable column
+    explain: "Marking a constraint deferrable at all moves the check out of the index insertion and into a pass at the end of the statement, so one statement that leaves the table unique is accepted however it got there. Two statements still need the deferral turned on, and an upsert stops working altogether."
+  - id: e-df-set-all
+    question: "A migration begins with SET CONSTRAINTS ALL DEFERRED. What does that do to a unique constraint created without a DEFERRABLE clause?"
+    options:
+      - text: Nothing, and nothing is reported, because the ALL form skips constraints that are not deferrable
+        correct: true
+      - It defers it for the transaction, since the ALL form overrides the declaration
+      - It raises an error naming the constraint
+      - It defers it and prints a notice
+    explain: "The ALL form is quiet by design, which makes it a poor way to find out whether your constraints are deferrable. Naming the constraint tells you the truth, since the server refuses to defer one that was not declared deferrable, and condeferrable in the catalog answers without running anything."
+  - id: e-df-what-can-defer
+    question: "Which of these cannot be marked DEFERRABLE?"
+    options:
+      - text: A CHECK or a NOT NULL, because their truth depends only on the row in front of them
+        correct: true
+      - A unique constraint, which is checked by its index
+      - An exclusion constraint, which has no commit time pass
+      - A foreign key with ON DELETE CASCADE
+    explain: "Deferral exists for rules that a half finished transaction can break while heading somewhere valid, which means the table level ones: unique, primary key, exclusion and foreign key. A row level rule has no such intermediate state, and the clause on a check is a parse error."
+  - id: e-df-alter-constraint
+    question: "An existing foreign key needs to become deferrable. What does it take?"
+    options:
+      - text: ALTER TABLE ALTER CONSTRAINT, which changes a catalog row with no scan and no rebuild
+        correct: true
+      - Dropping and recreating the constraint, which revalidates every row
+      - ALTER TABLE ALTER CONSTRAINT, which revalidates the rows under an exclusive lock
+      - Nothing, since deferrability is decided per transaction
+    explain: "ALTER CONSTRAINT exists for foreign keys only and is as cheap as a catalog write. A unique or primary key constraint cannot be changed this way at all, so its deferrability has to be decided when the table is created, or paid for with an index rebuild later."
+  - id: e-df-onconflict
+    question: "What breaks when a unique constraint is made deferrable?"
+    options:
+      - text: INSERT ON CONFLICT on that column, which cannot use a deferrable constraint as its arbiter
+        correct: true
+      - Every index only scan on the table
+      - The ability to drop the constraint later
+      - Replication of the table, which needs an immediate key
+    explain: "The upsert decides what to do the moment it finds a conflict, and a deferrable constraint does not know about the conflict until later, so the server refuses the statement outright. A table that is upserted wants its unique constraint immediate, and the swap has to be done some other way."
+  - id: e-df-sqlite
+    question: "Which SQLite pragma defers foreign key enforcement to the end of the transaction?"
+    options:
+      - text: defer_foreign_keys, which resets itself when the transaction ends
+        correct: true
+      - foreign_keys = off, which is the same thing by another name
+      - foreign_key_check, run at the start of the transaction
+      - deferred_constraints, set per statement
+    explain: "The pragma turns every foreign key into a deferred one for the current transaction and reverts on commit or rollback, which is how a mutual dependency is loaded. foreign_keys = off disables the checking altogether, with no pass at the end, so a bad row written while it is off stays written."
+  - id: e-el-overlap-bounds
+    question: "Two bookings run nine to ten and ten to eleven, written as ranges. When do they overlap under the && operator?"
+    options:
+      - text: Only if the upper bound is inclusive, written with a square bracket
+        correct: true
+      - Always, since they share the hour boundary
+      - Never, whatever the bounds, because they are different hours
+      - Only if both ranges are written with inclusive bounds at both ends
+    explain: "A half open range, written with a round bracket at the top, stops just before its upper bound, so back to back bookings do not overlap and the constraint accepts both. That default is what makes ranges the right type for intervals, and getting the bracket wrong is how a schedule refuses legitimate bookings."
+  - id: e-el-btree-gist
+    question: "EXCLUDE USING gist (room WITH =, during WITH &&) is refused with a complaint about operator classes. Which column caused it and why?"
+    options:
+      - text: The integer room, because GiST has no default operator class for integers until btree_gist is installed
+        correct: true
+      - The range column, since a range needs an operator class of its own
+      - Both, because gist supports no equality at all
+      - Neither, since the problem is the missing index method
+    explain: "A range type comes with gist support built in, so a constraint over the range alone works in a plain database. Equality on a scalar is what gist cannot do by itself, and the extension btree_gist is what supplies it. The HINT in the message says to define one or install an extension."
+  - id: e-el-how
+    question: "How does the server detect a conflict for an exclusion constraint?"
+    options:
+      - text: It writes the row index entry, searches the index with the operators, and takes the entry back out if anything matches
+        correct: true
+      - It evaluates the operators against every row of the table
+      - It locks the table and compares the new row with the last one inserted
+      - It relies on a trigger generated with the constraint
+    explain: "That is why an exclusion constraint needs an index that can answer the operators, and why the failure is reported as a conflicting key value with both keys in the DETAIL line. The verbose form of the error even names the C function and the line that did it."
+  - id: e-el-lets-through
+    question: "Which rows does EXCLUDE USING gist (room WITH =, during WITH &&) accept without limit?"
+    options:
+      - text: Rows with a null room, and rows whose range is empty
+        correct: true
+      - Rows whose ranges are identical, since equality is not overlap
+      - Rows added in a transaction that commits later than another
+      - None, since every pair of rows is compared
+    explain: "A null makes the equality operator return null rather than true, and an empty range overlaps nothing at all, so neither row can make every operator true. Both are therefore invisible to the constraint, and a schedule that must not hold them needs a not-null and a check for emptiness."
+  - id: e-el-partial
+    question: "What does WHERE (status = 'booked') on an exclusion constraint do?"
+    options:
+      - text: It makes the index partial, so only the booked rows compete for the slot
+        correct: true
+      - It refuses any row whose status is not booked
+      - It defers the check for rows that are not booked
+      - It is refused, since an exclusion constraint may not have a WHERE clause
+    explain: "The clause is the same partial index predicate a unique constraint cannot have, and it is what lets cancelled bookings pile up in the same room and hour while the live ones stay exclusive. Rows outside the predicate are simply not in the index."
+  - id: e-el-adding
+    question: "A busy table needs an exclusion constraint added. What are the options?"
+    options:
+      - text: One, add it, holding an AccessExclusiveLock for the whole index build, since there is no NOT VALID and no concurrent route
+        correct: true
+      - Add it NOT VALID and validate later, as with a check
+      - Build the index concurrently and adopt it with USING INDEX
+      - Add it deferred, which postpones the build to commit time
+    explain: "EXCLUDE constraints cannot be marked NOT VALID, which the parser says in those words, and there is no ADD CONSTRAINT USING INDEX for them either. The whole build happens under the strongest lock, so a large table means a maintenance window or a trigger instead."
+  - id: e-el-upsert
+    question: "Which upsert works against an exclusion constraint?"
+    options:
+      - text: ON CONFLICT ON CONSTRAINT name DO NOTHING, and only that
+        correct: true
+      - ON CONFLICT (room, during) DO NOTHING
+      - ON CONFLICT ON CONSTRAINT name DO UPDATE
+      - None, since an upsert needs a unique index
+    explain: "A column list arbiter looks for a unique index and finds none, so it is refused. Naming the constraint works for DO NOTHING, and DO UPDATE is refused outright, because there is no single conflicting row to update when the conflict is an overlap."
+  - id: e-el-trigger-race
+    question: "A BEFORE trigger refuses overlapping bookings by querying the table. Two sessions insert overlapping rows at the same time. What happens?"
+    options:
+      - text: Both pass, because neither trigger can see the other uncommitted row, and closing the hole needs an explicit table lock
+        correct: true
+      - Both are refused, since the triggers serialise on the table
+      - One waits for the other and is then refused
+      - The second is refused at commit time
+    explain: "A trigger sees the committed snapshot, and two concurrent inserts are invisible to each other, so the rule holds under load only with LOCK TABLE in SHARE ROW EXCLUSIVE MODE or a stricter isolation level. The constraint has no such hole, because the index entry is written before the search."
+  - id: e-va-no-row
+    question: "A VALIDATE CONSTRAINT on a check fails. What does the error tell you about the data?"
+    options:
+      - text: Only that at least one row fails, naming the constraint and the table but no row and no value
+        correct: true
+      - The primary key of the first failing row, in a DETAIL line
+      - How many rows fail, so the work can be estimated
+      - Every column of the first failing row
+    explain: "The sentence is that the constraint of the relation is violated by some row, and that is the whole of it. Finding the rows is a query you write yourself, the constraint expression negated, and it is worth running before the validation rather than after."
+  - id: e-va-update-frozen
+    question: "A table has a NOT VALID check that price is not negative, and a row from before with price -1. What happens to an update that sets only the name of that row?"
+    options:
+      - text: It is refused, because the update writes a new row version and new rows are checked
+        correct: true
+      - It succeeds, because the constraint is unvalidated and the row is old
+      - It succeeds, because the constraint does not mention the name column
+      - It succeeds and the price is set to zero
+    explain: "The row is rewritten whole and the old price travels with it, so a row that breaks a NOT VALID constraint is frozen until somebody fixes the column that breaks it. If the application updates those rows it starts failing the day the constraint is added, which is a reason to clean up quickly."
+  - id: e-va-validate-lock
+    question: "Which lock does ALTER TABLE VALIDATE CONSTRAINT take on the table?"
+    options:
+      - text: ShareUpdateExclusiveLock, the mode VACUUM and CREATE INDEX CONCURRENTLY use
+        correct: true
+      - AccessExclusiveLock, as the add that scans the table does
+      - ShareLock, which blocks writers but not readers
+      - No table lock at all, since it only reads
+    explain: "Both forms of ADD CONSTRAINT take AccessExclusiveLock and differ only in how long they hold it. The validation drops four steps, to a mode that conflicts with itself and the stronger modes but not with ordinary reads and writes."
+  - id: e-va-blocks
+    question: "A validation is running on a large table. Which of these waits for it?"
+    options:
+      - text: VACUUM on that table, along with any other DDL
+        correct: true
+      - SELECT on that table
+      - UPDATE and DELETE on that table
+      - INSERT on tables that reference it
+    explain: "ShareUpdateExclusiveLock conflicts with itself, so autovacuum, CREATE INDEX and every other ALTER TABLE wait, while readers and writers carry on. A long validation is invisible to the application and very visible to the maintenance it postpones."
+  - id: e-va-fk-detail
+    question: "How does the failure of a foreign key validation differ from the failure of a check validation?"
+    options:
+      - text: The foreign key names one offending key in a DETAIL line, because it is validated with a join query
+        correct: true
+      - The foreign key names every offending key, having an index to read
+      - The foreign key names no constraint, only the two tables
+      - There is no difference, since both run the same scan
+    explain: "A foreign key validation is an ordinary query against the parent and the first row it returns becomes the DETAIL line. A check validation scans the heap directly and reports only that a row failed. One bad key per attempt is still slow, so the left join is worth writing by hand."
+  - id: e-va-not-valid-types
+    question: "Which constraint cannot be added NOT VALID?"
+    options:
+      - text: A unique constraint, and likewise a primary key or an exclusion constraint
+        correct: true
+      - A check over more than one column
+      - A not-null, which is a column property rather than a constraint
+      - A foreign key with ON DELETE CASCADE
+    explain: "All three index backed constraints are refused in the parser, because the constraint is the index and an index missing rows is not an index. Their equivalent is a concurrent build adopted with ADD CONSTRAINT USING INDEX, and an exclusion constraint has not even that."
+  - id: e-va-planner
+    question: "When does the planner use a check constraint to avoid reading a table?"
+    options:
+      - text: Only when the constraint is validated and constraint_exclusion allows it
+        correct: true
+      - Whenever the constraint exists, validated or not
+      - Never, since constraints are about writes and plans about reads
+      - Only on partitioned tables, where the constraint is the partition bound
+    explain: "An unvalidated constraint is a promise about the future rather than a fact about the rows, so the planner ignores it. A validated one can prove a WHERE clause contradicts it and replace the scan with a one time false filter, and the default setting of partition limits that proof to partitions."
+  - id: e-va-dump
+    question: "A table with an unvalidated check is dumped and restored. What does the restored schema hold?"
+    options:
+      - text: The constraint, still marked NOT VALID, added as a separate statement
+        correct: true
+      - The constraint, validated during the restore
+      - No constraint, since an unvalidated one is not dumped
+      - The constraint, with the offending rows left out of the data
+    explain: "The dump could hardly validate it, since the data it carries breaks the rule. The consequence is that an unvalidated constraint is forever unless somebody notices, and the only trace is convalidated in pg_constraint, which is a sensible thing to watch."
+  - id: e-va-mysql
+    question: "How does the MySQL clause NOT ENFORCED differ from NOT VALID?"
+    options:
+      - text: NOT ENFORCED checks nothing at all, so new bad rows go in too
+        correct: true
+      - NOT ENFORCED checks the existing rows and skips the new ones
+      - NOT ENFORCED is the same thing with a different keyword
+      - NOT ENFORCED applies to foreign keys only
+    explain: "The two look alike and do opposite things. NOT VALID enforces the rule on everything written from now on, which is what stops the problem growing, while NOT ENFORCED turns the rule off and records that in an ENFORCED column. Turning it on later scans the table and fails as the original statement did."
+  - id: e-cat-contype
+    question: "A table carries a primary key, a unique constraint, a check, a foreign key, an explicit NOT NULL and an exclusion constraint. Which contype letters does pg_constraint hold for it on PostgreSQL 18?"
+    options:
+      - text: p, u, c, f, n and x
+        correct: true
+      - p, u, c, f and x, with the not-null only in pg_attribute
+      - p, u, c, f, n and e
+      - k, u, c, f, n and x
+    explain: "One letter per kind, and the two worth remembering are n, which only exists from PostgreSQL 18, and x for exclusion, which is not e. Three of the six, p, u and x, also own an index, which conindid points at."
+  - id: e-cat-which-rule
+    question: "A booking table must never hold two rows covering the same room at overlapping times. Which rule does that, and what does it need?"
+    options:
+      - text: An exclusion constraint over the room with equality and the period with overlap, which needs btree_gist for the integer column
+        correct: true
+      - A unique constraint over the room and the period, which compares the two values
+      - A check constraint calling a function that queries the table
+      - A foreign key from the booking to a table of free slots
+    explain: "Uniqueness compares values for equality, and two different ranges that overlap are not equal, so a unique constraint accepts the double booking. A check cannot see other rows at all. The exclusion constraint is the only rule that refuses a relation between rows rather than a repeated value."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. An error message goes to standard error, so it has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-five-rules
+      title: One table and five refusals
+      goal: |
+        Work in `/home/learner/lab/exam-constraints/rules`. The setup has removed any table called `xq_team` or `xq_member`.
+
+        Create `xq_team` with `id int` as its primary key and a `name text NOT NULL` column, holding the rows `1, blue` and `2, red`. Then create `xq_member` with `id int` as its primary key, `team int NOT NULL` referencing `xq_team (id)`, `email text UNIQUE`, and `age int` with a check that the age is at least 18.
+
+        Insert these rows in this order, keeping every refusal: `1, 1, a@x.example, 15`, then `1, 1, a@x.example, 30`, then `1, 2, b@x.example, 30`, then `2, 2, a@x.example, 30`, then `3, 9, c@x.example, 30`, then `4, null, d@x.example, 30`. Finally insert `5, 1, null, 30` and `6, 2, null, 30`, which both belong in the table.
+
+        Write four files:
+
+        - `cons.txt`: one line per constraint of `xq_member`, as `conname|contype`, ordered by name.
+        - `refused.txt`: five lines, the first line of each refusal above, in the order they happened.
+        - `fk.txt`: one line, `conname|parent|confupdtype|confdeltype|confmatchtype`, for the foreign key, with the parent as a table name rather than a number.
+        - `nulls.txt`: one line, `nulls|rows` - the number of rows whose email is null, and the number of rows in the table.
+      folder: /home/learner/lab/exam-constraints/rules
+      setup: |
+        mkdir -p /home/learner/lab/exam-constraints/rules
+        rm -f /home/learner/lab/exam-constraints/rules/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_member, xq_team CASCADE" 2>/dev/null
+      hints:
+        - 'Six rows come back for five declared rules, because PostgreSQL 18 records a not-null of its own for every column that has one.'
+        - 'Appending to a file with two angle brackets keeps the five messages in order.'
+        - 'confrelid cast to regclass prints the parent by name.'
+      checks:
+        - name: Five rules leave six catalog rows
+          run: cd /home/learner/lab/exam-constraints/rules && test -s cons.txt && cat cons.txt
+          expect: |
+            xq_member_age_check|c
+            xq_member_email_key|u
+            xq_member_id_not_null|n
+            xq_member_pkey|p
+            xq_member_team_fkey|f
+            xq_member_team_not_null|n
+        - name: Each rule refuses in its own words
+          run: cd /home/learner/lab/exam-constraints/rules && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  new row for relation "xq_member" violates check constraint "xq_member_age_check"
+            ERROR:  duplicate key value violates unique constraint "xq_member_pkey"
+            ERROR:  duplicate key value violates unique constraint "xq_member_email_key"
+            ERROR:  insert or update on table "xq_member" violates foreign key constraint "xq_member_team_fkey"
+            ERROR:  null value in column "team" of relation "xq_member" violates not-null constraint
+        - name: The reference records its parent and two actions that refuse
+          run: cd /home/learner/lab/exam-constraints/rules && test -s fk.txt && cat fk.txt
+          expect: "xq_member_team_fkey|xq_team|a|a|s"
+        - name: The unique column took two nulls
+          run: cd /home/learner/lab/exam-constraints/rules && test -s nulls.txt && cat nulls.txt
+          expect: "2|3"
+      solution: |
+        cd /home/learner/lab/exam-constraints/rules
+        psql -q -c "CREATE TABLE xq_team (id int PRIMARY KEY, name text NOT NULL)"
+        psql -q -c "INSERT INTO xq_team VALUES (1, 'blue'), (2, 'red')"
+        psql -q -c "CREATE TABLE xq_member (id int PRIMARY KEY, team int NOT NULL REFERENCES xq_team (id), email text UNIQUE, age int CHECK (age >= 18))"
+        psql -tA -F '|' -c "select conname, contype from pg_constraint where conrelid='xq_member'::regclass order by conname" > cons.txt
+        psql -c "INSERT INTO xq_member VALUES (1, 1, 'a@x.example', 15)" 2>&1 | head -1 > refused.txt
+        psql -q -c "INSERT INTO xq_member VALUES (1, 1, 'a@x.example', 30)"
+        psql -c "INSERT INTO xq_member VALUES (1, 2, 'b@x.example', 30)" 2>&1 | head -1 >> refused.txt
+        psql -c "INSERT INTO xq_member VALUES (2, 2, 'a@x.example', 30)" 2>&1 | head -1 >> refused.txt
+        psql -c "INSERT INTO xq_member VALUES (3, 9, 'c@x.example', 30)" 2>&1 | head -1 >> refused.txt
+        psql -c "INSERT INTO xq_member VALUES (4, null, 'd@x.example', 30)" 2>&1 | head -1 >> refused.txt
+        psql -tA -F '|' -c "select conname, confrelid::regclass, confupdtype, confdeltype, confmatchtype from pg_constraint where conrelid='xq_member'::regclass and contype='f'" > fk.txt
+        psql -q -c "INSERT INTO xq_member VALUES (5, 1, null, 30), (6, 2, null, 30)"
+        psql -tA -F '|' -c "select count(*) filter (where email is null), count(*) from xq_member" > nulls.txt
+        cat cons.txt refused.txt fk.txt nulls.txt
+    - id: p-two-children
+      title: One parent, two children, two actions
+      goal: |
+        Work in `/home/learner/lab/exam-constraints/actions`. The setup has removed any table called `xq_dept`, `xq_emp` or `xq_log`.
+
+        Create `xq_dept` with `id int` as its primary key and a `label text` column, holding `1, ops` and `2, dev`. Create `xq_emp` with `id int` as its primary key and a `dept int` column referencing `xq_dept (id)` that cascades on delete and on update. Create `xq_log` with `id int` as its primary key and a `dept int` column referencing `xq_dept (id)` that is set to null on delete and left alone on update.
+
+        Fill `xq_emp` with `1, 1`, `2, 1` and `3, 2`, and `xq_log` with `1, 1` and `2, 1`. Then delete the row for department 1, change the id of department 2 to 9, and write four files:
+
+        - `tag.txt`: one line, the tag the delete printed.
+        - `after.txt`: one line, `employees|log rows|log nulls` after the delete.
+        - `upd.txt`: one line per surviving employee, as `id|dept`, after the renumbering, ordered by id.
+        - `acts.txt`: one line per foreign key, as `conname|confdeltype|confupdtype`, for the two constraints, ordered by name.
+      folder: /home/learner/lab/exam-constraints/actions
+      setup: |
+        mkdir -p /home/learner/lab/exam-constraints/actions
+        rm -f /home/learner/lab/exam-constraints/actions/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_emp, xq_log, xq_dept CASCADE" 2>/dev/null
+      hints:
+        - 'The tag counts the rows removed from the table the statement named, not the rows the actions removed.'
+        - 'Three scalar subqueries in one select put the three numbers on one line.'
+        - 'The letters in confdeltype and confupdtype are a for no action, c for cascade and n for set null.'
+      checks:
+        - name: The cascade reports only what was asked for
+          run: cd /home/learner/lab/exam-constraints/actions && test -s tag.txt && cat tag.txt
+          expect: "DELETE 1"
+        - name: One child lost its rows and the other lost its references
+          run: cd /home/learner/lab/exam-constraints/actions && test -s after.txt && cat after.txt
+          expect: "1|2|2"
+        - name: The surviving employee followed the key
+          run: cd /home/learner/lab/exam-constraints/actions && test -s upd.txt && cat upd.txt
+          expect: "3|9"
+        - name: The two constraints differ in one letter each
+          run: cd /home/learner/lab/exam-constraints/actions && test -s acts.txt && cat acts.txt
+          expect: |
+            xq_emp_dept_fkey|c|c
+            xq_log_dept_fkey|n|a
+      solution: |
+        cd /home/learner/lab/exam-constraints/actions
+        psql -q -c "CREATE TABLE xq_dept (id int PRIMARY KEY, label text)"
+        psql -q -c "INSERT INTO xq_dept VALUES (1, 'ops'), (2, 'dev')"
+        psql -q -c "CREATE TABLE xq_emp (id int PRIMARY KEY, dept int REFERENCES xq_dept (id) ON DELETE CASCADE ON UPDATE CASCADE)"
+        psql -q -c "CREATE TABLE xq_log (id int PRIMARY KEY, dept int REFERENCES xq_dept (id) ON DELETE SET NULL)"
+        psql -q -c "INSERT INTO xq_emp VALUES (1,1),(2,1),(3,2)"
+        psql -q -c "INSERT INTO xq_log VALUES (1,1),(2,1)"
+        psql -c "DELETE FROM xq_dept WHERE id = 1" 2>&1 | head -1 > tag.txt
+        psql -tA -F '|' -c "select (select count(*) from xq_emp), (select count(*) from xq_log), (select count(*) from xq_log where dept is null)" > after.txt
+        psql -q -c "UPDATE xq_dept SET id = 9 WHERE id = 2"
+        psql -tA -F '|' -c "select id, dept from xq_emp order by id" > upd.txt
+        psql -tA -F '|' -c "select conname, confdeltype, confupdtype from pg_constraint where contype='f' and conrelid in ('xq_emp'::regclass,'xq_log'::regclass) order by conname" > acts.txt
+        cat tag.txt after.txt upd.txt acts.txt
+    - id: p-one-room
+      title: One room at a time, unless it is cancelled
+      goal: |
+        Work in `/home/learner/lab/exam-constraints/room`. The setup has removed any table called `xq_book`.
+
+        Install the extension an integer needs before it can go in a GiST index, then create `xq_book` with `id int` as its primary key, a `room int` column, a `during tsrange` column, a `status text` column, and an exclusion constraint using gist that refuses two rows with the same room and overlapping periods, but only among the rows whose status is `booked`.
+
+        Insert `1, 1, [2026-05-01 09:00, 2026-05-01 10:00), booked`, then `2, 1, [2026-05-01 09:30, 2026-05-01 10:30), booked`, which is refused, then `3, 1, [2026-05-01 09:30, 2026-05-01 10:30), cancelled` and `4, 1, [2026-05-01 10:00, 2026-05-01 11:00), booked`, which both belong in the table. Write four files:
+
+        - `ext.txt`: one line, the name of the extension, read back out of `pg_extension`.
+        - `conflict.txt`: the first two lines of the refusal.
+        - `rows.txt`: one line, the number of rows for room 1.
+        - `cat.txt`: one line, `conname|contype|index method|operators`, where the operators are the names in `conexclop` joined with a space in the order the array holds them.
+      folder: /home/learner/lab/exam-constraints/room
+      setup: |
+        mkdir -p /home/learner/lab/exam-constraints/room
+        rm -f /home/learner/lab/exam-constraints/room/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_book CASCADE" 2>/dev/null
+      hints:
+        - 'The clause is EXCLUDE USING gist (room WITH =, during WITH &&), with a WHERE clause of its own after it.'
+        - 'unnest with ordinality turns conexclop into rows that can be joined to pg_operator and ordered.'
+        - 'The index method comes from pg_am, reached through the index that conindid names.'
+      checks:
+        - name: The operator classes an integer needs are installed
+          run: cd /home/learner/lab/exam-constraints/room && test -s ext.txt && cat ext.txt
+          expect: "btree_gist"
+        - name: The double booking was refused with both keys
+          run: cd /home/learner/lab/exam-constraints/room && test -s conflict.txt && cat conflict.txt
+          expect: |
+            ERROR:  conflicting key value violates exclusion constraint "xq_book_room_during_excl"
+            DETAIL:  Key (room, during)=(1, ["2026-05-01 09:30:00","2026-05-01 10:30:00")) conflicts with existing key (room, during)=(1, ["2026-05-01 09:00:00","2026-05-01 10:00:00")).
+        - name: The cancelled overlap went in beside the two live bookings
+          run: cd /home/learner/lab/exam-constraints/room && test -s rows.txt && cat rows.txt
+          expect: "3"
+        - name: The catalog holds the method and both operators
+          run: cd /home/learner/lab/exam-constraints/room && test -s cat.txt && cat cat.txt
+          expect: "xq_book_room_during_excl|x|gist|= &&"
+      solution: |
+        cd /home/learner/lab/exam-constraints/room
+        psql -q -c "CREATE EXTENSION IF NOT EXISTS btree_gist"
+        psql -tA -c "select extname from pg_extension where extname = 'btree_gist'" > ext.txt
+        psql -q -c "CREATE TABLE xq_book (id int PRIMARY KEY, room int, during tsrange, status text, EXCLUDE USING gist (room WITH =, during WITH &&) WHERE (status = 'booked'))"
+        psql -q -c "INSERT INTO xq_book VALUES (1, 1, '[2026-05-01 09:00, 2026-05-01 10:00)', 'booked')"
+        psql -c "INSERT INTO xq_book VALUES (2, 1, '[2026-05-01 09:30, 2026-05-01 10:30)', 'booked')" 2>&1 | head -2 > conflict.txt
+        psql -q -c "INSERT INTO xq_book VALUES (3, 1, '[2026-05-01 09:30, 2026-05-01 10:30)', 'cancelled')"
+        psql -q -c "INSERT INTO xq_book VALUES (4, 1, '[2026-05-01 10:00, 2026-05-01 11:00)', 'booked')"
+        psql -tA -c "select count(*) from xq_book where room = 1" > rows.txt
+        psql -tA -F '|' -c "select c.conname, c.contype, am.amname, (select string_agg(o.oprname, ' ' order by u.ord) from unnest(c.conexclop) with ordinality u(oid, ord) join pg_operator o on o.oid = u.oid) from pg_constraint c join pg_class i on i.oid = c.conindid join pg_am am on am.oid = i.relam where c.conrelid = 'xq_book'::regclass and c.contype = 'x'" > cat.txt
+        cat ext.txt conflict.txt rows.txt cat.txt
+    - id: p-two-steps
+      title: A rule the table already breaks
+      goal: |
+        Work in `/home/learner/lab/exam-constraints/promise`. The setup has created `xq_items` with 300 rows, three of which have a negative price.
+
+        Add a check constraint called `xq_items_price` saying the price is not negative, in the two step way, and fix the bad rows by setting their price to 0 rather than deleting them. Measure what each step locks. Write four files:
+
+        - `one.txt`: the first line of the error from adding the constraint in one statement.
+        - `bad.txt`: the ids of the rows that break the rule, one per line, in order.
+        - `locks.txt`: two lines, the lock mode held on `xq_items` by the add that does not scan, and then the mode held by the validation, each measured inside its own transaction on the relation lock only.
+        - `after.txt`: one line, `convalidated|rows`, once the data is fixed and the constraint validated.
+      folder: /home/learner/lab/exam-constraints/promise
+      setup: |
+        mkdir -p /home/learner/lab/exam-constraints/promise
+        rm -f /home/learner/lab/exam-constraints/promise/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xq_items CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xq_items (id int PRIMARY KEY, price numeric)" 2>/dev/null
+        psql -q -c "INSERT INTO xq_items SELECT g, case when g % 100 = 0 then -1 else g end FROM generate_series(1,300) g" 2>/dev/null
+      hints:
+        - 'NOT VALID goes at the end of the ADD CONSTRAINT clause, and VALIDATE CONSTRAINT is a statement of its own.'
+        - 'A printf piped into psql runs BEGIN, the statement, a query of pg_locks and the ending as one session.'
+        - 'Filter pg_locks on the relation and on locktype relation, and the validation has to happen after the rows are fixed.'
+      checks:
+        - name: One statement is refused and names no row
+          run: cd /home/learner/lab/exam-constraints/promise && test -s one.txt && cat one.txt
+          expect: 'ERROR:  check constraint "xq_items_price" of relation "xq_items" is violated by some row'
+        - name: The three rows found by hand
+          run: cd /home/learner/lab/exam-constraints/promise && test -s bad.txt && cat bad.txt
+          expect: |
+            100
+            200
+            300
+        - name: The two steps take two different locks
+          run: cd /home/learner/lab/exam-constraints/promise && test -s locks.txt && cat locks.txt
+          expect: |
+            AccessExclusiveLock
+            ShareUpdateExclusiveLock
+        - name: Validated with every row still there
+          run: cd /home/learner/lab/exam-constraints/promise && test -s after.txt && cat after.txt
+          expect: "t|300"
+      solution: |
+        cd /home/learner/lab/exam-constraints/promise
+        psql -c "ALTER TABLE xq_items ADD CONSTRAINT xq_items_price CHECK (price >= 0)" 2>&1 | head -1 > one.txt
+        printf "BEGIN;\nALTER TABLE xq_items ADD CONSTRAINT xq_items_price CHECK (price >= 0) NOT VALID;\nselect mode from pg_locks where relation = 'xq_items'::regclass and locktype = 'relation' order by mode;\nCOMMIT;\n" | psql -qtA > locks.txt
+        psql -tA -c "select id from xq_items where NOT (price >= 0) order by id" > bad.txt
+        psql -q -c "UPDATE xq_items SET price = 0 WHERE price < 0"
+        printf "BEGIN;\nALTER TABLE xq_items VALIDATE CONSTRAINT xq_items_price;\nselect mode from pg_locks where relation = 'xq_items'::regclass and locktype = 'relation' order by mode;\nCOMMIT;\n" | psql -qtA >> locks.txt
+        psql -tA -F '|' -c "select (select convalidated from pg_constraint where conname='xq_items_price'), (select count(*) from xq_items)" > after.txt
+        cat one.txt bad.txt locks.txt after.txt
