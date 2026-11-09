@@ -64,8 +64,11 @@ qemu_pid() {
 }
 
 # a probe, which gives up on a connection that stops answering: one made just before a reboot
-# otherwise hangs on the old guest for minutes, as QEMU's network never resets it
-PROBE="$SSH -o BatchMode=yes -o ServerAliveInterval=2 -o ServerAliveCountMax=3"
+# otherwise hangs on the old guest for minutes, as QEMU's network never resets it. -n, and NOIN for
+# every other call that sends nothing, as an ssh reads its standard input: vm run's input would go
+# to the probe before the command, and `vm run sfdisk < table` would get an empty table
+PROBE="$SSH -n -o BatchMode=yes -o ServerAliveInterval=2 -o ServerAliveCountMax=3"
+NOIN="$SSH -n"
 ssh_up() { $PROBE learner@127.0.0.1 true 2>/dev/null; }
 
 # until it answers SSH, or says why on its way out
@@ -296,9 +299,9 @@ prepare() {
   start "$image" bios 1024 2 || return 1
   wait_ssh || return 1
   # shellcheck disable=SC2016
-  $SSH learner@127.0.0.1 'sudo -n cat "/boot/vmlinuz-$(uname -r)"' >$V/"$image".vmlinuz || return 1
+  $NOIN learner@127.0.0.1 'sudo -n cat "/boot/vmlinuz-$(uname -r)"' >$V/"$image".vmlinuz || return 1
   # shellcheck disable=SC2016
-  $SSH learner@127.0.0.1 'sudo -n cat "/boot/initrd.img-$(uname -r)" 2>/dev/null || sudo -n cat "/boot/initramfs-$(uname -r).img"' >$V/"$image".initrd || return 1
+  $NOIN learner@127.0.0.1 'sudo -n cat "/boot/initrd.img-$(uname -r)" 2>/dev/null || sudo -n cat "/boot/initramfs-$(uname -r).img"' >$V/"$image".initrd || return 1
   kill_qemu
   rm -rf "${D:?}"/*
 }
@@ -336,8 +339,8 @@ case ${1:-} in
       boot
       exit
     }
-    old=$($SSH learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id)
-    $SSH learner@127.0.0.1 sudo -n systemctl reboot
+    old=$($NOIN learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id)
+    $NOIN learner@127.0.0.1 sudo -n systemctl reboot
     end=$(($(date +%s) + 600))
     while [ "$(date +%s)" -lt "$end" ]; do
       new=$($PROBE learner@127.0.0.1 cat /proc/sys/kernel/random/boot_id 2>/dev/null) || new=
@@ -354,7 +357,7 @@ case ${1:-} in
       kill_qemu
       exit 0
     fi
-    $SSH -o BatchMode=yes learner@127.0.0.1 sudo -n systemctl poweroff
+    $NOIN -o BatchMode=yes learner@127.0.0.1 sudo -n systemctl poweroff
     for _ in $(seq 240); do
       qemu_pid >/dev/null || exit 0
       sleep 0.5

@@ -18,6 +18,7 @@ step() {
 vm stop
 step "boot with SeaBIOS to SSH (the bar is 90 s)" vm boot --bios
 step "runs a command as root" sh -c '[ "$(vm run id -u)" = 0 ]'
+step "passes standard input to the command" sh -c '[ "$(echo through | vm run cat)" = through ]'
 step "a change stays through a reboot" sh -c 'vm run "touch /root/marker" && vm reboot && vm run "test -e /root/marker"'
 step "the firmware and kernel are in the console log" sh -c 'vm log | grep -q "Linux version"'
 step "a module loads (mac80211_hwsim)" vm run 'modprobe mac80211_hwsim radios=2 && test -d /sys/class/ieee80211/phy0'
