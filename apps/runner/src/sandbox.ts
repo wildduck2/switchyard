@@ -130,6 +130,7 @@ export class Sandbox extends EventEmitter {
   private status: { phase?: SandboxPhase; message?: string } = {}
   /** the stages of the start in progress or the last one */
   private setup: SetupStep[] = []
+  /** the last sandbox asked for, its add-ons included: a recreate starts it again with those alone */
   private lastReq: SandboxReq | null = null
   private shells = new Set<Shell>()
   /** ensure, reset and destroy run one at a time; this never rejects */
@@ -140,7 +141,7 @@ export class Sandbox extends EventEmitter {
   private installed = new Map<number, Set<string>>()
   /** what each add-on's ready check printed */
   private versions = new Map<string, string>()
-  /** why an add-on's last install failed, until it is turned on again */
+  /** why an add-on's last install failed, until a lesson asks for it again */
   private failed = new Map<string, string>()
   /** the add-on going on or coming off a node now */
   private busy: { name: string; node: number; removing: boolean } | null = null
@@ -259,8 +260,7 @@ export class Sandbox extends EventEmitter {
       count = Math.max(req.nodes, this.nodes.size)
       await this.teardown()
     }
-    // without its add-ons: a recreate starts what is on then, and turns nothing back on
-    this.lastReq = { ...req, addons: undefined }
+    this.lastReq = req
     // a lesson's add-ons go on, and stay on: a start never turns one off
     const have = this.wantedSet[p.name] ?? []
     const more = (req.addons ?? []).filter((x) => !have.includes(x))
@@ -364,8 +364,8 @@ export class Sandbox extends EventEmitter {
     try {
       this.store.save(this.wantedSet)
     } catch (e) {
-      // the set holds until the runner stops, and the switches still work
-      this.log(`Could not save the add-ons you turned on: ${(e as Error).message}`)
+      // the set holds until the runner stops
+      this.log(`Could not save the sandbox's add-ons: ${(e as Error).message}`)
     }
     this.emit("wanted", this.wanted())
     this.publish()
@@ -972,7 +972,8 @@ export class Sandbox extends EventEmitter {
 
   /**
    * soft: run the profile's reset on every node, which keeps pulled images.
-   * hard: throw the nodes away and start the last requested sandbox again.
+   * hard: throw the nodes away and start the last requested sandbox again, with its add-ons and
+   * no others: the one way back to a sandbox with nothing the lesson on screen does not use.
    */
   reset(mode: "soft" | "hard"): Promise<void> {
     return this.serial(async () => {
@@ -1001,6 +1002,7 @@ export class Sandbox extends EventEmitter {
       const req = this.lastReq
       this.publish({ phase: "resetting", message: "Recreating the sandbox" })
       await this.teardown()
+      if (req) this.setWanted(req.profile, req.addons ?? [])
       // straight on to the start's own stages, so the app never sees a stopped sandbox on the way
       if (!req) {
         this.setup = []

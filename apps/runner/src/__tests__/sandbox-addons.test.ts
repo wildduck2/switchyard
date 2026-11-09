@@ -228,7 +228,7 @@ it("keeps the set when settings.json cannot be written, and says so", async () =
   const { sandbox, logs } = setup({}, new FakeDocker(), addonRepo(), store)
   await sandbox.setAddons("linux", ["docker"])
   expect(sandbox.wanted()).toEqual({ linux: ["docker"] })
-  expect(logs).toContain("Could not save the add-ons you turned on: EACCES: permission denied")
+  expect(logs).toContain("Could not save the sandbox's add-ons: EACCES: permission denied")
 })
 
 it("raises every node's memory, live, before installing an add-on that needs more", async () => {

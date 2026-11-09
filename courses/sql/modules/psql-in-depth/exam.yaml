@@ -1,0 +1,1849 @@
+id: psql-in-depth-exam
+title: "[[psql-in-depth]] exam: the client, the catalog, the variable, the script, the generated statement, the two copies, the format, the watch and the startup file"
+intro: |
+  Questions on what a backslash line is and who carries it out, on the describing commands and the catalog query behind them, on a variable being text the client pastes in and the three forms that paste it, on a script and the three answers to an error in the middle of one, on generating statements from a query and the order they run in, on the two copies and which end opens the file, on the twenty-two settings that decide what a result looks like, on repeating a query over one connection and handing a buffer to an editor, and on the startup file every reading in the module was taken without. Fifteen drawn per attempt.
+
+  The practical part asks you to measure what the client does on its own and what the server never sees, to take the same failing file through the three answers to an error and generate statements from the catalog, to run both copies as a role that is not a superuser and read what the server was sent, and to produce the same rows in four shapes, repeat a query over one connection and hand a buffer to an editor.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pd-backslash-who
+    question: "A line in a psql session begins with a backslash. Who carries it out?"
+    options:
+      - text: The client, and the server never receives the line at all
+        correct: true
+      - The server, which parses the backslash as the start of a command
+      - The client for some of them and the server for the rest
+      - The shell, which is why the arguments are split on whitespace
+  - id: e-pd-backslash-audit
+    question: "Why can no server-side audit record a meta-command?"
+    options:
+      - text: Because nothing was sent for it, so there is no statement for the server to log
+        correct: true
+      - Because the client marks those statements as not to be logged
+      - Because they are logged only at the debug level
+      - Because they are logged in the client's own history file instead
+  - id: e-pd-backslash-privilege
+    question: "Which privilege stops a learner from running a meta-command?"
+    options:
+      - text: None, because a privilege is something the server checks and the server was never asked
+        correct: true
+      - The connect privilege on the database
+      - Membership in a predefined role for client commands
+      - Execute on the function behind the command
+  - id: e-pd-describe-sends
+    question: "What does a describing command send to the server?"
+    options:
+      - text: A query against the catalog, written by psql and stored inside it
+        correct: true
+      - A protocol message of its own that only the describing commands use
+      - Nothing, which is why its output is a formatted table
+      - The word describe followed by the object name
+  - id: e-pd-describe-filtered
+    question: "A role may read none of the rows of any table in a schema. What does a listing of that schema show it?"
+    options:
+      - text: Every name, because the catalog the listing reads is readable by every role
+        correct: true
+      - Nothing, because the listing is filtered by privilege
+      - Only the tables it holds some privilege on
+      - An error saying permission denied for the schema
+  - id: e-pd-meta-ends
+    question: "Where does a meta-command end?"
+    options:
+      - text: At the end of the line, so a semicolon after it is part of its last argument
+        correct: true
+      - At the first semicolon, like a statement
+      - At the next backslash
+      - At the end of the statement it is embedded in
+  - id: e-pd-meta-args
+    question: "How are the arguments of a meta-command separated?"
+    options:
+      - text: On whitespace, before the command sees them, so a value with a space has to be quoted
+        correct: true
+      - On commas, since a command takes a list
+      - They are not separated, the command gets the whole rest of the line
+      - On whitespace only outside parentheses
+  - id: e-pd-pattern-wildcards
+    question: "Which wildcards does a pattern in a describing command use?"
+    options:
+      - text: An asterisk and a question mark, with everything else passed through to a regular expression
+        correct: true
+      - A per cent sign and an underscore, as in a LIKE pattern
+      - Only a regular expression, with no wildcards of its own
+      - An asterisk alone, with no single-character wildcard
+  - id: e-pd-pattern-percent
+    question: "What does a per cent sign mean inside such a pattern?"
+    options:
+      - text: An ordinary character, because this is not a LIKE pattern
+        correct: true
+      - Any string of characters, as in a LIKE pattern
+      - A single character
+      - An escape for the character after it
+  - id: e-pd-pattern-path
+    question: "A table lives in a schema that is not on the search path. What finds it?"
+    options:
+      - text: A qualified pattern, because a pattern with no dot in it is matched only against what is visible on the path
+        correct: true
+      - A bare pattern, since a listing searches every schema
+      - A bare pattern with the capital S modifier
+      - Nothing, until the schema is added to the path
+  - id: e-pd-pattern-status
+    question: "What is the exit status of a listing whose pattern matched nothing?"
+    options:
+      - text: Zero, which is why neither it nor a missing help topic can be used as a test
+        correct: true
+      - One, like any other failure
+      - Two, which is the status for an empty result
+      - Three, which is the status for a client error
+  - id: e-pd-unknown-status
+    question: "What is the exit status of an unknown meta-command?"
+    options:
+      - text: One, the same as a statement the server rejected, and the two are told apart by the shape of the message
+        correct: true
+      - Zero, because the client only prints a message
+      - Two, because nothing could be sent
+      - Three, because it is a script error
+  - id: e-pd-connect
+    question: "What happens to a temporary table when a connect command is run?"
+    options:
+      - text: It goes, along with every prepared statement, session setting and advisory lock, because the command opens a new connection
+        correct: true
+      - It survives, because the command reuses the connection
+      - It survives only when the new database is the same one
+      - It is copied into the new session
+  - id: e-pd-connect-script
+    question: "A connect command inside a script fails. What does psql do?"
+    options:
+      - text: Ends the run with no connection, which is not what it does at a prompt
+        correct: true
+      - Carries on with the old connection, which is still open
+      - Retries the connection three times before giving up
+      - Prompts for a password and waits
+  - id: e-pd-question-mark
+    question: "What does the question mark command print?"
+    options:
+      - text: Twelve section names and a hundred and twenty commands, with the sections the better map of the two
+        correct: true
+      - The syntax of every SQL statement
+      - The current settings of the client
+      - The list of variables the client holds
+  - id: e-pd-brackets
+    question: "A command in that listing has letters in square brackets after its name. What are they?"
+    options:
+      - text: Modifiers that attach to the command name itself
+        correct: true
+      - Optional arguments to be typed after a space
+      - Alternative spellings of the same command
+      - The sections the command belongs to
+  - id: e-pd-help-sql
+    question: "What does the help command for SQL end each entry with?"
+    options:
+      - text: The manual URL for the client's own major version
+        correct: true
+      - The name of the catalog table the statement writes to
+      - A list of the privileges the statement needs
+      - The version the statement was added in
+  - id: e-pd-timing-toggle
+    question: "Most commands that take an on or off word report their setting when given no argument. Which one does not?"
+    options:
+      - text: The timing command, which toggles instead, so the word is worth passing
+        correct: true
+      - The echo command, which prints a blank line
+      - The pager command, which turns the pager off
+      - The expanded display, which reports like the rest
+  - id: e-pd-mysql-describe
+    question: "Why does the MySQL client have no describing commands?"
+    options:
+      - text: Because in MySQL those are statements, which the server parses, checks against privileges and logs
+        correct: true
+      - Because its client is older than the catalog views
+      - Because they were removed when the information schema arrived
+      - Because they exist only in the shell, not in the client
+  - id: e-pd-mysql-first-char
+    question: "What does the MySQL client match after a backslash?"
+    options:
+      - text: The first character only, so a mistyped command runs something and sends the rest as SQL
+        correct: true
+      - The whole word, reporting an unknown command otherwise
+      - The first two characters, which is why the names are short
+      - Nothing, since its commands have no backslash
+  - id: e-pd-sqlite-dot
+    question: "A dot-command is handed to the SQLite library by a program other than the shell. What happens?"
+    options:
+      - text: A syntax error, because the dot-commands belong to the shell and not to the library
+        correct: true
+      - It works, because the library parses them
+      - It is ignored in silence
+      - It works only for the commands that do not take arguments
+  - id: e-pd-d-groups
+    question: "How many groups can a description of a table print?"
+    options:
+      - text: Up to eight, which are the columns, the indexes, the check constraints, the keys it declares, the keys that point at it, the statistics objects, the triggers and the policies
+        correct: true
+      - Exactly three, the columns, the indexes and the constraints
+      - As many as there are catalog tables involved
+      - Four, with the rest needing the plus
+  - id: e-pd-index-drop
+    question: "A description lists an index as a primary key. What does that tell you?"
+    options:
+      - text: That it cannot be dropped on its own, unlike one listed as a plain btree
+        correct: true
+      - That it is clustered on disk
+      - That it was created by the server rather than by a statement
+      - That it covers every column of the table
+  - id: e-pd-fk-two-sides
+    question: "Why is a foreign key worth reading on both tables?"
+    options:
+      - text: Because it reads differently on each of them and a cascade shows on both, which makes a description the fastest way to see what a delete takes with it
+        correct: true
+      - Because only one of the two descriptions names the constraint
+      - Because the cascade is shown only on the table that declares it
+      - Because the referenced columns appear on neither side otherwise
+  - id: e-pd-trigger-hidden
+    question: "Why does a trigger count from the catalog not match the description of the same table?"
+    options:
+      - text: Because the description hides the triggers the server created for foreign keys
+        correct: true
+      - Because the description counts a trigger once per event
+      - Because the catalog counts disabled triggers and the description does not
+      - Because the description lists only the triggers you own
+  - id: e-pd-plus-meaning
+    question: "What does the plus modifier add to a description?"
+    options:
+      - text: Something different for every kind of object, from four more columns for a table to the definition of a view
+        correct: true
+      - The size, for every kind of object
+      - The comment, and nothing else
+      - The system objects that the filter hid
+  - id: e-pd-comment-invisible
+    question: "Where is a comment on a table shown?"
+    options:
+      - text: Only with the plus, which is the usual reason somebody says a database has no documentation
+        correct: true
+      - In the plain description, under the columns
+      - Only in the catalog, never in a description
+      - In the listing of tables rather than the description
+  - id: e-pd-partitioned-storage
+    question: "Why does a partitioned table report no storage and no access method?"
+    options:
+      - text: Because it has neither, the rows living in its partitions
+        correct: true
+      - Because the description cannot add up its partitions
+      - Because the plus was not given
+      - Because the statistics have not been gathered yet
+  - id: e-pd-unlogged-16k
+    question: "An empty unlogged table reports sixteen kilobytes. Why?"
+    options:
+      - text: Because of the extra fork an unlogged table has, the one that resets it after a crash
+        correct: true
+      - Because an unlogged table is created with a full page of free space
+      - Because the size includes its indexes
+      - Because unlogged tables are rounded up to a megabyte
+  - id: e-pd-capital-s
+    question: "When is the capital S modifier needed?"
+    options:
+      - text: Only when no pattern was given, because the system filter is on only then
+        correct: true
+      - Whenever system objects are wanted, pattern or no pattern
+      - Only in a listing of functions
+      - Only when the search path holds a system schema
+  - id: e-pd-not-found-stderr
+    question: "Where does the message about not finding any relation of that name go?"
+    options:
+      - text: To standard error, so a pipeline sees an empty listing rather than a sentence
+        correct: true
+      - To standard output, in front of the empty listing
+      - To the server log
+      - Nowhere, the command exits silently
+  - id: e-pd-describe-status
+    question: "Describing one object that does not exist, and a listing that matched nothing. What are the two exit statuses?"
+    options:
+      - text: One for the description and zero for the listing
+        correct: true
+      - One for both
+      - Zero for both
+      - Zero for the description and one for the listing
+  - id: e-pd-sf-plus
+    question: "What does the plus add to the command that prints a function's source?"
+    options:
+      - text: Numbers on the body lines, so they line up with the line numbers in an error
+        correct: true
+      - The volatility and the security properties
+      - The create or replace wrapper around the body
+      - The comment on the function
+  - id: e-pd-describe-boundary
+    question: "Is a description a privilege boundary in Postgres?"
+    options:
+      - text: No, because the describing commands read catalogs that every role can read
+        correct: true
+      - Yes, a role sees only what it may read
+      - Only for tables, not for functions
+      - Only when the search path has been restricted
+  - id: e-pd-mysql-logged
+    question: "What follows from MySQL's descriptions being statements?"
+    options:
+      - text: They are logged, they can be prepared, and they are refused or silently filtered by privileges
+        correct: true
+      - They run faster, because the client does no work
+      - They cannot be used in a script
+      - They are the same text in every version
+  - id: e-pd-show-create
+    question: "What does the output of MySQL's show create table prove?"
+    options:
+      - text: That the server stores the table rather than the statement, since what comes back is not what was typed
+        correct: true
+      - That the server stores the statement verbatim
+      - That the client reformats the statement before printing it
+      - That the table was created by a dump rather than by hand
+  - id: e-pd-sqlite-schema
+    question: "And what does the SQLite shell's schema command prove?"
+    options:
+      - text: The opposite, since the text of the create statement is stored as it was written and handed back
+        correct: true
+      - That SQLite has no catalog at all
+      - That the shell rebuilds the statement from the catalog
+      - That the statement is stored only until the next vacuum
+  - id: e-pd-like-vs-pattern
+    question: "The pattern after MySQL's like and the pattern after a psql describing command. How do they relate?"
+    options:
+      - text: They look alike and behave oppositely, one being a LIKE pattern and the other not
+        correct: true
+      - They are the same pattern language
+      - Both are regular expressions
+      - Both treat an asterisk as any string
+  - id: e-pd-de-option
+    question: "How do you get the catalog query a describing command would send?"
+    options:
+      - text: With the capital E option, which echoes the hidden queries
+        correct: true
+      - With the plus, which prints the query above the result
+      - From the server log, which is the only place it appears
+      - You cannot, the queries are compiled in
+  - id: e-pd-listing-path
+    question: "Why would a bare listing of partitioned tables come back empty in a lesson whose tables are in another schema?"
+    options:
+      - text: Because a listing with no pattern searches only the search path
+        correct: true
+      - Because partitioned tables are system objects
+      - Because a listing of partitioned tables needs the plus
+      - Because partitions hide their parent
+  - id: e-pd-var-is-text
+    question: "What is a psql variable?"
+    options:
+      - text: Text the client remembers and pastes into what you type, with the name never reaching the server
+        correct: true
+      - A session parameter the server stores for the connection
+      - A prepared statement parameter
+      - A row in a temporary table the client maintains
+  - id: e-pd-var-list
+    question: "What does the set command with no argument do?"
+    options:
+      - text: Lists every variable, which is the fastest map of what the client can be told to do
+        correct: true
+      - Reports the last variable that was set
+      - Clears every variable
+      - Prints the server's settings
+  - id: e-pd-var-spaces
+    question: "A value has spaces in it. How does it get into a variable?"
+    options:
+      - text: From the command line option, or quoted, because a meta-command argument is split on whitespace
+        correct: true
+      - It cannot, a variable holds one word
+      - By doubling the spaces
+      - By setting it from a query result instead
+  - id: e-pd-var-three-forms
+    question: "What do the three interpolation forms produce?"
+    options:
+      - text: The text as it stands, a string literal, and a quoted identifier
+        correct: true
+      - A string literal, a number and an identifier
+      - The text, a comment and an identifier
+      - The text, a parameter marker and a literal
+  - id: e-pd-var-injection
+    question: "A value holding an apostrophe is pasted with the plain form. What is that?"
+    options:
+      - text: SQL injection performed on yourself, which is why the single-quoted form is the one to use for every value
+        correct: true
+      - Harmless, since the client doubles the apostrophe
+      - A client error with a status of one
+      - A server error that names the variable
+  - id: e-pd-var-literal-no-subst
+    question: "Where is nothing substituted?"
+    options:
+      - text: Inside a SQL string literal, and in a SQL string given with the command option
+        correct: true
+      - Inside a file read with the file option
+      - Inside a meta-command argument
+      - Inside a statement that spans two lines
+  - id: e-pd-var-unset-name
+    question: "A variable name is misspelled in a statement. What reaches the server?"
+    options:
+      - text: The colon and the word as they stand, because an unset name is left in place as itself
+        correct: true
+      - Nothing, the client refuses the statement
+      - A null, which is what an unset variable interpolates to
+      - An empty string
+  - id: e-pd-var-test-form
+    question: "What is the only way to tell an empty value from a missing one?"
+    options:
+      - text: The test form, which answers whether the name is set without substituting it
+        correct: true
+      - Comparing the interpolated value with an empty string
+      - The set command with the name and no value
+      - There is none, the two are the same thing
+  - id: e-pd-var-builtins
+    question: "Which of these does the client keep in variables of its own?"
+    options:
+      - text: The connection's details, the version as a number and as a name, and the result of the last statement
+        correct: true
+      - The server's configuration settings
+      - The contents of the query buffer
+      - The list of tables on the search path
+  - id: e-pd-var-rowcount
+    question: "Which of the result variables are rewritten by every statement?"
+    options:
+      - text: The row count, the error flag and the state code, while the last error pair survives a later success
+        correct: true
+      - All of them, including the last error message
+      - None of them, they are set once per session
+      - Only the row count
+  - id: e-pd-var-after-semicolon
+    question: "Why must a reading of those variables come after the statement's semicolon?"
+    options:
+      - text: Because an unterminated statement is still in the buffer when the next line runs, so nothing has happened yet
+        correct: true
+      - Because the client rounds the row count at the end of the statement
+      - Because the variables are set by the semicolon itself
+      - Because a meta-command cannot follow a statement at all
+  - id: e-pd-gset
+    question: "What does ending a statement with the store command do?"
+    options:
+      - text: Stores its columns into variables named after them, insisting on exactly one row and on usable names
+        correct: true
+      - Stores the whole result as one variable of text
+      - Stores the statement rather than its result
+      - Stores the row count only
+  - id: e-pd-control-vars
+    question: "How do the control variables in capitals differ from an ordinary variable?"
+    options:
+      - text: They are switches, so they reject a value they do not understand, while an ordinary variable takes anything
+        correct: true
+      - They cannot be unset
+      - They are sent to the server as session parameters
+      - They are read-only
+  - id: e-pd-autocommit
+    question: "Which control variable has consequences for what is committed?"
+    options:
+      - text: The autocommit one, since turning it off makes a block of statements one transaction a rollback can undo
+        correct: true
+      - The echo one, which decides what is sent
+      - The on-error-rollback one, which commits each statement
+      - The quiet one, which hides the commit
+  - id: e-pd-unset-control
+    question: "What does unsetting a control variable do?"
+    options:
+      - text: Not remove it, since a boolean keeps its value and an enumerated one returns to its default
+        correct: true
+      - Remove it, like any other variable
+      - Set it to an empty string
+      - Report an error, because they cannot be unset
+  - id: e-pd-mysql-var
+    question: "Where does a MySQL user variable live?"
+    options:
+      - text: In the server, as a value, so it can be assigned from a query and cannot be a table name
+        correct: true
+      - In the client, as text, exactly as in psql
+      - In the session's temporary database
+      - In the option file that set it
+  - id: e-pd-sqlite-param
+    question: "What is a SQLite shell parameter?"
+    options:
+      - text: A binding held in a temporary table, evaluated as SQL when set, and null when nothing has bound it
+        correct: true
+      - Text the shell pastes in, as in psql
+      - A server-side variable
+      - An option file entry
+  - id: e-pd-var-quiet
+    question: "Two settings most often put in a startup file print a confirmation. What silences them?"
+    options:
+      - text: The quiet variable, set at the top of the file and unset at the bottom
+        correct: true
+      - The quiet option on the command line, which also hides the results
+      - Nothing, the confirmations are unconditional
+      - The tuples-only setting
+  - id: e-pd-var-prompt-expand
+    question: "When are the percent sequences in a prompt variable expanded?"
+    options:
+      - text: Every time a prompt is printed, which is why a prompt can name the database it is connected to now
+        correct: true
+      - Once, when the variable is set
+      - Once per connection
+      - Only when the client is interactive and the variable is read again
+  - id: e-pd-script-parser
+    question: "What parses a psql script?"
+    options:
+      - text: The same client parser as the prompt, so variables, interpolation and meta-commands all behave the same way
+        correct: true
+      - The server, which is why a script may hold no meta-commands
+      - A separate batch parser with fewer features
+      - The shell, which splits the file into statements
+  - id: e-pd-include-relative
+    question: "What does the relative include command resolve its argument against?"
+    options:
+      - text: The directory of the file that contains it, while the plain one uses the process working directory
+        correct: true
+      - The data directory of the server
+      - The directory named by an environment variable
+      - The directory the first file of the run came from
+  - id: e-pd-include-missing
+    question: "A file named by an include command does not exist. What happens?"
+    options:
+      - text: An ordinary error the script carries on past, unlike a missing file named by the option, which is fatal
+        correct: true
+      - The run ends, exactly as a missing option file does
+      - The include is skipped in silence
+      - The client prompts for another name
+  - id: e-pd-error-default
+    question: "By default, what does an error in the middle of a file do?"
+    options:
+      - text: It is reported, the rest of the file still runs, and the exit status is zero
+        correct: true
+      - It stops the file and the status is one
+      - It rolls the file back and the status is three
+      - It stops the file and the status is zero
+  - id: e-pd-stop-variable
+    question: "What does the stopping variable change?"
+    options:
+      - text: The script stops where it failed and exits three, with everything before the error committed
+        correct: true
+      - The script stops and everything it did is undone
+      - The script carries on but the status becomes three
+      - Each failing statement alone is undone
+  - id: e-pd-single-transaction
+    question: "What does the single-transaction option do to a file whose middle statement fails?"
+    options:
+      - text: Makes the whole file one transaction, so the error aborts it and the commit becomes a rollback
+        correct: true
+      - Makes each statement its own transaction, so the others are kept
+      - Retries the failing statement once
+      - Stops the file at the error and commits what came before
+  - id: e-pd-both-options
+    question: "Which combination leaves the database as it was and a status that says what happened?"
+    options:
+      - text: The stopping variable together with the single-transaction option
+        correct: true
+      - The stopping variable on its own
+      - The single-transaction option on its own
+      - The error-rollback variable with the stopping variable
+  - id: e-pd-statuses
+    question: "What do the four exit statuses mean?"
+    options:
+      - text: Success, a fatal error in the client, a connection problem, and a statement the server rejected under the stopping variable
+        correct: true
+      - Success, a warning, an error and a crash
+      - Success, a rejected statement, a connection problem and a timeout
+      - Success, a connection problem, a fatal error and an empty result
+  - id: e-pd-error-rollback
+    question: "What does the error-rollback variable do inside a transaction?"
+    options:
+      - text: Puts a savepoint before each statement, so only the failing statement is undone
+        correct: true
+      - Rolls the transaction back at the first error
+      - Commits each statement as it goes
+      - Turns the transaction into one statement per connection
+  - id: e-pd-error-rollback-cost
+    question: "What does that cost?"
+    options:
+      - text: A savepoint and a transaction identifier per statement, which is why it is not the default
+        correct: true
+      - A second connection for the savepoints
+      - A copy of each row before the statement
+      - Nothing, which is why it is recommended everywhere
+  - id: e-pd-echo-errors
+    question: "Which echo option is nearly free and the first to turn on when a script fails somewhere in two hundred lines?"
+    options:
+      - text: The one that echoes a failed statement next to its error
+        correct: true
+      - The one that echoes every line of the input
+      - The one that echoes each statement before it is sent
+      - The one that drops the command tags
+  - id: e-pd-echo-all
+    question: "Which echo option shows the comments as well as the statements?"
+    options:
+      - text: The one that echoes every line of the input
+        correct: true
+      - The one that echoes each statement before it is sent
+      - The one that echoes a failed statement
+      - The one that prints the command tags
+  - id: e-pd-output-shapes
+    question: "Which of these sends the result of exactly one statement somewhere else?"
+    options:
+      - text: The go command with a file name after it
+        correct: true
+      - The output option on the command line
+      - The output command with no argument
+      - The log option
+  - id: e-pd-output-pipe
+    question: "How does a result reach another program?"
+    options:
+      - text: Through the go command with a vertical bar and the program after it
+        correct: true
+      - Through the output option, which takes a program as well as a file
+      - Through the log option
+      - Only through a shell pipe around the whole client
+  - id: e-pd-log-option
+    question: "What does the log option write?"
+    options:
+      - text: A transcript of every query and its result, which is a different thing from the output
+        correct: true
+      - The statements only, with no results
+      - The errors only
+      - The same bytes as the output option
+  - id: e-pd-prompt-command
+    question: "A script has to ask a question. What does the prompt command do in a pipe?"
+    options:
+      - text: Reads a line from standard input and echoes its prompt to standard output, so the answer can be fed to it
+        correct: true
+      - Fails, because there is no terminal
+      - Waits for ever
+      - Takes the answer from a variable instead
+  - id: e-pd-quit-in-file
+    question: "What does the quit command inside a file do?"
+    options:
+      - text: Stops the file where it stands with a zero status
+        correct: true
+      - Stops the file with a status of three
+      - Is ignored in a file and only works at a prompt
+      - Rolls back whatever the file had done
+  - id: e-pd-mysql-default-stop
+    question: "What does the MySQL client do with an error in a file by default?"
+    options:
+      - text: Stops at it, names the line number and exits one
+        correct: true
+      - Carries on and exits zero, like psql
+      - Carries on and exits one
+      - Rolls the file back
+  - id: e-pd-mysql-force
+    question: "What is the trap in the MySQL option that carries on past an error?"
+    options:
+      - text: It reports success as well, so a shell checking the status learns nothing
+        correct: true
+      - It skips the rest of the current statement only
+      - It turns every error into a warning in the log
+      - It needs a transaction around the file
+  - id: e-pd-mysql-no-single
+    question: "MySQL has no single-transaction option. What follows for a file whose middle statement fails?"
+    options:
+      - text: The transaction has to be written into the file, and the default stopping behaviour leaves it uncommitted so the disconnect rolls it back
+        correct: true
+      - Nothing, since each statement is its own transaction anyway
+      - The client wraps the file in a transaction of its own
+      - The file cannot be made atomic at all
+  - id: e-pd-sqlite-status
+    question: "The SQLite shell carries on past an error and still exits non-zero. What does that mean for a script?"
+    options:
+      - text: Only the rows distinguish a run that stopped from one that did not
+        correct: true
+      - The status is enough to tell the two apart
+      - The shell stops at the first error after all
+      - The status is zero whenever anything was applied
+  - id: e-pd-gexec-what
+    question: "What does the execute-result command do?"
+    options:
+      - text: Sends the query buffer and then runs every value of every row of the result as SQL
+        correct: true
+      - Runs the query buffer twice
+      - Prepares the query and runs it once per row
+      - Sends the result to the server as a function call
+  - id: e-pd-gexec-order
+    question: "In what order are the generated values run?"
+    options:
+      - text: Row by row, and inside a row left to right, so the order clause of the generating query is the order the work happens in
+        correct: true
+      - Column by column, and inside a column top to bottom
+      - In an order the client does not define
+      - All at once, as one statement
+  - id: e-pd-gexec-empty
+    question: "What does a generated run do with no rows, or with a null value?"
+    options:
+      - text: Nothing at all, which is what makes it safe to leave in a script with nothing to do
+        correct: true
+      - Reports an error, because there was nothing to run
+      - Runs an empty statement, which the server rejects
+      - Skips the empty result but fails on the null
+  - id: e-pd-gexec-backslash
+    question: "A generated value is a backslash command. What happens to it?"
+    options:
+      - text: It reaches the server as SQL and is a syntax error there
+        correct: true
+      - The client carries it out, as it would anywhere else
+      - It is skipped, because only SQL is run
+      - It is run after the SQL values
+  - id: e-pd-gexec-option
+    question: "Why does a generated run live in a pipe or a file rather than in a statement option?"
+    options:
+      - text: Because the command takes no argument and cannot be mixed with SQL in one option
+        correct: true
+      - Because the option is limited in length
+      - Because the option sends its text to the server unparsed
+      - Because a generated statement needs a transaction
+  - id: e-pd-gexec-semicolon
+    question: "The generating query already ended with a semicolon, so its result has been printed. What does the command on the next line do?"
+    options:
+      - text: Re-sends the query, which is how to look at the statements and then run exactly those statements
+        correct: true
+      - Runs the printed result without sending anything
+      - Reports that the buffer is empty
+      - Runs the last statement of the result only
+  - id: e-pd-gexec-format
+    question: "Which conversions of the format function does a generated statement need?"
+    options:
+      - text: The identifier conversion for names and the literal conversion for values
+        correct: true
+      - The plain conversion for both, since the text is already SQL
+      - The literal conversion for names and the identifier one for values
+      - None, because the server quotes what it receives
+  - id: e-pd-gexec-regclass
+    question: "What does a table's object identifier cast to the relation-name type and then to text give you?"
+    options:
+      - text: A name that is schema-qualified and quoted exactly as much as it needs to be
+        correct: true
+      - The bare name with no schema
+      - The name always in double quotes
+      - The numeric identifier as text
+  - id: e-pd-gexec-jobs
+    question: "Which job is a generated run for?"
+    options:
+      - text: One with no ALL form, such as an index per partition or a reset per sequence
+        correct: true
+      - A grant on every table in a schema, which has no one-statement form
+      - A vacuum of the whole database
+      - Anything that has to happen in one transaction
+  - id: e-pd-gexec-concurrent
+    question: "Why does a generated concurrent index work where the same statements inside a transaction do not?"
+    options:
+      - text: Because each generated statement is sent on its own with autocommit on
+        correct: true
+      - Because the client splits the transaction for those statements
+      - Because the concurrent form is allowed in a transaction when it was generated
+      - Because the server defers the index until the commit
+  - id: e-pd-gexec-failure
+    question: "A generated statement fails. What does the default do?"
+    options:
+      - text: Carries on, leaving half the work applied, exactly as any other statement in a script
+        correct: true
+      - Stops, because generated statements are atomic
+      - Rolls back every generated statement
+      - Retries the failing statement
+  - id: e-pd-gexec-record
+    question: "What is the only record of what a generated run sent, short of the server log?"
+    options:
+      - text: The echo variable or its command line option
+        correct: true
+      - The query buffer, which keeps every statement
+      - The history file
+      - The row counts the command printed
+  - id: e-pd-gexec-vs-block
+    question: "What can a generated run do that a block inside the server cannot?"
+    options:
+      - text: Run the statements that refuse to run inside a transaction
+        correct: true
+      - Read the catalog
+      - Build a statement from a name
+      - Loop over rows
+  - id: e-pd-gexec-audit
+    question: "An audit has to see every statement that was applied. Which one does it see?"
+    options:
+      - text: The generated run, whose statements appear in the server log in full, while a block's executed statements do not
+        correct: true
+      - The block, which logs one line per statement
+      - Both, since the server logs what it executes
+      - Neither, unless the statement log is set to all
+  - id: e-pd-gexec-mysql
+    question: "How is the same job done in MySQL?"
+    options:
+      - text: By piping a query result back into the client, or inside the server with a prepared statement or a cursor in a procedure
+        correct: true
+      - With a command of the client that runs its last result
+      - With a single statement that executes a result set
+      - It cannot be done at all
+  - id: e-pd-gexec-prepare-many
+    question: "Several statements are glued together and handed to MySQL's prepare. What happens?"
+    options:
+      - text: A syntax error naming the second statement, because a prepared statement is one statement
+        correct: true
+      - They all run, in order
+      - Only the first one runs
+      - The server prepares them as a block
+  - id: e-pd-gexec-sqlite
+    question: "What does SQLite have instead?"
+    options:
+      - text: No dynamic SQL in the language at all, so the statements go through a pipe or through the output and read commands of the shell
+        correct: true
+      - An execute statement that takes a string
+      - A command of the shell that runs its last result
+      - A procedure language with a cursor
+  - id: e-pd-gexec-two-ways
+    question: "What is the pairing worth remembering for a generated run?"
+    options:
+      - text: The go command to print the statements and the execute-result command to run them, one keystroke apart
+        correct: true
+      - The echo variable and the log option
+      - The single-transaction option and the stopping variable
+      - The print command and the write command
+  - id: e-pd-gexec-unattended
+    question: "Which combination is the one for an unattended generated run?"
+    options:
+      - text: The stopping variable with the single-transaction option, so the work is all applied or none of it
+        correct: true
+      - The default, since a generated statement is already atomic
+      - The error-rollback variable on its own
+      - The echo variable with the carry-on default
+  - id: e-pd-copy-who-opens
+    question: "Which end opens the file for each of the two copies?"
+    options:
+      - text: The server for the statement and the client for the meta-command, which sends the bytes as a copy from standard input
+        correct: true
+      - The client for both, since the client reads the command
+      - The server for both, since the server runs the copy
+      - Whichever end the path points at
+  - id: e-pd-copy-privilege
+    question: "What does the server side form need?"
+    options:
+      - text: Membership in the file-reading or file-writing predefined role, and the refusal's own hint says to use the other form
+        correct: true
+      - The superuser attribute, with no role that lifts it
+      - Insert on the table and nothing else
+      - A setting that names a directory
+  - id: e-pd-copy-stdin-privilege
+    question: "What privilege does copying from standard input need?"
+    options:
+      - text: None at all, in either direction, because it is the client's own connection
+        correct: true
+      - The same membership the file form needs
+      - Only insert on the table, plus membership in the file-reading role
+      - Execute on the copy function
+  - id: e-pd-copy-relative
+    question: "A relative path is written in the server side form. What is it relative to?"
+    options:
+      - text: The data directory, which is why an absolute path is the only safe thing to write there
+        correct: true
+      - The client's working directory, as in the other form
+      - The home directory of the server account
+      - The directory the configuration file names
+  - id: e-pd-copy-owner
+    question: "A nightly export written with the server side form lands unreadable. Why?"
+    options:
+      - text: Because the file is owned by the account the server runs as, which is usually not you
+        correct: true
+      - Because the server writes it with no permissions at all
+      - Because the directory is on the server's own filesystem
+      - Because the export is written in the binary format
+  - id: e-pd-copy-log
+    question: "What does the server log hold for a client side load?"
+    options:
+      - text: A copy from standard input with no file name anywhere, because the client rewrote the command
+        correct: true
+      - The command with its path, exactly as typed
+      - Nothing, since a meta-command is never sent
+      - One line per row of the file
+  - id: e-pd-copy-options
+    question: "Why are the options identical in the two commands?"
+    options:
+      - text: Because the client passes them through untouched, so they are on the statement rather than on the command
+        correct: true
+      - Because the client reimplements each of them
+      - They are not identical, the meta-command has fewer
+      - Because the server validates them before the client runs
+  - id: e-pd-copy-header-match
+    question: "What does the header option's third value do?"
+    options:
+      - text: Checks the names in the first line against the columns rather than skipping the line
+        correct: true
+      - Writes the header on the way out as well
+      - Skips as many lines as the file has columns
+      - Treats the header as data
+  - id: e-pd-copy-header-why
+    question: "Why is that value the one to use in anything automated?"
+    options:
+      - text: Because a file whose columns were reordered otherwise loads into the wrong columns as long as the types fit
+        correct: true
+      - Because it makes the load faster
+      - Because it is the only value that writes a header
+      - Because it skips a bad row rather than failing
+  - id: e-pd-copy-binary
+    question: "What is the binary format for?"
+    options:
+      - text: Moving a table between two clusters you control, since it depends on the version, the architecture and the column types
+        correct: true
+      - Keeping a backup, since it is the smallest
+      - Loading a file a spreadsheet produced
+      - Any load that has to be fast and portable
+  - id: e-pd-copy-query-line
+    question: "Why must a parenthesised query in the meta-command fit on one line?"
+    options:
+      - text: Because a meta-command ends at the end of the line
+        correct: true
+      - Because the client cannot parse a subquery
+      - Because the server limits a copy's query length
+      - It does not, the client reads until the closing parenthesis
+  - id: e-pd-copy-one-bad
+    question: "By default, what does one unconvertible value do to a load?"
+    options:
+      - text: Fails the whole load with nothing applied, naming the file's line, the column and the value, and the status is one
+        correct: true
+      - Skips that row with a notice
+      - Loads a null in that column
+      - Stops the load but keeps the rows before it
+  - id: e-pd-copy-on-error
+    question: "What does the skip option cover?"
+    options:
+      - text: Values that cannot be converted to the column's type, and nothing else
+        correct: true
+      - Every kind of failure a row can have
+      - A duplicate key as well as a bad value
+      - A null in a not-null column as well as a bad value
+  - id: e-pd-copy-reject-limit
+    question: "What does the reject limit add?"
+    options:
+      - text: A number of skipped rows after which the load fails instead, which is what makes the skip option safe to leave on
+        correct: true
+      - A count of rows to load before stopping
+      - A limit on how many rows may be loaded in one transaction
+      - A limit on the number of columns a row may have
+  - id: e-pd-copy-freeze
+    question: "When will the server allow a frozen load?"
+    options:
+      - text: Only when the table was created or truncated in the same transaction, which is why it appears in load scripts and never at a prompt
+        correct: true
+      - Whenever the table is empty
+      - Whenever the loading role is a superuser
+      - Only on an unlogged table
+  - id: e-pd-copy-dump-shape
+    question: "What shape does a plain dump's data take?"
+    options:
+      - text: A statement, then the data, then a line holding a backslash and a dot
+        correct: true
+      - One insert statement per row
+      - A binary block after the statement
+      - A reference to a separate data file
+  - id: e-pd-copy-dump-why
+    question: "Why does that shape matter?"
+    options:
+      - text: Because the dump restores through the client with no server paths in it, into a server you have no filesystem access to
+        correct: true
+      - Because it makes the dump smaller
+      - Because it lets the server read the file directly
+      - Because it is the only format the restore program understands
+  - id: e-pd-copy-mysql-line
+    question: "Where does MySQL draw the same line?"
+    options:
+      - text: With the local keyword, restricting the server side form to one directory by a setting rather than by a privilege
+        correct: true
+      - With a privilege on the account, as Postgres does
+      - With a separate statement for each end
+      - It does not draw it at all, every load is client side
+  - id: e-pd-copy-mysql-coerce
+    question: "A value the column cannot hold arrives in a MySQL load. What happens?"
+    options:
+      - text: The load succeeds with a warning and the value becomes a zero, so a client that never asks for the warnings hears nothing
+        correct: true
+      - The load fails with the line number, as in Postgres
+      - The row is skipped and counted
+      - The column is widened to fit
+  - id: e-pd-copy-sqlite-import
+    question: "What does the SQLite shell's import do with a missing table?"
+    options:
+      - text: Creates it with the column names from the first row and every column text
+        correct: true
+      - Refuses the import until the table exists
+      - Creates it with types guessed from the first row
+      - Creates it with one column holding the whole line
+  - id: e-pd-fmt-client
+    question: "Where does everything the formatting settings do happen?"
+    options:
+      - text: In the client, so none of it changes what the server sends or what it costs
+        correct: true
+      - In the server, which formats the rows before sending them
+      - In the client for some formats and in the server for the rest
+      - In the protocol, which carries the chosen shape
+  - id: e-pd-fmt-count
+    question: "What does the settings command with no argument print?"
+    options:
+      - text: All twenty-two settings, which is the fastest way to learn what the client can be told to do
+        correct: true
+      - The nine formats
+      - The current format only
+      - The variables the client holds
+  - id: e-pd-fmt-report
+    question: "A setting name is given with no value. What happens?"
+    options:
+      - text: That setting is reported rather than changed, unless it is a boolean, which toggles
+        correct: true
+      - The setting is cleared
+      - The setting returns to its default
+      - An error, since a value is required
+  - id: e-pd-fmt-letters
+    question: "Four settings have a single-letter command. What do those commands always do?"
+    options:
+      - text: Toggle, which is why running one twice puts it back where it was
+        correct: true
+      - Report the setting
+      - Set it to its default
+      - Ask for a value
+  - id: e-pd-fmt-nine
+    question: "How many formats are there, and what is the quickest way to see their names?"
+    options:
+      - text: Nine, named in the message you get from giving the format setting a wrong value
+        correct: true
+      - Five, listed by the settings command
+      - Fifteen, as in the SQLite shell
+      - Nine, but only the manual lists them
+  - id: e-pd-fmt-csv-quotes
+    question: "What is the difference between the comma separated format and the unaligned format with a comma as the separator?"
+    options:
+      - text: The comma separated format quotes a value containing the separator and the unaligned one does not
+        correct: true
+      - The comma separated format writes a header and the unaligned one does not
+      - The comma separated format is produced by the server
+      - There is none, the two are the same thing
+  - id: e-pd-fmt-sep-aligned
+    question: "A field separator is set while the format is still aligned. What changes?"
+    options:
+      - text: Nothing, because the aligned format has a frame instead of a separator
+        correct: true
+      - Every column is separated by the new character
+      - The frame is drawn with the new character
+      - The client reports an error
+  - id: e-pd-fmt-wrapped
+    question: "What does the wrapped format do with a value too wide for the width?"
+    options:
+      - text: Folds it and marks both sides of the break with a dot
+        correct: true
+      - Truncates it and marks the cut with an ellipsis
+      - Lets the line run on, as the aligned format does
+      - Moves the value to a record of its own
+  - id: e-pd-fmt-expanded-auto
+    question: "What does the expanded display set to automatic do?"
+    options:
+      - text: Uses the ordinary layout when a row fits in the width and the expanded one when it does not
+        correct: true
+      - Chooses by the number of columns rather than the width
+      - Uses the expanded layout for every result
+      - Asks the server which layout to use
+  - id: e-pd-fmt-tuples-only
+    question: "What does the tuples-only setting remove?"
+    options:
+      - text: The header, the footer and the title in one go
+        correct: true
+      - The footer alone
+      - The frame as well as the header
+      - The null display and the header
+  - id: e-pd-fmt-null-default
+    question: "What does a null print as by default?"
+    options:
+      - text: Nothing at all, so a null and an empty string look exactly the same
+        correct: true
+      - The four letters of the word
+      - A backslash and a capital N
+      - A dash
+  - id: e-pd-fmt-copy-ignores
+    question: "Which output ignores every one of these settings?"
+    options:
+      - text: A copy statement's, because its rows are formatted in the server
+        correct: true
+      - A describing command's, because its table is built by the client
+      - The output of a generated run
+      - The output of the watch command
+  - id: e-pd-fmt-copy-csv
+    question: "So where does comma separated output from a copy come from?"
+    options:
+      - text: An option of the statement, which runs in the server
+        correct: true
+      - The client's format setting, applied afterwards
+      - A separate program
+      - The server's own default, which is comma separated
+  - id: e-pd-fmt-timing
+    question: "What does the timing line include?"
+    options:
+      - text: The network and the formatting as well as the server, because it is measured in the client
+        correct: true
+      - The server's execution time alone
+      - The planning time alone
+      - The time since the session started
+  - id: e-pd-fmt-crosstab
+    question: "What does the pivot command do?"
+    options:
+      - text: Rearranges a three-column result in the client, taking column names when the default choice is the wrong way round
+        correct: true
+      - Sends a pivot query to the server
+      - Transposes a result of any shape
+      - Turns a result into one record per line
+  - id: e-pd-fmt-mysql-default
+    question: "How does the MySQL client decide its default format?"
+    options:
+      - text: By whether it has a terminal, printing a boxed table interactively and tab separated values in batch mode
+        correct: true
+      - By an option file setting, with no terminal test
+      - It has one format and no choice
+      - By the statement, which can ask for a shape
+  - id: e-pd-fmt-mysql-null
+    question: "How does MySQL print a null?"
+    options:
+      - text: As four letters in every format, which a batch reader cannot tell from a string holding those letters
+        correct: true
+      - As an empty field, as psql does
+      - As a backslash and a capital N in every format
+      - As a JSON null in its machine-readable formats
+  - id: e-pd-fmt-mysql-escape
+    question: "What does MySQL do to a tab inside a value in batch mode?"
+    options:
+      - text: Escapes it, so one row is always one line, unless the escaping is turned off
+        correct: true
+      - Quotes the whole value
+      - Leaves it, which is why the output is ambiguous
+      - Replaces it with a space
+  - id: e-pd-fmt-sqlite-modes
+    question: "Which two of the SQLite shell's fifteen modes has no counterpart in either other client?"
+    options:
+      - text: The one that prints every value as a SQL literal and the one that prints each row as an insert statement
+        correct: true
+      - The JSON one and the markdown one
+      - The column one and the line one
+      - The tabs one and the list one
+  - id: e-pd-fmt-sqlite-headers
+    question: "What is the SQLite shell's default for the header?"
+    options:
+      - text: Off, which is the opposite of both other clients
+        correct: true
+      - On, as in psql
+      - On interactively and off in a pipe
+      - There is no header in any mode
+  - id: e-pd-watch-buffer
+    question: "What does the watch command re-send?"
+    options:
+      - text: The query buffer, on a timer, over the same connection
+        correct: true
+      - The last statement the server executed
+      - A prepared statement it created for the purpose
+      - The whole input file from the beginning
+  - id: e-pd-watch-where
+    question: "Where does the watch command work?"
+    options:
+      - text: Only where psql is reading its input, which means standard input or a file, never a command line argument
+        correct: true
+      - Anywhere, including a statement option
+      - Only in an interactive session
+      - Only after a statement ended with a semicolon
+  - id: e-pd-watch-params
+    question: "What are the watch command's parameters?"
+    options:
+      - text: Named ones for the interval, the count and a minimum number of rows
+        correct: true
+      - Two positional ones, the interval and the count
+      - One positional interval and nothing else
+      - A count and a timeout
+  - id: e-pd-watch-default
+    question: "What is the default interval?"
+    options:
+      - text: Two seconds, which is what the header says when a count is given and no interval
+        correct: true
+      - One second
+      - Five seconds
+      - There is none, an interval is required
+  - id: e-pd-watch-second-positional
+    question: "An older spelling allowed a second positional value. What is it now?"
+    options:
+      - text: A second interval, and therefore an error rather than a count
+        correct: true
+      - A count, as it always was
+      - A minimum number of rows
+      - Ignored in silence
+  - id: e-pd-watch-min-rows
+    question: "What does the minimum rows parameter do?"
+    options:
+      - text: Stops the repetition as soon as the result has fewer rows than that, which is how a watch becomes a wait
+        correct: true
+      - Refuses to start until the result has that many rows
+      - Prints only that many rows per run
+      - Stops when the result grows beyond that
+  - id: e-pd-watch-error
+    question: "A watched statement fails on its second run. What is the exit status?"
+    options:
+      - text: Zero, so a script cannot tell a watch that finished from one that failed
+        correct: true
+      - One, since a statement was rejected
+      - Three, as under the stopping variable
+      - Two, since the connection was still open
+  - id: e-pd-watch-no-result
+    question: "What does watching a statement with no result look like?"
+    options:
+      - text: One command tag per run and no timestamp header at all
+        correct: true
+      - A header and an empty table per run
+      - A header and nothing else
+      - An error, since there is nothing to repeat
+  - id: e-pd-watch-connections
+    question: "What is the difference between a watch of three runs and a shell loop of three clients?"
+    options:
+      - text: One connection against three, which is why the command can watch a temporary table, a session setting or a transaction
+        correct: true
+      - None, both open one connection per statement
+      - The watch opens three and the loop one
+      - The watch is slower because it waits between runs
+  - id: e-pd-watch-header
+    question: "What is the timestamp line the watch prints?"
+    options:
+      - text: The table's title, so the quiet option keeps it and a format that prints no title never prints it
+        correct: true
+      - Part of the result, so the tuples-only setting keeps it
+      - A line the client writes to standard error
+      - A comment the server sends with each result
+  - id: e-pd-watch-csv
+    question: "A watch runs in the comma separated format. What is the only sign that a second run happened?"
+    options:
+      - text: The column header appearing again
+        correct: true
+      - The timestamp between the two results
+      - A blank line between the two results
+      - Nothing at all, the two runs are indistinguishable
+  - id: e-pd-buffer-what
+    question: "What is the query buffer?"
+    options:
+      - text: What psql has read and not yet sent
+        correct: true
+      - The result of the last statement
+      - The history of statements already sent
+      - The text of the file being read
+  - id: e-pd-buffer-commands
+    question: "Which three commands work on the buffer directly?"
+    options:
+      - text: The ones that print it, empty it and write it to a file
+        correct: true
+      - The ones that send it, print it and time it
+      - The ones that edit it, send it and reset the connection
+      - The ones that print it, number it and page it
+  - id: e-pd-buffer-write-pipe
+    question: "The write command is given a vertical bar and a program. What does it do?"
+    options:
+      - text: Hands the buffer to that program, as the output commands do
+        correct: true
+      - Writes the buffer to a file named after the program
+      - Runs the buffer and pipes the result
+      - Reports an error, since it takes a file name
+  - id: e-pd-buffer-eof
+    question: "A file ends with a statement that has no semicolon. What does psql do?"
+    options:
+      - text: Sends what is left in the buffer anyway, at the end of its input
+        correct: true
+      - Discards it with a warning
+      - Discards it in silence
+      - Waits for more input until it is interrupted
+  - id: e-pd-editor-mechanism
+    question: "What does an editor command actually do?"
+    options:
+      - text: Writes the buffer to a temporary file, runs a program on it and reads the file back
+        correct: true
+      - Opens an interactive editor inside the client
+      - Sends the buffer to the server for editing
+      - Replaces the buffer with the file's name
+  - id: e-pd-editor-semicolon
+    question: "The editor leaves text ending in a semicolon. What happens when it exits?"
+    options:
+      - text: That text is sent at once, with no further keystroke
+        correct: true
+      - It waits in the buffer until it is sent
+      - It is sent only if the previous buffer was empty
+      - It is printed rather than sent
+  - id: e-pd-editor-failure
+    question: "The editor exits with a failure. What does the client do?"
+    options:
+      - text: Cancels the edit, empties the buffer and says nothing at all about it
+        correct: true
+      - Keeps the buffer as it was and reports the failure
+      - Reports the failure and exits one
+      - Runs the file as it stands
+  - id: e-pd-editor-file
+    question: "The editor command is given a file name. What is loaded?"
+    options:
+      - text: Nothing if the editor left the file alone, and the new content if it changed it, which is then run and kept
+        correct: true
+      - The file, always, whether it changed or not
+      - The file, but only into the buffer, never run
+      - Nothing, the command only edits the file
+  - id: e-pd-editor-function
+    question: "What do the function and view forms fetch?"
+    options:
+      - text: A definition wrapped as a create or replace statement, which makes saving the edit the same thing as deploying it
+        correct: true
+      - The body alone, with no statement around it
+      - The source as it was typed, from the client's history
+      - A template, since the server does not keep the text
+  - id: e-pd-editor-env
+    question: "Where does the editor's name come from?"
+    options:
+      - text: An environment variable, with the client's own name for it beating the general one
+        correct: true
+      - A setting of the client, with no environment variable involved
+      - The startup file only
+      - The server's configuration
+  - id: e-pd-history-readline
+    question: "Why is there no history in a script?"
+    options:
+      - text: Because the history belongs to readline, which is there only when there is a terminal
+        correct: true
+      - Because a script sets the history control variable to none
+      - Because the history file is only written on exit
+      - Because a script's statements are not recorded until they succeed
+  - id: e-pd-history-save
+    question: "What does the command that saves the history write in a script?"
+    options:
+      - text: No file at all, and the client says nothing about it
+        correct: true
+      - An empty file
+      - A file holding the statements of that run
+      - An error message to standard error
+  - id: e-pd-mysql-watch
+    question: "What does MySQL have in place of a watch command?"
+    options:
+      - text: A separate program with a repeat option that pings the server, so repeating a query is a shell loop with a connection per iteration
+        correct: true
+      - A client command of the same name
+      - A statement that repeats itself on a timer
+      - An event in the server, which is the only way
+  - id: e-pd-sqlite-neither
+    question: "The words watch and edit are typed in the SQLite shell as dot-commands. What happens?"
+    options:
+      - text: It says it does not know the command and exits one, and a shell loop costs it nothing anyway
+        correct: true
+      - They are sent to the library as SQL
+      - The edit one works and the watch one does not
+      - Both work, with different names
+  - id: e-pd-rc-when
+    question: "When does psql read its startup file?"
+    options:
+      - text: Before it does anything else, which is why a setting there applies to every session
+        correct: true
+      - After the first statement, so a script can override it
+      - Only in an interactive session
+      - Only when no statement option was given
+  - id: e-pd-rc-two-files
+    question: "How many startup files are there, and in which order do they run?"
+    options:
+      - text: Two, the system one in the installation's configuration directory first and the one in the home directory second
+        correct: true
+      - Two, the home one first so a site can override it
+      - One, in the home directory
+      - One, named by an environment variable
+  - id: e-pd-rc-version-suffix
+    question: "A home directory holds a plain startup file and one whose name carries the major version. Which runs?"
+    options:
+      - text: Only the version one, because a version-specific file replaces the plain one
+        correct: true
+      - Both, the plain one first
+      - Both, the version one first
+      - Only the plain one
+  - id: e-pd-rc-full-version
+    question: "A file is named after the full version rather than the major version. What reads it?"
+    options:
+      - text: Nothing, so the plain file runs instead
+        correct: true
+      - The client, when the server is exactly that version
+      - The client, which matches the suffix as a prefix
+      - The client, with a warning about the name
+  - id: e-pd-rc-env
+    question: "What does the environment variable that names a startup file change?"
+    options:
+      - text: Which file is read in place of the one in the home directory
+        correct: true
+      - Which directory both files are looked for in
+      - Whether the file is read at all
+      - The directory a relative include resolves against
+  - id: e-pd-rc-skip
+    question: "What does the option that skips the startup file skip?"
+    options:
+      - text: Both files, and it has a one-letter spelling and a two-word one
+        correct: true
+      - The user file only
+      - The system file only
+      - Everything except the prompt settings
+  - id: e-pd-rc-prompt-script
+    question: "A startup file sets both prompts. What does a script see of them?"
+    options:
+      - text: Nothing, because a prompt is printed only when there is a terminal
+        correct: true
+      - The first prompt, once, in front of the output
+      - Both prompts, since the variables were set
+      - The prompt only when the output goes to a file
+  - id: e-pd-rc-sql
+    question: "A shared startup file runs a statement. What does a script get?"
+    options:
+      - text: That statement's result in front of the result it asked for
+        correct: true
+      - Nothing, since the client runs the file's statements silently
+      - An error, since a startup file may hold no SQL
+      - The result only when the script asked for no output
+  - id: e-pd-rc-begin
+    question: "A shared startup file opens a transaction, and a script inserts a row and exits. What happened?"
+    options:
+      - text: The row is gone and the status is zero, because the disconnect rolled the transaction back
+        correct: true
+      - The row is there, since each statement is its own transaction
+      - The row is gone and the status says so
+      - The insert was refused because a transaction was open
+  - id: e-pd-rc-search-path
+    question: "Why must a shared startup file set no search path?"
+    options:
+      - text: Because the same unqualified query then reads a different schema than the script's author intended
+        correct: true
+      - Because the server refuses a path set before a connection is ready
+      - Because the client cannot set a path outside a transaction
+      - Because the path is reset by the first statement anyway
+  - id: e-pd-rc-output
+    question: "Where does everything a startup file prints end up for a script that redirects its output?"
+    options:
+      - text: In the redirected file, together with the result
+        correct: true
+      - On standard error, which is not redirected
+      - Nowhere, since the client prints it before the redirect takes effect
+      - In the client's log file only
+  - id: e-pd-rc-quiet-option
+    question: "The quiet option is added to that run. What does it remove?"
+    options:
+      - text: Only the confirmations, leaving whatever the file printed on purpose
+        correct: true
+      - Everything the file printed, including the echoed lines
+      - The result as well as the confirmations
+      - Nothing in a redirect, since it only applies to a terminal
+  - id: e-pd-rc-failure
+    question: "A command in the startup file fails. What happens?"
+    options:
+      - text: It is reported with the file name and the line number, and the client carries on and exits zero
+        correct: true
+      - The client refuses to start
+      - The rest of the file is skipped and the status is three
+      - The failure is silent, which is why a broken file is hard to find
+  - id: e-pd-rc-conditional
+    question: "What is the one safe way to share a startup file that holds something risky?"
+    options:
+      - text: Put it behind a conditional on a variable handed in on the command line
+        correct: true
+      - Set the quiet variable around it
+      - Put it in the system file rather than the user one
+      - Name the file after the major version
+  - id: e-pd-rc-mysql-kind
+    question: "How does MySQL's file differ in kind?"
+    options:
+      - text: It holds options rather than commands, so it cannot print anything or run anything
+        correct: true
+      - It holds commands, which is why it can open a transaction
+      - It is read only by the server
+      - It is read only in interactive mode
+  - id: e-pd-rc-mysql-groups
+    question: "How does one MySQL option file configure a dozen programs without them colliding?"
+    options:
+      - text: By groups, with the group for every client reaching all of them and a group named after one program reaching only that one
+        correct: true
+      - By a program name in front of each option
+      - By one file per program in the same directory
+      - By an include directive per program
+  - id: e-pd-rc-mysql-skip
+    question: "Which two options decide which MySQL files are read?"
+    options:
+      - text: One that ignores every file and one that names exactly one file to read
+        correct: true
+      - One that names a directory and one that names a group
+      - One that reads the user file only and one that reads the system file only
+      - There are none, the files are always read
+  - id: e-pd-rc-sqlite
+    question: "What does the SQLite shell do with its startup file for a single statement on the command line?"
+    options:
+      - text: Reads it anyway, so the one-shot result comes back in whatever shape the file asked for
+        correct: true
+      - Skips it, since there is no session
+      - Reads it only if the statement is a dot-command
+      - Reads it after the statement rather than before
+  - id: e-pd-rc-sqlite-skip
+    question: "How is that file skipped?"
+    options:
+      - text: By naming the empty device as the file to read instead
+        correct: true
+      - By an option that says to skip it
+      - By unsetting an environment variable
+      - It cannot be skipped
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds the cluster it needs with `initdb`, because each one wants its own port, its own socket directory and in one case its own statement log, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Every reading here is a bare value or a bare line, so the options that print neither a header nor a frame belong on most of these commands. Where a task asks for a refusal, keep the error line alone with no statement echo and no position marker. Two of these tasks write a file in your home directory, and both of them have to remove it again, because every later reading in the course would otherwise be taken through it.
+  tasks:
+    - id: p-pd-client
+      title: What the client does on its own
+      goal: |
+        Work in `/home/learner/lab/exam-pd/one`. Nothing is built for you.
+
+        Build a cluster on port 6069 in a `p` directory with autovacuum off, a socket directory of the task folder and no network listener. Give it a schema `app` holding a table whose name has a capital letter and a space in it, with three rows, and a schema `off1` holding a table called `hidden` with no rows. Set the search path of the database to `app` alone.
+
+        Record in `paths.txt` two lines, the word bare and the number of rows a listing of tables for the unqualified pattern `hidden` printed, then the word qualified and the number for the pattern `off1.hidden`.
+
+        Record in `status.txt` four lines, each a word and the exit status that followed it, for an unknown meta-command, a listing whose pattern matched nothing, a help topic that does not exist, and a statement the server rejected.
+
+        Record in `vars.txt` three lines from three files read with the file option, the count a variable pasted with the identifier form read from the oddly named table, the value a variable holding an apostrophe pasted with the literal form, and the error line the plain form produced from the same name.
+
+        Record in `after.txt` what the row count, the error flag and the state code say after a statement that matched no rows, after a statement the server rejected, and after a statement that returned one row, which prints its own row as well.
+      folder: /home/learner/lab/exam-pd/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-pd/one
+        rm -f /home/learner/lab/exam-pd/one/paths.txt /home/learner/lab/exam-pd/one/status.txt /home/learner/lab/exam-pd/one/vars.txt /home/learner/lab/exam-pd/one/after.txt
+        if [ -f /home/learner/lab/exam-pd/one/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-pd/one/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'A pattern with no dot in it is matched only against what is visible on the search path, which is why one of the two readings is a count of nothing.'
+        - 'Three of the four statuses are zero or one, and the two that are one are the unknown command and the rejected statement.'
+        - 'Interpolation does not happen in a SQL string given with the statement option, so each of the three readings has to be a file read with the file option.'
+        - 'The three result variables have to be read on a line after the semicolon, because an unterminated statement is still in the buffer.'
+      checks:
+        - name: "A bare pattern searches the path and a qualified one does not"
+          run: cd /home/learner/lab/exam-pd/one && test -s paths.txt && cat paths.txt
+          expect: |
+            bare 0
+            qualified 1
+        - name: "Four exit statuses a shell could branch on"
+          run: cd /home/learner/lab/exam-pd/one && test -s status.txt && cat status.txt
+          expect: |
+            unknown 1
+            nomatch 0
+            nohelp 0
+            rejected 1
+        - name: "The three interpolation forms on a name and a value"
+          run: cd /home/learner/lab/exam-pd/one && test -s vars.txt && cat vars.txt
+          expect: |
+            3
+            it's here
+            ERROR:  relation "odd" does not exist
+        - name: "What the client remembers about the last statement"
+          run: cd /home/learner/lab/exam-pd/one && test -s after.txt && cat after.txt
+          expect: |
+            0 false 00000
+            0 true 42703
+            1
+            1 false 00000
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-pd/one
+        rm -f paths.txt status.txt vars.txt after.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "autovacuum = off" "port = 6069" "unix_socket_directories = '/home/learner/lab/exam-pd/one'" "listen_addresses = ''" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-pd/one
+        export PGPORT=6069
+        export PGDATABASE=postgres
+        psql -w -X -q -c "create schema app" -c "create schema off1"
+        psql -w -X -q -c 'create table app."Odd Name" (id int)'
+        psql -w -X -q -c 'insert into app."Odd Name" values (1), (2), (3)'
+        psql -w -X -q -c "create table off1.hidden (id int)"
+        psql -w -X -q -c "alter database postgres set search_path = app"
+        printf 'bare %s\n' "$(psql -w -X -tA -c '\dt hidden' 2>/dev/null | wc -l)" > paths.txt
+        printf 'qualified %s\n' "$(psql -w -X -tA -c '\dt off1.hidden' 2>/dev/null | wc -l)" >> paths.txt
+        psql -w -X -c '\nosuch' > /dev/null 2>&1; echo "unknown $?" > status.txt
+        psql -w -X -c '\dt nosuch' > /dev/null 2>&1; echo "nomatch $?" >> status.txt
+        psql -w -X -c '\h nosuch' > /dev/null 2>&1; echo "nohelp $?" >> status.txt
+        psql -w -X -c "select nosuch" > /dev/null 2>&1; echo "rejected $?" >> status.txt
+        printf '%s\n' 'select count(*) from :"t";' > v1.sql
+        printf '%s\n' "select :'v' as note;" > v2.sql
+        printf '%s\n' 'select count(*) from :t;' > v3.sql
+        psql -w -X -tA -v t="Odd Name" -f v1.sql > vars.txt 2>&1
+        psql -w -X -tA -v v="it's here" -f v2.sql >> vars.txt 2>&1
+        psql -w -X -tA -v t="Odd Name" -f v3.sql 2>&1 | grep -o "ERROR.*" >> vars.txt
+        printf '%s\n' 'select id from app."Odd Name" where id > 99;' '\echo :ROW_COUNT :ERROR :SQLSTATE' 'select nosuch;' '\echo :ROW_COUNT :ERROR :SQLSTATE' 'select 1;' '\echo :ROW_COUNT :ERROR :SQLSTATE' > a.sql
+        psql -w -X -tAq -f a.sql 2> /dev/null > after.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-pd-script
+      title: The three answers, and statements from the catalog
+      goal: |
+        Work in `/home/learner/lab/exam-pd/two`. Nothing is built for you.
+
+        Build a cluster on port 6070 in a `p` directory with autovacuum off, a socket directory of the task folder and no network listener. Give it a schema `app` holding a table `items` with a primary key and two rows and three more empty tables, and a role `appro` that cannot log in and holds usage on the schema. Write a file of three inserts whose second one repeats a key that is already there, and a subdirectory holding a file that selects a line of text and, beside it, a file that includes that neighbour twice, once with the relative include and once with the plain one.
+
+        Record in `three.txt` eight lines, a word and an exit status followed by the row count of the table, for the same three-insert file run four times with the table put back to two rows before each run, with nothing set, with the stopping variable, with the single-transaction option, and with both.
+
+        Record in `include.txt` what the file of two includes printed when it was run from this directory, which is the inner file's line once and the message the other include produced.
+
+        Record in `gen.txt` two lines, the number of tables in the schema that `appro` may select from after a generated grant, and the number of columns called `tag` in the schema after a generated alter.
+
+        Record in `refuse.txt` the error line a generated concurrent index produced inside a transaction.
+      folder: /home/learner/lab/exam-pd/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-pd/two/sub
+        rm -f /home/learner/lab/exam-pd/two/three.txt /home/learner/lab/exam-pd/two/include.txt /home/learner/lab/exam-pd/two/gen.txt /home/learner/lab/exam-pd/two/refuse.txt
+        if [ -f /home/learner/lab/exam-pd/two/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-pd/two/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The four statuses are zero, three, zero and three, and the four counts are what each answer left behind rather than what it attempted.'
+        - 'The relative include resolves against the directory of the file that contains it and the plain one against the directory the client was started in.'
+        - 'Build each generated statement with the format function, taking the table name from the catalog as the relation-name type so it arrives quoted and qualified.'
+        - 'A concurrent index cannot run inside a transaction block, and the generated statement is an ordinary statement, so the refusal comes from the server.'
+      checks:
+        - name: "The four answers to the same failing file"
+          run: cd /home/learner/lab/exam-pd/two && test -s three.txt && cat three.txt
+          expect: |
+            plain 0
+            4
+            stop 3
+            3
+            single 0
+            2
+            both 3
+            2
+        - name: "Which include found the neighbour"
+          run: cd /home/learner/lab/exam-pd/two && test -s include.txt && cat include.txt
+          expect: |
+            the inner file ran
+            psql:sub/outer.sql:2: error: inner.sql: No such file or directory
+        - name: "What the generated statements reached"
+          run: cd /home/learner/lab/exam-pd/two && test -s gen.txt && cat gen.txt
+          expect: |
+            4
+            4
+        - name: "The one statement a generated run cannot wrap"
+          run: cd /home/learner/lab/exam-pd/two && test -s refuse.txt && cat refuse.txt
+          expect: |
+            ERROR:  CREATE INDEX CONCURRENTLY cannot run inside a transaction block
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-pd/two
+        rm -f three.txt include.txt gen.txt refuse.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "autovacuum = off" "port = 6070" "unix_socket_directories = '/home/learner/lab/exam-pd/two'" "listen_addresses = ''" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-pd/two
+        export PGPORT=6070
+        export PGDATABASE=postgres
+        psql -w -X -q -c "create schema app"
+        psql -w -X -q -c "create table app.items (id int primary key, sku text)"
+        psql -w -X -q -c "insert into app.items values (1, 'AA-1'), (2, 'BB-2')"
+        psql -w -X -q -c "create table app.a (id int)" -c "create table app.b (id int)" -c "create table app.c (id int)"
+        psql -w -X -q -c "create role appro nologin"
+        psql -w -X -q -c "grant usage on schema app to appro"
+        printf '%s\n' "insert into app.items values (3, 'CC-3');" "insert into app.items values (1, 'DD-4');" "insert into app.items values (4, 'EE-5');" > load.sql
+        psql -w -X -q -f load.sql > /dev/null 2>&1; echo "plain $?" > three.txt
+        psql -w -X -tAc "select count(*) from app.items" >> three.txt
+        psql -w -X -q -c "delete from app.items where id > 2" > /dev/null
+        psql -w -X -q -v ON_ERROR_STOP=on -f load.sql > /dev/null 2>&1; echo "stop $?" >> three.txt
+        psql -w -X -tAc "select count(*) from app.items" >> three.txt
+        psql -w -X -q -c "delete from app.items where id > 2" > /dev/null
+        psql -w -X -q --single-transaction -f load.sql > /dev/null 2>&1; echo "single $?" >> three.txt
+        psql -w -X -tAc "select count(*) from app.items" >> three.txt
+        psql -w -X -q -c "delete from app.items where id > 2" > /dev/null
+        psql -w -X -q -v ON_ERROR_STOP=on --single-transaction -f load.sql > /dev/null 2>&1; echo "both $?" >> three.txt
+        psql -w -X -tAc "select count(*) from app.items" >> three.txt
+        printf '%s\n' "select 'the inner file ran' as inner;" > sub/inner.sql
+        printf '%s\n' "\ir inner.sql" "\i inner.sql" > sub/outer.sql
+        psql -w -X -tAq -f sub/outer.sql > include.txt 2>&1
+        printf '%s\n' "select format('grant select on %s to appro', c.oid::regclass) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'app' and c.relkind = 'r' order by 1;" "\gexec" > g1.sql
+        psql -w -X -q -f g1.sql > /dev/null 2>&1
+        psql -w -X -tAc "select count(*) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'app' and c.relkind = 'r' and has_table_privilege('appro', c.oid, 'select')" > gen.txt
+        printf '%s\n' "select format('alter table %s add column tag text', c.oid::regclass) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'app' and c.relkind = 'r' order by 1;" "\gexec" > g2.sql
+        psql -w -X -q -f g2.sql > /dev/null 2>&1
+        psql -w -X -tAc "select count(*) from information_schema.columns where table_schema = 'app' and column_name = 'tag'" >> gen.txt
+        printf '%s\n' "begin;" "select format('create index concurrently %s_idx on %s (id)', c.relname, c.oid::regclass) from pg_class c join pg_namespace n on n.oid = c.relnamespace where n.nspname = 'app' and c.relkind = 'r' order by 1 limit 1;" "\gexec" > g3.sql
+        psql -w -X -q -f g3.sql 2>&1 | grep -o "ERROR.*" > refuse.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-pd-copy
+      title: The two copies, and a row the column cannot hold
+      goal: |
+        Work in `/home/learner/lab/exam-pd/three`. Nothing is built for you.
+
+        Build a cluster on port 6071 in a `p` directory with autovacuum off, a socket directory of the task folder, no network listener, every statement logged and no prefix in front of a log line. Give it a schema `app` holding two tables of three columns, a role `labro` that may log in and holds usage on the schema and select and insert on the first table, a comma separated file with a header and two rows whose second row has an empty last field, a second file whose header has its first two names the other way round, and a third file of four rows, two of which have a word where the first column wants a number.
+
+        Record in `priv.txt` three lines, the error line and the hint line the server side form gave `labro` for the first file, and the row count the client side form gave the same role for the same file.
+
+        Record in `log.txt` the two statements the server was sent for those two attempts, in that order, as the log holds them.
+
+        Record in `shape.txt` the comma separated output of the loaded table with a header, then the error line the checking header value produced on the file whose names are swapped, then the same output again with a text of your own standing for the null.
+
+        Record in `bad.txt` five lines, a word and the exit status and then the row count of the second table for a load of the third file with nothing set and for the same load with the option that skips unconvertible rows, and then the error line a reject limit of one produced after the table was emptied.
+      folder: /home/learner/lab/exam-pd/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-pd/three
+        rm -f /home/learner/lab/exam-pd/three/priv.txt /home/learner/lab/exam-pd/three/log.txt /home/learner/lab/exam-pd/three/shape.txt /home/learner/lab/exam-pd/three/bad.txt
+        if [ -f /home/learner/lab/exam-pd/three/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-pd/three/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The server side form needs an absolute path, and the refusal it gives a role that is not a superuser carries its own hint telling you which form to use instead.'
+        - 'Take the log reading immediately after the two attempts, and match the word copy without regard to case, because the client rewrote its own form in capitals.'
+        - 'The null text is an option of the copy rather than a setting of the client, since a copy formats its rows in the server.'
+        - 'The option that skips unconvertible rows covers nothing else, and the reject limit is what turns it from unbounded into a load that gives up.'
+      checks:
+        - name: "The refusal, its hint, and the row count of the other form"
+          run: cd /home/learner/lab/exam-pd/three && test -s priv.txt && cat priv.txt
+          expect: |
+            ERROR:  permission denied to COPY from a file
+            HINT:  Anyone can COPY to stdout or from stdin. psql's \copy command also works for anyone.
+            COPY 2
+        - name: "What the server was told in each case"
+          run: cd /home/learner/lab/exam-pd/three && test -s log.txt && cat log.txt
+          expect: |
+            LOG:  statement: copy app.t from '/home/learner/lab/exam-pd/three/data.csv' with (format csv, header match)
+            LOG:  statement: COPY  app.t FROM STDIN with (format csv, header match)
+        - name: "The header check and the null text"
+          run: cd /home/learner/lab/exam-pd/three && test -s shape.txt && cat shape.txt
+          expect: |
+            id,sku,note
+            1,AA-1,one
+            2,BB-2,
+            ERROR:  column name mismatch in header line field 1: got "sku", expected "id"
+            id,sku,note
+            1,AA-1,one
+            2,BB-2,none
+        - name: "What a bad row does with and without the option"
+          run: cd /home/learner/lab/exam-pd/three && test -s bad.txt && cat bad.txt
+          expect: |
+            plain 1
+            0
+            ignore 0
+            2
+            ERROR:  skipped more than REJECT_LIMIT (1) rows due to data type incompatibility
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-pd/three
+        rm -f priv.txt log.txt shape.txt bad.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "autovacuum = off" "port = 6071" "unix_socket_directories = '/home/learner/lab/exam-pd/three'" "listen_addresses = ''" "log_statement = 'all'" "log_line_prefix = ''" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-pd/three
+        export PGPORT=6071
+        export PGDATABASE=postgres
+        psql -w -X -q -c "create schema app"
+        psql -w -X -q -c "create table app.t (id int, sku text, note text)"
+        psql -w -X -q -c "create table app.u (id int, sku text, note text)"
+        psql -w -X -q -c "create role labro login"
+        psql -w -X -q -c "grant usage on schema app to labro"
+        psql -w -X -q -c "grant select, insert on app.t to labro"
+        printf '%s\n' "id,sku,note" "1,AA-1,one" "2,BB-2," > data.csv
+        printf '%s\n' "sku,id,note" "AA-1,1,one" > swapped.csv
+        printf '%s\n' "id,sku,note" "1,AA-1,one" "two,BB-2,x" "3,CC-3,three" "four,DD-4,y" > messy.csv
+        psql -w -X -U labro -c "copy app.t from '/home/learner/lab/exam-pd/three/data.csv' with (format csv, header match)" 2>&1 | grep -E "^(ERROR|HINT)" > priv.txt
+        psql -w -X -U labro -c "\copy app.t from data.csv with (format csv, header match)" >> priv.txt 2>&1
+        grep -i "statement: copy" p.log > log.txt
+        psql -w -X -q -c "copy (select * from app.t order by id) to stdout with (format csv, header)" > shape.txt
+        psql -w -X -c "\copy app.t from swapped.csv with (format csv, header match)" 2>&1 | grep -o "ERROR.*" >> shape.txt
+        psql -w -X -q -c "copy (select * from app.t order by id) to stdout with (format csv, header, null 'none')" >> shape.txt
+        psql -w -X -q -c "\copy app.u from messy.csv with (format csv, header match)" > /dev/null 2>&1; echo "plain $?" > bad.txt
+        psql -w -X -tAc "select count(*) from app.u" >> bad.txt
+        psql -w -X -q -c "\copy app.u from messy.csv with (format csv, header match, on_error ignore)" > /dev/null 2>&1; echo "ignore $?" >> bad.txt
+        psql -w -X -tAc "select count(*) from app.u" >> bad.txt
+        psql -w -X -q -c "truncate app.u"
+        psql -w -X -c "\copy app.u from messy.csv with (format csv, header match, on_error ignore, reject_limit 1)" 2>&1 | grep -o "ERROR.*" >> bad.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-pd-present
+      title: Four shapes, one connection and an editor
+      goal: |
+        Work in `/home/learner/lab/exam-pd/four`. Nothing is built for you.
+
+        Build a cluster on port 6072 in a `p` directory with autovacuum off, a socket directory of the task folder and no network listener. Give it a schema `app` holding a table of three columns with two rows, the first of which has a comma inside its last value and the second of which has a null there. Write two tiny shell scripts to stand in for an editor, one that prints the file it was given and changes nothing, and one that overwrites it with a statement of its own that ends in a semicolon.
+
+        Record in `fmt.txt` three readings of the two rows, the comma separated format with its header, then the unaligned format with a comma as the field separator and no header, then the null column alone with a display of your own standing for the null.
+
+        Record in `watch.txt` two runs of a watch of the row count with the date and time masked, and underneath them the same watch in the comma separated format.
+
+        Record in `editor.txt` four lines, what the editor that changes nothing printed and what the buffer it left behind produced at the end of the input, then what the editor that writes produced, then the word exit and the status a failing editor left.
+
+        Record in `rc.txt` two readings, the null column read through a startup file in your home directory that sets a null display and echoes a line, and then the other column read with the startup file skipped. Remove that file again at the end.
+      folder: /home/learner/lab/exam-pd/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-pd/four
+        rm -f /home/learner/lab/exam-pd/four/fmt.txt /home/learner/lab/exam-pd/four/watch.txt /home/learner/lab/exam-pd/four/editor.txt /home/learner/lab/exam-pd/four/rc.txt
+        rm -f /home/learner/.psqlrc
+        if [ -f /home/learner/lab/exam-pd/four/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-pd/four/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The comma separated format quotes the value holding a comma and the unaligned format with a comma as its separator does not, which is the whole point of the first two readings.'
+        - 'The watch command cannot be used in a statement option, so the statement has to arrive on standard input, and the timestamp is the table title so the comma separated format never prints it.'
+        - 'Point the editor variable at one script and then at the other, and remember that text ending in a semicolon is sent the moment the editor exits.'
+        - 'A failing editor says nothing at all and leaves a zero status, so that reading needs the status alone.'
+      checks:
+        - name: "The same two rows in three shapes"
+          run: cd /home/learner/lab/exam-pd/four && test -s fmt.txt && cat fmt.txt
+          expect: |
+            sku,note
+            AA-1,"one, two"
+            BB-2,
+            AA-1,one, two
+            BB-2,
+            one, two
+            (null)
+        - name: "Two runs over one connection, with and without a title"
+          run: cd /home/learner/lab/exam-pd/four && test -s watch.txt && cat watch.txt
+          expect: |
+            <the date and time> (every 1s)
+
+             items 
+            -------
+                 2
+            (1 row)
+
+            <the date and time> (every 1s)
+
+             items 
+            -------
+                 2
+            (1 row)
+
+
+            items
+            2
+            items
+            2
+        - name: "What the editor handed back"
+          run: cd /home/learner/lab/exam-pd/four && test -s editor.txt && cat editor.txt
+          expect: |
+            select 1 as from_the_buffer
+            1
+            2
+            exit 0
+        - name: "The startup file, and the option that skips it"
+          run: cd /home/learner/lab/exam-pd/four && test -s rc.txt && cat rc.txt
+          expect: |
+            Null display is "(null)".
+            the startup file ran
+            one, two
+            (null)
+            AA-1
+            BB-2
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-pd/four
+        rm -f fmt.txt watch.txt editor.txt rc.txt p.log
+        rm -f /home/learner/.psqlrc
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "autovacuum = off" "port = 6072" "unix_socket_directories = '/home/learner/lab/exam-pd/four'" "listen_addresses = ''" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-pd/four
+        export PGPORT=6072
+        export PGDATABASE=postgres
+        psql -w -X -q -c "create schema app"
+        psql -w -X -q -c "create table app.items (id int primary key, sku text, note text)"
+        psql -w -X -q -c "insert into app.items values (1, 'AA-1', 'one, two'), (2, 'BB-2', null)"
+        psql -w -X -q --csv -c "select sku, note from app.items order by id" > fmt.txt
+        psql -w -X -q -A -F ',' -t -c "select sku, note from app.items order by id" >> fmt.txt
+        psql -w -X -q -tA -P "null=(null)" -c "select note from app.items order by id" >> fmt.txt
+        printf '%s\n' "select count(*) as items from app.items \watch i=1 c=2" | psql -w -X -q 2>&1 | sed -E 's/^.*\(every ([0-9.]+)s\)$/<the date and time> (every \1s)/' > watch.txt
+        printf '%s\n' "select count(*) as items from app.items \watch i=1 c=2" | psql -w -X -q --csv 2>&1 | sed -E 's/^.*\(every ([0-9.]+)s\)$/<the date and time> (every \1s)/' >> watch.txt
+        printf '%s\n' '#!/bin/sh' 'cat "$1"' > show.sh
+        printf '%s\n' '#!/bin/sh' 'printf "%s\n" "select 2 as from_the_editor;" > "$1"' > write.sh
+        chmod 755 show.sh write.sh
+        printf '%s\n' "select 1 as from_the_buffer" "\e" | PSQL_EDITOR=./show.sh psql -w -X -q -tA > editor.txt 2>&1
+        printf '%s\n' "select 1 as from_the_buffer" "\e" | PSQL_EDITOR=./write.sh psql -w -X -q -tA >> editor.txt 2>&1
+        printf '%s\n' "select 3 as doomed" "\e" "\p" | PSQL_EDITOR=/bin/false psql -w -X -q -tA > /dev/null 2>&1; echo "exit $?" >> editor.txt
+        printf '%s\n' "\pset null '(null)'" "\echo the startup file ran" > /home/learner/.psqlrc
+        psql -w -tAc "select note from app.items order by id" > rc.txt 2>&1
+        psql -w -X -tAc "select sku from app.items order by id" >> rc.txt 2>&1
+        rm -f /home/learner/.psqlrc
+        pg_ctl -D p -m fast stop > /dev/null

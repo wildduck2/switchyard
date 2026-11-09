@@ -1,0 +1,1966 @@
+---
+id: pg-waldump-and-pg-controldata
+title: "pg_waldump and pg_controldata"
+summary: "The two programs that read the cluster's own bookkeeping, one file of fifty one fields and one stream of records, and what each of them says after a crash."
+minutes: 45
+objectives:
+  - "Read every field of the control file with pg_controldata, and say which fields are set once and which move."
+  - "Decode a transaction record by record with pg_waldump, and filter a dump by resource manager, transaction, relation and block."
+  - "Say what the control file and the log together tell you after a crash, and what a standby's control file says that a primary's does not."
+  - "Compare with MySQL, where ibd2sdi reads a stopped data file and nothing ships for the redo log, and with SQLite, where the header is the control file."
+---
+
+Every other program in this module talks to a server. The two in this
+lesson talk to files. `pg_controldata` reads one file of a single page
+and prints it as a list of fields.  `pg_waldump`
+reads the write-ahead log and prints one line per record. Neither one
+opens a connection, neither one needs a role, and both of them work on a
+cluster that will not start, which is the only reason they exist.
+
+That also means neither of them can be stopped by a privilege or recorded
+by an audit trigger. A person who can read the files can read everything
+in this lesson, which is one more reason the data directory's mode is
+0700 and the module on [[installing-and-starting]] spends a section on
+who owns it.
+
+The lab for this lesson is one cluster in `p` on port 5905, with
+autovacuum off and an empty log prefix so that every log line below is
+exactly what the server wrote. It has a table `t1` of three rows with an
+index on its first column, and it has been running long enough to have
+taken a checkpoint and written some WAL. Beside it there is a directory
+`bad` holding a file named like a WAL segment and containing thirteen
+bytes of text, a directory `fp` for full page images, a MySQL server of
+our own on port 3307, and a SQLite database `s.db` of a hundred rows.
+
+## Two programs, and where they are
+
+Both are symbolic links in `/usr/local/bin` pointing into the version's
+own directory, the same arrangement the last lesson found for `pg_amcheck`
+and `pg_checksums`.
+
+```console runnable
+$ readlink -f /usr/local/bin/pg_controldata
+/usr/lib/postgresql/18/bin/pg_controldata
+```
+
+```console runnable
+$ readlink -f /usr/local/bin/pg_waldump
+/usr/lib/postgresql/18/bin/pg_waldump
+```
+
+That directory holds five programs whose names carry `wal` or `control`,
+and the other three are the subject of the next three lessons.
+
+```console runnable
+$ ls /usr/lib/postgresql/18/bin | grep -E "wal|control"
+pg_controldata
+pg_receivewal
+pg_resetwal
+pg_waldump
+pg_walsummary
+```
+
+```console runnable
+$ pg_controldata --version
+pg_controldata (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+```
+
+```console runnable
+$ pg_waldump --version
+pg_waldump (PostgreSQL) 18.6 (Ubuntu 18.6-0ubuntu0.26.04.1)
+```
+
+The help text of `pg_controldata` is the shortest in the distribution. It
+has one argument, which is the data directory, and two options, which are
+the version and the help itself. There is nothing to configure because
+there is nothing to decide.
+
+```console runnable
+$ pg_controldata --help
+pg_controldata displays control information of a PostgreSQL database cluster.
+
+Usage:
+  pg_controldata [OPTION] [DATADIR]
+
+Options:
+ [-D, --pgdata=]DATADIR  data directory
+  -V, --version          output version information, then exit
+  -?, --help             show this help, then exit
+
+If no data directory (DATADIR) is specified, the environment variable PGDATA
+is used.
+
+Report bugs to <pgsql-bugs@lists.postgresql.org>.
+PostgreSQL home page: <https://www.postgresql.org/>
+```
+
+`pg_waldump` is the opposite. Every option it has is a way of showing
+less, which is the shape of a program whose default output is a hundred
+thousand lines.
+
+```console runnable
+$ pg_waldump --help
+pg_waldump decodes and displays PostgreSQL write-ahead logs for debugging.
+
+Usage:
+  pg_waldump [OPTION]... [STARTSEG [ENDSEG]]
+
+Options:
+  -b, --bkp-details      output detailed information about backup blocks
+  -B, --block=N          with --relation, only show records that modify block N
+  -e, --end=RECPTR       stop reading at WAL location RECPTR
+  -f, --follow           keep retrying after reaching end of WAL
+  -F, --fork=FORK        only show records that modify blocks in fork FORK;
+                         valid names are main, fsm, vm, init
+  -n, --limit=N          number of records to display
+  -p, --path=PATH        directory in which to find WAL segment files or a
+                         directory with a ./pg_wal that contains such files
+                         (default: current directory, ./pg_wal, $PGDATA/pg_wal)
+  -q, --quiet            do not print any output, except for errors
+  -r, --rmgr=RMGR        only show records generated by resource manager RMGR;
+                         use --rmgr=list to list valid resource manager names
+  -R, --relation=T/D/R   only show records that modify blocks in relation T/D/R
+  -s, --start=RECPTR     start reading at WAL location RECPTR
+  -t, --timeline=TLI     timeline from which to read WAL records
+                         (default: 1 or the value used in STARTSEG)
+  -V, --version          output version information, then exit
+  -w, --fullpage         only show records with a full page write
+  -x, --xid=XID          only show records with transaction ID XID
+  -z, --stats[=record]   show statistics instead of records
+                         (optionally, show per-record statistics)
+  --save-fullpage=DIR    save full page images to DIR
+  -?, --help             show this help, then exit
+
+Report bugs to <pgsql-bugs@lists.postgresql.org>.
+PostgreSQL home page: <https://www.postgresql.org/>
+```
+
+Read that list as four groups. The first group chooses where to read, and
+is `-p` for the directory, `-s` and `-e` for the two ends, `-t` for the
+timeline and `-n` for a limit. The second group chooses which records to
+keep, and is `-r` by resource manager, `-x` by transaction, `-R` by
+relation, `-B` by block, `-F` by fork and `-w` for records carrying a full
+page image. The third group changes the output, and is `-b` for the detail
+of the backup blocks, `-q` for nothing at all and `-z` for statistics
+instead of records. The fourth group is the single option that writes
+something, `--save-fullpage`, which puts each full page image into a file
+of its own.
+
+## The whole control file
+
+The file itself is `global/pg_control` inside the data directory. It is
+one page of the same size as every other page, it is the only file in the
+cluster whose format the server will refuse to guess at, and the program
+prints it as fifty one lines.
+
+```console runnable
+$ pg_controldata p | wc -l
+51
+```
+
+The first three lines are the identity of the cluster. The control version
+is the layout of this file, the catalog version is the layout of the
+system tables, and the system identifier is a number made at `initdb`
+time out of the clock and the process id. Two clusters agree on the first
+two numbers if they were built by the same major version. They agree on
+the third only if one of them is a copy of the other, which is how a
+standby knows it belongs to its primary and how `pg_rewind` knows it does
+not.
+
+```console runnable
+$ pg_controldata p | head -3 | sed -E 's|(identifier: +).*|\1<the identifier>|'
+pg_control version number:            1800
+Catalog version number:               202506291
+Database system identifier:           <the identifier>
+```
+
+The fourth line is the one that matters after a crash. It is the state the
+server last wrote, and on a server that is up it says that the cluster is
+in production.
+
+```console runnable
+$ pg_controldata p | grep "cluster state"
+Database cluster state:               in production
+```
+
+Then comes the longest group, which is everything the last checkpoint
+recorded. The first three lines of it are two positions and a file name.
+The checkpoint location is where the checkpoint record itself was written.
+The redo location is where recovery would start, which is earlier, because
+the checkpoint began before it finished and everything written in between
+has to be replayed. The third line is the segment file that the redo
+location falls in, which is the oldest file recovery needs.
+
+```console runnable
+$ pg_controldata p | grep -E "Latest checkpoint location|REDO location|REDO WAL file" | sed -E -e 's|0/[0-9A-F]+|<a position>|' -e 's|[0-9A-F]{24}|<a segment>|'
+Latest checkpoint location:           <a position>
+Latest checkpoint's REDO location:    <a position>
+Latest checkpoint's REDO WAL file:    <a segment>
+```
+
+The next three are the timeline this cluster is on, the timeline it was on
+before the last one, and whether full page writes were on when the
+checkpoint was taken. A recovery has to know the last of those because a
+torn page can only be repaired from a full page image.
+
+```console runnable
+$ pg_controldata p | grep -E "TimeLineID|full_page_writes"
+Latest checkpoint's TimeLineID:       1
+Latest checkpoint's PrevTimeLineID:   1
+Latest checkpoint's full_page_writes: on
+```
+
+Then three counters that say where the cluster had got to. The next
+transaction id is written as an epoch and a number, the next object id is
+where the next table or index or type will get its identity, and the
+oldest transaction id is the one that decides how much of the commit log
+has to be kept. The module on [[mvcc-and-vacuum]] is about the distance
+between the last two.
+
+```console runnable
+$ pg_controldata p | grep -E "NextXID|NextOID|oldestXID:" | sed -E -e 's|(NextXID: +).*|\1<a transaction>|' -e 's|(NextOID: +).*|\1<an object id>|' -e 's|(oldestXID: +).*|\1<a transaction>|'
+Latest checkpoint's NextXID:          <a transaction>
+Latest checkpoint's NextOID:          <an object id>
+Latest checkpoint's oldestXID:        <a transaction>
+```
+
+Then five more counters of the same kind for multixacts and commit
+timestamps, and the database that each oldest value belongs to. On this
+cluster they are all at their starting values because nothing here has
+ever locked a row twice or asked for a commit timestamp.
+
+```console runnable
+$ pg_controldata p | grep -E "NextMulti|oldestMulti|oldestXID's DB|oldestActiveXID|CommitTsXid" | sed -E 's|(oldestActiveXID: +).*|\1<a transaction>|'
+Latest checkpoint's NextMultiXactId:  1
+Latest checkpoint's NextMultiOffset:  0
+Latest checkpoint's oldestXID's DB:   1
+Latest checkpoint's oldestActiveXID:  <a transaction>
+Latest checkpoint's oldestMultiXid:   1
+Latest checkpoint's oldestMulti's DB: 1
+Latest checkpoint's oldestCommitTsXid:0
+Latest checkpoint's newestCommitTsXid:0
+```
+
+The last line of the group is when the checkpoint happened, which with the
+line about when the file was last modified is how you find out how long a
+cluster has been down.
+
+```console runnable
+$ pg_controldata p | grep -E "Time of latest" | sed -E 's|(checkpoint: +).*|\1<a time>|'
+Time of latest checkpoint:            <a time>
+```
+
+## The group that is empty on a primary
+
+Six lines say nothing on this cluster, and all six of them are about
+recovery. The minimum recovery ending location is how far a server in
+recovery must get before it is allowed to open, the backup start and end
+locations are set while a base backup is in progress, and the fake
+counter is for unlogged relations, which have no real positions because
+nothing about them is written to the log.
+
+```console runnable
+$ pg_controldata p | grep -E "Minimum recovery|Min recovery|Backup start|Backup end|End-of-backup|Fake LSN"
+Fake LSN counter for unlogged rels:   0/3E8
+Minimum recovery ending location:     0/0
+Min recovery ending loc's timeline:   0
+Backup start location:                0/0
+Backup end location:                  0/0
+End-of-backup record required:        no
+```
+
+Every one of those is zero here because this server is a primary that is
+not being backed up. Later in this lesson the same six lines are read on a
+standby, where two of them are not zero, and that difference is the whole
+point of the group.
+
+## The settings that have to match
+
+Eight lines are settings, and they are in the file rather than only in
+`postgresql.conf` because a server in recovery has to know what the
+server that wrote the log was doing.
+
+```console runnable
+$ pg_controldata p | grep "setting:"
+wal_level setting:                    replica
+wal_log_hints setting:                off
+max_connections setting:              100
+max_worker_processes setting:         8
+max_wal_senders setting:              10
+max_prepared_xacts setting:           0
+max_locks_per_xact setting:           64
+track_commit_timestamp setting:       off
+```
+
+The reason they are here is replication. A standby replaying this log
+needs at least as many connections, worker processes, prepared
+transactions and locks per transaction as the primary had, because the
+log can contain a record about a lock that the standby has to find room
+for. Start a standby with a smaller number and it refuses, naming the
+parameter, which is the error the module on [[replication]] meets. The
+wal_level is here for the same reason in reverse. A log written at the
+minimal level does not contain enough to replay on another machine, and
+the server reads this field to find out what it is holding.
+
+## The fields that were decided once
+
+Thirteen lines are compile time or `initdb` time constants, and a server
+will not start on a data directory that disagrees with it about any of
+them. The first five are sizes.
+
+```console runnable
+$ pg_controldata p | grep -E "Maximum data alignment|Database block size|Blocks per segment|WAL block size|Bytes per WAL segment"
+Maximum data alignment:               8
+Database block size:                  8192
+Blocks per segment of large relation: 131072
+WAL block size:                       8192
+Bytes per WAL segment:                16777216
+```
+
+The alignment is how many bytes every stored value is rounded up to. The
+block size is the page, the segment is how many pages go in one file
+before the next one starts, and the last two are the same two numbers for
+the write-ahead log.
+
+The other eight are limits and representations.
+
+```console runnable
+$ pg_controldata p | grep -E "Maximum length of identifiers|Maximum columns in an index|Maximum size of a TOAST|Size of a large-object|Date/time type|Float8 argument|Data page checksum|Default char data"
+Maximum length of identifiers:        64
+Maximum columns in an index:          32
+Maximum size of a TOAST chunk:        1996
+Size of a large-object chunk:         2048
+Date/time type storage:               64-bit integers
+Float8 argument passing:              by value
+Data page checksum version:           1
+Default char data signedness:         signed
+```
+
+The identifier length is why a name longer than sixty three characters is
+truncated. The index column limit is thirty two. The toast chunk is how
+much of a long value goes in one row of the toast table, which the module
+on [[physical-storage]] measures. The date storage and the float8 passing
+are decisions that could once go either way and now never do. The
+checksum version is 1 because a cluster built by this version has data
+checksums on, which the last lesson spent half its length on. The char
+signedness is new and is there because it was found that a cluster
+written by a compiler where a plain char is signed cannot be read by one
+where it is not.
+
+Two lines are left. One is a random value the server uses to answer an
+authentication request for a role that does not exist, so that a wrong
+user name takes as long as a wrong password.
+
+```console runnable
+$ pg_controldata p | grep "Mock" | sed -E 's|[0-9a-f]{64}|<the nonce>|'
+Mock authentication nonce:            <the nonce>
+```
+
+The other is when the file was last written, which is not the same as the
+last checkpoint, because the file is rewritten whenever any of its fields
+changes.
+
+```console runnable
+$ pg_controldata p | grep "last modified" | sed -E 's|(modified: +).*|\1<a time>|'
+pg_control last modified:             <a time>
+```
+
+## The same fields over SQL
+
+Four functions return the same file in four pieces, and they are the way
+to read it from an application rather than from a shell.
+
+```console runnable
+$ psql -w -X -tAc "select pg_control_version, catalog_version_no from pg_control_system()"
+1800|202506291
+```
+
+Three of the fields are also ordinary settings, which is the easiest way
+to confirm that the file and the running server agree.
+
+```console runnable
+$ psql -w -X -tAc "select current_setting('block_size'), current_setting('wal_block_size'), current_setting('wal_segment_size')"
+8192|8192|16MB
+```
+
+And the difference between the two positions in the checkpoint group is
+worth one boolean, because it is the thing people get wrong when they
+read the file by hand. They are not equal on a cluster that was running
+while the checkpoint was taken.
+
+```console runnable
+$ psql -w -X -tAc "select checkpoint_lsn = redo_lsn as nothing_since_the_checkpoint from pg_control_checkpoint()"
+f
+```
+
+## What pg_controldata refuses
+
+It has exactly four failures and they all exit 1. A directory that is not
+a data directory is reported as a missing file, with the path it tried,
+which is the message to recognise when a script has the wrong directory
+rather than a broken cluster.
+
+```console runnable
+$ pg_controldata /home/learner 2>&1
+pg_controldata: error: could not open file "/home/learner/global/pg_control" for reading: No such file or directory
+```
+
+```console runnable
+$ pg_controldata /home/learner > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+A directory that does not exist at all gives the same message, which
+means the program cannot tell you which of the two mistakes you made.
+
+```console runnable
+$ pg_controldata /nosuchdir 2>&1
+pg_controldata: error: could not open file "/nosuchdir/global/pg_control" for reading: No such file or directory
+```
+
+An option it does not know is caught before it opens anything.
+
+```console runnable
+$ pg_controldata --nosuch 2>&1
+pg_controldata: unrecognized option '--nosuch'
+pg_controldata: hint: Try "pg_controldata --help" for more information.
+```
+
+```console runnable
+$ pg_controldata --nosuch > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+And no argument at all is an error rather than a default, with a hint.
+
+```console runnable
+$ pg_controldata 2>&1
+pg_controldata: error: no data directory specified
+pg_controldata: hint: Try "pg_controldata --help" for more information.
+```
+
+```console runnable
+$ pg_controldata > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+The data directory can come from the environment instead, which is the
+form every example in the documentation uses.
+
+```console runnable
+$ PGDATA=/home/learner/lab/wd/p pg_controldata | head -2
+pg_control version number:            1800
+Catalog version number:               202506291
+```
+
+## pg_waldump, and finding a segment
+
+The write-ahead log is a directory of files of exactly sixteen megabytes
+each, named after the timeline and a counter, and the server is always
+writing into one of them. The name of the current one comes from a
+function.
+
+```console runnable
+$ psql -w -X -tAc "select pg_walfile_name(pg_current_wal_lsn())" | sed -E 's|[0-9A-F]{24}|<a segment>|'
+<a segment>
+```
+
+This cluster has one segment, and every segment is the same size, which
+is the size the control file called the bytes per WAL segment.
+
+```console runnable
+$ psql -w -X -tAc "select count(*), min(size), max(size) from pg_ls_waldir()"
+1|16777216|16777216
+```
+
+The directory holds the segments and two subdirectories, which are the
+archive status and the WAL summaries that the lesson on incremental
+backups is about.
+
+```console runnable
+$ ls p/pg_wal | sed -E 's|[0-9A-F]{24}|<a segment>|'
+<a segment>
+archive_status
+summaries
+```
+
+To dump a known piece of the log, start a new segment so that nothing
+earlier is in the way, remember the position, do the work, and remember
+the position again.
+
+```console runnable
+$ psql -w -X -tAc "select pg_switch_wal()" | sed -E 's|0/[0-9A-F]+|<a position>|'
+<a position>
+```
+
+```console runnable
+$ P1=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+```
+
+```console runnable
+$ psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(4, 6) i"
+```
+
+```console runnable
+$ P2=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+```
+
+## One transaction, record by record
+
+Seven records is the whole of an insert of three rows into a table with
+one index.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|' -e 's|COMMIT .*|COMMIT <a time>|'
+rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 5, flags: 0x00, blkref #0: rel <a relation> blk 0
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 4, blkref #0: rel <a relation> blk 1
+rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 6, flags: 0x00, blkref #0: rel <a relation> blk 0
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 5, blkref #0: rel <a relation> blk 1
+rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 7, flags: 0x00, blkref #0: rel <a relation> blk 0
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 6, blkref #0: rel <a relation> blk 1
+rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+```
+
+Read one line left to right. The resource manager is which part of the
+server wrote the record, and it decides how the rest of the line is
+interpreted. The two lengths are the record itself and the record
+together with any full page images attached to it, which are equal here
+because nothing carried one. The transaction is the one that wrote it, and
+it is the same on all seven lines because this was one statement in one
+transaction. The position is where this record is, and the previous
+position is where the one before it was, which is how a reader walking
+backwards finds its way and how recovery notices that a record is not
+where it should be.
+
+Then comes the description, which is the only part whose shape depends on
+the resource manager. A heap insert says which offset in the page the new
+row went to. A btree leaf insert says which offset in which leaf page the
+new index entry went to. And the block reference at the end of each one
+says which relation and which block the record changes.
+
+The three pairs are the three rows. Each row is one record for the table
+and one for the index, in that order, because the row has to exist before
+the index entry can point at it. The seventh record is the commit, and it
+is the only one of the seven that makes the other six true.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 | wc -l
+7
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 > /dev/null 2>&1; echo "exit $?"
+exit 0
+```
+
+A limit of one is the quickest way to look at the shape of a line without
+reading a whole segment.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -n 1 | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|'
+rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 5, flags: 0x00, blkref #0: rel <a relation> blk 0
+```
+
+## The resource managers
+
+There are twenty two of them and the program will list them.
+
+```console runnable
+$ pg_waldump --rmgr=list
+XLOG
+Transaction
+Storage
+CLOG
+Database
+Tablespace
+MultiXact
+RelMap
+Standby
+Heap2
+Heap
+Btree
+Hash
+Gin
+Gist
+Sequence
+SPGist
+BRIN
+CommitTs
+ReplicationOrigin
+Generic
+LogicalMessage
+```
+
+Most of them never appear in an ordinary workload. Of this dump three
+records came from the heap, three from the btree code and one from the
+transaction manager.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -r Heap | wc -l
+3
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -r Btree | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|'
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 4, blkref #0: rel <a relation> blk 1
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 5, blkref #0: rel <a relation> blk 1
+rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 6, blkref #0: rel <a relation> blk 1
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -r Transaction | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|COMMIT .*|COMMIT <a time>|'
+rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -r XLOG | wc -l
+0
+```
+
+The last one is zero because the XLOG manager writes checkpoints,
+parameter changes and full page images for hint bits, and this range has
+none of those. A dump that is almost all XLOG records is a cluster
+checkpointing too often, which is the first thing to look at when the log
+grows faster than the data.
+
+## The other filters
+
+The transaction filter takes one number, and the number for the
+transaction that wrote these rows can be read off the rows themselves.
+
+```console runnable
+$ X1=$(psql -w -X -tAc "select max(xmin::text::bigint) from t1")
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -x $X1 | wc -l
+7
+```
+
+A transaction that wrote nothing in this range matches nothing, with no
+error, which makes the option a reasonable way to ask whether a given
+transaction is in a given file.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -x 1 | wc -l
+0
+```
+
+The relation filter takes three numbers, which are the tablespace, the
+database and the filenode, in that order and separated by slashes. That
+is the same triple the block references print, and the catalog has all
+three.
+
+```console runnable
+$ R1=$(psql -w -X -tAc "select 1663 || '/' || d.oid || '/' || c.relfilenode from pg_class c, pg_database d where c.relname = 't1' and d.datname = 'postgres'")
+```
+
+```console runnable
+$ echo $R1 | sed -E 's|[0-9]+/[0-9]+/[0-9]+|<a relation>|'
+<a relation>
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 | wc -l
+3
+```
+
+Narrowing that to one block keeps the same three records, because all
+three rows went into block zero of a table that is one page long.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 -B 0 | wc -l
+3
+```
+
+Asking for a block that does not exist yet is not an error either.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 -B 5 | wc -l
+0
+```
+
+The fork filter is the one to remember when a table is being vacuumed,
+because a record about the visibility map is a record about the same
+relation in a different fork, and there are none here.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 -F vm | wc -l
+0
+```
+
+And the full page filter answers the question of how much of a dump is
+page images rather than changes. In this range, none of it.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -w | wc -l
+0
+```
+
+The quiet option prints nothing and is for the exit status, which is how
+a script asks whether a range of WAL can be read at all.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -q
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -q > /dev/null 2>&1; echo "exit $?"
+exit 0
+```
+
+## Statistics instead of records
+
+The statistics form reads the same range and prints one line per resource
+manager, always all twenty two of them, with counts and sizes and the
+share of the total each one is.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -z | sed -E 's|0/[0-9A-F]+|<a position>|g'
+WAL statistics between <a position> and <a position>:
+Type                                           N      (%)          Record size      (%)             FPI size      (%)        Combined size      (%)
+----                                           -      ---          -----------      ---             --------      ---        -------------      ---
+XLOG                                           0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Transaction                                    1 ( 14.29)                   34 (  6.77)                    0 (  0.00)                   34 (  6.77)
+Storage                                        0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+CLOG                                           0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Database                                       0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Tablespace                                     0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+MultiXact                                      0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+RelMap                                         0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Standby                                        0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Heap2                                          0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Heap                                           3 ( 42.86)                  276 ( 54.98)                    0 (  0.00)                  276 ( 54.98)
+Btree                                          3 ( 42.86)                  192 ( 38.25)                    0 (  0.00)                  192 ( 38.25)
+Hash                                           0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Gin                                            0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Gist                                           0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Sequence                                       0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+SPGist                                         0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+BRIN                                           0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+CommitTs                                       0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+ReplicationOrigin                              0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+Generic                                        0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+LogicalMessage                                 0 (  0.00)                    0 (  0.00)                    0 (  0.00)                    0 (  0.00)
+                                        --------                      --------                      --------                      --------
+Total                                          7                           502 [100.00%]                   0 [0.00%]                   502 [100%]
+```
+
+The column that matters is the one that separates the record size from
+the full page image size, because those two numbers answer different
+questions. The first is how much work the server did. The second is how
+much of the log is copies of pages, which is a function of the checkpoint
+interval rather than of the workload.
+
+The same option can break the table down by record type instead of by
+resource manager, which is the form to use when a resource manager is big
+and you want to know which of its records did it. This table is shorter
+than the one above for a reason worth knowing, which is that the record
+form lists only the types that appeared, while the resource manager form
+lists all twenty-two whether they appeared or not.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 --stats=record | sed -E 's|0/[0-9A-F]+|<a position>|g'
+WAL statistics between <a position> and <a position>:
+Type                                           N      (%)          Record size      (%)             FPI size      (%)        Combined size      (%)
+----                                           -      ---          -----------      ---             --------      ---        -------------      ---
+Transaction/COMMIT                             1 ( 14.29)                   34 (  6.77)                    0 (  0.00)                   34 (  6.77)
+Heap/INSERT                                    3 ( 42.86)                  276 ( 54.98)                    0 (  0.00)                  276 ( 54.98)
+Btree/INSERT_LEAF                              3 ( 42.86)                  192 ( 38.25)                    0 (  0.00)                  192 ( 38.25)
+                                        --------                      --------                      --------                      --------
+Total                                          7                           502 [100.00%]                   0 [0.00%]                   502 [100%]
+```
+
+That form has to be written with the long option and an equals sign,
+because a short option cannot carry an optional argument.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -z=record 2>&1
+pg_waldump: invalid option -- '='
+pg_waldump: hint: Try "pg_waldump --help" for more information.
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P1 -e $P2 -z=record > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+## Full page images
+
+A checkpoint resets the flag that says each page has already been written
+out in full since the last one, so the first change to any page after a
+checkpoint carries a copy of the whole page. That is what makes recovery
+safe against a page that was half written when the machine stopped, and
+it is the single largest thing in most people's write-ahead log.
+
+```console runnable
+$ psql -w -X -q -c "checkpoint"
+```
+
+```console runnable
+$ P3=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+```
+
+```console runnable
+$ psql -w -X -q -c "update t1 set b = 'x' where a = 1"
+```
+
+```console runnable
+$ P4=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+```
+
+One update, two records, and the first of them is six hundred and one
+bytes rather than sixty five because the page came along with it. The
+block reference says so with the letters FPW at the end.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P3 -e $P4 | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|' -e 's|COMMIT .*|COMMIT <a time>|' -e 's|old_xmax: [0-9]+|old_xmax: <the transaction>|'
+rmgr: Heap        len (rec/tot):     65/   601, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: HOT_UPDATE old_xmax: <the transaction>, old_off: 4, old_infobits: [], flags: 0x20, new_xmax: 0, new_off: 8, blkref #0: rel <a relation> blk 0 FPW
+rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+```
+
+The detail option puts the block references on lines of their own and
+adds what was left out, which is the hole in the middle of the page. A
+page that is half empty is stored without its empty half, so the image
+here is eight kilobytes less seven thousand six hundred and fifty six
+bytes of hole.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P3 -e $P4 -b | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|' -e 's|COMMIT .*|COMMIT <a time>|' -e 's|old_xmax: [0-9]+|old_xmax: <the transaction>|'
+rmgr: Heap        len (rec/tot):     65/   601, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: HOT_UPDATE old_xmax: <the transaction>, old_off: 4, old_infobits: [], flags: 0x20, new_xmax: 0, new_off: 8
+	blkref #0: rel <a relation> fork main blk 0 (FPW); hole: offset: 56, length: 7656
+rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+```
+
+The full page filter now matches one record, which is the other half of
+the same measurement.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P3 -e $P4 -w | wc -l
+1
+```
+
+And the images can be written out as files, one per image, named after the
+position and the relation and the block and the fork.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s $P3 -e $P4 --save-fullpage=fp -q
+```
+
+```console runnable
+$ ls fp | sed -E -e 's|^[0-9A-F]{8}-[0-9A-F]{8}-[0-9A-F]{8}|<a position>|' -e 's|\.[0-9]+\.[0-9]+\.[0-9]+\.|.<a relation>.|'
+<a position>.<a relation>.0_main
+```
+
+```console runnable
+$ find fp -type f | wc -l
+1
+```
+
+Each one is exactly one page long, because what is saved is the page as it
+was, with the hole filled back in.
+
+```console runnable
+$ stat -c '%s' $(find fp -type f)
+8192
+```
+
+## The end of the log
+
+The current segment is only partly written, so a dump of the whole of it
+ends where the records stop, and says so as an error rather than as a
+quiet finish.
+
+```console runnable
+$ S1=$(psql -w -X -tAc "select pg_walfile_name(pg_current_wal_insert_lsn())")
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal $S1 2>&1 | tail -1 | sed -E 's|0/[0-9A-F]+|<a position>|g'
+pg_waldump: error: error in WAL record at <a position>: invalid record length at <a position>: expected at least 24, got 0
+```
+
+That is a status of 1, which means a script that dumps the current segment
+always fails, and the fix is to give an end position rather than to ignore
+the status.
+
+```console runnable
+$ pg_waldump -p p/pg_wal $S1 > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+## What pg_waldump refuses
+
+A resource manager name it does not know is caught before it reads
+anything, and the hint points at the list.
+
+```console runnable
+$ pg_waldump -p p/pg_wal --rmgr=nosuch 2>&1
+pg_waldump: error: resource manager "nosuch" does not exist
+pg_waldump: hint: Try "pg_waldump --help" for more information.
+```
+
+```console runnable
+$ pg_waldump -p p/pg_wal --rmgr=nosuch > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+A start position of zero is not a position at all, so the program reports
+that it was not given one, which is the message to recognise when a
+variable in a script came back empty.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -s 0/0 -e 0/10 2>&1
+pg_waldump: error: no start WAL location given
+pg_waldump: hint: Try "pg_waldump --help" for more information.
+```
+
+An unknown option is caught first of all and names the program.
+
+```console runnable
+$ pg_waldump -p p/pg_wal --nosuch 2>&1
+pg_waldump: unrecognized option '--nosuch'
+pg_waldump: hint: Try "pg_waldump --help" for more information.
+```
+
+A timeline with no files has nothing to read, and the error names the file
+it looked for, which is the clearest way to see how a segment name is
+built out of a timeline and a counter.
+
+```console runnable
+$ pg_waldump -p p/pg_wal -t 9 -s $P1 -e $P2 2>&1
+pg_waldump: error: could not find file "000000090000000000000002": No such file or directory
+```
+
+A segment that is not there gives a different message, because the
+program distinguishes a file it could not find from a timeline it could
+not follow.
+
+```console runnable
+$ pg_waldump -p p/pg_wal 000000010000000000000099 2>&1
+pg_waldump: error: could not locate WAL file "000000010000000000000099"
+```
+
+And a file with the right name and the wrong contents is reported as a
+short read, naming how many bytes it got and how many it wanted, which is
+one page.
+
+```console runnable
+$ pg_waldump -p bad 000000010000000000000099 2>&1
+pg_waldump: error: could not read file "000000010000000000000099": read 13 of 8192
+```
+
+```console runnable
+$ pg_waldump -p bad 000000010000000000000099 > /dev/null 2>&1; echo "exit $?"
+exit 1
+```
+
+## A crash, and what the two programs say about it
+
+An immediate shutdown is the closest thing to a crash that can be asked
+for on purpose. The server stops without taking a checkpoint, which means
+nothing writes a new state into the control file.
+
+```console runnable
+$ pg_ctl -D p -m immediate stop | tail -1
+server stopped
+```
+
+So the file still says the cluster is in production, on a machine where
+no postmaster is running. That is not a bug, it is the mechanism. The
+state field is how the server finds out at startup that it was not shut
+down properly, and the only thing that ever writes the other value is the
+checkpoint a clean shutdown takes.
+
+```console runnable
+$ pg_controldata p | grep "cluster state"
+Database cluster state:               in production
+```
+
+The redo location is the other half of what recovery needs, and it is
+where replay will start.
+
+```console runnable
+$ pg_controldata p | grep "REDO location:" | sed -E 's|0/[0-9A-F]+|<a position>|'
+Latest checkpoint's REDO location:    <a position>
+```
+
+```console runnable
+$ R2=$(pg_controldata p | awk '/REDO location:/ {print $NF}')
+```
+
+```console runnable
+$ pg_ctl -D p -l p.log start | tail -1
+server started
+```
+
+The log says the same thing in words. The first line reports when the
+server was last known to be up, which comes from the control file's own
+timestamp, and the second says what the state field meant.
+
+```console runnable
+$ grep -E "was interrupted|not properly shut down" p.log | sed -E 's|up at .*|up at <a time>|'
+LOG:  database system was interrupted; last known up at <a time>
+LOG:  database system was not properly shut down; automatic recovery in progress
+```
+
+Then two lines that bracket the replay. It starts at a position and it
+finishes at a position, and between them it read every record in the log
+after the first one and applied the ones that had not reached the data
+files.
+
+```console runnable
+$ grep -E "redo starts at|redo done at" p.log | sed -E -e 's|0/[0-9A-F]+|<a position>|' -e 's|system usage.*|system usage: <the usage>|'
+LOG:  redo starts at <a position>
+LOG:  redo done at <a position> system usage: <the usage>
+```
+
+The position it started at is the redo location out of the control file,
+which is worth proving rather than believing.
+
+```console runnable
+$ if [ "$(grep 'redo starts at' p.log | tail -1 | awk '{print $NF}')" = "$R2" ]; then echo "recovery started at the position in the control file"; fi
+recovery started at the position in the control file
+```
+
+After the recovery the state is back to in production, which it was
+before, so the field cannot be used to find out whether a crash happened
+once the server is up again. For that there is the log, and only the log.
+
+```console runnable
+$ pg_controldata p | grep "cluster state"
+Database cluster state:               in production
+```
+
+The three rows that were inserted before the shutdown and the three that
+came with the lab are all there, which is what the replay was for.
+
+```console runnable
+$ psql -w -X -tAc "select count(*) from t1"
+6
+```
+
+## A standby's control file
+
+The six lines that were all zero on the primary are the ones to read on a
+server that is in recovery. Take a base backup with the option that
+writes the standby's configuration for it, give it a port of its own, and
+start it.
+
+```console runnable
+$ pg_basebackup -h $PGHOST -p 5905 -D s -R -X stream; echo "exit $?"
+exit 0
+```
+
+```console runnable
+$ printf '%s\n' "port = 5906" >> s/postgresql.conf
+```
+
+```console runnable
+$ pg_ctl -D s -l s.log start | tail -1
+server started
+```
+
+```console runnable
+$ timeout 60 sh -c 'until grep -q "ready to accept read" s.log; do sleep 1; done'
+```
+
+Its state is not in production and not shut down, but a third value, and
+the two programs in this lesson are the only way to see it without
+connecting.
+
+```console runnable
+$ pg_controldata s | grep "cluster state"
+Database cluster state:               in archive recovery
+```
+
+The minimum recovery ending location is now a real position. It is the
+furthest point the standby has replayed to that it is allowed to be
+consistent at, and a standby that is stopped and started again will not
+open to queries until it gets back there, which is what stops a half
+replayed backup from answering a query.
+
+```console runnable
+$ pg_controldata s | grep -E "Minimum recovery|Min recovery" | sed -E 's|0/[0-9A-F]+|<a position>|'
+Minimum recovery ending location:     <a position>
+Min recovery ending loc's timeline:   1
+```
+
+The backup locations are still zero, because they are set during a backup
+of this server rather than during a restore onto it.
+
+```console runnable
+$ pg_controldata s | grep -E "Backup start|Backup end|End-of-backup"
+Backup start location:                0/0
+Backup end location:                  0/0
+End-of-backup record required:        no
+```
+
+The configuration the backup option wrote is one line in the automatic
+configuration file, and it is what makes this directory a standby rather
+than a copy.
+
+```console runnable
+$ grep -c primary_conninfo s/postgresql.auto.conf
+1
+```
+
+Stopping a standby gives the fourth value of the state field, which says
+both that it is down and that it was in recovery when it went down.
+
+```console runnable
+$ pg_ctl -D s -m fast stop | tail -1
+server stopped
+```
+
+```console runnable
+$ pg_controldata s | grep "cluster state"
+Database cluster state:               shut down in recovery
+```
+
+Meanwhile the primary, which is still running, still says what it said.
+
+```console runnable
+$ pg_controldata p | grep "cluster state"
+Database cluster state:               in production
+```
+
+## The same job in MySQL
+
+MySQL ships two programs that read a stopped data file, and the last
+lesson used one of them. The other reads the dictionary.
+
+```console runnable
+$ ls /usr/bin | grep -E "ibd2sdi|innochecksum|mysqlbinlog"
+ibd2sdi
+innochecksum
+mysqlbinlog
+```
+
+What it does not ship is anything for the redo log. There is no program
+anywhere in the distribution whose job is to turn redo records into text,
+which is the one real difference between the two systems in this lesson.
+
+```console runnable
+$ ls /usr/bin | grep -c redo
+0
+```
+
+The nearest thing to a position in the log is in the status output of the
+storage engine, which has a section of its own for it. Every number here
+is a log sequence number, which is a byte offset into the redo log just
+as a Postgres position is a byte offset into the write-ahead log.
+
+```console runnable
+$ mysql -u root -S my/s.sock -NB --raw -e "show engine innodb status" | sed -n '/^LOG$/,/^Log maximum file id/p' | sed -E 's| [0-9]{5,}$| <a log position>|'
+LOG
+---
+Log capacity                 <a log position>
+Log capacity used            <a log position>
+Log sequence number          <a log position>
+Log buffer assigned up to    <a log position>
+Log buffer completed up to   <a log position>
+Log written up to            <a log position>
+Log flushed up to            <a log position>
+Added dirty pages up to      <a log position>
+Pages flushed up to          <a log position>
+Last checkpoint at           <a log position>
+Log minimum file id is       5
+Log maximum file id is       5
+```
+
+Those ten numbers are the stages a write passes through, from the buffer
+to the file to the checkpoint, and the distance between the first and the
+last of them is how far behind the checkpoint is. The last two lines are
+file numbers rather than positions, and they are equal because this
+server is using one redo file.
+
+The capacity is a setting rather than a count of files, and the page size
+is sixteen kilobytes rather than eight.
+
+```console runnable
+$ mysql -u root -S my/s.sock -NB -e "select @@innodb_redo_log_capacity, @@innodb_page_size"
+104857600	16384
+```
+
+The files themselves live in a directory with one active file and a set of
+spares, which are the ones whose names end in a suffix saying so.
+
+```console runnable
+$ ls "my/d/#innodb_redo" | grep -vc _tmp
+1
+```
+
+```console runnable
+$ ls "my/d/#innodb_redo" | grep -v _tmp | sed -E 's|redo[0-9]+|redo<a number>|'
+#ib_redo<a number>
+```
+
+To read the dictionary of a table the server has to be down, exactly as
+`pg_controldata` needs the cluster down to be worth reading.
+
+```console runnable
+$ mysqladmin -u root -S my/s.sock shutdown
+```
+
+```console runnable
+$ timeout 30 sh -c 'while [ -S my/s.sock ]; do sleep 1; done'
+```
+
+```console runnable
+$ ls my/d/lab1
+t1.ibd
+```
+
+The program's own summary form prints one line per record in the
+dictionary, which for a table is two, the table itself and its
+tablespace.
+
+```console runnable
+$ ibd2sdi -s my/d/lab1/t1.ibd | sed -E 's|"id": [0-9]+|"id": <a number>|'
+["ibd2sdi"
+,
+{
+	"type": 1,
+	"id": <a number>
+}
+,
+{
+	"type": 2,
+	"id": <a number>
+}
+]
+```
+
+The full form is a page of JSON per record, and the names in it are the
+table, its columns including the two hidden ones InnoDB adds, its primary
+key, and the tablespace.
+
+```console runnable
+$ ibd2sdi my/d/lab1/t1.ibd | grep '"name"'
+        "name": "t1",
+                "name": "a",
+                "name": "b",
+                "name": "DB_TRX_ID",
+                "name": "DB_ROLL_PTR",
+                "name": "PRIMARY",
+        "name": "lab1/t1",
+```
+
+```console runnable
+$ ibd2sdi my/d/lab1/t1.ibd > /dev/null 2>&1; echo "exit $?"
+exit 0
+```
+
+Pointed at a redo file it says what it would say about any file that is
+not a tablespace, which is that it cannot find a dictionary in it.
+
+```console runnable
+$ ibd2sdi "my/d/#innodb_redo/$(ls "my/d/#innodb_redo" | head -1)" 2>&1
+[WARNING] ibd2sdi: Unexpected SDI version. Expected: 1 Got: 0.
+[ERROR] ibd2sdi: Couldn't find valid root page number.
+[ERROR] ibd2sdi: SDI doesn't exist for this tablespace or the SDI root page numbers couldn't be determined.
+```
+
+## And in SQLite
+
+There is no control file because there is no cluster. What takes its place
+is the first hundred bytes of the database file, and the only program that
+reads them is the shell.
+
+```console runnable
+$ od -A d -t x1 -N 32 s.db
+0000000 53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00
+0000016 10 00 01 01 00 40 20 20 00 00 00 02 00 00 00 02
+0000032
+```
+
+The first sixteen of those bytes are a fixed string, which is how any
+program recognises the format at all.
+
+```console runnable
+$ head -c 16 s.db | od -c -A d
+0000000   S   Q   L   i   t   e       f   o   r   m   a   t       3  \0
+0000016
+```
+
+The fields after it are the ones the pragmas report, and they are the same
+kind of information the control file holds. The page size, the number of
+pages, the schema version, two numbers an application may set for itself,
+the length of the free list, and the journal mode.
+
+```console runnable
+$ sqlite3 s.db "pragma page_size" "pragma page_count" "pragma schema_version" "pragma user_version" "pragma application_id" "pragma freelist_count" "pragma journal_mode"
+4096
+2
+1
+0
+0
+0
+delete
+```
+
+Two of those fields are counters and they are in the header at known
+offsets. The one at offset twenty four is the file change counter, and it
+goes up every time the file is written.
+
+```console runnable
+$ od -A d -t x1 -j 24 -N 4 s.db
+0000024 00 00 00 02
+0000028
+```
+
+```console runnable
+$ sqlite3 s.db "insert into t values (101, 'x')"
+```
+
+```console runnable
+$ od -A d -t x1 -j 24 -N 4 s.db
+0000024 00 00 00 03
+0000028
+```
+
+The schema version at offset forty is the one a prepared statement
+checks, and it goes up when the schema changes, which is why a statement
+prepared before an alter has to be prepared again.
+
+```console runnable
+$ sqlite3 s.db "alter table t add column c int"
+```
+
+```console runnable
+$ sqlite3 s.db "pragma schema_version"
+2
+```
+
+The write-ahead log is a file beside the database rather than a directory
+of segments, and it exists only while a connection is using it. Its
+header is thirty two bytes, and the first twelve of them are a magic
+number, a format version and the page size.
+
+```console runnable
+$ sqlite3 s.db "pragma journal_mode = wal"
+wal
+```
+
+```console runnable
+$ sqlite3 s.db "insert into t values (102, 'y', null)" ".shell ls s.db-wal" ".shell od -A d -t x1 -N 12 s.db-wal"
+s.db-wal
+0000000 37 7f 06 82 00 2d e2 18 00 00 10 00
+0000012
+```
+
+When the last connection closes cleanly the log is checkpointed into the
+database and removed, which is why a SQLite database at rest has no log
+to dump and no program to dump it with.
+
+```console runnable
+$ ls s.db-wal 2>&1
+ls: cannot access 's.db-wal': No such file or directory
+```
+
+```console runnable
+$ ls /usr/bin | grep -c sqlite
+1
+```
+
+## What to remember
+
+`pg_controldata` prints one file and `pg_waldump` prints one stream of
+records. Neither opens a connection, so neither can be stopped by a
+privilege, and both work on a cluster that will not start.
+
+The control file has fifty one fields in five groups. Three are the
+cluster's identity, one is the state it was last in, eighteen describe the
+last checkpoint, six are about recovery and are zero on a primary, eight
+are settings a standby has to match or exceed, and thirteen were decided
+when the cluster was built and can never change. The two left over
+are when the file was last written and the value the server answers an
+unknown role with.
+
+The checkpoint location and the redo location are not the same position.
+Replay starts at the second one, because the checkpoint took time and
+everything written while it ran has to be read again.
+
+The state field says in production on a cluster that crashed, because
+nothing wrote anything else. That is how the server knows to recover. A
+clean shutdown writes shut down, a standby in recovery writes in archive
+recovery, and a standby that was stopped writes shut down in recovery.
+
+After a recovery the state is back to what it was before the crash, so
+the only record that a crash happened is in the log.
+
+One insert of three rows into a table with one index is seven records,
+which are three heap inserts, three btree leaf inserts and one commit. A
+line carries the resource manager, the record length with and without
+full page images, the transaction, its own position, the previous
+position, a description whose shape depends on the resource manager, and
+one block reference per page it changes.
+
+The first change to a page after a checkpoint carries the whole page,
+minus the empty hole in the middle of it. That is what makes a torn page
+survivable and it is usually most of the log by volume. The `-b` option
+shows the hole and `--save-fullpage` writes the images out as files of
+one page each.
+
+A dump of the current segment always ends in an error and a status of 1,
+because the segment is only partly written. Give an end position instead.
+
+In MySQL the comparable program is `ibd2sdi`, which reads the dictionary
+out of a stopped tablespace file, and there is nothing at all for the redo
+log. The log positions are visible only through the engine status, where
+they are byte offsets exactly as they are in Postgres. In SQLite the
+control file is the first hundred bytes of the database file, the change
+counter and the schema version are two of its fields, and the log is a
+file that exists only while a connection is open.
+
+```quiz
+id: wd-q1
+question: A machine is powered off while a Postgres server is running. Before anything is started again, pg_controldata is run on the data directory. What does the cluster state field say?
+options:
+  - text: In production, because nothing was running to write anything else
+    correct: true
+    explain: The state field is written by the server, and the value that means a clean stop is written by the shutdown checkpoint. A server that was killed took no such checkpoint, so the last value written is still the one it wrote when it started accepting connections. That stale value is exactly how the next startup finds out that it has to recover.
+  - text: In crash recovery, because that is what the server is about to do
+    why: That value is written while a recovery is actually running. Nothing writes it in advance, and no process exists to write anything at all between the power cut and the next start.
+  - text: Shut down, because the field records that the server is not running
+    why: That value means a clean shutdown, and writing it is the last thing a clean shutdown does. A crash never gets there.
+  - text: Nothing, because the field is cleared when the postmaster dies
+    why: No field of the control file is cleared on exit. The file is only ever rewritten with new values, and a crash writes nothing.
+```
+
+```quiz
+id: wd-q2
+question: The control file of a running cluster gives a checkpoint location and a redo location that are different. Which one does a recovery start from, and why are they different?
+options:
+  - text: The redo location, which is earlier, because the checkpoint took time and everything written while it ran must be replayed
+    correct: true
+    explain: The redo location is recorded when the checkpoint begins, and the checkpoint record itself is written when it ends. Everything in between is work the checkpoint did not necessarily flush, so replay has to begin at the earlier of the two. On a cluster that was idle at the moment of a checkpoint the two can be equal, which is why comparing them is a measurement rather than a rule.
+  - text: The checkpoint location, because that is where the checkpoint record is
+    why: That is where the record is, not where replay begins. Starting there would skip every change made while the checkpoint was running.
+  - text: Either one, because they describe the same event
+    why: They describe two ends of the same event and the distance between them is real work. Choosing the later one loses data.
+  - text: The redo location, which is later, because it is written when the checkpoint finishes
+    why: The redo location is the earlier of the two. The record written at the end is the checkpoint location.
+```
+
+```quiz
+id: wd-q3
+question: Why does the control file store max_connections, max_worker_processes, max_prepared_xacts and max_locks_per_xact, when those are ordinary settings in postgresql.conf?
+options:
+  - text: Because a standby replaying this log needs at least as many of each as the primary had
+    correct: true
+    explain: The log can contain a record about a lock or a prepared transaction that the replaying server has to find room for in its own shared memory. The numbers are written into the file so that a standby can compare them with its own at startup and refuse, naming the parameter, rather than run out of room in the middle of a replay.
+  - text: Because the server cannot read postgresql.conf until recovery has finished
+    why: The configuration file is read before anything else at startup, including before recovery.
+  - text: Because changing them requires rewriting the data directory
+    why: They are ordinary restart-level settings. The file records what the writing server used, not a property of the files.
+  - text: Because pg_upgrade compares them between the old and the new cluster
+    why: What pg_upgrade compares are the fields that were decided when the cluster was built, such as the block size and the alignment, not these.
+```
+
+```quiz
+id: wd-q4
+question: One statement inserts three rows into a table that has a single btree index, inside its own transaction. How many WAL records does pg_waldump show for it?
+options:
+  - text: Seven, which are three heap inserts, three btree leaf inserts and one commit
+    correct: true
+    explain: Each row is one record for the table and one for the index, in that order, because the row has to exist before an index entry can point at it. The commit record is the seventh, and it is the only one of the seven that makes the other six true. A second index would make it ten.
+  - text: Four, which are three heap inserts and one commit, because index maintenance is not logged
+    why: Index changes are logged like any other change. A btree leaf insert appears for every row.
+  - text: Two, which are one record for the statement and one commit
+    why: The log records changes to pages, not statements. There is no record anywhere in the log that corresponds to a statement.
+  - text: Eight, because a begin record is written first
+    why: There is no begin record. A transaction becomes visible in the log with its first change and ends with its commit.
+```
+
+```quiz
+id: wd-q5
+question: A dump of the records written immediately after a checkpoint shows one update whose two lengths are sixty five and six hundred and one, and whose block reference ends in FPW. What is the difference between the two numbers?
+options:
+  - text: A copy of the whole page, minus the empty hole in the middle of it
+    correct: true
+    explain: A checkpoint resets the flag that says each page has already been written out in full, so the first change to any page after one carries an image of that page. That is what makes a page that was half written when the machine stopped repairable. The image is stored without the free space in the middle, so it is smaller than a page.
+  - text: The old version of the row, kept so that the update can be undone
+    why: Postgres does not log old row versions for undo. The old version stays in the table and is cleaned up by vacuum.
+  - text: The index entries the update had to change
+    why: Those would be records of their own with the btree resource manager. This is one record.
+  - text: Padding added to round the record up to the write-ahead log block size
+    why: Records are aligned to eight bytes, not to a block. The hundreds of bytes here are a page image, which the letters at the end of the block reference announce.
+```
+
+```quiz
+id: wd-q6
+question: A script runs pg_waldump on the segment file that the server is currently writing into, and checks the exit status. What happens?
+options:
+  - text: It prints the records, then an error saying the record length is invalid, and exits 1
+    correct: true
+    explain: The current segment is only partly written, so the dump runs off the end of the valid records into zeroes and reports that as an error. The status is 1 every time, which means a script written that way always fails. The fix is to give an end position rather than to ignore the status.
+  - text: It prints the records and exits 0, because reaching the end of the log is not an error
+    why: Reaching the end of the written records inside a file that is not full is reported as an error, and the status is 1.
+  - text: It refuses to open the file at all, because the server has it open
+    why: Nothing prevents reading a file another process is writing. The program reads it happily and gets as far as the records go.
+  - text: It waits for more records to arrive
+    why: That is what the follow option does. Without it the program stops at the end of what it can read.
+```
+
+```quiz
+id: wd-q7
+question: Why must the per-record form of the statistics option be written as --stats=record rather than -z record or -z=record?
+options:
+  - text: Because a short option cannot carry an optional argument
+    correct: true
+    explain: The argument to this option is optional, and a short option with an optional argument has no way to tell a value apart from the next argument on the command line. So the short form takes no value at all, a value written after an equals sign is read as an unknown option, and a value written after a space is read as a file name.
+  - text: Because the short form means something different from the long form
+    why: They are the same option. The difference is only in whether a value can be attached.
+  - text: Because the value must be quoted and only the long form allows quoting
+    why: Quoting is the shell's business and has nothing to do with it. The value is one word either way.
+  - text: Because the short form was removed in a recent version
+    why: The short form is still there and still works. It is the value that cannot be attached to it.
+```
+
+```quiz
+id: wd-q8
+question: A monitoring account has no privileges on any object in a cluster, and is not a superuser. What can it do with pg_controldata and pg_waldump?
+options:
+  - text: Everything, if it can read the data directory, because neither program connects to the server
+    correct: true
+    explain: Both programs open files directly. There is no connection, no role and no authentication anywhere in either of them, so no privilege can stop them and no audit inside the server can record them. What controls them is the file system, which is why the data directory is created with no access for anyone but its owner.
+  - text: Nothing, because both programs connect as the operating system user and are refused
+    why: Neither program opens a connection at all. There is no option in either of them that names a host, a port or a role.
+  - text: Only pg_controldata, because reading the log needs replication privileges
+    why: Replication privileges govern a streaming connection. Reading the segment files needs nothing but read access to them.
+  - text: Everything, but only while the server is stopped
+    why: Both work on a running cluster. The control file is a snapshot of the last write and the segments are ordinary files.
+```
+
+```quiz
+id: wd-q9
+question: Where is the information that Postgres keeps in global/pg_control kept in SQLite, and what reads it?
+options:
+  - text: In the first hundred bytes of the database file, and the shell reads them through pragmas
+    correct: true
+    explain: The header of page one holds the format string, the page size, the file change counter, the schema version and the two numbers an application may set for itself. There is no separate file and no separate program. The pragmas report those fields, and the same bytes can be read with any program that dumps a file.
+  - text: In a hidden table that only the library can read
+    why: The fields are in the header of the first page, before any table. The internal tables that do exist hold the schema, not these counters.
+  - text: In the log file beside the database
+    why: The log holds pages that have not been written back yet, and it exists only while a connection is open. The header is in the database file and is always there.
+  - text: Nowhere, because a single file database needs no bookkeeping of its own
+    why: It needs all of it. A change counter and a schema version are exactly what lets a second connection notice that something changed under it.
+```
+
+```task
+id: wd-control
+title: The whole control file and what it refuses
+folder: /home/learner/lab/wd-control
+timeout: 300
+setup: |
+  mkdir -p /home/learner/lab/wd-control
+  rm -f /home/learner/lab/wd-control/groups.txt /home/learner/lab/wd-control/sql.txt /home/learner/lab/wd-control/refusals.txt /home/learner/lab/wd-control/states.txt
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+goal: |
+  Build a cluster of your own on port 6089 whose socket lives in the task folder, with autovacuum off and an empty log prefix, holding a table of three rows with one index on it, and checkpoint it.
+
+  Then produce four files:
+
+  1. `groups.txt` -- the number of lines the control file has, then its first three lines with the system identifier masked, then the cluster state line, then the three latest checkpoint lines that carry a position or a segment name with both masked, then the eight settings lines, then the five size lines
+  2. `sql.txt` -- the two version numbers read over SQL, then the block size and the write-ahead log block size and the segment size as the server reports them, then whether the checkpoint position of the last checkpoint equals its redo position
+  3. `refusals.txt` -- four refusals with the exit status of each behind the word exit, which are a directory that is not a data directory, a directory that does not exist, an option the program does not know, and no directory at all
+  4. `states.txt` -- the cluster state line after a clean stop, then after an immediate stop, then once the server is running again, then the number of lines in the log saying recovery is in progress, then the number of rows in the table
+hints:
+  - 'The control file has five groups of fields, and the way to see the shape of it is to print the whole thing once and then pick the groups out one grep at a time.'
+  - 'Three of the fields in the checkpoint group change on every run, so mask every position and every segment name before the file is worth comparing.'
+  - 'Taking the output and taking the exit status of one command in one line gives you the status of the last program in the pipeline, so run each refusal twice, once for the text and once with the output thrown away for the status.'
+  - 'The state field is what makes a server decide to recover, so stop the cluster two different ways and read the field each time before starting it again.'
+solution: |
+  cd /home/learner/lab/wd-control
+  rm -f groups.txt sql.txt refusals.txt states.txt p.log
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+  if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+  rm -rf p
+  initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+  printf '%s\n' "autovacuum = off" "port = 6089" "unix_socket_directories = '/home/learner/lab/wd-control'" "listen_addresses = ''" "log_line_prefix = ''" >> p/postgresql.conf
+  pg_ctl -D p -l p.log start > /dev/null
+  export PGHOST=/home/learner/lab/wd-control
+  export PGPORT=6089
+  export PGDATABASE=postgres
+  psql -w -X -q -c "create table t1 (a int, b text)"
+  psql -w -X -q -c "create index t1_a on t1 (a)"
+  psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(1, 3) i"
+  psql -w -X -q -c "checkpoint"
+  pg_controldata p | wc -l >> groups.txt
+  pg_controldata p | head -3 | sed -E 's|(identifier: +).*|\1<the identifier>|' >> groups.txt
+  pg_controldata p | grep "cluster state" >> groups.txt
+  pg_controldata p | grep -E "Latest checkpoint location|REDO location|REDO WAL file" | sed -E -e 's|0/[0-9A-F]+|<a position>|' -e 's|[0-9A-F]{24}|<a segment>|' >> groups.txt
+  pg_controldata p | grep "setting:" >> groups.txt
+  pg_controldata p | grep -E "Maximum data alignment|Database block size|Blocks per segment|WAL block size|Bytes per WAL segment" >> groups.txt
+  psql -w -X -tAc "select pg_control_version, catalog_version_no from pg_control_system()" >> sql.txt
+  psql -w -X -tAc "select current_setting('block_size'), current_setting('wal_block_size'), current_setting('wal_segment_size')" >> sql.txt
+  psql -w -X -tAc "select checkpoint_lsn = redo_lsn as nothing_since_the_checkpoint from pg_control_checkpoint()" >> sql.txt
+  pg_controldata /home/learner >> refusals.txt 2>&1
+  pg_controldata /home/learner > /dev/null 2>&1
+  echo "exit $?" >> refusals.txt
+  pg_controldata /nosuchdir >> refusals.txt 2>&1
+  pg_controldata /nosuchdir > /dev/null 2>&1
+  echo "exit $?" >> refusals.txt
+  pg_controldata --nosuch >> refusals.txt 2>&1
+  pg_controldata --nosuch > /dev/null 2>&1
+  echo "exit $?" >> refusals.txt
+  pg_controldata >> refusals.txt 2>&1
+  pg_controldata > /dev/null 2>&1
+  echo "exit $?" >> refusals.txt
+  pg_ctl -D p -m fast stop > /dev/null
+  pg_controldata p | grep "cluster state" >> states.txt
+  pg_ctl -D p -l p.log start > /dev/null
+  pg_ctl -D p -m immediate stop > /dev/null
+  pg_controldata p | grep "cluster state" >> states.txt
+  pg_ctl -D p -l p.log start > /dev/null
+  pg_controldata p | grep "cluster state" >> states.txt
+  grep -c "automatic recovery in progress" p.log >> states.txt
+  psql -w -X -tAc "select count(*) from t1" >> states.txt
+checks:
+  - name: "The whole file in groups"
+    run: cd /home/learner/lab/wd-control && test -s groups.txt && cat groups.txt
+    expect: |
+      51
+      pg_control version number:            1800
+      Catalog version number:               202506291
+      Database system identifier:           <the identifier>
+      Database cluster state:               in production
+      Latest checkpoint location:           <a position>
+      Latest checkpoint's REDO location:    <a position>
+      Latest checkpoint's REDO WAL file:    <a segment>
+      wal_level setting:                    replica
+      wal_log_hints setting:                off
+      max_connections setting:              100
+      max_worker_processes setting:         8
+      max_wal_senders setting:              10
+      max_prepared_xacts setting:           0
+      max_locks_per_xact setting:           64
+      track_commit_timestamp setting:       off
+      Maximum data alignment:               8
+      Database block size:                  8192
+      Blocks per segment of large relation: 131072
+      WAL block size:                       8192
+      Bytes per WAL segment:                16777216
+  - name: "The same fields over SQL"
+    run: cd /home/learner/lab/wd-control && test -s sql.txt && cat sql.txt
+    expect: |
+      1800|202506291
+      8192|8192|16MB
+      f
+  - name: "Four refusals"
+    run: cd /home/learner/lab/wd-control && test -s refusals.txt && cat refusals.txt
+    expect: |
+      pg_controldata: error: could not open file "/home/learner/global/pg_control" for reading: No such file or directory
+      exit 1
+      pg_controldata: error: could not open file "/nosuchdir/global/pg_control" for reading: No such file or directory
+      exit 1
+      pg_controldata: unrecognized option '--nosuch'
+      pg_controldata: hint: Try "pg_controldata --help" for more information.
+      exit 1
+      pg_controldata: error: no data directory specified
+      pg_controldata: hint: Try "pg_controldata --help" for more information.
+      exit 1
+  - name: "Four states"
+    run: cd /home/learner/lab/wd-control && test -s states.txt && cat states.txt
+    expect: |
+      Database cluster state:               shut down
+      Database cluster state:               in production
+      Database cluster state:               in production
+      1
+      3
+```
+```task
+id: wd-records
+title: One transaction, its filters and its full page image
+folder: /home/learner/lab/wd-records
+timeout: 300
+setup: |
+  mkdir -p /home/learner/lab/wd-records
+  rm -f /home/learner/lab/wd-records/records.txt /home/learner/lab/wd-records/filters.txt /home/learner/lab/wd-records/stats.txt /home/learner/lab/wd-records/fpi.txt
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+goal: |
+  Build a cluster of your own on port 6090 whose socket lives in the task folder, with autovacuum off and an empty log prefix, holding a table with one index on it whose pages have already been written to once so that nothing in the readings below is a hint bit.
+
+  Then produce four files:
+
+  1. `records.txt` -- every record one insert of three rows writes, with the positions and the transaction and the relation and the commit time masked, then the number of records
+  2. `filters.txt` -- behind the labels heap, btree, xlog, ours, other, relation, block0, block5 and fullpage, the number of records each of those filters selects out of that same range
+  3. `stats.txt` -- the statistics table broken down by record type with the positions masked, then the error the short spelling of that option gives and its exit status behind the word exit
+  4. `fpi.txt` -- the record an update writes as the first change to a page after a checkpoint with everything that varies masked, then the number of records carrying a full page image behind the word fullpage, then the name of the file the saving option writes with its varying parts masked, then the size of that file
+hints:
+  - 'The two positions that bound a dump come from the server rather than from the program, so read one into a variable before the work and one after it.'
+  - 'The relation filter wants the three numbers of a relation path, which the catalog can build for you out of the tablespace and the database and the filenode.'
+  - 'A short option cannot carry an optional argument, so one of the two spellings of the statistics option is a refusal rather than a table.'
+  - 'A full page image happens only on the first change to a page since the last checkpoint, so the checkpoint has to come before the update rather than after it.'
+solution: |
+  cd /home/learner/lab/wd-records
+  rm -f records.txt filters.txt stats.txt fpi.txt p.log
+  rm -rf fp
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+  if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+  rm -rf p
+  initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+  printf '%s\n' "autovacuum = off" "port = 6090" "unix_socket_directories = '/home/learner/lab/wd-records'" "listen_addresses = ''" "log_line_prefix = ''" >> p/postgresql.conf
+  pg_ctl -D p -l p.log start > /dev/null
+  export PGHOST=/home/learner/lab/wd-records
+  export PGPORT=6090
+  export PGDATABASE=postgres
+  mkdir -p fp
+  psql -w -X -q -c "create table t1 (a int, b text)"
+  psql -w -X -q -c "create index t1_a on t1 (a)"
+  psql -w -X -q -c "checkpoint"
+  psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(1, 3) i"
+  psql -w -X -q -c "update t1 set b = b where a = 1"
+  psql -w -X -q -tAc "select count(*) from t1" > /dev/null
+  psql -w -X -q -tAc "select pg_switch_wal()" > /dev/null
+  P1=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+  psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(4, 6) i"
+  P2=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+  pg_waldump -p p/pg_wal -s $P1 -e $P2 | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|' -e 's|COMMIT .*|COMMIT <a time>|' >> records.txt
+  pg_waldump -p p/pg_wal -s $P1 -e $P2 | wc -l >> records.txt
+  X1=$(psql -w -X -tAc "select max(xmin::text::bigint) from t1")
+  R1=$(psql -w -X -tAc "select 1663 || '/' || d.oid || '/' || c.relfilenode from pg_class c, pg_database d where c.relname = 't1' and d.datname = 'postgres'")
+  echo "heap $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -r Heap | wc -l)" >> filters.txt
+  echo "btree $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -r Btree | wc -l)" >> filters.txt
+  echo "xlog $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -r XLOG | wc -l)" >> filters.txt
+  echo "ours $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -x $X1 | wc -l)" >> filters.txt
+  echo "other $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -x 1 | wc -l)" >> filters.txt
+  echo "relation $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 | wc -l)" >> filters.txt
+  echo "block0 $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 -B 0 | wc -l)" >> filters.txt
+  echo "block5 $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -R $R1 -B 5 | wc -l)" >> filters.txt
+  echo "fullpage $(pg_waldump -p p/pg_wal -s $P1 -e $P2 -w | wc -l)" >> filters.txt
+  pg_waldump -p p/pg_wal -s $P1 -e $P2 --stats=record | sed -E 's|0/[0-9A-F]+|<a position>|g' >> stats.txt
+  pg_waldump -p p/pg_wal -s $P1 -e $P2 -z=record >> stats.txt 2>&1
+  pg_waldump -p p/pg_wal -s $P1 -e $P2 -z=record > /dev/null 2>&1
+  echo "exit $?" >> stats.txt
+  psql -w -X -q -c "checkpoint"
+  P3=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+  psql -w -X -q -c "update t1 set b = 'x' where a = 2"
+  P4=$(psql -w -X -tAc "select pg_current_wal_insert_lsn()")
+  pg_waldump -p p/pg_wal -s $P3 -e $P4 -b | sed -E -e 's|0/[0-9A-F]+|<a position>|g' -e 's|tx: +[0-9]+|tx: <the transaction>|' -e 's|rel [0-9]+/[0-9]+/[0-9]+|rel <a relation>|' -e 's|COMMIT .*|COMMIT <a time>|' -e 's|old_xmax: [0-9]+|old_xmax: <the transaction>|' >> fpi.txt
+  echo "fullpage $(pg_waldump -p p/pg_wal -s $P3 -e $P4 -w | wc -l)" >> fpi.txt
+  pg_waldump -p p/pg_wal -s $P3 -e $P4 --save-fullpage=fp -q
+  ls fp | sed -E -e 's|^[0-9A-F]{8}-[0-9A-F]{8}-[0-9A-F]{8}|<a position>|' -e 's|\.[0-9]+\.[0-9]+\.[0-9]+\.|.<a relation>.|' >> fpi.txt
+  stat -c '%s' $(find fp -type f) >> fpi.txt
+checks:
+  - name: "One insert, record by record"
+    run: cd /home/learner/lab/wd-records && test -s records.txt && cat records.txt
+    expect: |
+      rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 5, flags: 0x00, blkref #0: rel <a relation> blk 0
+      rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 4, blkref #0: rel <a relation> blk 1
+      rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 6, flags: 0x00, blkref #0: rel <a relation> blk 0
+      rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 5, blkref #0: rel <a relation> blk 1
+      rmgr: Heap        len (rec/tot):     92/    92, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT off: 7, flags: 0x00, blkref #0: rel <a relation> blk 0
+      rmgr: Btree       len (rec/tot):     64/    64, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: INSERT_LEAF off: 6, blkref #0: rel <a relation> blk 1
+      rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+      7
+  - name: "Nine filters"
+    run: cd /home/learner/lab/wd-records && test -s filters.txt && cat filters.txt
+    expect: |
+      heap 3
+      btree 3
+      xlog 0
+      ours 7
+      other 0
+      relation 3
+      block0 3
+      block5 0
+      fullpage 0
+  - name: "Statistics by record type"
+    run: cd /home/learner/lab/wd-records && test -s stats.txt && cat stats.txt
+    expect: |
+      WAL statistics between <a position> and <a position>:
+      Type                                           N      (%)          Record size      (%)             FPI size      (%)        Combined size      (%)
+      ----                                           -      ---          -----------      ---             --------      ---        -------------      ---
+      Transaction/COMMIT                             1 ( 14.29)                   34 (  6.77)                    0 (  0.00)                   34 (  6.77)
+      Heap/INSERT                                    3 ( 42.86)                  276 ( 54.98)                    0 (  0.00)                  276 ( 54.98)
+      Btree/INSERT_LEAF                              3 ( 42.86)                  192 ( 38.25)                    0 (  0.00)                  192 ( 38.25)
+                                              --------                      --------                      --------                      --------
+      Total                                          7                           502 [100.00%]                   0 [0.00%]                   502 [100%]
+      pg_waldump: invalid option -- '='
+      pg_waldump: hint: Try "pg_waldump --help" for more information.
+      exit 1
+  - name: "A full page image"
+    run: cd /home/learner/lab/wd-records && test -s fpi.txt && cat fpi.txt
+    expect: |
+      rmgr: Heap        len (rec/tot):     65/   601, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: HOT_UPDATE old_xmax: <the transaction>, old_off: 2, old_infobits: [], flags: 0x20, new_xmax: 0, new_off: 8
+      	blkref #0: rel <a relation> fork main blk 0 (FPW); hole: offset: 56, length: 7656
+      rmgr: Transaction len (rec/tot):     34/    34, tx: <the transaction>, lsn: <a position>, prev <a position>, desc: COMMIT <a time>
+      fullpage 1
+      <a position>.<a relation>.0_main
+      8192
+```
+```task
+id: wd-crash
+title: A crash, a standby and two other engines
+folder: /home/learner/lab/wd-crash
+timeout: 300
+setup: |
+  mkdir -p /home/learner/lab/wd-crash
+  rm -f /home/learner/lab/wd-crash/crash.txt /home/learner/lab/wd-crash/standby.txt /home/learner/lab/wd-crash/engines.txt /home/learner/lab/wd-crash/sqlite.txt
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+goal: |
+  Build a cluster of your own on port 6091 whose socket lives in the task folder, with autovacuum off and an empty log prefix, holding a table of eight rows of which four were written after a checkpoint. Take a base backup of it into a standby on port 6092. Beside them initialize and start a MySQL server of your own on port 3308 with its own data directory under the task folder, holding a database with one small table, and make a SQLite database of a hundred rows.
+
+  Then produce four files:
+
+  1. `crash.txt` -- the cluster state after an immediate stop and the redo position of the last checkpoint with the position masked, then the two log lines about the stop and the two about recovery with their times and positions masked, then a sentence saying recovery started at the position in the control file, then the state once the server is up again, then the number of rows in the table
+  2. `standby.txt` -- the cluster state of the running standby, then its minimum recovery lines with the position masked, then its three backup lines, then the number of lines in its automatic configuration file naming the connection, then its state once it is stopped, then the state of the primary at the same moment
+  3. `engines.txt` -- the three MySQL programs that read files directly, the number of programs with redo in the name, the two redo file identifier lines, the redo capacity and the page size, the number of active redo files, then the short form of the dictionary program on a table file with its identifiers masked, the names its full form prints, and what it says about a redo file
+  4. `sqlite.txt` -- the first thirty-two bytes of the database file, then its page size and page count and schema version and journal mode, then the four bytes of the change counter before and after a write, then the schema version after a change to the schema, then the journal mode once it is set to write-ahead logging, then the first twelve bytes of the log file, then what is left of that file once the connection has closed
+hints:
+  - 'An immediate stop leaves a cluster in the state a crash leaves it in, and the state field is the proof that the next start will recover.'
+  - 'The standby is a base backup with the connection written into it, and it needs a port of its own before it will start.'
+  - 'The dictionary program reads the file directly rather than asking the server, so the server has to be shut down before it will say anything about a table.'
+  - 'The log file of a SQLite database is removed when the last connection closes, so the listing at the end is a refusal rather than a name.'
+solution: |
+  cd /home/learner/lab/wd-crash
+  rm -f crash.txt standby.txt engines.txt sqlite.txt p.log s.log
+  rm -f /home/learner/.psqlrc /home/learner/.my.cnf /home/learner/.sqliterc
+  if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop > /dev/null 2>&1; fi
+  if [ -f s/postmaster.pid ]; then pg_ctl -D s -m immediate stop > /dev/null 2>&1; fi
+  if [ -S my/s.sock ]; then mysqladmin -u root -S my/s.sock shutdown > /dev/null 2>&1; fi
+  M1=$(cat my/m.pid 2>/dev/null)
+  if [ -n "$M1" ] && grep -qa mysqld /proc/$M1/cmdline 2>/dev/null; then kill -TERM $M1; fi
+  timeout 30 sh -c 'while [ -S my/s.sock ]; do sleep 1; done'
+  rm -rf p s my
+  mkdir -p my
+  initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null 2>&1
+  printf '%s\n' "autovacuum = off" "port = 6091" "unix_socket_directories = '/home/learner/lab/wd-crash'" "listen_addresses = ''" "log_line_prefix = ''" >> p/postgresql.conf
+  pg_ctl -D p -l p.log start > /dev/null
+  export PGHOST=/home/learner/lab/wd-crash
+  export PGPORT=6091
+  export PGDATABASE=postgres
+  psql -w -X -q -c "create table t1 (a int, b text)"
+  psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(1, 4) i"
+  psql -w -X -q -c "checkpoint"
+  psql -w -X -q -c "insert into t1 select i, md5(i::text) from generate_series(5, 8) i"
+  pg_ctl -D p -m immediate stop > /dev/null
+  pg_controldata p | grep "cluster state" >> crash.txt
+  pg_controldata p | grep "REDO location:" | sed -E 's|0/[0-9A-F]+|<a position>|' >> crash.txt
+  R2=$(pg_controldata p | awk '/REDO location:/ {print $NF}')
+  pg_ctl -D p -l p.log start > /dev/null
+  grep -E "was interrupted|not properly shut down" p.log | sed -E 's|up at .*|up at <a time>|' >> crash.txt
+  grep -E "redo starts at|redo done at" p.log | sed -E -e 's|0/[0-9A-F]+|<a position>|' -e 's|system usage.*|system usage: <the usage>|' >> crash.txt
+  if [ "$(grep 'redo starts at' p.log | tail -1 | awk '{print $NF}')" = "$R2" ]; then echo "recovery started at the position in the control file" >> crash.txt; fi
+  pg_controldata p | grep "cluster state" >> crash.txt
+  psql -w -X -tAc "select count(*) from t1" >> crash.txt
+  pg_basebackup -h /home/learner/lab/wd-crash -p 6091 -D s -R -X stream
+  printf '%s\n' "port = 6092" >> s/postgresql.conf
+  pg_ctl -D s -l s.log start > /dev/null
+  timeout 60 sh -c 'until grep -q "ready to accept read" s.log; do sleep 1; done'
+  pg_controldata s | grep "cluster state" >> standby.txt
+  pg_controldata s | grep -E "Minimum recovery|Min recovery" | sed -E 's|0/[0-9A-F]+|<a position>|' >> standby.txt
+  pg_controldata s | grep -E "Backup start|Backup end|End-of-backup" >> standby.txt
+  grep -c primary_conninfo s/postgresql.auto.conf >> standby.txt
+  pg_ctl -D s -m fast stop > /dev/null
+  pg_controldata s | grep "cluster state" >> standby.txt
+  pg_controldata p | grep "cluster state" >> standby.txt
+  mysqld --no-defaults --initialize-insecure --datadir=/home/learner/lab/wd-crash/my/d --log-error=/home/learner/lab/wd-crash/my/e.log > /dev/null 2>&1
+  mysqld --no-defaults --daemonize --datadir=/home/learner/lab/wd-crash/my/d --port=3308 --socket=/home/learner/lab/wd-crash/my/s.sock --pid-file=/home/learner/lab/wd-crash/my/m.pid --log-error=/home/learner/lab/wd-crash/my/e.log --mysqlx=OFF > /dev/null 2>&1
+  timeout 60 sh -c 'until [ -S my/s.sock ]; do sleep 1; done'
+  mysql -u root -S my/s.sock -NB -e "create database lab1" > /dev/null
+  mysql -u root -S my/s.sock lab1 -NB -e "create table t1 (a int primary key, b char(32))" > /dev/null
+  mysql -u root -S my/s.sock lab1 -NB -e "insert into t1 select 1, md5('1')" > /dev/null
+  ls /usr/bin | grep -E "ibd2sdi|innochecksum|mysqlbinlog" >> engines.txt
+  echo "redo programs $(ls /usr/bin | grep -c redo)" >> engines.txt
+  mysql -u root -S my/s.sock -NB --raw -e "show engine innodb status" | grep -E "Log minimum file id|Log maximum file id" >> engines.txt
+  mysql -u root -S my/s.sock -NB -e "select @@innodb_redo_log_capacity, @@innodb_page_size" >> engines.txt
+  echo "active redo files $(ls 'my/d/#innodb_redo' | grep -vc _tmp)" >> engines.txt
+  mysqladmin -u root -S my/s.sock shutdown
+  timeout 30 sh -c 'while [ -S my/s.sock ]; do sleep 1; done'
+  ibd2sdi -s my/d/lab1/t1.ibd | sed -E 's|"id": [0-9]+|"id": <a number>|' >> engines.txt
+  ibd2sdi my/d/lab1/t1.ibd | grep '"name"' >> engines.txt
+  ibd2sdi "my/d/#innodb_redo/$(ls 'my/d/#innodb_redo' | head -1)" >> engines.txt 2>&1
+  rm -f s.db s.db-wal s.db-shm
+  sqlite3 s.db "create table t (a int, b text)" "insert into t select value, hex(value) from generate_series(1, 100)" > /dev/null
+  od -A d -t x1 -N 32 s.db >> sqlite.txt
+  sqlite3 s.db "pragma page_size" "pragma page_count" "pragma schema_version" "pragma journal_mode" >> sqlite.txt
+  od -A d -t x1 -j 24 -N 4 s.db >> sqlite.txt
+  sqlite3 s.db "insert into t values (101, 'x')"
+  od -A d -t x1 -j 24 -N 4 s.db >> sqlite.txt
+  sqlite3 s.db "alter table t add column c int"
+  sqlite3 s.db "pragma schema_version" >> sqlite.txt
+  sqlite3 s.db "pragma journal_mode = wal" >> sqlite.txt
+  sqlite3 s.db "insert into t values (102, 'y', null)" ".shell od -A d -t x1 -N 12 s.db-wal" >> sqlite.txt
+  ls s.db-wal >> sqlite.txt 2>&1
+checks:
+  - name: "A crash and what followed"
+    run: cd /home/learner/lab/wd-crash && test -s crash.txt && cat crash.txt
+    expect: |
+      Database cluster state:               in production
+      Latest checkpoint's REDO location:    <a position>
+      LOG:  database system was interrupted; last known up at <a time>
+      LOG:  database system was not properly shut down; automatic recovery in progress
+      LOG:  redo starts at <a position>
+      LOG:  redo done at <a position> system usage: <the usage>
+      recovery started at the position in the control file
+      Database cluster state:               in production
+      8
+  - name: "A standby"
+    run: cd /home/learner/lab/wd-crash && test -s standby.txt && cat standby.txt
+    expect: |
+      Database cluster state:               in archive recovery
+      Minimum recovery ending location:     <a position>
+      Min recovery ending loc's timeline:   1
+      Backup start location:                0/0
+      Backup end location:                  0/0
+      End-of-backup record required:        no
+      1
+      Database cluster state:               shut down in recovery
+      Database cluster state:               in production
+  - name: "The same job in MySQL"
+    run: cd /home/learner/lab/wd-crash && test -s engines.txt && cat engines.txt
+    expect: |
+      ibd2sdi
+      innochecksum
+      mysqlbinlog
+      redo programs 0
+      Log minimum file id is       5
+      Log maximum file id is       5
+      104857600	16384
+      active redo files 1
+      ["ibd2sdi"
+      ,
+      {
+      	"type": 1,
+      	"id": <a number>
+      }
+      ,
+      {
+      	"type": 2,
+      	"id": <a number>
+      }
+      ]
+              "name": "t1",
+                      "name": "a",
+                      "name": "b",
+                      "name": "DB_TRX_ID",
+                      "name": "DB_ROLL_PTR",
+                      "name": "PRIMARY",
+              "name": "lab1/t1",
+      [WARNING] ibd2sdi: Unexpected SDI version. Expected: 1 Got: 0.
+      [ERROR] ibd2sdi: Couldn't find valid root page number.
+      [ERROR] ibd2sdi: SDI doesn't exist for this tablespace or the SDI root page numbers couldn't be determined.
+  - name: "And in SQLite"
+    run: cd /home/learner/lab/wd-crash && test -s sqlite.txt && cat sqlite.txt
+    expect: |
+      0000000 53 51 4c 69 74 65 20 66 6f 72 6d 61 74 20 33 00
+      0000016 10 00 01 01 00 40 20 20 00 00 00 02 00 00 00 02
+      0000032
+      4096
+      2
+      1
+      delete
+      0000024 00 00 00 02
+      0000028
+      0000024 00 00 00 03
+      0000028
+      2
+      wal
+      0000000 37 7f 06 82 00 2d e2 18 00 00 10 00
+      0000012
+      ls: cannot access 's.db-wal': No such file or directory
+```

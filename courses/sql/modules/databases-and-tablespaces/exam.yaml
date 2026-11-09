@@ -1,0 +1,1038 @@
+id: databases-and-tablespaces-exam
+title: "[[databases-and-tablespaces]] exam: laying out a cluster"
+intro: |
+  Eighty questions on the layout of a cluster above the level of a table - the databases a server holds and the templates they are copied from, the schemas inside one database and the path that resolves an unqualified name, the directories on disk a relation can be put in, the four columns every row carries without being asked, the hierarchy one table can form with another, and the parameters that can be attached to a database or a role instead of a file. Fifteen drawn per attempt.
+
+  The practical part asks you to create a database from the bare template and read what it inherited and what it refused, to put the same table name in two schemas and make the path decide which one answers, to create a tablespace and move a table in and out of it while a setting on the database decides where unqualified creates land, and to build a hierarchy and tell its rows apart with nothing but the columns you did not declare.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cd-template
+    question: "CREATE DATABASE is run with no TEMPLATE clause. What is copied?"
+    options:
+      - text: template1, with every table, extension, schema and default privilege anybody put in it
+        correct: true
+      - template0, which is the pristine copy the server keeps for exactly this purpose
+      - Nothing; a new database is built from the catalog definitions compiled into the server
+      - The database the session is connected to, since that is the only one already open
+    explain: "The default template is template1, and that is the whole point of it - it is the hook for things every new database on this cluster should have. template0 is the one you name explicitly when you want none of that."
+  - id: e-cd-transaction
+    question: "CREATE DATABASE inside a transaction block. What happens?"
+    options:
+      - text: It is refused, because the statement copies directories and cannot be rolled back
+        correct: true
+      - It succeeds and is rolled back with everything else if the transaction aborts
+      - It succeeds but the database is unusable until the transaction commits
+      - It is refused, because only a superuser may begin a transaction that creates a database
+    explain: "The work is a filesystem copy, so there is nothing for a rollback to undo. The same is true of DROP DATABASE and of CREATE TABLESPACE, and it is why none of them can be wrapped in a migration transaction with the rest of a change."
+  - id: e-cd-owner
+    question: "A role with CREATEDB and no other privilege creates a database. Who owns it?"
+    options:
+      - text: That role, since the owner defaults to the creating role
+        correct: true
+      - The bootstrap superuser, because only a superuser may own a database
+      - The owner of the template it was copied from
+      - Nobody until an ALTER DATABASE OWNER TO is run
+    explain: "datdba is the creating role unless the statement names somebody else with OWNER, and naming somebody else requires the right to do so. A CREATEDB role therefore ends up owning what it creates, which is usually what you want."
+  - id: e-cd-encoding
+    question: "CREATE DATABASE with ENCODING LATIN1 against the default template on a UTF8 cluster. What happens?"
+    options:
+      - text: It is refused, with a hint that template0 is the template to use for a different encoding
+        correct: true
+      - It succeeds, and the copied bytes are converted to the new encoding
+      - It succeeds, and the encoding field is ignored because the template decides
+      - It is refused, because a database cannot use an encoding other than the cluster's
+    explain: "A copy is a byte copy of files, so the result would hold text in the template's encoding under a label claiming another one. template0 is guaranteed to hold nothing but ASCII, which is why it is the one template that can be copied into any encoding."
+  - id: e-cd-connected
+    question: "DROP DATABASE while one other session is connected to it. What happens?"
+    options:
+      - text: It fails after a short wait, saying the database is being accessed by other users and counting them
+        correct: true
+      - It succeeds, and the other session is disconnected
+      - It blocks until the other session disconnects, however long that takes
+      - It succeeds, and the other session keeps working until it disconnects
+    explain: "The statement waits briefly for the other backends and then reports how many there are. Terminating them with pg_terminate_backend over pg_stat_activity is the usual next step, and WITH FORCE asks the server to do that for you."
+  - id: e-cd-self
+    question: "A session connected to `shop` runs DROP DATABASE shop. What happens?"
+    options:
+      - text: It is refused, because a session cannot drop the database it is connected to
+        correct: true
+      - It succeeds and the session is disconnected
+      - It succeeds and the session keeps working against files that no longer exist
+      - It is queued and runs when the session disconnects
+    explain: "You have to be connected somewhere else, which is what the postgres database is conventionally for. The same applies to a tablespace holding anything in your own database and to a role you are logged in as."
+  - id: e-cd-connlimit
+    question: "What does datconnlimit of minus one mean?"
+    options:
+      - text: No per-database limit, so only max_connections applies
+        correct: true
+      - No connections allowed at all, which is how template0 is protected
+      - One connection, reserved for the owner
+      - The limit has not been set and the database will refuse every connection
+    explain: "Minus one is the no-limit value. Zero is the one that refuses everybody except a superuser, and template0 is instead protected by datallowconn being false, which refuses even superusers until it is turned back on."
+  - id: e-cd-createdb-drop
+    question: "A CREATEDB role has created a database. May it drop one it does not own?"
+    options:
+      - text: No; CREATEDB is the right to create, and dropping requires ownership
+        correct: true
+      - Yes, because CREATEDB covers the whole lifecycle
+      - Yes, but only while no other session is connected to it
+      - No, and it cannot drop its own either without superuser
+    explain: "The privileges are separate. A role may always drop what it owns, and CREATEDB adds nothing about other people's databases - which is also why creating one from a template you are not allowed to copy is refused separately."
+  - id: e-cd-ifexists
+    question: "DROP DATABASE IF EXISTS on a name that is not there. What do you get?"
+    options:
+      - text: A notice saying it does not exist and is being skipped, and a successful command
+        correct: true
+      - An error, because IF EXISTS is only accepted on tables
+      - Silence, because IF EXISTS suppresses the notice as well as the error
+      - A warning that is promoted to an error unless the session is a superuser
+    explain: "The IF EXISTS forms turn an error into a notice, which goes to standard error rather than standard output. That matters when you are capturing output in a script, because the command tag and the notice end up in different streams."
+  - id: e-cd-catalog
+    question: "Which catalog holds one row per database, and what is unusual about it?"
+    options:
+      - text: pg_database, which is shared by the whole cluster rather than being per database
+        correct: true
+      - pg_databases, a view over the data directory that the server builds at startup
+      - pg_database, which exists separately in each database and lists only that one
+      - information_schema.schemata, since a database and a schema are the same thing
+    explain: "A handful of catalogs are shared - pg_database, pg_authid, pg_tablespace, pg_db_role_setting among them - and the rest exist once per database. That is why you can read every database's name from anywhere and almost nothing else about its contents."
+  - id: e-tp-two
+    question: "A brand new cluster has two template databases. How do they differ?"
+    options:
+      - text: template1 is the default source and may be modified; template0 is pristine and refuses connections
+        correct: true
+      - template0 is the default source and template1 is a backup of it
+      - They are identical, and the second one exists only for redundancy
+      - template1 holds the catalogs and template0 holds the extensions
+    explain: "template1 is the one to put things in, because every unqualified CREATE DATABASE copies it. template0 is the escape hatch - unmodified, not accepting connections, and therefore the only safe source for a different encoding or for a database that should inherit nothing."
+  - id: e-tp-install
+    question: "An extension is installed into template1. What do databases created before and after see?"
+    options:
+      - text: Only the ones created afterwards have it; a copy is taken once and never refreshed
+        correct: true
+      - Both, because template1 is consulted whenever an unknown function is called
+      - Neither, because extensions cannot be installed into a template
+      - Both, but the older ones need a reconnect first
+    explain: "Creating a database is a one-time copy. Anything added to the template later reaches only later databases, and anything you need in an existing one has to be installed there as well."
+  - id: e-tp-drop
+    question: "DROP DATABASE template1. What happens?"
+    options:
+      - text: It is refused in one line, because a template database cannot be dropped
+        correct: true
+      - It succeeds, and the next CREATE DATABASE falls back to template0
+      - It succeeds only with WITH FORCE
+      - It is refused unless datallowconn is false
+    explain: "The datistemplate flag is what blocks it, and both template databases have it. Clearing the flag is how you would drop one, which is also how a repair of a damaged template1 begins - and the repair then has to recreate it from template0."
+  - id: e-tp-settings
+    question: "A search_path is attached to template1 with ALTER DATABASE. Do new databases get it?"
+    options:
+      - text: No; stored settings live in a shared catalog keyed by database oid and are not copied
+        correct: true
+      - Yes, because everything about the template is copied
+      - Yes, but only for roles that existed when the setting was made
+      - No, and the ALTER is refused on a template database
+    explain: "The copy is of the database's own files. Settings sit in pg_db_role_setting, which is shared and names the template's oid, so the new database has no row at all and comes up with the server's defaults."
+  - id: e-tp-busy
+    question: "CREATE DATABASE from a template that another session is connected to. What happens?"
+    options:
+      - text: It is refused, saying the source database is being accessed and counting the sessions
+        correct: true
+      - It succeeds, and the copy is taken from the last checkpoint
+      - It blocks until the other session disconnects
+      - It succeeds, because a template is read-only during a copy
+    explain: "A byte copy of a database that somebody is writing to would be inconsistent, so the server refuses rather than taking a chance. This is the common reason an automated CREATE DATABASE fails on a cluster where a monitoring tool sits in template1."
+  - id: e-tp-flag
+    question: "What does setting datistemplate on an ordinary database buy you?"
+    options:
+      - text: Any role with CREATEDB may copy it, not only its owner or a superuser
+        correct: true
+      - It becomes read-only
+      - It stops accepting connections
+      - It is excluded from pg_dumpall
+    explain: "Copying a database you do not own normally requires superuser; the template flag is the way to say that this one is meant to be copied. It also makes it undroppable until the flag is cleared, which is the price."
+  - id: e-tp-size
+    question: "Why is template1 usually a little larger than template0 on a fresh cluster?"
+    options:
+      - text: initdb puts plpgsql and a couple of grants in it, and autovacuum works on both as they age
+        correct: true
+      - template1 holds a second copy of every catalog
+      - template0 is compressed on disk
+      - template1 stores the write-ahead log for the cluster
+    explain: "The difference is small and it drifts, because autovacuum visits both databases even though nothing may connect to template0. A size comparison between them is not a number to assert in a test."
+  - id: e-tp-pristine
+    question: "Which template do you copy for a database that must inherit nothing at all?"
+    options:
+      - text: template0, which is why the statement needs TEMPLATE template0 spelled out
+        correct: true
+      - template1, after running DROP EXTENSION on everything in it
+      - Neither; use initdb to build a second cluster
+      - template0, which is the default and therefore needs no clause
+    explain: "The default is template1, so getting the bare one means naming it. That is the right choice when the encoding or the locale differs, and when a tenant database should not inherit whatever the last engineer left in template1."
+  - id: e-tp-plpgsql
+    question: "A new database reports one installed extension. Which, and where does it live?"
+    options:
+      - text: plpgsql, in pg_catalog, because initdb installs it into template1
+        correct: true
+      - plpgsql, in public, like any other extension
+      - None; the one row is the extension machinery itself
+      - hstore, which the server needs for its own catalogs
+    explain: "plpgsql is there because initdb put it in template1, and unlike most extensions its objects are in pg_catalog rather than public. An extension you install yourself lands in public unless you ask for a schema."
+  - id: e-tp-repair
+    question: "template1 has been damaged. What is the shape of the repair?"
+    options:
+      - text: Clear its template flag, drop it, and recreate it from template0, then set the flag back
+        correct: true
+      - Run initdb again over the existing data directory
+      - REINDEX DATABASE template1
+      - There is none; the cluster has to be dumped and reloaded
+    explain: "The flag is what stops the drop, and template0 is what the replacement is copied from. The two ALTER statements around the pair are cheap; the drop and the create are the part that needs every other session out of the template."
+  - id: e-sp-effective
+    question: "search_path is the default. What does current_schemas(true) return?"
+    options:
+      - text: pg_catalog first, then public, because the system catalog is searched implicitly ahead of the list
+        correct: true
+      - Exactly the two elements of the written setting
+      - public only, since the placeholder for the role's own schema resolves to nothing
+      - pg_catalog, pg_temp and public, in that order, in every session
+    explain: "The written value and the effective list are different things. pg_catalog is searched first whether or not you wrote it, and the temp schema goes ahead of it once the session has created a temporary object."
+  - id: e-sp-unqualified-create
+    question: "An unqualified CREATE TABLE. Which schema does it land in?"
+    options:
+      - text: The first element of search_path that exists, ignoring pg_catalog and pg_temp
+        correct: true
+      - public, always, because creation ignores the path
+      - The last element, so that the path reads as a fallback order
+      - It is refused unless the statement qualifies the name
+    explain: "Reads walk the path in order and creation uses the first usable element, which is the same rule seen from the other end. An empty path therefore fails with a complaint that no schema has been selected to create in."
+  - id: e-sp-placeholder
+    question: "The default search_path begins with a quoted placeholder. What does it mean?"
+    options:
+      - text: A schema named after the current role, which is skipped silently when it does not exist
+        correct: true
+      - The schema the previous statement used
+      - The first schema the role has USAGE on
+      - A literal schema called user that initdb creates
+    explain: "It resolves to the session's user name, which is the mechanism behind a schema per role. An element of the path that names nothing is not an error at any point - the path is a preference list, not a set of requirements."
+  - id: e-sp-shadow
+    question: "A table called pg_language is created in public. Does an unqualified select find it?"
+    options:
+      - text: No, because pg_catalog is searched first unless the path names it later explicitly
+        correct: true
+      - Yes, because public comes first in the default path
+      - Yes, and the catalog row becomes unreachable
+      - No, and the CREATE TABLE is refused as a reserved name
+    explain: "Writing pg_catalog somewhere other than first is how you let your own object shadow a catalog one, and it is a thing to do only on purpose. The temp schema is the exception that needs no such help - it is already ahead of pg_catalog."
+  - id: e-sp-empty
+    question: "search_path is set to the empty string. What still works?"
+    options:
+      - text: Fully qualified names, and nothing unqualified, including a CREATE
+        correct: true
+      - Everything, because an empty path falls back to the default
+      - Reads but not writes
+      - Nothing at all; the session has to reconnect
+    explain: "An empty path is the hardened setting for a security definer function, because it makes every name in the body explicit. The errors it produces are two different ones - no schema selected to create in, and relation does not exist."
+  - id: e-sp-levels
+    question: "A path is set on the database, on the role, and on the role in that database. Which wins and what does pg_settings say?"
+    options:
+      - text: The role in that database, and the source column reads database user
+        correct: true
+      - The database, and the source reads database
+      - The role, and the source reads user
+      - The three are concatenated, and the source reads session
+    explain: "Stored settings resolve least specific first - global, then database, then role, then role in database - and the winner's level is the word in pg_settings.source. A session SET beats all four and reads session."
+  - id: e-sp-local
+    question: "SET LOCAL search_path inside a transaction. How long does it last?"
+    options:
+      - text: To the end of the transaction, after which the previous value is back
+        correct: true
+      - Until the session ends, like a plain SET
+      - Until the next statement
+      - It is refused outside a function body
+    explain: "SET LOCAL is the transaction-scoped form, and a plain SET inside a transaction is itself rolled back if the transaction aborts. Settings are transactional, which surprises people who think of them as a property of the connection."
+  - id: e-sp-quoted
+    question: "ALTER DATABASE x SET search_path = 'a, b' with the whole list in one pair of quotes. What is stored?"
+    options:
+      - text: One schema whose name contains a comma and a space, which matches nothing
+        correct: true
+      - Two schemas, because the quotes are stripped and the string is split
+      - Nothing, because the value fails validation
+      - Two schemas, but only for sessions that quote the name the same way
+    explain: "The value is a list of identifiers, so quoting the whole thing makes it one identifier. The effective path comes back with a single element, pg_namespace has no such row, and nothing complains - which is why this is a mistake that survives review."
+  - id: e-sp-function
+    question: "A function is created with SET search_path TO pg_catalog, pg_temp. What does it see when a caller has a different path?"
+    options:
+      - text: Its own path, because a function's attached setting applies for the duration of the call
+        correct: true
+      - The caller's path, because search_path is a session property
+      - An error, because a function may not override the session's path
+      - Its own path only if it is a security definer function
+    explain: "The clause is the standard hardening for a function that runs with somebody else's privileges, and it works for any function. Without it, the body resolves names against whatever the caller happens to have set."
+  - id: e-sp-reset
+    question: "Three settings exist for search_path - one on the database, one on the role, one on the role in the database. Two RESETs are run, most specific first. What applies after each?"
+    options:
+      - text: The role's value, then the database's value, unwinding one level at a time
+        correct: true
+      - The default, then the default, because RESET clears every level
+      - The database's value, then the role's, because RESET works from the bottom up
+      - Nothing changes until the session reconnects, then the default applies
+    explain: "RESET at one level deletes that level's stored value and the next most specific one takes over. A login between the two is what makes it visible, since a session reads the stored settings once at startup."
+  - id: e-sc-four
+    question: "A brand new database has four schemas. Which, and why does psql show three?"
+    options:
+      - text: public, pg_catalog, information_schema and pg_toast, and the listing hides the ones starting with pg_ by default
+        correct: true
+      - public, pg_catalog, information_schema and pg_temp, and pg_temp exists only while a session needs it
+      - public, pg_catalog, information_schema and pg_global, and pg_global is cluster-wide
+      - Only three; the fourth appears when the first table is created
+    explain: "pg_toast is the fourth, and the system schema pattern is what the listing filters. The numbered temp schemas every session leaves behind are filtered the same way, which is why a long-lived cluster can have hundreds of them in the catalog and none in the listing."
+  - id: e-sc-public-owner
+    question: "Who owns the public schema in a current PostgreSQL, and what may PUBLIC do in it?"
+    options:
+      - text: pg_database_owner, and PUBLIC has USAGE but not CREATE
+        correct: true
+      - The bootstrap superuser, and PUBLIC has both USAGE and CREATE
+      - The database's owner by name, and PUBLIC has neither
+      - Nobody, and PUBLIC has CREATE only
+    explain: "PostgreSQL 15 took the CREATE grant away from PUBLIC, which is the change that breaks old setup scripts. The owner being a pseudo-role rather than a login role is what lets the schema follow the database when ownership changes."
+  - id: e-sc-serial-move
+    question: "A table with a serial column and an index is moved to another schema with one ALTER TABLE SET SCHEMA. What moves?"
+    options:
+      - text: The table, its index, its sequence and its toast relation, all of it
+        correct: true
+      - Only the table; the sequence and the index stay behind
+      - Only the table and its index; a sequence has to be moved separately
+      - Nothing, because a table with a dependent sequence cannot change schema
+    explain: "The dependent objects follow, which is why the source schema ends up empty. A standalone sequence, a function or a type that nothing owns is a different matter and needs its own ALTER."
+  - id: e-sc-drop
+    question: "DROP SCHEMA on a schema holding a table. What do you get?"
+    options:
+      - text: A refusal listing the dependent objects and a hint naming CASCADE
+        correct: true
+      - Success, with the table moved to public
+      - Success, because dropping a schema drops its contents
+      - A refusal with no detail, since listing dependencies would be too expensive
+    explain: "The error enumerates what is in the way and the hint names the clause that would take it. CASCADE then reports what it took, as a notice with a count, and that notice is the only record you will get of what was destroyed."
+  - id: e-sc-grants
+    question: "A fresh login role is given nothing and selects from a table in a schema. What errors does it hit, in order?"
+    options:
+      - text: Permission denied for the schema, then for the table once USAGE is granted
+        correct: true
+      - Permission denied for the table, then for the schema
+      - One error naming both
+      - None, because a table's owner grants are enough
+    explain: "USAGE on the schema is the right to look inside it and SELECT on the table is the right to read it, and you need both. Reading the two grants back out of nspacl and relacl is how you check what somebody actually has."
+  - id: e-sc-tenant
+    question: "What makes a schema per tenant worth the trouble, and what is the cost?"
+    options:
+      - text: One set of objects per tenant with one dispatch at connection time, paid for in catalog size and in a migration per schema
+        correct: true
+      - Stronger isolation than separate databases, at no cost
+      - Automatic row filtering, paid for in query planning
+      - Nothing; it is always the wrong choice
+    explain: "The dispatch is a single SET of the search path and the isolation is real. The cost arrives with the hundredth tenant, when every migration is a generated statement per schema and the catalog itself becomes the thing to watch."
+  - id: e-sc-generate
+    question: "Twenty tenant schemas each need the same ALTER TABLE. What is the right way to write it?"
+    options:
+      - text: Generate one statement per schema with format and the identifier placeholder, and pipe the result back in
+        correct: true
+      - One ALTER TABLE naming all twenty schemas
+      - A single ALTER TABLE on a parent table that the twenty inherit
+      - Set the search path to all twenty and run the statement once
+    explain: "There is no statement that alters a table in every schema, so the catalog generates the statements and psql runs them. The identifier placeholder is the only correct one for a schema name, because it quotes when it has to and never when it does not."
+  - id: e-sc-versions
+    question: "Two API versions are published as two schemas of views over one core table. What does retiring the older one cost?"
+    options:
+      - text: A DROP SCHEMA CASCADE on the old schema, with the core table and the newer views untouched
+        correct: true
+      - A rewrite of the core table, because the views own their columns
+      - Nothing can be retired; a view's schema cannot be dropped while the table exists
+      - A migration per client, because each one holds a path naming the old schema
+    explain: "The views are the interface and the table is the storage, so retiring a version is dropping its views. That separation is the reason to do it this way, and the client only ever changes which schema its path names."
+  - id: e-sc-rename
+    question: "ALTER SCHEMA x RENAME TO y. What happens to the objects in it?"
+    options:
+      - text: Nothing; they are unchanged and are now reached through the new name
+        correct: true
+      - Their stored definitions are rewritten to name the new schema
+      - They are moved to public, because a rename is a drop and a create
+      - The rename is refused while the schema holds anything
+    explain: "An object records its schema by oid, so the name is free to change. The same indirection is why a view's regenerated definition names a table's current schema rather than the one it was written with."
+  - id: e-sc-authorization
+    question: "CREATE SCHEMA AUTHORIZATION alice with no name given. What is the schema called?"
+    options:
+      - text: alice, because the role name becomes the schema name
+        correct: true
+      - public, because a name is required and this is the default
+      - An error; the name is not optional
+      - A generated name with the role's oid in it
+    explain: "That form exists precisely to build the schema-per-role pattern that the default search_path's placeholder resolves against. The longer form, CREATE SCHEMA x AUTHORIZATION alice, names the schema and the owner separately."
+  - id: e-tb-two
+    question: "A cluster is born with two tablespaces. What does pg_tablespace_location report for them?"
+    options:
+      - text: An empty string for both, because neither has a location of its own
+        correct: true
+      - The data directory for pg_default and the WAL directory for pg_global
+      - A path under pg_tblspc for both
+      - Null for pg_default and the data directory for pg_global
+    explain: "pg_default is the base directory and pg_global is the shared catalog directory, and both live inside the data directory rather than being symlinked out of it. Only a tablespace you create has a location to report."
+  - id: e-tb-permissions
+    question: "CREATE TABLESPACE against a directory the server's operating system user does not own. What happens?"
+    options:
+      - text: It fails saying it could not set permissions on the directory
+        correct: true
+      - It succeeds and the server runs with the directory's existing permissions
+      - It succeeds and the directory is chowned to the server's user
+      - It fails saying the directory does not exist
+    explain: "The server wants the directory to itself, at mode 700, and cannot get there without owning it. The first failure you meet is a different one - the directory not existing at all - and the two together are the whole setup procedure."
+  - id: e-tb-version-dir
+    question: "What does the server put inside a new tablespace's directory?"
+    options:
+      - text: One directory named for the catalog version, at mode 700, with a symlink to it from pg_tblspc
+        correct: true
+      - One directory per database, immediately, named for the database oid
+      - Nothing until the first relation is created in it
+      - A copy of the cluster's control file
+    explain: "The version directory is what lets two clusters of different major versions share one tablespace directory during an upgrade. The symlink in pg_tblspc is named for the tablespace oid, which is the thing a base backup has to be told how to relocate."
+  - id: e-tb-superuser
+    question: "A role with CREATEDB tries CREATE TABLESPACE. What happens?"
+    options:
+      - text: It is refused with a hint saying it must be a superuser
+        correct: true
+      - It succeeds, since CREATEDB covers storage layout
+      - It succeeds only if the directory is already owned by the server's user
+      - It is refused unless the role has CREATE on pg_default
+    explain: "Creating a tablespace means pointing the server at an arbitrary directory, which is a superuser-only decision. Using one is a different matter - CREATE on the tablespace is a grantable privilege."
+  - id: e-tb-filepath
+    question: "pg_relation_filepath on a table in a tablespace. What shape is the answer?"
+    options:
+      - text: pg_tblspc, the tablespace oid, the catalog version directory, the database oid and the relfilenode
+        correct: true
+      - The absolute path of the tablespace directory followed by the relfilenode
+      - base, the database oid and the relfilenode, as for any table
+      - The tablespace name followed by the relation name
+    explain: "Everything in it is relative to the data directory, which is what makes a data directory movable. The oids in that path are why a query that prints it is not something to assert a value for in a test."
+  - id: e-tb-move-lock
+    question: "ALTER TABLE SET TABLESPACE while another session holds the table open. What happens?"
+    options:
+      - text: It waits for an exclusive lock, so it blocks until the reader finishes or a lock timeout cancels it
+        correct: true
+      - It copies the files and switches atomically without waiting
+      - It is refused immediately, saying the relation is in use
+      - It succeeds, and the reader keeps reading the old files
+    explain: "The move rewrites the relation's files, so it needs the strongest lock there is. Setting lock_timeout before a move on a live system is the difference between a cancelled statement and a queue of blocked sessions behind you."
+  - id: e-tb-index-separate
+    question: "ALTER TABLE SET TABLESPACE on a table with an index. Where does the index end up?"
+    options:
+      - text: Exactly where it was, because the table's move says nothing about it
+        correct: true
+      - In the new tablespace, with the table
+      - In pg_default, because a moved index is rebuilt
+      - The statement is refused until the index is dropped
+    explain: "ALTER INDEX SET TABLESPACE is a separate statement. ALTER TABLE ALL IN TABLESPACE is the form that moves everything in one, and the not-empty error on a drop is how you find out you forgot one."
+  - id: e-tb-reltablespace
+    question: "reltablespace is zero for a table. What does that mean?"
+    options:
+      - text: The table is in the database's default tablespace, whichever that is
+        correct: true
+      - The table has no storage at all
+      - The table is in pg_default specifically, by oid
+      - The value has not been set and the relation is unreadable
+    explain: "Zero means follow the database, and the database's own default is in pg_database.dattablespace. That indirection is what lets a whole database be given a tablespace without touching a single relation's row."
+  - id: e-tb-drop-not-empty
+    question: "DROP TABLESPACE on one that still holds relations. What happens?"
+    options:
+      - text: It is refused in one line saying the tablespace is not empty, with no detail about what is in it
+        correct: true
+      - It is refused with a list of every relation in it
+      - It succeeds and the relations move to pg_default
+      - It succeeds and the relations become unreadable
+    explain: "There is no CASCADE, and no list, so finding the contents is a query you write yourself against pg_class. And that query only sees your own database, which is why a tablespace used by two databases needs a connection to each."
+  - id: e-tb-dump
+    question: "What does pg_dump write around an object that lives in a tablespace, and what suppresses it?"
+    options:
+      - text: A SET default_tablespace before the object and an empty one after, suppressed by --no-tablespaces
+        correct: true
+      - An explicit TABLESPACE clause on the CREATE TABLE, suppressed by --no-owner
+      - Nothing, since a tablespace is a cluster-level object
+      - A CREATE TABLESPACE statement, suppressed by --no-tablespaces
+    explain: "The setting form is used because it covers the indexes and constraints that follow without repeating a clause on each. Nothing in a dump creates the tablespace itself, so a restore into a cluster that lacks it fails unless the flag is passed."
+  - id: e-sy-six
+    question: "How many system columns does a table have, and what happens in a star select?"
+    options:
+      - text: Six, and none of them appear unless named explicitly
+        correct: true
+      - Six, and all of them appear after the declared columns
+      - Four, and two of them appear only in a partitioned table
+      - Six, and they appear only to a superuser
+    explain: "tableoid, xmin, cmin, xmax, cmax and ctid, with negative attribute numbers in pg_attribute. Having to name them is what keeps them out of dumps and out of application code that selects everything."
+  - id: e-sy-ctid
+    question: "A ctid prints as a pair in parentheses. What are the two numbers?"
+    options:
+      - text: The page number in the relation's file, counting from zero, and the line pointer within that page, counting from one
+        correct: true
+      - The relation oid and the row's primary key
+      - The transaction that wrote the row and its command number
+      - The block device offset and the byte offset
+    explain: "It is a physical address, which is why the planner has a dedicated Tid Scan for an equality on it, and why an update that moves a row to another page changes it. Casting the text to a point is the trick for taking the two numbers apart."
+  - id: e-sy-update
+    question: "A row is updated. What happens to its ctid?"
+    options:
+      - text: The new version gets a new address, usually at the end, and the old line pointer is left as a gap
+        correct: true
+      - It stays the same, because the row is updated in place
+      - It stays the same unless the table is rewritten
+      - It becomes null until the next vacuum
+    explain: "An update is an insert of a new version and a mark on the old one. That is why storing a ctid is a bug, and the worse case is not finding nothing - it is a later insert reusing the line pointer so the stale pointer resolves to unrelated data."
+  - id: e-sy-dedupe
+    question: "Four duplicate rows have no key to tell them apart. How do you delete the copies?"
+    options:
+      - text: Keep the minimum ctid per group and delete the rest, comparing on ctid alone
+        correct: true
+      - Add a primary key first; there is no other way
+      - Use DISTINCT in a DELETE, which the server rewrites into the same thing
+      - Delete by xmin, since each insert has its own transaction id
+    explain: "The address is the only thing that differs, so it is the only thing that can distinguish the copies. On a large table the self-join version of that query is a performance trap, and the usual alternative is to rewrite the table instead."
+  - id: e-sy-xmin
+    question: "What is xmin, and how would you prove it?"
+    options:
+      - text: The id of the transaction that inserted the row, which you check against pg_current_xact_id inside one transaction
+        correct: true
+      - The oldest transaction that may still see the row
+      - The transaction that most recently updated the row
+      - A counter of how many transactions have read the row
+    explain: "Comparing it against the current transaction's own id is the direct demonstration. Note that counting distinct values needs a cast to text, because the xid type has equality and no ordering operator and any aggregate that sorts is refused."
+  - id: e-sy-xmax
+    question: "A row that is plainly visible reports a non-zero xmax. What does that mean?"
+    options:
+      - text: Something wrote the field without the row being gone - a lock, an uncommitted delete, or an aborted one
+        correct: true
+      - The row is deleted and the select should not have returned it
+      - The row is about to be vacuumed
+      - The field has overflowed and should be ignored
+    explain: "SELECT FOR UPDATE sets it, an uncommitted delete in another session sets it, and it stays set after that session is terminated. Treat xmax as an id rather than a flag - if you want to know whether a row is visible, select it."
+  - id: e-sy-freeze
+    question: "VACUUM FREEZE reports that it froze rows. What does xmin say afterwards?"
+    options:
+      - text: The same inserting transaction id as before; the evidence is in pg_class.relfrozenxid and the verbose output
+        correct: true
+      - Two, the frozen transaction id
+      - Zero, since a frozen row has no inserting transaction
+      - Null, because the field is no longer meaningful
+    explain: "Freezing sets a bit in the tuple header rather than rewriting the field, and the system column keeps reporting what it always did. relfrozenxid and the frozen line in VACUUM VERBOSE are the two places the work is visible."
+  - id: e-sy-tableoid
+    question: "A query selects from a partitioned table. What is tableoid for?"
+    options:
+      - text: It names the partition each row is stored in, which nothing else in the row does
+        correct: true
+      - It names the partitioned parent, which is the same for every row
+      - It names the tablespace the partition is in
+      - It is null for a partitioned table, since the parent has no storage
+    explain: "Casting it to regclass prints the name. Pair it with ctid when you need to identify a physical row in a hierarchy, because each partition numbers its own pages from zero and one ctid value therefore matches a row in every one of them."
+  - id: e-sy-view
+    question: "select ctid from a view over a table. What happens?"
+    options:
+      - text: It is refused, because a projected row has no page behind it
+        correct: true
+      - It returns the base table's ctid for each row
+      - It returns null for each row
+      - It works only if the view is updatable
+    explain: "A view, a CTE and a subquery all produce rows that are not stored anywhere, so there is no address to report. A materialized view is the exception, because it has a file of its own."
+  - id: e-sy-returning
+    question: "An insert needs to know the address of the row it just wrote. What gives it?"
+    options:
+      - text: RETURNING ctid, which reports the address the row was written at
+        correct: true
+      - A select on the primary key afterwards, which is the only way
+      - currval on the table's sequence
+      - Nothing; a ctid is only readable by a later statement
+    explain: "RETURNING works for system columns as well as declared ones. Worth knowing and worth not relying on, because the value is current only until the next update of that row."
+  - id: e-ti-inherits
+    question: "CREATE TABLE child (extra text) INHERITS (parent). What does the child have?"
+    options:
+      - text: The parent's columns first, in the parent's order, then its own, and the parent's check constraints
+        correct: true
+      - Its own column first, then the parent's
+      - Its own column only, with the parent's reachable through a join
+      - The parent's columns, its own, and the parent's indexes
+    explain: "Columns, defaults, NOT NULL markers and check constraints come down; indexes, primary keys and unique constraints do not, because each of those is backed by an index over one relation. pg_inherits records the link and two counters in pg_attribute record where each column came from."
+  - id: e-ti-only
+    question: "What does ONLY before a table name do?"
+    options:
+      - text: Stops the expansion to descendants, on SELECT, UPDATE, DELETE and TRUNCATE alike
+        correct: true
+      - Restricts the statement to rows the current role owns
+      - Restricts a join to the first matching row
+      - Nothing, unless the table is partitioned
+    explain: "Naming a parent means the parent and everything below it, and the plan shows an Append with one scan per table. ONLY removes the Append, and the form to memorise is TRUNCATE, where getting it backwards empties every child irreversibly."
+  - id: e-ti-pk
+    question: "A parent has a primary key on id and a child is given a duplicate id. What happens?"
+    options:
+      - text: It is accepted, and a query through the parent returns two rows with that id
+        correct: true
+      - It is refused by the parent's key
+      - It is accepted and the child's row shadows the parent's
+      - It is refused, because the child inherited the key as a unique constraint
+    explain: "A unique index covers one relation, so nothing in an inheritance hierarchy can enforce uniqueness across it. Declarative partitioning can, as long as the partition key is part of the key, which is one of the two reasons it replaced this pattern."
+  - id: e-ti-fk
+    question: "A foreign key references a parent's id. A row with that id exists only in a child. What happens to a reference to it?"
+    options:
+      - text: It is refused, because the constraint sees the parent table alone
+        correct: true
+      - It is accepted, because a select through the parent finds the row
+      - It is accepted with a warning
+      - It is refused only under MATCH FULL
+    explain: "The read expands to descendants and the constraint check does not, so the row is visible to a query and invisible to the key. That is the second hole, and together with the first one it is why new work uses declarative partitioning."
+  - id: e-ti-dropcol
+    question: "ALTER TABLE child DROP COLUMN c, where c was inherited. What happens?"
+    options:
+      - text: It is refused; dropping it on the parent is what removes it from both
+        correct: true
+      - It succeeds on the child and the parent keeps the column
+      - It succeeds on both
+      - It succeeds with a notice that the column was detached from the parent
+    explain: "The shape of a child's inherited columns belongs to the parent. attinhcount and attislocal are the fields the server consults, and a column that is both inherited and declared locally is the one that survives a NO INHERIT."
+  - id: e-ti-insert
+    question: "A row is inserted into the parent of a hierarchy whose children carry check constraints per date range. Where does it go?"
+    options:
+      - text: Into the parent, where no child's constraint describes it
+        correct: true
+      - Into whichever child's constraint accepts it
+      - It is refused, because the parent must stay empty
+      - Into the child with the lowest inhseqno
+    explain: "Inheritance has no routing, which is why every deployment of the old partitioning pattern carried a trigger on the parent. A declarative partitioned parent routes the row instead, and refuses it outright when no partition accepts it."
+  - id: e-ti-exclusion
+    question: "constraint_exclusion is at its default. What does the planner do with a child whose check constraint contradicts the query?"
+    options:
+      - text: Skips it, for inheritance children and declarative partitions, which is what the default value partition means
+        correct: true
+      - Skips it for every table, which is what the default value on means
+      - Nothing; exclusion has to be turned on
+      - Skips it only when the query is a count
+    explain: "The default tests constraints where it can pay off and nowhere else. Note that the parent is scanned every time, because it has no constraint and could hold anything - which is why the pattern always kept it empty."
+  - id: e-ti-tell
+    question: "How do you tell an inheritance hierarchy from a declarative partitioned one?"
+    options:
+      - text: pg_partition_tree returns no rows for an inheritance parent and pg_partition_root is null
+        correct: true
+      - pg_inherits has rows only for inheritance
+      - relkind is r for a partitioned parent and p for an inheritance parent
+      - You cannot; the two share every catalog
+    explain: "Declarative partitions appear in pg_inherits too, since a partition is an inheritance child with routing and extra guarantees added, so that catalog is the wrong test. The relkind answer has the letters the wrong way round."
+  - id: e-ti-noinherit
+    question: "ALTER TABLE child NO INHERIT parent. What is the child left with?"
+    options:
+      - text: Its columns and its rows, with every column now local and no contributing parent
+        correct: true
+      - Its rows but not its columns, which came from the parent
+      - Nothing; the statement drops the child
+      - Its columns, with the rows moved into the parent
+    explain: "The link goes and the table stays, which is how a child is detached without being dropped. The reverse, INHERIT, attaches any table whose columns already match - the operation declarative partitioning renamed to ATTACH PARTITION and gave a validation step."
+  - id: e-ti-dropparent
+    question: "DROP TABLE on a parent that has a child. What happens?"
+    options:
+      - text: It is refused, naming the child as a dependent object and hinting at CASCADE
+        correct: true
+      - It succeeds and the child is promoted to a standalone table
+      - It succeeds and the child is dropped with it
+      - It succeeds and the child's inherited columns are made local
+    explain: "The dependency is recorded like any other. The cascade takes the children and their data, which is a sentence worth reading twice before running it on anything you care about."
+  - id: e-ds-now
+    question: "ALTER DATABASE app SET statement_timeout runs in a session connected to app. What does that session see?"
+    options:
+      - text: No change, because a session reads the stored settings once while connecting
+        correct: true
+      - The new value immediately
+      - The new value after the transaction commits
+      - An error saying the parameter is in use
+    explain: "The stored value is what the next session will read. This is the most common reason somebody believes the ALTER did not work, and setting it in the session as well is the fix."
+  - id: e-ds-levels
+    question: "A parameter is set on the database, the role, and the role in the database. What does a new session of that role in that database get?"
+    options:
+      - text: The role-in-database value, and pg_settings.source reads database user
+        correct: true
+      - The database value, because a database outranks a role
+      - The role value, because a role is more specific
+      - An error, because three settings for one parameter conflict
+    explain: "The stored levels resolve least specific first - global, database, user, database user - and the winner's level is the word in the source column. Everything per connection comes after them, which is client and then session."
+  - id: e-ds-global
+    question: "ALTER ROLE ALL SET work_mem. Where is it stored and what is the source word?"
+    options:
+      - text: One row of pg_db_role_setting with both oids zero, and the source reads global
+        correct: true
+      - postgresql.auto.conf, and the source reads configuration file
+      - One row per existing role in pg_authid, and the source reads user
+      - The same place as ALTER SYSTEM, which is what it is short for
+    explain: "It is the catalog's cluster-wide level, and it is not ALTER SYSTEM - that writes a file and reports configuration file. The four shapes of that catalog are all databases and all roles, one database, one role, and one of each."
+  - id: e-ds-reset
+    question: "A role has statement_timeout of three minutes. A session sets five and then runs RESET. What is the value?"
+    options:
+      - text: Three minutes, because RESET returns to the value the session resolved at startup
+        correct: true
+      - Zero, because RESET returns a parameter to its compiled-in default
+      - Five minutes, because RESET only undoes SET LOCAL
+      - Zero, because the SET consumed the stored value
+    explain: "RESET and SET TO DEFAULT both mean reset_val, which includes every stored setting the session resolved when it connected. boot_val is the compiled-in one, and getting back to it means writing the value out."
+  - id: e-ds-setrole
+    question: "A session connects as alice and runs SET ROLE bob, where bob has work_mem set. What is work_mem afterwards?"
+    options:
+      - text: Whatever the session resolved when it connected, because SET ROLE does not re-read settings
+        correct: true
+      - Bob's value, because the session is now bob
+      - Bob's value, for the current transaction only
+      - The default, because switching roles discards the previous role's settings
+    explain: "Role settings are applied once, during authentication, from the role that logged in. SET ROLE and SET SESSION AUTHORIZATION change privileges and nothing else, so a job that needs another role's parameters has to connect as that role or set them itself."
+  - id: e-ds-custom
+    question: "ALTER DATABASE app SET audit.actor succeeds but pg_settings has no row for it. Why?"
+    options:
+      - text: A name with a dot is a custom parameter, readable with show and current_setting and not listed in that view
+        correct: true
+      - The parameter exists only in sessions that set it themselves
+      - pg_settings hides parameters no session has read
+      - The row is superuser-only and the query returned nothing
+    explain: "There is no type, no range and no validation - it is a string the server stores and hands back. The stored one is visible in pg_db_role_setting, and current_setting with true as the second argument is the form to use when it may not be set."
+  - id: e-ds-cannot
+    question: "Which parameter cannot be attached to a database with ALTER DATABASE SET?"
+    options:
+      - text: shared_buffers, because it cannot be changed without restarting the server
+        correct: true
+      - work_mem, because it is per backend rather than per database
+      - search_path, because a list cannot be stored
+      - audit.actor, because the parameter does not exist
+    explain: "The check is the parameter's context. A postmaster parameter is fixed until a restart and a superuser-backend one cannot be set after a connection starts, so storing either would promise something login cannot deliver. A name with a dot is accepted precisely because it is not a real parameter."
+  - id: e-ds-grant
+    question: "A non-superuser needs to set one superuser-context parameter in its own sessions. What is the narrowest way?"
+    options:
+      - text: GRANT SET ON PARAMETER for that one parameter, recorded in pg_parameter_acl
+        correct: true
+      - Make the role a superuser
+      - ALTER ROLE the_role SET that parameter, which also grants the right to change it
+      - Grant membership in pg_read_all_settings
+    explain: "The grant is per parameter and revocable, and the letter in the ACL is s. The ALTER ROLE form stores a value without granting any right to change it, and there is a separate GRANT ALTER SYSTEM ON PARAMETER for writing the server's own configuration."
+  - id: e-ds-dump
+    question: "Which program's output carries a parameter attached to a database?"
+    options:
+      - text: pg_dump with --create, and pg_dumpall, but not a plain pg_dump
+        correct: true
+      - Every form of pg_dump
+      - Only pg_dumpall, because these are cluster-level objects
+      - Neither; they have to be reapplied by hand
+    explain: "A plain pg_dump never names the database it is dumping, so there is nowhere to put an ALTER DATABASE statement. Role settings come only from pg_dumpall globals, which is the one tool that preserves that half of a cluster's configuration."
+  - id: e-ds-source
+    question: "A value is not in postgresql.conf and nobody set it in the session. What tells you where it came from?"
+    options:
+      - text: source, sourcefile and sourceline in pg_settings - a stored setting names its level and has no file or line
+        correct: true
+      - The server log, which records every parameter at startup
+      - pg_file_settings, which lists every level
+      - Nothing; a stored setting is indistinguishable from a default
+    explain: "That is the question those three columns exist to answer. A level word with two nulls beside it says to go and read pg_db_role_setting, where the four shapes tell you which object is carrying it."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and the databases it was born with. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A command tag goes to standard output and an error or a notice to standard error, so a refusal has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-a-database-from-the-bare-template
+      title: A database of its own, and the templates behind it
+      goal: |
+        Work in `/home/learner/lab/exam-dbs/make`. Nothing has been created for you.
+
+        Create a role `xe_own` that may log in with the password `labpass`, then give it a database `xe_shop` in the `LATIN1` encoding with `C` as both the collation and the character classification. The default template will not let you have that encoding, so collect the refusal before you reach for the one that will.
+
+        Write eight files:
+
+        - `refused.txt`: two lines, the refusal and its hint when you ask for `LATIN1` without naming a template.
+        - `made.txt`: one line, `datname|owner|encoding|datcollate|datctype` for `xe_shop`, with the encoding as its name rather than its number.
+        - `tmpl.txt`: two lines, `datname|datistemplate|datallowconn` for the two template databases, in name order.
+        - `txn.txt`: one line, the refusal when a `CREATE DATABASE xe_other` is run inside a transaction block.
+        - `ext.txt`: one line, the number of installed extensions in `xe_shop` and the schema the one of them lives in.
+        - `dropt.txt`: one line, the refusal when you try to drop `template1`.
+        - `self.txt`: one line, the refusal when a session connected to `learner` tries to drop `learner`.
+        - `notice.txt`: one line, the notice from `DROP DATABASE IF EXISTS xe_nothing`.
+      folder: /home/learner/lab/exam-dbs/make
+      setup: |
+        mkdir -p /home/learner/lab/exam-dbs/make
+        rm -f /home/learner/lab/exam-dbs/make/*.txt
+        psql -q -c "DROP DATABASE IF EXISTS xe_shop" 2>/dev/null
+        psql -q -c "DROP ROLE IF EXISTS xe_own" 2>/dev/null
+      hints:
+        - 'The hint on the first refusal names the template that can be copied into any encoding.'
+        - 'A transaction block is two statements in one psql invocation with BEGIN in front, and the refusal goes to standard error.'
+        - 'The extension count has to be read from inside the new database, so psql needs the -d flag.'
+      checks:
+        - name: The default template cannot be copied into another encoding
+          run: cd /home/learner/lab/exam-dbs/make && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  new encoding (LATIN1) is incompatible with the encoding of the template database (UTF8)
+            HINT:  Use the same encoding as in the template database, or use template0 as template.
+        - name: The database exists with the owner and the encoding you asked for
+          run: cd /home/learner/lab/exam-dbs/make && test -s made.txt && cat made.txt
+          expect: "xe_shop|xe_own|LATIN1|C|C"
+        - name: Both templates are flagged as such and only one of them takes connections
+          run: cd /home/learner/lab/exam-dbs/make && test -s tmpl.txt && cat tmpl.txt
+          expect: |
+            template0|t|f
+            template1|t|t
+        - name: A statement that copies directories cannot be rolled back
+          run: cd /home/learner/lab/exam-dbs/make && test -s txn.txt && cat txn.txt
+          expect: "ERROR:  CREATE DATABASE cannot run inside a transaction block"
+        - name: The one extension came from the template and is not in public
+          run: cd /home/learner/lab/exam-dbs/make && test -s ext.txt && cat ext.txt
+          expect: "1|pg_catalog"
+        - name: The template flag is what refuses the drop
+          run: cd /home/learner/lab/exam-dbs/make && test -s dropt.txt && cat dropt.txt
+          expect: "ERROR:  cannot drop a template database"
+        - name: A session cannot drop the database it is connected to
+          run: cd /home/learner/lab/exam-dbs/make && test -s self.txt && cat self.txt
+          expect: "ERROR:  cannot drop the currently open database"
+        - name: IF EXISTS turns the error into a notice on the other stream
+          run: cd /home/learner/lab/exam-dbs/make && test -s notice.txt && cat notice.txt
+          expect: 'NOTICE:  database "xe_nothing" does not exist, skipping'
+      solution: |
+        cd ~/lab/exam-dbs/make
+        psql -q -c "CREATE ROLE xe_own LOGIN PASSWORD 'labpass'"
+        psql -c "CREATE DATABASE xe_shop OWNER xe_own ENCODING 'LATIN1' LC_COLLATE 'C' LC_CTYPE 'C'" 2>&1 | head -2 > refused.txt
+        psql -q -c "CREATE DATABASE xe_shop OWNER xe_own TEMPLATE template0 ENCODING 'LATIN1' LC_COLLATE 'C' LC_CTYPE 'C'"
+        psql -q -tA -F '|' -c "select datname, (select rolname from pg_roles where oid = datdba), pg_encoding_to_char(encoding), datcollate, datctype from pg_database where datname = 'xe_shop'" > made.txt
+        psql -q -tA -F '|' -c "select datname, datistemplate, datallowconn from pg_database where datistemplate order by datname" > tmpl.txt
+        psql -c "BEGIN" -c "CREATE DATABASE xe_other" 2>&1 | grep '^ERROR' > txn.txt
+        psql -q -d xe_shop -tA -F '|' -c "select count(*), (select nspname from pg_namespace n join pg_extension e on e.extnamespace = n.oid limit 1) from pg_extension" > ext.txt
+        psql -c "DROP DATABASE template1" 2>&1 | head -1 > dropt.txt
+        psql -c "DROP DATABASE learner" 2>&1 | head -1 > self.txt
+        psql -c "DROP DATABASE IF EXISTS xe_nothing" 2>&1 | head -1 > notice.txt
+        cat refused.txt made.txt tmpl.txt txn.txt ext.txt dropt.txt self.txt notice.txt
+    - id: p-two-schemas-one-name
+      title: One table name in two schemas, and the path that decides
+      goal: |
+        Work in `/home/learner/lab/exam-dbs/path`. The setup has built two schemas, `xe_a` holding a table `t` of three rows and `xe_b` holding a table `t` of seven rows, and a login role `xe_r` with the password `labpass` and no privileges at all.
+
+        Nothing in this task qualifies a table name. Make the path do the work, then find out what a role with nothing needs before it can read through one.
+
+        Write eight files:
+
+        - `eff.txt`: one line, the effective search path of a session that has not changed it, as `current_schemas` reports it with the implicit schemas included.
+        - `one.txt`: one line, the count from an unqualified `select count(*) from t` with the path naming `xe_a` first.
+        - `two.txt`: one line, the same statement with the path naming `xe_b` first.
+        - `made.txt`: one line, the schema an unqualified `CREATE TABLE landed (x int)` went into with the path naming `xe_b` first.
+        - `none.txt`: two lines, with the path set to the empty string - the first line the refusal from an unqualified `CREATE TABLE nowhere (x int)`, the second the refusal from an unqualified `select count(*) from t`.
+        - `denied.txt`: one line, the refusal when `xe_r` runs `select count(*) from xe_a.t` over a TCP connection.
+        - `then.txt`: one line, the refusal from the same statement after `xe_r` has been granted `USAGE` on the schema.
+        - `ok.txt`: one line, `count|has_schema_privilege|has_table_privilege` once `SELECT` has been granted too - the count `xe_r` now gets, and what the two privilege functions say about `xe_r` for `USAGE` on `xe_a` and `SELECT` on `xe_a.t`.
+      folder: /home/learner/lab/exam-dbs/path
+      setup: |
+        mkdir -p /home/learner/lab/exam-dbs/path
+        rm -f /home/learner/lab/exam-dbs/path/*.txt
+        psql -q -c "DROP SCHEMA IF EXISTS xe_a CASCADE" -c "DROP SCHEMA IF EXISTS xe_b CASCADE" 2>/dev/null
+        psql -q -c "DROP ROLE IF EXISTS xe_r" 2>/dev/null
+        psql -q -c "CREATE SCHEMA xe_a" -c "CREATE SCHEMA xe_b" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_a.t (id int)" -c "INSERT INTO xe_a.t SELECT generate_series(1,3)" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_b.t (id int)" -c "INSERT INTO xe_b.t SELECT generate_series(1,7)" 2>/dev/null
+        psql -q -c "CREATE ROLE xe_r LOGIN PASSWORD 'labpass'" 2>/dev/null
+      hints:
+        - 'A SET and the statement after it belong to the same psql invocation, because a new invocation is a new session.'
+        - 'The two refusals with an empty path are different errors, and each one is the first line of its own command.'
+        - 'The role connects with PGPASSWORD=labpass psql -h 127.0.0.1 -U xe_r -d learner, because the peer line in the configuration file only matches operating system users.'
+      checks:
+        - name: The catalog is searched ahead of the written list
+          run: cd /home/learner/lab/exam-dbs/path && test -s eff.txt && cat eff.txt
+          expect: "{pg_catalog,public}"
+        - name: The first element of the path answered the unqualified name
+          run: cd /home/learner/lab/exam-dbs/path && test -s one.txt && cat one.txt
+          expect: "3"
+        - name: Reversing the path answered with the other table
+          run: cd /home/learner/lab/exam-dbs/path && test -s two.txt && cat two.txt
+          expect: "7"
+        - name: An unqualified create used the first element too
+          run: cd /home/learner/lab/exam-dbs/path && test -s made.txt && cat made.txt
+          expect: "xe_b"
+        - name: An empty path refuses a create and a read in two different ways
+          run: cd /home/learner/lab/exam-dbs/path && test -s none.txt && cat none.txt
+          expect: |
+            ERROR:  no schema has been selected to create in
+            ERROR:  relation "t" does not exist
+        - name: The schema is the first thing the role is refused
+          run: cd /home/learner/lab/exam-dbs/path && test -s denied.txt && cat denied.txt
+          expect: "ERROR:  permission denied for schema xe_a"
+        - name: With the schema open the table is the next thing refused
+          run: cd /home/learner/lab/exam-dbs/path && test -s then.txt && cat then.txt
+          expect: "ERROR:  permission denied for table t"
+        - name: Both grants together are what let the count through
+          run: cd /home/learner/lab/exam-dbs/path && test -s ok.txt && cat ok.txt
+          expect: "3|t|t"
+      solution: |
+        cd ~/lab/exam-dbs/path
+        psql -q -tAc "select current_schemas(true)" > eff.txt
+        psql -q -tAc "SET search_path TO xe_a, xe_b" -c "select count(*) from t" > one.txt
+        psql -q -tAc "SET search_path TO xe_b, xe_a" -c "select count(*) from t" > two.txt
+        psql -q -c "SET search_path TO xe_b, xe_a" -c "CREATE TABLE landed (x int)" > /dev/null
+        psql -q -tAc "select nspname from pg_class c join pg_namespace n on n.oid = c.relnamespace where c.relname = 'landed'" > made.txt
+        psql -c "SET search_path TO ''" -c "CREATE TABLE nowhere (x int)" 2>&1 | grep '^ERROR' > none.txt
+        psql -c "SET search_path TO ''" -c "select count(*) from t" 2>&1 | grep '^ERROR' >> none.txt
+        PGPASSWORD=labpass psql -h 127.0.0.1 -U xe_r -d learner -c "select count(*) from xe_a.t" 2>&1 | head -1 > denied.txt
+        psql -q -c "GRANT USAGE ON SCHEMA xe_a TO xe_r"
+        PGPASSWORD=labpass psql -h 127.0.0.1 -U xe_r -d learner -c "select count(*) from xe_a.t" 2>&1 | head -1 > then.txt
+        psql -q -c "GRANT SELECT ON xe_a.t TO xe_r"
+        PGPASSWORD=labpass psql -h 127.0.0.1 -U xe_r -d learner -tA -F '|' -c "select count(*), has_schema_privilege('xe_r', 'xe_a', 'USAGE'), has_table_privilege('xe_r', 'xe_a.t', 'SELECT') from xe_a.t" > ok.txt
+        cat eff.txt one.txt two.txt made.txt none.txt denied.txt then.txt ok.txt
+    - id: p-a-tablespace-and-a-default
+      title: A directory of its own, and the setting that aims at it
+      goal: |
+        Work in `/home/learner/lab/exam-dbs/space`. The setup has built a table `xe_t (id int, pad text)` of five thousand rows in the database's default tablespace, with an index `xe_t_id_idx` on its id.
+
+        Create a tablespace `xe_fast` at `/var/lib/postgresql/spaces/xe`. The server will refuse twice before it agrees, and both refusals are part of the answer. Then move the table and the index into it, attach `default_tablespace` to the database so that an unqualified create lands there as well, and put everything back.
+
+        Write eight files:
+
+        - `nodir.txt`: one line, the refusal when the directory does not exist yet.
+        - `noperm.txt`: one line, the refusal when the directory exists but the server's operating system user cannot have it.
+        - `inside.txt`: one line, the number of entries the server put inside the directory and the octal mode of the one it made.
+        - `where.txt`: one line, `reltablespace <> 0` and the first element of `pg_relation_filepath` for `xe_t` once it is in the new tablespace.
+        - `moved.txt`: one line, `reltablespace` and the first element of the path for `xe_t` after it is moved back to `pg_default`.
+        - `notempty.txt`: one line, the refusal from dropping the tablespace while the index is still in it.
+        - `deflt.txt`: one line, the tablespace of a table created with no clause in a new session after `default_tablespace` has been attached to the database, and the word `source` reports for that setting.
+        - `after.txt`: one line, the number of tablespaces in the cluster and the number of entries left in the directory, once the tablespace is dropped.
+      folder: /home/learner/lab/exam-dbs/space
+      setup: |
+        mkdir -p /home/learner/lab/exam-dbs/space
+        rm -f /home/learner/lab/exam-dbs/space/*.txt
+        psql -q -c "ALTER DATABASE learner RESET default_tablespace" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xe_def" -c "DROP TABLE IF EXISTS xe_t" 2>/dev/null
+        psql -q -c "DROP TABLESPACE IF EXISTS xe_fast" 2>/dev/null
+        sudo rm -rf /var/lib/postgresql/spaces 2>/dev/null
+        psql -q -c "CREATE TABLE xe_t (id int, pad text)" -c "INSERT INTO xe_t SELECT i, repeat('x', 100) FROM generate_series(1, 5000) i" 2>/dev/null
+        psql -q -c "CREATE INDEX xe_t_id_idx ON xe_t (id)" 2>/dev/null
+      hints:
+        - 'The directory is made with sudo mkdir -p and handed over with sudo chown postgres postgres on it; reading what the server put inside needs sudo too, and so does expanding a glob against it, because your own shell cannot look in at all.'
+        - 'A table and its index move with two separate statements, which is how the tablespace can still be not empty after the table has left.'
+        - 'The setting is read by the next session, not by the one that attached it, so the create belongs in a later psql invocation.'
+      checks:
+        - name: The server will not create the directory for you
+          run: cd /home/learner/lab/exam-dbs/space && test -s nodir.txt && cat nodir.txt
+          expect: 'ERROR:  directory "/var/lib/postgresql/spaces/xe" does not exist'
+        - name: It wants the directory to itself before it will use it
+          run: cd /home/learner/lab/exam-dbs/space && test -s noperm.txt && cat noperm.txt
+          expect: 'ERROR:  could not set permissions on directory "/var/lib/postgresql/spaces/xe": Operation not permitted'
+        - name: One directory named for the catalog version, closed to everybody else
+          run: cd /home/learner/lab/exam-dbs/space && test -s inside.txt && cat inside.txt
+          expect: "1|700"
+        - name: The relation names its tablespace and its path leaves the base directory
+          run: cd /home/learner/lab/exam-dbs/space && test -s where.txt && cat where.txt
+          expect: "t|pg_tblspc"
+        - name: Back in the default it reports a zero rather than a tablespace oid
+          run: cd /home/learner/lab/exam-dbs/space && test -s moved.txt && cat moved.txt
+          expect: "0|base"
+        - name: The index left behind is enough to refuse the drop
+          run: cd /home/learner/lab/exam-dbs/space && test -s notempty.txt && cat notempty.txt
+          expect: 'ERROR:  tablespace "xe_fast" is not empty'
+        - name: A setting on the database aimed the next session's create
+          run: cd /home/learner/lab/exam-dbs/space && test -s deflt.txt && cat deflt.txt
+          expect: "xe_fast|database"
+        - name: The cluster is back to the two it was born with and the directory is empty
+          run: cd /home/learner/lab/exam-dbs/space && test -s after.txt && cat after.txt
+          expect: "2|0"
+      solution: |
+        cd ~/lab/exam-dbs/space
+        psql -c "CREATE TABLESPACE xe_fast LOCATION '/var/lib/postgresql/spaces/xe'" 2>&1 | head -1 > nodir.txt
+        sudo mkdir -p /var/lib/postgresql/spaces/xe
+        psql -c "CREATE TABLESPACE xe_fast LOCATION '/var/lib/postgresql/spaces/xe'" 2>&1 | head -1 > noperm.txt
+        sudo chown postgres:postgres /var/lib/postgresql/spaces/xe
+        psql -q -c "CREATE TABLESPACE xe_fast LOCATION '/var/lib/postgresql/spaces/xe'"
+        echo "$(sudo ls -1 /var/lib/postgresql/spaces/xe | wc -l | tr -d ' ')|$(sudo sh -c "stat -c '%a' /var/lib/postgresql/spaces/xe/PG_*")" > inside.txt
+        psql -q -c "ALTER TABLE xe_t SET TABLESPACE xe_fast" -c "ALTER INDEX xe_t_id_idx SET TABLESPACE xe_fast"
+        psql -q -tA -F '|' -c "select reltablespace <> 0, split_part(pg_relation_filepath(oid), '/', 1) from pg_class where relname = 'xe_t'" > where.txt
+        psql -q -c "ALTER TABLE xe_t SET TABLESPACE pg_default"
+        psql -q -tA -F '|' -c "select reltablespace, split_part(pg_relation_filepath(oid), '/', 1) from pg_class where relname = 'xe_t'" > moved.txt
+        psql -c "DROP TABLESPACE xe_fast" 2>&1 | head -1 > notempty.txt
+        psql -q -c "ALTER DATABASE learner SET default_tablespace = xe_fast"
+        psql -q -c "CREATE TABLE xe_def (x int)"
+        psql -q -tA -F '|' -c "select (select spcname from pg_tablespace where oid = reltablespace), (select source from pg_settings where name = 'default_tablespace') from pg_class where relname = 'xe_def'" > deflt.txt
+        psql -q -c "ALTER DATABASE learner RESET default_tablespace" -c "DROP TABLE xe_def" -c "ALTER INDEX xe_t_id_idx SET TABLESPACE pg_default" -c "DROP TABLESPACE xe_fast"
+        echo "$(psql -tAc 'select count(*) from pg_tablespace')|$(sudo ls -1 /var/lib/postgresql/spaces/xe | wc -l | tr -d ' ')" > after.txt
+        cat nodir.txt noperm.txt inside.txt where.txt moved.txt notempty.txt deflt.txt after.txt
+    - id: p-the-columns-nobody-declared
+      title: A hierarchy, and the columns you did not declare
+      goal: |
+        Work in `/home/learner/lab/exam-dbs/rows`. The setup has built four tables - `xe_p (id int, note text)` with one row and a child `xe_c` inheriting it with one row of its own, a second pair `xe_k (id int PRIMARY KEY, note text)` holding the id `1` with a child `xe_kc` that is empty, and `xe_d (id int, note text)` holding four rows that are copies of each other with nothing to tell them apart.
+
+        Nothing here adds a column. Everything is read or decided with the six the server gives you for free.
+
+        Write nine files:
+
+        - `six.txt`: one line, the names of the columns `xe_p` has that nobody declared, from `pg_attribute`, comma separated, in descending order of attribute number.
+        - `star.txt`: one line, `select * from xe_p` restricted to the row with `id = 1`, as a reminder of which columns a star does and does not reach.
+        - `labels.txt`: two lines, `table|id` for every row a query through `xe_p` returns, with the table named by the system column that knows it, ordered by that name.
+        - `counts.txt`: one line, the number of rows through `xe_p`, through `ONLY xe_p`, and through `xe_c`.
+        - `plan.txt`: the plan of `select * from xe_p` with costs off, one line per plan line, with the leading spaces of each line removed.
+        - `same.txt`: one line, the `ctid` of the parent's row, the `ctid` of the child's row, and whether the two are equal.
+        - `dedupe.txt`: two lines - the tag from a delete that removes the copies in `xe_d` and keeps one row, using nothing but the address to tell them apart, and then the number of rows left.
+        - `dupkey.txt`: two lines - the tag from inserting `(1, 'copy')` into `xe_kc`, and then the number of rows a query through `xe_k` returns for `id = 1`.
+        - `inhdrop.txt`: one line, the refusal when you try to drop the `note` column on `xe_c`.
+      folder: /home/learner/lab/exam-dbs/rows
+      setup: |
+        mkdir -p /home/learner/lab/exam-dbs/rows
+        rm -f /home/learner/lab/exam-dbs/rows/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xe_c" -c "DROP TABLE IF EXISTS xe_p" -c "DROP TABLE IF EXISTS xe_kc" -c "DROP TABLE IF EXISTS xe_k" -c "DROP TABLE IF EXISTS xe_d" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_p (id int, note text)" -c "CREATE TABLE xe_c () INHERITS (xe_p)" 2>/dev/null
+        psql -q -c "INSERT INTO xe_p VALUES (1, 'in the parent')" -c "INSERT INTO xe_c VALUES (2, 'in the child')" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_k (id int PRIMARY KEY, note text)" -c "CREATE TABLE xe_kc () INHERITS (xe_k)" 2>/dev/null
+        psql -q -c "INSERT INTO xe_k VALUES (1, 'in the parent')" 2>/dev/null
+        psql -q -c "CREATE TABLE xe_d (id int, note text)" -c "INSERT INTO xe_d SELECT 1, 'dup' FROM generate_series(1,4)" 2>/dev/null
+      hints:
+        - 'The six have negative attribute numbers, and string_agg over them in the right order gives one line; remember the dropped-column marker is not one of them.'
+        - 'tableoid is a number until it is cast to regclass, and ordering by the cast name is not the same as ordering by the oid.'
+        - 'min over ctid is allowed, so a group of copies can keep its lowest address and delete the rest.'
+      checks:
+        - name: Six columns nobody declared, in the order the catalog numbers them
+          run: cd /home/learner/lab/exam-dbs/rows && test -s six.txt && cat six.txt
+          expect: "ctid,xmin,cmin,xmax,cmax,tableoid"
+        - name: A star reaches the two that were declared and none of the six
+          run: cd /home/learner/lab/exam-dbs/rows && test -s star.txt && cat star.txt
+          expect: "1|in the parent"
+        - name: Each row named the table it is actually stored in
+          run: cd /home/learner/lab/exam-dbs/rows && test -s labels.txt && cat labels.txt
+          expect: |
+            xe_c|2
+            xe_p|1
+        - name: The parent means the parent and everything under it, until ONLY
+          run: cd /home/learner/lab/exam-dbs/rows && test -s counts.txt && cat counts.txt
+          expect: "2|1|1"
+        - name: One scan per table under an Append, each with its own alias
+          run: cd /home/learner/lab/exam-dbs/rows && test -s plan.txt && cat plan.txt
+          expect: |
+            Append
+            ->  Seq Scan on xe_p xe_p_1
+            ->  Seq Scan on xe_c xe_p_2
+        - name: Two tables number their pages from zero, so one address fits both
+          run: cd /home/learner/lab/exam-dbs/rows && test -s same.txt && cat same.txt
+          expect: "(0,1)|(0,1)|t"
+        - name: Three copies deleted by address alone, one row left
+          run: cd /home/learner/lab/exam-dbs/rows && test -s dedupe.txt && cat dedupe.txt
+          expect: |
+            DELETE 3
+            1
+        - name: The parent's key cannot reach into the child
+          run: cd /home/learner/lab/exam-dbs/rows && test -s dupkey.txt && cat dupkey.txt
+          expect: |
+            INSERT 0 1
+            2
+        - name: An inherited column belongs to the parent
+          run: cd /home/learner/lab/exam-dbs/rows && test -s inhdrop.txt && cat inhdrop.txt
+          expect: 'ERROR:  cannot drop inherited column "note"'
+      solution: |
+        cd ~/lab/exam-dbs/rows
+        psql -q -tAc "select string_agg(attname, ',' order by attnum desc) from pg_attribute where attrelid = 'xe_p'::regclass and attnum < 0" > six.txt
+        psql -q -tA -F '|' -c "select * from xe_p where id = 1" > star.txt
+        psql -q -tA -F '|' -c "select tableoid::regclass, id from xe_p order by tableoid::regclass::text" > labels.txt
+        psql -q -tA -F '|' -c "select (select count(*) from xe_p), (select count(*) from ONLY xe_p), (select count(*) from xe_c)" > counts.txt
+        psql -q -tAc "explain (costs off) select * from xe_p" | sed -e 's/^ *//' > plan.txt
+        psql -q -tA -F '|' -c "select (select ctid from ONLY xe_p), (select ctid from xe_c), (select ctid from ONLY xe_p) = (select ctid from xe_c)" > same.txt
+        psql -c "DELETE FROM xe_d WHERE ctid NOT IN (select min(ctid) from xe_d group by id, note)" | sed -n '1p' > dedupe.txt
+        psql -q -tAc "select count(*) from xe_d" >> dedupe.txt
+        psql -c "INSERT INTO xe_kc VALUES (1, 'copy')" | sed -n '1p' > dupkey.txt
+        psql -q -tAc "select count(*) from xe_k where id = 1" >> dupkey.txt
+        psql -c "ALTER TABLE xe_c DROP COLUMN note" 2>&1 | head -1 > inhdrop.txt
+        cat six.txt star.txt labels.txt counts.txt plan.txt same.txt dedupe.txt dupkey.txt inhdrop.txt

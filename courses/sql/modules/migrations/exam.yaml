@@ -1,0 +1,873 @@
+id: migrations-exam
+title: "[[migrations]] exam: changing a schema under code that is running"
+intro: |
+  Seventy questions on a schema change as a numbered, immutable file applied once and recorded in a ledger, and on everything that follows from a change having to be safe while the application is reading and writing the same tables. The ledger that only grows and the migration that is never edited, the down that can restore a column's shape but not its data and the change that has no down at all, the lock every ALTER TABLE takes and the rewrite that decides whether it is instant or an outage, the NOT VALID that splits a scan off a brief lock and the CONCURRENTLY that cannot share a transaction, the rename that breaks a deployed reader and the expand-migrate-contract that never leaves a schema some running code cannot use, the single UPDATE that holds a table shut against the batched backfill that does not, the migrate step the pipeline runs behind an advisory lock, and what a failure leaves behind on a database that rolls back DDL and on one that does not. Fifteen drawn per attempt.
+
+  The practical part hands you a cluster of its own for each task and asks you to drive a migration runner through a ledger, to read the lock a change takes and split a scan off it, to break a live read with a rename and then keep both columns readable through a batched backfill, and to make a migration fail every way it can and show that each failure leaves a state you can retry into.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-af-what-is-a-migration
+    question: "What is a migration, as the module uses the word?"
+    options:
+      - text: "A numbered SQL file that makes one schema change and is applied once and never edited again"
+        correct: true
+      - "A snapshot of the whole schema that the tool diffs against the database to compute changes"
+      - "A backup taken before a schema change so the change can be undone"
+      - "A running process that watches the schema and keeps two databases in step"
+    explain: "A migration is an ordered, immutable unit of change: a file with a version, applied once, recorded, and never altered after it has run somewhere. Correcting it means writing a new migration, not editing the old one."
+  - id: e-af-ledger-records
+    question: "What does the schema_migrations ledger record?"
+    options:
+      - text: "The versions that have been applied, one row per migration that has run"
+        correct: true
+      - "The full text of every migration, so the schema can be rebuilt from the ledger alone"
+      - "The current column layout of every table, refreshed after each change"
+      - "The time each table was last written to by the application"
+    explain: "The ledger is a log of which migrations have run, one row per applied version. It is not a description of the current schema and does not hold the migrations' SQL."
+  - id: e-af-ledger-same-txn
+    question: "Why is the ledger insert run in the same transaction as the migration's schema change?"
+    options:
+      - text: "So the change and its ledger row commit together or not at all, so the ledger can never claim a migration that did not land"
+        correct: true
+      - "So the ledger row is written first and can be rolled back separately if the change fails"
+      - "Because PostgreSQL requires every INSERT to share a transaction with a DDL statement"
+      - "So the application can read the ledger row while the schema change is still in progress"
+    explain: "Putting the DDL and its ledger INSERT in one transaction makes them atomic: they both land or neither does. That is what lets the ledger be trusted as the record of what has run."
+  - id: e-af-what-to-apply
+    question: "How does a migration runner decide which migrations to apply?"
+    options:
+      - text: "It compares the versions on disk with the versions in the ledger and applies the ones the ledger has not recorded"
+        correct: true
+      - "It inspects the current schema and applies whatever migration would produce the intended shape"
+      - "It applies every migration file every time and relies on the statements being harmless to repeat"
+      - "It applies the migration whose timestamp is newest and ignores the rest"
+    explain: "The runner is ledger-driven: the pending set is the files whose versions are not yet in the ledger. This is what makes the step idempotent and re-runnable."
+  - id: e-af-ordering
+    question: "Why are migrations numbered and applied in order?"
+    options:
+      - text: "Because a later migration can depend on the schema an earlier one produced, so they must run in a fixed sequence"
+        correct: true
+      - "Because the ledger can only store versions that increase"
+      - "Because PostgreSQL applies DDL in filename order regardless of the tool"
+      - "Because the numbers are timestamps and the database sorts rows by time"
+    explain: "A migration often assumes the structure built by the ones before it, so order is part of correctness. The version is how the runner keeps that order and tracks what has run."
+  - id: e-af-applied-once
+    question: "A migration has already been recorded in the ledger. The runner runs again. What does it do with that migration?"
+    options:
+      - text: "Nothing: a recorded version is skipped, so the migration's statements do not run a second time"
+        correct: true
+      - "It runs the migration again, because the runner always applies every file"
+      - "It deletes the ledger row and re-applies the migration to refresh it"
+      - "It errors, because a recorded migration must be removed before the runner can continue"
+    explain: "Each migration is applied once. The runner skips any version already in the ledger, so re-running the runner over an up-to-date ledger applies nothing."
+  - id: e-af-immutable
+    question: "A migration that shipped last week turns out to be wrong. What is the correct response?"
+    options:
+      - text: "Write a new migration that corrects it; the shipped migration is immutable and is not edited"
+        correct: true
+      - "Edit the shipped migration's file so the next run picks up the fix"
+      - "Delete the shipped migration's file and its ledger row and re-create it correctly"
+      - "Edit the shipped migration only on the machines where it has not run yet"
+    explain: "A migration that has run somewhere is a fact of history. Editing it makes databases that already ran the old version disagree with ones that run the new. Corrections go forward, as a new migration."
+  - id: e-af-ledger-source-of-truth
+    question: "Why read the ledger to learn what has been applied, rather than inspecting the schema itself?"
+    options:
+      - text: "Because the ledger is an exact record of which migrations ran, while the schema cannot say which migration produced a given column"
+        correct: true
+      - "Because reading the schema requires a lock that the ledger does not"
+      - "Because the schema is only updated once a day while the ledger is live"
+      - "Because the schema does not record columns added by a migration"
+    explain: "Two different migration histories can leave the same schema, and the schema holds no version information. The ledger is the authoritative record of what has run."
+  - id: e-af-pending
+    question: "A new migration file is added to the project but the runner has not been run since. What is its state?"
+    options:
+      - text: "Pending: it exists on disk, its version is not in the ledger, and it will run the next time the runner runs"
+        correct: true
+      - "Applied: adding the file to the project applies it"
+      - "Ignored: the runner only ever considers the file with the highest version"
+      - "Invalid: a migration is not real until it is in the ledger"
+    explain: "A migration file with no matching ledger row is pending. Nothing has happened to the database yet; the file is applied when the runner next runs."
+  - id: e-af-atomic-apply
+    question: "A migration's single transaction contains its DDL and its ledger INSERT, and the DDL fails. What is in the ledger afterwards?"
+    options:
+      - text: "No row for that migration, because the failed transaction rolled back the ledger INSERT along with the DDL"
+        correct: true
+      - "A row for that migration marked as failed"
+      - "A row for that migration, because the INSERT ran before the DDL failed"
+      - "A row for the previous migration, duplicated"
+    explain: "The INSERT and the DDL share a transaction, so a failure rolls both back. The ledger is left exactly as it was, with no row for the migration that did not land."
+  - id: e-fo-down-source
+    question: "Where does a down migration come from?"
+    options:
+      - text: "It is a second SQL file written by hand to reverse what the up did"
+        correct: true
+      - "The tool generates it automatically by inverting the up migration's statements"
+      - "PostgreSQL records the inverse of each statement and replays it on request"
+      - "It is the previous migration, re-applied"
+    explain: "A down is hand-written: the author writes the statements that undo the up. It is neither generated nor inferred, which is part of why it can be wrong or impossible."
+  - id: e-fo-down-loses-data
+    question: "A migration added a price column and backfilled it. Its down drops the column, and then the up is applied again. What do the rows hold for price?"
+    options:
+      - text: "NULL, because the down removed the column's values and the up only restores the column's shape"
+        correct: true
+      - "The original backfilled values, which the down preserved"
+      - "Zero, the default for an integer column"
+      - "The values, because dropping and re-adding a column keeps its data in the catalog"
+    explain: "A down restores the shape that is written in the migration's SQL, never the data, which was never in the migration. Dropping the column discards its values for good."
+  - id: e-fo-no-down
+    question: "A migration collapses each sku, turning 'A-100' into 'A' and 'B-200' into 'B'. Why can it have no down?"
+    options:
+      - text: "Because the information the inverse would need, the part after the dash, is gone from the database entirely"
+        correct: true
+      - "Because an UPDATE can never be reversed by another UPDATE"
+      - "Because the migration did not record a down file"
+      - "Because string functions are not allowed in a down migration"
+    explain: "The down would have to restore '-100' and '-200', and those were destroyed by the up. The migration is not reversible in principle, not merely hard to reverse."
+  - id: e-fo-fix-in-prod
+    question: "A migration deployed to production adds a CHECK that makes a valid insert fail. What is the right fix?"
+    options:
+      - text: "A new migration that drops the bad constraint, moving the history forward past the mistake"
+        correct: true
+      - "Run the bad migration's down to undo it"
+      - "Edit the bad migration's file and re-run the runner"
+      - "Delete the bad migration's ledger row so the system forgets it ran"
+    explain: "In production the fix goes forward: a new migration corrects the mistake. The down was written at the same time as the broken up, by the same person, and has almost certainly never run against real data."
+  - id: e-fo-ledger-grows
+    question: "What is true of the schema_migrations ledger in a forward-only workflow?"
+    options:
+      - text: "It only ever grows: a row goes in when a migration runs and is never taken out"
+        correct: true
+      - "A row is deleted whenever a later migration undoes an earlier one's effect"
+      - "It holds only the migrations that affect the current schema"
+      - "It is rewritten on each deploy to match the files on disk"
+    explain: "The ledger is append-only. Even a migration later undone by another keeps its row, because the ledger is a log of what ran, not a description of the current schema."
+  - id: e-fo-down-in-dev
+    question: "Where is a down migration genuinely the right tool?"
+    options:
+      - text: "In development, against a database you can throw away, while you are still iterating on a migration that has not shipped"
+        correct: true
+      - "In production, as the first response to any migration that caused an incident"
+      - "In production, to roll back a migration that touched data"
+      - "Nowhere: down migrations serve no purpose"
+    explain: "Down migrations belong where the database is disposable: your laptop, while writing a migration. Deleting a ledger row there is fine, because there is no shared history to protect."
+  - id: e-fo-additive-reversible
+    question: "Why is an additive change, such as adding a nullable column, called reversible by design?"
+    options:
+      - text: "Because nothing is dropped, so the down only removes what the up added and loses no data"
+        correct: true
+      - "Because additive changes do not need a down migration at all"
+      - "Because PostgreSQL can reverse any ADD COLUMN automatically"
+      - "Because a nullable column is stored outside the table"
+    explain: "An additive change takes nothing away, so its inverse is honest: dropping the added column restores the exact prior state. That is the one kind of migration whose 'reversible' is not a lie."
+  - id: e-fo-defer-destructive
+    question: "A change needs to drop a column. How does the forward-only discipline handle the destructive step?"
+    options:
+      - text: "It is separated into its own migration and run last, so everything up to it is reversible and only the final step is not"
+        correct: true
+      - "The drop is combined with the additive work so it all reverses together"
+      - "The drop is run first so the risk is taken early"
+      - "The drop is avoided by keeping the column forever"
+    explain: "The destructive step is isolated and deferred: additive migrations first, the irreversible drop last and alone. That way you can roll back to just before the drop, and only the final migration carries the risk."
+  - id: e-fo-argument-against-down
+    question: "What is the core argument against running a down migration in production during an incident?"
+    options:
+      - text: "The down is untested code, written beside the broken up, reached for at the worst possible moment"
+        correct: true
+      - "Down migrations are slower than forward migrations"
+      - "PostgreSQL forbids running a down against a production database"
+      - "The down would lock the table for longer than the up did"
+    explain: "The down was written at the same time as the up that turned out wrong, by the same person, and has almost certainly never run against real data. An incident is the worst time to run untested code."
+  - id: e-fo-honest-lossy-impossible
+    question: "Sorting common migrations by their down, which grouping is correct?"
+    options:
+      - text: "Additive changes have an honest down; a dropped-and-refilled column has a lossy down; an in-place transform can have an impossible down"
+        correct: true
+      - "Every migration has an honest down if it is written carefully enough"
+      - "Only DROP statements have a down; everything else is irreversible"
+      - "Additive changes are impossible to reverse; transforms are the easy case"
+    explain: "The three cases are honest (additive, nothing lost), lossy (the shape comes back but the data does not), and impossible (the information the inverse needs is gone). Which one a migration is decides whether its down can be trusted."
+  - id: e-su-read-lock
+    question: "How can you see which lock a schema change takes before it finishes?"
+    options:
+      - text: "Run it inside an open transaction and read pg_locks before committing, because a lock is held until its transaction ends"
+        correct: true
+      - "Read pg_locks after the statement commits, when the lock is recorded"
+      - "The lock mode is printed in the statement's command tag"
+      - "Only the server log records locks, and only at the end of the statement"
+    explain: "A lock is held until its transaction ends. Running the change in an open transaction and querying pg_locks before committing shows the lock while it is still held."
+  - id: e-su-access-exclusive
+    question: "A change holds an AccessExclusiveLock on a table. Who can use the table while it is held?"
+    options:
+      - text: "No one: it conflicts with every other lock, including the AccessShareLock a plain SELECT takes"
+        correct: true
+      - "Readers can continue; only writers are blocked"
+      - "Writers can continue; only readers are blocked"
+      - "Everyone, because AccessExclusiveLock only blocks other schema changes"
+    explain: "AccessExclusiveLock is the strongest table lock and conflicts with all others, so while it is held no one reads or writes the table."
+  - id: e-su-constant-vs-volatile
+    question: "Why does ADD COLUMN ... DEFAULT false leave the table's file alone while ADD COLUMN ... DEFAULT random() rewrites it?"
+    options:
+      - text: "A constant default is stored once in the catalog; a volatile default must be evaluated per row, so every row is written"
+        correct: true
+      - "A boolean is narrower than a double, so only the double needs a rewrite"
+      - "A volatile default takes a stronger lock than a constant one"
+      - "The constant default is nullable and the volatile one is not"
+    explain: "The fast path needs one value for every row. A constant is evaluated once and kept as a missing value in the catalog; a volatile function can differ per row, so each row gets its own value and the table is rewritten."
+  - id: e-su-not-null-safe
+    question: "What is the safe way to add a NOT NULL constraint to a large, live table?"
+    options:
+      - text: "Add a CHECK (col IS NOT NULL) NOT VALID, then VALIDATE it, so the scan runs under a lock that does not block reads and writes"
+        correct: true
+      - "Run SET NOT NULL directly, which is always instant"
+      - "Add the column again with a default so the old rows are filled"
+      - "Drop the column and re-create it as NOT NULL"
+    explain: "SET NOT NULL scans the whole table under AccessExclusiveLock. Adding the constraint NOT VALID skips the scan, and VALIDATE does the scan under ShareUpdateExclusiveLock, which does not block reads or writes."
+  - id: e-su-cic-buys-costs
+    question: "What does CREATE INDEX CONCURRENTLY buy, and what does it cost?"
+    options:
+      - text: "It builds without blocking writers, but cannot run inside a transaction and can leave an invalid index if it fails"
+        correct: true
+      - "It builds faster, but holds AccessExclusiveLock for the whole build"
+      - "It never fails, but uses twice the disk permanently"
+      - "It runs inside a transaction, but blocks reads while it builds"
+    explain: "CONCURRENTLY takes only ShareUpdateExclusiveLock so writes continue, at two costs: it is refused inside a transaction (25001), and a failed build leaves an invalid index to clean up."
+  - id: e-su-fk-not-valid
+    question: "What does adding a foreign key NOT VALID and then running VALIDATE CONSTRAINT achieve?"
+    options:
+      - text: "The key enforces new rows immediately under a brief lock, and the scan of existing rows runs later under a weaker lock"
+        correct: true
+      - "It skips checking existing rows forever, so the constraint is never really enforced"
+      - "It validates existing rows twice, once on add and once on validate"
+      - "It avoids taking any lock at all"
+    explain: "Adding the key NOT VALID is fast and enforces new writes at once; VALIDATE then checks the existing rows under a lock that does not block writes. It is the same split as the not-null case."
+  - id: e-su-type-change-rewrite
+    question: "Why does ALTER COLUMN ... TYPE bigint have no NOT VALID form?"
+    options:
+      - text: "Because the work is a rewrite: every value is rebuilt in the new type, and a rewrite cannot be made cheap"
+        correct: true
+      - "Because bigint is not a valid target type for an integer column"
+      - "Because NOT VALID only applies to constraints, and the change is still instant"
+      - "Because the change takes no lock and so needs no safe form"
+    explain: "Some changes are a rewrite of every row and there is no shortcut. The safe path is not a cleverer ALTER but to add a new column, backfill it, switch over and drop the old one."
+  - id: e-su-queue-behind
+    question: "A migration waits 30 seconds for a lock another transaction holds. What is the effect on other queries?"
+    options:
+      - text: "Queries that arrive while the migration waits queue behind it, so a brief block can stall many unrelated statements"
+        correct: true
+      - "Only the migration is delayed; other queries proceed as normal"
+      - "The migration is cancelled automatically after one second"
+      - "Other queries jump ahead of the waiting migration"
+    explain: "A statement waiting for a lock queues behind the holder, and statements arriving after it queue behind the waiter. This is why a short lock_timeout before a migration matters: it keeps a change that cannot get its lock from building a pile-up."
+  - id: e-su-lock-timeout-5503
+    question: "A migration sets lock_timeout to 150ms and cannot get its lock in time. What happens?"
+    options:
+      - text: "It gives up with 55P03 LockNotAvailable rather than joining the queue of waiters"
+        correct: true
+      - "It waits the full lock_timeout and then acquires the lock anyway"
+      - "It cancels every transaction ahead of it and takes the lock"
+      - "It downgrades to a weaker lock and proceeds"
+    explain: "lock_timeout bounds how long a statement waits for a lock. When it expires the statement fails with 55P03, which is how a change that cannot get its lock backs out cleanly instead of blocking everything behind it."
+  - id: e-su-drop-column-fast
+    question: "DROP COLUMN takes an AccessExclusiveLock. Why is it still a fast, safe change?"
+    options:
+      - text: "Because it only marks the column dead in the catalog and does not rewrite the table; the space is reclaimed later by VACUUM"
+        correct: true
+      - "Because AccessExclusiveLock is actually a weak lock despite its name"
+      - "Because dropping a column rewrites the table but does so instantly"
+      - "Because DROP COLUMN does not take any lock in practice"
+    explain: "The lock's name tells you who is blocked, not for how long. DROP COLUMN is a catalog change: it marks the column dead and returns at once, leaving the bytes for VACUUM to reclaim."
+  - id: e-xc-rename-breaks
+    question: "Renaming a column runs instantly and locks almost nothing. Why can it still be an outage?"
+    options:
+      - text: "Because during a rolling deploy the old code and the new code run at once, and a rename satisfies only one of them"
+        correct: true
+      - "Because a rename rewrites the table under a heavy lock"
+      - "Because a rename cannot run inside a transaction"
+      - "Because renaming a column deletes its data"
+    explain: "The danger is the gap between schema and code, not the lock. The instant the rename commits, the still-running old code's SELECT of the old name fails with 42703, while the new code's works. There is no moment both are satisfied."
+  - id: e-xc-sequence
+    question: "What defines the expand-migrate-contract sequence?"
+    options:
+      - text: "Every intermediate schema works with both the code before it and the code after it"
+        correct: true
+      - "Each step takes a weaker lock than the one before"
+      - "The whole change runs in a single transaction"
+      - "The destructive step runs first so the rest is safe"
+    explain: "The breaking change is split into a sequence where every schema in between is compatible with its neighbouring code versions. That overlap is exactly what a rolling deploy needs."
+  - id: e-xc-expand-safe
+    question: "Why is the expand release, which adds a new nullable column, the safe one?"
+    options:
+      - text: "Because it takes the lock only for a moment, rewrites nothing, and is invisible to old code"
+        correct: true
+      - "Because it rewrites the table while no one is reading"
+      - "Because it drops the old column at the same time"
+      - "Because a nullable column cannot be read by the application"
+    explain: "Adding a nullable column is the safest change there is: a brief lock, no rewrite, and nothing reads it yet. The release can be deployed and left to sit."
+  - id: e-xc-dualwrite-before-backfill
+    question: "Why does dual-writing come before the backfill?"
+    options:
+      - text: "So that once writes keep both columns in step, the only rows still missing the new value are the fixed set that already existed"
+        correct: true
+      - "Because the backfill cannot run while the application is writing"
+      - "Because dual-writing fills the old rows, making the backfill unnecessary"
+      - "Because the backfill must run before any new writes arrive"
+    explain: "Dual-writing first stops the problem from growing: new and updated rows already carry the new column, so the backfill only has to catch up the fixed set of pre-existing rows, not a moving target."
+  - id: e-xc-backfill-null-scoped
+    question: "Why is the backfill scoped to the rows where the new column is null?"
+    options:
+      - text: "So it touches only the rows that need it, which makes it safe to re-run and keeps it from fighting the dual-write"
+        correct: true
+      - "Because a backfill may only update one row at a time"
+      - "Because null rows are the only ones the application can see"
+      - "Because an unscoped UPDATE is not allowed on a live table"
+    explain: "The null predicate means the backfill only fills rows that still need it. A second run finds nothing, and it never overwrites a value the dual-write has already set."
+  - id: e-xc-keep-old-after-switch
+    question: "After the code switches to reading the new column, why is the old column kept for now?"
+    options:
+      - text: "As a tested fallback: if the new release is rolled back, the old code reading the old column still works"
+        correct: true
+      - "Because dropping a column requires a separate tool"
+      - "Because the new column is not yet populated"
+      - "Because the old column is needed to validate the new one on every read"
+    explain: "The risky switch happens while a fallback is in place. The old column was never removed or allowed to drift, so a rollback to the old code is safe. Only once nothing uses the old column does contract remove it."
+  - id: e-xc-contract-precondition
+    question: "What must be true before the contract step drops the old column?"
+    options:
+      - text: "Every deployed instance reads and writes the new column, and no code touches the old one"
+        correct: true
+      - "The new column has been added but not yet backfilled"
+      - "The application has been stopped for the duration of the drop"
+      - "At least one instance still reads the old column as a safety net"
+    explain: "Dropping the column is the one irreversible step and comes last and alone. Its precondition is that no running code uses the old column, so there is no reader left to break."
+  - id: e-xc-type-change
+    question: "How does the same expand-migrate-contract shape widen a column's type without a blocking rewrite?"
+    options:
+      - text: "Add a new wider column, backfill it online, switch over, then drop the old column and rename the new one"
+        correct: true
+      - "Run ALTER COLUMN TYPE directly, which never rewrites"
+      - "Change the type inside a single transaction with the application paused"
+      - "Store the wider values in a side table joined at read time forever"
+    explain: "Instead of ALTER COLUMN TYPE, which rewrites the whole table under AccessExclusiveLock, you spread the same writing out: a new column, an online backfill under light locks, a switch, and a final contract."
+  - id: e-xc-overlap-invariant
+    question: "At the overlap, after expand and migrate but before contract, what is true?"
+    options:
+      - text: "The old code's read of the old column and the new code's read of the new column both succeed against one schema"
+        correct: true
+      - "Only the new code works; the old code is already broken"
+      - "Neither column can be read until contract completes"
+      - "The schema is locked and no reads succeed"
+    explain: "The invariant is that at no point does running code meet a schema it cannot use. At the overlap both columns exist and agree, so both code versions work, which is exactly what the naive rename lacked."
+  - id: e-xc-rule
+    question: "What is the one-sentence rule the lesson reduces to?"
+    options:
+      - text: "Never change in place what deployed code depends on; make the breaking change a sequence of compatible changes and defer the contract until the old thing is truly unused"
+        correct: true
+      - "Always run schema changes during a maintenance window with the application stopped"
+      - "Rename columns freely, since the lock is light"
+      - "Combine expand, migrate and contract into one deploy to minimise releases"
+    explain: "A breaking change is not a change but a sequence of compatible ones: expand adds, migrate fills and switches, contract removes once nothing uses the old thing. The clean schema is reached with no incompatible moment."
+  - id: e-bf-two-costs
+    question: "What are the two costs of filling a column with a single UPDATE over a whole large table?"
+    options:
+      - text: "It locks every row it writes until the transaction commits, and it leaves a dead row version for every row it updates"
+        correct: true
+      - "It rewrites the table's file and rebuilds every index immediately"
+      - "It takes an AccessExclusiveLock and blocks all reads"
+      - "It cannot be run more than once and corrupts the table if interrupted"
+    explain: "A single-statement backfill holds a row lock on every row until it commits, and creates one dead tuple per updated row, all at once. Both costs scale with the table, so the statement is instant on a thousand rows and an outage on a hundred million."
+  - id: e-bf-5503-proves
+    question: "During a naive backfill, a concurrent UPDATE of one row gives up with 55P03 under a lock_timeout. What does that prove?"
+    options:
+      - text: "The backfill holds a row lock on that row, so the application's write cannot proceed until the backfill commits"
+        correct: true
+      - "The backfill has corrupted the row"
+      - "The concurrent write was itself malformed"
+      - "The table is missing an index on the updated column"
+    explain: "The concurrent write waits for a row lock the backfill is holding, and lock_timeout makes it give up with 55P03. For as long as the single-statement backfill runs, it holds the application's rows shut."
+  - id: e-bf-commit-between
+    question: "In a batched backfill, why does each batch commit before the next begins?"
+    options:
+      - text: "Because committing releases the batch's row locks, so the application's writes can slot in between batches"
+        correct: true
+      - "Because a transaction may contain only one UPDATE"
+      - "Because the commit is what computes the next batch's range"
+      - "Because without a commit the batches would run in parallel"
+    explain: "The commit is the point of batching. Row locks are released when a transaction commits, so between batches the application's writes go through, and a batch holds at most its own rows for the short time it runs."
+  - id: e-bf-cursor-vs-offset
+    question: "Why walk the key with a cursor (WHERE id > :last ORDER BY id LIMIT 200) instead of LIMIT 200 OFFSET n?"
+    options:
+      - text: "Because OFFSET still reads and discards every row before the offset, so each batch gets slower, while the cursor reads only the rows it will touch"
+        correct: true
+      - "Because OFFSET is not allowed inside an UPDATE"
+      - "Because the cursor locks fewer rows than OFFSET"
+      - "Because OFFSET skips rows that the cursor would process"
+    explain: "OFFSET does not skip cheaply: the database reads and throws away all the rows before the offset, so the last batch rereads almost the whole table. Keyset pagination reads only the batch's own rows, so every batch costs the same."
+  - id: e-bf-predicate
+    question: "Each batch carries WHERE full_name IS NULL. Beyond finding unfinished rows, what does that predicate give the job?"
+    options:
+      - text: "It makes the job safe to re-run and safe beside the dual-write, since a second pass finds nothing and it never overwrites a value already set"
+        correct: true
+      - "It makes each batch run inside its own transaction automatically"
+      - "It forces PostgreSQL to use a sequential scan"
+      - "It prevents the application from writing while the batch runs"
+    explain: "Scoping to the rows that still need it means a re-run costs almost nothing, the job never fights the dual-write, and it never overwrites a value the application has since set."
+  - id: e-bf-bounds-dead
+    question: "Why does batching keep the table's dead rows bounded, while the single UPDATE does not?"
+    options:
+      - text: "Because once a batch commits, its dead rows become eligible for VACUUM, so autovacuum cleans up after each batch; the single statement gives VACUUM no opening until it commits"
+        correct: true
+      - "Because a batched UPDATE creates no dead rows"
+      - "Because VACUUM runs inside each batch's transaction"
+      - "Because the single UPDATE reuses the old row versions in place"
+    explain: "A batch commits and its dead tuples become reclaimable, so autovacuum keeps the table's dead rows to roughly one batch. The single statement's dead rows are not reclaimable until the whole statement commits, so they all pile up."
+  - id: e-bf-batch-lock
+    question: "What lock does a batch hold on the table, and for how long?"
+    options:
+      - text: "A RowExclusiveLock, the ordinary write lock, held only until the batch commits"
+        correct: true
+      - "An AccessExclusiveLock, held for the whole job"
+      - "A ShareLock that blocks writers until the backfill finishes"
+      - "No lock at all, because batches are read-only"
+    explain: "Each batch takes the ordinary RowExclusiveLock that every UPDATE takes, and the moment it commits that lock is gone. A batched backfill is a rapid series of short lock-and-release cycles."
+  - id: e-bf-resumable
+    question: "A batched backfill is interrupted after two batches. Why can it restart with no saved checkpoint?"
+    options:
+      - text: "Because the predicate full_name IS NULL finds exactly the rows left, so the work remaining is a property of the data, not a counter"
+        correct: true
+      - "Because the job writes its progress to a checkpoint file after each batch"
+      - "Because the interrupted batch is automatically retried by PostgreSQL"
+      - "Because the backfill locks the whole table until it is complete"
+    explain: "The remaining work is whatever rows still match the predicate, which the data itself records. An interruption loses at most the one batch in flight, and the restart cannot drift because there is no counter to drift."
+  - id: e-bf-computed
+    question: "The new value must be computed by joining each user to a titles table. How does that change the batched job?"
+    options:
+      - text: "Not in shape: the join runs inside each batch's UPDATE over that batch's few hundred rows, under the same bounded, committed, resumable rules"
+        correct: true
+      - "It forces the whole backfill into a single transaction"
+      - "It requires OFFSET pagination instead of a cursor"
+      - "It means the predicate can no longer scope the job"
+    explain: "A computed or joined backfill obeys the same rules: bounded batches, a cursor, a predicate and a commit between. The join simply runs inside each batch over that batch's rows."
+  - id: e-bf-reframing
+    question: "What is the single reframing the whole lesson rests on?"
+    options:
+      - text: "A backfill is a background job of bounded, committed, resumable batches, not a single migration statement"
+        correct: true
+      - "A backfill is a schema change and belongs in the migrate step"
+      - "A backfill must hold one transaction open to stay consistent"
+      - "A backfill should run with the application stopped"
+    explain: "Everything follows from treating the backfill as a background job: bounded batches, a commit between them, a predicate, a cursor, and resumability from the data, reaching the same end state as the naive update without ever holding the table shut."
+  - id: e-pl-migrate-step
+    question: "In a deployment pipeline, what does the migrate step do and what decides what it applies?"
+    options:
+      - text: "It applies the migrations the ledger has not recorded, before the new code rolls out; the ledger decides what is pending"
+        correct: true
+      - "It diffs the schema against the code and applies whatever is missing"
+      - "It applies every migration file on every deploy"
+      - "It applies only the single newest migration file"
+    explain: "The migrate step is the ledger-driven runner, run by the pipeline before the new code deploys, so the code rolls out against a schema that already has its changes."
+  - id: e-pl-order
+    question: "Why must the migration run before the code that depends on it?"
+    options:
+      - text: "Because new code deployed before its migration reads a column that is not there yet and fails with 42703"
+        correct: true
+      - "Because the ledger must be updated before the code starts"
+      - "Because migrations take longer than code deploys"
+      - "Because the code cannot connect until the migration commits"
+    explain: "Expand runs before the code that reads the new column; contract runs after the last reader is gone. Code and schema move in a fixed order, the schema change always leading the code that needs it."
+  - id: e-pl-advisory-lock
+    question: "Why does the migrator take a session advisory lock before it does anything?"
+    options:
+      - text: "So that two deploys triggered at once cannot both apply the migrations; one gets the lock and the other backs off"
+        correct: true
+      - "So the migration's table is locked against application writes"
+      - "So the migration can run without a transaction"
+      - "So the ledger is protected from concurrent reads"
+    explain: "A pipeline can run twice at once from two triggers or two machines. pg_try_advisory_lock on a well-known key returns True to the first deploy and False to the second, turning a race into an orderly queue."
+  - id: e-pl-idempotent
+    question: "The migrate step is idempotent. What does that mean in practice?"
+    options:
+      - text: "Running it again over the same ledger applies nothing, because it asks the ledger every time and does only what is missing"
+        correct: true
+      - "It can be run only once per deploy and errors on a second run"
+      - "It re-applies every migration to be sure they took"
+      - "It keeps its own record of what has run, separate from the ledger"
+    explain: "The step keeps no idea of its own of what has run; it asks the ledger and does only what is missing. That is what lets a failed deploy be re-run, or one deploy be run on five environments with one command."
+  - id: e-pl-boot-gate
+    question: "Why does the application check the ledger on boot before it serves?"
+    options:
+      - text: "Because a deploy can be partial, so the boot gate refuses to serve until the migration the code requires is recorded"
+        correct: true
+      - "Because the ledger must be read to open a database connection"
+      - "Because the application applies its own migrations on boot"
+      - "Because the ledger holds the application's configuration"
+    explain: "Ordering the migrate step before the rollout is not quite enough, because a deploy can be partial. The application checks that its required migration is present and refuses to serve otherwise: the belt to the migrate step's braces."
+  - id: e-pl-compatible
+    question: "Why must a pipeline migration be compatible with the code already running?"
+    options:
+      - text: "Because during a rolling deploy the old and new code run at once, so the migration must work for both, which keeps it additive"
+        correct: true
+      - "Because the pipeline runs migrations after the code, not before"
+      - "Because incompatible migrations take a stronger lock"
+      - "Because the ledger rejects incompatible migrations"
+    explain: "A rolling deploy has both versions live at once, so a migration has to suit both. An additive migration keeps both old and new readable; an in-place rename breaks the still-running old code the instant it applies."
+  - id: e-pl-halt
+    question: "A migration in the migrate step fails with 42P01. What does the pipeline do, and what is the fix?"
+    options:
+      - text: "The deploy halts and the new code is never rolled out; the fix is a corrected migration in the next deploy, forward-only"
+        correct: true
+      - "The pipeline skips the failed migration and continues the deploy"
+      - "The pipeline edits the failed migration and retries it in place"
+      - "The pipeline rolls the ledger back to before the first migration"
+    explain: "The failing migration rolls back cleanly in its own transaction, the ledger is untouched, and the pipeline treats the non-zero exit as a stop, so the old code keeps running against the old schema. The fix goes forward as a new migration."
+  - id: e-pl-split-long
+    question: "Why does a long backfill run as a separate job rather than inside the deploy's migrate step?"
+    options:
+      - text: "Because the deploy step must be quick, so the fast DDL runs in the deploy and the slow backfill runs on its own schedule off the critical path"
+        correct: true
+      - "Because a backfill cannot run in the same database as a migration"
+      - "Because the backfill needs a stronger lock than the deploy allows"
+      - "Because the pipeline cannot run Python"
+    explain: "A deploy step has to be fast because the pipeline, and often a human, waits on it. The fast DDL that adds the column returns at once; the backfill of many rows runs as a separate, resumable job the deploy does not wait for."
+  - id: e-pl-four-deploys
+    question: "A single breaking change is shipped as four deploys. What do they share?"
+    options:
+      - text: "Each is an ordinary, independent, forward-only pipeline run that leaves a fully working system"
+        correct: true
+      - "Each must run within the same maintenance window"
+      - "Each rolls the previous one back before applying its own change"
+      - "Each requires the application to be stopped"
+    explain: "The four deploys, expand plus dual-write, backfill, read-new, and contract, are each a normal pipeline run leaving a working system, so the change can pause at any step or roll back to the previous deploy."
+  - id: e-pl-rules
+    question: "Which statement captures the rules a pipeline migration lives by?"
+    options:
+      - text: "Run it in the pipeline before the dependent code, one migrator at a time behind an advisory lock, idempotent and forward-only, additive, with long data work split off"
+        correct: true
+      - "Run every migration twice to be sure, and keep the ledger trimmed to the current schema"
+      - "Run migrations after the code, in parallel across machines, editing failed ones in place"
+      - "Run migrations only during downtime, with the application stopped and the ledger reset"
+    explain: "Migrations are code the pipeline runs under a handful of rules: before the dependent code, one migrator at a time, idempotent and forward-only, compatible with the running code (hence additive), and with long data work in a separate job."
+  - id: e-mf-transactional
+    question: "A two-statement migration fails on its second statement, run in one transaction on PostgreSQL. What does it leave behind?"
+    options:
+      - text: "Nothing: transactional DDL rolls the first statement back too, so the schema and ledger are untouched"
+        correct: true
+      - "The first statement's change, committed, and no ledger row"
+      - "Both statements' changes, since DDL cannot be rolled back"
+      - "A half-written table that must be repaired by hand"
+    explain: "PostgreSQL wraps DDL in the transaction, so a failure rolls the whole migration back. A failed PostgreSQL migration is usually something you can fix and re-run, with no half-applied state."
+  - id: e-mf-nontransactional
+    question: "The same two statements run on a database that auto-commits each DDL statement. What does a failure on the second leave?"
+    options:
+      - text: "The first statement's change committed and left in place, a half-applied migration someone must clean up by hand"
+        correct: true
+      - "Nothing, because the failure rolls both statements back"
+      - "An error that prevents either statement from committing"
+      - "A ledger row marking the migration as partially applied"
+    explain: "Without transactional DDL, each statement commits on its own. Statement one stays, statement two fails, and nothing undoes the part that succeeded. Knowing which kind of database you are on decides what a failure costs."
+  - id: e-mf-cic-not-wrappable
+    question: "Why must CREATE INDEX CONCURRENTLY live in its own migration, outside any transaction?"
+    options:
+      - text: "Because it commits internally in several steps and is refused inside a transaction block with 25001"
+        correct: true
+      - "Because it is slower than a plain CREATE INDEX"
+      - "Because it takes AccessExclusiveLock and would block the transaction"
+      - "Because it cannot be recorded in the ledger"
+    explain: "CONCURRENTLY builds in several internally-committed steps so writes continue, which is why running it inside a transaction raises 25001 ActiveSqlTransaction. It therefore lives outside the all-or-nothing guarantee."
+  - id: e-mf-invalid-index
+    question: "A CREATE UNIQUE INDEX CONCURRENTLY fails on duplicate data. What does it leave behind, and why?"
+    options:
+      - text: "An index with indisvalid = false, because the build is not wrapped in a transaction and does not clean up after a failure"
+        correct: true
+      - "Nothing, because the failed build rolls back like any statement"
+      - "A valid index that simply skipped the duplicate rows"
+      - "A lock that must be released before the table can be used"
+    explain: "Because the concurrent build is not in a transaction, a failure does not clean up after itself. It leaves an invalid index in pg_index, which the planner ignores but which still exists and holds the name you wanted."
+  - id: e-mf-recover-index
+    question: "How do you recover from an invalid index left by a failed concurrent build?"
+    options:
+      - text: "Find it via pg_index where not indisvalid, DROP it, fix the cause, and build a correct one, forward"
+        correct: true
+      - "Run REINDEX to repair the invalid index in place"
+      - "Mark it valid by updating pg_index directly"
+      - "Leave it, since the planner ignores it anyway"
+    explain: "pg_index.indisvalid finds the leftovers. The fix is forward: drop the invalid index, remove the cause (here the duplicate), and rebuild. A good runner checks for invalid indexes after a failed concurrent build."
+  - id: e-mf-idempotent-ddl
+    question: "What does writing migrations with IF NOT EXISTS and IF EXISTS buy when a migration failed partway and is retried?"
+    options:
+      - text: "The already-done statements become no-ops instead of erroring, so the retry finishes the work it did not reach"
+        correct: true
+      - "It makes the migration run inside a transaction automatically"
+      - "It removes the need for a ledger"
+      - "It lets two migrators run at once safely"
+    explain: "IF NOT EXISTS on creates and IF EXISTS on drops make a migration converge from wherever a previous run left off, turning a rolled-back migration into a clean re-run and making a half-applied one recoverable at all."
+  - id: e-mf-one-change
+    question: "A migration bundles an ordinary column add with a CONCURRENTLY index build and fails with 25001. What does keeping one change per migration give here?"
+    options:
+      - text: "The column goes in a transactional migration and the index in its own, so each succeeds and a failure has the smallest blast radius"
+        correct: true
+      - "The bundle works once the statements are reordered"
+      - "The index build becomes transactional"
+      - "The column add no longer needs a lock"
+    explain: "The non-transactional CONCURRENTLY step cannot share a transaction, so the bundle is split: a transactional migration for the column and its own for the index. A migration that does one thing has the smallest blast radius when it fails."
+  - id: e-mf-lock-timeout
+    question: "A migration cannot get its lock because another session holds the table, and it has lock_timeout set. What does a failure show, and what is left behind?"
+    options:
+      - text: "It gives up with 55P03, and because it ran in a transaction the timeout aborts the whole migration, leaving nothing"
+        correct: true
+      - "It waits forever, since lock_timeout does not apply to migrations"
+      - "It half-applies the migration up to the blocked statement"
+      - "It records the migration in the ledger and retries later"
+    explain: "Not every failure is a bad statement. With lock_timeout the waiting migration gives up with 55P03, and the transaction aborts the whole thing, so a migration that cannot get its lock backs out entirely rather than half-running or blocking forever."
+  - id: e-mf-crash-atomic
+    question: "A migration creates a table and records its version, then the process is killed before commit. What is true afterwards?"
+    options:
+      - text: "Neither change survives: the table does not exist and the ledger does not hold the version, because they are in one transaction"
+        correct: true
+      - "The table exists but the ledger does not hold the version"
+      - "The ledger holds the version but the table does not exist"
+      - "Both survive, because the statements already ran"
+    explain: "The schema change and its ledger row are in the same transaction, committing together or not at all. So the ledger can never claim a migration that did not land nor miss one that did, even across an abrupt kill."
+  - id: e-mf-rule
+    question: "Which set of habits does the lesson give for migrations that can fail?"
+    options:
+      - text: "Know what your database rolls back, wrap what you can, isolate what you cannot like CONCURRENTLY, write idempotent DDL, and keep one change per migration fixing forward"
+        correct: true
+      - "Always run a down migration first, then the up, to be safe"
+      - "Run every migration outside a transaction so failures are visible"
+      - "Keep migrations large so there are fewer of them to fail"
+    explain: "The aim through all five habits is one property: every way a migration can fail leaves a state you can retry into, never one you have to repair by hand, which is what makes schema change safe to automate."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task here is handed a cluster of its own, built with `initdb` in the folder it works in, on a port of its own, listening on `127.0.0.1` with its socket in that folder, with autovacuum off and `deadlock_timeout` low. You write a Python program with `psycopg` and drive it to leave three files behind, and each task is graded by reading those files.
+
+    A psycopg connection is not autocommit by default, so where a task runs one-shot statements open the connection with `autocommit=True`, and where it needs a transaction held open to show a lock or a half-applied state, open a second connection and leave it uncommitted. Figures that a shared four-core machine cannot reproduce are not asked for: every line a check compares is an exact SQLSTATE, a boolean, a lock-mode name or a small count. Begin each file with the heading the task names, written exactly, so the file says what it holds.
+  tasks:
+    - id: p-mg-runner-and-ledger
+      title: "A migration runner, forward and idempotent, and what a down cannot undo"
+      goal: |
+        Work in `/home/learner/lab/exam-m62/t1`. A cluster has been built for you in `pgd` on port 6420, with autovacuum off. Write a program `prog.py` in that folder, with a `schema_migrations(version text primary key)` ledger and three migrations 001 (create `widgets(id int primary key, name text)`), 002 (add a `price int` column) and 003 (add a `sku text` column), and a runner that applies the pending ones each in its own transaction with the ledger insert. Drive it to leave three files behind.
+
+        Record in `apply.txt`, beginning with the line `=== migrations applied forward, each recorded in the ledger`, the runner applied forward and then idempotent. Apply the pending migrations and print `first run applied: 001 002 003` and `ledger after first run: 001 002 003`; run the runner a second time over the same ledger and print `second run applied: (nothing)` and `ledger after second run: 001 002 003`, to show the ledger decides what is left to do.
+
+        Record in `forward.txt`, beginning with the line `=== a bad migration is corrected forward; the ledger only grows`, a bad migration fixed forward. With 001-003 applied and a widget inserted, apply a migration 004 that adds a constraint the existing row passes but that refuses a valid insert, catch the refusal and print `before the fix, a valid insert is refused: 23514 CheckViolation`; then apply a migration 005 that drops the bad constraint, run the insert again and print `after 005 drops the bad constraint, the insert is accepted`; then print `ledger, append-only: 001 002 003 004 005`, with 004 still recorded beside the 005 that fixed it.
+
+        Record in `down.txt`, beginning with the line `=== a down restores a column's shape, never the data in it`, what a down can and cannot undo. With 001-003 applied, print `columns after 001-003: id|name|price|sku`; apply an additive migration 006 that adds a nullable column and then its down that drops it, and print `after 006 up then down: id|name|price|sku` to show the additive change is reversible by design; then insert a widget with `price` 10, drop and re-add the `price` column, and print `price before the round trip: 10` and `price after drop and re-add: NULL`, to show a down restores the shape but not the data.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m62/t1
+      setup: |
+        mkdir -p /home/learner/lab/exam-m62/t1
+        cd /home/learner/lab/exam-m62/t1
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6420
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m62/t1'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'A psycopg connection opened with autocommit=True can still wrap each migration in an explicit transaction with `with conn.transaction():`, so the DDL and its ledger insert commit together'
+        - 'The pending set is the migration versions not already present in schema_migrations; sort them so they apply in order'
+        - 'A column''s values are gone the moment it is dropped, so re-adding it gives every row NULL'
+      checks:
+        - name: "the runner applied forward, then idempotent"
+          run: cd /home/learner/lab/exam-m62/t1 && test -s apply.txt && cat apply.txt
+          expect: |
+            === migrations applied forward, each recorded in the ledger
+            first run applied: 001 002 003
+            ledger after first run: 001 002 003
+            second run applied: (nothing)
+            ledger after second run: 001 002 003
+        - name: "a bad migration corrected forward, ledger append-only"
+          run: cd /home/learner/lab/exam-m62/t1 && test -s forward.txt && cat forward.txt
+          expect: |
+            === a bad migration is corrected forward; the ledger only grows
+            before the fix, a valid insert is refused: 23514 CheckViolation
+            after 005 drops the bad constraint, the insert is accepted
+            ledger, append-only: 001 002 003 004 005
+        - name: "a down restores shape but not data"
+          run: cd /home/learner/lab/exam-m62/t1 && test -s down.txt && cat down.txt
+          expect: |
+            === a down restores a column's shape, never the data in it
+            columns after 001-003: id|name|price|sku
+            after 006 up then down: id|name|price|sku
+            price before the round trip: 10
+            price after drop and re-add: NULL
+    - id: p-mg-safe-and-unsafe
+      title: "The lock a change takes, NOT VALID, and CONCURRENTLY"
+      goal: |
+        Work in `/home/learner/lab/exam-m62/t2`. A cluster has been built for you in `pgd` on port 6421, with autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `locks.txt`, beginning with the line `=== the lock a change takes, and which defaults rewrite the table`, the lock a change takes and the rewrite that decides its cost. On a table of two thousand rows, run `alter table t add column note text` inside an open transaction, read the lock from `pg_locks` and print `alter table add column holds: AccessExclusiveLock`, then roll back. Then, reading `pg_relation_filenode` around each, add a column with a constant default and print `constant default rewrote the table: no`, and add one with a volatile default (`random()`) and print `volatile default rewrote the table: yes`.
+
+        Record in `notvalid.txt`, beginning with the line `=== add a constraint NOT VALID, then VALIDATE it under a lighter lock`, the two-step pattern. On a `child` table with a `parent` to reference, add a CHECK constraint `NOT VALID`, read `convalidated` from `pg_constraint`, then `VALIDATE` it and read `convalidated` again, printing `CHECK, convalidated NOT VALID then VALIDATE: False -> True`; do the same for a FOREIGN KEY and print `FOREIGN KEY, convalidated NOT VALID then VALIDATE: False -> True`.
+
+        Record in `concurrently.txt`, beginning with the line `=== CONCURRENTLY needs its own transaction; a change can time out`, the two ways a change is refused. Run `create index concurrently` inside a transaction, catch the refusal and print `CREATE INDEX CONCURRENTLY in a transaction: 25001 ActiveSqlTransaction`, then run it on its own and print `run on its own, it succeeds; indisvalid: True`. Then, with a second connection holding the table in `access exclusive mode`, set `lock_timeout` to `150ms`, try an `alter table` that cannot get its lock, catch the failure and print `a change behind a held lock, with lock_timeout: 55P03 LockNotAvailable`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m62/t2
+      setup: |
+        mkdir -p /home/learner/lab/exam-m62/t2
+        cd /home/learner/lab/exam-m62/t2
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6421
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m62/t2'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'A lock is held until its transaction ends, so run the change on a non-autocommit connection and read pg_locks before rolling back'
+        - 'pg_relation_filenode changes only when the table is rewritten; read it before and after each change'
+        - 'To hold a lock while another statement waits, take it on one connection inside an open transaction and run the waiter on a second with lock_timeout set'
+      checks:
+        - name: "the lock a change takes, and which defaults rewrite"
+          run: cd /home/learner/lab/exam-m62/t2 && test -s locks.txt && cat locks.txt
+          expect: |
+            === the lock a change takes, and which defaults rewrite the table
+            alter table add column holds: AccessExclusiveLock
+            constant default rewrote the table: no
+            volatile default rewrote the table: yes
+        - name: "a constraint added NOT VALID then validated"
+          run: cd /home/learner/lab/exam-m62/t2 && test -s notvalid.txt && cat notvalid.txt
+          expect: |
+            === add a constraint NOT VALID, then VALIDATE it under a lighter lock
+            CHECK, convalidated NOT VALID then VALIDATE: False -> True
+            FOREIGN KEY, convalidated NOT VALID then VALIDATE: False -> True
+        - name: "CONCURRENTLY refused in a transaction, and a lock timeout"
+          run: cd /home/learner/lab/exam-m62/t2 && test -s concurrently.txt && cat concurrently.txt
+          expect: |
+            === CONCURRENTLY needs its own transaction; a change can time out
+            CREATE INDEX CONCURRENTLY in a transaction: 25001 ActiveSqlTransaction
+            run on its own, it succeeds; indisvalid: True
+            a change behind a held lock, with lock_timeout: 55P03 LockNotAvailable
+    - id: p-mg-expand-and-backfill
+      title: "A rename that breaks, a backfill that does not block, and the whole cycle"
+      goal: |
+        Work in `/home/learner/lab/exam-m62/t3`. A cluster has been built for you in `pgd` on port 6422, with autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `rename.txt`, beginning with the line `=== a rename breaks old code; expand keeps both columns at the overlap`, why a rename is an outage and what expand does instead. On a `users(id, email)` table of three rows, rename `email` to `full_email` in place, run the old code's `select email`, catch the error and print `after an in-place rename, the old code's select email: 42703 UndefinedColumn`. Then put the name back, add `full_email` as a new column alongside, copy `email` into it, and print `at the overlap, old code select email rows: 3` and `at the overlap, new code select full_email rows: 3`, to show both reads work against one schema.
+
+        Record in `backfill.txt`, beginning with the line `=== the naive backfill blocks writes; a batched one does not and re-runs free`, the two backfills. On a `users(id, name, full_name)` table of a thousand rows with `full_name` null, run the whole backfill as one open UPDATE, and from a second connection with `lock_timeout` set try to update one row, catch the failure and print `a write the naive backfill blocks, with lock_timeout: 55P03 LockNotAvailable`. Then reseed and run the backfill in batches of two hundred, walking the key with a cursor and committing each batch, and print `batched backfill filled rows: 1000 in batches: 5`; run the same job again and print `rows still needing the backfill on a second run: 0`.
+
+        Record in `cycle.txt`, beginning with the line `=== expand, migrate, contract, to a clean schema with no broken moment`, the whole cycle one phase at a time. On a `users(id, email)` table, print `start: id|email`; add `full_email` (expand) and print `after expand: id|email|full_email`; copy `email` into it (migrate) and print `after migrate, rows where the columns differ: 0`; drop `email` (contract) and print `after contract: id|full_email`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m62/t3
+      setup: |
+        mkdir -p /home/learner/lab/exam-m62/t3
+        cd /home/learner/lab/exam-m62/t3
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6422
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m62/t3'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'An in-place rename commits instantly; the old name is gone the moment it does, so the old read fails with 42703'
+        - 'A batched backfill walks the key with WHERE id > :last ORDER BY id LIMIT n and commits each batch, so its row locks are released between batches'
+        - 'Scoping every batch to WHERE full_name IS NULL is what makes a second run find nothing'
+      checks:
+        - name: "a rename breaks old code; expand keeps both columns"
+          run: cd /home/learner/lab/exam-m62/t3 && test -s rename.txt && cat rename.txt
+          expect: |
+            === a rename breaks old code; expand keeps both columns at the overlap
+            after an in-place rename, the old code's select email: 42703 UndefinedColumn
+            at the overlap, old code select email rows: 3
+            at the overlap, new code select full_email rows: 3
+        - name: "the naive backfill blocks; a batched one does not"
+          run: cd /home/learner/lab/exam-m62/t3 && test -s backfill.txt && cat backfill.txt
+          expect: |
+            === the naive backfill blocks writes; a batched one does not and re-runs free
+            a write the naive backfill blocks, with lock_timeout: 55P03 LockNotAvailable
+            batched backfill filled rows: 1000 in batches: 5
+            rows still needing the backfill on a second run: 0
+        - name: "expand, migrate, contract to a clean schema"
+          run: cd /home/learner/lab/exam-m62/t3 && test -s cycle.txt && cat cycle.txt
+          expect: |
+            === expand, migrate, contract, to a clean schema with no broken moment
+            start: id|email
+            after expand: id|email|full_email
+            after migrate, rows where the columns differ: 0
+            after contract: id|full_email
+    - id: p-mg-failure
+      title: "Every way a migration fails, and the state each leaves"
+      goal: |
+        Work in `/home/learner/lab/exam-m62/t4`. A cluster has been built for you in `pgd` on port 6423, with autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `rollback.txt`, beginning with the line `=== transactional DDL rolls a failure back whole; without it, it does not`, the difference the transaction makes. On a `data(id, amt)` table holding a row with `amt` -5, run a two-statement migration (add a `note` column, then add a check `amt > 0`) in one transaction, catch the failure and print `transactional: migration failed with 23514 CheckViolation` and `  column note exists after rollback: False`. Then run the same two statements with each auto-committing, catch the failure and print `non-transactional: migration failed with 23514 CheckViolation` and `  column note exists after the failure: True`.
+
+        Record in `invalid.txt`, beginning with the line `=== a failed concurrent build leaves an invalid index; recovery is forward`, the one place a migration leaves debris and how to clear it. On an `items(id, sku)` table with a duplicate `sku`, run `create unique index concurrently`, catch the failure and print `the concurrent unique build failed: 23505 UniqueViolation` and `  it left an index, indisvalid: False`; find the invalid index in `pg_index` and print `  invalid indexes on items: items_sku_ux`; drop it, fix the duplicate, rebuild, and print `  after drop, fix, rebuild, indisvalid: True`.
+
+        Record in `design.txt`, beginning with the line `=== idempotent DDL lets a retry finish; a killed migration leaves nothing`, two habits that keep a failure small. On a `data` table that a previous run left with a `note` column, retry with `add column if not exists` for `note` and `status` and print `after an idempotent retry, columns: id, note, status`. Then, with a fresh ledger, open a second connection that creates a `widgets` table and inserts version 009 and is closed without committing, and from the first connection print `after a migration is killed mid-transaction:`, `  table widgets exists: False` and `  ledger has 009: False`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m62/t4
+      setup: |
+        mkdir -p /home/learner/lab/exam-m62/t4
+        cd /home/learner/lab/exam-m62/t4
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6423
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m62/t4'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+      hints:
+        - 'e.sqlstate is the server''s code and type(e).__name__ is the psycopg class; catch psycopg.errors.CheckViolation and UniqueViolation'
+        - 'An invalid index is the row in pg_index where not indisvalid; find it, drop it, fix the cause, and build forward'
+        - 'A connection closed without committing rolls its transaction back, so a table and ledger row written on it never land'
+      checks:
+        - name: "transactional rollback against a non-transactional half-apply"
+          run: cd /home/learner/lab/exam-m62/t4 && test -s rollback.txt && cat rollback.txt
+          expect: |
+            === transactional DDL rolls a failure back whole; without it, it does not
+            transactional: migration failed with 23514 CheckViolation
+              column note exists after rollback: False
+            non-transactional: migration failed with 23514 CheckViolation
+              column note exists after the failure: True
+        - name: "a failed concurrent build recovered forward"
+          run: cd /home/learner/lab/exam-m62/t4 && test -s invalid.txt && cat invalid.txt
+          expect: |
+            === a failed concurrent build leaves an invalid index; recovery is forward
+            the concurrent unique build failed: 23505 UniqueViolation
+              it left an index, indisvalid: False
+              invalid indexes on items: items_sku_ux
+              after drop, fix, rebuild, indisvalid: True
+        - name: "idempotent DDL and a killed migration's atomicity"
+          run: cd /home/learner/lab/exam-m62/t4 && test -s design.txt && cat design.txt
+          expect: |
+            === idempotent DDL lets a retry finish; a killed migration leaves nothing
+            after an idempotent retry, columns: id, note, status
+            after a migration is killed mid-transaction:
+              table widgets exists: False
+              ledger has 009: False

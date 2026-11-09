@@ -1,0 +1,1884 @@
+id: replication-exam
+title: "[[replication]] exam: the standby, the lag, the slot, the wait, the failover and the subscription"
+intro: |
+  Questions on building a standby and the four positions a primary reports for it, on which measurements of lag are honest and which are stale, on what a slot promises and what happens when a cap breaks that promise, on the two settings that make a commit wait and the outage that follows a name nobody answers to, on promotion and timelines and the split brain that follows an old primary coming back, and on publishing part of a table with a row filter and a column list. Fifteen drawn per attempt.
+
+  The practical part asks you to build a standby and pause its replay, to hold the log with a slot and read two inserts out of a logical one, to make a commit wait for a standby that is not there and then cancel it, and to publish half a table and meet the two refusals that follow.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rp-what-a-standby-is
+    question: "What is a streaming standby, in one sentence?"
+    options:
+      - text: A cluster whose recovery never ends, fed by a replication connection
+        correct: true
+      - A second copy of the data files, resynchronised on a timer
+      - A server that replays the primary's statements as they are run
+      - A read-only copy of the catalogs with the rows fetched on demand
+  - id: e-rp-signal-file
+    question: "What makes a base backup start as a standby rather than as a restored backup?"
+    options:
+      - text: The presence of standby.signal in the data directory
+        correct: true
+      - A line in postgresql.conf naming the primary
+      - The backup label file left behind by pg_basebackup
+      - The recovery target setting being empty
+  - id: e-rp-signal-size
+    question: "How large is the standby.signal file pg_basebackup writes with the recovery switch?"
+    options:
+      - text: Zero bytes, because its existence is the whole instruction
+        correct: true
+      - One line holding the primary's connection string
+      - One line holding the timeline to follow
+      - As large as the control file it mirrors
+  - id: e-rp-replication-attribute
+    question: "What does a role need before it can open a replication connection?"
+    options:
+      - text: The replication attribute, and an authentication entry whose database column says replication
+        correct: true
+      - Superuser, since replication reads every table
+      - Membership in pg_read_all_data
+      - The bypassrls attribute
+  - id: e-rp-restart-settings
+    question: "Why are two of the primary's four replication settings worth getting right before the first standby?"
+    options:
+      - text: They are read at startup, so changing them later means restarting the primary
+        correct: true
+      - They are written into the base backup and cannot be changed afterwards
+      - They are checked by pg_basebackup and it refuses to run without them
+      - They can only be set by a superuser once per cluster
+  - id: e-rp-four-positions
+    question: "What are the four positions the primary reports for each standby?"
+    options:
+      - text: Sent, written, flushed and replayed, which are four stages of one journey
+        correct: true
+      - Received, parsed, planned and executed
+      - Requested, granted, acknowledged and archived
+      - Begun, prepared, committed and checkpointed
+  - id: e-rp-flush-vs-replay
+    question: "Which gap between those positions is the one a query on the standby can see?"
+    options:
+      - text: The gap between flushed and replayed, because replay is what makes a change visible
+        correct: true
+      - The gap between sent and written, because a write is what makes a row durable
+      - The gap between written and flushed, because a flush is what makes a row readable
+      - None of them, because a standby always answers from the position it has received
+  - id: e-rp-standby-readonly
+    question: "Why does promoting a standby need no configuration change?"
+    options:
+      - text: A standby already forces every transaction to be read-only, so promotion only has to stop doing that
+        correct: true
+      - The connection string is rewritten by the promotion itself
+      - The settings a primary needs are the same ones a standby needs
+      - A standby keeps a second configuration file for the day it is promoted
+  - id: e-rp-standby-refuses
+    question: "Which of these does a hot standby refuse?"
+    options:
+      - text: A sequence advance, because nextval writes
+        correct: true
+      - A checkpoint, because a checkpoint writes the control file
+      - An EXPLAIN, because planning reads the statistics
+      - A SET, because a setting is state
+  - id: e-rp-unlogged-standby
+    question: "What arrives on a standby when the primary has an unlogged table with rows in it?"
+    options:
+      - text: The catalog row and nothing else, and reading it on the standby is an error
+        correct: true
+      - The table and its rows, because the catalog change is logged
+      - Nothing at all, not even the catalog row
+      - The table as an empty but readable relation
+  - id: e-rp-walreceiver-name
+    question: "Several standbys all report themselves as walreceiver. What was left out?"
+    options:
+      - text: A cluster name on the standby, or an application name in its connection string
+        correct: true
+      - A slot name, which is what the view reports as a name
+      - The replication role's name, which the view borrows
+      - A primary_conninfo entry for each standby on the primary
+  - id: e-rp-slot-promise
+    question: "What does a replication slot make the primary do?"
+    options:
+      - text: Keep every log segment the standby has not confirmed, whether or not the standby is connected
+        correct: true
+      - Reconnect to the standby when the connection drops
+      - Refuse writes while the standby is behind
+      - Copy the data files again when the standby falls too far behind
+  - id: e-rp-no-slot-failure
+    question: "A standby with no slot comes back to find its segments recycled. What does it do?"
+    options:
+      - text: Says a requested WAL segment has already been removed, stays up, and goes on serving stale rows
+        correct: true
+      - Shuts down with a fatal error
+      - Fetches the missing segments from the primary over a new connection
+      - Rebuilds itself from a fresh base backup automatically
+  - id: e-rp-restore-command-rescue
+    question: "What brings that standby back without a new base backup?"
+    options:
+      - text: A restore_command pointed at the archive that holds the missing segments
+        correct: true
+      - A larger max_wal_size on the primary
+      - A slot created on the primary after the fact
+      - A checkpoint on the standby
+  - id: e-rp-cascade-slot
+    question: "A standby copied from another standby will not stream. What is usually wrong?"
+    options:
+      - text: It inherited the other standby's slot name, which does not exist on the server it is streaming from
+        correct: true
+      - It inherited the other standby's port and cannot be connected to
+      - A cascaded standby has to be copied from the primary
+      - Its timeline is one ahead of the server it streams from
+  - id: e-rp-max-wal-senders
+    question: "What does max_wal_senders count?"
+    options:
+      - text: Replication connections, and a base backup with a streamed log takes two of them
+        correct: true
+      - Standbys, one per server regardless of how it connects
+      - Slots, whether or not anybody is attached to them
+      - Walsender processes the primary may start per second
+  - id: e-rp-basebackup-slot-switch
+    question: "What does pg_basebackup's -C switch do?"
+    options:
+      - text: Creates the replication slot the copy will use before the copy begins
+        correct: true
+      - Compresses the copy as it is written
+      - Takes a checkpoint on the primary first
+      - Copies the configuration files from outside the data directory
+  - id: e-rp-mysql-two-threads
+    question: "How does MySQL divide the work a Postgres walreceiver does alone?"
+    options:
+      - text: Into two threads, one receiving the log and one applying it
+        correct: true
+      - Into one thread per table being replicated
+      - Into a thread per connected source
+      - It does not divide it, which is why a MySQL replica cannot read while applying
+  - id: e-rp-mysql-writable
+    question: "A MySQL replica is writable unless you stop it. Which setting makes it behave like a Postgres standby?"
+    options:
+      - text: super_read_only, because the plain read_only setting exempts accounts with SUPER
+        correct: true
+      - read_only, which refuses every write including the administrator's
+      - replica_read_only, set on the applier thread
+      - innodb_read_only, which makes the storage engine refuse writes
+  - id: e-rp-mysql-errant
+    question: "Why does a write on a MySQL replica matter weeks later?"
+    options:
+      - text: The replica records that transaction in its own GTID set for ever, which makes a later failover unsafe
+        correct: true
+      - The write is sent back to the source and applied there
+      - The replica refuses to apply anything after it
+      - The write is undone the next time the replica restarts
+  - id: e-rp-sr-replication-conn
+    question: "What kind of connection does a standby make to its primary?"
+    options:
+      - text: A replication connection, matched by the authentication entry whose database column is the word replication
+        correct: true
+      - An ordinary connection to the postgres database
+      - A connection to every database in turn
+      - A connection on a separate port reserved for replication
+  - id: e-rp-sr-recovery-never-ends
+    question: "What is the standby doing while it is up and answering queries?"
+    options:
+      - text: Recovery, which on a standby simply never finishes
+        correct: true
+      - Applying statements inside ordinary transactions
+      - Running a background job that copies changed pages
+      - Nothing, until a query arrives and triggers a fetch
+  - id: e-rp-hs-reads-what
+    question: "What does a hot standby give a reader?"
+    options:
+      - text: The primary's answer as of a moment in the past, with the primary's plans and statistics
+        correct: true
+      - A fresher answer than the primary, because nothing else is running there
+      - The primary's rows but plans of its own, because its statistics are collected locally
+      - Only the rows that have been flushed, which lags behind what has been replayed
+  - id: e-rp-hs-stats-not-replicated
+    question: "A reporting standby reads an index all day. What does the primary know about it?"
+    options:
+      - text: Nothing, because statistics are not replicated, so the index looks unused there
+        correct: true
+      - That the index is used, because the usage counters travel in the log
+      - That the index is used, because the standby reports its counters back
+      - Nothing until the next analyze, which copies the counters
+  - id: e-rp-hs-bytes-honest
+    question: "Which measurement of lag cannot be stale?"
+    options:
+      - text: The difference between two log positions, which is a number of bytes
+        correct: true
+      - The replay interval, which is measured rather than computed
+      - The age of the last replayed transaction, which comes from the standby itself
+      - The write interval, because a write is the first thing to happen
+  - id: e-rp-hs-idle-primary
+    question: "A primary has been idle for five seconds. What does the age of the standby's last replayed commit say?"
+    options:
+      - text: Five seconds, because it is the age of the last commit rather than the lag of the standby
+        correct: true
+      - Zero, because everything received has been replayed
+      - Null, because there is nothing to compare against
+      - Five seconds, and the standby really is five seconds behind
+  - id: e-rp-hs-alert-rule
+    question: "Which rule follows from the two kinds of measurement?"
+    options:
+      - text: Alert on bytes and report time to humans
+        correct: true
+      - Alert on time and report bytes to humans
+      - Alert on both and page on whichever fires first
+      - Alert on the replay interval, because it is the only one measured end to end
+  - id: e-rp-hs-pause-state
+    question: "Replay has been asked to pause. Which reading distinguishes the state being arranged from the state being in force?"
+    options:
+      - text: pg_get_wal_replay_pause_state, which has three values where the boolean function has two
+        correct: true
+      - pg_is_wal_replay_paused, which returns null while the pause is being arranged
+      - The receiver's status column, which reads pausing
+      - The control file, which records the pause request
+  - id: e-rp-hs-paused-intervals
+    question: "What happens to the three interval columns while replay is paused?"
+    options:
+      - text: They go stale, because a standby that is not replaying has nothing new to report about replay
+        correct: true
+      - They grow at one second per second, which is the honest answer
+      - They go to null until replay resumes
+      - They keep reporting correctly, because they are measured on the primary
+  - id: e-rp-hs-delay-setting
+    question: "What does recovery_min_apply_delay measure from?"
+    options:
+      - text: The commit's own timestamp, so a standby that was down catches up to the delay and then stays there
+        correct: true
+      - The moment the record arrived on the standby
+      - The moment the last checkpoint finished
+      - The moment the standby last reported its position
+  - id: e-rp-hs-delay-insurance
+    question: "What is a delayed standby insurance against?"
+    options:
+      - text: A mistake, because twenty minutes of delay is twenty minutes to notice a dropped table
+        correct: true
+      - A failure of the primary, because the delayed copy is more durable
+      - A slow network, because the delay absorbs the jitter
+      - A long read, because the delay keeps the snapshot alive
+  - id: e-rp-hs-why-cancel
+    question: "Why does a read on a standby ever get cancelled?"
+    options:
+      - text: The primary decides a row version is removable using its own transactions, and the standby cannot refuse that record
+        correct: true
+      - The standby runs out of memory for the snapshot
+      - The standby's own vacuum needs the rows the query is reading
+      - A read on a standby is cancelled whenever the primary commits
+  - id: e-rp-hs-snapshot-wording
+    question: "Why does the snapshot conflict say the query might have needed rows rather than did?"
+    options:
+      - text: Replay does not know which rows the query would have read, only that its snapshot is older than the rows being removed
+        correct: true
+      - The message is deliberately vague to avoid leaking the query
+      - The conflict is detected before the query has read anything
+      - The wording is historical and the conflict is exact
+  - id: e-rp-hs-minus-one
+    question: "max_standby_streaming_delay is set to minus one. What happens to a long read and to replay?"
+    options:
+      - text: The read survives and replay stops instead, holding the record it cannot apply
+        correct: true
+      - The read is cancelled at once, because minus one means no grace at all
+      - Both are allowed to continue, because the conflict is resolved by making a copy of the page
+      - The standby shuts down to protect the copy
+  - id: e-rp-hs-stall-cost
+    question: "What does stalling replay cost while that read runs?"
+    options:
+      - text: Every other reader sees an increasingly old copy, and the primary cannot recycle the log that has not been replayed
+        correct: true
+      - Nothing, because replay catches up instantly afterwards
+      - The standby's connection to the primary, which times out
+      - The query's own snapshot, which is invalidated
+  - id: e-rp-hs-feedback-what
+    question: "What does hot_standby_feedback send to the primary?"
+    options:
+      - text: The oldest transaction the standby's own queries still need
+        correct: true
+      - The standby's replay position, which the primary already has
+      - The queries that were cancelled, so the primary can retry them
+      - The standby's own statistics, so the primary can plan for it
+  - id: e-rp-hs-feedback-cost
+    question: "What does feedback cost on the primary?"
+    options:
+      - text: Dead rows a vacuum can see and cannot remove, which it reports in one line
+        correct: true
+      - One extra connection per standby
+      - A checkpoint every status interval
+      - A write to the slot for every query on the standby
+  - id: e-rp-hs-feedback-slot
+    question: "A standby streams through a slot. Where is its feedback recorded?"
+    options:
+      - text: In the slot, while the walsender's own column stays empty
+        correct: true
+      - In the walsender's row, which is the only place it appears
+      - In both places, which is why the readings agree
+      - In the control file, as the oldest transaction the primary must keep
+  - id: e-rp-hs-feedback-not-lock
+    question: "Why is feedback no help at all against a lock conflict?"
+    options:
+      - text: Feedback is about row versions, and a lock is not a row version
+        correct: true
+      - Feedback only travels while the standby is idle
+      - A lock conflict is decided on the standby, where feedback is not read
+      - Feedback is disabled whenever a lock is held
+  - id: e-rp-hs-idle-terminated
+    question: "A conflict catches an idle transaction rather than a running statement. What happens?"
+    options:
+      - text: The connection is terminated, because there is nothing to cancel, and the client finds out when it next speaks
+        correct: true
+      - The transaction is rolled back and the connection kept
+      - The conflict waits for the transaction to run a statement
+      - Nothing, because an idle transaction holds no snapshot
+  - id: e-rp-hs-primary-counters
+    question: "Why is the primary's row in pg_stat_database_conflicts always zeros?"
+    options:
+      - text: A conflict with recovery can only happen on a server that is recovering
+        correct: true
+      - The counters are reset on the primary at every checkpoint
+      - Conflicts are counted on the standby and sent to the primary on a timer
+      - The primary counts them in a different view
+  - id: e-rp-hs-two-queries
+    question: "Which question can only be answered on the standby?"
+    options:
+      - text: Whether it has applied everything it received, which does not depend on the primary being reachable
+        correct: true
+      - How far behind each standby is in bytes
+      - Which standby is synchronous
+      - How much log the primary is keeping
+  - id: e-rp-hs-mysql-null-seconds
+    question: "A MySQL replica's seconds behind column reads null. What does that mean?"
+    options:
+      - text: The collecting thread is stopped, so there is no event to compare the clock against
+        correct: true
+      - The replica is fully caught up
+      - The applier has crashed
+      - The source has no binary log
+  - id: e-rp-hs-mysql-lock-wait
+    question: "A long read on a MySQL replica meets a replayed schema change. What happens?"
+    options:
+      - text: The applier waits for the reader's metadata lock, so the read becomes a replication delay rather than an error
+        correct: true
+      - The reader is cancelled, as it would be on a Postgres standby
+      - The schema change is skipped and logged
+      - The applier stops with an error naming the table
+  - id: e-rp-hs-mysql-gtid-compare
+    question: "Which MySQL measurement survives either replication thread being stopped?"
+    options:
+      - text: The difference between the two servers' transaction identifier sets
+        correct: true
+      - The seconds behind column, which is computed from the clock
+      - The applier's own queue length
+      - The relay log's size on disk
+  - id: e-rp-rs-what-a-slot-is
+    question: "What is a replication slot?"
+    options:
+      - text: A small amount of state on the primary saying that somebody still needs the log from a position
+        correct: true
+      - A connection from a standby, named so it can be found again
+      - A reserved walsender process
+      - A copy of the log kept outside pg_wal for one standby
+  - id: e-rp-rs-not-a-connection
+    question: "What is true of a slot whose standby has been shut down for a week?"
+    options:
+      - text: It still exists and is still holding the log, because a slot is a promise rather than a connection
+        correct: true
+      - It is dropped automatically after the connection times out
+      - It stops holding the log once the standby disconnects
+      - It becomes temporary and is removed at the next restart
+  - id: e-rp-rs-no-reserve
+    question: "A slot is created by hand without the reserve argument. What does the view say?"
+    options:
+      - text: Its restart position is null and its status is an empty value rather than a word
+        correct: true
+      - Its restart position is the current position and its status is reserved
+      - It does not appear in the view until something attaches to it
+      - Its status is lost, because it is holding nothing
+  - id: e-rp-rs-on-disk
+    question: "Why does a slot survive a restart and a crash?"
+    options:
+      - text: It is about two hundred bytes on disk under pg_replslot
+        correct: true
+      - It is written into the control file at every checkpoint
+      - It is rebuilt from the connection the standby reopens
+      - It is kept in shared memory which is preserved across a restart
+  - id: e-rp-rs-abandoned-slot
+    question: "What is an abandoned slot with no size limit?"
+    options:
+      - text: A disk filling up, rather than a connection timing out
+        correct: true
+      - A warning in the log at every checkpoint and nothing more
+      - A slot that is invalidated after a day
+      - A slot that stops reserving once the standby is gone
+  - id: e-rp-rs-extended
+    question: "A slot's status changes from reserved to extended. What does that mean?"
+    options:
+      - text: The primary is keeping more log than max_wal_size asked for, because a slot asked it to
+        correct: true
+      - The slot has been given a larger cap
+      - The standby has fallen behind by more than one segment
+      - The slot now holds a catalog horizon as well as a position
+  - id: e-rp-rs-cap-from-where
+    question: "max_slot_wal_keep_size is measured from which position?"
+    options:
+      - text: The slot's own position, rather than the current end of the log
+        correct: true
+      - The current end of the log
+      - The last checkpoint's redo position
+      - The oldest segment still on disk
+  - id: e-rp-rs-unreserved
+    question: "Which slot status is the warning nobody notices?"
+    options:
+      - text: Unreserved, where the slot is past the cap but the segments are still on disk
+        correct: true
+      - Extended, which means the slot is about to be invalidated
+      - Lost, which is written in the log once
+      - Reserved, because it says nothing about the cap
+  - id: e-rp-rs-lost
+    question: "What does a slot look like once it has been invalidated for good?"
+    options:
+      - text: A status of lost, an invalidation reason of wal removed, and a restart position of null
+        correct: true
+      - A row that has been deleted from the view
+      - A status of unreserved and a restart position that stops moving
+      - A status of lost and the segments still on disk
+  - id: e-rp-rs-lost-not-dropped
+    question: "What has to happen to an invalidated slot?"
+    options:
+      - text: It has to be dropped by hand, because an invalidated slot is not a deleted slot
+        correct: true
+      - Nothing, because the next checkpoint removes it
+      - It is reused automatically when the standby reconnects
+      - It is dropped when the standby's own data directory is deleted
+  - id: e-rp-rs-join-views
+    question: "How do you join pg_replication_slots to pg_stat_replication?"
+    options:
+      - text: On the process id, because the replication view has no slot name column
+        correct: true
+      - On the slot name, which both views carry
+      - On the application name, which the slot records
+      - They cannot be joined, and have to be read separately
+  - id: e-rp-rs-slot-position-moves
+    question: "What moves a slot's position?"
+    options:
+      - text: The standby reporting back, rather than the primary writing
+        correct: true
+      - The primary writing, since the slot follows the end of the log
+      - A checkpoint, which advances every slot
+      - The archiver, once a segment has been archived
+  - id: e-rp-rs-drop-active
+    question: "A slot is dropped while its standby is attached. What happens?"
+    options:
+      - text: The drop is refused in one line naming the process id that holds it
+        correct: true
+      - The drop succeeds and the standby's connection is closed
+      - The drop is queued until the standby disconnects
+      - The slot is marked for deletion and removed at the next checkpoint
+  - id: e-rp-rs-cap-defeats-slot
+    question: "A standby is down, a cap is in place, and the slot is invalidated. What does the standby find when it starts?"
+    options:
+      - text: A primary that has thrown away what it needed, and it logs a fatal line about the slot it can no longer access
+        correct: true
+      - A slot that has been recreated for it automatically
+      - A primary that refuses the connection until a new base backup is taken
+      - Nothing wrong, because the cap only applies while the standby is connected
+  - id: e-rp-rs-stale-standby
+    question: "What does that standby do after logging the fatal line?"
+    options:
+      - text: Stays up, stays in recovery, and answers queries from the rows it had
+        correct: true
+      - Shuts down, because it cannot continue recovery
+      - Starts a new base backup of its own
+      - Promotes itself, since the primary is unreachable
+  - id: e-rp-rs-temporary
+    question: "What is a temporary slot right for?"
+    options:
+      - text: A one-off copy, because it belongs to the session that made it and is gone by the next command
+        correct: true
+      - A standby, because it is cleaned up if the standby disappears
+      - A base backup, because it survives the backup and nothing else
+      - Logical decoding, because a logical slot must be temporary
+  - id: e-rp-rs-slot-limit
+    question: "What happens at the eleventh slot on a default cluster?"
+    options:
+      - text: An error naming the setting in its hint, because the slot count is a hard limit
+        correct: true
+      - The oldest inactive slot is dropped to make room
+      - The slot is created and the limit is raised automatically
+      - The slot is created as temporary instead
+  - id: e-rp-rs-logical-level
+    question: "A logical slot is created while wal_level is replica. What happens?"
+    options:
+      - text: It is refused in a line that names the setting and the value it needs
+        correct: true
+      - It is created and holds nothing until the level is raised
+      - It is created as a physical slot instead
+      - It is created and the server raises the level itself
+  - id: e-rp-rs-catalog-xmin
+    question: "What makes a logical slot expensive in a way a physical one is not?"
+    options:
+      - text: Its catalog horizon, which holds back the cleanup of catalog rows
+        correct: true
+      - Its plugin, which runs for every change in the database
+      - Its position, which is held in memory rather than on disk
+      - Its database column, which forces a connection per database
+  - id: e-rp-rs-peek-vs-get
+    question: "What is the difference between peeking at a logical slot and getting from it?"
+    options:
+      - text: A peek leaves the changes where they are and a get consumes them
+        correct: true
+      - A peek reads only committed changes and a get reads everything
+      - A peek is allowed on a standby and a get is not
+      - A peek returns the raw records and a get returns decoded text
+  - id: e-rp-rs-mysql-no-slots
+    question: "What holds the binary log on a MySQL source for a stopped replica?"
+    options:
+      - text: Nothing, because there are no slots and a stopped replica leaves no trace on the source
+        correct: true
+      - A dump thread, which stays until the replica returns
+      - The relay log index, which records what each replica has read
+      - A row in the performance schema naming the replica
+  - id: e-rp-rs-mysql-purge
+    question: "A MySQL source purges logs a stopped replica still needed. What does the replica say when it starts?"
+    options:
+      - text: A fatal error saying the source purged required binary logs
+        correct: true
+      - Nothing, and it silently restarts from the beginning
+      - A warning, and it skips to the oldest log the source still has
+      - An error naming the slot it could not find
+  - id: e-rp-rs-sqlite-reader
+    question: "In SQLite, what plays the part of the slot that holds the log?"
+    options:
+      - text: A reader with an open transaction, because the pages it still needs cannot be checkpointed
+        correct: true
+      - The journal mode, which decides how long the log is kept
+      - The automatic checkpoint threshold
+      - The user version in the header
+  - id: e-rp-rs-sqlite-passive
+    question: "A passive checkpoint in SQLite copies no pages while a reader is open. Why?"
+    options:
+      - text: The only pages it may copy are the ones no reader still needs
+        correct: true
+      - A passive checkpoint never copies pages, only truncates
+      - The reader holds the write lock
+      - The log has not reached the automatic threshold
+  - id: e-rp-sy-two-settings
+    question: "Which pair of settings is synchronous replication?"
+    options:
+      - text: One saying how far a commit has to get, and one saying whose progress counts
+        correct: true
+      - One on the primary and one on each standby
+      - One naming the standbys and one naming the timeout
+      - One for the commit and one for the checkpoint
+  - id: e-rp-sy-names-without-level
+    question: "The standby names are set but synchronous_commit is local. What happens?"
+    options:
+      - text: The names are ignored, because the level decides whether anybody is waited for
+        correct: true
+      - The commit waits anyway, because the names are what matter
+      - The server refuses to start
+      - The names are applied to the next session only
+  - id: e-rp-sy-reload-not-restart
+    question: "What does changing synchronous_standby_names take?"
+    options:
+      - text: A reload, because the list is read at sighup
+        correct: true
+      - A restart, because the list is read at startup
+      - Nothing, because it is a user setting
+      - A restart of each standby rather than the primary
+  - id: e-rp-sy-level-is-user-setting
+    question: "Who can change synchronous_commit?"
+    options:
+      - text: Any session, or any single transaction, for itself
+        correct: true
+      - Only a superuser, and only for the whole cluster
+      - Only the postmaster at startup
+      - Only a role with the replication attribute
+  - id: e-rp-sy-async-priority
+    question: "What does a standby report while nobody is named in the list?"
+    options:
+      - text: A state of async and a priority of zero
+        correct: true
+      - A state of potential and a priority of one
+      - A state of quorum and no priority
+      - Nothing, because the view only lists synchronous standbys
+  - id: e-rp-sy-potential
+    question: "FIRST 1 (standby1, standby2) is in force. What is standby2?"
+    options:
+      - text: Potential, which means named and next in line rather than waited for
+        correct: true
+      - Sync, because both names in the list are waited for
+      - Async, because only the first name counts
+      - Quorum, because the list has two names in it
+  - id: e-rp-sy-order-matters
+    question: "What decides which of the two named standbys is the synchronous one?"
+    options:
+      - text: Their order in the list, so reversing the names reverses the roles
+        correct: true
+      - Which of them connected first
+      - Which of them is closest in replay position
+      - Their cluster names in alphabetical order
+  - id: e-rp-sy-any
+    question: "What does ANY 1 (standby1, standby2) do?"
+    options:
+      - text: Waits for whichever of them answers first, and both report quorum
+        correct: true
+      - Waits for both, because the list has two names
+      - Waits for standby1 and falls back to standby2
+      - Waits for neither, because a quorum of one is no wait at all
+  - id: e-rp-sy-star
+    question: "What is wrong with naming every standby with a star?"
+    options:
+      - text: The roles are assigned by connection order, which makes a cluster where standbys come and go unpredictable
+        correct: true
+      - It is a syntax error unless a count is given
+      - It makes every standby synchronous, which multiplies the commit cost
+      - It is ignored, because a star is not a name
+  - id: e-rp-sy-wait-event
+    question: "Which wait event means another machine?"
+    options:
+      - text: SyncRep, with a wait event type of IPC
+        correct: true
+      - WalReceiverWait, with a type of Client
+      - WalSync, with a type of IO
+      - ClientWrite, with a type of Client
+  - id: e-rp-sy-invisible-row
+    question: "A backend is waiting in a synchronous commit. What can another session see of its row?"
+    options:
+      - text: Nothing, because the commit has not returned
+        correct: true
+      - The row, because the commit is already local
+      - The row, but only in a read uncommitted transaction
+      - An error saying the row is being replicated
+  - id: e-rp-sy-remote-apply-pause
+    question: "A standby's replay is paused. Which level does it still satisfy?"
+    options:
+      - text: on, because a flush does not need replay, while remote_apply does
+        correct: true
+      - remote_apply, because the record has arrived
+      - Both, because a pause does not affect the acknowledgement
+      - Neither, because a paused standby acknowledges nothing
+  - id: e-rp-sy-ghost-name
+    question: "synchronous_standby_names is set to a name no standby answers to. What is checked when it is set?"
+    options:
+      - text: Only the syntax, so the setting is accepted and every commit then waits for ever
+        correct: true
+      - The names, against the standbys currently connected
+      - The names, against the slots that exist
+      - Nothing at all, not even the syntax
+  - id: e-rp-sy-hardest-outage
+    question: "Why is that the hardest outage in the subject to recognise?"
+    options:
+      - text: The database answers every select it is asked and takes no insert at all
+        correct: true
+      - The server refuses connections but stays up
+      - The log fills with errors that name no cause
+      - The standby reports itself as sync while doing nothing
+  - id: e-rp-sy-cancel-warning
+    question: "A waiting commit is cancelled. What is the client told?"
+    options:
+      - text: A warning, and a detail line saying the transaction has already committed locally but might not have been replicated
+        correct: true
+      - An error, and the transaction is rolled back
+      - Nothing, because the cancellation is silent
+      - A notice saying the standby is unreachable
+  - id: e-rp-sy-guarantee
+    question: "What is the guarantee synchronous replication actually gives?"
+    options:
+      - text: That the standby has the row, never that the client knows whether it does
+        correct: true
+      - That the client is told the truth about every commit
+      - That no transaction can be lost on either server
+      - That the commit returns only after the standby has replayed it
+  - id: e-rp-sy-role-moves
+    question: "The synchronous standby goes away and a potential one takes over. When is that logged?"
+    options:
+      - text: When the walsender that took the role over next has work to do, which is the next commit
+        correct: true
+      - At the moment the old standby disconnected
+      - At the next checkpoint
+      - Never, because the view is the only record
+  - id: e-rp-sy-one-name
+    question: "What is the practical consequence of a list with one name in it?"
+    options:
+      - text: A database that stops accepting writes when that standby stops
+        correct: true
+      - A commit that waits twice as long as a list of two
+      - A standby that cannot be promoted
+      - A primary that refuses reads as well as writes
+  - id: e-rp-sy-cost-shape
+    question: "Which comparison of the commit levels held across runs?"
+    options:
+      - text: A local flush costs more than no flush at all, and waiting for a standby costs more than a local flush
+        correct: true
+      - Waiting for apply costs ten times what waiting for flush costs
+      - A local flush and no flush cost the same on a loopback connection
+      - Waiting for a standby costs the same as a local flush
+  - id: e-rp-sy-per-role
+    question: "How do you make one application wait and another not, on one primary?"
+    options:
+      - text: Attach synchronous_commit to a database or to a role, where it lives in the per database and per role settings
+        correct: true
+      - Run two primaries, one for each application
+      - Set it in postgresql.conf and reload between applications
+      - Use two standby lists, one per application name
+  - id: e-rp-sy-mysql-timeout
+    question: "A MySQL source gets no semisynchronous acknowledgement inside its timeout. What does it do?"
+    options:
+      - text: Logs that it has switched semisynchronous replication off and carries on asynchronously
+        correct: true
+      - Waits for ever, as Postgres does
+      - Rolls the transaction back
+      - Stops accepting writes until a replica answers
+  - id: e-rp-sy-mysql-gauge
+    question: "Which MySQL reading should a monitor watch for that?"
+    options:
+      - text: The status variable that says whether semisynchronous replication is on, because the client count keeps reading one for a while afterwards
+        correct: true
+      - The client count, which goes to zero at once
+      - The timeout setting, which is changed when the switch happens
+      - The error log, which records it at error level
+  - id: e-rp-sy-mysql-notes
+    question: "Why does the feature look silent when it is working?"
+    options:
+      - text: The lines that report it are note level, which a source at the default verbosity does not log
+        correct: true
+      - The lines are written to the relay log rather than the error log
+      - The plugin writes nothing at all unless it fails
+      - The lines are written only on the replica
+  - id: e-rp-sy-sqlite-synchronous
+    question: "What does SQLite's synchronous pragma put at risk when it is turned off?"
+    options:
+      - text: The last commits before a power cut, rather than the file itself
+        correct: true
+      - The whole file, which fails an integrity check afterwards
+      - The schema, which has to be rebuilt
+      - Nothing, because the setting only affects speed
+  - id: e-rp-fo-promotion-is
+    question: "What is the job the server does during a failover?"
+    options:
+      - text: Promotion, which takes one command and about two seconds
+        correct: true
+      - Telling the other standbys where to stream from
+      - Deciding what becomes of the old primary
+      - Reconnecting the clients
+  - id: e-rp-fo-two-readings
+    question: "Which two readings say a server is a primary?"
+    options:
+      - text: It is not in recovery, and there is no signal file in its data directory
+        correct: true
+      - Its timeline is greater than one, and it has a history file
+      - It has no receiver row, and no slots
+      - It accepts writes, and its control file says in production
+  - id: e-rp-fo-two-refusals
+    question: "A primary is asked to promote. What is the difference between the function and the program?"
+    options:
+      - text: The function has to connect, so a server too busy to accept a connection can still be promoted with the program
+        correct: true
+      - The function promotes immediately and the program waits for a checkpoint
+      - The program can promote a primary and the function cannot
+      - The function writes the signal file and the program does not
+  - id: e-rp-fo-latest-timeline
+    question: "Which setting makes a standby follow a promotion that happened somewhere else?"
+    options:
+      - text: recovery_target_timeline, whose default is the word latest
+        correct: true
+      - primary_conninfo, which is rewritten by the promotion
+      - hot_standby, which lets it read the history file
+      - restore_command, which fetches the new timeline
+  - id: e-rp-fo-waiting-state
+    question: "The primary stops. What do the standbys log?"
+    options:
+      - text: That they are waiting for the log to become available at the position they stopped at
+        correct: true
+      - That the primary has been promoted
+      - That they are promoting themselves
+      - A fatal error, and they shut down
+  - id: e-rp-fo-last-replay-time
+    question: "Which number does a promotion write down that nothing else records?"
+    options:
+      - text: The time of the last transaction the standby managed to replay
+        correct: true
+      - The number of records it threw away
+      - The position the old primary had reached
+      - The number of clients that were connected
+  - id: e-rp-fo-history-reason
+    question: "What does the history file written at promotion say in its reason column?"
+    options:
+      - text: That no recovery target was specified, which is what a promotion looks like there
+        correct: true
+      - That the server was promoted by a user
+      - That the previous timeline was lost
+      - Nothing, because the reason column is only used by a point in time restore
+  - id: e-rp-fo-control-file-timeline
+    question: "The server is a primary on timeline 2 but the control file still says timeline 1. Why?"
+    options:
+      - text: pg_control_checkpoint reports the timeline of the last completed checkpoint rather than the state of the server
+        correct: true
+      - The control file is only written at shutdown
+      - The promotion does not change the timeline until a client connects
+      - The control file records the timeline the base backup came from
+  - id: e-rp-fo-live-timeline
+    question: "Where is the live answer to which timeline a server is on?"
+    options:
+      - text: received_tli in the receiver view on a standby, and the newest history file on a primary
+        correct: true
+      - The control file, on either kind of server
+      - pg_stat_replication, which carries the timeline per standby
+      - The backup label, which records the timeline of the copy
+  - id: e-rp-fo-sequence-gap
+    question: "The first row written on the promoted standby has an id thirty three higher than the last one the old primary handed out. Why?"
+    options:
+      - text: Sequence values are logged in blocks of thirty two, so a promoted standby resumes from the end of the last logged block
+        correct: true
+      - The promotion reserves a block of identifiers for itself
+      - The standby's sequence was never replicated and starts from a default
+      - Thirty two transactions were lost in the failover
+  - id: e-rp-fo-nothing-tells-standby
+    question: "What tells the other standby that a promotion has happened?"
+    options:
+      - text: Nothing, because nothing in Postgres tells a standby anything it did not ask for
+        correct: true
+      - The new primary, which announces itself to every standby it knows about
+      - The old primary, before it shuts down
+      - The archive, which carries the new timeline's history file
+  - id: e-rp-fo-two-settings
+    question: "Why does pointing that standby at the new primary take two settings rather than one?"
+    options:
+      - text: The slot name is as wrong as the host, because a base backup never carries the contents of pg_replslot
+        correct: true
+      - The port and the host are separate settings
+      - The timeline has to be set along with the connection string
+      - One is for the receiver and one is for the archive
+  - id: e-rp-fo-how-it-follows
+    question: "What does a standby do once it learns timeline 2 exists?"
+    options:
+      - text: Starts streaming on timeline 1, is told where it ended, works out its new target, and restarts streaming on timeline 2
+        correct: true
+      - Starts streaming on timeline 2 immediately
+      - Takes a new base backup from the new primary
+      - Replays the history file as if it were a log segment
+  - id: e-rp-fo-archive-history
+    question: "Why does the new primary archive the history file at promotion?"
+    options:
+      - text: Because a standby recovering from an archive needs it to find the fork
+        correct: true
+      - Because the archive is where the control file is kept
+      - Because the old primary cannot write it any more
+      - Because the history file is what a backup validates against
+  - id: e-rp-fo-old-primary-start
+    question: "The old primary is started after a failover. What is it?"
+    options:
+      - text: A primary on timeline 1 with the same system identifier as the new primary, so every tool sees two copies of one cluster
+        correct: true
+      - A standby of the new primary, because its connection string is still set
+      - A server that refuses to start, because its timeline is behind
+      - A server that promotes itself to timeline 2
+  - id: e-rp-fo-split-brain-write
+    question: "A write lands on the old primary during a split brain. Can replication get it back?"
+    options:
+      - text: No, because the new primary's log forked before it was written
+        correct: true
+      - Yes, once the old primary is pointed at the new one
+      - Yes, after a refresh of the subscription
+      - Yes, because both servers share a system identifier
+  - id: e-rp-fo-old-primary-rule
+    question: "What is the only safe thing to do with an old primary?"
+    options:
+      - text: Keep it switched off until somebody has decided what it is for
+        correct: true
+      - Start it read-only and compare the two copies
+      - Point it at the new primary and let it catch up
+      - Promote it so that both halves are writable
+  - id: e-rp-fo-rewind-dry-run
+    question: "What does pg_rewind print in a dry run?"
+    options:
+      - text: The position the two histories diverged at and the last checkpoint they agreed on
+        correct: true
+      - The list of files it would copy
+      - The transactions that exist on one server and not the other
+      - The amount of disk space the rewind would need
+  - id: e-rp-fo-rewind-cost
+    question: "Why is a rewind faster than a base backup on a database of any size?"
+    options:
+      - text: It copies only what changed since the two histories diverged, which is minutes against hours
+        correct: true
+      - It copies the whole directory but compresses it
+      - It copies nothing and replays the log instead
+      - It runs on both servers at once
+  - id: e-rp-fo-rewind-conf
+    question: "What does the rewind do to the old primary's configuration files?"
+    options:
+      - text: Copies the new primary's over them, because they live in the data directory
+        correct: true
+      - Leaves them alone, because they are not data
+      - Merges the two, keeping the local port
+      - Deletes them, so that the server starts with defaults
+  - id: e-rp-fo-rewind-slot-name
+    question: "The rewound server starts and refuses to stream. What is still wrong?"
+    options:
+      - text: primary_slot_name still names the slot it created for the standby it used to have
+        correct: true
+      - Its timeline is still 1
+      - It has no standby.signal file
+      - Its system identifier does not match
+  - id: e-rp-fo-rewind-running-target
+    question: "pg_rewind is pointed at a target that is still running. What happens?"
+    options:
+      - text: It is refused, after the program tries to start it long enough to finish crash recovery
+        correct: true
+      - It runs anyway and copies the files that differ
+      - It shuts the target down and continues
+      - It waits for the target to stop
+  - id: e-rp-fo-rewind-no-divergence
+    question: "pg_rewind is pointed at a target that never diverged. What happens?"
+    options:
+      - text: It reports the same timeline with no rewind required and exits zero
+        correct: true
+      - It copies the whole directory anyway
+      - It fails with an error about the timeline
+      - It refuses and asks for a base backup
+  - id: e-rp-fo-conninfo-targets
+    question: "Which target_session_attrs value should an application use?"
+    options:
+      - text: read-write, because it is a question about the thing the application needs
+        correct: true
+      - primary, because it asks what the server is
+      - any, because it is the fastest to connect
+      - standby, because it spreads the reads
+  - id: e-rp-fo-conninfo-limit
+    question: "What does a connection string with two hosts not give you?"
+    options:
+      - text: A connection that survives the promotion, since sessions on the old primary are gone and the application still has to reconnect
+        correct: true
+      - A way to find the new primary after a failover
+      - A way to send reads to a standby
+      - A way to refuse a server that will not take writes
+  - id: e-rp-fo-function-wait
+    question: "What does the wait argument to pg_promote decide?"
+    options:
+      - text: Whether the function returns when the promotion is finished rather than when it was requested
+        correct: true
+      - Whether the promotion waits for the standbys to catch up
+      - Whether the promotion takes a checkpoint first
+      - Whether the function waits for clients to disconnect
+  - id: e-rp-fo-history-cumulative
+    question: "Why does the second history file hold two lines?"
+    options:
+      - text: A history file is cumulative, which is how a standby several failovers behind works out which timeline it belongs on
+        correct: true
+      - It records both the fork and the checkpoint
+      - It holds one line per standby that followed
+      - The first line is a header
+  - id: e-rp-fo-cost-of-failover
+    question: "What does every failover cost until somebody rebuilds or rewinds?"
+    options:
+      - text: A standby, because the one that was not promoted is on the wrong timeline until it is told otherwise
+        correct: true
+      - A slot, which is dropped by the promotion
+      - A timeline, which cannot be reused
+      - Nothing, because the other standbys follow by themselves
+  - id: e-rp-fo-mysql-reset-all
+    question: "Which form of RESET REPLICA matters when a MySQL replica becomes the new primary?"
+    options:
+      - text: The ALL form, because the plain stop leaves the connection details in place
+        correct: true
+      - The plain form, because the connection details are needed again later
+      - Neither, because a promotion removes them
+      - Both, in that order
+  - id: e-rp-fo-mysql-gtid-keeps
+    question: "What happens to the old source's identifier in the new primary's transaction set?"
+    options:
+      - text: It stays for the rest of the server's life, because that is the record of what it has applied
+        correct: true
+      - It is removed by the reset
+      - It is replaced by the new primary's own identifier
+      - It is kept only until the next purge
+  - id: e-rp-fo-mysql-subtract
+    question: "Which MySQL function names precisely the transactions that exist on one server and not the other?"
+    options:
+      - text: The GTID subtraction function, run on either side
+        correct: true
+      - The seconds behind column, compared between servers
+      - The binary log position comparison
+      - There is none, which is why MySQL needs a rewind
+  - id: e-rp-fo-mysql-old-source
+    question: "An old MySQL source is pointed at the new primary. What happens?"
+    options:
+      - text: It simply works, with the divergence still there and nothing warning about it
+        correct: true
+      - It is refused, because its transaction set contains an errant transaction
+      - It is rewound automatically
+      - It stops with a duplicate key error on the first transaction
+  - id: e-rp-fo-sqlite-split
+    question: "Two copies of a SQLite file hold different rows under the same id. What can tell you which is the wrong copy?"
+    options:
+      - text: Nothing inside either file, since an integrity check and a schema version pass on both
+        correct: true
+      - The user version, which is bumped on every write
+      - The integrity check, which fails on the stale copy
+      - The schema version, which differs between them
+  - id: e-rp-lr-what-it-ships
+    question: "What does logical replication send?"
+    options:
+      - text: Rows, decoded from the publisher's own log into inserts and updates and deletes
+        correct: true
+      - Bytes of the log, applied by a recovery process
+      - Statements, replayed by an ordinary client
+      - Pages, compared and copied when they differ
+  - id: e-rp-lr-what-it-buys
+    question: "Which of these is possible with logical replication and not with streaming?"
+    options:
+      - text: Two servers on different major versions
+        correct: true
+      - A standby that answers every read with the primary's plans
+      - A copy of the whole cluster in one connection
+      - A second copy with the same system identifier
+  - id: e-rp-lr-restart-setting
+    question: "Which setting needs a restart before logical replication can work?"
+    options:
+      - text: wal_level, which has to be logical
+        correct: true
+      - max_logical_replication_workers, which is read at startup
+      - max_sync_workers_per_subscription
+      - wal_sender_timeout
+  - id: e-rp-lr-publication-is
+    question: "What is a publication?"
+    options:
+      - text: A catalog row and four flags, with no process and no connection
+        correct: true
+      - A walsender waiting for a subscriber
+      - A slot with a plugin attached
+      - A background worker per published table
+  - id: e-rp-lr-for-all-tables
+    question: "What is the difference between naming tables and FOR ALL TABLES?"
+    options:
+      - text: The first is a list of rows and the second is a rule the server evaluates, so it picks up tables created later
+        correct: true
+      - The first is faster to decode and the second is easier to read
+      - The first can carry filters and the second cannot have a subscriber
+      - There is none, because FOR ALL TABLES is expanded into a list when it is created
+  - id: e-rp-lr-view-refused
+    question: "Why is a view refused in a publication?"
+    options:
+      - text: It holds no rows to decode
+        correct: true
+      - It cannot be identified by a primary key
+      - Its definition might differ on the subscriber
+      - Views are published through their base tables instead
+  - id: e-rp-lr-identity-default
+    question: "What is a table's default replica identity, and what is it for a table with no primary key?"
+    options:
+      - text: The primary key, and nothing at all
+        correct: true
+      - The first unique index, and the whole row
+      - The whole row, and the whole row
+      - The oid, and the ctid
+  - id: e-rp-lr-insert-allowed
+    question: "Why is an insert into a keyless published table allowed when an update is not?"
+    options:
+      - text: An insert carries the whole row, so nothing has to identify the old one
+        correct: true
+      - An insert is not replicated at all for such a table
+      - An insert is allowed only while nothing is subscribed
+      - The insert is allowed because the subscriber generates its own key
+  - id: e-rp-lr-refusal-condition
+    question: "What is the condition for the update refusal on a keyless table?"
+    options:
+      - text: That the table publishes updates, rather than that anything is subscribed
+        correct: true
+      - That a subscription exists and is streaming
+      - That the publication is FOR ALL TABLES
+      - That the subscriber has no primary key either
+  - id: e-rp-lr-identity-full-cost
+    question: "What does replica identity full cost?"
+    options:
+      - text: A bigger log, and a sequential scan per changed row on the subscriber
+        correct: true
+      - A unique index on every column
+      - A catalog horizon held on the publisher
+      - An extra worker per subscription
+  - id: e-rp-lr-identity-index
+    question: "A plain index is offered as a replica identity. What happens?"
+    options:
+      - text: It is refused, because the index has to be unique
+        correct: true
+      - It is accepted, and the first matching row is updated
+      - It is accepted only for delete and not for update
+      - It is accepted and silently ignored
+  - id: e-rp-lr-identity-nothing
+    question: "What does replica identity NOTHING mean?"
+    options:
+      - text: A deliberate refusal to replicate updates and deletes for that table
+        correct: true
+      - That the subscriber decides how to find the row
+      - That the whole row is sent, as with full
+      - That the table is excluded from every publication
+  - id: e-rp-lr-create-subscription
+    question: "What makes CREATE SUBSCRIPTION unusual among Postgres statements?"
+    options:
+      - text: It connects to another server, creates a slot there and starts copying, which no other DDL does
+        correct: true
+      - It cannot be run inside a transaction block
+      - It is the only statement that needs a superuser
+      - It writes to the catalogs of both servers
+  - id: e-rp-lr-initial-copy
+    question: "What is the initial synchronization?"
+    options:
+      - text: The first thing streaming cannot do, since it copies the rows that already exist
+        correct: true
+      - A base backup taken over the replication connection
+      - A replay of the publisher's whole log
+      - A checkpoint taken on both servers
+  - id: e-rp-lr-conninfo-readable
+    question: "What is the one thing to think about before creating a subscription?"
+    options:
+      - text: The connection string is readable by anybody who can read the catalog
+        correct: true
+      - The subscription name becomes the slot name on the publisher
+      - The copy takes a lock on the published table
+      - The subscriber's tables are created for you
+  - id: e-rp-lr-state-letter
+    question: "Which per table state letter means the apply worker is handling the table normally?"
+    options:
+      - text: r
+        correct: true
+      - s
+      - d
+      - i
+  - id: e-rp-lr-slot-database
+    question: "Why does a subscription replicate one database rather than a cluster?"
+    options:
+      - text: Because the slot on the publisher has a database column, and decoding happens inside that database
+        correct: true
+      - Because the subscription names one database in its connection string only by convention
+      - Because the apply worker can only hold one connection
+      - Because the catalogs of other databases are not replicated
+  - id: e-rp-lr-new-table-no-sub
+    question: "A new table is created under a FOR ALL TABLES publication that has no subscriber. Where do its rows go?"
+    options:
+      - text: Nowhere, because a publication with no subscriber is a rule the decoder never evaluates
+        correct: true
+      - Into the slot, waiting for a subscriber
+      - Into the log, where they are kept until the publication is dropped
+      - To the subscriber of any other publication on the same table
+  - id: e-rp-lr-target-missing
+    question: "A table is added to a publication that does have a subscriber, and the subscriber has no such table. What happens?"
+    options:
+      - text: The subscription stops dead with a line saying the target relation does not exist
+        correct: true
+      - That table alone is skipped and the rest carries on
+      - The table is created on the subscriber
+      - The subscription is disabled and logs nothing
+  - id: e-rp-lr-no-partial
+    question: "Why is there no such thing as a partially working subscription?"
+    options:
+      - text: The apply worker is one stream of transactions in commit order
+        correct: true
+      - Because a subscription may only name one table
+      - Because the publisher refuses to send anything after an error
+      - Because the slot is dropped as soon as a table fails
+  - id: e-rp-lr-refresh-needed
+    question: "Creating the missing table stops the error but delivers nothing. What is missing?"
+    options:
+      - text: A refresh, because the table also has to be in the subscription's own list of synchronized tables
+        correct: true
+      - A restart of the apply worker
+      - A new slot on the publisher
+      - A replica identity on the new table
+  - id: e-rp-lr-refresh-copies-now
+    question: "What does ALTER SUBSCRIPTION REFRESH PUBLICATION do with a newly added table?"
+    options:
+      - text: Copies it as it is now, rather than replaying what it missed
+        correct: true
+      - Replays every change since the table was created
+      - Adds it to the list without copying anything
+      - Copies it and then verifies both copies match
+  - id: e-rp-lr-column-order-rule
+    question: "Which rule follows from a column only the publisher has stopping everything?"
+    options:
+      - text: Add columns on the subscriber first and drop them on the publisher first
+        correct: true
+      - Add columns on the publisher first and drop them on the subscriber first
+      - Always add and drop in the same transaction on both servers
+      - Never add a column to a published table
+  - id: e-rp-lr-sequences
+    question: "What happens to sequences in logical replication?"
+    options:
+      - text: Nothing, because sequence values arrive as data in the column, so the subscriber's sequence has never moved
+        correct: true
+      - They are replicated like any other relation
+      - They are replicated at each refresh
+      - They are set to the publisher's value when the subscription is created
+  - id: e-rp-lr-insert-exists
+    question: "A subscriber with writes of its own meets a row it already has. What is logged in PG18?"
+    options:
+      - text: A conflict named insert_exists, as an error that stops everything
+        correct: true
+      - A warning naming the row, and the change is skipped
+      - Nothing, because the insert is turned into an update
+      - A conflict named update_exists, which is retried
+  - id: e-rp-lr-local-transaction
+    question: "Which part of the conflict report tells you the row was written locally rather than received?"
+    options:
+      - text: The local transaction that put it there
+        correct: true
+      - The origin named in the context line
+      - The index that refused the row
+      - The relation name
+  - id: e-rp-lr-skip-lsn
+    question: "Which number does skipping a transaction need, and where is it?"
+    options:
+      - text: The position in the publisher's log at which that transaction finished, which is in the context line of the apply error
+        correct: true
+      - The local transaction id, from the conflict detail
+      - The subscription's own oid
+      - The slot's restart position
+  - id: e-rp-lr-retry-interval
+    question: "What does a subscription do with a transaction it cannot apply?"
+    options:
+      - text: Retries it every five seconds for ever, with the slot holding the log while it happens
+        correct: true
+      - Skips it after three attempts
+      - Disables itself after a minute
+      - Drops the slot and starts again
+  - id: e-rp-lr-disable-on-error
+    question: "What does disable_on_error do?"
+    options:
+      - text: Stops the subscription instead of retrying, and logs one sentence saying why
+        correct: true
+      - Skips the failing transaction and carries on
+      - Turns the error into a warning
+      - Drops the conflicting local row
+  - id: e-rp-lr-update-missing
+    question: "An update arrives for a row the subscriber has not got. What happens?"
+    options:
+      - text: It is a no-op, reported and counted, and the next change is applied
+        correct: true
+      - It is an error that stops the apply worker
+      - It is turned into an insert
+      - It is retried for five seconds and then skipped
+  - id: e-rp-lr-counters-monitoring
+    question: "Why are the conflict counters the one monitoring query to take out of that lesson?"
+    options:
+      - text: Because update_missing and delete_missing are not errors, so the counters are the only record of a gap that will never close
+        correct: true
+      - Because they are reset at every restart
+      - Because they are the only counters a subscriber keeps
+      - Because they record every conflict including the ones that stop the worker
+  - id: e-rp-lr-mysql-no-initial-copy
+    question: "A MySQL replica is pointed at a source with data already in it. What does it ask for?"
+    options:
+      - text: Every transaction the source has ever recorded, because MySQL has no initial copy at all
+        correct: true
+      - A dump of the current rows, taken for it by the source
+      - The rows of each table in turn, by primary key
+      - Only the transactions since the replica was created
+  - id: e-rp-lr-mysql-ddl
+    question: "What travels in MySQL replication that does not travel in Postgres logical replication?"
+    options:
+      - text: Data definition, so an added column arrives by itself
+        correct: true
+      - Sequence values, which are applied on the replica
+      - Grants, which are part of the log
+      - Nothing, because the two carry the same things
+  - id: e-rp-lr-mysql-full-row
+    question: "A MySQL table with no key is updated. What does the row image carry?"
+    options:
+      - text: Every column of the old row in the WHERE half, which is what FULL means
+        correct: true
+      - The primary key only, which is why the update fails
+      - The changed columns only
+      - Nothing, because MySQL refuses the update
+  - id: e-rp-lr-mysql-vs-pg-keyless
+    question: "How do the two engines differ on a keyless table?"
+    options:
+      - text: Postgres refuses the update at the moment you run it, while MySQL accepts it and scans the table on the other side
+        correct: true
+      - Both refuse it, with different wording
+      - Postgres accepts it and MySQL refuses it
+      - Both accept it, and both scan the table
+  - id: e-rp-lr-mysql-1062
+    question: "A write on a MySQL replica collides with one arriving from the source. What happens?"
+    options:
+      - text: The applier stops with a duplicate entry error while the receiver keeps running
+        correct: true
+      - The applier skips the transaction and logs a warning
+      - The receiver stops and the applier drains what it has
+      - Both threads stop and the replica is disabled
+  - id: e-rp-lr-mysql-skip-wrong
+    question: "Why is skipping the wrong repair for that collision?"
+    options:
+      - text: It would leave the two servers holding different rows under one key
+        correct: true
+      - Skipping is not supported with GTIDs
+      - Skipping would stop the receiver as well
+      - Skipping would restart the initial copy
+  - id: e-rp-lr-sqlite-triggers
+    question: "What is a change log with a sequence number and a letter for the operation?"
+    options:
+      - text: A publication in miniature
+        correct: true
+      - A relay log
+      - A replication slot
+      - A subscription
+  - id: e-rp-lr-sqlite-rowid
+    question: "Two identical SQLite rows are told apart by what?"
+    options:
+      - text: The rowid SQLite keeps whether you asked for one or not
+        correct: true
+      - The order they were inserted in
+      - A hidden version column
+      - Nothing, which is why the log cannot name them
+  - id: e-rp-fs-where-evaluated
+    question: "Where is a Postgres row filter evaluated?"
+    options:
+      - text: On the publisher, before anything is written to the network
+        correct: true
+      - On the subscriber, as each change is applied
+      - On the publisher, but only during the initial copy
+      - In the slot, when the changes are consumed
+  - id: e-rp-fs-catalog
+    question: "Which view holds the filter and the published columns together?"
+    options:
+      - text: pg_publication_tables, as rowfilter and attnames
+        correct: true
+      - pg_publication, as pubfilter and pubcolumns
+      - pg_subscription_rel, as srfilter and srattrs
+      - pg_publication_rel only, which stores them as expressions
+  - id: e-rp-fs-attnames-no-list
+    question: "What does attnames hold for a publication with no column list at all?"
+    options:
+      - text: Every column of the table, because it is an array either way
+        correct: true
+      - Null, which is how you tell there is no list
+      - An empty array
+      - Only the replica identity columns
+  - id: e-rp-fs-initial-copy-select
+    question: "How does the initial copy honour a filter and a column list?"
+    options:
+      - text: The copy is a SELECT, with the column list as its select list and the filter as its WHERE clause
+        correct: true
+      - The copy sends everything and the subscriber discards what does not match
+      - The copy is unfiltered, which is why a refresh is needed afterwards
+      - The copy reads the pages directly and applies the filter to each row
+  - id: e-rp-fs-allowed-expression
+    question: "What may a row filter mention?"
+    options:
+      - text: Columns, constants, built-in operators and built-in immutable functions
+        correct: true
+      - Anything an ordinary WHERE clause may mention
+      - Columns and subqueries, but no functions
+      - Only the replica identity columns and constants
+  - id: e-rp-fs-when-checked
+    question: "When is a filter expression checked?"
+    options:
+      - text: When the publication is created, rather than when a row is published
+        correct: true
+      - Every time a row is decoded
+      - When the subscription is created
+      - At the first refresh
+  - id: e-rp-fs-why-restricted
+    question: "Why is the expression restricted at all?"
+    options:
+      - text: It is evaluated by a walsender that has no transaction of the user's and no snapshot of the user's
+        correct: true
+      - Because the subscriber has to evaluate it too
+      - Because the expression is stored as text and parsed on every change
+      - Because a filter must be usable as an index predicate
+  - id: e-rp-fs-identity-rule
+    question: "Why must a filter's columns be part of the replica identity?"
+    options:
+      - text: An update and a delete send the old row's identity and nothing else, so a filtered column outside it cannot be tested
+        correct: true
+      - Because the filter is evaluated on the subscriber against the identity
+      - Because the identity is what the initial copy sorts by
+      - Because the publication stores the filter inside the index
+  - id: e-rp-fs-refusal-mentions
+    question: "What does the refusal for a filter outside the identity mention?"
+    options:
+      - text: Neither the publication nor any subscriber, which is what makes it hard to place
+        correct: true
+      - The publication, the subscriber and the position in the log
+      - The subscription that would have received the row
+      - The slot that is holding the change
+  - id: e-rp-fs-insert-only-exempt
+    question: "Which publication is exempt from the identity rule entirely?"
+    options:
+      - text: One declared with publish set to insert, because an insert carries the whole row
+        correct: true
+      - One declared FOR ALL TABLES, because it has no filter
+      - One with a column list that covers the key
+      - None, because the rule applies to every publication
+  - id: e-rp-fs-two-details
+    question: "What is the difference between the two identity refusals?"
+    options:
+      - text: One names the publication WHERE expression and the other names the column list
+        correct: true
+      - One is an error and the other is a warning
+      - One happens on the publisher and the other on the subscriber
+      - One is raised at publication time and the other at update time
+  - id: e-rp-fs-move-in
+    question: "A row's update takes it from outside the filter to inside it. What does the subscriber get?"
+    options:
+      - text: An insert
+        correct: true
+      - An update, which finds no row and is counted as missing
+      - A delete followed by an insert
+      - Nothing, because the old row was never there
+  - id: e-rp-fs-move-out
+    question: "And an update that takes a row from inside the filter to outside it?"
+    options:
+      - text: A delete
+        correct: true
+      - An update with the new values, which no longer match
+      - Nothing, so the subscriber keeps the old row for ever
+      - A conflict, counted as update_missing
+  - id: e-rp-fs-neither-matches
+    question: "An update where neither the old row nor the new row matches the filter?"
+    options:
+      - text: Is not sent at all
+        correct: true
+      - Is sent as an insert and then deleted
+      - Is sent and counted as a conflict
+      - Is sent, because updates are not filtered
+  - id: e-rp-fs-not-conflicts
+    question: "What is counted for those three transformations?"
+    options:
+      - text: Nothing, because none of them is a conflict
+        correct: true
+      - One conflict each, in the subscriber's counters
+      - An update_missing for the first and a delete_missing for the second
+      - A skipped transaction for the third
+  - id: e-rp-fs-refresh-no-backfill
+    question: "A filter is widened and the subscription refreshed. What arrives?"
+    options:
+      - text: Nothing, because a refresh only copies tables that are new to the subscription
+        correct: true
+      - The rows the old filter excluded, copied as they are now
+      - The changes the old filter skipped, replayed from the slot
+      - Everything, because a refresh re-copies the table
+  - id: e-rp-fs-hole
+    question: "What does widening a filter leave behind?"
+    options:
+      - text: A permanent hole the size of the rows the old filter excluded, with nothing anywhere reporting it
+        correct: true
+      - A warning in the subscriber's log naming the missing rows
+      - A row in the conflict counters
+      - Nothing, because new changes repair it over time
+  - id: e-rp-fs-truncate
+    question: "A publisher truncates a table that is published with a row filter. What does the subscriber get?"
+    options:
+      - text: Its whole copy emptied, including rows the filter would never have sent
+        correct: true
+      - Only the matching rows removed
+      - Nothing, because a truncate is not a row change
+      - An error, because a truncate cannot be filtered
+  - id: e-rp-fs-or
+    question: "A table is in two publications with different filters, both used by one subscription. What is replicated?"
+    options:
+      - text: Rows matching either filter, because the filters are combined with OR
+        correct: true
+      - Rows matching both filters
+      - Rows matching the first publication's filter only
+      - Nothing, because two filters for one table are refused
+  - id: e-rp-fs-unfiltered-cancels
+    question: "What does adding one unfiltered publication to a subscription do?"
+    options:
+      - text: Cancels every filter it had, because no filter is the condition that is always true
+        correct: true
+      - Nothing, because a publication with no filter carries nothing
+      - Doubles the traffic, since each publication sends its own copy
+      - Is refused, because the filters cannot be combined
+  - id: e-rp-fs-column-lists-not-combined
+    question: "And two publications with different column lists for one table?"
+    options:
+      - text: Cannot be used by one subscription, and the refusal arrives when the second is added
+        correct: true
+      - Are combined, so the subscriber gets the union of the columns
+      - Are combined, so the subscriber gets the intersection
+      - Are allowed, with the last publication winning
+  - id: e-rp-fs-unsent-column
+    question: "What value does a column outside the column list get on the subscriber?"
+    options:
+      - text: The subscriber's own default, or null, or the insert fails if it is NOT NULL with no default
+        correct: true
+      - The publisher's default for that column
+      - The value it had before, since the column is not touched
+      - Null always, since defaults are not evaluated on a subscriber
+  - id: e-rp-fs-update-unlisted
+    question: "An update changes only a column outside the list. What happens?"
+    options:
+      - text: It is still decoded, sent, applied and counted, writing the values that were already there
+        correct: true
+      - It is not sent, because none of its columns are published
+      - It is sent as a no-op and counted as a conflict
+      - It is refused on the publisher
+  - id: e-rp-fs-drop-column
+    question: "A column named in a column list is dropped on the publisher. What happens?"
+    options:
+      - text: The DDL is refused, with a detail line naming the publication and a hint offering a CASCADE
+        correct: true
+      - The column is dropped and removed from the list
+      - The column is dropped and the subscription stops
+      - The DDL succeeds and the subscriber keeps the column
+  - id: e-rp-fs-missing-replicated-column
+    question: "A publication starts carrying a column the subscriber has not got. What does the subscriber do?"
+    options:
+      - text: Stops with an error naming the missing replicated column, and recovers when the column is added
+        correct: true
+      - Applies what fits and logs nothing
+      - Creates the column itself
+      - Skips that table and carries on with the others
+  - id: e-rp-fs-for-all-tables-list
+    question: "A FOR ALL TABLES publication is given a column list. What happens?"
+    options:
+      - text: A syntax error, because both mechanisms are per table
+        correct: true
+      - It is accepted and applied to every table
+      - It is accepted and ignored
+      - It is refused with a detail line about the replica identity
+  - id: e-rp-fs-mysql-side
+    question: "Where do MySQL's replication filters live?"
+    options:
+      - text: On the replica, so every change crosses the network first
+        correct: true
+      - On the source, in the publication
+      - In the relay log configuration on both sides
+      - On whichever side CHANGE REPLICATION FILTER is run
+  - id: e-rp-fs-mysql-gtid-match
+    question: "A MySQL replica filters a table out. How do the two transaction sets compare?"
+    options:
+      - text: They match exactly, because a filtered transaction is still received and recorded as executed
+        correct: true
+      - The replica is behind by one transaction per filtered change
+      - The source never records transactions a replica will filter
+      - The replica records its own identifier for them
+  - id: e-rp-fs-mysql-configured-by
+    question: "Which MySQL column tells you whether a filter will survive a restart?"
+    options:
+      - text: configured_by, in the applier filter table of the performance schema
+        correct: true
+      - persisted_by, in the global variables table
+      - durable, in the replication configuration table
+      - None, so the configuration file has to be read
+  - id: e-rp-fs-mysql-no-column-list
+    question: "A MySQL replica's table is missing the last columns the source has. What happens?"
+    options:
+      - text: It applies what fits and says nothing
+        correct: true
+      - The applier stops with an error naming the column
+      - The column is added to the replica
+      - The rows are skipped and counted
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Every task here builds the clusters it needs with `initdb`, because each of them pauses replay, invalidates a slot, hangs a commit or stops a subscription, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` or `-tA` belongs on most of these commands. Where a task asks for what a client was told, send both streams into the file. Give every cluster its own port and its own socket directory, and stop it when you are done with it.
+  tasks:
+    - id: p-rp-standby
+      title: A standby, and its replay held still
+      goal: |
+        Work in `/home/learner/lab/exam-rp/one`. Nothing is built for you.
+
+        Build a primary on port 5971 in a `p1` directory with autovacuum off and a log prefix of nothing, holding a table `t` with a bigserial primary key, a text `pad` and 500 rows. Build a standby from it in an `s1` directory on port 5972, streaming through a slot of its own and reporting itself as `standby1`.
+
+        Record in `streaming.txt` one line with the standby's application name, its state and its sync state, as the primary reports them.
+
+        Record in `readonly.txt` what the standby says when you insert a row into it.
+
+        Pause replay on the standby, write 300 more rows on the primary, and record in `paused.txt` one line with the pause state, whether the standby has received more than it has replayed, and the number of rows the standby can see.
+
+        Resume replay and record in `resumed.txt` one line with the number of rows the standby can see and whether its received and replayed positions are equal.
+      folder: /home/learner/lab/exam-rp/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-rp/one
+        rm -f /home/learner/lab/exam-rp/one/streaming.txt /home/learner/lab/exam-rp/one/readonly.txt /home/learner/lab/exam-rp/one/paused.txt /home/learner/lab/exam-rp/one/resumed.txt
+        if [ -f /home/learner/lab/exam-rp/one/s1/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/one/s1 -m immediate stop > /dev/null 2>&1; fi
+        if [ -f /home/learner/lab/exam-rp/one/p1/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/one/p1 -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'pg_basebackup with -R -X stream -C -S standby1 gives you the copy, the slot and the recovery configuration in one command, and cluster_name is what makes the standby report a name of its own.'
+        - 'The pause state has three values and the boolean function only distinguishes two of them, so read pg_get_wal_replay_pause_state rather than pg_is_wal_replay_paused.'
+        - 'pg_last_wal_receive_lsn and pg_last_wal_replay_lsn are both read on the standby, and the comparison between them is the only measurement of lag that cannot be stale.'
+        - 'Wait for the gap to open rather than sleeping, and wait for the row count after the resume rather than assuming replay is instant.'
+      checks:
+        - name: a standby, streaming
+          run: cd /home/learner/lab/exam-rp/one && test -s streaming.txt && cat streaming.txt
+          expect: |
+            standby1 streaming async
+        - name: what a standby refuses
+          run: cd /home/learner/lab/exam-rp/one && test -s readonly.txt && cat readonly.txt
+          expect: |
+            ERROR:  cannot execute INSERT in a read-only transaction
+        - name: received and not replayed
+          run: cd /home/learner/lab/exam-rp/one && test -s paused.txt && cat paused.txt
+          expect: |
+            paused true 500
+        - name: and caught up again
+          run: cd /home/learner/lab/exam-rp/one && test -s resumed.txt && cat resumed.txt
+          expect: |
+            800 true
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rp/one
+        rm -f streaming.txt readonly.txt paused.txt resumed.txt p1.log s1.log
+        for d in s1 p1; do if [ -f $d/postmaster.pid ]; then pg_ctl -D $d -m immediate stop; fi; done
+        rm -rf p1 s1
+        initdb -D p1 -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "unix_socket_directories = '/home/learner/lab/exam-rp/one'" >> p1/postgresql.conf
+        pg_ctl -D p1 -l p1.log -o "-p 5971" start
+        export PGHOST=/home/learner/lab/exam-rp/one PGPORT=5971 PGDATABASE=postgres
+        timeout 90 sh -c 'until psql -w -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -c "create table t (id bigserial primary key, pad text)" > /dev/null
+        psql -w -q -c "insert into t (pad) select 'x' from generate_series(1, 500)" > /dev/null
+        pg_basebackup -D s1 -R -X stream -C -S standby1 -c fast
+        printf '%s\n' "port = 5972" "unix_socket_directories = '/home/learner/lab/exam-rp/one'" "cluster_name = 'standby1'" >> s1/postgresql.conf
+        pg_ctl -D s1 -l s1.log start
+        timeout 90 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication")" = "1" ]; do sleep 1; done'
+        psql -w -tA -c "select application_name || ' ' || state || ' ' || sync_state from pg_stat_replication" > streaming.txt
+        psql -w -p 5972 -c "insert into t (pad) values ('nope')" > readonly.txt 2>&1
+        psql -w -p 5972 -tAq -c "select pg_wal_replay_pause()" > /dev/null
+        timeout 60 sh -c 'until [ "$(psql -w -p 5972 -tAq -c "select length(pg_get_wal_replay_pause_state())")" = "6" ]; do sleep 1; done'
+        psql -w -q -c "insert into t (pad) select 'y' from generate_series(1, 300)" > /dev/null
+        timeout 90 sh -c 'until [ "$(psql -w -p 5972 -tAq -c "select (pg_last_wal_receive_lsn() > pg_last_wal_replay_lsn())::text")" = "true" ]; do sleep 1; done'
+        psql -w -p 5972 -tA -c "select pg_get_wal_replay_pause_state() || ' ' || (pg_last_wal_receive_lsn() > pg_last_wal_replay_lsn())::text || ' ' || count(*)::text from t" > paused.txt
+        psql -w -p 5972 -tAq -c "select pg_wal_replay_resume()" > /dev/null
+        timeout 90 sh -c 'until [ "$(psql -w -p 5972 -tAq -c "select count(*) from t")" = "800" ]; do sleep 1; done'
+        timeout 90 sh -c 'until [ "$(psql -w -p 5972 -tAq -c "select (pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn())::text")" = "true" ]; do sleep 1; done'
+        psql -w -p 5972 -tA -c "select count(*)::text || ' ' || (pg_last_wal_receive_lsn() = pg_last_wal_replay_lsn())::text from t" > resumed.txt
+        pg_ctl -D s1 -m fast stop
+        pg_ctl -D p1 -m fast stop
+    - id: p-rp-slot
+      title: A slot that reserves, and one that decodes
+      goal: |
+        Work in `/home/learner/lab/exam-rp/two`. Nothing is built for you.
+
+        Build a cluster in a `p1` directory with autovacuum off, a log prefix of nothing and `port = 5973` in postgresql.conf rather than on the command line, because this cluster has to be restarted once. Create a table `t` with a bigserial primary key and an `amount` of type numeric with two decimal places.
+
+        Create a physical slot called `nothing` without reserving anything, and record in `fresh.txt` one line with its name, its log status rendered as the words `not reserving` when it has none, and whether it is holding nothing.
+
+        Create a second physical slot called `keeper` that reserves the log at once, and record in `held.txt` one line with its name, its log status and whether it is holding anything.
+
+        Try to create a logical slot called `changes` with the plugin that ships with the server for reading changes as text, and record the first line of the refusal in `refused.txt`.
+
+        Raise the log level, restart, create that slot, insert the two amounts 12.50 and 7.25 in one statement, and record in `decoded.txt` the decoded lines for the two rows themselves, and then on a third line the number of changes the consuming function returns and the number it returns when it is run a second time.
+      folder: /home/learner/lab/exam-rp/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-rp/two
+        rm -f /home/learner/lab/exam-rp/two/fresh.txt /home/learner/lab/exam-rp/two/held.txt /home/learner/lab/exam-rp/two/refused.txt /home/learner/lab/exam-rp/two/decoded.txt
+        if [ -f /home/learner/lab/exam-rp/two/p1/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/two/p1 -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'pg_create_physical_replication_slot takes a second argument of true to reserve the log at once. Without it the slot has no restart position and no log status at all.'
+        - 'A null log status needs a coalesce to be legible, which is the one reading in that whole view that does.'
+        - 'The plugin is test_decoding, and the refusal names the setting and the value it needs. Send both streams into the file and keep only the first line.'
+        - 'Filter the decoded lines to the ones that begin with the word table, and run the consuming function twice to see that the second call returns nothing.'
+      checks:
+        - name: a slot reserving nothing
+          run: cd /home/learner/lab/exam-rp/two && test -s fresh.txt && cat fresh.txt
+          expect: |
+            nothing not reserving true
+        - name: and one holding the log
+          run: cd /home/learner/lab/exam-rp/two && test -s held.txt && cat held.txt
+          expect: |
+            keeper reserved true
+        - name: refused at the wrong log level
+          run: cd /home/learner/lab/exam-rp/two && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  logical decoding requires "wal_level" >= "logical"
+        - name: two rows, decoded and then spent
+          run: cd /home/learner/lab/exam-rp/two && test -s decoded.txt && cat decoded.txt
+          expect: |
+            table public.t: INSERT: id[bigint]:1 amount[numeric]:12.50
+            table public.t: INSERT: id[bigint]:2 amount[numeric]:7.25
+            4 0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rp/two
+        rm -f fresh.txt held.txt refused.txt decoded.txt p1.log
+        if [ -f p1/postmaster.pid ]; then pg_ctl -D p1 -m immediate stop; fi
+        rm -rf p1
+        initdb -D p1 -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "unix_socket_directories = '/home/learner/lab/exam-rp/two'" "port = 5973" >> p1/postgresql.conf
+        pg_ctl -D p1 -l p1.log start
+        export PGHOST=/home/learner/lab/exam-rp/two PGPORT=5973 PGDATABASE=postgres
+        timeout 90 sh -c 'until psql -w -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -c "create table t (id bigserial primary key, amount numeric(10,2))" > /dev/null
+        psql -w -tAq -c "select pg_create_physical_replication_slot('nothing')" > /dev/null
+        psql -w -tA -c "select slot_name || ' ' || coalesce(wal_status, 'not reserving') || ' ' || (restart_lsn is null)::text from pg_replication_slots where slot_name = 'nothing'" > fresh.txt
+        psql -w -tAq -c "select pg_create_physical_replication_slot('keeper', true)" > /dev/null
+        psql -w -tA -c "select slot_name || ' ' || wal_status || ' ' || (restart_lsn is not null)::text from pg_replication_slots where slot_name = 'keeper'" > held.txt
+        psql -w -c "select slot_name from pg_create_logical_replication_slot('changes', 'test_decoding')" 2>&1 | head -1 > refused.txt
+        printf '%s\n' "wal_level = logical" >> p1/postgresql.conf
+        pg_ctl -D p1 -l p1.log -m fast restart
+        timeout 90 sh -c 'until psql -w -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -tAq -c "select pg_create_logical_replication_slot('changes', 'test_decoding')" > /dev/null
+        psql -w -q -c "insert into t (amount) values (12.50), (7.25)" > /dev/null
+        psql -w -tAq -c "select data from pg_logical_slot_peek_changes('changes', null, null) where data like 'table%'" > decoded.txt
+        G1=$(psql -w -tAq -c "select count(*) from pg_logical_slot_get_changes('changes', null, null)")
+        G2=$(psql -w -tAq -c "select count(*) from pg_logical_slot_get_changes('changes', null, null)")
+        printf '%s %s\n' "$G1" "$G2" >> decoded.txt
+        pg_ctl -D p1 -m fast stop
+    - id: p-rp-wait
+      title: A commit that waits, and a role that moves
+      goal: |
+        Work in `/home/learner/lab/exam-rp/three`. Nothing is built for you.
+
+        Build a primary on port 5975 in a `p1` directory with autovacuum off and a log prefix of nothing, holding a table `t` with a bigserial primary key and a text `pad`. Build two standbys from it, in `s1` on port 5976 reporting as `standby1` and in `s2` on port 5977 reporting as `standby2`, each streaming through a slot of its own.
+
+        Point synchronous_standby_names at the first of the two names followed by the second, with a count of one, and record in `roles.txt` one line per standby with its application name, its sync state and its sync priority, ordered by name.
+
+        Then point the setting at a name no standby answers to, start an insert in the background, and record in `waiting.txt` one line with the state, the wait event type and the wait event of the backend that is stuck committing.
+
+        Cancel that wait and record everything the client was told in `cancelled.txt`, warning and detail and result.
+
+        Put the original pair of names back, stop the first standby, write another row, and record in `moved.txt` one line with the application name and sync state of the standby that is left.
+      folder: /home/learner/lab/exam-rp/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-rp/three
+        rm -f /home/learner/lab/exam-rp/three/roles.txt /home/learner/lab/exam-rp/three/waiting.txt /home/learner/lab/exam-rp/three/cancelled.txt /home/learner/lab/exam-rp/three/moved.txt
+        for d in s2 s1 p1; do if [ -f /home/learner/lab/exam-rp/three/$d/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/three/$d -m immediate stop > /dev/null 2>&1; fi; done
+      hints:
+        - 'The list is read at sighup, so every change to it is a reload rather than a restart.'
+        - 'Run the insert in the background with its output going to a file, and give it stdin from /dev/null so it cannot read the rest of your script.'
+        - 'The wait event is called SyncRep, and matching it on its first letter and its length saves a layer of quoting inside a shell loop.'
+        - 'The role moves when the walsender that takes it over next has work to do, so a write is what makes the change appear.'
+      checks:
+        - name: who is waited for
+          run: cd /home/learner/lab/exam-rp/three && test -s roles.txt && cat roles.txt
+          expect: |
+            standby1 sync 1
+            standby2 potential 2
+        - name: a commit with nobody to answer it
+          run: cd /home/learner/lab/exam-rp/three && test -s waiting.txt && cat waiting.txt
+          expect: |
+            active IPC SyncRep
+        - name: what the client was told
+          run: cd /home/learner/lab/exam-rp/three && test -s cancelled.txt && cat cancelled.txt
+          expect: |
+            WARNING:  canceling wait for synchronous replication due to user request
+            DETAIL:  The transaction has already committed locally, but might not have been replicated to the standby.
+            INSERT 0 1
+        - name: and the role moving by itself
+          run: cd /home/learner/lab/exam-rp/three && test -s moved.txt && cat moved.txt
+          expect: |
+            standby2 sync
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rp/three
+        rm -f roles.txt waiting.txt cancelled.txt moved.txt p1.log s1.log s2.log waited.log
+        for d in s2 s1 p1; do if [ -f $d/postmaster.pid ]; then pg_ctl -D $d -m immediate stop; fi; done
+        rm -rf p1 s1 s2
+        initdb -D p1 -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "unix_socket_directories = '/home/learner/lab/exam-rp/three'" >> p1/postgresql.conf
+        pg_ctl -D p1 -l p1.log -o "-p 5975" start
+        export PGHOST=/home/learner/lab/exam-rp/three PGPORT=5975 PGDATABASE=postgres
+        timeout 90 sh -c 'until psql -w -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -c "create table t (id bigserial primary key, pad text)" > /dev/null
+        pg_basebackup -D s1 -R -X stream -C -S slot1 -c fast
+        printf '%s\n' "port = 5976" "unix_socket_directories = '/home/learner/lab/exam-rp/three'" "cluster_name = 'standby1'" >> s1/postgresql.conf
+        pg_basebackup -D s2 -R -X stream -C -S slot2 -c fast
+        printf '%s\n' "port = 5977" "unix_socket_directories = '/home/learner/lab/exam-rp/three'" "cluster_name = 'standby2'" >> s2/postgresql.conf
+        pg_ctl -D s1 -l s1.log start
+        pg_ctl -D s2 -l s2.log start
+        timeout 90 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication")" = "2" ]; do sleep 1; done'
+        psql -w -q -c "alter system set synchronous_standby_names = 'FIRST 1 (standby1, standby2)'" > /dev/null
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        timeout 60 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication where sync_priority > 0")" = "2" ]; do sleep 1; done'
+        psql -w -tA -c "select application_name || ' ' || sync_state || ' ' || sync_priority::text from pg_stat_replication order by application_name" > roles.txt
+        psql -w -q -c "alter system set synchronous_standby_names = 'standby9'" > /dev/null
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        timeout 60 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication where sync_priority > 0")" = "0" ]; do sleep 1; done'
+        psql -w -c "insert into t (pad) values ('waited for nobody')" > waited.log 2>&1 < /dev/null &
+        timeout 60 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_activity where ascii(wait_event) = 83 and length(wait_event) = 7")" = "1" ]; do sleep 1; done'
+        psql -w -tA -c "select state || ' ' || wait_event_type || ' ' || wait_event from pg_stat_activity where ascii(wait_event) = 83 and length(wait_event) = 7" > waiting.txt
+        psql -w -tAq -c "select pg_cancel_backend(pid) from pg_stat_activity where ascii(wait_event) = 83 and length(wait_event) = 7" > /dev/null
+        timeout 60 sh -c 'until [ "$(grep -c INSERT waited.log)" = "1" ]; do sleep 1; done'
+        cp waited.log cancelled.txt
+        psql -w -q -c "alter system set synchronous_standby_names = 'FIRST 1 (standby1, standby2)'" > /dev/null
+        psql -w -tAq -c "select pg_reload_conf()" > /dev/null
+        timeout 60 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication where sync_priority > 0")" = "2" ]; do sleep 1; done'
+        pg_ctl -D s1 -m fast stop
+        psql -w -c "insert into t (pad) values ('after the handover')" > handover.log 2>&1 < /dev/null &
+        timeout 90 sh -c 'until [ "$(psql -w -tAq -c "select count(*) from pg_stat_replication where ascii(sync_state) = 115")" = "1" ]; do sleep 1; done'
+        psql -w -tA -c "select application_name || ' ' || sync_state from pg_stat_replication" > moved.txt
+        pg_ctl -D s2 -m fast stop
+        pg_ctl -D p1 -m fast stop
+    - id: p-rp-subset
+      title: Part of a table, published
+      goal: |
+        Work in `/home/learner/lab/exam-rp/four`. Nothing is built for you.
+
+        Build a publisher on port 5978 in a `p1` directory with the log level logical, autovacuum off and a log prefix of nothing, and a subscriber on 5979 in an `s1` directory. On the publisher create `orders` with a bigint primary key, an `amount` of type numeric with two decimal places and a text `pad`, holding a thousand rows where the amount is the row number modulo ten multiplied by twenty five and the pad is one letter, and `items` with an integer `sku` as its primary key, a `name` and a numeric `cost`, holding three rows. On the subscriber create the same two tables, except that `items` has a cost that defaults to 9.99.
+
+        Publish the orders whose amount is over a hundred, and of items only the sku and the name, both in one publication called `pub_a`.
+
+        Record in `published.txt` one line per published table with the table name, its published columns and its filter rendered as the words `no filter` when it has none, ordered by table name.
+
+        Record in `refused.txt` what the publisher says when you raise the amount of the row whose id is 1.
+
+        Make that update possible by publishing the whole old row, subscribe, and record in `copied.txt` one line with the number of orders the subscriber holds, the number of distinct costs it holds for items, and the lowest of them.
+
+        Then raise the amount of the row whose id is 1 to 125.00 and record in `moved.txt` one line with the number of orders the subscriber holds and the number of inserts its own counters attribute to that table.
+      folder: /home/learner/lab/exam-rp/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-rp/four
+        rm -f /home/learner/lab/exam-rp/four/published.txt /home/learner/lab/exam-rp/four/refused.txt /home/learner/lab/exam-rp/four/copied.txt /home/learner/lab/exam-rp/four/moved.txt
+        if [ -f /home/learner/lab/exam-rp/four/s1/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/four/s1 -m immediate stop > /dev/null 2>&1; fi
+        if [ -f /home/learner/lab/exam-rp/four/p1/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rp/four/p1 -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'One CREATE PUBLICATION statement can name two tables, one with a WHERE clause in brackets and one with a column list in brackets.'
+        - 'pg_publication_tables holds both of them, as attnames and rowfilter, and the filter is null rather than empty when there is none.'
+        - 'The refusal is about the old row, which an update sends as the replica identity, and ALTER TABLE ... REPLICA IDENTITY FULL is what makes it possible.'
+        - 'A row whose amount crosses into the filter arrives as an insert, so poll the insert counter rather than sleeping, and remember the counter is per table.'
+      checks:
+        - name: a filter and a column list
+          run: cd /home/learner/lab/exam-rp/four && test -s published.txt && cat published.txt
+          expect: |
+            items {sku,name} no filter
+            orders {id,amount,pad} (amount > (100)::numeric)
+        - name: a filter the old row cannot answer
+          run: cd /home/learner/lab/exam-rp/four && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  cannot update table "orders"
+            DETAIL:  Column used in the publication WHERE expression is not part of the replica identity.
+        - name: half the rows, and a column nobody sent
+          run: cd /home/learner/lab/exam-rp/four && test -s copied.txt && cat copied.txt
+          expect: |
+            500 1 9.99
+        - name: the update that arrived as an insert
+          run: cd /home/learner/lab/exam-rp/four && test -s moved.txt && cat moved.txt
+          expect: |
+            501 501
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rp/four
+        rm -f published.txt refused.txt copied.txt moved.txt p1.log s1.log
+        for d in s1 p1; do if [ -f $d/postmaster.pid ]; then pg_ctl -D $d -m immediate stop; fi; done
+        rm -rf p1 s1
+        initdb -D p1 -U learner --locale=C --encoding=UTF8 > /dev/null
+        initdb -D s1 -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "wal_level = logical" "unix_socket_directories = '/home/learner/lab/exam-rp/four'" >> p1/postgresql.conf
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "unix_socket_directories = '/home/learner/lab/exam-rp/four'" >> s1/postgresql.conf
+        pg_ctl -D p1 -l p1.log -o "-p 5978" start
+        pg_ctl -D s1 -l s1.log -o "-p 5979" start
+        export PGHOST=/home/learner/lab/exam-rp/four PGDATABASE=postgres
+        timeout 90 sh -c 'until psql -w -p 5978 -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        timeout 90 sh -c 'until psql -w -p 5979 -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -p 5978 -c "create table orders (id bigint primary key, amount numeric(10,2), pad text)" -c "insert into orders select g, (g % 10) * 25, 'x' from generate_series(1, 1000) g" > /dev/null
+        psql -w -q -p 5978 -c "create table items (sku int primary key, name text, cost numeric(10,2))" -c "insert into items values (1, 'bolt', 4.50), (2, 'nut', 1.25), (3, 'washer', 0.75)" > /dev/null
+        psql -w -q -p 5979 -c "create table orders (id bigint primary key, amount numeric(10,2), pad text)" -c "create table items (sku int primary key, name text, cost numeric(10,2) default 9.99)" > /dev/null
+        psql -w -q -p 5978 -c "create publication pub_a for table orders where (amount > 100), table items (sku, name)" > /dev/null
+        psql -w -tA -p 5978 -c "select tablename || ' ' || attnames::text || ' ' || coalesce(rowfilter, 'no filter') from pg_publication_tables where pubname = 'pub_a' order by tablename" > published.txt
+        psql -w -p 5978 -c "update orders set amount = 300 where id = 1" > refused.txt 2>&1
+        psql -w -q -p 5978 -c "alter table orders replica identity full" > /dev/null
+        psql -w -q -p 5979 -c "create subscription sub_a connection 'host=/home/learner/lab/exam-rp/four port=5978 dbname=postgres user=learner' publication pub_a" > /dev/null 2>&1
+        timeout 120 sh -c 'until [ "$(psql -w -p 5979 -tAq -c "select count(*) from orders")" = "500" ]; do sleep 1; done'
+        timeout 120 sh -c 'until [ "$(psql -w -p 5979 -tAq -c "select count(*) from items")" = "3" ]; do sleep 1; done'
+        printf '%s %s\n' "$(psql -w -p 5979 -tAq -c "select count(*) from orders")" "$(psql -w -p 5979 -tAq -c "select count(distinct cost)::text || ' ' || min(cost)::text from items")" > copied.txt
+        psql -w -q -p 5978 -c "update orders set amount = 125.00 where id = 1" > /dev/null
+        timeout 120 sh -c 'until [ "$(psql -w -p 5979 -tAq -c "select count(*) from orders")" = "501" ]; do sleep 1; done'
+        timeout 120 sh -c 'until [ "$(psql -w -p 5979 -tAq -c "select sum(n_tup_ins) from pg_stat_user_tables")" = "504" ]; do sleep 1; done'
+        psql -w -tA -p 5979 -c "select (select count(*) from orders)::text || ' ' || (select n_tup_ins from pg_stat_user_tables where relname = 'orders')::text" > moved.txt
+        psql -w -q -p 5979 -c "drop subscription sub_a" > /dev/null
+        pg_ctl -D s1 -m fast stop
+        pg_ctl -D p1 -m fast stop

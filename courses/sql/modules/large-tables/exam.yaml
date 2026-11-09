@@ -1,0 +1,1058 @@
+id: large-tables-exam
+title: "[[large-tables]] exam: the bound, the pruning, the swap and the workers"
+intro: |
+  Questions on declaring a partitioned table and the four errors it gives you, on naming values and hashing them, on proving that pruning happened and the predicate shapes that prevent it, on moving a whole table in and out of a partitioned table and the locks each statement takes, on the tree of indexes a partitioned table carries and the constraints it will refuse, on reading a parallel plan and changing the number of workers, and on getting bloat back out of a table without holding a lock against readers. Fifteen drawn per attempt.
+
+  The practical part asks you to tile a table and route rows into it, to prove pruning at plan time and at run time, to attach a table without a scan and detach one without blocking readers, and to rewrite a bloated table online with a trigger and a swap.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-lt-key-rule
+    question: "Why must every unique constraint on a partitioned table contain every column of the partition key?"
+    options:
+      - text: Uniqueness is enforced by a per-partition index, and no index spans every partition
+        correct: true
+      - Because the planner needs the key to prune the partitions
+      - Because the partitions would otherwise be allowed to overlap
+      - Because a partitioned table has no storage to put a global index in
+    explain: "Two rows with the same value have to land in the same partition for a per-partition index to see the clash, and including the whole key is what guarantees that."
+  - id: e-lt-parent-size
+    question: "The parent of three partitions holding nine hundred rows reports a relation size of zero bytes. Why?"
+    options:
+      - text: The parent has no storage of its own, and every row is in a partition
+        correct: true
+      - The size is read from statistics that have not been updated
+      - The rows are held in memory until a checkpoint writes them to the parent
+      - The function returns zero for any relation with children
+    explain: "The parent is a routing definition with a kind of its own in the catalog. Every byte is in the partitions, which is also why a backup walks them."
+  - id: e-lt-half-open
+    question: "Quarterly partitions put the thirty-first of March in the first quarter and the first of April in the second. What rule is that?"
+    options:
+      - text: The lower bound is inclusive and the upper bound is exclusive
+        correct: true
+      - Each value is compared against the midpoint of the range
+      - Both bounds are inclusive and the earliest matching partition wins
+      - The upper bound is inclusive and the lower bound is exclusive
+    explain: "Half-open bounds are the only convention that tiles a continuous type. With both ends inclusive the shared instant would belong to two partitions and the second one would have been refused as overlapping."
+  - id: e-lt-no-partition
+    question: "An insert of a December row into a table whose partitions cover January to September fails. Where did the row go?"
+    options:
+      - text: Nowhere, the statement failed and nothing was stored
+        correct: true
+      - Into the last partition, which is the nearest one
+      - Into the parent, which holds rows that fit no partition
+      - Into a partition the server created for the value
+    explain: "Nothing creates partitions, which is what makes a partitioned table an operational commitment. The DETAIL line names the key of the failing row."
+  - id: e-lt-overlap
+    question: "A new partition whose range overlaps an existing one is refused. When is that decided?"
+    options:
+      - text: At creation, from the bounds alone, before any row is looked at
+        correct: true
+      - On the first insert that could belong to both partitions
+      - At the next analyze of the parent
+      - Only when the overlapping partition already holds rows
+    explain: "The bounds are catalog data and the check is arithmetic on them. The one case that needs a scan is a new partition whose range intersects rows already in the default partition."
+  - id: e-lt-direct-write
+    question: "An insert aimed directly at the first quarter's table, carrying a May date, is rejected for violating a partition constraint. What does that prove?"
+    options:
+      - text: The bound is an ordinary constraint on the partition and is enforced however the row arrives
+        correct: true
+      - Writing directly to a partition is forbidden
+      - The routing ran again and sent the row elsewhere
+      - The parent's constraint was inherited by the statement
+    explain: "Routing finds the right partition and the constraint makes it impossible for a partition to hold the wrong row. The second is what makes the first trustworthy."
+  - id: e-lt-default-scan
+    question: "Creating a fourth quarter partition fails because a row in the default partition would be violated. What happened?"
+    options:
+      - text: The default partition already holds a row dated in the new range, which the server found by scanning it
+        correct: true
+      - A default partition has a bound that overlaps every range
+      - A default partition must be dropped before any partition is added
+      - No partition can be created while another partition holds rows
+    explain: "The server has to prove that no row in the default belongs in the new range. On a large default partition that scan is the outage, which is why you keep it empty."
+  - id: e-lt-minvalue
+    question: "What do three partitions using MINVALUE and MAXVALUE give you that a default partition does not?"
+    options:
+      - text: Complete coverage of the type that still prunes, because every partition has real bounds
+        correct: true
+      - A smaller catalog, because unbounded partitions are cheaper to describe
+      - Automatic creation of the middle partition when a value arrives
+      - Protection against a row whose key is null
+    explain: "A default partition has no bounds, so the planner can rarely exclude it. MINVALUE and MAXVALUE are bounds, so the arithmetic that prunes works on them."
+  - id: e-lt-key-update
+    question: "An update changes a row's partition key to a value in another partition. What happens?"
+    options:
+      - text: The row moves, as a delete from one partition and an insert into the other
+        correct: true
+      - The update fails and you delete and reinsert the row yourself
+      - The row stays where it is and the key is updated in place
+      - The row moves only if both partitions have the same storage parameters
+    explain: "PostgreSQL has moved rows across partitions on an update of the key since version 11. It is still a delete and an insert underneath, so the row gets a new physical location."
+  - id: e-lt-tableoid
+    question: "How do you prove which partition a given row actually went to?"
+    options:
+      - text: Select the system column tableoid cast to a relation name
+        correct: true
+      - Compare the row's key against the bounds in the catalog
+      - Query each partition in turn until one returns the row
+      - Read the partition name from a hidden column added by the routing
+    explain: "The bounds tell you where a row should be. The system column tells you where it is, which is the question you have when something has gone wrong."
+  - id: e-lt-drop-partition
+    question: "What makes dropping a partition different from deleting the same rows?"
+    options:
+      - text: It is a drop of a table, so the files are unlinked and nothing is scanned or vacuumed
+        correct: true
+      - It is a delete that skips the write ahead log
+      - It marks the rows dead and leaves the vacuum to do the work
+      - It is the same work, done under a shorter lock
+    explain: "This is the write-side payoff that partitioning exists to provide. A delete of a month of rows writes a dead version of every row and leaves the space to be reclaimed."
+  - id: e-lt-mysql-range-columns
+    question: "Why do older MySQL schemas partition a date column by wrapping it in TO_DAYS?"
+    options:
+      - text: Plain RANGE needs an integer expression, and RANGE COLUMNS is what compares the column in its own type
+        correct: true
+      - Because MySQL has no date type that can be compared with a bound
+      - Because TO_DAYS is the only function MySQL will prune through
+      - Because RANGE COLUMNS cannot be used on a primary key
+    explain: "The two forms are the same split with different declarations. RANGE COLUMNS also takes several columns and compares them as a tuple."
+  - id: e-lt-list-one-column
+    question: "A LIST partitioned table refuses two columns in its key. Why?"
+    options:
+      - text: List partitioning names values of one column, and a list of tuples is not what the syntax describes
+        correct: true
+      - Because the primary key would then have to contain both columns
+      - Because a list cannot be compared for equality on more than one column
+      - Because the second column would have to be nullable
+    explain: "Range takes several columns and compares them as a tuple. A pair of codes is partitioned as a list on the coarser one, with a second level underneath it."
+  - id: e-lt-list-unequal
+    question: "One list partition holds three country codes and the other two hold two each. What is that good for?"
+    options:
+      - text: Sizing the partitions by the data, so one busy value can have a partition of its own
+        correct: true
+      - Nothing, the values should be spread evenly across the partitions
+      - Making the pruning cheaper, because a shorter list is matched faster
+      - Keeping the partition count below the planning limit
+    explain: "Deliberately unequal partitions are what list partitioning does that range partitioning cannot. A table where one country is most of the traffic gets that country a partition and the rest one between them."
+  - id: e-lt-list-unlisted
+    question: "An insert of a country code no partition names fails. Why does this happen more often than the equivalent on a range partitioned table?"
+    options:
+      - text: The set of values is not under your control the way next quarter is
+        correct: true
+      - Because a list partitioned table cannot have a default partition
+      - Because the error is raised at plan time rather than at insert time
+      - Because list partitions are checked in the order they were created
+    explain: "A new country or status or tenant arrives without warning. The answers are to add the partition before the value appears or to keep a default partition and drain it."
+  - id: e-lt-list-null
+    question: "What can a list partitioned table do with a null key that a range partitioned table cannot?"
+    options:
+      - text: Name null as one of a partition's values, and prune on IS NULL
+        correct: true
+      - Store it in the parent, which accepts the rows no partition claims
+      - Treat it as the lowest value and route it to the first partition
+      - Nothing, both engines reject a null key outright
+    explain: "Null compares to nothing, so it belongs in no range and needs a default partition. A list names the values, and the keyword is one of the values it may name."
+  - id: e-lt-list-no-alter
+    question: "You want to move one country code from one list partition to another. What does it take?"
+    options:
+      - text: Detaching both partitions, moving the rows, and attaching them again
+        correct: true
+      - An ALTER that extends the list of the receiving partition
+      - An update of the rows, which the server routes for you
+      - Recreating the whole partitioned table
+    explain: "There is no statement that changes the values an existing list partition names. The values each partition claims are fixed when it is created."
+  - id: e-lt-hash-cover
+    question: "What makes a set of hash partitions legal?"
+    options:
+      - text: Every possible hash is covered exactly once by the moduli and remainders
+        correct: true
+      - The moduli are all equal and the remainders are consecutive
+      - The number of partitions is a power of two
+      - Every partition has the same number of rows
+    explain: "Exactly once is both halves of the rule. Two partitions covering the same hash are refused as overlapping, and a hash with no partition makes some inserts fail."
+  - id: e-lt-hash-no-default
+    question: "Why is there no default partition for a hash partitioned table?"
+    options:
+      - text: A default catches values no partition claims, and a complete set of hash partitions leaves none
+        correct: true
+      - Because a hash cannot be compared against a bound
+      - Because the default would be hashed to a remainder of its own
+      - There is one, but it may only be created last
+    explain: "If the moduli cover every hash there is nothing for a default to catch, and if they do not the table is incomplete rather than in need of a catch-all."
+  - id: e-lt-hash-missing
+    question: "Three partitions of modulus four are created and a bulk insert fails. What is wrong?"
+    options:
+      - text: A quarter of the hashes have no partition, so the first row landing there fails
+        correct: true
+      - The modulus must equal the number of partitions in the table
+      - The remainders must start at one rather than at zero
+      - The table needs an analyze before it will accept writes
+    explain: "This is the thing to check after creating a hash partitioned table. The failures look random because which rows fail is decided by a hash."
+  - id: e-lt-hash-refine
+    question: "Why is a power of two the number of hash partitions to choose?"
+    options:
+      - text: Each partition can later be replaced by two of twice the modulus, which covers the same hashes
+        correct: true
+      - Because the hash function is only even over a power of two
+      - Because a modulus that is not a power of two is refused
+      - Because the planner can only prune a power of two partitions
+    explain: "Moduli may differ only in a way that forms a proper refinement. Replacing one modulus four partition with two modulus eight partitions is how a hash partitioned table is split without rehashing everything."
+  - id: e-lt-hash-prunes
+    question: "What does hash partitioning cost you on the read side?"
+    options:
+      - text: Every range query on the key, because consecutive values are spread over every partition
+        correct: true
+      - Every query, because a hash cannot be pruned at all
+      - Equality lookups, which have to hash the value first
+      - Nothing, the spread is free
+    explain: "An equality prunes to one partition because the server can hash the value. Ten consecutive ids are in every partition, so a range reads all of them."
+  - id: e-lt-hash-spread
+    question: "Ten thousand sequential identity values split almost evenly across four hash partitions. What would a range have done?"
+    options:
+      - text: Filled the partitions in turn, putting every new row in the last one
+        correct: true
+      - Spread them the same way, since the values are evenly distributed
+      - Refused the key, because a monotonic column cannot be a range key
+      - Put them all in the default partition
+    explain: "A range key that only increases concentrates the writes in the newest partition, which is exactly what you want for dropping old data and exactly what you do not want for spreading write load."
+  - id: e-lt-hash-two-columns
+    question: "A hash key has two columns and a query supplies only one of them. What prunes?"
+    options:
+      - text: Nothing, because the hash is over the whole tuple and cannot be computed from half of it
+        correct: true
+      - The partitions that could hold that column's value
+      - Half the partitions, on average
+      - Everything prunes as usual, since each column is hashed separately
+    explain: "This is the same reasoning as the leading column of a composite index, with the difference that half a hash key prunes nothing at all rather than part of the way."
+  - id: e-lt-mysql-key
+    question: "What does MySQL's PARTITION BY KEY give you that its PARTITION BY HASH does not?"
+    options:
+      - text: The server's own hash over the primary key, which works on any column type
+        correct: true
+      - A guarantee of an even spread whatever the column type
+      - A default partition for values with no home
+      - Pruning on a range of the key
+    explain: "Plain HASH takes an integer expression, so a string or a date has to be wrapped. KEY hashes the columns themselves, and with no column named it uses the primary key."
+  - id: e-lt-mysql-hash-modulo
+    question: "MySQL put exactly two thousand five hundred of ten thousand sequential ids in each of four HASH partitions. Why so exact?"
+    options:
+      - text: An integer column is hashed as the value modulo the partition count, so sequential ids round robin
+        correct: true
+      - MySQL rebalances the partitions after a bulk insert
+      - MySQL counts the rows and divides them evenly
+      - The ids were already distributed evenly, so any hash would do this
+    explain: "A non-integer expression gets a real hash and a distribution that looks like the PostgreSQL one. The round robin is a property of the integer case."
+  - id: e-lt-prune-plan-time
+    question: "A query on a twelve partition table produced a plan naming one partition with no Append node. What happened?"
+    options:
+      - text: The planner pruned eleven partitions and then flattened the single child Append away
+        correct: true
+      - The executor skipped the other eleven as it ran
+      - The other partitions were empty, so they were left out of the plan
+      - The query named the partition directly
+    explain: "This is plan-time pruning and the best case. The plan naming a partition rather than the parent is how you recognise it."
+  - id: e-lt-subplans-removed
+    question: "An Append in a plan carries a line saying eleven subplans were removed. Who removed them and when?"
+    options:
+      - text: The executor, at startup, once the parameter value was known
+        correct: true
+      - The planner, while the statement was being planned
+      - The executor, child by child as the Append ran
+      - The plan cache, when it replaced a custom plan with a generic one
+    explain: "This is initial pruning, and it is the run-time kind that can be decided once before the scans begin. PostgreSQL 18 performs it for a plain EXPLAIN as well and reports what it removed."
+  - id: e-lt-never-executed
+    question: "Eleven children of an Append are marked never executed and one ran. What does that tell you?"
+    options:
+      - text: The executor skipped them as the Append ran, because the value came from something it could not know at startup
+        correct: true
+      - The children were pruned at plan time and the plan was not updated
+      - The eleven partitions are empty
+      - The query was cancelled before those children were reached
+    explain: "A value from an InitPlan or from the other side of a join arrives too late for initial pruning. Both markers are run-time pruning, and the plan shape is what differs."
+  - id: e-lt-partition-in-plan
+    question: "What is the one thing to remember when reading a plan over a partitioned table for pruning?"
+    options:
+      - text: A partition that appears in the plan is not a partition that was read
+        correct: true
+      - The number of scan nodes is the number of partitions read
+      - Pruning always shows as a smaller plan
+      - A plan with an Append did not prune
+    explain: "The two phrases to look for are Subplans Removed on the Append and never executed on a child. Counting scan nodes answers a different question."
+  - id: e-lt-volatility
+    question: "Which kind of pruning does the volatility of the expression decide?"
+    options:
+      - text: An immutable expression prunes at plan time, a stable one at run time, and a volatile one not at all
+        correct: true
+      - All three prune at run time, and volatility only affects the cost
+      - Immutable and stable both prune at plan time
+      - Volatility has nothing to do with pruning
+    explain: "The planner may evaluate an immutable expression while planning. The executor may evaluate a stable one once before the scans begin. A volatile one may differ per row, so neither can."
+  - id: e-lt-function-on-key
+    question: "A predicate wraps the partition key in date_trunc and nothing prunes. Why?"
+    options:
+      - text: The server cannot turn a condition on the result of the function into a condition on the column, and the bounds are about the column
+        correct: true
+      - Because date_trunc is volatile
+      - Because the partitions were created with a different time zone
+      - Because the result of the function is not indexed
+    explain: "This is the same shape as a non-sargable predicate and the most common way to lose pruning. The rewrite is a half-open range of constants on the bare column."
+  - id: e-lt-extract-month
+    question: "A query asks for every March of every year on a table partitioned by month. Why is there no rewrite that prunes?"
+    options:
+      - text: Those rows are not contiguous, so no range of dates describes them
+        correct: true
+      - Because extract returns a numeric and the bounds are dates
+      - Because the planner cannot invert the extract function
+      - Because a month partition cannot be pruned by a month predicate
+    explain: "This is not a mistake in the query but a mismatch between the question and the partitioning. A query that really wants that answer reads every partition."
+  - id: e-lt-or-non-key
+    question: "A predicate ORs a condition on the key with a condition on another column, and nothing prunes. Why not the first branch at least?"
+    options:
+      - text: A row satisfying the second branch could be in any partition, so every partition can contain a match
+        correct: true
+      - Because an OR is evaluated row by row rather than against the bounds
+      - Because the planner only looks at the first condition in the clause
+      - Because the second column has no index
+    explain: "If the two branches are really two questions, two queries combined with UNION ALL each prune on their own."
+  - id: e-lt-plan-cache-partitioned
+    question: "A prepared lookup on a partitioned table kept planning each execution instead of going generic. Why does the server prefer that here?"
+    options:
+      - text: A plan made for a known value prunes eleven partitions away at plan time and a generic plan cannot
+        correct: true
+      - Because a partitioned table cannot have a generic plan
+      - Because the statistics on a partitioned table are never good enough
+      - Because the plan cache is disabled for partitioned tables
+    explain: "This is the reverse of the conclusion for an unpartitioned lookup, where the generic plan wins. The custom plans are cheaper here because pruning happens while planning."
+  - id: e-lt-constraint-exclusion
+    question: "Someone tells you to set constraint_exclusion to on so your partitioned table will prune. What does it do?"
+    options:
+      - text: Nothing here, because it is the old inheritance mechanism and declarative partitioning has its own
+        correct: true
+      - It turns pruning on at plan time, which is off by default
+      - It extends pruning to run time
+      - It makes the planner prove bounds from CHECK constraints, which is how partitions are described
+    explain: "The setting that controls declarative pruning is enable_partition_pruning, which is on by default. Half the advice on the internet is about the other one."
+  - id: e-lt-mysql-partitions-column
+    question: "Where does MySQL report which partitions a query will read?"
+    options:
+      - text: In a column of the ordinary EXPLAIN output, naming them
+        correct: true
+      - In a line of the tree format plan, like PostgreSQL
+      - In a status counter after the query has run
+      - It does not report it at all
+    explain: "MySQL prunes after the values are known, so there is no plan-time and run-time distinction to make. The column is the answer for that execution."
+  - id: e-lt-sqlite-no-pruning
+    question: "The SQLite imitation gives each branch of the view its own WHERE clause and a CHECK constraint on the table. What does a read through the view do?"
+    options:
+      - text: Reads every table in the view, because neither the branch predicate nor the constraint eliminates a branch
+        correct: true
+      - Reads only the branch whose constraint allows the value
+      - Refuses the query, because a compound query cannot be pruned
+      - Reads only the first branch and stops when it finds a row
+    explain: "There is no pruning of any kind to be had. The only way to read one table is to name it, which is what the imitation buys you on the write side instead."
+  - id: e-lt-attach-no-copy
+    question: "A thousand row table is attached as a partition and the parent gains a thousand rows. What moved?"
+    options:
+      - text: Nothing, the attach is a catalog change and the rows stay in their own file
+        correct: true
+      - The rows were copied into the parent's storage
+      - The rows were redistributed across the existing partitions
+      - The file was renamed into the parent's tablespace
+    explain: "Attaching is how partitioning is actually operated. Next month arrives as a table you loaded at your leisure and then attached."
+  - id: e-lt-attach-scan
+    question: "Why does an attach read every row of the table being attached?"
+    options:
+      - text: It has to prove that every row already there belongs in the bound, and the catalog cannot tell it that
+        correct: true
+      - It builds the parent's statistics from the rows
+      - It rewrites the rows into the parent's physical order
+      - It assigns each row a partition identifier
+    explain: "On a thousand rows that is instant. On an archive table of two hundred million rows it is minutes, with a lock held while it happens."
+  - id: e-lt-attach-check
+    question: "How do you attach a large table without the verification scan?"
+    options:
+      - text: Add a validated CHECK constraint that implies the bound before attaching
+        correct: true
+      - Attach it with the NOT VALID option and validate it later
+      - Analyze the table so the planner can prove the bound from the statistics
+      - Attach it inside a transaction, which skips the check
+    explain: "A valid constraint is a proof about every row, which is exactly what the scan was going to establish. The scan still happens, but while the table is private and nobody is waiting."
+  - id: e-lt-attach-clone
+    question: "Besides the scan, what else can make an attach expensive?"
+    options:
+      - text: It builds any index the parent has that the table lacks, and clones the parent's primary key
+        correct: true
+      - It rewrites the table to match the parent's fill factor
+      - It copies the parent's statistics onto the partition
+      - It vacuums the table before accepting it
+    explain: "Create every index the parent has on the table first, with the same columns in the same order, and the attach has nothing left to build. It adopts the matching index rather than rebuilding it."
+  - id: e-lt-attach-lock
+    question: "What lock does an attach take on the parent?"
+    options:
+      - text: SHARE UPDATE EXCLUSIVE, which conflicts with neither reads nor writes
+        correct: true
+      - ACCESS EXCLUSIVE, which blocks every reader
+      - ROW EXCLUSIVE, the same lock an insert takes
+      - None, because the parent has no storage
+    explain: "The parent stays readable and writable throughout. The expensive part of an attach is the scan of the new partition, not the lock on the parent."
+  - id: e-lt-detach-lock
+    question: "What makes the plain form of DETACH PARTITION an outage risk?"
+    options:
+      - text: It takes ACCESS EXCLUSIVE on the parent, which conflicts with the lock a plain SELECT takes
+        correct: true
+      - It copies the rows out of the parent before releasing them
+      - It rebuilds every remaining partition's index
+      - It waits for autovacuum to finish on the whole table
+    explain: "One long report on the parent and the detach waits for it, while every query arriving meanwhile queues behind the detach."
+  - id: e-lt-detach-concurrent-txn
+    question: "DETACH PARTITION CONCURRENTLY refuses to run and the error mentions a transaction block. Why?"
+    options:
+      - text: It needs two transactions, one to mark the partition as detaching and one to finish
+        correct: true
+      - Because it has to take its lock outside any transaction
+      - Because the partition has to be dropped before the transaction commits
+      - Because a concurrent operation cannot be rolled back
+    explain: "The first transaction waits for every transaction that might still see the table as a partition. This is the first thing people meet when they put a detach in a migration script."
+  - id: e-lt-detach-default
+    question: "A partitioned table has a default partition and DETACH PARTITION CONCURRENTLY refuses outright. Why?"
+    options:
+      - text: The default partition would have to be scanned to find the rows that now belong in the range being given up
+        correct: true
+      - Because a default partition cannot coexist with a concurrent operation
+      - Because the default partition would become the last partition
+      - Because the rows would have to be moved into the default partition
+    explain: "The concurrent form cannot do that safely, so a table with a default partition can only be detached from the slow way."
+  - id: e-lt-detach-finalize
+    question: "Your session died between the two transactions of a concurrent detach. What state is the partition in and what fixes it?"
+    options:
+      - text: Half detached, and the FINALIZE form of the statement completes it
+        correct: true
+      - Still a partition, and nothing needs doing
+      - Detached, and the catalog is simply untidy
+      - Locked, and a server restart releases it
+    explain: "Until FINALIZE runs, the table is not quite a partition and not quite not. Running FINALIZE when there is nothing to finish says so and does nothing."
+  - id: e-lt-detached-table
+    question: "What is a detached partition?"
+    options:
+      - text: An ordinary table with its own storage, holding its rows and keeping the constraints that were put on it
+        correct: true
+      - An empty table whose rows went back to the parent
+      - A table that still routes writes to the parent until it is dropped
+      - A view over the rows that used to be in it
+    explain: "This is the archive step. Nothing about the table says where it came from, so re-attaching it later is an ordinary attach, and with the CHECK constraint kept it is an attach with no scan."
+  - id: e-lt-attach-columns
+    question: "A table with one extra column is refused as a partition, and so is a table missing one of the parent's columns. Why both?"
+    options:
+      - text: The parent has to be able to describe every column of every partition, so the shapes must match exactly
+        correct: true
+      - Because the extra column would have no bound
+      - Because the partition would need its own primary key
+      - Because the column order has to match as well, which it did not
+    explain: "A partition may have fewer constraints than the parent and different storage parameters, but not a column of its own. Build the table with LIKE and do not edit it afterwards."
+  - id: e-lt-mysql-exchange
+    question: "MySQL has neither ATTACH nor DETACH. What does EXCHANGE PARTITION do instead?"
+    options:
+      - text: Swaps the contents of a partition with an identically structured ordinary table, which covers both jobs
+        correct: true
+      - Moves a partition into another partitioned table
+      - Renames a partition into a table of its own
+      - Rebuilds one partition in place
+    explain: "Exchanging with an empty table empties the partition into it, and exchanging with a loaded table fills the partition from it. The table it swaps with may not itself be partitioned."
+  - id: e-lt-mysql-maxvalue
+    question: "A MySQL table partitioned by range ends with a MAXVALUE partition and you want to add next month. What does it take?"
+    options:
+      - text: REORGANIZE PARTITION to split the MAXVALUE partition, which copies the rows
+        correct: true
+      - ADD PARTITION, which inserts it before the MAXVALUE partition
+      - Dropping the MAXVALUE partition and adding two new ones
+      - Nothing, MySQL extends the ceiling automatically
+    explain: "Ceilings have to increase and MAXVALUE is the highest there is, so there is nowhere to add. A plan that adds next month before it arrives never needs the split."
+  - id: e-lt-index-tree
+    question: "One CREATE INDEX on a partitioned table with three partitions created four indexes. What is the fourth?"
+    options:
+      - text: An index on the parent that holds no rows and exists to tie the others together
+        correct: true
+      - A copy of the index covering the whole table
+      - An index on the default partition, created implicitly
+      - A temporary index used during the build
+    explain: "An index on a partitioned table is a tree with the same shape as the table. Every awkward part of the feature follows from that one fact."
+  - id: e-lt-index-concurrently
+    question: "CREATE INDEX CONCURRENTLY is refused on a partitioned table. What do you do instead?"
+    options:
+      - text: Create the index ON ONLY the parent, build one concurrently on each partition, and attach each to the parent's index
+        correct: true
+      - Create it without the flag during a maintenance window, which is the only option
+      - Create it on each partition and leave the parent without one
+      - Create it with the flag on each partition and the parent picks them up automatically
+    explain: "A concurrent build is a careful dance of three transactions over one index, and there is no version of it for a parent and its children at once. The recipe does the dance one partition at a time."
+  - id: e-lt-index-invalid
+    question: "After CREATE INDEX ON ONLY the parent, the parent's index is marked invalid. What does that mean?"
+    options:
+      - text: The tree is incomplete, so the planner will not use it, and reads carry on with whatever else exists
+        correct: true
+      - The index is corrupt and has to be rebuilt
+      - The index is still being built in the background
+      - Writes to the table will fail until it is validated
+    explain: "Invalid here means incomplete rather than broken. There is no statement to validate it, because the server sets the flag itself as soon as every partition has an index attached."
+  - id: e-lt-unique-partition-key
+    question: "A unique constraint containing the partition key is accepted. What does it actually guarantee?"
+    options:
+      - text: That the whole key is unique within one partition, and nothing across partitions
+        correct: true
+      - That the whole key is unique across the whole table
+      - That the non-key columns are unique within a partition
+      - That inserts routing to the same partition are serialised
+    explain: "The same address twice in two different months is accepted because the pairs differ. If you wanted one row per address in the whole table, declarative partitioning cannot give it to you."
+  - id: e-lt-unique-whole-table
+    question: "You need one column to be unique across every partition. What is the answer?"
+    options:
+      - text: A design change, such as a separate unpartitioned table of those values with its own unique constraint
+        correct: true
+      - A unique index created on the parent with ON ONLY
+      - An exclusion constraint, which is not restricted the same way
+      - A trigger on each partition that checks the others
+    explain: "A trigger that looks in every other partition is what the server is declining to do for you, and it costs a lookup in every partition on every insert. Often the business rule meant per partition anyway."
+  - id: e-lt-drop-partition-index
+    question: "A partition's index that belongs to the parent's index cannot be dropped on its own, but another index on the same partition can. What is the difference?"
+    options:
+      - text: The first is part of the parent's tree, which is maintained from the top, and the second belongs to nobody
+        correct: true
+      - The first is in use by the planner and the second is not
+      - The first is valid and the second is invalid
+      - The first was created concurrently and the second was not
+    explain: "This is a feature worth knowing. The current month that takes all the writes and most of the reads can carry indexes the other eleven do not pay for."
+  - id: e-lt-check-copied
+    question: "A CHECK constraint added to the parent appears on every partition, and dropping it from one partition is refused. Why?"
+    options:
+      - text: The copies are inherited, so they are maintained from the parent rather than independent
+        correct: true
+      - Because the constraint is enforced by the parent's index
+      - Because the partition would then hold rows the parent forbids, which is impossible
+      - Because a CHECK constraint can never be dropped once rows exist
+    explain: "The same is true of NOT NULL. A partition may be stricter than its parent by carrying extra constraints of its own, but it may not be looser."
+  - id: e-lt-fk-from-partitioned
+    question: "A foreign key from a partitioned table to an ordinary one shows four constraints in the catalog for three partitions. Why?"
+    options:
+      - text: The constraint has to be checked wherever the row lands, so each partition gets its own, and the one on the parent ties them together
+        correct: true
+      - Because the parent's constraint is checked as well as the partition's
+      - Because the referenced table has its own copy
+      - Because one of the four is for the default partition
+    explain: "The arrangement is exactly the same as an index on a partitioned table, and for the same reason."
+  - id: e-lt-fk-to-partitioned
+    question: "An ordinary table references a partitioned table. What must the referenced columns be?"
+    options:
+      - text: A unique constraint on the partitioned table, which means one containing the partition key
+        correct: true
+      - The partition key alone, with no other columns
+      - Any indexed column of the parent
+      - The primary key of one named partition
+    explain: "This direction did not work before PostgreSQL 12. The triggers that enforce it are cloned to each partition, so a thousand partitions means a thousand triggers behind one constraint."
+  - id: e-lt-exclusion
+    question: "An exclusion constraint on a partitioned table needs the partition key compared with equality. What can it then prevent?"
+    options:
+      - text: Overlaps only between rows that share a partition key value
+        correct: true
+      - Overlaps anywhere in the table, as on an ordinary table
+      - Overlaps within each partition, whatever the key values
+      - Nothing, it is accepted but never enforced
+    explain: "On a booking system partitioned by date that means overlapping bookings for the same room on the same day. If you need to catch an overlap spanning two days, the partition key is the wrong column."
+  - id: e-lt-partition-default
+    question: "Inserting through the parent gives one default value and inserting into the partition gives another. What is going on?"
+    options:
+      - text: A column default is a property of the table you name in the INSERT, and it is the one thing a partition decides for itself
+        correct: true
+      - The parent's default is applied first and then overwritten
+      - The partition's default is ignored unless the parent has none
+      - This is a bug in the routing and should not happen
+    explain: "It is the one place where a partition's own definition changes what the data looks like rather than only how it is stored, and a good way to confuse someone six months from now."
+  - id: e-lt-reindex-txn
+    question: "REINDEX on a partitioned table refuses to run inside your transaction. Why?"
+    options:
+      - text: It processes each partition in a transaction of its own
+        correct: true
+      - Because it takes a lock that cannot be held inside a transaction
+      - Because the parent's index has to be dropped first
+      - Because it rewrites the catalog, which needs its own transaction
+    explain: "Outside a transaction block it reindexes the whole tree. The concurrent form has the same restriction and none of the restrictions CREATE INDEX has, because by then every partition already has its index."
+  - id: e-lt-mysql-no-fk
+    question: "What is the headline difference between MySQL and PostgreSQL on constraints over partitioned tables?"
+    options:
+      - text: MySQL supports no foreign keys on a partitioned InnoDB table in either direction
+        correct: true
+      - MySQL enforces a unique key across every partition
+      - MySQL has no CHECK constraints on partitions
+      - MySQL clones the constraints but does not enforce them
+    explain: "It has never supported them for the whole life of the feature, which puts a partitioned table outside the referential integrity system and is a real argument for not partitioning a table that other tables point at."
+  - id: e-lt-four-nodes
+    question: "Which four node names make up a parallel aggregate plan, from the bottom up?"
+    options:
+      - text: Parallel Seq Scan, Partial Aggregate, Gather, Finalize Aggregate
+        correct: true
+      - Seq Scan, Aggregate, Gather Merge, Finalize Aggregate
+      - Parallel Seq Scan, Gather, Partial Aggregate, Aggregate
+      - Parallel Append, Partial Aggregate, Gather, Aggregate
+    explain: "The scan is what each process runs over part of the table, the partial aggregate is what one process computed, the Gather is where the leader collects results in any order, and the finalize adds the partials together."
+  - id: e-lt-workers-planned
+    question: "A plan says two workers planned and none launched, and the query returned the right answer. What happened?"
+    options:
+      - text: The number is a request, the pool had nothing left to give, and the leader did the whole scan itself
+        correct: true
+      - The plan was never executed
+      - The workers crashed and the leader retried serially
+      - The planner changed its mind at execution time
+    explain: "The plan is still the parallel plan with every node in it, and nothing has gone wrong. A launched number habitually below the planned number is a server asking for a larger pool or fewer parallel queries."
+  - id: e-lt-per-loop
+    question: "A Parallel Seq Scan reports sixty-six thousand rows with loops of three. How many rows did the scan produce?"
+    options:
+      - text: Two hundred thousand, because every actual count is a per-loop average
+        correct: true
+      - Sixty-six thousand, because the number is already the total
+      - Two hundred thousand only if the leader did not participate
+      - It cannot be told from the plan
+    explain: "This is the most common mistake in reading a parallel plan and worth saying out loud each time. The total is the printed rows times the loop count, and the rows removed by a filter are per loop too."
+  - id: e-lt-leader-participation
+    question: "Two workers were launched and the lower nodes report loops of three. Why three?"
+    options:
+      - text: The leader does a share of the scanning as well as the gathering
+        correct: true
+      - One loop is the Gather node itself
+      - The scan was restarted once
+      - The third loop is the planner's probe of the table
+    explain: "Turning parallel_leader_participation off drops the loops to two. On an aggregate almost nothing comes back through the Gather, so letting the leader scan is free work."
+  - id: e-lt-threshold
+    question: "A table of nine hundred pages never gets a parallel plan whatever the settings say. Why?"
+    options:
+      - text: It is below min_parallel_table_scan_size, and a table under that threshold is never scanned in parallel
+        correct: true
+      - Because the planner needs at least two thousand pages to split
+      - Because a parallel plan needs an index
+      - Because the default pool is too small for one worker
+    explain: "This is why a parallel plan is something you meet on large tables and not on the ones you were testing with. The default threshold is a thousand and twenty-four pages."
+  - id: e-lt-worker-formula
+    question: "Doubling the size of a table did not double its worker count. Why not?"
+    options:
+      - text: The planner adds one worker every time the table is three times larger than the last threshold, which is a logarithm
+        correct: true
+      - Because the per-gather ceiling was reached
+      - Because the pool was already fully committed
+      - Because the worker count is fixed once the table is analyzed
+    explain: "The formula starts at min_parallel_table_scan_size and triples. Lowering that starting point reaches further up the same arithmetic, which is how the same table gets four workers instead of two."
+  - id: e-lt-table-parallel-workers
+    question: "What does setting parallel_workers on the table itself do?"
+    options:
+      - text: Replaces the planner's arithmetic with that number, in either direction, still capped by the per-gather ceiling
+        correct: true
+      - Raises the ceiling for queries on that table
+      - Reserves that many workers in the pool for the table
+      - Only takes effect when the table is above the size threshold
+    explain: "A large table with the parameter set to one gets one worker, which is how you keep a particular table from eating the pool without changing anything globally. Resetting it puts the table back in the hands of the formula."
+  - id: e-lt-pool-settings
+    question: "Which of the four worker settings needs a restart, and why?"
+    options:
+      - text: max_worker_processes, because it sizes the server's whole background worker pool
+        correct: true
+      - max_parallel_workers, because it is parallel query's share of the pool
+      - max_parallel_workers_per_gather, because the planner reads it while planning
+      - max_parallel_maintenance_workers, because index builds run outside a session
+    explain: "The pool is shared with logical replication and extensions. The other three can be changed in a session, and the per-gather one is the one you actually change."
+  - id: e-lt-turn-it-off
+    question: "What is the quickest way to find out whether parallelism is what makes a query fast?"
+    options:
+      - text: Set max_parallel_workers_per_gather to zero for the session and take the plan again
+        correct: true
+      - Set max_worker_processes to zero and restart
+      - Raise parallel_setup_cost until the plan changes
+      - Compare the planned and launched worker counts
+    explain: "Zero per gather turns the feature off for that query and the plan becomes an ordinary aggregate over an ordinary scan. Setting the pool to zero instead gives a parallel plan that launches nothing."
+  - id: e-lt-parallel-costs
+    question: "A query over a large table goes serial, and raising parallel_tuple_cost was what did it. What does that setting charge for?"
+    options:
+      - text: Every row passed from a worker to the leader, which is why plans that return many rows go serial first
+        correct: true
+      - Starting the workers, once per execution
+      - Each row the scan examines, whether it is returned or not
+      - Each partition the Append has to open
+    explain: "parallel_setup_cost is the other half and covers starting the workers. Together they are the whole of how the planner decides whether parallelism is worth it."
+  - id: e-lt-unsafe-function
+    question: "A query over a large table will not go parallel and the plan shows nothing unusual. What is the most common cause?"
+    options:
+      - text: A function in the query is marked parallel unsafe, which your own functions are by default
+        correct: true
+      - The table has not been analyzed since it grew
+      - The pool is exhausted by other queries
+      - The query returns too few rows to be worth splitting
+    explain: "The server has no way to know whether your function writes to a table or depends on session state, so it refuses to run it in a worker at all. The plan gives no hint, it is simply serial."
+  - id: e-lt-gather-merge
+    question: "When does a plan use Gather Merge rather than Gather?"
+    options:
+      - text: When the rows have to come back in order, so each process sorts its own part and the leader merges the sorted streams
+        correct: true
+      - When the aggregate has to be finalized in one place
+      - When there are more workers than the Gather can handle
+      - When the query reads a partitioned table
+    explain: "Merging already sorted streams is far less work than sorting everything in one place. A Gather on its own is unordered."
+  - id: e-lt-insert-select
+    question: "A bulk load written as INSERT with a SELECT inside it is slower than the SELECT alone. Why?"
+    options:
+      - text: A plain INSERT with a SELECT uses no parallel workers for either half
+        correct: true
+      - The insert waits for the select to finish before writing
+      - The target table's indexes are rebuilt at the end
+      - The insert runs in a single transaction, which forbids workers
+    explain: "CREATE TABLE AS is the exception, because the server knows the target is new and nobody can see it yet. A slow load into a staging table has that rewrite available."
+  - id: e-lt-debug-parallel
+    question: "What is debug_parallel_query for?"
+    options:
+      - text: Finding out whether a function or a query is really parallel safe, by running the plan in a worker
+        correct: true
+      - Making a small query faster by forcing workers onto it
+      - Showing the worker counts a plan would have used
+      - Logging what the pool gave each query
+    explain: "The Single Copy line says one worker runs the whole thing with no sharing. It ruins performance, which is why it is a testing setting that belongs nowhere near a production server."
+  - id: e-lt-mysql-parallel-read
+    question: "What can you read in a MySQL plan about whether a read was divided across threads?"
+    options:
+      - text: Nothing, there is no Gather node and no worker count to read
+        correct: true
+      - The number of threads, in the Extra column
+      - The thread count, in the tree format plan only
+      - The same per-loop row counts PostgreSQL prints
+    explain: "What you get instead is innodb_parallel_read_threads, which applies to counting rows and checking a table. It changes how the work is divided and not what the answer is."
+  - id: e-lt-sqlite-threads
+    question: "What does SQLite's threads pragma affect?"
+    options:
+      - text: The sorter, and nothing else, because one query is one thread
+        correct: true
+      - The whole query, which is split across that many threads
+      - The number of connections the library will open
+      - Reads of a large index, which are divided across threads
+    explain: "It helps a sort large enough to spill to disk. For a database that has grown past what one thread can read, the answer in SQLite is reading less rather than a setting."
+  - id: e-lt-vacuum-vs-full
+    question: "A plain VACUUM took the dead count to zero and the file stayed the same size. Is that a failure?"
+    options:
+      - text: No, a plain VACUUM makes the space reusable by that table rather than returning it to the operating system
+        correct: true
+      - Yes, the vacuum did not finish and should be run again
+      - Yes, the table needs its autovacuum settings changed
+      - No, but only because the table had no indexes to clean
+    explain: "The next twenty thousand rows of that table fit with no growth at all. A table at a steady size updated at a steady rate needs nothing more than this."
+  - id: e-lt-pgstattuple
+    question: "What do you read before deciding whether a table needs rewriting?"
+    options:
+      - text: The live count, the dead count and the free percentage from pgstattuple, which reads the pages themselves
+        correct: true
+      - The row estimate and the page count from the planner's statistics
+      - The size of the table against the size of its indexes
+      - The number of autovacuum runs since the last rewrite
+    explain: "The three numbers say how much of the file is rows you need and how much is versions nobody can see. A free percentage that is high and stable is reuse working."
+  - id: e-lt-vacuum-full-lock
+    question: "Why does VACUUM FULL belong in a maintenance window?"
+    options:
+      - text: It needs ACCESS EXCLUSIVE, which conflicts with the lock a plain SELECT takes
+        correct: true
+      - It writes so much to the log that replication falls behind
+      - It cannot be cancelled once started
+      - It rebuilds the indexes, which blocks writes but not reads
+    explain: "Every query arriving during the rewrite waits for it. A statement with a lock timeout gets cancelled instead, which is how you can see the conflict in a second."
+  - id: e-lt-relfilenode
+    question: "How can you tell that VACUUM FULL made a new file rather than shrinking the old one?"
+    options:
+      - text: The table's relfilenode changed
+        correct: true
+      - The page count fell, which only a new file can do
+      - The table's oid changed
+      - The free percentage went to zero
+    explain: "Rewriting into a new file is what returns the pages to the operating system, and it is also why the rewrite rebuilds every index and packs the new file as tightly as the fill factor allows."
+  - id: e-lt-vacuum-truncate
+    question: "The same plain VACUUM did nothing to one table's size and shrank another. What decides it?"
+    options:
+      - text: Where the dead rows are, because a plain VACUUM can only truncate trailing empty pages
+        correct: true
+      - Whether the table has an index
+      - Whether autovacuum is enabled on the table
+      - How much free space the operating system has
+    explain: "Twenty thousand rows appended to a compact table and then deleted are physically last, so the file comes back. Dead rows in the middle of a bloated table are reusable space instead."
+  - id: e-lt-online-rewrite
+    question: "What are the parts of an online rewrite that never holds a long lock?"
+    options:
+      - text: A copy made with LIKE, a trigger forwarding every change, batched inserts, a difference check, and a short transaction that renames both tables
+        correct: true
+      - A VACUUM FULL run inside a transaction that can be cancelled
+      - A CLUSTER on the primary key followed by a reindex
+      - A logical replication slot and a subscriber on the same server
+    explain: "The expensive part is the batched copy, and it happens while writes continue. Only the rename needs the exclusive lock, and renames are instant."
+  - id: e-lt-do-nothing
+    question: "Why do the batched inserts of the copy use ON CONFLICT DO NOTHING while the trigger uses an upsert?"
+    options:
+      - text: So a batch never overwrites a newer version the trigger has already forwarded
+        correct: true
+      - Because the batches run in parallel and could collide with each other
+      - Because the copy has no primary key until the swap
+      - Because DO UPDATE would be too slow in a batch
+    explain: "The trigger is the authority on rows that changed during the copy, and the batches are only filling in rows nothing has touched."
+  - id: e-lt-difference-check
+    question: "What is the proof to take before swapping the two tables?"
+    options:
+      - text: That the set difference between the original and the copy is empty
+        correct: true
+      - That the two tables have the same number of rows
+      - That the copy is smaller than the original
+      - That the trigger has fired at least once
+    explain: "Equal counts can hide two rows that differ. The difference is the check that the copy is the table you are about to make live."
+  - id: e-lt-rename-constraints
+    question: "The swap transaction renames both tables and also both primary key constraints. Why the constraints?"
+    options:
+      - text: Because the constraint names carry the index names, and two indexes cannot share one
+        correct: true
+      - Because a renamed table keeps a constraint pointing at its old name
+      - Because the copy has no constraint until it is renamed
+      - Because the planner caches constraint names
+    explain: "LIKE INCLUDING ALL names the copy's key after the copy. Renaming the old one out of the way first is what frees the name for the new one."
+  - id: e-lt-reindex-concurrently
+    question: "The table is fine and only its primary key index has bloated. What is the cheap fix?"
+    options:
+      - text: REINDEX INDEX CONCURRENTLY, which does not block writers and leaves the index valid
+        correct: true
+      - VACUUM FULL, which rebuilds every index anyway
+      - CLUSTER on that index
+      - A plain REINDEX inside a transaction
+    explain: "An index is often the part that grew, so this is worth trying before the whole arrangement. It took sixteen hundred and forty-eight pages to eight hundred and twenty-five without blocking anything."
+  - id: e-lt-cluster
+    question: "CLUSTER rewrote the table in index order. What should you expect afterwards?"
+    options:
+      - text: The order is not maintained, so it is something you redo rather than a property the table keeps
+        correct: true
+      - New rows are inserted in key order from then on
+      - The index becomes the table, as in a clustered index engine
+      - The table stays ordered until the next vacuum
+    explain: "It takes the same lock as VACUUM FULL and sets a flag on the index saying which one was used. The flag records the choice, not a guarantee."
+  - id: e-lt-mysql-optimize-note
+    question: "OPTIMIZE TABLE on an InnoDB table prints a note saying the table does not support optimize. What does that mean?"
+    options:
+      - text: It is a description of what happened, because the statement recreated and analyzed the table instead
+        correct: true
+      - The statement did nothing and the table needs a different engine
+      - The table is too large to optimize and should be partitioned
+      - The statement needs to be run with a different algorithm
+    explain: "The sizes only move once information_schema_stats_expiry is set to zero in the same session, because information_schema caches them for a day."
+  - id: e-lt-mysql-inplace
+    question: "What is the MySQL equivalent of the whole copy-trigger-swap arrangement?"
+    options:
+      - text: ALTER TABLE with ENGINE equals InnoDB, ALGORITHM INPLACE and LOCK NONE, which rebuilds while writes continue
+        correct: true
+      - OPTIMIZE TABLE with the NO_WRITE_TO_BINLOG option
+      - EXCHANGE PARTITION with a freshly loaded table
+      - A trigger and a rename, exactly as in PostgreSQL
+    explain: "One statement does what the recipe does by hand, which is why the copy and trigger arrangement is a PostgreSQL recipe rather than a database recipe."
+  - id: e-lt-sqlite-auto-vacuum
+    question: "Setting auto_vacuum to incremental on an existing SQLite database reports zero. Why?"
+    options:
+      - text: The setting only takes when a VACUUM follows it, because the whole file has to be rewritten to carry it
+        correct: true
+      - Because incremental auto-vacuum is not supported on an existing file
+      - Because the pragma has to be set before any table is created, and cannot be changed
+      - Because the database has no freelist pages yet
+    explain: "Once it has taken, incremental_vacuum takes a given number of pages off the freelist at a time. A plain VACUUM rewrites the whole database into a new file and halves a file that is half dead rows."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for a line of a plan, strip the leading spaces, and where it asks for a line of a message, keep it exactly as the server printed it. Every table these tasks build has been analyzed at a statistics target of ten thousand, so no estimate in them is sampled.
+  tasks:
+    - id: p-tile-it-and-route-into-it
+      title: Tile it and route into it
+      goal: |
+        Work in `/home/learner/lab/exam-large/one`. Nothing is built for you.
+
+        Create a table `xl_a` with an `id` of type bigint generated always as identity, an `at` of type date that is not null, and an `amount` of type int that is not null, partitioned by range on `at`, with a primary key the server will accept. Tile it with `xl_a_jan` for January 2025 and `xl_a_feb` for February 2025, and insert a thousand rows whose date is `'2025-01-01'::date + (g % 59)` and whose amount is `g % 100`, for g from 1 to 1000.
+
+        Record in `where.txt` one line per partition, as the partition name, a space, a vertical bar, a space and the row count, ordered by name.
+
+        Record in `bound.txt` the bound of `xl_a_feb` as the catalog prints it back.
+
+        Try to insert a row dated the fifth of March, and record the first line of what the server says in `rejected.txt`.
+
+        Try to create a partition `xl_a_bad` for the values from the fifteenth of February to the fifteenth of March, and record the first line of what the server says in `overlap.txt`.
+      folder: /home/learner/lab/exam-large/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-large/one
+        rm -f /home/learner/lab/exam-large/one/where.txt /home/learner/lab/exam-large/one/bound.txt /home/learner/lab/exam-large/one/rejected.txt /home/learner/lab/exam-large/one/overlap.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xl_a cascade" > /dev/null
+      hints:
+        - 'A primary key on a partitioned table has to contain every column of the partition key, so the key the server accepts here is a pair.'
+        - 'The system column tableoid, cast to a relation name, is which partition a row is in, and it can be grouped by in a subquery whose outer query does the formatting.'
+        - 'An error goes to standard error, so redirect it before taking the first line.'
+      checks:
+        - name: the rows routed themselves
+          run: cd /home/learner/lab/exam-large/one && test -s where.txt && cat where.txt
+          expect: |
+            xl_a_feb | 474
+            xl_a_jan | 526
+        - name: and the bound came back as it was written
+          run: cd /home/learner/lab/exam-large/one && test -s bound.txt && cat bound.txt
+          expect: |
+            FOR VALUES FROM ('2025-02-01') TO ('2025-03-01')
+        - name: a row with no partition is a row that is not stored
+          run: cd /home/learner/lab/exam-large/one && test -s rejected.txt && cat rejected.txt
+          match: 'ERROR: +no partition of relation "xl_a" found for row'
+        - name: and an overlapping partition is refused at creation
+          run: cd /home/learner/lab/exam-large/one && test -s overlap.txt && cat overlap.txt
+          match: 'ERROR: +partition "xl_a_bad" would overlap partition "xl_a_feb"'
+      solution: |
+        cd /home/learner/lab/exam-large/one
+        rm -f where.txt bound.txt rejected.txt overlap.txt
+        psql -q -c "create table xl_a (id bigint generated always as identity, at date not null, amount int not null, primary key (id, at)) partition by range (at)" -c "create table xl_a_jan partition of xl_a for values from ('2025-01-01') to ('2025-02-01')" -c "create table xl_a_feb partition of xl_a for values from ('2025-02-01') to ('2025-03-01')" -c "insert into xl_a (at, amount) select '2025-01-01'::date + (g % 59), g % 100 from generate_series(1, 1000) g" > /dev/null
+        psql -tAq -c "select p || ' | ' || n from (select tableoid::regclass::text as p, count(*) as n from xl_a group by 1) s order by p" > where.txt
+        psql -tAq -c "select pg_get_expr(relpartbound, oid) from pg_class where relname = 'xl_a_feb'" > bound.txt
+        psql -q -c "insert into xl_a (at, amount) values ('2025-03-05', 1)" 2>&1 | head -1 > rejected.txt
+        psql -q -c "create table xl_a_bad partition of xl_a for values from ('2025-02-15') to ('2025-03-15')" 2>&1 | head -1 > overlap.txt
+    - id: p-prove-the-pruning
+      title: Prove the pruning
+      goal: |
+        Work in `/home/learner/lab/exam-large/two`. The table `xl_b` is partitioned by range on its date column into twelve monthly partitions named `xl_b_m01` to `xl_b_m12`, and holds twelve thousand rows spread over a year.
+
+        Take the plan of a count of the rows dated the fifth of March, with costs off, and record its one scan line in `one.txt` with the leading spaces and any arrow removed.
+
+        Turn plan-time pruning off for one session and record in `offcount.txt` the line `N scans with pruning off`, where N is the number of sequential scan lines in the plan of that same count.
+
+        Prepare that count as a statement taking a date, force the generic plan, and record in `removed.txt` the line of its plan that says how many subplans the executor removed, with the leading spaces removed.
+
+        Then run a count whose date comes from a scalar subquery, with analyze, and record in `skipped.txt` the line `N partitions never executed`, where N is the number of children of the Append the executor never reached.
+      folder: /home/learner/lab/exam-large/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-large/two
+        rm -f /home/learner/lab/exam-large/two/one.txt /home/learner/lab/exam-large/two/offcount.txt /home/learner/lab/exam-large/two/removed.txt /home/learner/lab/exam-large/two/skipped.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xl_b cascade" -c "create table xl_b (id bigint generated always as identity, at date not null, amount int not null, primary key (id, at)) partition by range (at)" > /dev/null
+        psql -tAq -c "select format('create table xl_b_m%s partition of xl_b for values from (%L) to (%L);', to_char(d, 'MM'), d, d + interval '1 month') from generate_series('2025-01-01'::date, '2025-12-01', interval '1 month') d" | psql -q > /dev/null
+        psql -q -c "insert into xl_b (at, amount) select '2025-01-01'::date + (g % 365), g % 100 from generate_series(1, 12000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xl_b" > /dev/null
+      hints:
+        - 'The setting that controls plan-time pruning for a declaratively partitioned table is enable_partition_pruning, and it can be set for one psql invocation with its own command.'
+        - 'A prepared statement dies with its connection, so the prepare, the plan cache mode and the explain all belong to one psql invocation.'
+        - 'The subquery count needs analyze for the marker to appear, and the stable options are costs off, timing off, summary off and buffers off.'
+      checks:
+        - name: the pruned plan names one partition
+          run: cd /home/learner/lab/exam-large/two && test -s one.txt && cat one.txt
+          expect: |
+            Seq Scan on xl_b_m03 xl_b
+        - name: and without pruning it names them all
+          run: cd /home/learner/lab/exam-large/two && test -s offcount.txt && cat offcount.txt
+          expect: |
+            12 scans with pruning off
+        - name: the generic plan pruned at startup instead
+          run: cd /home/learner/lab/exam-large/two && test -s removed.txt && cat removed.txt
+          expect: |
+            Subplans Removed: 11
+        - name: and a computed value skipped them as the plan ran
+          run: cd /home/learner/lab/exam-large/two && test -s skipped.txt && cat skipped.txt
+          expect: |
+            11 partitions never executed
+      solution: |
+        cd /home/learner/lab/exam-large/two
+        rm -f one.txt offcount.txt removed.txt skipped.txt
+        psql -tAq -c "explain (costs off) select count(*) from xl_b where at = '2025-03-05'" | grep "Scan" | sed 's/^ *//; s/^-> *//' > one.txt
+        N=$(psql -tAq -c "set enable_partition_pruning = off" -c "explain (costs off) select count(*) from xl_b where at = '2025-03-05'" | grep -c "Seq Scan")
+        echo "$N scans with pruning off" > offcount.txt
+        psql -tAq -c "prepare p (date) as select count(*) from xl_b where at = \$1" -c "set plan_cache_mode = force_generic_plan" -c "explain (costs off) execute p ('2025-03-05')" | grep "Subplans Removed" | sed 's/^ *//' > removed.txt
+        M=$(psql -tAq -c "explain (analyze, costs off, timing off, summary off, buffers off) select count(*) from xl_b where at = (select max(at) from xl_b where amount = 1)" | grep -c "never executed")
+        echo "$M partitions never executed" > skipped.txt
+    - id: p-attach-without-a-scan
+      title: Attach without a scan and detach without a lock
+      goal: |
+        Work in `/home/learner/lab/exam-large/three`. The table `xl_c` is partitioned by range on its date column with `xl_c_jan` and `xl_c_feb` attached and a thousand rows in each. Two ordinary tables of the same shape are waiting beside it, each holding a thousand rows: `xl_c_mar` for March, and `xl_c_apr` for April with a validated CHECK constraint that implies the April bound.
+
+        Attach `xl_c_mar` for March 2025 with the message level turned down to debug1, and record in `scanned.txt` the one line of the server's output that proves it read the table.
+
+        Attach `xl_c_apr` for April 2025 the same way, and record in `implied.txt` the one line that proves it did not have to.
+
+        Try to detach `xl_c_jan` concurrently inside a transaction block, and record the first line of what the server says in `txn.txt`.
+
+        Then detach it concurrently for real, and record in `detached.txt` the line `N rows and not a partition`, with the count taken from the detached table and the second half decided by what the catalog says about it.
+      folder: /home/learner/lab/exam-large/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-large/three
+        rm -f /home/learner/lab/exam-large/three/scanned.txt /home/learner/lab/exam-large/three/implied.txt /home/learner/lab/exam-large/three/txn.txt /home/learner/lab/exam-large/three/detached.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xl_c cascade" -c "drop table if exists xl_c_mar cascade" -c "drop table if exists xl_c_apr cascade" -c "drop table if exists xl_c_jan cascade" > /dev/null
+        psql -q -c "create table xl_c (id bigint not null, at date not null, amount int not null, primary key (id, at)) partition by range (at)" -c "create table xl_c_jan partition of xl_c for values from ('2025-01-01') to ('2025-02-01')" -c "create table xl_c_feb partition of xl_c for values from ('2025-02-01') to ('2025-03-01')" -c "insert into xl_c select g, '2025-01-10'::date, g % 100 from generate_series(1, 1000) g" -c "insert into xl_c select g, '2025-02-10'::date, g % 100 from generate_series(1, 1000) g" > /dev/null
+        psql -q -c "create table xl_c_mar (like xl_c including all)" -c "insert into xl_c_mar select g, '2025-03-10'::date, g % 100 from generate_series(1, 1000) g" > /dev/null
+        psql -q -c "create table xl_c_apr (like xl_c including all)" -c "insert into xl_c_apr select g, '2025-04-10'::date, g % 100 from generate_series(1, 1000) g" -c "alter table xl_c_apr add constraint xl_c_apr_ck check (at >= '2025-04-01' and at < '2025-05-01')" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xl_c" > /dev/null
+      hints:
+        - 'The message level belongs to the session, so set it with its own command in the same psql invocation as the attach, and both messages go to standard error.'
+        - 'One of the two lines contains the word verifying and the other contains the word implied, which is enough to pick each of them out.'
+        - 'Whether a table is a partition is a single column of its catalog row, and the count comes from the table itself.'
+      checks:
+        - name: the first attach read every row
+          run: cd /home/learner/lab/exam-large/three && test -s scanned.txt && cat scanned.txt
+          match: 'DEBUG: +verifying table "xl_c_mar"'
+        - name: and the constraint saved the second one the trouble
+          run: cd /home/learner/lab/exam-large/three && test -s implied.txt && cat implied.txt
+          match: 'DEBUG: +partition constraint for table "xl_c_apr" is implied by existing constraints'
+        - name: a concurrent detach needs two transactions of its own
+          run: cd /home/learner/lab/exam-large/three && test -s txn.txt && cat txn.txt
+          match: 'ERROR: +ALTER TABLE \.\.\. DETACH CONCURRENTLY cannot run inside a transaction block'
+        - name: and what it leaves behind is an ordinary table
+          run: cd /home/learner/lab/exam-large/three && test -s detached.txt && cat detached.txt
+          expect: |
+            1000 rows and not a partition
+      solution: |
+        cd /home/learner/lab/exam-large/three
+        rm -f scanned.txt implied.txt txn.txt detached.txt
+        psql -q -c "set client_min_messages = debug1" -c "alter table xl_c attach partition xl_c_mar for values from ('2025-03-01') to ('2025-04-01')" 2>&1 | grep "verifying" > scanned.txt
+        psql -q -c "set client_min_messages = debug1" -c "alter table xl_c attach partition xl_c_apr for values from ('2025-04-01') to ('2025-05-01')" 2>&1 | grep "implied" > implied.txt
+        psql -q -c "begin; alter table xl_c detach partition xl_c_jan concurrently; commit;" 2>&1 | head -1 > txn.txt
+        psql -q -c "alter table xl_c detach partition xl_c_jan concurrently" > /dev/null
+        psql -tAq -c "select count(*) || ' rows and ' || case when relispartition then 'still a partition' else 'not a partition' end from xl_c_jan, pg_class where relname = 'xl_c_jan' group by relispartition" > detached.txt
+    - id: p-rewrite-it-online
+      title: Rewrite it online
+      goal: |
+        Work in `/home/learner/lab/exam-large/four`. The table `xl_d` holds a hundred and fifty thousand rows with a primary key on `id`, autovacuum turned off, and every row updated twice since it was loaded.
+
+        Record in `measured.txt` the line `pages N and free_pct N`, with the page count from the size of the table and the percentage from pgstattuple, rounded to a whole number.
+
+        Run a plain VACUUM and record in `plain.txt` the line `pages before N after N`.
+
+        Then rewrite the table without holding a lock against readers for longer than a rename takes. Make a copy that has everything the original has, put a trigger on the original that forwards every insert, update and delete to the copy, fill the copy in two batches that never overwrite what the trigger has already carried across, and before swapping anything record in `same.txt` the line `N rows differ` taken from the rows of the original that are not in the copy.
+
+        Swap the two tables in one transaction, drop the old one, and record in `after.txt` the line `N rows in N pages`.
+      folder: /home/learner/lab/exam-large/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-large/four
+        rm -f /home/learner/lab/exam-large/four/measured.txt /home/learner/lab/exam-large/four/plain.txt /home/learner/lab/exam-large/four/same.txt /home/learner/lab/exam-large/four/after.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xl_d cascade" -c "drop table if exists xl_new cascade" -c "drop table if exists xl_old cascade" -c "drop function if exists xl_sync()" -c "create table xl_d (id bigint primary key, amount int not null, note text not null) with (autovacuum_enabled = off)" -c "insert into xl_d select g, g % 500, 'row ' || g from generate_series(1, 150000) g" -c "vacuum (analyze) xl_d" -c "update xl_d set amount = amount + 1" -c "update xl_d set amount = amount + 1" > /dev/null
+      hints:
+        - 'LIKE with INCLUDING ALL is the copy that has everything, and it names the copy primary key after the copy rather than after the original.'
+        - 'The trigger forwards an insert or an update as an upsert on the key and a delete as a delete, while the batches use ON CONFLICT DO NOTHING so they never undo it.'
+        - 'The swap transaction locks both tables, renames both of them, and renames both primary key constraints so the index names follow.'
+      checks:
+        - name: three versions of every row
+          run: cd /home/learner/lab/exam-large/four && test -s measured.txt && cat measured.txt
+          expect: |
+            pages 2866 and free_pct 31
+        - name: a plain vacuum returned none of it to the file system
+          run: cd /home/learner/lab/exam-large/four && test -s plain.txt && cat plain.txt
+          expect: |
+            pages before 2866 after 2866
+        - name: the copy agrees with the original row for row
+          run: cd /home/learner/lab/exam-large/four && test -s same.txt && cat same.txt
+          expect: |
+            0 rows differ
+        - name: and the swap left the same rows in a third of the pages
+          run: cd /home/learner/lab/exam-large/four && test -s after.txt && cat after.txt
+          expect: |
+            150000 rows in 956 pages
+      solution: |
+        cd /home/learner/lab/exam-large/four
+        rm -f measured.txt plain.txt same.txt after.txt
+        psql -tAq -c "select 'pages ' || (pg_relation_size('xl_d') / 8192) || ' and free_pct ' || round(free_percent) from pgstattuple('xl_d')" > measured.txt
+        B=$(psql -tAq -c "select pg_relation_size('xl_d') / 8192")
+        psql -q -c "vacuum xl_d" > /dev/null
+        A=$(psql -tAq -c "select pg_relation_size('xl_d') / 8192")
+        echo "pages before $B after $A" > plain.txt
+        psql -q -c "create table xl_new (like xl_d including all)" -c "create function xl_sync() returns trigger language plpgsql as \$\$ begin if tg_op = 'DELETE' then delete from xl_new where id = old.id; return old; end if; insert into xl_new (id, amount, note) values (new.id, new.amount, new.note) on conflict (id) do update set amount = excluded.amount, note = excluded.note; return new; end \$\$" -c "create trigger xl_sync_t after insert or update or delete on xl_d for each row execute function xl_sync()" > /dev/null
+        psql -q -c "insert into xl_new select * from xl_d where id <= 75000 on conflict (id) do nothing" -c "insert into xl_new select * from xl_d where id > 75000 on conflict (id) do nothing" > /dev/null
+        psql -tAq -c "select count(*) || ' rows differ' from (select * from xl_d except select * from xl_new) d" > same.txt
+        psql -q -c "begin; lock table xl_d, xl_new in access exclusive mode; alter table xl_d rename to xl_old; alter table xl_new rename to xl_d; alter table xl_old rename constraint xl_d_pkey to xl_old_pkey; alter table xl_d rename constraint xl_new_pkey to xl_d_pkey; commit;" > /dev/null
+        psql -q -c "drop table xl_old" > /dev/null
+        psql -tAq -c "select count(*) || ' rows in ' || (pg_relation_size('xl_d') / 8192) || ' pages' from xl_d" > after.txt

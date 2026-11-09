@@ -1,0 +1,1100 @@
+id: loading-and-unloading-data-exam
+title: "[[loading-and-unloading-data]] exam: files in and files out"
+intro: |
+  Eighty questions on moving rows between a table and a file - the statement that reads and writes on the server and the backslash command that does the same work at the other end, the two text formats and everything that can go wrong in a line of comma separated values, the functions that invent rows when nobody has given you any, the wrapper that makes a file answer a query without loading it, and the order and the settings that decide what a large load costs.
+
+  The practical part asks you to load and unload a file as the server and collect every refusal and every line number it reports on the way, to do the same work from the client end and make five awkward rows survive a round trip through CSV, to invent rows with a seed and then read them back out of a file that was never loaded, and to run one load in the cheap order and prove from the catalog that each thing you turned off was turned off.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cp-whose-process
+    question: "COPY t FROM a path under /home/learner is run by a superuser and refused with permission denied, although the learner can read the file perfectly well. Why?"
+    options:
+      - text: The file is opened by the server process, which runs as postgres and cannot get into the home directory
+        correct: true
+      - COPY FROM needs the pg_read_server_files role, which a superuser does not hold until it is granted
+      - A path outside the data directory is rejected whatever the permissions on it are
+      - The file was written by the learner, and COPY will only read files the server itself wrote
+    explain: "The statement runs inside the server, so the operating system user that opens the file is the server's, not yours. A home directory at mode 750 stops it at the first component of the path, and no amount of privilege inside the database changes that."
+  - id: e-cp-hint-names
+    question: "A COPY FROM refusal carries a HINT. What does the HINT point at?"
+    options:
+      - text: A client-side facility such as the psql backslash copy, which opens the file at your end instead
+        correct: true
+      - The pg_read_server_files role, which has to be granted before any file can be read
+      - The file_fdw wrapper, which is the supported way to reach a file the server cannot open
+      - A LOAD DATA LOCAL INFILE statement, which is the client-side spelling of COPY
+    explain: "The hint is the same on every one of these refusals, and it is good advice: if the file is on your machine, the statement that reads it should be the one that runs on your machine."
+  - id: e-cp-written-file-owner
+    question: "COPY t TO a writable server directory succeeds. Who owns the file, and at what mode?"
+    options:
+      - text: postgres, the user the server runs as, at mode 644
+        correct: true
+      - learner, the user who ran psql, at mode 644
+      - postgres, at mode 600, because the server keeps the files it writes to itself
+      - root, because the server opens the file through a helper that is setuid
+    explain: "The writer is the server process, so the file belongs to the server's user and is world readable at 644. That is also why the directory has to be one postgres can write, which is why the lab makes one with install -d -o postgres."
+  - id: e-cp-all-or-nothing
+    question: "A five line file is loaded with COPY and line two has a letter where an integer belongs. How many rows are in the table afterwards?"
+    options:
+      - text: None, because COPY is one statement and the failure rolls the whole thing back
+        correct: true
+      - One, the line that was read before the bad one
+      - Four, every line except the bad one
+      - Five, with the bad value stored as a null and a warning printed
+    explain: "There is no partial COPY. The four good lines were read and then thrown away with the transaction, which is what makes the line number in the CONTEXT worth having - it is the only thing you get to work with."
+  - id: e-cp-context-line
+    question: "A COPY type error prints three pieces of information. Which three?"
+    options:
+      - text: The type the value could not be parsed as, the line in the file, and the column it was going into
+        correct: true
+      - The type, the byte offset in the file, and the name of the table
+      - The line in the file, the name of the table, and the number of rows loaded so far
+      - The type, the name of the input function that failed, and the transaction id
+    explain: "ERROR gives the type and the value, and CONTEXT gives the line and the column. Between them you can go straight to the field in the file rather than guessing from the middle of a million lines."
+  - id: e-cp-missing-data
+    question: "A text format line has three fields where the table has four columns. What does COPY say?"
+    options:
+      - text: 'missing data for column "amount", with the whole line printed back in the CONTEXT'
+        correct: true
+      - It fills the fourth column with its default
+      - It fills the fourth column with a null
+      - 'extra data after last expected column'
+    explain: "A short line is an error, not a row with a default. Defaults only come into it when a column is left out of the column list, which is a statement you wrote rather than a line the file is missing."
+  - id: e-cp-extra-data
+    question: "A text format line has five fields where the table has four columns. What does COPY say?"
+    options:
+      - text: 'extra data after last expected column, with the line printed back'
+        correct: true
+      - It ignores the extra field and loads the row
+      - 'missing data for column "extra"'
+      - It loads the row and records a warning in the server log
+    explain: "COPY counts fields and will not guess which of them to drop. The two complaints are a matched pair: too few fields is missing data for a named column, too many is extra data after the last one it expected."
+  - id: e-cp-on-error
+    question: "A five line file with one bad line is loaded with ON_ERROR ignore. What happens?"
+    options:
+      - text: The four good rows go in, and a notice says one row was skipped due to data type incompatibility
+        correct: true
+      - Nothing changes, because ON_ERROR only applies to the binary format
+      - All five rows go in, with the bad value stored as a null
+      - The load still fails, but the error is downgraded to a warning
+    explain: "ON_ERROR ignore turns the all-or-nothing rule off for conversion failures only. The count in the notice is the number of rows you lost, and it is the only record of them unless you also raise the log verbosity."
+  - id: e-cp-log-verbosity
+    question: "What does LOG_VERBOSITY verbose add to a load that is skipping bad rows?"
+    options:
+      - text: A notice for each skipped row naming the line, the column and the value
+        correct: true
+      - The full text of the statement in front of every notice
+      - A copy of each skipped line, written to the server log file and nowhere else
+      - Nothing, unless the server log level is also raised to DEBUG1
+    explain: "Without it you learn how many rows you lost; with it you learn which ones. On a large load that is a lot of notices, which is why it is not the default."
+  - id: e-cp-reject-limit
+    question: "A load runs with ON_ERROR ignore and REJECT_LIMIT 1, and two lines turn out to be bad. What happens?"
+    options:
+      - text: 'The load fails saying it skipped more than REJECT_LIMIT (1) rows, and nothing is loaded'
+        correct: true
+      - The first bad line is skipped and the second is loaded with a null
+      - One row is skipped, the load succeeds, and the notice counts one row
+      - The load succeeds, because REJECT_LIMIT only counts rows rejected by a constraint
+    explain: "REJECT_LIMIT is the ceiling you are willing to lose. Cross it and you are back to all or nothing, with the line that crossed it named in the CONTEXT. A limit of zero is refused outright, since it has to be greater than zero."
+  - id: e-cp-roles
+    question: "A role with nothing but SELECT and INSERT on a table runs COPY t TO a file. What is it told?"
+    options:
+      - text: Permission denied, with a detail naming pg_write_server_files and a hint that anyone may copy to stdout
+        correct: true
+      - Permission denied, with a detail naming pg_read_server_files
+      - Nothing, because the table privileges are all a file copy needs
+      - Permission denied, because only the bootstrap superuser may write a server file
+    explain: "The two file directions have a predefined role each, read and write, and both are broad: any file the server user can touch. The hint on the refusal is the way out, and it needs no grant at all."
+  - id: e-cp-view
+    question: "COPY from a view. What happens?"
+    options:
+      - text: 'It is refused, with a hint to use the COPY (SELECT ...) form instead'
+        correct: true
+      - It works, because a view is a relation like any other
+      - It works, but only if the view is simple enough to be updatable
+      - It is refused, and the hint tells you to materialise the view first
+    explain: "COPY reads tables, and the query form reads anything a SELECT can read. The hint is the whole answer: put the view in a subquery and copy that."
+  - id: e-cp-partitioned
+    question: "A partitioned table and COPY. Which direction works?"
+    options:
+      - text: Into it, with each row routed to its partition; out of it is refused with the query hint
+        correct: true
+      - Both, because a partitioned table is a relation like any other
+      - Out of it; into it is refused, because routing needs a trigger
+      - Neither, because a partition has to be named directly in both directions
+    explain: "The load side does the routing for you, and a row that fits no partition is an error naming the partition key in the DETAIL. The unload side is the one that needs the query form."
+  - id: e-cp-binary
+    question: "A text file is loaded with COPY ... WITH (FORMAT binary). What happens?"
+    options:
+      - text: It is refused, because the binary format begins with a signature the file does not have
+        correct: true
+      - It loads, because the binary reader falls back to the text reader
+      - It loads one row of nonsense per line
+      - It is refused for a missing header line
+    explain: "The signature is the first thing the reader looks at, so the mistake is caught before any data is parsed. Binary files are for moving data between servers that agree about types, not for anything a human will read."
+  - id: e-cc-which-end
+    question: "The psql backslash copy reads a file in the home directory that the server was refused. Which process opens it?"
+    options:
+      - text: psql, running as you on the machine you typed the command on
+        correct: true
+      - The server, which drops to the client user for the duration of the statement
+      - The server, after psql has handed it the open file descriptor
+      - Neither; the file is read by a background worker started for the copy
+    explain: "That is the whole difference between the two forms. psql opens the file, sends a COPY with STDIN or STDOUT in place of the path, and streams the bytes through the connection it already has."
+  - id: e-cc-relative
+    question: "A relative path is given to the backslash copy and to the server-side COPY. What happens in each case?"
+    options:
+      - text: The backslash copy resolves it against the directory psql was started in; the server-side form refuses a relative path outright
+        correct: true
+      - Both resolve it against the data directory
+      - Both refuse it
+      - The backslash copy refuses it; the server-side form resolves it against the data directory
+    explain: "A relative path means nothing to the server, because the directory it would be relative to is the data directory and that is no use to anybody. At the client end there is an obvious answer, so it is allowed."
+  - id: e-cc-no-privilege
+    question: "What does a role need in order to load a table with the backslash copy?"
+    options:
+      - text: Only the table privilege the statement needs, because no server-side path is involved
+        correct: true
+      - pg_read_server_files, the same as the server-side form
+      - Membership of pg_execute_server_program, since psql has to run a program
+      - Superuser, since all file access is restricted to superusers
+    explain: "The hint on every server-side file refusal says so: anyone can copy to stdout or from stdin, and the backslash command works for anyone. It is the normal way to let an application load a file without granting it the right to read the whole disk."
+  - id: e-cc-echo-hidden
+    question: "psql is run with --echo-hidden and a backslash copy. What is echoed?"
+    options:
+      - text: Nothing for the copy, because the backslash command is handled before any query is built
+        correct: true
+      - 'The COPY ... FROM STDIN statement psql is about to send'
+      - The file contents as they stream past
+      - The statement, and then one line per row sent
+    explain: "There is a way to see the statement, and it is an error: give the copy an option the server does not know and the refusal quotes the statement back, with two spaces where a column list would have gone."
+  - id: e-cc-client-error
+    question: "A backslash copy names a file that does not exist. How does the message differ from the server-side version of the same mistake?"
+    options:
+      - text: 'There is no ERROR prefix and no hint; it is the bare path, a colon and the words of the operating system, and psql exits 1'
+        correct: true
+      - It is the same message, since psql passes the server message through unchanged
+      - 'It has an ERROR prefix but no CONTEXT line'
+      - There is no message at all, only the exit status
+    explain: "The shape of the message tells you which end hit the problem, and that is most of the debugging. Anything with a severity prefix came back over the connection; anything without it never left your machine."
+  - id: e-cc-parse-error
+    question: "A backslash copy is written with its argument missing. What happens?"
+    options:
+      - text: 'psql refuses it with a parse error at end of line, and the server is never asked'
+        correct: true
+      - The server refuses it with a syntax error
+      - psql prompts for the missing argument
+      - It is treated as a copy from standard input
+    explain: "Backslash commands are parsed by psql. The same rule explains the other trap: a backslash command ends at the end of the line, so splitting one over two lines gives a parse error for the first line and a SQL syntax error for the second."
+  - id: e-cc-one-line
+    question: "A script holds a backslash copy split over two lines, with the file path on the second. What does psql do with it?"
+    options:
+      - text: 'It reports a parse error for the first line, then reads the second as SQL and reports a syntax error quoting the path'
+        correct: true
+      - It joins the two lines, because a backslash command continues until its argument is complete
+      - It joins the two lines, because trailing whitespace continues the command
+      - It reports one error for the pair and stops reading the file
+    explain: "There is no continuation for a backslash command. The second line was never part of it, so it was read as a statement, and the strangest part of the output - a syntax error quoting a file name - is the proof."
+  - id: e-cc-bad-line
+    question: "A file with one bad line is loaded through the backslash copy. What do you get?"
+    options:
+      - text: The same error, the same line number and the same all-or-nothing result as the server-side form
+        correct: true
+      - A client-side error naming the byte offset instead of the line
+      - The good rows, because the client form is row by row
+      - A warning and a null in place of the bad value
+    explain: "The option list and the behaviour are the real statement's, because that is what psql sent. Only the opening of the file changed ends."
+  - id: e-cc-transaction
+    question: "Inside a transaction block, a backslash copy fails on a bad line and the next statement in the same block is a select. What happens to the select?"
+    options:
+      - text: 'It is refused, because the transaction is already aborted, and the block ends in a rollback'
+        correct: true
+      - It runs, because a copy error does not abort a transaction
+      - It runs, but only sees the rows loaded before the bad line
+      - It is queued and run after the rollback
+    explain: "The copy runs in whatever transaction the session is in, so it poisons the block like any other failing statement. That is also the shape to use when loading several files and wanting all or none of them."
+  - id: e-cc-program
+    question: "A backslash copy to a program compresses an export with gzip. Where does gzip run, and who owns the file?"
+    options:
+      - text: On your machine, as you, so the file belongs to you
+        correct: true
+      - On the server, as postgres, so the file belongs to postgres
+      - On your machine, but as the role you connected with
+      - On the server, in a subprocess of the backend handling your session
+    explain: "The server has a matching feature, COPY TO PROGRAM, and it is gated behind a third predefined role for running programs as the server user. The client-side form needs nobody to grant anything."
+  - id: e-cc-server-program
+    question: "A role without extra privileges runs COPY t TO PROGRAM on the server. What is it told?"
+    options:
+      - text: Permission denied, with a detail naming pg_execute_server_program
+        correct: true
+      - Permission denied, with a detail naming pg_write_server_files
+      - Nothing, because running a program is covered by the write role
+      - Permission denied, because a program may only be run from a background worker
+    explain: "Three predefined roles, three refusals: read a file, write a file, run a program. The last is the strongest of them, since the program runs as the server user with the server user's whole environment."
+  - id: e-cc-pstdout
+    question: "A psql script sends query output to a file with a backslash o, then runs a backslash copy to pstdout. Where do the copied rows go?"
+    options:
+      - text: 'To the terminal, because pstdout means the standard output of psql rather than wherever query output has been sent'
+        correct: true
+      - To the file, with the query output
+      - To the file, but as a second page after the query output
+      - Nowhere; pstdout is only valid when no redirection is in force
+    explain: "Spelling it stdout instead would have put the rows in the file beside the count. The distinction matters in a script that is writing a report and an export at the same time."
+  - id: e-cc-empty-file
+    question: "A backslash copy to a file is given an option the server rejects. What is left on disk?"
+    options:
+      - text: An empty file, because psql opened it before it sent the statement
+        correct: true
+      - Nothing, because psql only creates the file once the server accepts the statement
+      - A file holding the error message
+      - A partial file holding whatever rows were sent before the refusal
+    explain: "A loader that retries on error cannot take the absence of a file as proof that the copy never started, and cannot take the presence of one as proof that it finished."
+  - id: e-cv-what-is-quoted
+    question: "Five rows are unloaded in CSV, one holding the delimiter, one holding a quote character and one holding a newline. Which fields come out quoted?"
+    options:
+      - text: Only the three that needed it, each by its own rule, with the quote inside doubled
+        correct: true
+      - Every field, because CSV quotes everything by default
+      - Only the one holding the delimiter, since the other two are escaped with a backslash
+      - None; the three awkward values are escaped rather than quoted
+    explain: "CSV quotes the minimum: a field containing the delimiter, the quote character, a newline or a carriage return. The text format takes the other route and escapes all three on one line, which is why it never spreads a row over two lines."
+  - id: e-cv-null-spelling
+    question: "How is a null written in each of the two formats on the way out?"
+    options:
+      - text: 'As a backslash and an N in the text format, and as nothing at all between two delimiters in CSV'
+        correct: true
+      - 'As the word NULL in both'
+      - 'As nothing at all in both'
+      - 'As a backslash and an N in both, since the escape convention is shared'
+    explain: "That is why the text format can always tell a null from an empty string and CSV can only do it with quoting. Both spellings can be changed with the NULL option, which is how you read a file that writes the word NULL."
+  - id: e-cv-embedded-newline
+    question: "Five rows are unloaded in CSV and one of them holds a newline. How many lines does the file have?"
+    options:
+      - text: Six, because the quoted newline is written as a newline and spreads its row over two physical lines
+        correct: true
+      - Five, because the newline is escaped
+      - Five, because the newline is replaced by a space
+      - Seven, because the quoted field also gets a line of its own
+    explain: "A line of a CSV file is not a row, which breaks every tool that counts rows with wc -l or splits a file on newlines before loading it. Loading the file back gives the five rows and nothing left over."
+  - id: e-cv-empty-field
+    question: "A CSV file has a row with nothing between two commas and a row with two quote characters between them. What arrives in the table?"
+    options:
+      - text: A null for the bare one and an empty string for the quoted one
+        correct: true
+      - A null for both
+      - An empty string for both
+      - An empty string for the bare one and a null for the quoted one
+    explain: "That distinction is the one thing CSV does better than the text format. The trouble is that most programs writing CSV do not make it, which is what the two force options are for."
+  - id: e-cv-force-not-null
+    question: "A spreadsheet export writes empty cells as nothing at all, and you want them as empty strings rather than nulls. Which option?"
+    options:
+      - text: 'FORCE_NOT_NULL on those columns, which makes an unquoted empty field mean the empty string'
+        correct: true
+      - 'FORCE_NULL on those columns'
+      - 'NULL with an empty string as its value'
+      - 'FORCE_QUOTE on those columns'
+    explain: "The other dial is its mirror: FORCE_NULL makes a quoted empty field mean null, for the tool that quotes everything. On the same column the two combine to mean that both spellings are null."
+  - id: e-cv-read-side-only
+    question: "FORCE_NOT_NULL is given to a COPY TO. What happens?"
+    options:
+      - text: 'It is refused, because it is a read-side option and cannot be used with COPY TO'
+        correct: true
+      - It is accepted and ignored
+      - It is accepted and quotes the columns it names
+      - It is accepted and writes empty strings where nulls would have gone
+    explain: "The option list is shared between the two directions, but not every option is. The refusal says which side the option belongs to, which is faster than reading the list."
+  - id: e-cv-force-quote
+    question: "A CSV export is written with FORCE_QUOTE on every column. Can a null still be told from an empty string in the file?"
+    options:
+      - text: Yes, because the null is still written bare while the empty string becomes two quote characters
+        correct: true
+      - No, because every field is now quoted
+      - No, because FORCE_QUOTE writes nulls as two quote characters too
+      - Yes, but only if the NULL option is also set to something visible
+    explain: "FORCE_QUOTE quotes values, and a null is the absence of one. It is the option for a consumer that cannot cope with bare fields, and it does not cost you the distinction."
+  - id: e-cv-force-quote-mode
+    question: "FORCE_QUOTE is given to a copy in the default format. What happens?"
+    options:
+      - text: 'It is refused, because FORCE_QUOTE requires CSV mode'
+        correct: true
+      - It is accepted, and the text format quotes the named columns
+      - It is accepted and ignored
+      - It is accepted, and the whole file is written in CSV instead
+    explain: "The default format is text, which has no quoting at all - it escapes instead. Several options are CSV only and say so when the mode is missing, QUOTE among them."
+  - id: e-cv-header-in
+    question: "A CSV file with a header line is loaded with no HEADER option. What happens?"
+    options:
+      - text: 'The header is read as data, and the first column name fails to be an integer at line 1'
+        correct: true
+      - The header is detected and skipped automatically
+      - The load fails with a wrong number of fields in the header line
+      - The header is loaded as a row of strings
+    explain: "HEADER on the way out writes the column names; HEADER on the way in skips one line without looking at it. Skipping is not detecting, which is what the third setting is for."
+  - id: e-cv-header-match
+    question: "HEADER MATCH is used on a file whose columns are in a different order from the table. What happens?"
+    options:
+      - text: 'It is refused with a column name mismatch in header line field 1, naming what it got and what it expected'
+        correct: true
+      - The columns are reordered to match the header
+      - The header is skipped and the fields are loaded in file order
+      - It is refused with a wrong number of fields in the header line
+    explain: "MATCH is the setting that checks rather than skips, and the two complaints it can make are a name in the wrong place and a count that does not fit. It is cheap insurance on a file somebody else generates."
+  - id: e-cv-crlf
+    question: "A file written on Windows is loaded in the default text format with no option about line endings. What happens?"
+    options:
+      - text: 'The carriage return is treated as data and the row is short, so the load fails with the line printed back'
+        correct: true
+      - The carriage returns are stripped automatically in both formats
+      - 'The load succeeds and every last column ends with a carriage return'
+      - The load fails with an unterminated quoted field
+    explain: "CSV mode handles a carriage return and a newline together, so the same file loads cleanly there. In the text format the carriage return belongs to the last field, which usually means a failed conversion or a value nobody can match."
+  - id: e-cv-bom
+    question: "A UTF8 file begins with a byte order mark. What is the effect on a load?"
+    options:
+      - text: 'A header line hides it, because the first line is skipped; without one it sits in front of the first value and breaks it'
+        correct: true
+      - It is stripped automatically, since the server knows the encoding
+      - It breaks the load whatever the header setting, because the server refuses the bytes
+      - It is loaded as part of the last column of the first row
+    explain: "With HEADER MATCH the mark turns up in the mismatch message attached to the first column name, which is the clearest sign of what is wrong. Three invisible bytes are a good reason to look at a file with cat -A or od before blaming the table."
+  - id: e-cv-end-of-data
+    question: "A line holding nothing but a backslash and a full stop sits in the middle of a file. What does each format make of it?"
+    options:
+      - text: 'CSV reads it as data; the text format reads it as the end of the data and ignores the rest of the file without a word'
+        correct: true
+      - Both read it as the end of the data
+      - Both read it as data
+      - 'CSV reads it as the end of the data; the text format reads it as data'
+    explain: "The marker belongs to the protocol the text format uses to stream data in, and it is honoured in a file as well. Silently loading half a file is worse than failing, which is one more argument for naming CSV explicitly."
+  - id: e-cv-escape
+    question: "A file quotes with double quote characters but escapes an inner quote with a backslash rather than doubling it. What is needed to load it?"
+    options:
+      - text: 'The ESCAPE option set to a backslash; without it the field is unterminated and the load fails'
+        correct: true
+      - Nothing, because CSV accepts both conventions
+      - 'The QUOTE option set to a backslash'
+      - 'FORCE_NOT_NULL on the column holding the quote'
+    explain: "ESCAPE defaults to the quote character, which is the doubling convention. The other restrictions in the same family are worth remembering: a delimiter has to be a single one-byte character and it has to differ from the quote."
+  - id: e-gd-inclusive
+    question: "How many rows does generate_series from 1 to 5 return?"
+    options:
+      - text: Five, because the function is inclusive at both ends
+        correct: true
+      - Four, because the upper bound is excluded
+      - Six, because zero is included as well
+      - Five, but only when the step is given explicitly
+    explain: "Inclusive at both ends, and it is the generator everything else in the lesson is built on. It can be named in the FROM clause and the column takes the name of the function unless you alias it."
+  - id: e-gd-step
+    question: "generate_series is asked to count from 10 down to 1 with no step given. What comes back?"
+    options:
+      - text: No rows at all, because the default step is one and the range cannot be walked upwards
+        correct: true
+      - Ten rows, counting down
+      - Ten rows, counting up
+      - An error saying the bounds are the wrong way round
+    explain: "A range that cannot be walked gives an empty result rather than a complaint, which is a quiet way to produce nothing. The one thing it will not take is a step of zero, which is refused outright."
+  - id: e-gd-interval
+    question: "Which form walks a range of timestamps?"
+    options:
+      - text: 'The two bounds as timestamps and the step as an interval'
+        correct: true
+      - 'The two bounds as timestamps and the step as a number of seconds'
+      - 'The two bounds as dates, which is the only date-like form there is'
+      - 'A numeric series multiplied by an interval, since there is no timestamp form'
+    explain: "A date range is done by giving the bounds as timestamps and casting the results back, which is how you count the days in a month without writing them out."
+  - id: e-gd-no-table
+    question: "A count over a million generated rows is run. How much of it is stored?"
+    options:
+      - text: None of it; the rows exist only while the query runs
+        correct: true
+      - All of it, in a temporary table the planner creates
+      - All of it, in the temporary file area if it does not fit in memory
+      - None of it, but a million rows are written to the write-ahead log
+    explain: "That is what makes the generator worth reaching for: a million rows of input with nothing to clean up afterwards. The row estimate for it is a thousand unless you give the planner something better."
+  - id: e-gd-two-series
+    question: "Two generate_series calls of different lengths are put in the select list of the same query. What comes out?"
+    options:
+      - text: 'They expand in lockstep, and the shorter one is padded with nulls'
+        correct: true
+      - Their cross product, one row per pair
+      - 'An error, because two set-returning functions cannot share a select list'
+      - 'Only as many rows as the shorter one has'
+    explain: "The ROWS FROM form says the same thing out loud and is easier to read. For the cross product you want them in the FROM clause as two relations, or a lateral join if the second depends on the first."
+  - id: e-gd-random-types
+    question: "Which type does the bare random function return, and over what range?"
+    options:
+      - text: 'A double precision value from zero up to but not including one'
+        correct: true
+      - 'A numeric value from zero to one inclusive'
+      - 'A double precision value from zero to one inclusive'
+      - 'An integer between zero and the maximum integer'
+    explain: "The two-argument forms return an integer or a numeric from an inclusive range, and random_normal returns a double from a bell curve. Four functions, four types, and the half-open range on the bare one is where the off-by-one lives."
+  - id: e-gd-floor
+    question: "Which expression gives a fair roll of a six-sided die from the bare random function?"
+    options:
+      - text: 'One plus the floor of random times six'
+        correct: true
+      - 'The round of random times six'
+      - 'One plus the round of random times five'
+      - 'The ceiling of random times six, minus one'
+    explain: "Flooring six buckets of equal width gives zero through five, and adding one shifts it. Rounding instead maps half a bucket onto each end, so the end values come up about half as often - over a million draws the ratio between a middle bucket and an end one is two."
+  - id: e-gd-normal
+    question: "random_normal is given a mean of 100 and a standard deviation of 15. What can you say about the values?"
+    options:
+      - text: 'They are not bounded at all, so a negative one is possible however unlikely'
+        correct: true
+      - 'They are bounded at three standard deviations from the mean'
+      - 'They are bounded below at zero'
+      - 'They are bounded at the mean plus or minus the deviation'
+    explain: "That is the point of a bell curve and sometimes a surprise in test data - an amount column filled this way can hold a negative. Ten thousand draws land close enough to the mean and the deviation to check both with a range."
+  - id: e-gd-setseed
+    question: "setseed is called with 0.5 and then two random values are drawn. What happens in a second session that does the same?"
+    options:
+      - text: 'It draws the same two values, because the seed fixes the sequence for the session that set it'
+        correct: true
+      - 'It draws different values, because the seed is per statement'
+      - 'It draws different values, because the seed is stored in the database rather than the session'
+      - 'It is refused, because the seed may only be set once per cluster'
+    explain: "The seed is session state, and a value outside the range from minus one to one is refused. It is also no help in a parallel plan, where each worker has a generator of its own."
+  - id: e-gd-hash
+    question: "You want a column that looks random, is the same in every run, and does not depend on a seed. What do you use?"
+    options:
+      - text: 'A hash of the row counter, such as an md5 digest or hashtext bounded with a modulo'
+        correct: true
+      - 'random with setseed called once before the insert'
+      - 'gen_random_uuid, which is deterministic for the same row'
+      - 'The row number multiplied by a large prime, which is the only deterministic option'
+    explain: "A digest of the counter does not change between runs, between sessions or between a parallel plan and a serial one. The first eight characters of an md5 also make a 32-bit integer through a bit-string cast, and the whole digest casts straight to a uuid."
+  - id: e-gd-weights
+    question: "A CASE gives a value when random is below 0.7, another when random is below 0.9, and a third otherwise. What shares come out over a million rows?"
+    options:
+      - text: 'About seventy, twenty-seven and three, because each branch draws its own number'
+        correct: true
+      - 'Seventy, twenty and ten, as the boundaries suggest'
+      - 'Seventy, ten and twenty, because the second branch is evaluated first'
+      - 'About thirty-three each, because the draws cancel out'
+    explain: "The second branch is only reached when the first draw was above 0.7, and then its own draw is below 0.9 nine times out of ten: 0.3 times 0.9 is 0.27. Draw once per row in a subquery and compare that one value against the boundaries."
+  - id: e-gd-initplan
+    question: "Each generated row takes its parent from a scalar subquery that orders a parent table by random and takes one row. How many distinct parents do a thousand rows get?"
+    options:
+      - text: 'One, because the subquery mentions no outer column and is hoisted into an InitPlan that runs once'
+        correct: true
+      - 'A thousand, one draw per row'
+      - 'As many as the parent table has, spread evenly'
+      - 'None, because an uncorrelated subquery in that position is refused'
+    explain: "A lateral join with no reference to the outer side is the same trap in different clothes. Mentioning the outer row forces it to run per row, and the arithmetic form - the counter modulo the number of parents - gets there with no subquery at all."
+  - id: e-gd-tablesample
+    question: "What is the difference between the system and bernoulli sampling methods?"
+    options:
+      - text: 'System picks whole pages and returns every row on them; bernoulli decides row by row and costs a full scan'
+        correct: true
+      - 'System picks rows and bernoulli picks pages'
+      - 'System is exact and bernoulli is approximate'
+      - 'They differ only in the seed they accept'
+    explain: "Page sampling is why the row count from system is approximate and why its percentage is of pages rather than rows. REPEATABLE fixes the choice so the same seed gives the same sample twice, and the plan prints the method and the seed."
+  - id: e-gd-order-by-random
+    question: "What does ORDER BY random() LIMIT 5 over a million rows cost, compared with a sample?"
+    options:
+      - text: 'A sort of the whole table to find five rows, which the plan shows as a sort above a sequential scan'
+        correct: true
+      - 'Nothing extra, because the limit stops the scan after five rows'
+      - 'An index scan, because random is indexable'
+      - 'A sample scan, since the planner rewrites it into one'
+    explain: "That is the difference between a sample and a shuffle. For a handful of rows out of a large table the sample scan is the one that does not read everything."
+  - id: e-ff-extension
+    question: "The catalog lists file_fdw as available with no installed version. What does that mean?"
+    options:
+      - text: 'The files are on disk and CREATE EXTENSION will install it; nothing exists in this database yet'
+        correct: true
+      - 'It is installed but disabled until the server is restarted'
+      - 'It is compiled into the server and needs no installation at all'
+      - 'It is installed in another database and has to be copied across'
+    explain: "Available means the control file is there to be read. Installing it creates the wrapper, and the catalog row for it names a handler function and a validator function that do the work."
+  - id: e-ff-server
+    question: "What does CREATE SERVER configure for the file wrapper?"
+    options:
+      - text: 'Nothing; it exists only so that a foreign table has a server to belong to'
+        correct: true
+      - 'The directory the wrapper is allowed to read files from'
+      - 'The connection to the machine holding the files'
+      - 'The default format and delimiter for every table under it'
+    explain: "Other wrappers put a host and a port on the server. This one takes no options at all, and the options that matter - the filename, the format, the delimiter - go on the table and its columns."
+  - id: e-ff-no-check
+    question: "A foreign table is declared over a CSV file with a column list that does not match the file. When do you find out?"
+    options:
+      - text: 'When a query reads the file, because nothing is checked at creation time'
+        correct: true
+      - 'At creation time, because the wrapper reads the first line to check'
+      - 'At creation time, but only if the file exists'
+      - 'Never; mismatched fields are silently discarded'
+    explain: "The declaration is a promise about a file nobody has looked at. The same is true of the filename: pointing it at a file that does not exist succeeds, and the refusal waits for the first query."
+  - id: e-ff-plan
+    question: "What does the plan for a filtered query against a file_fdw table look like?"
+    options:
+      - text: 'A foreign scan naming the file, with the filter applied after each line is parsed'
+        correct: true
+      - 'A sequential scan, because the wrapper loads the file into a temporary table first'
+      - 'A foreign scan that pushes the filter down to the file'
+      - 'An index scan, because the wrapper builds an index over the file'
+    explain: "There is nothing in a text file to push a filter into, so every line is read and parsed and then thrown away if it does not match. ANALYZE on the foreign table is what gives the planner a row count to work with."
+  - id: e-ff-read-only
+    question: "An INSERT is run against a file_fdw foreign table. What happens?"
+    options:
+      - text: 'It is refused, as are UPDATE, DELETE and TRUNCATE on the same table'
+        correct: true
+      - 'It appends a line to the file'
+      - 'It is refused unless the table also has a program option'
+      - 'It succeeds in the session but is not written to the file'
+    explain: "The wrapper reads and nothing else: four statements, four refusals. If you want to change the data you change the file, and the next query sees the change with no reload at all."
+  - id: e-ff-size
+    question: "What do pg_relation_size and pg_total_relation_size report for a foreign table over a large file?"
+    options:
+      - text: 'Zero for both, because the table has no storage of its own'
+        correct: true
+      - 'The size of the file for both'
+      - 'Zero for the first and the size of the file for the second'
+      - 'An error, because the functions do not accept a foreign table'
+    explain: "Nothing about the file belongs to the database. Loading the same rows into a real table with CREATE TABLE AS is the moment the size stops being zero."
+  - id: e-ff-analyze
+    question: "ANALYZE is run on a file_fdw foreign table. What does it produce?"
+    options:
+      - text: 'A row estimate, a page count and statistics for each column, which the planner then uses'
+        correct: true
+      - 'Nothing, because a foreign table cannot be analysed'
+      - 'A row estimate only, since there are no pages to count'
+      - 'An error telling you to analyse the underlying file instead'
+    explain: "The wrapper reads the file to collect them, so it costs a scan. Without it the planner works from a default guess, which is how a join against a file ends up with the wrong side in memory."
+  - id: e-ff-bad-line
+    question: "One line of the file is not a number where a numeric column expects one. What does a count over the foreign table do?"
+    options:
+      - text: 'It fails, with the line number counted from the header, until the on_error option is set to ignore'
+        correct: true
+      - 'It skips the line and counts the rest'
+      - 'It counts the line, since a count does not parse the columns'
+      - 'It fails, and there is no option that lets the query finish'
+    explain: "The option goes on the table rather than the statement, so it is stored with it and applies to every query. The notice that comes with it counts the rows that were skipped."
+  - id: e-ff-permission
+    question: "A foreign table points at a file in the learner home directory. What happens when it is queried?"
+    options:
+      - text: 'Permission denied, because the file is opened by the server process as postgres'
+        correct: true
+      - 'It works, because the wrapper runs as the querying role'
+      - 'It works, because the wrapper runs as the owner of the foreign table'
+      - 'Permission denied, unless the querying role holds pg_read_server_files'
+    explain: "It is the same restriction as COPY FROM and the same hint comes with it. A file the server cannot reach is a file for the client-side copy, not for a foreign table."
+  - id: e-ff-program
+    question: "What does the program option on a file_fdw table do?"
+    options:
+      - text: 'It runs a command on the server and reads its standard output instead of a file, and the plan names the program'
+        correct: true
+      - 'It runs a command before each query to refresh the file'
+      - 'It runs a command on the client, like the psql backslash copy'
+      - 'It names a program allowed to write the file'
+    explain: "It is how a compressed file is read without being unpacked first. Giving both options at once is refused as conflicting or redundant, giving neither is refused for wanting one of them, and an option the validator does not know is refused by name."
+  - id: e-ff-privilege-split
+    question: "A role with no file privileges at all is granted SELECT on a foreign table over a server file. What can it do?"
+    options:
+      - text: 'Read every row of a file it has no access to, because the reading is done by the server'
+        correct: true
+      - 'Nothing, because it also needs pg_read_server_files'
+      - 'Nothing, because it also needs USAGE on the foreign server'
+      - 'Read the rows, but only if it owns the foreign table'
+    explain: "That is the point of the wrapper and the reason creating one is the privileged part: setting the filename option needs the read role and setting the program option needs the program role, while selecting from the finished table needs nothing but SELECT."
+  - id: e-ff-drop-order
+    question: "DROP SERVER is run while a foreign table still belongs to it. What happens?"
+    options:
+      - text: 'It is refused, with a detail naming the foreign table that depends on it'
+        correct: true
+      - 'It succeeds and the foreign table is dropped with it'
+      - 'It succeeds and the foreign table is left pointing at nothing'
+      - 'It succeeds and the file is deleted as well'
+    explain: "Table, then server, then extension, and CASCADE if you want the dependency followed for you. Nothing in the sequence touches the file, which is where the data was all along."
+  - id: e-bl-per-row
+    question: "A million rows are loaded with one COPY, and ten thousand rows are loaded one INSERT at a time. What does the write-ahead log say about the difference?"
+    options:
+      - text: 'About eighty bytes of log per row for the single-row statements against about thirty-three for the bulk form'
+        correct: true
+      - 'The same per row, since the same rows are written either way'
+      - 'Less per row for the single-row statements, because each is smaller'
+      - 'Nothing; single-row inserts are not logged until the transaction commits'
+    explain: "The difference is per-record overhead: a commit record and a record header per statement rather than one record covering a page of rows. It is the arithmetic behind every piece of advice to batch your inserts."
+  - id: e-bl-index-order
+    question: "The same file is loaded into a table that already has an index, and into a bare table that gets its index afterwards. Which is cheaper?"
+    options:
+      - text: 'The bare table, because the index entries are written once in order instead of scattered as the rows arrive'
+        correct: true
+      - 'The indexed table, because the index helps the load find free space'
+      - 'They cost the same, since the same index exists at the end'
+      - 'The bare table, but only because the index is smaller afterwards'
+    explain: "The time roughly doubles and the log roughly triples with the index in place. Load, then build, then analyse - which is exactly the order a dump restores in, and the reason it does."
+  - id: e-bl-unlogged
+    question: "A million rows are loaded into an UNLOGGED table. What does the write-ahead log cost?"
+    options:
+      - text: 'A few kilobytes, because the rows are not logged at all'
+        correct: true
+      - 'The same as a logged table, since the log records the pages either way'
+      - 'Half as much, because only the index entries are logged'
+      - 'Nothing at all, not even a byte'
+    explain: "The price is that the table is emptied if the server does not shut down cleanly, and that it is not replicated. Turning logging back on with SET LOGGED writes the whole table to the log, so the saving is only a saving while it lasts."
+  - id: e-bl-freeze-refusal
+    question: "COPY ... WITH (FREEZE) is run against a table that has been sitting there since yesterday. What happens?"
+    options:
+      - text: 'It is refused, because the table was not created or truncated in the current subtransaction'
+        correct: true
+      - 'It succeeds, and the rows are frozen as they are written'
+      - 'It succeeds, but the freezing is deferred until the next vacuum'
+      - 'It is refused, because FREEZE needs the pg_write_server_files role'
+    explain: "The way to satisfy it is a transaction that truncates and then copies, or one that creates the table and then copies. The point of the option is a load whose rows nobody else can see yet, which is why it comes with a caveat about other transactions."
+  - id: e-bl-freeze-effect
+    question: "What does a frozen load give you that a plain load does not?"
+    options:
+      - text: 'Pages already marked all-visible, so the first vacuum does not have to rewrite them'
+        correct: true
+      - 'A smaller table, because frozen rows carry no transaction information'
+      - 'A faster load, because the rows are written without headers'
+      - 'An index that is built as the rows arrive'
+    explain: "After a plain load the visibility map counts no pages; after a frozen one almost every page is marked. ANALYZE recounts the map, which is how you can see the difference without reading a single row."
+  - id: e-bl-vacuum-analyze
+    question: "Which statement both reclaims and recounts after a large load?"
+    options:
+      - text: 'VACUUM (ANALYZE), which runs the two in one pass over the table'
+        correct: true
+      - 'VACUUM FULL, which is the only form that updates statistics'
+      - 'ANALYZE, which vacuums as a side effect'
+      - 'CHECKPOINT, which flushes both the pages and the statistics'
+    explain: "The statistics view keeps a timestamp and a counter for each of them, which is the proof that both ran. Doing it by hand after a load is faster than waiting for autovacuum to notice."
+  - id: e-bl-disable-user
+    question: "DISABLE TRIGGER USER is run on a table with an audit trigger, and ten thousand rows are loaded. What is in the audit table?"
+    options:
+      - text: 'Nothing, and the catalog records the trigger as disabled with a single character'
+        correct: true
+      - 'Ten thousand rows, because a load fires triggers whatever the setting'
+      - 'One row, summarising the load'
+      - 'Nothing, and the trigger is dropped rather than disabled'
+    explain: "The USER word is what keeps the constraint triggers enabled, so foreign keys are still checked. Re-enabling puts the character back, and nothing replays the rows the audit table never saw."
+  - id: e-bl-not-valid
+    question: "A foreign key is dropped for a load and added back afterwards. What is the cheap way to add it?"
+    options:
+      - text: 'Add it NOT VALID and then VALIDATE it, which checks the whole table in one pass'
+        correct: true
+      - 'Add it normally, which is the same work in the same number of passes'
+      - 'Add it NOT VALID and leave it, since validation happens on the next vacuum'
+      - 'Add it inside a transaction with the load, so the check is deferred'
+    explain: "The catalog flag starts false and the validation flips it true. New rows are checked from the moment the constraint exists either way, so the only thing NOT VALID postpones is the scan of what is already there."
+  - id: e-bl-disable-all
+    question: "DISABLE TRIGGER ALL is used for a load and a row with no matching parent goes in. What does the catalog say about the foreign key afterwards?"
+    options:
+      - text: 'That it is still validated, so a later VALIDATE will not look at the table and the orphan stays'
+        correct: true
+      - 'That it is no longer validated, so the next VALIDATE finds the orphan'
+      - 'That it is disabled, until the triggers are enabled again'
+      - 'That it is dropped, because disabling all triggers drops the constraint triggers'
+    explain: "Turning the constraint triggers off does not tell the constraint that anything happened. That is the difference between dropping a foreign key for a load and switching it off: the first leaves a flag you can trust, the second leaves one that lies."
+  - id: e-bl-progress
+    question: "A long COPY is running and you want to know how far it has got. Where do you look?"
+    options:
+      - text: 'The progress view for copy, which has a row for each running copy and counts bytes and tuples'
+        correct: true
+      - 'The statistics view for the table, which counts the rows as they arrive'
+      - 'The server log, which prints a line every thousand rows'
+      - 'Nowhere; a copy reports nothing until it finishes'
+    explain: "The row appears while the statement runs and is gone when it ends, so the view is empty between loads. It gives you the bytes processed against the bytes total when the source is a file, which is the only honest percentage available."
+  - id: e-bl-synchronous-commit
+    question: "What does turning synchronous_commit off for a load buy, and what does it cost?"
+    options:
+      - text: 'The commit no longer waits for the log to reach the disk, at the price of losing recent commits if the server stops suddenly'
+        correct: true
+      - 'The load is not logged at all, at the price of an unrecoverable table'
+      - 'The log is written in larger blocks, at no price at all'
+      - 'The commit waits for a checkpoint instead, which is faster on every machine'
+    explain: "SET LOCAL scopes it to one transaction, which is the safe way to use it - the setting is back to its old value for the next statement. Nothing in the table is corrupted by it; what you can lose is the last fraction of a second of commits."
+  - id: e-bl-maintenance-mem
+    question: "An index is built with maintenance_work_mem set to one megabyte instead of the default. What shows the difference?"
+    options:
+      - text: 'The temporary file counters, because the sort spilled to disk instead of staying in memory'
+        correct: true
+      - 'The size of the finished index, which is larger'
+      - 'The number of pages in the table, which grows'
+      - 'Nothing measurable, because the setting only applies to vacuum'
+    explain: "The setting also decides how much memory a vacuum may use for dead tuple identifiers. The parallel workers for a build come from a setting of their own, and both are worth raising for the one statement rather than for the server."
+  - id: e-bl-checkpoints
+    question: "Why do checkpoint settings matter to a large load?"
+    options:
+      - text: 'A checkpoint forces a full page image into the log for the first change to each page after it, so frequent checkpoints mean more log'
+        correct: true
+      - 'A checkpoint blocks the load until it finishes'
+      - 'A checkpoint rebuilds the indexes on the loaded table'
+      - 'A checkpoint is what writes the rows, so fewer of them means a slower load'
+    explain: "Raising max_wal_size and the completion target spreads them out, which is why it is standard advice before a restore. The log buffers setting is the other half of the same story and is sized in blocks rather than bytes."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to the cluster a fresh machine has. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A command tag goes to standard output and an error or a notice to standard error, so a refusal has to be redirected before it can be filtered or written to a file. Where a file has to be somewhere the server itself can read, `sudo install -d -o postgres -g learner -m 775 <dir>` makes a directory you can both write to.
+  tasks:
+    - id: p-the-server-end
+      title: A file the server reads, and everything it refuses
+      goal: |
+        Work in `/home/learner/lab/exam-load/server`. The setup has built `xs_t (id int, name text, amount numeric(10,2))` with four rows, an empty `xs_l` with the same columns, a view `xs_v` over `xs_t`, a role `xs_r` that may log in with the password `labpass` and holds every privilege on both tables, and `in.txt` in your own directory - three tab separated lines whose second line has a word where the id belongs.
+
+        Try the load from your own directory first, then make a directory the server owns, put the file there and load it from both ends of its tolerance for a bad line.
+
+        Write eight files:
+
+        - `home.txt`: two lines, the refusal and its hint when `xs_l` is loaded from `in.txt` where it is.
+        - `bad.txt`: two lines, the error and its context line when the same file is loaded from the server-owned directory.
+        - `count.txt`: one line, the number of rows in `xs_l` after that failure.
+        - `skip.txt`: two lines, the notice and the command tag when the same file is loaded with the bad line skipped.
+        - `owner.txt`: one line, the owning user and the octal mode of a file `xs_t` was unloaded into, space separated.
+        - `view.txt`: two lines, the refusal and its hint when the view is copied.
+        - `role.txt`: three lines, what `xs_r` is told when it copies `xs_t` to a file.
+        - `query.txt`: the two lines of a CSV file holding the id and the amount of the first two rows of `xs_t`, in id order.
+      folder: /home/learner/lab/exam-load/server
+      setup: |
+        mkdir -p /home/learner/lab/exam-load/server
+        rm -f /home/learner/lab/exam-load/server/*.txt /home/learner/lab/exam-load/server/*.csv
+        sudo rm -rf /var/lib/postgresql/xeload
+        printf '1\talpha\t10.50\nx\tbeta\t20.00\n3\tgamma\t30.00\n' > /home/learner/lab/exam-load/server/in.txt
+        psql -q -c "DROP VIEW IF EXISTS xs_v" -c "DROP TABLE IF EXISTS xs_t, xs_l" -c "DROP ROLE IF EXISTS xs_r" 2>/dev/null
+        psql -q -c "CREATE TABLE xs_t (id int, name text, amount numeric(10,2))" 2>/dev/null
+        psql -q -c "INSERT INTO xs_t VALUES (1, 'alpha', 10.50), (2, 'beta', 20.00), (3, 'gamma', 30.00), (4, 'delta', 40.00)" 2>/dev/null
+        psql -q -c "CREATE TABLE xs_l (LIKE xs_t)" 2>/dev/null
+        psql -q -c "CREATE VIEW xs_v AS select * from xs_t" 2>/dev/null
+        psql -q -c "CREATE ROLE xs_r LOGIN PASSWORD 'labpass'" -c "GRANT ALL ON xs_t, xs_l TO xs_r" 2>/dev/null
+      hints:
+        - 'A file copied into the shared directory belongs to you and is readable by everyone, which is all the server needs once it can get into the directory.'
+        - 'The role connects over the loopback interface with PGPASSWORD in front of psql, and its three lines are an error, a detail and a hint.'
+        - 'The query form of the unload takes a parenthesised SELECT where the table name would go.'
+      checks:
+        - name: The server cannot get into your home directory
+          run: cd /home/learner/lab/exam-load/server && test -s home.txt && cat home.txt
+          expect: |
+            ERROR:  could not open file "/home/learner/lab/exam-load/server/in.txt" for reading: Permission denied
+            HINT:  COPY FROM instructs the PostgreSQL server process to read a file. You may want a client-side facility such as psql's \copy.
+        - name: The bad line is named by its line and its column
+          run: cd /home/learner/lab/exam-load/server && test -s bad.txt && cat bad.txt
+          expect: |
+            ERROR:  invalid input syntax for type integer: "x"
+            CONTEXT:  COPY xs_l, line 2, column id: "x"
+        - name: Nothing at all was loaded by the failed statement
+          run: cd /home/learner/lab/exam-load/server && test -s count.txt && cat count.txt
+          expect: "0"
+        - name: Skipping the bad line loads the other two and counts the loss
+          run: cd /home/learner/lab/exam-load/server && test -s skip.txt && cat skip.txt
+          expect: |
+            NOTICE:  1 row was skipped due to data type incompatibility
+            COPY 2
+        - name: The file the server wrote belongs to the server
+          run: cd /home/learner/lab/exam-load/server && test -s owner.txt && cat owner.txt
+          expect: "postgres 644"
+        - name: A view is not a table, and the hint says what to do
+          run: cd /home/learner/lab/exam-load/server && test -s view.txt && cat view.txt
+          expect: |
+            ERROR:  cannot copy from view "xs_v"
+            HINT:  Try the COPY (SELECT ...) TO variant.
+        - name: Table privileges are not file privileges
+          run: cd /home/learner/lab/exam-load/server && test -s role.txt && cat role.txt
+          expect: |
+            ERROR:  permission denied to COPY to a file
+            DETAIL:  Only roles with privileges of the "pg_write_server_files" role may COPY to a file.
+            HINT:  Anyone can COPY to stdout or from stdin. psql's \copy command also works for anyone.
+        - name: The query form unloaded two columns of two rows
+          run: cd /home/learner/lab/exam-load/server && test -s query.txt && cat query.txt
+          expect: |
+            1,10.50
+            2,20.00
+      solution: |
+        cd ~/lab/exam-load/server
+        psql -c "COPY xs_l FROM '/home/learner/lab/exam-load/server/in.txt'" 2>&1 | head -2 > home.txt
+        sudo install -d -o postgres -g learner -m 775 /var/lib/postgresql/xeload
+        cp in.txt /var/lib/postgresql/xeload/in.txt
+        psql -c "COPY xs_l FROM '/var/lib/postgresql/xeload/in.txt'" 2>&1 | head -2 > bad.txt
+        psql -q -tAc "select count(*) from xs_l" > count.txt
+        psql -c "COPY xs_l FROM '/var/lib/postgresql/xeload/in.txt' WITH (ON_ERROR ignore)" 2>&1 | head -2 > skip.txt
+        psql -q -c "COPY xs_t TO '/var/lib/postgresql/xeload/t.txt'"
+        stat -c '%U %a' /var/lib/postgresql/xeload/t.txt > owner.txt
+        psql -c "COPY xs_v TO '/var/lib/postgresql/xeload/v.txt'" 2>&1 | head -2 > view.txt
+        PGPASSWORD=labpass psql -h 127.0.0.1 -U xs_r -d learner -c "COPY xs_t TO '/var/lib/postgresql/xeload/r.txt'" 2>&1 | head -3 > role.txt
+        psql -q -c "COPY (select id, amount from xs_t where id <= 2 order by id) TO '/var/lib/postgresql/xeload/q.csv' WITH (FORMAT csv)"
+        cat /var/lib/postgresql/xeload/q.csv > query.txt
+        cat home.txt bad.txt count.txt skip.txt owner.txt view.txt role.txt query.txt
+    - id: p-the-client-end
+      title: The same work from the other end, and five awkward fields
+      goal: |
+        Work in `/home/learner/lab/exam-load/client`. The setup has built `xl_t (id int, name text, note text)` with three rows - one whose note holds a comma, one whose note holds two double quote characters, one with no name at all - and an empty `xl_c` with the same columns.
+
+        Unload and load through the client end, and make the two spellings of an empty field mean what you want them to mean.
+
+        Write nine files:
+
+        - `csv.txt`: the three lines of a CSV export of `xl_t` in id order, written through the backslash copy into `t.csv` in this directory.
+        - `cli.txt`: one line, the owning user and the octal mode of `t.csv`, space separated.
+        - `rel.txt`: one line, the refusal the server-side form gives when the path is relative.
+        - `nulls.txt`: two lines, `id|name is null|name = ''` for the two rows of `e.csv` - a file you write holding `6,,x` and `7,"",y` - loaded into `xl_c` as CSV.
+        - `forced.txt`: the same two lines after the same file is loaded again, into an emptied table, with the unquoted empty field forced to the empty string.
+        - `stmt.txt`: two lines, the refusal and the quoted statement when a copy to `w.csv` names the format `nope`.
+        - `empty.txt`: one line, the size in bytes of `w.csv` after that refusal.
+        - `txn.txt`: five lines, the whole output of one psql run that begins a transaction, loads a two line file whose second line has a word where the id belongs, counts the rows and commits.
+        - `prog.txt`: one line, the owning user of a gzipped CSV export of `xl_t` and the number of lines inside it, space separated.
+      folder: /home/learner/lab/exam-load/client
+      setup: |
+        mkdir -p /home/learner/lab/exam-load/client
+        rm -f /home/learner/lab/exam-load/client/*.txt /home/learner/lab/exam-load/client/*.csv /home/learner/lab/exam-load/client/*.gz
+        psql -q -c "DROP TABLE IF EXISTS xl_t, xl_c" 2>/dev/null
+        psql -q -c "CREATE TABLE xl_t (id int, name text, note text)" 2>/dev/null
+        psql -q -c "INSERT INTO xl_t VALUES (1, 'alpha', 'a,b'), (2, 'beta', 'say ' || chr(34) || 'hi' || chr(34)), (3, NULL, 'plain')" 2>/dev/null
+        psql -q -c "CREATE TABLE xl_c (LIKE xl_t)" 2>/dev/null
+      hints:
+        - 'The backslash copy takes a parenthesised SELECT as well, which is how the export gets an order.'
+        - 'The refusal that quotes the statement is the only way to see what psql built, and the statement has two spaces in it where the column list would have gone.'
+        - 'The transaction is four options on one psql run - a begin, the copy, the count and a commit - with standard error folded into standard output.'
+      checks:
+        - name: CSV quoted the comma and doubled the quote, and left the null bare
+          run: cd /home/learner/lab/exam-load/client && test -s csv.txt && cat csv.txt
+          expect: |
+            1,alpha,"a,b"
+            2,beta,"say ""hi"""
+            3,,plain
+        - name: The file belongs to you, because psql wrote it
+          run: cd /home/learner/lab/exam-load/client && test -s cli.txt && cat cli.txt
+          expect: "learner 644"
+        - name: The server will not resolve a relative path
+          run: cd /home/learner/lab/exam-load/client && test -s rel.txt && cat rel.txt
+          expect: "ERROR:  relative path not allowed for COPY to file"
+        - name: Bare is a null and quoted is an empty string
+          run: cd /home/learner/lab/exam-load/client && test -s nulls.txt && cat nulls.txt
+          expect: |
+            6|t|
+            7|f|t
+        - name: Forcing the unquoted field makes both of them the empty string
+          run: cd /home/learner/lab/exam-load/client && test -s forced.txt && cat forced.txt
+          expect: |
+            6|f|t
+            7|f|t
+        - name: The refusal quotes the statement psql built
+          run: cd /home/learner/lab/exam-load/client && test -s stmt.txt && cat stmt.txt
+          expect: |
+            ERROR:  COPY format "nope" not recognized
+            LINE 1: COPY  xl_t TO STDOUT WITH (FORMAT nope)
+        - name: psql opened the file before the server rejected the statement
+          run: cd /home/learner/lab/exam-load/client && test -s empty.txt && cat empty.txt
+          expect: "0"
+        - name: The failure poisoned the rest of the block
+          run: cd /home/learner/lab/exam-load/client && test -s txn.txt && cat txn.txt
+          expect: |
+            BEGIN
+            ERROR:  invalid input syntax for type integer: "x"
+            CONTEXT:  COPY xl_c, line 2, column id: "x"
+            ERROR:  current transaction is aborted, commands ignored until end of transaction block
+            ROLLBACK
+        - name: The program ran on your machine, as you
+          run: cd /home/learner/lab/exam-load/client && test -s prog.txt && cat prog.txt
+          expect: "learner 3"
+      solution: |
+        cd ~/lab/exam-load/client
+        psql -q -c "\copy (select * from xl_t order by id) TO '/home/learner/lab/exam-load/client/t.csv' WITH (FORMAT csv)"
+        cat t.csv > csv.txt
+        stat -c '%U %a' t.csv > cli.txt
+        psql -c "COPY xl_t TO 't.csv'" 2>&1 | head -1 > rel.txt
+        printf '6,,x\n7,"",y\n' > e.csv
+        psql -q -c "\copy xl_c FROM '/home/learner/lab/exam-load/client/e.csv' WITH (FORMAT csv)"
+        psql -q -tA -F '|' -c "select id, name is null, name = '' from xl_c order by id" > nulls.txt
+        psql -q -c "TRUNCATE xl_c"
+        psql -q -c "\copy xl_c FROM '/home/learner/lab/exam-load/client/e.csv' WITH (FORMAT csv, FORCE_NOT_NULL (name))"
+        psql -q -tA -F '|' -c "select id, name is null, name = '' from xl_c order by id" > forced.txt
+        psql -c "\copy xl_t TO '/home/learner/lab/exam-load/client/w.csv' WITH (FORMAT nope)" 2>&1 | head -2 > stmt.txt
+        stat -c '%s' w.csv > empty.txt
+        psql -q -c "TRUNCATE xl_c"
+        printf '9,ok,note\nx,bad,note\n' > bad.csv
+        psql -c "BEGIN" -c "\copy xl_c FROM '/home/learner/lab/exam-load/client/bad.csv' WITH (FORMAT csv)" -c "select count(*) from xl_c" -c "COMMIT" 2>&1 | head -5 > txn.txt
+        psql -q -c "\copy (select * from xl_t order by id) TO PROGRAM 'gzip -c > /home/learner/lab/exam-load/client/t.gz' WITH (FORMAT csv)"
+        echo "$(stat -c '%U' t.gz) $(zcat t.gz | wc -l)" > prog.txt
+        cat csv.txt cli.txt rel.txt nulls.txt forced.txt stmt.txt empty.txt txn.txt prog.txt
+    - id: p-rows-you-invented
+      title: Twenty thousand rows from nothing, read back out of a file
+      goal: |
+        Work in `/home/learner/lab/exam-load/gen`. Nothing has been created for you: the setup has only removed what this task builds.
+
+        Draw a reproducible sample, build a table of generated rows, export it, and then read the export back without loading it. For the sample, take the numbers one to ten, order them by random, keep three, and collect their values into an array sorted on the way out - once with the seed `0.42`, a second time with the same seed in a separate psql run, and a third time with the seed `-0.9`.
+
+        Build `xg_t (id int, label text, amount int, day date)` and fill it with twenty thousand rows where the id is the counter, the label is the md5 of the counter, the amount is the counter modulo one hundred, and the day is the first of January 2026 plus the counter modulo three hundred and sixty five days. Export it to `/var/lib/postgresql/xegen/g.csv` as CSV with a header, in id order, and declare a foreign table `xg_f` over that file through a server `xg_files`.
+
+        Write eight files:
+
+        - `seed.txt`: three lines, the three arrays, with the blank line setseed prints dropped.
+        - `rows.txt`: one line, the number of rows in `xg_t` and the sum of its amounts.
+        - `ft.txt`: one line, the same two numbers read from `xg_f`.
+        - `nowrite.txt`: one line, the refusal when a row is inserted into `xg_f`.
+        - `size.txt`: one line, what the two size functions report for `xg_f`.
+        - `append.txt`: one line, the number of rows in `xg_f` before and after one more line is appended to the file.
+        - `plan.txt`: one line, the line of the plan that names the file, with its leading spaces removed.
+        - `stats.txt`: one line, whether the row estimate and the page count in the catalog are above zero after the foreign table is analysed.
+      folder: /home/learner/lab/exam-load/gen
+      setup: |
+        mkdir -p /home/learner/lab/exam-load/gen
+        rm -f /home/learner/lab/exam-load/gen/*.txt
+        sudo rm -rf /var/lib/postgresql/xegen
+        psql -q -c "DROP FOREIGN TABLE IF EXISTS xg_f" -c "DROP SERVER IF EXISTS xg_files CASCADE" -c "DROP EXTENSION IF EXISTS file_fdw CASCADE" -c "DROP TABLE IF EXISTS xg_t" 2>/dev/null
+      hints:
+        - 'setseed returns void and prints a blank line in front of the result, so the last line of each run is the one you want.'
+        - 'The extension, the server and the foreign table are three separate statements, and installing the extension needs a superuser.'
+        - 'The plan line that names the file is there without the verbose option, and grep is enough to pull it out.'
+      checks:
+        - name: The same seed chose the same three rows twice, and another seed chose others
+          run: cd /home/learner/lab/exam-load/gen && test -s seed.txt && cat seed.txt
+          expect: |
+            {4,5,6}
+            {4,5,6}
+            {2,5,9}
+        - name: Twenty thousand generated rows with the sum the arithmetic predicts
+          run: cd /home/learner/lab/exam-load/gen && test -s rows.txt && cat rows.txt
+          expect: "20000|990000"
+        - name: The file holds every one of them
+          run: cd /home/learner/lab/exam-load/gen && test -s ft.txt && cat ft.txt
+          expect: "20000|990000"
+        - name: The wrapper reads and nothing else
+          run: cd /home/learner/lab/exam-load/gen && test -s nowrite.txt && cat nowrite.txt
+          expect: 'ERROR:  cannot insert into foreign table "xg_f"'
+        - name: Nothing about the file belongs to the database
+          run: cd /home/learner/lab/exam-load/gen && test -s size.txt && cat size.txt
+          expect: "0|0"
+        - name: A line added to the file is a row in the next query
+          run: cd /home/learner/lab/exam-load/gen && test -s append.txt && cat append.txt
+          expect: "20000|20001"
+        - name: The plan names the file it read
+          run: cd /home/learner/lab/exam-load/gen && test -s plan.txt && cat plan.txt
+          expect: "Foreign File: /var/lib/postgresql/xegen/g.csv"
+        - name: Analysing a foreign table gives the planner something to work with
+          run: cd /home/learner/lab/exam-load/gen && test -s stats.txt && cat stats.txt
+          expect: "t|t"
+      solution: |
+        cd ~/lab/exam-load/gen
+        psql -q -tA -c "select setseed(0.42)" -c "select array_agg(i order by i) from (select i from generate_series(1, 10) i order by random() limit 3) s" | tail -1 > seed.txt
+        psql -q -tA -c "select setseed(0.42)" -c "select array_agg(i order by i) from (select i from generate_series(1, 10) i order by random() limit 3) s" | tail -1 >> seed.txt
+        psql -q -tA -c "select setseed(-0.9)" -c "select array_agg(i order by i) from (select i from generate_series(1, 10) i order by random() limit 3) s" | tail -1 >> seed.txt
+        psql -q -c "CREATE TABLE xg_t (id int, label text, amount int, day date)"
+        psql -q -c "INSERT INTO xg_t select i, md5(i::text), i % 100, make_date(2026, 1, 1) + (i % 365) from generate_series(1, 20000) i"
+        psql -q -tA -F '|' -c "select count(*), sum(amount) from xg_t" > rows.txt
+        sudo install -d -o postgres -g learner -m 775 /var/lib/postgresql/xegen
+        psql -q -c "\copy (select * from xg_t order by id) TO '/var/lib/postgresql/xegen/g.csv' WITH (FORMAT csv, HEADER)"
+        psql -q -c "CREATE EXTENSION file_fdw" -c "CREATE SERVER xg_files FOREIGN DATA WRAPPER file_fdw"
+        psql -q -c "CREATE FOREIGN TABLE xg_f (id int, label text, amount int, day date) SERVER xg_files OPTIONS (filename '/var/lib/postgresql/xegen/g.csv', format 'csv', header 'true')"
+        psql -q -tA -F '|' -c "select count(*), sum(amount) from xg_f" > ft.txt
+        psql -c "INSERT INTO xg_f VALUES (1, 'x', 1, '2026-01-01')" 2>&1 | head -1 > nowrite.txt
+        psql -q -tA -F '|' -c "select pg_relation_size('xg_f'), pg_total_relation_size('xg_f')" > size.txt
+        B=$(psql -q -tAc "select count(*) from xg_f")
+        printf '20001,extra,0,2026-01-01\n' >> /var/lib/postgresql/xegen/g.csv
+        echo "$B|$(psql -q -tAc 'select count(*) from xg_f')" > append.txt
+        psql -q -tAc "explain (costs off) select * from xg_f" | grep 'Foreign File' | sed 's/^ *//' > plan.txt
+        psql -q -c "ANALYZE xg_f"
+        psql -q -tA -F '|' -c "select reltuples > 0, relpages > 0 from pg_class where relname = 'xg_f'" > stats.txt
+        cat seed.txt rows.txt ft.txt nowrite.txt size.txt append.txt plan.txt stats.txt
+    - id: p-the-cheap-order
+      title: One load in the order that costs least, proved from the catalog
+      goal: |
+        Work in `/home/learner/lab/exam-load/bulk`. The setup has built `xk_src (id int, label text, amount int, day date)` with twenty thousand rows and nothing else.
+
+        Export it once to `src.csv` in this directory, then load that file four times over into four tables, each time with one thing switched off, and read the catalog for the proof.
+
+        Write eight files:
+
+        - `order.txt`: four lines, the command tags of creating `xk_t (id int, label text, amount int, day date)`, loading the file into it, creating an index `xk_t_day_idx` on its day column, and vacuuming it with statistics in the same statement - in that order, which is the order that costs least.
+        - `idx.txt`: one line, the number of indexes on `xk_t` and the name of the last of them.
+        - `vac.txt`: one line, whether the statistics view has a vacuum time and an analyse time for `xk_t`, and whether the catalog counts any all-visible pages for it.
+        - `unlogged.txt`: two lines, the persistence character of an unlogged `xk_u` loaded from the same file, and the character after the table is told to log.
+        - `frozen.txt`: two lines, whether the catalog counts any all-visible pages for a plainly loaded and analysed `xk_z`, and the same answer after the table is truncated and loaded again with the freeze option inside one transaction and analysed.
+        - `trig.txt`: two lines, `tgenabled|rows in xk_audit` for an after-insert trigger on `xk_t` that logs into `xk_audit`, once with the user triggers disabled and the file loaded again, and once with them enabled and the file loaded again.
+        - `fk.txt`: two lines, whether the catalog calls a foreign key on `xk_c` validated, before and after you validate it, where `xk_c (id int, day date)` holds every row of the source and points at `xk_p (day date primary key)` holding each distinct day.
+        - `orphan.txt`: two lines, the error and the detail when a row with the day 2030-01-01 is inserted into `xk_c`.
+      folder: /home/learner/lab/exam-load/bulk
+      setup: |
+        mkdir -p /home/learner/lab/exam-load/bulk
+        rm -f /home/learner/lab/exam-load/bulk/*.txt /home/learner/lab/exam-load/bulk/*.csv
+        psql -q -c "DROP TABLE IF EXISTS xk_t, xk_u, xk_z, xk_c, xk_p, xk_audit" -c "DROP FUNCTION IF EXISTS xk_log()" -c "DROP TABLE IF EXISTS xk_src" 2>/dev/null
+        psql -q -c "CREATE TABLE xk_src (id int, label text, amount int, day date)" 2>/dev/null
+        psql -q -c "INSERT INTO xk_src select i, md5(i::text), i % 100, make_date(2026, 1, 1) + (i % 365) from generate_series(1, 20000) i" 2>/dev/null
+      hints:
+        - 'The freeze option is refused unless the table was created or truncated in the same transaction, so the truncate, the load and the commit belong to one psql run.'
+        - 'The analyse is what recounts the all-visible pages in the catalog, so it has to come after each load you want to measure.'
+        - 'Disabling the user triggers leaves the constraint triggers alone, and the catalog keeps one character for each trigger state.'
+      checks:
+        - name: Create, load, index, vacuum - in that order
+          run: cd /home/learner/lab/exam-load/bulk && test -s order.txt && cat order.txt
+          expect: |
+            CREATE TABLE
+            COPY 20000
+            CREATE INDEX
+            VACUUM
+        - name: The index was built once, afterwards
+          run: cd /home/learner/lab/exam-load/bulk && test -s idx.txt && cat idx.txt
+          expect: "1|xk_t_day_idx"
+        - name: Both halves of the vacuum ran and the visibility map was filled
+          run: cd /home/learner/lab/exam-load/bulk && test -s vac.txt && cat vac.txt
+          expect: "t|t|t"
+        - name: An unlogged table says so in the catalog until it is told to log
+          run: cd /home/learner/lab/exam-load/bulk && test -s unlogged.txt && cat unlogged.txt
+          expect: |
+            u
+            p
+        - name: A plain load leaves the map empty and a frozen one fills it
+          run: cd /home/learner/lab/exam-load/bulk && test -s frozen.txt && cat frozen.txt
+          expect: |
+            f
+            t
+        - name: The disabled trigger wrote nothing and the enabled one wrote everything
+          run: cd /home/learner/lab/exam-load/bulk && test -s trig.txt && cat trig.txt
+          expect: |
+            D|0
+            O|20000
+        - name: The constraint was not valid until you validated it
+          run: cd /home/learner/lab/exam-load/bulk && test -s fk.txt && cat fk.txt
+          expect: |
+            f
+            t
+        - name: The validated constraint refuses an orphan
+          run: cd /home/learner/lab/exam-load/bulk && test -s orphan.txt && cat orphan.txt
+          expect: |
+            ERROR:  insert or update on table "xk_c" violates foreign key constraint "xk_c_fk"
+            DETAIL:  Key (day)=(2030-01-01) is not present in table "xk_p".
+      solution: |
+        cd ~/lab/exam-load/bulk
+        psql -q -c "\copy (select * from xk_src order by id) TO '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)"
+        psql -c "CREATE TABLE xk_t (id int, label text, amount int, day date)" > order.txt
+        psql -c "\copy xk_t FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)" >> order.txt
+        psql -c "CREATE INDEX xk_t_day_idx ON xk_t (day)" >> order.txt
+        psql -c "VACUUM (ANALYZE) xk_t" >> order.txt
+        psql -q -tA -F '|' -c "select count(*), max(indexname) from pg_indexes where tablename = 'xk_t'" > idx.txt
+        psql -q -tA -F '|' -c "select last_vacuum is not null, last_analyze is not null, (select relallvisible > 0 from pg_class where relname = 'xk_t') from pg_stat_user_tables where relname = 'xk_t'" > vac.txt
+        psql -q -c "CREATE UNLOGGED TABLE xk_u (LIKE xk_t)"
+        psql -q -c "\copy xk_u FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)"
+        psql -q -tAc "select relpersistence from pg_class where relname = 'xk_u'" > unlogged.txt
+        psql -q -c "ALTER TABLE xk_u SET LOGGED"
+        psql -q -tAc "select relpersistence from pg_class where relname = 'xk_u'" >> unlogged.txt
+        psql -q -c "CREATE TABLE xk_z (LIKE xk_t)"
+        psql -q -c "\copy xk_z FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)"
+        psql -q -c "ANALYZE xk_z"
+        psql -q -tAc "select relallvisible > 0 from pg_class where relname = 'xk_z'" > frozen.txt
+        psql -q -c "BEGIN" -c "TRUNCATE xk_z" -c "\copy xk_z FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv, FREEZE)" -c "COMMIT"
+        psql -q -c "ANALYZE xk_z"
+        psql -q -tAc "select relallvisible > 0 from pg_class where relname = 'xk_z'" >> frozen.txt
+        psql -q -c "CREATE TABLE xk_audit (id int)"
+        psql -q -c 'CREATE FUNCTION xk_log() RETURNS trigger LANGUAGE plpgsql AS $f$ BEGIN INSERT INTO xk_audit VALUES (NEW.id); RETURN NULL; END $f$'
+        psql -q -c "CREATE TRIGGER xk_t_audit AFTER INSERT ON xk_t FOR EACH ROW EXECUTE FUNCTION xk_log()"
+        psql -q -c "ALTER TABLE xk_t DISABLE TRIGGER USER"
+        psql -q -c "\copy xk_t FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)"
+        psql -q -tA -F '|' -c "select (select tgenabled from pg_trigger where tgname = 'xk_t_audit'), (select count(*) from xk_audit)" > trig.txt
+        psql -q -c "ALTER TABLE xk_t ENABLE TRIGGER USER"
+        psql -q -c "\copy xk_t FROM '/home/learner/lab/exam-load/bulk/src.csv' WITH (FORMAT csv)"
+        psql -q -tA -F '|' -c "select (select tgenabled from pg_trigger where tgname = 'xk_t_audit'), (select count(*) from xk_audit)" >> trig.txt
+        psql -q -c "CREATE TABLE xk_p (day date primary key)" -c "INSERT INTO xk_p select distinct day from xk_src"
+        psql -q -c "CREATE TABLE xk_c (id int, day date)" -c "INSERT INTO xk_c select id, day from xk_src"
+        psql -q -c "ALTER TABLE xk_c ADD CONSTRAINT xk_c_fk FOREIGN KEY (day) REFERENCES xk_p (day) NOT VALID"
+        psql -q -tAc "select convalidated from pg_constraint where conname = 'xk_c_fk'" > fk.txt
+        psql -q -c "ALTER TABLE xk_c VALIDATE CONSTRAINT xk_c_fk"
+        psql -q -tAc "select convalidated from pg_constraint where conname = 'xk_c_fk'" >> fk.txt
+        psql -c "INSERT INTO xk_c VALUES (0, '2030-01-01')" 2>&1 | head -2 > orphan.txt
+        cat order.txt idx.txt vac.txt unlogged.txt frozen.txt trig.txt fk.txt orphan.txt

@@ -1,5 +1,6 @@
 /**
- * What the learner has on: the add-ons wanted per profile, in settings.json beside runner.json.
+ * What the sandbox has on: the add-ons wanted per profile, the ones the learner's lessons asked for,
+ * in settings.json beside runner.json.
  * The file is the learner's as much as the runner's, so a broken one reads as nothing wanted and
  * the next save writes it whole again, with every other key it had.
  */

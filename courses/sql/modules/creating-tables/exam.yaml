@@ -1,0 +1,830 @@
+id: creating-tables-exam
+title: "[[creating-tables]] exam: the table, and everything the server wrote with it"
+intro: |
+  Sixty-six questions on the statement that makes a table and the nine catalog rows a three-column one leaves behind, the default that is an expression and the identity column that owns a sequence, the counter that ignores a rollback and the cache that throws values away, the column the server computes and the two kinds it can be, the copy that keeps the names and loses the rules, the table only one session sees and the one no log protects, the sentence attached to an object and the two catalogs that answer for it, and the drop that refuses until you say the word, fifteen drawn per attempt.
+
+  The practical part asks you to build a table with an identity key, a default and a stored generated column and read all of it back out of the catalog, to copy one table two ways and count what each copy kept, to mend a counter that was bypassed and prove the next key is safe, and to rehearse a cascading drop before agreeing to it while an unlogged table proves what goes unlogged with it.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ct-nine-rows
+    question: "A table is created with three columns. How many rows does pg_attribute hold for it, and why?"
+    options:
+      - text: Nine, because every table also has six system columns with negative numbers
+        correct: true
+      - Three, one per declared column
+      - Four, the three columns and one row describing the table
+      - Nine, because each column is recorded three times
+    explain: "The six system columns are tableoid, cmax, xmax, cmin, xmin and ctid, numbered -6 to -1, and they exist on every table. A query of pg_attribute therefore needs attnum greater than zero; information_schema.columns has that filter built in and reports three."
+  - id: e-ct-reltuples-fresh
+    question: "A freshly created table reports reltuples of -1 in pg_class. What is that saying?"
+    options:
+      - text: Nobody has counted the rows yet, which is deliberately different from counting zero
+        correct: true
+      - The table holds no rows
+      - The table is corrupt and needs a vacuum
+      - The count overflowed and has to be reset
+    explain: "Minus one is the never-analysed marker. Zero would be a claim about the rows, so the server keeps the two apart, and ANALYZE, VACUUM or the autovacuum daemon is what replaces it with a real estimate."
+  - id: e-ct-toast-arrives
+    question: "A table is created with two integer columns and one text column. What else appears on disk?"
+    options:
+      - text: A TOAST table in the pg_toast schema, with an index of its own
+        correct: true
+      - Nothing until a long value is stored
+      - A second heap file for the text column alone
+      - An index on the text column, created automatically
+    explain: "Any variable-width column brings a TOAST table at creation time, named after the main table's oid, and its index exists from the start. That is why pg_total_relation_size reports 16384 bytes for a one-page table whose own file is 8192."
+  - id: e-ct-if-not-exists
+    question: "CREATE TABLE IF NOT EXISTS book (id int) is run against a book table that already has three columns. What is the result?"
+    options:
+      - text: A notice, the tag CREATE TABLE, and a table still holding its three original columns
+        correct: true
+      - An error, since the column list does not match
+      - The table is altered to hold only the id column
+      - The id column is added to the existing table
+    explain: "IF NOT EXISTS means do nothing if the name is taken, not make the table look like this. The tag is the same one a real creation returns, which is what makes the clause safe in a setup script and useless as a migration."
+  - id: e-ct-system-name
+    question: "Which of these column names will CREATE TABLE refuse?"
+    options:
+      - text: ctid, because it is one of the six system column names
+        correct: true
+      - oid, which the server still owns
+      - id, which is reserved for primary keys
+      - table, because it is a keyword
+    explain: "The five remaining system names, among them ctid and tableoid, are refused with a message about a system column name. A column called oid is accepted, because tables stopped carrying an oid system column in PostgreSQL 12, and a keyword can always be used as a column name if it is quoted."
+  - id: e-ct-padding
+    question: "The same three values are stored two ways, as (smallint, bigint, smallint) and as (bigint, smallint, smallint). What does pg_column_size report for the two rows?"
+    options:
+      - text: 42 bytes for the first and 36 for the second, the difference being padding
+        correct: true
+      - The same number both times, since the values are the same
+      - 42 both times, because the row header dominates
+      - 36 for the first and 42 for the second
+    explain: "A value has to begin at an address its type can be read from, so the server pads between columns and the padding is in every row. Wide fixed-width columns first and narrow ones after them is the rule, and variable-width columns belong last."
+  - id: e-ct-ddl-transaction
+    question: "A migration creates four tables in one transaction and the fourth statement fails. What is the state of the database on PostgreSQL?"
+    options:
+      - text: Exactly as it was, because DDL is transactional and the rollback removes the first three
+        correct: true
+      - The first three tables exist and the migration has to be repaired by hand
+      - The first three exist but are marked invalid until the migration is rerun
+      - Undefined, because DDL cannot be rolled back
+    explain: "CREATE TABLE inside a transaction is visible to the statements that follow it and gone if the transaction rolls back. MySQL commits around DDL instead, which is why migration tools treat the two engines differently."
+  - id: e-ct-1600
+    question: "What happens to a CREATE TABLE statement that declares 1601 integer columns?"
+    options:
+      - text: It is refused outright, because a table may have at most 1600 columns
+        correct: true
+      - It succeeds, and the failure comes on the first insert
+      - It succeeds, and the extra columns are stored in the TOAST table
+      - It is refused only if a row of that shape would not fit in a page
+    explain: "The 1600-column ceiling is checked against the statement, and one fewer is accepted. Dropped columns count against the limit until the table is rewritten, and a table well under it can still refuse a row that will not fit in a page."
+  - id: e-di-null-wins
+    question: "A column is declared DEFAULT 0. A client library fills every missing field with NULL before sending the insert. What is stored?"
+    options:
+      - text: Null, because a supplied value is a value and the default is never consulted
+        correct: true
+      - Zero, because the default replaces a null
+      - Zero, with a notice that the null was replaced
+      - Nothing, because the insert is refused
+    explain: "A default applies when the column is left out of the statement, or when the DEFAULT keyword is given as the value. A library that turns an absent field into an explicit null has disabled every default in the table."
+  - id: e-di-where-stored
+    question: "Where does a column default live, and in what form?"
+    options:
+      - text: In pg_attrdef, as a parsed expression tree that pg_get_expr prints back
+        correct: true
+      - In pg_attribute, as the text you typed
+      - In the table's file, in a header before the first row
+      - In information_schema.columns, which is the only place it is recorded
+    explain: "The column itself only carries atthasdef; the expression is a row of pg_attrdef keyed by the table and the column number. Nothing is evaluated by CREATE TABLE, which is why a table made last year still stamps today's date on a row inserted today."
+  - id: e-di-now-frozen
+    question: "Two rows go into a column defaulting to now(), a second apart, inside one transaction. What do the two rows hold?"
+    options:
+      - text: The same timestamp, because now() is the transaction's start time
+        correct: true
+      - Two timestamps a second apart
+      - The same timestamp, because the second insert copied the first row
+      - Two timestamps, since each statement is its own transaction
+    explain: "now() and current_timestamp are frozen for the life of the transaction. clock_timestamp() reads the clock at the moment of the call, which is what a per-row stamp needs."
+  - id: e-di-set-default
+    question: "A table of a million rows gains a default with ALTER TABLE ... ALTER COLUMN ... SET DEFAULT. What happens to the rows already there?"
+    options:
+      - text: Nothing, because a default is consulted only when a row is inserted
+        correct: true
+      - They are rewritten with the new default
+      - They are rewritten the next time the table is vacuumed
+      - Their nulls are replaced by the default on the next read
+    explain: "A default is an instruction for future inserts. UPDATE with SET column = DEFAULT is the statement that re-runs the expression for existing rows, and it is an ordinary update with ordinary cost."
+  - id: e-di-add-volatile
+    question: "ADD COLUMN ... DEFAULT random() is run on a large table. How does it differ from the same statement with DEFAULT 0?"
+    options:
+      - text: The volatile default rewrites the whole table, while the constant is stored once in the catalog
+        correct: true
+      - Neither rewrites the table, since both are defaults
+      - Both rewrite the table, because a new column changes the row layout
+      - The volatile default is refused, as a default must be constant
+    explain: "A non-volatile default is computed once and kept as the column's missing value, so old rows read it from the catalog and the file is untouched. A volatile default needs a distinct value per row, so the table is rewritten and gets a new relfilenode."
+  - id: e-di-always-override
+    question: "A dump is being restored into a table whose key is GENERATED ALWAYS AS IDENTITY, and the old keys have to be preserved. What makes that possible?"
+    options:
+      - text: OVERRIDING SYSTEM VALUE in the INSERT, which the refusal's hint names
+        correct: true
+      - Dropping the identity property and adding it back afterwards
+      - OVERRIDING USER VALUE in the INSERT
+      - Nothing, because ALWAYS means the server always chooses
+    explain: "The error says a non-DEFAULT value cannot be inserted into the column and the hint names the override. OVERRIDING USER VALUE is the opposite instruction and belongs to BY DEFAULT columns, where it tells the server to ignore the supplied value."
+  - id: e-di-truncate-counter
+    question: "A table with an identity key is emptied with TRUNCATE. What does the next insert get for its key?"
+    options:
+      - text: The number after the last one issued, because TRUNCATE leaves the counter alone
+        correct: true
+      - One, because the table is empty again
+      - One, because TRUNCATE resets every sequence the table owns
+      - An error, because the counter is now ahead of the table
+    explain: "TRUNCATE ... RESTART IDENTITY is the opt-in that puts the counter back, and ALTER TABLE ... ALTER COLUMN ... RESTART does it without emptying anything. A plain TRUNCATE empties the rows and nothing else."
+  - id: e-di-serial-not-a-type
+    question: "Why does ALTER TABLE t ALTER COLUMN a TYPE serial fail?"
+    options:
+      - text: Because serial is syntax in a column definition, not a type
+        correct: true
+      - Because a column cannot change type once rows exist
+      - Because the column would need to be NOT NULL first
+      - Because serial can only be used on an empty table
+    explain: "There is no serial entry in pg_type. Declaring serial creates an integer column, a sequence, a NOT NULL constraint and a default calling nextval. To add a counter to an existing column, use ALTER COLUMN ... ADD GENERATED, which does want the column to be NOT NULL first."
+  - id: e-di-bypass-drift
+    question: "A row is inserted with id 1 supplied by hand into a GENERATED BY DEFAULT identity primary key. What goes wrong, and when?"
+    options:
+      - text: The next insert that lets the server choose fails, because the counter still issues 1
+        correct: true
+      - The manual insert is refused, since BY DEFAULT forbids supplied values
+      - Nothing, because the counter is advanced past any value it sees
+      - Every later insert fails, because the counter can no longer be used
+    explain: "A supplied value bypasses the sequence, which never learns about it. One failed insert advances the counter and the next one succeeds, which is what makes the problem intermittent. GENERATED ALWAYS is the version that refuses the supplied value in the first place."
+  - id: e-sq-rollback-gap
+    question: "A transaction calls nextval twice on an invoice sequence and then rolls back. What is left?"
+    options:
+      - text: The sequence has advanced by two and both numbers are gone for good
+        correct: true
+      - The sequence is back where it started
+      - The two numbers are reissued to the next caller
+      - The sequence has advanced by one, since only one call committed
+    explain: "nextval is outside transaction control, because rolling it back would make every concurrent insert wait on the one before it. Gaps are the price of that concurrency, so a sequence is not a source of invoice numbers that must be contiguous."
+  - id: e-sq-currval-scope
+    question: "A fresh connection calls currval on a sequence that other sessions have been using all day. What does it get?"
+    options:
+      - text: An error, because this session has not called nextval on it yet
+        correct: true
+      - The highest value the sequence has issued to anyone
+      - The sequence's last_value as stored on disk
+      - Null, since the session has no value of its own
+    explain: "currval is per session, which is what makes it safe for reading your own key back, and it has nothing to report until that session has called nextval. lastval has the same scope and takes no argument, so a trigger that advances another sequence changes its answer."
+  - id: e-sq-setval-third
+    question: "A sequence has to be set so that the next nextval returns exactly 500. Which call does that?"
+    options:
+      - text: setval on the sequence with 500 and a third argument of false
+        correct: true
+      - setval on the sequence with 500
+      - setval on the sequence with 499 and a third argument of false
+      - ALTER SEQUENCE ... RESTART WITH 499
+    explain: "The two-argument form marks the value as already issued, so the next call adds the increment and returns 501. Passing false sets is_called to false, which makes the next call return the value unchanged. RESTART WITH 500 is the other spelling, and it obeys a rollback where setval does not."
+  - id: e-sq-cache-block
+    question: "A sequence is created with CACHE 10. One session calls nextval three times and disconnects. What does the next session's first call return?"
+    options:
+      - text: 11, because the first session reserved ten values and lost the seven it did not use
+        correct: true
+      - 4, because the sequence advanced by three
+      - 4, because unused cached values go back to the sequence
+      - 11, and the seven unused values are handed out later
+    explain: "A cache is reserved per session, never shared and never returned. The trade is one WAL write per ten values instead of one per value, and the cost is keys that arrive in blocks of ten per connection. The default cache of 1 is the right default."
+  - id: e-sq-restart-vs-setval
+    question: "One transaction runs setval and ALTER SEQUENCE ... RESTART on the same sequence, then rolls back. Which of the two survives?"
+    options:
+      - text: setval, because the functions ignore the transaction while the DDL obeys it
+        correct: true
+      - Both, since nothing about a sequence is transactional
+      - Neither, because the rollback undoes the whole transaction
+      - The RESTART, because it rewrites the sequence definition
+    explain: "nextval and setval are outside transaction control; everything spelled CREATE, ALTER or DROP is ordinary DDL and rolls back. RESTART is the confusing one, because it reads like setval and behaves like ALTER."
+  - id: e-sq-as-smallint
+    question: "A sequence is declared AS smallint to save space. What does that actually do?"
+    options:
+      - text: Nothing to its size, and it caps the counter a little past thirty-two thousand
+        correct: true
+      - Halves the page the sequence occupies
+      - Makes nextval faster, since the arithmetic is narrower
+      - Nothing at all, because the AS clause is advisory
+    explain: "Every sequence is one page on disk whatever its type, so the only effect of the AS clause is the ceiling, and the only sign of trouble is an error once the table passes that many rows. A sequence with no AS clause counts in bigint."
+  - id: e-sq-wal-ahead
+    question: "The server is killed with an immediate stop and restarted. What happens to the numbers a logged sequence had not yet handed out?"
+    options:
+      - text: Up to thirty-two of them are skipped, because the log reserves a range ahead
+        correct: true
+      - They are reissued, since nothing was committed
+      - The sequence restarts from its start value
+      - The sequence refuses to issue anything until it is reset
+    explain: "A logged sequence writes a WAL record covering the next thirty-two values, so after a crash the counter resumes beyond whatever may have been handed out. An unlogged sequence has no such record and hands the same values out again, which is one more reason it has no business feeding a key."
+  - id: e-sq-orphan
+    question: "A sequence is created by hand, used as a column's default, and never given OWNED BY. The table is later dropped. What happens to the sequence?"
+    options:
+      - text: It stays behind, counting for nothing, and nothing will ever clean it up
+        correct: true
+      - It is dropped with the table
+      - The drop is refused while the sequence points at the table
+      - It is dropped only if the table is dropped with CASCADE
+    explain: "Ownership is what ties a sequence's life to a column, and it is what serial and an identity clause set up for you. OWNED BY adds it after the fact. Without it the sequence is an independent object, and dropping it instead takes the column's default with it."
+  - id: e-gc-18-default
+    question: "A column is declared GENERATED ALWAYS AS (a * 2) with no further keyword on PostgreSQL 18. What is it?"
+    options:
+      - text: A virtual column, computed on every read, with nothing written into the row
+        correct: true
+      - A stored column, since that is the only kind PostgreSQL has
+      - A syntax error, because one of the two keywords is required
+      - Whichever the planner judges cheaper for that expression
+    explain: "Version 18 added virtual generated columns and made them the default. Through version 17 the word STORED was required and the same statement was a syntax error, so a schema that omits the keyword means different things on different servers."
+  - id: e-gc-insert-default
+    question: "An INSERT names a generated column in its column list. What value is accepted there?"
+    options:
+      - text: DEFAULT, and nothing else
+        correct: true
+      - Any value, which the server then overwrites
+      - Null, which the server replaces with the computed value
+      - None, because naming the column is itself an error
+    explain: "The message is explicit: a non-DEFAULT value cannot be inserted into a generated column, and on update the column can only be updated to DEFAULT. Naming it is allowed, which is what lets a loader keep one fixed column list."
+  - id: e-gc-virtual-index
+    question: "A query filters on a virtual generated column and needs an index. What works?"
+    options:
+      - text: An index on the expression the column is defined as
+        correct: true
+      - An index on the column, like any other column
+      - An index on each base column, one at a time
+      - Nothing, so the column has to become stored
+    explain: "CREATE INDEX on a virtual column is refused, since there is nothing in the row to point at, but an index on the same expression works and the planner matches it for queries written against the column name. Making the column stored is the other answer and it costs disk."
+  - id: e-gc-add-rewrite
+    question: "A million-row table gains one generated column. Which kind rewrites the table?"
+    options:
+      - text: Stored, because the computed value has to be written into every row
+        correct: true
+      - Virtual, because every row has to be read to validate the expression
+      - Both, since any new column changes the row layout
+      - Neither, since the values are computed rather than supplied
+    explain: "Adding a virtual column is a catalog change: same file, same size, no rows touched. Adding a stored one rewrites the table under an ACCESS EXCLUSIVE lock in one transaction, which is a maintenance window rather than a deploy step."
+  - id: e-gc-immutable-promise
+    question: "The immutable function behind a stored generated column is replaced with a corrected version. What does the table hold?"
+    options:
+      - text: The old values, until something writes a column the expression reads
+        correct: true
+      - The new values, recomputed on the next read
+      - The new values, recomputed in the background by autovacuum
+      - An error on the next read, because the stored values no longer match
+    explain: "Immutability is a promise the server takes on trust and never verifies. A stored value is recomputed only when a base column is written, so ALTER TABLE ... SET EXPRESSION AS, restating the expression, is what rebuilds every row."
+  - id: e-gc-copy-omits
+    question: "COPY is run on a table with a stored generated column, with no column list. What goes into the file?"
+    options:
+      - text: Every column except the generated one
+        correct: true
+      - Every column, including the generated one
+      - Every column, with the generated one left empty
+      - Nothing, because COPY refuses such a table
+    explain: "COPY leaves generated columns out in both directions, which is exactly what makes its output loadable again. Naming one in a COPY column list is an error, so a loader that builds the list from the catalog has to filter on attgenerated."
+  - id: e-gc-no-chain
+    question: "One column is declared as a plus one. A second should be one more again. What must the second expression say?"
+    options:
+      - text: a plus two, because a generated column may not read another generated column
+        correct: true
+      - The first column plus one, since it is declared earlier
+      - The first column plus one, as long as the first is stored
+      - Either form, since the server computes them in declaration order
+    explain: "The refusal is explicit and its detail line says a generated column cannot reference another generated column, because there is no defined order in which the two would be computed. Repeating the first expression inside the second is the way round it."
+  - id: e-gc-base-locked
+    question: "A stored generated column's expression names the column code. What does that do to code?"
+    options:
+      - text: Its type can no longer be altered, and dropping it needs CASCADE
+        correct: true
+      - Nothing, since the dependency runs the other way
+      - It becomes read-only, like the generated column itself
+      - It can be altered freely, and the generated column follows
+    explain: "The expression is a recorded dependency, so widening the base column becomes a three-step migration: drop the expression, alter the type, add the expression back. Deciding the base types before adding the generated column is cheaper."
+  - id: e-ca-tag
+    question: "A deployment script checks the tag CREATE TABLE AS returns. What does it get when the query produced rows?"
+    options:
+      - text: SELECT and the number of rows
+        correct: true
+      - CREATE TABLE, like any other table-creating statement
+      - CREATE TABLE AS, with no row count
+      - INSERT and the number of rows, since rows were written
+    explain: "The tag is SELECT with the count, and it is CREATE TABLE AS only when no rows were selected, as with WITH NO DATA or a skipped IF NOT EXISTS. A script that keys off CREATE TABLE misses the successful case."
+  - id: e-ca-what-survives
+    question: "A table with a primary key, a default, a stored generated column, an index and a comment is copied with CREATE TABLE AS. What does the copy have?"
+    options:
+      - text: The column names and types, with their collations, and nothing else
+        correct: true
+      - Everything except the comment
+      - The columns and the primary key, since a key is part of the shape
+      - Everything, because the copy is of the table
+    explain: "A query result carries no rules, so the copy carries none. Names, types and collations survive because they belong to the expressions the query returned; the key, the constraints, the default, the generation expression, the index and the comments do not."
+  - id: e-ca-identity-copy
+    question: "The source table's key is an identity column. What is that column in a CREATE TABLE AS copy?"
+    options:
+      - text: A plain integer column with no identity and no sequence anywhere
+        correct: true
+      - An identity column with a new sequence of its own
+      - An identity column sharing the original's sequence
+      - An integer column defaulting to nextval on the old sequence
+    explain: "The copy holds the numbers that were issued and no machinery to issue more, so the first insert that omits the column stores a null. Nothing in the catalog links the two tables and no sequence is created."
+  - id: e-ca-stats
+    question: "Five thousand rows are copied into a new table, which is immediately joined to a large one. What is the trap?"
+    options:
+      - text: The copy has never been analysed, so the planner is estimating from the file size
+        correct: true
+      - The copy has no index, so the join must be a sequential scan
+      - The rows are not yet committed to the new table
+      - The join cannot use the copy until it is vacuumed
+    explain: "reltuples is minus one until something analyses the table, and the guess from pages can be off by thousands of rows, which turns a hash join into a nested loop. An explicit ANALYZE after any CREATE TABLE AS that is about to be joined is the fix."
+  - id: e-ca-if-not-exists
+    question: "CREATE TABLE IF NOT EXISTS t AS SELECT ... is run against a table t that exists. What happens?"
+    options:
+      - text: A notice, and the query is not even run
+        correct: true
+      - The rows the query returns are appended to t
+      - An error, because the table exists
+      - The table is replaced by the query's result
+    explain: "The clause guards the whole statement, so the query is skipped along with the creation and the tag is CREATE TABLE AS. Using the form to top up a table is a silent mistake; INSERT INTO with a select is what that wants."
+  - id: e-ca-unaliased
+    question: "Why is CREATE TABLE t AS SELECT 1, 2 + 2 refused?"
+    options:
+      - text: Both columns would be given the same placeholder name
+        correct: true
+      - A query with no FROM clause cannot build a table
+      - Integer literals have no type until something gives them one
+      - A table needs at least one named column in its definition
+    explain: "An expression with no alias is named after the placeholder the server uses, and two of them collide, so the error is that the column was specified more than once. One such column is accepted and leaves a name that has to be quoted for ever."
+  - id: e-ca-like-notnull
+    question: "CREATE TABLE b (LIKE a) is run. Which rule comes across?"
+    options:
+      - text: The not-null markings, and no other constraint
+        correct: true
+      - No rules at all, only names and types
+      - The not-null markings and the primary key
+      - Every constraint, but no index
+    explain: "Not-null is the one rule the plain form brings, which is why a primary key column arrives marked not null while the key itself does not. Defaults, identity, generation expressions, indexes, constraints, comments and statistics each have their own INCLUDING option."
+  - id: e-ca-like-fk
+    question: "A table has a foreign key to another table. What does CREATE TABLE b (LIKE a INCLUDING ALL) do about it?"
+    options:
+      - text: Nothing, because there is no option for foreign keys at all
+        correct: true
+      - Copies it, since INCLUDING ALL means everything
+      - Copies it but leaves it NOT VALID until validated
+      - Refuses the statement, since the copy would need its own name for it
+    explain: "INCLUDING ALL covers a closed list of options, and foreign keys and triggers are not on it, which is why naming TRIGGERS is a syntax error. The copy gets the not-null constraints and an identity sequence of its own, and the reference has to be written by hand."
+  - id: e-tu-lifetime
+    question: "A session creates a temporary table, inserts rows and commits, then carries on working. When does the table go?"
+    options:
+      - text: When the session disconnects, unless ON COMMIT asked for sooner
+        correct: true
+      - At the commit, which is what temporary means
+      - When the last statement that mentions it finishes
+      - At the next server restart
+    explain: "The default is ON COMMIT PRESERVE ROWS, so the table and its rows last as long as the connection. DELETE ROWS empties it at each commit and DROP removes it, and nothing outside the session can see it either way."
+  - id: e-tu-schema
+    question: "Why is a temporary table found by its bare name without any schema being mentioned?"
+    options:
+      - text: The session gets a schema of its own that the search path puts before every other one
+        correct: true
+      - It lives in public with a flag that hides it from other sessions
+      - It lives in pg_catalog, which is always searched first
+      - It lives outside the catalog, in the session's memory
+    explain: "On first use the session gets a schema named pg_temp_N, and current_schemas with the include-implicit argument shows it at the front of the real search path. It is an ordinary schema holding an ordinary table."
+  - id: e-tu-shadow
+    question: "A session has a temporary table with the same name as a permanent one. How is the permanent one reached?"
+    options:
+      - text: By qualifying it with its schema, or by naming pg_temp later in the search path
+        correct: true
+      - By dropping the temporary table, since the name is taken
+      - Not at all until the session ends
+      - By its bare name, since a permanent table wins a tie
+    explain: "The temporary schema is searched first, so the bare name means the temporary table, and public.name reaches the real one. MySQL is stricter here: while a temporary table holds the name, even a qualified reference finds the temporary one."
+  - id: e-tu-on-commit-drop
+    question: "CREATE TEMP TABLE t (a int) ON COMMIT DROP is run on its own, outside any BEGIN. What is the state afterwards?"
+    options:
+      - text: The statement reports success and the table is already gone
+        correct: true
+      - An error, because the clause needs a transaction
+      - The table exists and the clause is ignored
+      - The table exists until the session ends
+    explain: "A statement on its own is a transaction, so the commit that ends it is the commit the clause was waiting for. The tag is true and the table is gone by the next statement, which is one of the quieter ways to lose an afternoon."
+  - id: e-tu-analyze
+    question: "A script builds a temporary table of fifty thousand rows and joins it straight away. Why is the plan poor?"
+    options:
+      - text: Autovacuum cannot see another session's temporary schema, so nothing has analysed the table
+        correct: true
+      - A temporary table cannot be joined to a permanent one
+      - The temporary table has to be read from disk on every pass
+      - The planner treats a temporary table as empty
+    explain: "reltuples stays at minus one until the owning session runs ANALYZE itself, and minus one means the planner estimates from the file size. That is how a hash join becomes a nested loop over fifty thousand rows."
+  - id: e-tu-crash
+    question: "An unlogged table of a million rows survives a clean restart. The server is then killed with an immediate stop and started again. What does the table hold?"
+    options:
+      - text: Nothing, and no error anywhere says so
+        correct: true
+      - A million rows, because the file was written either way
+      - Nothing after both restarts, since nothing was logged
+      - An error on the first read, because the file cannot be trusted
+    explain: "A clean shutdown writes a final checkpoint that flushes the pages like everything else, so the rows are there. After an unclean stop the server cannot prove the file is consistent, so recovery copies the init fork over it and the table comes back empty."
+  - id: e-tu-what-is-unlogged
+    question: "Which parts of an unlogged table are also unlogged?"
+    options:
+      - text: Its indexes and its TOAST table, with no way to log one separately
+        correct: true
+      - Only the table itself, since indexes are always logged
+      - The table and its indexes, while the TOAST table stays logged
+      - Whichever of them were created with the UNLOGGED word
+    explain: "relpersistence is u for the heap, for every index on it and for the TOAST table. That is what makes recovery sound: everything that would have to agree after a crash is emptied together."
+  - id: e-tu-fk-direction
+    question: "Which foreign key between a logged and an unlogged table is allowed?"
+    options:
+      - text: An unlogged table referencing a logged one
+        correct: true
+      - A logged table referencing an unlogged one
+      - Both, since the two tables are equally present
+      - Neither, as with temporary tables
+    explain: "The dependency has to point at something at least as durable. The other direction would let the parent empty itself and leave the child's rows pointing at nothing, so both the CREATE and a later SET UNLOGGED are refused."
+  - id: e-tu-unlogged-sequence
+    question: "A permanent table's column defaults to nextval on an unlogged sequence. What does the server say?"
+    options:
+      - text: Nothing at all, and after a crash the sequence starts handing out numbers it has already issued
+        correct: true
+      - It refuses the default, as it refuses the foreign key
+      - It makes the sequence logged to match the table
+      - It warns at creation and refuses the first insert
+    explain: "The durability rule covers foreign keys, not defaults, so this one goes through unchecked. An identity column cannot be damaged that way, because its sequence always has the persistence of the table that owns it."
+  - id: e-cc-where
+    question: "A comment is written on a column. Where does the text end up?"
+    options:
+      - text: In a row of pg_description keyed by the object, its catalog and the column number
+        correct: true
+      - In a column of pg_attribute beside the type
+      - In information_schema.columns
+      - In a file beside the table's own file in the data directory
+    explain: "Every comment is one row of pg_description, keyed by objoid, classoid and objsubid, which is why a column comment is positional and why reading one means saying which catalog the identifier came from. Databases and roles are shared objects and go to pg_shdescription."
+  - id: e-cc-empty-string
+    question: "COMMENT ON TABLE t IS with an empty string is run on a table that has a comment. What is left in pg_description?"
+    options:
+      - text: Nothing, because an empty comment deletes the row just as null does
+        correct: true
+      - A row holding an empty string
+      - The old comment, because an empty string is ignored
+      - A row holding a single space
+    explain: "Both IS NULL and IS with an empty string remove the row. There is no UNCOMMENT statement, and writing to pg_description by hand is not how any of it is meant to be done."
+  - id: e-cc-which-command
+    question: "Which psql command shows a table's own comment?"
+    options:
+      - text: The listing commands, such as backslash dt plus
+        correct: true
+      - Backslash d plus, which shows the table and its columns
+      - Backslash dd, which is the comment command
+      - Backslash d, which shows everything the catalog holds
+    explain: "Backslash d plus has a Description column for the columns and does not print the table's own comment; the listing commands have a Description column for the object itself. Backslash dd shows comments on things that have no listing command of their own, such as constraints, and obj_description answers in one line."
+  - id: e-cc-owner
+    question: "A deploy role has INSERT and UPDATE on a table but does not own it. What happens when it runs COMMENT ON TABLE?"
+    options:
+      - text: It is refused, because commenting requires ownership
+        correct: true
+      - It succeeds, since a comment changes no data
+      - It succeeds if the role may also SELECT
+      - It is refused unless the comment is empty
+    explain: "The message says the role must be owner of the table. Either the migration runs as the owner, or the owner is a role the deploy user is a member of, which is the usual arrangement."
+  - id: e-cc-privilege-filter
+    question: "A role with no privileges on a table queries information_schema.tables for it. What comes back?"
+    options:
+      - text: No rows, because the standard views show a role only what it may use
+        correct: true
+      - One row, since the table exists
+      - One row with its sensitive columns left null
+      - An error about insufficient privilege
+    explain: "That filtering is the feature and the trap: a missing row means no privilege as often as it means no object. Ask pg_class when the question is what exists, and information_schema when the question is what this role can do."
+  - id: e-cc-yes-or-no
+    question: "A query compares information_schema.columns.is_nullable with a boolean and is refused. Why?"
+    options:
+      - text: The column is a domain called yes_or_no holding the text YES or NO
+        correct: true
+      - The column holds null for nullable columns
+      - Boolean comparison needs an explicit cast on every engine
+      - The view cannot be used in a WHERE clause
+    explain: "The standard's views use domains: yes_or_no over text, sql_identifier over name, cardinal_number over integer. Compare to the string YES or cast it, and expect the same treatment from the other domain columns when joining them to your own."
+  - id: e-cc-notnull-contype
+    question: "A table has one NOT NULL column. How do the two catalogs describe that constraint?"
+    options:
+      - text: information_schema.table_constraints calls it a CHECK, while pg_constraint records contype n
+        correct: true
+      - Both call it a NOT NULL constraint
+      - information_schema does not show it at all
+      - pg_constraint does not show it, because it is a column property
+    explain: "The standard has no not-null constraint type, so the view reports CHECK; PostgreSQL has its own code for it. Reading one catalog and expecting the other's vocabulary is how a schema comparison tool reports differences that are not there."
+  - id: e-cc-shared-catalog
+    question: "Where does a comment on a database live, and how is it read?"
+    options:
+      - text: In pg_shdescription, read with shobj_description
+        correct: true
+      - In pg_description, read with obj_description
+      - In pg_database, in a column of its own
+      - In information_schema.schemata
+    explain: "Databases and roles are shared across the cluster, so their comments go to the shared catalog, and obj_description looks in the wrong place for them. The catalog is itself commented: more than a thousand rows of pg_description describe PostgreSQL's own functions and operators."
+  - id: e-dr-silent-group
+    question: "Which of these does DROP TABLE take with the table and no questions asked?"
+    options:
+      - text: Its indexes, its constraints, its triggers and the sequences its identity columns own
+        correct: true
+      - Everything that mentions the table anywhere
+      - Only the rows, leaving the definition behind
+      - Nothing else, since each index is a separate DROP
+    explain: "Objects that belong to the table go with it, because they cannot exist without it. Objects that merely use it, such as views and foreign keys from other tables, stop the drop until CASCADE is given. A function that names the table in a string body is in neither group."
+  - id: e-dr-rehearse
+    question: "What is the cheapest way to find out what DROP TABLE t CASCADE would remove?"
+    options:
+      - text: Run it inside a transaction, read the notice and the detail lines, then roll back
+        correct: true
+      - Run it with CASCADE and read the notice afterwards
+      - Put EXPLAIN in front of the DROP
+      - There is no way to know in advance
+    explain: "DDL is transactional, so a BEGIN, the real statement, a careful read of the cascade list and a ROLLBACK cost nothing. A pg_depend query gives the same list; the rehearsal has the advantage of printing it in the server's own words."
+  - id: e-dr-cascade-fk
+    question: "A child table references a parent. The parent is dropped with CASCADE. What happens to the child?"
+    options:
+      - text: It keeps every row and loses the foreign key constraint
+        correct: true
+      - It is dropped with its rows
+      - It keeps a constraint that now points at nothing
+      - Nothing, since CASCADE does not apply to foreign keys
+    explain: "The dependent object is the constraint, not the table carrying it. The child keeps the rows and loses the rule protecting them, which is why a hurried CASCADE is noticed months later as orphaned rows."
+  - id: e-dr-sequence-cascade
+    question: "A column defaults to nextval on a hand-made sequence. The sequence is dropped with CASCADE. What is the state of the table?"
+    options:
+      - text: The column is there with no default, and inserts that omit it store null without complaint
+        correct: true
+      - The column is dropped with the default
+      - The table is dropped, since the default depended on the sequence
+      - The default remains and fails on the next insert
+    explain: "The dependent object is the default, so CASCADE removes the default and leaves the column. Nothing afterwards is an error, which makes it the quietest damage of the lesson. An identity column cannot be detached this way."
+  - id: e-dr-hole
+    question: "Column b is dropped from a three-column table, and a column d is added. What does pg_attribute hold?"
+    options:
+      - text: Four rows, with the old one marked dropped and renamed, and d numbered four
+        correct: true
+      - Three rows, with d taking the number b gave up
+      - Three rows, renumbered one to three
+      - Four rows, with the dropped one keeping its name
+    explain: "The dropped column is marked attisdropped, renamed to a placeholder built from its number and left in place, because the rows on disk still have the old shape. Numbers are never reused, and information_schema has the filter applied already."
+  - id: e-dr-view-columns
+    question: "A view selects title from a table. The column is renamed to name. What do the view's users see?"
+    options:
+      - text: A column still called title, because the view's output names were fixed at creation
+        correct: true
+      - A column called name, because the rename follows into the view
+      - An error, since the stored definition no longer matches
+      - Nothing different until the view is recreated
+    explain: "The stored definition refers to the column by number, so it follows the rename and prints as name AS title. The view's own column names are not renamed by anything done to the table, which is occasionally why an old name outlives the migration meant to remove it."
+  - id: e-dr-string-body
+    question: "A function whose body is a SQL string reads a table. The table is renamed. What happens?"
+    options:
+      - text: The rename succeeds in silence and the function fails at its next call
+        correct: true
+      - The rename is refused, because the function depends on the table
+      - The function body is rewritten with the new name
+      - The function keeps working, since it refers to the table by identifier
+    explain: "A string body is parsed when it runs, so there is no dependency to refuse or follow. The error arrives on the next call, names the old table and carries a context line naming the function. A new-style body is parsed at creation and tracked like a view."
+  - id: e-dr-index-constraint
+    question: "A primary key and the index behind it share a name. What does DROP INDEX on that name do?"
+    options:
+      - text: It is refused, with a hint naming the constraint to drop instead
+        correct: true
+      - It drops the index and leaves the constraint unenforced
+      - It drops both, since they share a name
+      - It succeeds and the constraint rebuilds the index
+    explain: "The constraint requires its index, so the index cannot go on its own. Renaming is the other half of the pairing: ALTER TABLE RENAME CONSTRAINT and ALTER INDEX RENAME both move both names, because there is only one name."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A null prints as nothing, and an empty field at the end of a line is one of the things being asked for.
+  tasks:
+    - id: p-build-the-shelf
+      title: One table, and everything the server wrote with it
+      goal: |
+        Work in `/home/learner/lab/exam-creating/build`. The setup has removed any table called `xt_book`.
+
+        Create `xt_book` with five columns, in this order: `id` an integer identity column the server always owns, and the table's primary key; `title text NOT NULL`; `pages int` defaulting to `0`; `added date` defaulting to the current date; and `words int`, a stored generated column holding `pages * 250`. Comment the table `One row per book` and the `words` column `Estimated word count`.
+
+        Then write four files:
+
+        - `cols.txt`: one line per real column, as `attnum|attname|type|attnotnull|atthasdef|attidentity|attgenerated`, out of `pg_attribute`, in column order. The type is what `format_type` makes of the type and its modifier. Skip the system columns and any dropped column.
+        - `meta.txt`: one line, `sequence|table comment|column comment` - the name of the sequence behind `id`, the table's own comment, and the comment on `words`, all read back out of the catalog.
+        - `refused.txt`: one line, the first line of the message the server prints when an insert supplies its own `id`.
+        - `row.txt`: one line, `id|title|pages|added_is_today|words`, from the single row left after you insert a book called `Dune` with `412` pages, letting the server fill in everything it owns.
+      folder: /home/learner/lab/exam-creating/build
+      setup: |
+        mkdir -p /home/learner/lab/exam-creating/build
+        rm -f /home/learner/lab/exam-creating/build/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xt_book CASCADE" 2>/dev/null
+      hints:
+        - 'GENERATED ALWAYS AS IDENTITY is the column the server owns; the stored kind of generated column needs the word STORED after the expression.'
+        - 'pg_get_serial_sequence takes the table and the column as strings, and obj_description and col_description read the comments.'
+        - 'A message on standard error has to be redirected before it can be filtered or written to a file.'
+      solution: |
+        cd ~/lab/exam-creating/build
+        psql -q -c "CREATE TABLE xt_book (id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY, title text NOT NULL, pages int DEFAULT 0, added date DEFAULT current_date, words int GENERATED ALWAYS AS (pages * 250) STORED)"
+        psql -q -c "COMMENT ON TABLE xt_book IS 'One row per book'"
+        psql -q -c "COMMENT ON COLUMN xt_book.words IS 'Estimated word count'"
+        psql -tA -F '|' -c "select a.attnum, a.attname, format_type(a.atttypid, a.atttypmod), a.attnotnull, a.atthasdef, a.attidentity, a.attgenerated from pg_attribute a where a.attrelid = 'xt_book'::regclass and a.attnum > 0 and not a.attisdropped order by a.attnum" > cols.txt
+        psql -tA -F '|' -c "select pg_get_serial_sequence('xt_book','id'), obj_description('xt_book'::regclass), col_description('xt_book'::regclass, 5)" > meta.txt
+        psql -c "INSERT INTO xt_book (id, title) VALUES (1, 'Dune')" 2>&1 | head -1 > refused.txt
+        psql -q -c "INSERT INTO xt_book (title, pages) VALUES ('Dune', 412)"
+        psql -tA -F '|' -c "select id, title, pages, added = current_date, words from xt_book" > row.txt
+        cat cols.txt meta.txt refused.txt row.txt
+      checks:
+        - name: Five columns, with the identity and the generated one marked
+          run: cd /home/learner/lab/exam-creating/build && test -s cols.txt && cat cols.txt
+          expect: |
+            1|id|integer|t|f|a|
+            2|title|text|t|f||
+            3|pages|integer|f|t||
+            4|added|date|f|t||
+            5|words|integer|f|t||s
+        - name: The sequence and both comments are where the catalog keeps them
+          run: cd /home/learner/lab/exam-creating/build && test -s meta.txt && cat meta.txt
+          expect: "public.xt_book_id_seq|One row per book|Estimated word count"
+        - name: The identity column refused the supplied value
+          run: cd /home/learner/lab/exam-creating/build && test -s refused.txt && cat refused.txt
+          expect: 'ERROR:  cannot insert a non-DEFAULT value into column "id"'
+        - name: The row the server filled in for itself
+          run: cd /home/learner/lab/exam-creating/build && test -s row.txt && cat row.txt
+          expect: "1|Dune|412|t|103000"
+    - id: p-two-copies
+      title: The same table copied two ways
+      goal: |
+        Work in `/home/learner/lab/exam-creating/copies`. The setup has created `xt_src` with an identity primary key, a `NOT NULL` column, a default, a check constraint, an index on `code`, a comment on the table and five hundred rows, and has analysed it.
+
+        Make two copies without touching `xt_src`: `xt_as` from a query over every column and row, and `xt_like` from the definition, asking for everything that form can bring. Then write four files:
+
+        - `tags.txt`: two lines, the tag each of those two statements returned, in that order.
+        - `stats.txt`: two lines, `xt_as|reltuples` as `pg_class` reports it straight after the copy, and the same line again after you analyse the copy.
+        - `kept.txt`: one line per table, as `relname|constraints|indexes|defaults|comments`, for `xt_as`, `xt_like` and `xt_src`, ordered by name. The four numbers come from `pg_constraint`, `pg_index`, `pg_attrdef` and `pg_description`, each counted for that table.
+        - `ident.txt`: one line per table, as `relname|attidentity|attnotnull|has_sequence`, for the `id` column of the same three tables in the same order. The last field is whether `pg_get_serial_sequence` finds a sequence for that column.
+      folder: /home/learner/lab/exam-creating/copies
+      setup: |
+        mkdir -p /home/learner/lab/exam-creating/copies
+        rm -f /home/learner/lab/exam-creating/copies/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xt_as CASCADE" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xt_like CASCADE" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xt_src CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xt_src (id int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, code text NOT NULL, qty int DEFAULT 1 CHECK (qty > 0))"
+        psql -q -c "CREATE INDEX xt_src_code_idx ON xt_src (code)"
+        psql -q -c "COMMENT ON TABLE xt_src IS 'The original'"
+        psql -q -c "INSERT INTO xt_src (code, qty) SELECT 'c' || g, g FROM generate_series(1,500) g"
+        psql -q -c "ANALYZE xt_src"
+      hints:
+        - 'The tag of a statement is what psql prints when it is not run quietly, so these two want no -q.'
+        - 'INCLUDING ALL is the form that brings everything the LIKE clause can bring.'
+        - 'Four scalar subqueries over pg_constraint, pg_index, pg_attrdef and pg_description, each filtered on the table oid, give the counts in one statement.'
+      solution: |
+        cd ~/lab/exam-creating/copies
+        psql -c "CREATE TABLE xt_as AS SELECT * FROM xt_src" > tags.txt
+        psql -c "CREATE TABLE xt_like (LIKE xt_src INCLUDING ALL)" >> tags.txt
+        psql -tA -F '|' -c "select relname, reltuples from pg_class where relname = 'xt_as'" > stats.txt
+        psql -q -c "ANALYZE xt_as"
+        psql -tA -F '|' -c "select relname, reltuples from pg_class where relname = 'xt_as'" >> stats.txt
+        psql -tA -F '|' -c "select c.relname, (select count(*) from pg_constraint where conrelid = c.oid), (select count(*) from pg_index where indrelid = c.oid), (select count(*) from pg_attrdef where adrelid = c.oid), (select count(*) from pg_description where objoid = c.oid) from pg_class c where c.relname in ('xt_src','xt_as','xt_like') order by c.relname" > kept.txt
+        psql -tA -F '|' -c "select c.relname, a.attidentity, a.attnotnull, pg_get_serial_sequence(c.relname, 'id') is not null as has_seq from pg_class c join pg_attribute a on a.attrelid = c.oid and a.attname = 'id' where c.relname in ('xt_src','xt_as','xt_like') order by c.relname" > ident.txt
+        cat tags.txt stats.txt kept.txt ident.txt
+      checks:
+        - name: One statement reports a query and the other reports a table
+          run: cd /home/learner/lab/exam-creating/copies && test -s tags.txt && cat tags.txt
+          expect: |
+            SELECT 500
+            CREATE TABLE
+        - name: The copy has no statistics until it is analysed
+          run: cd /home/learner/lab/exam-creating/copies && test -s stats.txt && cat stats.txt
+          expect: |
+            xt_as|-1
+            xt_as|500
+        - name: What each copy kept, and the comment neither did
+          run: cd /home/learner/lab/exam-creating/copies && test -s kept.txt && cat kept.txt
+          expect: |
+            xt_as|0|0|0|0
+            xt_like|4|2|1|0
+            xt_src|4|2|1|1
+        - name: Only one of the copies has a counter
+          run: cd /home/learner/lab/exam-creating/copies && test -s ident.txt && cat ident.txt
+          expect: |
+            xt_as||f|f
+            xt_like|d|t|t
+            xt_src|d|t|t
+    - id: p-mend-the-counter
+      title: A counter that was bypassed, and the next key
+      goal: |
+        Work in `/home/learner/lab/exam-creating/counter`. The setup has created `xt_row` with an identity primary key the server fills in by default, and has inserted three rows with the ids `1`, `2` and `3` supplied by hand.
+
+        Find the sequence behind the key, prove it was never advanced, show what the next insert does about it, mend it so that the next key is one more than the largest in the table, and prove the mend. Write four files:
+
+        - `before.txt`: one line, `last_value|is_called`, read out of the sequence itself.
+        - `broke.txt`: one line, the first line of the message an insert gets when it lets the server choose the key.
+        - `fixed.txt`: one line, the key the next successful insert of that kind returns.
+        - `after.txt`: two lines, `last_value|is_called` out of the sequence again, and then `rows|largest` from the table.
+      folder: /home/learner/lab/exam-creating/counter
+      setup: |
+        mkdir -p /home/learner/lab/exam-creating/counter
+        rm -f /home/learner/lab/exam-creating/counter/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xt_row CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xt_row (id int GENERATED BY DEFAULT AS IDENTITY PRIMARY KEY, label text)"
+        psql -q -c "INSERT INTO xt_row (id, label) VALUES (1,'one'), (2,'two'), (3,'three')"
+      hints:
+        - 'A sequence is a one-row relation, so last_value and is_called can be selected straight out of it once you know its name.'
+        - 'The two-argument form of setval says the value has been issued; a third argument of false says it has not.'
+        - 'RETURNING on the INSERT gives the key back on one line, and -q keeps the tag out of the file.'
+      solution: |
+        cd ~/lab/exam-creating/counter
+        SEQ=$(psql -tAc "select pg_get_serial_sequence('xt_row','id')")
+        psql -tA -F '|' -c "select last_value, is_called from $SEQ" > before.txt
+        psql -c "INSERT INTO xt_row (label) VALUES ('four')" 2>&1 | head -1 > broke.txt
+        psql -tAq -c "select setval('$SEQ', (select max(id) from xt_row) + 1, false)" > /dev/null
+        psql -tAq -c "INSERT INTO xt_row (label) VALUES ('four') RETURNING id" > fixed.txt
+        psql -tA -F '|' -c "select last_value, is_called from $SEQ" > after.txt
+        psql -tA -F '|' -c "select count(*), max(id) from xt_row" >> after.txt
+        cat before.txt broke.txt fixed.txt after.txt
+      checks:
+        - name: The counter never learned about the supplied keys
+          run: cd /home/learner/lab/exam-creating/counter && test -s before.txt && cat before.txt
+          expect: "1|f"
+        - name: The next generated key collided with a row that was already there
+          run: cd /home/learner/lab/exam-creating/counter && test -s broke.txt && cat broke.txt
+          expect: 'ERROR:  duplicate key value violates unique constraint "xt_row_pkey"'
+        - name: The mended counter issued the next key
+          run: cd /home/learner/lab/exam-creating/counter && test -s fixed.txt && cat fixed.txt
+          expect: "4"
+        - name: The sequence and the table agree afterwards
+          run: cd /home/learner/lab/exam-creating/counter && test -s after.txt && cat after.txt
+          expect: |
+            4|t
+            4|4
+    - id: p-rehearse-the-drop
+      title: What a drop would take, and what an unlogged table is made of
+      goal: |
+        Work in `/home/learner/lab/exam-creating/away`. The setup has created `xt_log` with one row, a view `xt_v` over it, and `xt_kid` holding one row and a foreign key to `xt_log`.
+
+        Create an unlogged table `xt_u (id int PRIMARY KEY, note text)`, then find out what dropping `xt_log` with `CASCADE` would take with it, without losing anything, and only then drop it for real. Write four files:
+
+        - `persist.txt`: one line per relation that belongs to `xt_u`, as `relkind|relpersistence`, ordered by kind - the table itself, its index, and its TOAST table.
+        - `refuse.txt`: one line, the first line of the message a permanent table gets when it tries to reference `xt_u`.
+        - `rehearse.txt`: the three lines the server prints about cascading when the drop runs inside a transaction you then roll back, and nothing else.
+        - `after.txt`: two lines. First `view|fk`, the number of relations called `xt_v` and the number of constraints called `xt_kid_book_fkey`, after the real drop. Then the number of rows left in `xt_kid`.
+      folder: /home/learner/lab/exam-creating/away
+      setup: |
+        mkdir -p /home/learner/lab/exam-creating/away
+        rm -f /home/learner/lab/exam-creating/away/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xt_kid CASCADE" 2>/dev/null
+        psql -q -c "DROP VIEW IF EXISTS xt_v" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xt_log CASCADE" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xt_u CASCADE" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xt_bad CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xt_log (id int PRIMARY KEY, title text)"
+        psql -q -c "INSERT INTO xt_log VALUES (1,'one')"
+        psql -q -c "CREATE VIEW xt_v AS SELECT id, title FROM xt_log"
+        psql -q -c "CREATE TABLE xt_kid (id int, book int REFERENCES xt_log (id))"
+        psql -q -c "INSERT INTO xt_kid VALUES (1,1)"
+      hints:
+        - 'The index of a table is in pg_index as indexrelid, and its TOAST table is reltoastrelid in the table own pg_class row.'
+        - 'Feed BEGIN, the DROP and ROLLBACK to psql on standard input with printf so the three run in one session, and filter the output on the words cascades to.'
+        - 'Two scalar subqueries in one select give both counts on one line.'
+      solution: |
+        cd ~/lab/exam-creating/away
+        psql -q -c "CREATE UNLOGGED TABLE xt_u (id int PRIMARY KEY, note text)"
+        psql -tA -F '|' -c "select relkind, relpersistence from pg_class where oid = 'xt_u'::regclass or oid = (select reltoastrelid from pg_class where oid = 'xt_u'::regclass) or oid in (select indexrelid from pg_index where indrelid = 'xt_u'::regclass) order by relkind" > persist.txt
+        psql -c "CREATE TABLE xt_bad (a int REFERENCES xt_u (id))" 2>&1 | head -1 > refuse.txt
+        printf "BEGIN;\nDROP TABLE xt_log CASCADE;\nROLLBACK;\n" | psql -q 2>&1 | grep 'cascades to' > rehearse.txt
+        psql -q -c "DROP TABLE xt_log CASCADE" 2>/dev/null
+        psql -tA -F '|' -c "select (select count(*) from pg_class where relname = 'xt_v'), (select count(*) from pg_constraint where conname = 'xt_kid_book_fkey')" > after.txt
+        psql -tAc "select count(*) from xt_kid" >> after.txt
+        cat persist.txt refuse.txt rehearse.txt after.txt
+      checks:
+        - name: The index and the TOAST table are as unlogged as the table
+          run: cd /home/learner/lab/exam-creating/away && test -s persist.txt && cat persist.txt
+          expect: |
+            i|u
+            r|u
+            t|u
+        - name: A permanent table may not reference it
+          run: cd /home/learner/lab/exam-creating/away && test -s refuse.txt && cat refuse.txt
+          expect: "ERROR:  constraints on permanent tables may reference only permanent tables"
+        - name: The rehearsal printed the whole list
+          run: cd /home/learner/lab/exam-creating/away && test -s rehearse.txt && cat rehearse.txt
+          expect: |
+            NOTICE:  drop cascades to 2 other objects
+            DETAIL:  drop cascades to view xt_v
+            drop cascades to constraint xt_kid_book_fkey on table xt_kid
+        - name: The drop took the view and the constraint, and left the rows
+          run: cd /home/learner/lab/exam-creating/away && test -s after.txt && cat after.txt
+          expect: |
+            0|0
+            1

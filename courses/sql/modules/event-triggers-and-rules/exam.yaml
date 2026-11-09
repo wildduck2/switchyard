@@ -1,0 +1,3110 @@
+id: event-triggers-and-rules-exam
+title: "Exam: [[event-triggers-and-rules]]"
+intro: |
+  Six lessons about the two mechanisms that sit beside the statement rather
+  than inside it. The first three are the only trigger in the server that is
+  not attached to a table, which fires for a command against the schema
+  itself, and they go from the catalogue row to the four functions that say
+  what the command did to a guard that refuses. The last three are the stage
+  between the parser and the planner, read first through the one rule
+  everybody already has, which is a view, then used for the job it was
+  designed for, which is making a view writable, and then argued against the
+  trigger that does the same work.
+
+  The questions are about what each feature stores in the catalogue, which
+  commands it sees and which it is blind to, what it refuses and in whose
+  words, and what the statement the client sent does not say about any of it.
+  The practical section builds both mechanisms, reads the catalogue and the
+  plans against them, and ends every task with a count of what it left
+  behind.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-etb-stock
+    question: "How many event triggers does a stock Postgres database contain, and how does that compare with the ordinary trigger catalogue?"
+    options:
+      - text: None at all, where the ordinary trigger catalogue already holds the foreign key machinery and five shipped functions
+        correct: true
+      - One, which is the trigger behind the settings view, where the ordinary catalogue is empty
+      - Five, one per event, disabled until a function is attached to them
+      - The same number as the ordinary catalogue, since both are filled by the foreign key machinery
+  - id: e-etb-columns
+    question: "The event trigger catalogue is seven columns wide. What do the last three of them hold?"
+    options:
+      - text: The function to call, the enabled state, and the array of command tags the trigger is filtered to
+        correct: true
+      - The event name, the timing, and the level the trigger fires at
+      - The owner, the creation time, and the text of the body
+      - The relation, the column list, and the condition
+  - id: e-etb-shared
+    question: "The shared flag on the event trigger catalogue reads false. What follows from that?"
+    options:
+      - text: An event trigger belongs to one database rather than to the cluster, so it is invisible from any other database
+        correct: true
+      - An event trigger belongs to the cluster, so creating one in any database arms it everywhere
+      - An event trigger cannot be seen by another session until it commits
+      - An event trigger is stored in shared memory and is lost on a restart
+  - id: e-etb-rettype
+    question: "Exactly one function in the server's own schema has the event trigger pseudo type as its result type. Which one, and what does that mean for the reader?"
+    options:
+      - text: The input function of the type itself, so there is nothing shipped to attach and every event trigger function has to be written
+        correct: true
+      - A logging function the server ships, which is what most readers attach
+      - The rewriter's entry point, which is why a view and an event trigger share a catalogue
+      - The foreign key checker, which is the only built in event trigger body
+  - id: e-etb-row
+    question: "What does the catalogue row of an event trigger function look like, in argument count and volatility?"
+    options:
+      - text: Zero arguments and the volatile marking, with the pseudo type as the printed result
+        correct: true
+      - One argument of type text and the stable marking
+      - Zero arguments and the immutable marking, since the body may not write
+      - A variadic argument list and the volatile marking
+  - id: e-etb-direct
+    question: "What happens when an event trigger function is called directly with a plain select?"
+    options:
+      - text: It is refused in the same words an ordinary trigger function is refused, saying such functions can only be called as triggers
+        correct: true
+      - It runs and returns a null, since there is no event to report
+      - It runs and raises the notice its body holds, with both variables empty
+      - It is refused with a message saying the function has no arguments
+  - id: e-etb-arg
+    question: "What does the server say about an event trigger function declared with an argument?"
+    options:
+      - text: That event trigger functions cannot have declared arguments, because there is no argument list to read
+        correct: true
+      - That the argument must be of type text, which is how the tag is passed
+      - Nothing, since the argument is accepted and left null at every call
+      - That the argument count must match the number of tags in the filter
+  - id: e-etb-sqlbody
+    question: "Why can an event trigger function not have a plain SQL body?"
+    options:
+      - text: Because the pseudo type cannot be returned from SQL, so the body has to be in a procedural language
+        correct: true
+      - Because a SQL body cannot read the two variables the server sets
+      - Because a SQL body is inlined into the command, which would run it twice
+      - Because only a procedural language may be called without arguments
+  - id: e-etb-events
+    question: "What are the five events an event trigger can be attached to?"
+    options:
+      - text: The start of a command, the end of it, the drop of an object, the rewrite of a table, and the connection of a session
+        correct: true
+      - Before and after a command, before and after a transaction, and at connection
+      - The start and end of a command, the start and end of a transaction, and a checkpoint
+      - A create, an alter, a drop, a grant, and a connection
+  - id: e-etb-sixth
+    question: "What does the server say about an event name that is not one of the five?"
+    options:
+      - text: That the event name is unrecognised, naming the one that was written
+        correct: true
+      - Nothing, since an unknown event is accepted and never fires
+      - That the event must be one of before or after
+      - That event triggers are not supported for that command
+  - id: e-etb-login
+    question: "Which of the five events deserves the most care, and why?"
+    options:
+      - text: The one that fires for every connection, because a body that fails there locks every session out
+        correct: true
+      - The one that fires for a table rewrite, because it runs while the new copy is half written
+      - The one that fires for a drop, because the catalogue row is already gone
+      - The one that fires at the start of a command, because the command has not been parsed yet
+  - id: e-etb-bothends
+    question: "A drop is run with a trigger on the start event and another on the end event. What is seen?"
+    options:
+      - text: Both fire, and the order is the order of the names of the two events
+        correct: true
+      - Only the start one, because the end event is skipped for a drop
+      - Only the end one, because the start event is skipped for a drop
+      - Both fire, but the end one runs first because the catalogue row is already gone
+  - id: e-etb-failing
+    question: "A command that raises an error is run with triggers on both the start and the end event. What is seen, and what does it settle?"
+    options:
+      - text: The start one fires and the end one does not, which is why a guard belongs on the start event and a log on the end one
+        correct: true
+      - Both fire, and the error arrives between the two notices
+      - Neither fires, since the command never reached the executor
+      - Only the end one fires, reporting the error as its tag
+  - id: e-etb-caught
+    question: "Which of these fires an event trigger?"
+    options:
+      - text: A comment on a function, which carries the comment tag of its own
+        correct: true
+      - A statistics gather over one table
+      - A session setting changed with the set statement
+      - The statement that empties a table
+  - id: e-etb-assembled
+    question: "A command is assembled as text inside a function body and executed there. Does an event trigger see it?"
+    options:
+      - text: Yes, because the event is the command the server executes rather than the text the client sent
+        correct: true
+      - No, because the body runs inside the function's own transaction
+      - No, because only a command sent by a client carries a tag
+      - Yes, but with an empty tag, since there is no statement text to report
+  - id: e-etb-roles
+    question: "The three commands on a role raise nothing at all. What does that say about the feature?"
+    options:
+      - text: That a role is not a schema object as far as event triggers are concerned, and neither is a database or a tablespace, since all three are cluster wide
+        correct: true
+      - That the three commands are data changes rather than schema changes
+      - That a role may only be changed by a superuser, who is exempt
+      - That the commands are caught but their tags are filtered out by default
+  - id: e-etb-escape
+    question: "The three commands on an event trigger itself raise nothing either. Why does that matter?"
+    options:
+      - text: It is the escape hatch that makes the feature recoverable, since a trigger that refuses every command cannot refuse its own removal
+        correct: true
+      - It keeps the catalogue consistent, since the row would be gone before the body ran
+      - It is an oversight, which is why the session setting exists as well
+      - It means an event trigger cannot be altered at all once created
+  - id: e-etb-onecall
+    question: "A table is created with a serial column and a unique constraint, with triggers on the start and the end event. How many notices arrive?"
+    options:
+      - text: One pair, because the unit is the command the client typed rather than the objects the server built behind it
+        correct: true
+      - Four pairs, one for the sequence and the table and each of the two indexes
+      - Two pairs, one for the table and one for everything owned by it
+      - One pair for the table and one more for the sequence, because a sequence is a relation
+  - id: e-etb-ctas
+    question: "What tag does a create table as statement carry to an event trigger, and what does the client see?"
+    options:
+      - text: Its own tag naming the create table as form, while the client is shown the row count of the select
+        correct: true
+      - The plain create table tag, which is why one filter catches both forms
+      - The select tag, which is what the client sees as well
+      - No tag at all, since the statement is a data change
+  - id: e-etb-filterarray
+    question: "How does the server store the tag filter of an event trigger?"
+    options:
+      - text: As a list of exact command tags in a text array on the catalogue row, read back from the catalogue rather than from the statement
+        correct: true
+      - As the text of the when clause, parsed again at every command
+      - As a bitmap of the command types the server knows
+      - As a regular expression matched against the statement text
+  - id: e-etb-badtag
+    question: "What does the server say about a filter naming a tag it does not have?"
+    options:
+      - text: That the filter value is not recognised for the filter variable named tag
+        correct: true
+      - That the tag must be written in upper case
+      - Nothing, since an unknown tag is accepted and never matches
+      - That event triggers are not supported for that command
+  - id: e-etb-badvar
+    question: "What does the server say about a when clause naming a filter variable other than the tag?"
+    options:
+      - text: That the filter variable is unrecognised, because the tag is the only filter the feature has
+        correct: true
+      - That the variable must be one of the five event names
+      - That only a superuser may filter on that variable
+      - Nothing, since the clause is accepted and ignored
+  - id: e-etb-notddl
+    question: "What does the server say about a filter naming a command that is not a schema change?"
+    options:
+      - text: That event triggers are not supported for that command
+        correct: true
+      - That the tag is not recognised for the filter variable
+      - That the command may only be filtered on the start event
+      - Nothing, since the filter is accepted and never fires
+  - id: e-etb-lowercase
+    question: "A tag filter is written in lower case and read back from the catalogue. What is stored, and why does it matter?"
+    options:
+      - text: The upper case spelling, because the comparison is made on the server's own spelling of the tag
+        correct: true
+      - The lower case spelling exactly as typed, which is why such a filter never matches
+      - Both spellings, so that either will match
+      - The filter is refused outright, since a tag must be written in upper case
+  - id: e-etb-neverfires
+    question: "A filter naming a tag the event can never carry is accepted. What is the lesson?"
+    options:
+      - text: That an accepted filter is not a working filter, since the server only checks the tag exists at all
+        correct: true
+      - That the filter is silently widened to every tag the event can carry
+      - That the trigger fires for every command instead
+      - That the server rewrites the filter to the nearest tag it recognises
+  - id: e-etb-vars
+    question: "What may the body of an event trigger function read, and what happens when it asks for more?"
+    options:
+      - text: Two variables, the event and the tag, and asking for anything else gives the ordinary message for a name that is not in scope
+        correct: true
+      - Five variables, one per event, three of them null at any one time
+      - The event, the tag, the timing and the relation, which is four in all
+      - Nothing at all, since the body has to query the catalogue for everything
+  - id: e-etb-grouping
+    question: "Three schema changes are made in one transaction with a log on the end event. What do the log rows have in common?"
+    options:
+      - text: One transaction identifier and one transaction timestamp, so the rows of a transaction group themselves
+        correct: true
+      - One statement timestamp, because the three statements are one command
+      - Nothing, since each command opens a subtransaction of its own
+      - One command tag, because the first command sets the tag for the transaction
+  - id: e-etb-rollback
+    question: "A command is rolled back with a log on the end event. What is left?"
+    options:
+      - text: No log row and no table either, which is right for consistency and is the limit of the feature
+        correct: true
+      - A log row but no table, which is how an attempt is recorded
+      - No log row and the table, since the trigger fired after the create
+      - A log row and the table, because the body commits on its own
+  - id: e-etb-notsuper
+    question: "What does a role that is not a superuser meet when it tries to create an event trigger, and when it tries to own one?"
+    options:
+      - text: A refusal with a hint for the creation and a refusal in its own words for the ownership, so both ends are closed
+        correct: true
+      - A refusal for the creation and nothing for the ownership, which is the way in
+      - Nothing for either, since ownership of the function is enough
+      - A refusal only when the trigger has no tag filter
+  - id: e-etb-states
+    question: "What are the four states of the enabled column on an event trigger?"
+    options:
+      - text: The ordinary one, the disabled one, and the two that depend on the replication role
+        correct: true
+      - Enabled, disabled, deferred and immediate
+      - Enabled, disabled, internal and inherited
+      - Enabled and disabled, with two more that are reserved and unused
+  - id: e-etb-switch
+    question: "What does the settings catalogue say about the switch that turns every event trigger in a session off?"
+    options:
+      - text: That it is a boolean in the superuser context whose default is on
+        correct: true
+      - That it is a boolean in the user context whose default is on
+      - That it is a string listing the events to skip, empty by default
+      - That it can only be set in the configuration file and needs a reload
+  - id: e-etb-dump
+    question: "What does a schema dump print for an event trigger?"
+    options:
+      - text: Two lines naming the event and the function with its schema qualified, which is the only place a definition is printed back
+        correct: true
+      - One line holding the whole create statement including the tag filter
+      - Nothing, since an event trigger belongs to the database rather than the schema
+      - The catalogue row as an insert into the catalogue
+  - id: e-etb-mysql
+    question: "What does MySQL offer for a trigger on a schema change, and what does it call an event?"
+    options:
+      - text: Nothing at all, both spellings being syntax errors, and what it calls an event is a scheduled job with an interval and a status
+        correct: true
+      - The same five events under different names, read from a view of its own
+      - A trigger on the data dictionary, which is what its event scheduler runs
+      - A single event for every schema change, filtered by table rather than by tag
+  - id: e-etb-mysqlorient
+    question: "What does the standard trigger view in MySQL say about the orientation of every trigger it lists?"
+    options:
+      - text: That it is row, always, because the three data events on one table are the only triggers it has
+        correct: true
+      - That it is statement for a schema change and row for a data change
+      - That the column is null, since MySQL does not record an orientation
+      - That it alternates with the timing, before being statement and after being row
+  - id: e-etb-sqlite
+    question: "What does SQLite have in place of an event trigger?"
+    options:
+      - text: The authorizer callback the application registers, which the engine calls for every operation a statement is about to perform
+        correct: true
+      - A trigger on its schema table, which is where the schema is kept
+      - A pragma that names a function to call for every schema change
+      - Nothing at all, and no way to see a schema change from outside
+  - id: e-etf-four
+    question: "How many support functions are there for reading what a command did, and what do they have in common?"
+    options:
+      - text: Four, all of them taking no arguments because what they describe is read out of the state the server keeps while an event trigger is firing
+        correct: true
+      - Four, each taking the event name so that one body can serve every event
+      - Two, one for a command and one for a drop, each taking the tag
+      - Five, one per event, each taking no arguments
+  - id: e-etf-rettypes
+    question: "What do the four support functions return?"
+    options:
+      - text: Two of them a set of records and two of them scalars, the two scalars being the pair for a table rewrite
+        correct: true
+      - All four a set of records, since a command may touch several objects
+      - All four scalars, the sets being built by the body with a loop
+      - Three sets and one scalar, the scalar being the command tag
+  - id: e-etf-setof
+    question: "The two set returning support functions name their result type as a set of records rather than a column list. What follows?"
+    options:
+      - text: The server will not tell you the column list through the catalogue, so a body that asks for a column that does not exist finds out at run time
+        correct: true
+      - The columns have to be declared in the for loop that reads them
+      - The functions can only be read with a select star, never by naming columns
+      - The column list changes with the event, which is why it is not recorded
+  - id: e-etf-refusals
+    question: "Three of the four support functions name their own event in the refusal they give elsewhere and one does not. What does that tell you?"
+    options:
+      - text: That the one with no event named works in two of the five events, while the other three belong to exactly one
+        correct: true
+      - That the one with no event named works in every event
+      - That the one with no event named is deprecated
+      - That the three that name an event may also be called outside it with an empty result
+  - id: e-etf-nodropped
+    question: "Can a body on the end event ask for the dropped objects of the command that fired it?"
+    options:
+      - text: No, because that function belongs to the drop event alone, which is why that event exists
+        correct: true
+      - Yes, but the result is empty unless the command was a drop
+      - Yes, and it is the usual way to read a drop
+      - Only for a drop of a column, which the end event reports as the table
+  - id: e-etf-twocreate
+    question: "One create table with a primary key is run with a counting body on the end event. How many rows does the command report, and why?"
+    options:
+      - text: Two, because the table is one object and the index behind the primary key is another
+        correct: true
+      - One, because the unit is the command the client typed
+      - Three, the table and the index and the constraint
+      - Two, the table and the type the server creates for every table
+  - id: e-etf-altercolumn
+    question: "An alter table that adds a column is read through the command function. What is the object in the one row it reports?"
+    options:
+      - text: The table, rather than the column that was added, so a body that wants the column has to read the catalogue itself
+        correct: true
+      - The column, with its attribute number in the subid
+      - Both, as two rows with the same identity
+      - Nothing at all, because an alter table reports no objects
+  - id: e-etf-fiverows
+    question: "A table is created with a serial column and a unique constraint. How many rows does the command function report, and what are they?"
+    options:
+      - text: Five, which are the sequence and the table and two indexes and an alter sequence, the last being the server making the sequence owned by the column
+        correct: true
+      - Four, the sequence and the table and the two indexes
+      - One, since the unit is the command the client typed
+      - Two, the table and everything owned by it collapsed into one row
+  - id: e-etf-subcommand
+    question: "Two subcommands in one alter table are read through the command function. How many rows arrive?"
+    options:
+      - text: One, so the granularity is neither the statement nor the subcommand
+        correct: true
+      - Two, one per subcommand
+      - Two, one per object touched
+      - None, since an alter table with more than one subcommand is reported at the start event instead
+  - id: e-etf-rename
+    question: "A table is renamed with a counting body on the end event. What name is reported, and what is not?"
+    options:
+      - text: The new name, with nothing anywhere saying what the table used to be called
+        correct: true
+      - The old name, since the row describes the object the statement named
+      - Both names, in two rows with the same catalogue
+      - Neither, since a rename reports no objects at all
+  - id: e-etf-startrows
+    question: "The same rename is read from the start event, where the rename has not happened yet. What arrives?"
+    options:
+      - text: No rows at all, which is the first real limit of the mechanism
+        correct: true
+      - One row holding the old name
+      - One row holding the new name, since the parse tree already has it
+      - An error, because the command function belongs to the end event
+  - id: e-etf-schema
+    question: "A create schema is read through the command function. What does the schema column of its row hold?"
+    options:
+      - text: Nothing, because the column is the schema the object is in and a schema is not in a schema
+        correct: true
+      - Its own name, which is the schema being created
+      - The public schema, which is where a new schema is recorded
+      - The current search path, as a list
+  - id: e-etf-grant
+    question: "A grant is read through the command function. What is unusual about the row, and what follows?"
+    options:
+      - text: Every object column is null and the type is in capitals rather than lower case, so an audit of privilege changes cannot be built on this function
+        correct: true
+      - Two rows arrive, one for the grantor and one for the grantee
+      - The row names the role rather than the relation, which is enough for an audit
+      - No row arrives at all, since a grant is not a schema change
+  - id: e-etf-partition
+    question: "A partition is attached and an index built on a partitioned parent. What does the command function report?"
+    options:
+      - text: One row each for the parent and the partition, and for the index only the parent index
+        correct: true
+      - One row for the partition alone, since the parent did not change
+      - One row per leaf partition for both commands
+      - Nothing for either, since partitioning is handled below the command layer
+  - id: e-etf-dropnothing
+    question: "A drop is run with a counting body on the end event. What is reported?"
+    options:
+      - text: Nothing at all, which is the reason the drop event exists
+        correct: true
+      - One row naming the object that was dropped
+      - One row with every object column null
+      - An error, because the command function cannot be called for a drop
+  - id: e-etf-command
+    question: "Why does a procedural body ignore the command column of the command function's row?"
+    options:
+      - text: Because the type has no output function, so an attempt to read it says a value of that type cannot be displayed
+        correct: true
+      - Because the column is always null outside an extension script
+      - Because the column holds the statement text, which is already in the log
+      - Because reading it would re-execute the command
+  - id: e-etf-identify
+    question: "What does the identifying function turn a catalogue and an object and a zero into?"
+    options:
+      - text: The type and the schema and the bare name and the identity
+        correct: true
+      - The statement that would create the object
+      - The object's owner and its access privileges
+      - The two lists the server uses to write the object down
+  - id: e-etf-identifycol
+    question: "The same identifying function is given a column number instead of a zero. What does it describe, and why does that matter?"
+    options:
+      - text: The column, which is exactly what the drop event hands over for a dropped column
+        correct: true
+      - The whole object still, since the column number is ignored
+      - The type of that column rather than the column itself
+      - Nothing, since a column number is only valid for an index
+  - id: e-etf-dropcols
+    question: "The dropped objects function returns twelve columns rather than nine. Which two matter most?"
+    options:
+      - text: The two booleans named original and normal
+        correct: true
+      - The two booleans named internal and inherited
+      - The catalogue and the object identifier
+      - The schema name and the object identity
+  - id: e-etf-dropcolumn
+    question: "A column is dropped and read through the drop event. What is in the subid, and what can a log do with it?"
+    options:
+      - text: The attribute number, so a log built on this function can record a dropped column by name, which the end event cannot
+        correct: true
+      - Zero, because the object is the table rather than the column
+      - The column's type identifier, which has to be resolved separately
+      - The ordinal position in the index, if the column was indexed
+  - id: e-etf-dropcolumnstmt
+    question: "What statement is reported for that dropped column, and why does it matter?"
+    options:
+      - text: An alter table rather than a drop, because the event fires for any command that removes something
+        correct: true
+      - A drop column, which is a command tag of its own
+      - A drop table, since the column belonged to one
+      - Nothing, since the statement is only recorded for a drop
+  - id: e-etf-eight
+    question: "A whole table is dropped and read through the drop event. How many objects arrive, and how many of them have the original flag set?"
+    options:
+      - text: Eight, of which exactly one has the flag set, and it is the table
+        correct: true
+      - Eight, of which three have the flag set, being the table and its two types
+      - One, since only the named object is reported
+      - Four, the table and its index and its two types
+  - id: e-etf-eightwhat
+    question: "What are those eight objects?"
+    options:
+      - text: Two indexes of which one belongs to the toast table, the table, two constraints of which one is the not null row, the toast table, and the two types every table has
+        correct: true
+      - The table, its primary key, its toast table and five columns
+      - The table, its type, its array type, and five dependency rows
+      - Eight rows for the same table, one per catalogue that refers to it
+  - id: e-etf-flags
+    question: "What do the two booleans named original and normal mean?"
+    options:
+      - text: Original is the object the statement named, and normal is an object dropped because it depended on the named one in the way a cascade reports
+        correct: true
+      - Original means the object existed before the transaction, and normal means it was not temporary
+      - Original means the object was created by the user, and normal means it was not internal
+      - Original means the first row of the set, and normal means every row after it
+  - id: e-etf-cascade
+    question: "A schema holding a table is dropped with a cascade. What do the flags say about the three objects?"
+    options:
+      - text: The schema is original, the table inside it is normal, and the two types of that table are neither
+        correct: true
+      - All three are original, since the statement removed all three
+      - The schema is original and the rest are normal
+      - None of them is original, because the statement named a schema rather than a table
+  - id: e-etf-temp
+    question: "A temporary table is dropped and read through the drop event. What is set, and what should a log do about it?"
+    options:
+      - text: The third boolean is set for all three of its rows, which is what a log should filter on unless it wants a row every time a session cleans up after itself
+        correct: true
+      - Nothing is set, since a temporary table is not a schema object
+      - The original flag is cleared, because a temporary table is dropped by the session rather than a statement
+      - Both the original and the normal flags are set
+  - id: e-etf-nodropfires
+    question: "A drop that drops nothing is run with a counting body on the drop event. What is reported?"
+    options:
+      - text: Nothing at all, so there is no such thing as a drop event with zero objects
+        correct: true
+      - One row with every column null
+      - A notice saying the object did not exist and one row with the original flag false
+      - The event fires with an empty set, which is how a skip is recorded
+  - id: e-etf-wrongevent
+    question: "A body calls the dropped objects function from the end event. What happens, and what is the consequence?"
+    options:
+      - text: The error arrives inside the body with a context line and aborts the command, so every schema change in the database stops until the trigger is dropped or the switch is turned off
+        correct: true
+      - The function returns an empty set, so the log quietly loses rows
+      - The server rewrites the call into the one that belongs to that event
+      - The body is refused at creation time, since the event is known then
+  - id: e-etf-rewritereason
+    question: "What does the rewrite event's reason function return, and in what form?"
+    options:
+      - text: A small integer that is a bit field, so a statement that changes two things at once reports the sum
+        correct: true
+      - A word naming the reason, one of four
+      - A list of the reasons, one row per change
+      - The command tag of the subcommand that caused the rewrite
+  - id: e-etf-reasons
+    question: "Which pair of readings is the practical point of the rewrite event?"
+    options:
+      - text: A column added with a volatile default reports a reason and the same column added with a constant default reports nothing at all
+        correct: true
+      - A change of column type reports a reason and a change of persistence does not
+      - A vacuum full reports a reason and a cluster does not
+      - A change of access method reports a reason and a change of column type does not
+  - id: e-etf-notrewrite
+    question: "A vacuum full and a cluster both write a new copy of the table. Why do they fire nothing?"
+    options:
+      - text: Because neither is a data definition command
+        correct: true
+      - Because neither changes the table's contents
+      - Because both run outside a transaction
+      - Because both are filtered out by the default tag list
+  - id: e-etf-order
+    question: "A table is rewritten with triggers on both the rewrite event and the end event. In what order do the two notices arrive, and what follows?"
+    options:
+      - text: The rewrite notice first and the end notice second, so a body on the rewrite event sees the table before the new copy is finished while a body on the end event sees the schema as it will be
+        correct: true
+      - The end notice first, because the end event fires as soon as the statement is parsed
+      - Only the rewrite notice, because a rewrite replaces the end event
+      - They arrive together, since both fire from the same point in the command
+  - id: e-etf-endnorewrite
+    question: "Does the end event's row say that a rewrite happened?"
+    options:
+      - text: No, nothing in it does, which is why the rewrite event exists
+        correct: true
+      - Yes, in the extension flag, which is set for a rewrite
+      - Yes, in the subid, which holds the reason
+      - Yes, but only for a change of column type
+  - id: e-etf-extension
+    question: "A create extension is read through the command function. What arrives, and what does the extension flag say?"
+    options:
+      - text: A single row which is the extension itself with the flag false, because the statement is the user's command rather than the script's
+        correct: true
+      - One row per object the script created, all with the flag true
+      - A single row with the flag true, since the objects came from a script
+      - Nothing, since an extension script runs outside the command
+  - id: e-etf-extensionflag
+    question: "What is the extension flag actually for, then?"
+    options:
+      - text: So that a guard can let a script through while refusing the same command from a person
+        correct: true
+      - So that a log can record which extension installed an object
+      - So that a dump can tell which objects to leave out
+      - So that the server can skip the end event for objects owned by an extension
+  - id: e-etf-extensiondrop
+    question: "An extension that owns six objects is dropped. What does the drop event report, and what is the asymmetry?"
+    options:
+      - text: All seven objects with one of them named by the statement, where the create reported only the extension
+        correct: true
+      - Only the extension, matching the create exactly
+      - The six objects without the extension itself
+      - Nothing, since the objects were dropped by the extension rather than the statement
+  - id: e-etf-mysqlbinlog
+    question: "MySQL has no trigger on a schema change. What does it keep instead, and how is it read?"
+    options:
+      - text: The binary log, which records the statement text and is read with a separate program rather than by querying anything
+        correct: true
+      - A system table of schema changes, queried like any other table
+      - The row based change log, which covers schema changes as well as data
+      - A per table change counter in the information schema
+  - id: e-etf-mysqlsubtract
+    question: "Without a trigger, what is the only way to say what changed in MySQL, and what is the cost?"
+    options:
+      - text: To look before and after and subtract, which detects a change long after it happened and cannot say who made it
+        correct: true
+      - To read the table's update time, which is set by a schema change
+      - To diff the binary log against the information schema
+      - To enable the general log, which records the schema as well as the statement
+  - id: e-etf-sqlitecounter
+    question: "What does SQLite report about a schema change, and what does it never report?"
+    options:
+      - text: That something changed, through a counter in the file header, and never what changed
+        correct: true
+      - What changed, as a row per alteration in its schema table
+      - Both what and when, through the schema table and the file header
+      - Neither, since a database is a file and there is nobody to record
+  - id: e-etf-sqlitetext
+    question: "A column is added to a SQLite table. What happens to the text the schema table holds?"
+    options:
+      - text: The create table statement comes back with the new column appended, because the engine rewrites the text rather than keeping a history of alterations
+        correct: true
+      - A second row is added holding the alter statement
+      - The text is left alone and the new column lives only in the file header
+      - The text is replaced with the server's normalised form of the whole table
+  - id: e-dg-mechanism
+    question: "What is the whole mechanism of a DDL guard, in one sentence?"
+    options:
+      - text: An event trigger body that raises an exception aborts the command that fired it, because the body runs inside that command's own transaction
+        correct: true
+      - An event trigger body that returns false tells the server to skip the command
+      - An event trigger registered on a guard event is consulted before the command is parsed
+      - An event trigger body sets a session flag the executor reads before it writes
+  - id: e-dg-nodrop
+    question: "A role that is not the owner is refused a drop. What do the words of the refusal name, and why?"
+    options:
+      - text: Ownership rather than permission, because there is no drop privilege in the server to grant or revoke
+        correct: true
+      - Permission on the schema, since a drop is a schema level operation
+      - The missing drop privilege, which can be granted like any other
+      - The missing usage privilege on the table's type
+  - id: e-dg-truncate
+    question: "The same role is refused a truncate in different wording from the drop. Why?"
+    options:
+      - text: Because truncating is a grantable privilege and that one was not granted
+        correct: true
+      - Because truncating is a data change rather than a schema change
+      - Because truncating needs ownership of the table's sequence as well
+      - Because the wording is a known inconsistency rather than a difference in kind
+  - id: e-dg-whofor
+    question: "What can privileges not do, and who is a guard for?"
+    options:
+      - text: They cannot stop the owner, who is the account the migration runs as and the account that has just typed the name of the wrong table
+        correct: true
+      - They cannot stop a superuser, and a guard is for superusers alone
+      - They cannot stop a command assembled inside a function body, which is what a guard catches
+      - They cannot stop a command run inside a transaction, which is what a guard catches
+  - id: e-dg-errcode
+    question: "Why does a guard raise with the error code the server uses for a privilege refusal?"
+    options:
+      - text: So that a client which already handles a refusal handles this one without being taught anything
+        correct: true
+      - Because a raise in an event trigger body may only use that code
+      - So that the refusal can be read from the server log, which filters other codes
+      - So that the command is retried rather than aborted
+  - id: e-dg-hint
+    question: "Why does a guard attach a hint as well as a message?"
+    options:
+      - text: Because a message says what happened while a hint says what to do about it
+        correct: true
+      - Because the hint is the only part a client library exposes
+      - Because the server requires a hint when the error code is a privilege refusal
+      - Because the hint is what the server log records
+  - id: e-dg-threelines
+    question: "How does a guard's refusal reach the client, and with what status?"
+    options:
+      - text: As three lines and an exit status of one
+        correct: true
+      - As one line and an exit status of three
+      - As two lines and an exit status of zero, since the command was skipped rather than failed
+      - As a notice above the ordinary command tag, with status zero
+  - id: e-dg-sqlstate
+    question: "The same refusal is read with the verbosity setting that prints the error code alone. What does the client library see?"
+    options:
+      - text: The class it turns into its own permission error, with nothing in it saying an event trigger was involved
+        correct: true
+      - The event trigger's name, which is what the code encodes
+      - A generic internal error class, since the code came from a body
+      - Nothing at all, since the setting suppresses an error raised by a body
+  - id: e-dg-narrow
+    question: "A guard filtered to one tag is tested with a create and an alter. What goes through, and why is that worth saying out loud?"
+    options:
+      - text: Both, and it matters because an alter that drops a column destroys as much data as a drop does
+        correct: true
+      - Neither, since the filter is widened to every command on the same relation
+      - Only the create, since an alter is caught by the same tag
+      - Both, but with a notice warning that the guard did not apply
+  - id: e-dg-endevent
+    question: "The same guard body is attached to the end event instead. What happens to the drop?"
+    options:
+      - text: It is refused too and the table stays, because the removal happened inside the command's transaction and raising rolled it back
+        correct: true
+      - It goes through, because by then the catalogue row is gone
+      - It is refused but the table is gone, since the end event fires after the commit
+      - It is refused and the transaction is left open for the client to roll back
+  - id: e-dg-whichevent
+    question: "If both events refuse equally well, what is the difference between them?"
+    options:
+      - text: Not whether the refusal works but how much the server did first, which is nothing for a drop and an afternoon for a rewrite
+        correct: true
+      - Whether the client sees the refusal as an error or as a notice
+      - Whether the transaction can be continued afterwards
+      - Whether the body may read the catalogue
+  - id: e-dg-objectlist
+    question: "Neither a start nor an end event body knows which object it is refusing. Where does the object list live for a drop?"
+    options:
+      - text: In the drop event, which is the third of the five
+        correct: true
+      - In the tag filter, which names the relation as well as the command
+      - In the two variables the body may read
+      - In the command function, which works in the drop event too
+  - id: e-dg-cascadepast
+    question: "A guard loops over the dropped objects, keeps only the ones the statement named, and raises for a protected schema. What does a drop schema with a cascade do?"
+    options:
+      - text: It exits zero and takes the protected table with it, because the object the statement named was the schema
+        correct: true
+      - It is refused, because the table inside the schema is still an object the statement removed
+      - It is refused with a different message naming the schema
+      - It goes through but leaves the protected table behind
+  - id: e-dg-cascadefix
+    question: "How is that guard fixed?"
+    options:
+      - text: By removing the filter on the flag that says the statement named the object, so that every row is examined
+        correct: true
+      - By filtering on the flag that says the object was dropped because it depended on another
+      - By moving the guard to the start event, where a cascade has not been expanded yet
+      - By adding the drop schema tag to the filter as well
+  - id: e-dg-generallesson
+    question: "What is the general lesson about the drop event that is easy to get wrong in the direction that looks safe?"
+    options:
+      - text: A guard filtering on that flag protects an object against being named rather than against being dropped, and most of the ways an object gets dropped do not name it
+        correct: true
+      - A guard on the drop event cannot see a dropped column, so it must be paired with one on the end event
+      - A guard on the drop event fires before the objects are removed, so a count taken there is always one too high
+      - A guard on the drop event sees only the first object of a cascade
+  - id: e-dg-column
+    question: "A dropped column is read by a guard on the drop event. What is in its identity, and what can the end event not do?"
+    options:
+      - text: The table and the column, where an alter table that drops a column reports the table at the end event and never the column
+        correct: true
+      - The table alone, which is the same as the end event reports
+      - The column alone, which the end event also reports
+      - The column's type, since a dropped column is reported as a type change
+  - id: e-dg-setting
+    question: "A guard reads a setting under a prefix of its own before refusing. Why is the second argument of the settings function what makes the read safe?"
+    options:
+      - text: Because an unset name returns null instead of raising, and the coalesce turns that into off
+        correct: true
+      - Because it names the session rather than the database
+      - Because it makes the read take a shared lock on the setting
+      - Because it restricts the read to settings the current role may change
+  - id: e-dg-hatchhonest
+    question: "What is the honest statement of what such a hatch is?"
+    options:
+      - text: A setting under a prefix of one's own needs no privilege at all, so any session can set it and the hatch is open to everybody the guard applies to
+        correct: true
+      - A setting under a prefix of one's own is superuser only, so the hatch is as strong as the guard
+      - The hatch can only be opened in the same transaction as the command, which is enough protection
+      - The hatch is recorded in the server log, which is what makes it safe
+  - id: e-dg-seatbelt
+    question: "Where are the walls, if a hatch makes a guard a seatbelt?"
+    options:
+      - text: In the privilege system, which refuses the drop and the alter to everybody who is not the owner
+        correct: true
+      - In the tag filter, which cannot be changed by a session
+      - In the drop event, which sees every object rather than only the named one
+      - In the superuser setting, which only a superuser may turn off
+  - id: e-dg-sessionuser
+    question: "A guard tests the session user rather than the current user. What does that buy?"
+    options:
+      - text: A test on the session user cannot be stepped round with a set role, while a test on the current user takes one statement to get past
+        correct: true
+      - A test on the session user survives a reconnect, while one on the current user does not
+      - A test on the session user works for a role that owns nothing, while one on the current user does not
+      - Nothing, since a set role changes both names
+  - id: e-dg-rewriteonly
+    question: "Which guard cannot be written any other way, and why?"
+    options:
+      - text: The one on the rewrite event, because the difference between the two alter statements is one word in a default and nothing in the catalogue records which of them rewrites
+        correct: true
+      - The one on the drop event, because the catalogue row is already gone
+      - The one on the start event, because the command has not been planned yet
+      - The one on the login event, because there is no command to filter on
+  - id: e-dg-truncatehole
+    question: "A guard that refuses everything with no filter is tested with four statements. Which one is the hole, and why?"
+    options:
+      - text: The statement that empties the table, because no event trigger of any kind sees it and it is the fastest way to lose data in the server
+        correct: true
+      - The statistics gather, because it rewrites the planner's own view of the table
+      - The session setting, because it can change the search path under the guard
+      - The vacuum, because it writes a new copy of the table
+  - id: e-dg-widerthanlooks
+    question: "Which of these commands does fire a guard with no filter?"
+    options:
+      - text: A reindex, and a create index, and a command assembled inside a function body
+        correct: true
+      - A statistics gather, and a vacuum, and a session setting
+      - The three commands on a role
+      - A data change against a table the guard protects
+  - id: e-dg-fourcontext
+    question: "A command assembled inside a function body is refused by a guard. How does the refusal arrive?"
+    options:
+      - text: With four lines of context naming the function that raised and the statement the block executed and the line of the block that executed it
+        correct: true
+      - With the same three lines any other refusal gives
+      - With no context at all, since the command came from the server rather than the client
+      - With one extra line naming the tag the guard matched
+  - id: e-dg-scriptstatus
+    question: "A script runs a statement that a guard refuses. What is the script's exit status?"
+    options:
+      - text: Zero, although the statement in it failed
+        correct: true
+      - One, which is what the statement itself returned
+      - Three, which is the status a refused command gives
+      - Zero, but only when the guard is on the end event
+  - id: e-dg-twoways
+    question: "A trigger that refuses every schema change in the database is already in place. What are the two ways out, and whose are they?"
+    options:
+      - text: Disabling the trigger and running the command and enabling it again, or the setting that disables every event trigger in the session, and both are the owner's
+        correct: true
+      - Dropping the function the trigger calls, or reconnecting, and both are any role's
+      - Restarting the server with event triggers off, or restoring from a dump
+      - There is no way out, which is why the feature is dangerous
+  - id: e-dg-notbricked
+    question: "Why can a database not be bricked by such a trigger?"
+    options:
+      - text: Because commands on event triggers do not fire event triggers, so one that refuses everything can still be disabled and dropped
+        correct: true
+      - Because the server disables a trigger that has refused three commands in a row
+      - Because the trigger is skipped for the owner of the database
+      - Because the setting that turns them off is on by default for a new session
+  - id: e-dg-fourdoors
+    question: "For a role that is not the owner, how many of those ways out are open?"
+    options:
+      - text: None, since the setting is marked superuser, disabling or dropping the trigger needs ownership of it, and the command itself is refused as before
+        correct: true
+      - One, since the session setting may be changed by anybody
+      - Two, since the trigger may be dropped by whoever owns the function it calls
+      - All of them, since the ways out are deliberately not privileged
+  - id: e-dg-restorestatus
+    question: "A dump of one table is restored the way most people restore a dump, with a guard in place. What is the exit status, and what is the problem?"
+    options:
+      - text: Zero, which is the whole problem, since the restore reported success and the database has no table
+        correct: true
+      - One, which is loud enough, since the first error aborts the script
+      - Three, which is the status a refused command gives
+      - Zero, and there is no problem, since the guard let the restore through
+  - id: e-dg-restoreerrors
+    question: "The same restore produces five errors. Where do they come from?"
+    options:
+      - text: Three are the guard and two are the commands that came after the create table and found no table to work on
+        correct: true
+      - All five are the guard, one per command in the dump
+      - Three are the guard and two are the copy failing on a missing column
+      - One is the guard and four are the dependency order of the dump
+  - id: e-dg-restorestop
+    question: "What does the variable that stops at the first error change?"
+    options:
+      - text: The exit status becomes three with one error instead of zero with five, and the table is absent either way
+        correct: true
+      - The exit status becomes one and the table is created
+      - The guard is bypassed for the rest of the script
+      - Nothing, since the variable only applies to syntax errors
+  - id: e-dg-restoreprocedure
+    question: "Why does a restore procedure have to know about a guard?"
+    options:
+      - text: Because a restore is a user doing exactly the thing the guard was written to refuse, and the guard cannot tell them apart
+        correct: true
+      - Because a restore runs as a superuser, which the guard cannot see
+      - Because a dump records the guard and recreates it before the data
+      - Because a restore runs outside a transaction, where a guard cannot raise
+  - id: e-dg-mysqlsyntax
+    question: "Where exactly does MySQL refuse an event trigger, and why there?"
+    options:
+      - text: At the event name, because the only events a MySQL trigger has are the three data events on one table
+        correct: true
+      - At the create keyword, since there is no event trigger object at all
+      - At the function name, since a MySQL trigger has an inline body rather than a function
+      - At the semicolon, since the statement needs a delimiter wrapper
+  - id: e-dg-mysqlguard
+    question: "What does MySQL offer as a guard instead, and what are its limits?"
+    options:
+      - text: The privilege system, which refuses the drop and the alter with the same numbered error naming the command and the account and the table, and which like every wall does not apply to the owner
+        correct: true
+      - The binary log, which can be replayed to undo a schema change
+      - A read only mode on the connection, which is the same answer SQLite gives
+      - The event scheduler, which can run a check on a timer
+  - id: e-dg-sqliteguard
+    question: "SQLite has no event trigger and no privilege system. What is the guard there?"
+    options:
+      - text: The file, since a database is a file, which is why a read only URI and a read only pragma give the same message and the same status
+        correct: true
+      - The schema table, which can be made read only on its own
+      - The authorizer, which is the only guard inside SQL
+      - There is none, so a drop always goes through
+  - id: e-dg-sqlitepragma
+    question: "What is the pragma that makes a connection read only a property of?"
+    options:
+      - text: The connection rather than the file, so a fresh connection reads it as off
+        correct: true
+      - The file, so it survives until it is turned off again
+      - The schema, so it applies to every table in that schema
+      - The statement, so it applies only to the next one
+  - id: e-rs-viewisrule
+    question: "What is a view, read as the catalogue records it?"
+    options:
+      - text: A relation with no storage plus one row in the rule catalogue, whose whole behaviour comes from that row
+        correct: true
+      - A relation with no storage plus a stored parse tree on the relation row itself
+      - A stored query text that is parsed again on every reference
+      - A relation with storage that is filled by the rewriter when it is first read
+  - id: e-rs-rulerow
+    question: "What does the rule row of a plain view hold for its event type and instead flag and condition?"
+    options:
+      - text: The type for a read, the instead flag true because the rule replaces the select, and the empty tree as the condition because the rule is unconditional
+        correct: true
+      - The type for a read, the instead flag false because the rule adds to the select, and a null condition
+      - All four types at once, with the instead flag true and no condition
+      - The type for an update, since a view is read by the planner rather than the rewriter
+  - id: e-rs-oneeach
+    question: "How many such rules are there in a database, relative to the number of views?"
+    options:
+      - text: One for every view and materialized view, and no view without one
+        correct: true
+      - One for every view, with materialized views having none
+      - One for every view that is automatically updatable
+      - One per view plus two more that the server ships
+  - id: e-rs-rulesflag
+    question: "What is the only difference between a table's relation row and a view's that matters to the rewriter?"
+    options:
+      - text: The rules flag, which is false for a table and true for a view
+        correct: true
+      - The access method, which is zero for a view
+      - The storage file number, which is zero for a view
+      - The kind column, which is what the rewriter reads
+  - id: e-rs-nodetree
+    question: "What does the rule store, and in what form?"
+    options:
+      - text: Not SQL but the server's own type for a serialized node tree, which is the parse tree of the view's query written out in the internal notation
+        correct: true
+      - The text of the query exactly as it was typed
+      - The text of the query normalised and fully qualified
+      - A compiled plan, which is why a view costs nothing at run time
+  - id: e-rs-whytree
+    question: "Why does the rule hold a tree rather than text?"
+    options:
+      - text: So the rewriter can splice it into another query without parsing anything
+        correct: true
+      - So the text can be kept in the dump instead
+      - So the query can be revalidated against the catalogue on every read
+      - So the planner can cost the view separately from the query that uses it
+  - id: e-rs-printback
+    question: "The two functions that print the rule back reconstruct their output from the tree. What follows?"
+    options:
+      - text: The spacing is the server's, and the table name comes back qualified in the rule definition and bare in the view definition
+        correct: true
+      - The output is exactly the text that was typed, down to the case of the keywords
+      - The output is only available while the view is being read
+      - The output differs between the two functions only in the trailing semicolon
+  - id: e-rs-settings
+    question: "A stock database ships exactly two rules that are not views. Where are they, and how do they differ?"
+    options:
+      - text: Both on the settings view and both for an update, differing only in the instead flag
+        correct: true
+      - Both on the settings view, one for a read and one for an update
+      - One on the settings view and one on the statistics view, both for an update
+      - Both on the settings view and both for a read, differing in their conditions
+  - id: e-rs-pgrules
+    question: "The standard view for reading rules shows a view's rule not at all. What does its own definition do, and what does that mean?"
+    options:
+      - text: The last line throws away every rule named for a view, so that view answers what rules somebody has written and the catalogue answers what rules exist
+        correct: true
+      - It filters on the instead flag, so only rules that add to a statement appear
+      - It filters on the event type, so only rules for a write appear
+      - It joins to the relation row, so only rules on tables appear
+  - id: e-rs-plannomention
+    question: "A query against a view is planned with the costs turned off. What does the plan say about the view?"
+    options:
+      - text: Nothing at all, because the rewriter replaced the reference with the view's query tree before the planner ever saw it
+        correct: true
+      - It names the view as a subquery scan over the view's own query
+      - It names the view as a materialize node, since the rule is applied once
+      - It names the view in the verbose form only
+  - id: e-rs-viewoverview
+    question: "A view over a view is read. What does the text of the outer view name, and what does the plan name?"
+    options:
+      - text: The text names the inner view and the plan names neither, because both rules were applied one after the other until nothing but tables was left
+        correct: true
+      - The text names the base table and the plan names the inner view
+      - Both name the inner view, since only one rule is applied per query
+      - The text names the inner view and the plan names it too, as a subquery scan
+  - id: e-rs-grouped
+    question: "A view that groups is given a condition on its output column. How does the planner report it?"
+    options:
+      - text: As a filter on the aggregate, which is a having clause in everything but spelling, since a condition on a sum cannot be pushed below the grouping
+        correct: true
+      - As an index condition on the grouping column
+      - As a one time filter above the aggregate node
+      - As a filter above a subquery scan, which is the boundary the rewriter left
+  - id: e-rs-window
+    question: "A view with a window function is given a condition the window function is ordered the way of. What is the node the planner uses?"
+    options:
+      - text: A run condition, which is the planner stopping the window early
+        correct: true
+      - A filter above the window node, evaluated for every row
+      - A one time filter, since the condition is known before the scan
+      - An index condition, pushed into the scan under the window
+  - id: e-rs-limit
+    question: "A view with a limit is given an outer condition. Why can the rewriter not flatten it?"
+    options:
+      - text: Because the rows the view produces depend on which rows are read first, and pushing the outer condition inside the limit would change which rows the view returns
+        correct: true
+      - Because a limit cannot appear in a rule's action
+      - Because the planner has no node that can combine a limit with a filter
+      - Because the view's rule is marked as conditional, which stops flattening
+  - id: e-rs-subqueryscan
+    question: "What is the one plan shape to recognise from that reading?"
+    options:
+      - text: A filter above a subquery scan, which is a condition that could not be used as an index condition
+        correct: true
+      - A materialize above a limit, which is the rewriter's own boundary node
+      - A nested loop over the view's own rows
+      - A one time filter above a sequential scan
+  - id: e-rs-insertrewrite
+    question: "A simple view is automatically updatable. What happens to an update through it?"
+    options:
+      - text: It is rewritten into an update against the table with the view's own condition arriving as a filter, so it cannot touch a row the view does not show
+        correct: true
+      - It is rewritten into an update against the table with no condition, which is why a view is not a security boundary by default
+      - It is refused unless the view carries the barrier option
+      - It is rewritten into a delete and an insert against the table
+  - id: e-rs-groupedrefuse
+    question: "A view that groups is written to. What is the refusal, and what does the hint name?"
+    options:
+      - text: A detail line saying views containing group by are not automatically updatable, and a hint naming a trigger and a rule
+        correct: true
+      - A detail line saying the view is read only, and no hint at all
+      - A detail line naming the aggregate, and a hint naming the check option
+      - A detail line saying the view does not select from a single table, and a hint naming the barrier option
+  - id: e-rs-matviewstorage
+    question: "Where do a view and a materialized view part company in the catalogue?"
+    options:
+      - text: The view has no storage and no access method because there is nothing to store, while the materialized view has both
+        correct: true
+      - The view has no rule, while the materialized view has one
+      - The view has a kind of its own, while the materialized view is recorded as a table
+      - The view has no owner, since it is an alias rather than a relation
+  - id: e-rs-matviewrule
+    question: "What does a materialized view have that almost nobody expects?"
+    options:
+      - text: The same rule, with the same name and type and instead flag and empty condition
+        correct: true
+      - A second rule, for the refresh statement
+      - No rule at all, since it has rows of its own
+      - A rule with the instead flag false, so that a read adds to the statement
+  - id: e-rs-matviewwhy
+    question: "If the rule is never used, why is it kept?"
+    options:
+      - text: Because that is where the query lives, so that refresh has something to run and the definition can be printed back
+        correct: true
+      - Because the rewriter needs it to decide the relation has rows of its own
+      - Because a dump reads it rather than the relation row
+      - Because the server would otherwise have no way to drop the relation
+  - id: e-rs-dropthe-rule
+    question: "What does the server say when the rule a view is is dropped?"
+    options:
+      - text: That the view requires it, with a hint saying the view can be dropped instead
+        correct: true
+      - That the rule does not exist, since it is internal
+      - That only a superuser may drop a rule named for a view
+      - Nothing, and the view becomes a relation with no storage and no query
+  - id: e-rs-disablerule
+    question: "What does the server say when that rule is disabled?"
+    options:
+      - text: That the operation is not supported for views, which is the server protecting the reader from a view that would return nothing at all
+        correct: true
+      - That the rule is internal and may not be altered
+      - That the rule must be dropped and recreated to change its state
+      - Nothing, and the view returns no rows until it is enabled again
+  - id: e-rs-secondselect
+    question: "What does the server say about a second rule for a read on the same relation?"
+    options:
+      - text: Four blunt words saying it is already a view
+        correct: true
+      - That a relation may have only one instead rule per event
+      - That the second rule must carry a condition
+      - Nothing, and the two rules are applied in name order
+  - id: e-rs-tableselect
+    question: "What does the server say about a rule for a read on a table, and what is the relation afterwards?"
+    options:
+      - text: It is refused outright and the relation stays a table, which is a change worth knowing about for anybody reading older material
+        correct: true
+      - It is accepted and the table becomes a view, which is the old way of making one
+      - It is accepted and the rule is never applied
+      - It is refused and the table is left with its rules flag set
+  - id: e-rs-dropcolumn
+    question: "What are the two refusals from the other end, where a view is replaced?"
+    options:
+      - text: A column cannot be removed and a column cannot be renamed, the second coming with a hint naming the statement that does rename one
+        correct: true
+      - A column cannot be added and a column cannot be reordered
+      - A condition cannot be changed and a join cannot be added
+      - A column type cannot be widened and a default cannot be set
+  - id: e-rs-dependrefuse
+    question: "The base table of a small set of views is dropped. What does the refusal list?"
+    options:
+      - text: The whole lab in dependency order, including the view over the view and the materialized view
+        correct: true
+      - The first dependent object only, with a hint to repeat the drop
+      - The rules rather than the views, since the dependency is on the rule
+      - Nothing beyond a count of dependent objects
+  - id: e-rs-dependrows
+    question: "The dependency rows behind a view are on the rule rather than on the view. What are they?"
+    options:
+      - text: An internal dependency that ties the rule to the view and makes the rule impossible to drop on its own, and ordinary dependencies on the table and the columns the query reads
+        correct: true
+      - Four ordinary dependencies, one per object the query names
+      - One internal dependency on the view and one automatic dependency on the schema
+      - One dependency on the relation and one on each rule the view's query uses
+  - id: e-rs-renamebase
+    question: "A base column is renamed under a view. What happens, and why?"
+    options:
+      - text: The view keeps working with its own column names unchanged, and the definition reads the new base name aliased to the old output name, because a column in the rule is a number rather than a name
+        correct: true
+      - The view breaks and has to be recreated, since the rule holds the old name
+      - The view's own column is renamed with it, since the names are the same object
+      - The rename is refused while the view exists
+  - id: e-rs-barrier
+    question: "Where does the barrier option on a view live, and what did replacing the view to set it do to the rule count?"
+    options:
+      - text: On the relation row where a table's options live, and the rule count was left alone because replacing a view edits its rule in place
+        correct: true
+      - In the rule's condition, and the rule count went up by one
+      - On the relation row, and the rule count went up by one since a second rule was created
+      - In the rule's action, and the rule count was left alone
+  - id: e-rs-selfview
+    question: "A view is replaced with a view over itself. What is accepted, and what is not?"
+    options:
+      - text: The creation is accepted because replacing a view checks the column list rather than the query, and the reading fails because the rewriter applies the rule to the result of applying the rule
+        correct: true
+      - The creation is refused, since a rule may not name the relation it is attached to
+      - The creation is accepted and the reading returns no rows
+      - The creation is accepted and the reading works, since the rewriter stops at one pass
+  - id: e-rs-selfplan
+    question: "Why does even asking for the plan of that view fail?"
+    options:
+      - text: Because the rewriter runs before the planner
+        correct: true
+      - Because the planner detects the recursion and refuses to cost it
+      - Because the plan would be infinitely large
+      - Because an explain against a view is executed rather than planned
+  - id: e-rs-mysqlalgorithm
+    question: "MySQL has views and no rules. What does it have in place of the choice the rewriter makes?"
+    options:
+      - text: An algorithm clause that can be written down per view, whose undefined value is the server saying it will decide for itself
+        correct: true
+      - A hint on the query that uses the view
+      - A session setting that chooses for every view at once
+      - Nothing, since MySQL always flattens a view
+  - id: e-rs-mysqlmerge
+    question: "What do MySQL's two algorithms correspond to?"
+    options:
+      - text: A merge is the rewriter's flattening and a temporary table is its boundary, reported as two rows in the plan
+        correct: true
+      - A merge is a join and a temporary table is a materialized view
+      - A merge is a subquery scan and a temporary table is a co-routine
+      - A merge is a rule and a temporary table is a trigger
+  - id: e-rs-mysqldefinition
+    question: "How does MySQL store the definition of a view?"
+    options:
+      - text: Rewritten and fully qualified with every column aliased to itself, which is the server's normalised form of what was typed
+        correct: true
+      - Exactly as typed, down to the case of the keywords
+      - As a parse tree, like Postgres
+      - Only in the binary log, which is where a dump reads it from
+  - id: e-rs-sqlitetext
+    question: "How does SQLite keep a view?"
+    options:
+      - text: As a row in its schema table holding the text of the statement that made it, down to the lower case keywords
+        correct: true
+      - As a parse tree in the file header
+      - As a normalised and fully qualified statement, like MySQL
+      - As a rule in a catalogue of its own
+  - id: e-rs-sqliteflatten
+    question: "Does SQLite flatten a view, and what makes that different from Postgres?"
+    options:
+      - text: Yes, but as an optimizer transformation rather than a rule system, so nothing in the plan mentions the view
+        correct: true
+      - No, since it has no rewriter at all
+      - Yes, and the plan reports it as a rule being applied
+      - Only for a view over a single table, which is where it keeps the text
+  - id: e-rs-sqlitecoroutine
+    question: "What is SQLite's name for the boundary case the other two engines call a subquery scan and a temporary table?"
+    options:
+      - text: A co-routine, which is the engine running the view's query as a separate program and feeding its rows to the outer query one at a time
+        correct: true
+      - A materialization, which is the engine writing the view's rows to a temporary file
+      - A sub-plan, which is the engine planning the view on its own
+      - A view scan, which is the only place its plans name a view
+  - id: e-di-joinrefuse
+    question: "A view over a join of two tables is written to. What does the detail line say, and what does the hint name?"
+    options:
+      - text: That views which do not select from a single table or view are not automatically updatable, with a hint naming an instead of trigger or an unconditional do instead rule
+        correct: true
+      - That the view contains a join, with a hint naming the check option
+      - That the view is read only, with no hint at all
+      - That the view must carry the barrier option, with a hint naming the statement that sets it
+  - id: e-di-unconditional
+    question: "Which word in that hint is the one to keep, and why?"
+    options:
+      - text: Unconditional, because a conditional instead rule is accepted and leaves the view not updatable all the same
+        correct: true
+      - Instead, because an also rule cannot be attached to a view at all
+      - Trigger, because the rule form is deprecated
+      - Rule, because a trigger cannot make a join view writable
+  - id: e-di-eventtypes
+    question: "What are the four values of the event type column on a rule?"
+    options:
+      - text: One for a read, two for an update, three for an insert and four for a delete
+        correct: true
+      - One for an insert, two for an update, three for a delete and four for a read
+      - One for a read, two for an insert, three for an update and four for a delete
+      - One for a before event, two for an after event, three for an instead event and four for a drop
+  - id: e-di-relhasrules
+    question: "Three rules are created on a join view. Which relation carries the rules flag afterwards, and why?"
+    options:
+      - text: The view, because a rule is attached to the relation the statement names
+        correct: true
+      - The table the rules write to, because that is where the rows land
+      - Both, since the rule depends on both relations
+      - Neither, since the flag is only set for a rule the server created itself
+  - id: e-di-tags
+    question: "A write goes through such a rule. What does the client see?"
+    options:
+      - text: An ordinary command tag, so the client cannot tell it went through a rule
+        correct: true
+      - A tag naming the table the rule wrote to
+      - A zero row tag, since the statement the client sent was replaced
+      - A notice above the tag saying a rule was applied
+  - id: e-di-returning
+    question: "An insert with a returning clause against such a view is refused. What does the hint ask for?"
+    options:
+      - text: An unconditional do instead rule with a returning clause of its own, so the returning list is something the rule's author has to provide
+        correct: true
+      - An instead of trigger, which is the only mechanism that supports a returning clause
+      - The check option, which is what makes the output list available
+      - A second rule for the read event, which is where the returning list comes from
+  - id: e-di-returningposition
+    question: "The rule is given a returning list. How does the client's returning list match it?"
+    options:
+      - text: By position rather than by name, which is proved by putting a literal in the rule's third column and reading it back through the view's third column
+        correct: true
+      - By name, which is why the rule's list has to use the view's column names
+      - By type, with the server reordering the columns to match
+      - Not at all, since the client's list is taken from the view's definition
+  - id: e-di-macro
+    question: "One insert with one call to a sequence is run against a view carrying two rules that both use the new row. Where does the sequence end up?"
+    options:
+      - text: At two, because the new row is a macro substituted into each action rather than a value passed into it
+        correct: true
+      - At one, because the statement evaluated the call once before the rules ran
+      - At one, because the server caches the value for the whole statement
+      - At three, once for the statement and once per rule
+  - id: e-di-volatile
+    question: "What does that make a volatile expression in a statement against a view with rules?"
+    options:
+      - text: A bug waiting rather than a style question
+        correct: true
+      - A performance question, since the expression is evaluated more than once
+      - Safe, since the server evaluates such an expression before rewriting
+      - Refused outright, which is how the server protects the reader
+  - id: e-di-statement
+    question: "Five rows are inserted in one statement through a view with an instead rule and an also rule. What is left, and why?"
+    options:
+      - text: Five table rows and five log rows, because the action was rewritten to cover the whole statement rather than called five times
+        correct: true
+      - Five table rows and one log row, because the also rule is a statement level action
+      - One table row and one log row, because the action replaced the statement
+      - Five table rows and five log rows, because the action was called once per row
+  - id: e-di-granularity
+    question: "What is the granularity of a rule against that of a trigger, and what records which was wanted?"
+    options:
+      - text: The statement against the row, and nothing in the catalogue says which one somebody wanted
+        correct: true
+      - The row against the statement, and the level clause records it
+      - Both are the statement, and the instead flag records the difference
+      - Both are the row, and the event type records the difference
+  - id: e-di-alsoorder
+    question: "Two rules that add to the same event are created in one order and named in another. In what order do their actions run?"
+    options:
+      - text: In the order of their names
+        correct: true
+      - In the order they were created in
+      - In the order of their event types
+      - In no defined order, which is why a log needs a sequence
+  - id: e-di-alsoinstead
+    question: "Does an instead rule suppress the also rules on the same event?"
+    options:
+      - text: No, the instead action runs too and so do all the also actions
+        correct: true
+      - Yes, which is what instead means
+      - Only when the instead rule carries a condition
+      - Only on a view, where an instead rule replaces the whole statement
+  - id: e-di-nothingtable
+    question: "A rule with no action at all is attached to the delete event of a table. What does a delete then do?"
+    options:
+      - text: Reports a tag of zero rows with an exit status of zero and leaves every row in place
+        correct: true
+      - Reports an error saying the rule has no action
+      - Reports the real row count and leaves the rows in place
+      - Removes the rows anyway, since an empty action is ignored
+  - id: e-di-nothingtree
+    question: "What does the server store for such a rule?"
+    options:
+      - text: A query tree with a command type that is not one of the four
+        correct: true
+      - An empty string, which is what makes it a no action rule
+      - A null action, which is why the rule cannot be printed back
+      - The same tree as a do also rule with an empty statement list
+  - id: e-di-disableasymmetry
+    question: "What is the asymmetry between disabling a rule on a table and on a view?"
+    options:
+      - text: A rule on a table can be turned off with an ordinary alter table and one on a view cannot
+        correct: true
+      - A rule on a view can be turned off and one on a table cannot
+      - Both can be turned off, but only a rule on a table can be re-enabled
+      - Neither can be turned off, which is why the session setting exists
+  - id: e-di-onconflict
+    question: "What does the server say about an insert with an on conflict clause against a relation with rules?"
+    options:
+      - text: That the clause cannot be used with a table that has insert or update rules
+        correct: true
+      - That the clause is not supported for relations with rules, in a detail line
+      - That the view is not automatically updatable
+      - Nothing, since the clause is applied to the rule's target table
+  - id: e-di-merge
+    question: "What does the server say about a merge against such a relation?"
+    options:
+      - text: That the merge cannot be executed, with a detail line saying merge is not supported for relations with rules
+        correct: true
+      - That the clause cannot be used with a table that has insert or update rules
+      - That the view is not automatically updatable, with a hint naming a trigger
+      - Nothing, since a merge is rewritten into the rule's own actions
+  - id: e-di-copyhint
+    question: "A copy into such a view is refused. What does the hint name, and what is the server saying?"
+    options:
+      - text: Only the instead of trigger and not the rule, which is the server saying out loud that one of the two mechanisms is better
+        correct: true
+      - Both the trigger and the rule, as every other hint does
+      - Only the rule, since a copy cannot go through a trigger
+      - Nothing at all, since the refusal carries no hint
+  - id: e-di-checkoption
+    question: "Why can a view made writable by a rule not carry the check option?"
+    options:
+      - text: Because the check option is supported only on an automatically updatable view, so the condition has to be written into the rule by hand
+        correct: true
+      - Because the check option is only supported with an instead of trigger
+      - Because a rule's condition already acts as a check option
+      - Because the check option would be evaluated twice, once per action
+  - id: e-di-conditional
+    question: "A conditional instead rule is created on a view. What is the state of the view afterwards, even for a row the condition matches?"
+    options:
+      - text: Not updatable, with a detail line saying views with conditional do instead rules are not automatically updatable
+        correct: true
+      - Updatable for a matching row and not for any other
+      - Updatable, with the condition arriving as a filter
+      - Refused at creation, since a rule on a view may not carry a condition
+  - id: e-di-nothingview
+    question: "A rule with no action is attached to the insert event of a view. What does an insert then report?"
+    options:
+      - text: A tag of zero rows, so the write is accepted and discarded in silence
+        correct: true
+      - An error saying the view is not updatable
+      - The real row count, with the rows going nowhere
+      - A notice saying the rule had no action
+  - id: e-di-recursion
+    question: "An also rule whose action writes to the view it is attached to is created. When does it fail, and with what?"
+    options:
+      - text: At the first insert, with the same infinite recursion message a self referencing view gives, since the rewriter applies the rule to the result of applying the rule
+        correct: true
+      - At creation, with a message saying a rule may not name its own relation
+      - At the first insert, with a stack depth error from the executor
+      - Never, since the rewriter stops after one pass
+  - id: e-di-triggerreturning
+    question: "An instead of trigger does the same job. What does a returning clause need?"
+    options:
+      - text: Nothing added, because the trigger returns the new row and the server reads the returning list off that
+        correct: true
+      - The same hand written list a rule needs
+      - A second trigger for the read event
+      - The check option, which is where the output list comes from
+  - id: e-di-triggerempty
+    question: "Why does the view's join column come back empty through that trigger?"
+    options:
+      - text: Because the row the trigger returned has nothing in it for that column
+        correct: true
+      - Because the server reads the returning list from the view's definition instead
+      - Because the join column is not part of the new row at all
+      - Because the trigger fires before the join is evaluated
+  - id: e-di-triggerperrow
+    question: "Five rows are inserted in one statement through that trigger. How many log rows arrive?"
+    options:
+      - text: Five, because the trigger fires once per row
+        correct: true
+      - One, because the statement is the unit
+      - Five, but only when the trigger is declared for each row rather than for each statement
+      - Two, one for the statement and one for the last row
+  - id: e-di-triggercopy
+    question: "What does a copy of two rows into that view do?"
+    options:
+      - text: It goes through, because the hint said it would and the rule could not
+        correct: true
+      - It is refused in the same words the rule gave
+      - It goes through but writes one row, since the trigger is statement level
+      - It is refused unless the trigger is declared for each statement
+  - id: e-di-triggeronce
+    question: "One call to a sequence is made in a statement through that trigger. Where does the sequence end up, and what does that settle?"
+    options:
+      - text: At one, which is the same reading as the macro section with the opposite answer and is the clearest statement of the difference between the two mechanisms
+        correct: true
+      - At two, because the trigger body uses the new row twice
+      - At one, because a trigger cannot see a volatile expression at all
+      - At zero, because the trigger returns the row before the default is evaluated
+  - id: e-di-rulewins
+    question: "A view has both a rule and an instead of trigger for the same event. Which runs, and why?"
+    options:
+      - text: The rule, and the trigger never runs at all, because the rewriter runs before the executor so there is no statement left against the view by the time a trigger could fire
+        correct: true
+      - The trigger, because a trigger is checked first and a rule is a fallback
+      - Both, the rule first and the trigger on the rewritten statement
+      - Neither, and the write is refused as ambiguous
+  - id: e-di-dropuser
+    question: "How does a user rule's dependency shape differ from the rule a view is?"
+    options:
+      - text: The automatic one is internal and cannot be dropped on its own while a user rule is an ordinary dependency that drops with one statement
+        correct: true
+      - Both are internal, which is why neither can be dropped
+      - The user rule is internal too, but its dependency is on the table rather than the view
+      - The user rule has no dependency rows at all
+  - id: e-di-alsonotwritable
+    question: "Does an also rule on its own make a view writable?"
+    options:
+      - text: No, since only an unconditional instead rule does that
+        correct: true
+      - Yes, as long as its action writes to a single table
+      - Yes, as long as there is one per event
+      - Only in combination with the check option
+  - id: e-di-mysqlupdatable
+    question: "What does MySQL say about a join view, and what is it doing?"
+    options:
+      - text: That it is updatable, with the insert landing in the base table and no rule and no trigger written anywhere, which is the opposite decision from Postgres and is the server guessing
+        correct: true
+      - That it is not updatable, in the same words Postgres uses
+      - That it is updatable only with the merge algorithm
+      - That it is updatable only once a before trigger has been attached
+  - id: e-di-mysqltimings
+    question: "What are the only timings a MySQL trigger has, and what follows for a view?"
+    options:
+      - text: Before and after, so the instead of timing is a syntax error and a before trigger on a view is refused because the relation is not a base table
+        correct: true
+      - Before and after and instead of, with the last one only valid on a view
+      - Instead of alone, which is why its views are updatable
+      - Before and after, both of which work on a view
+  - id: e-di-sqliteprepare
+    question: "Where does SQLite refuse a write to a view, and what does it then accept?"
+    options:
+      - text: In prepare, and it then accepts an instead of insert trigger, which is the one mechanism of the two that it has
+        correct: true
+      - At execution, and it then accepts a rule
+      - In prepare, and it accepts nothing at all
+      - At execution, and it then accepts a before trigger
+  - id: e-di-sqlitemaster
+    question: "What does that SQLite trigger look like in the schema table, and how does it behave for a two row statement?"
+    options:
+      - text: A row whose table name is the view, firing per row so that two rows are added
+        correct: true
+      - A row whose table name is the base table, firing once for the statement
+      - Two rows, one for the view and one for the base table
+      - A row with no table name, since a trigger on a view has no relation
+  - id: e-di-createrule
+    question: "What do MySQL and SQLite both say about a create rule statement?"
+    options:
+      - text: Both treat it as a syntax error, SQLite putting the caret under the word
+        correct: true
+      - MySQL accepts and ignores it while SQLite refuses it
+      - Both accept it and store it in their schema tables
+      - Both refuse it with a message saying rules are not supported
+  - id: e-rt-samejob
+    question: "A rule and an after row trigger are written to do the same job. What does the rule need that the trigger does?"
+    options:
+      - text: No function at all, since the rule does the work in one statement
+        correct: true
+      - A function with no arguments returning the trigger pseudo type
+      - A function returning the event trigger pseudo type
+      - The same function, called from the rule's action
+  - id: e-rt-catalogue
+    question: "The catalogue rows of the two are read side by side. What does the rule's instead flag say, and what does the trigger's type column say?"
+    options:
+      - text: The instead flag is false so the rule adds to the statement, and the type column says after and for each row
+        correct: true
+      - The instead flag is true so the rule replaces the statement, and the type column says before and for each row
+      - The instead flag is false, and the type column says after and for each statement
+      - Both columns say the same thing, which is why the two are interchangeable
+  - id: e-rt-twoplans
+    question: "An insert of five rows through a do also rule is planned and executed with the timings off. What comes back?"
+    options:
+      - text: Two plans, because the rewriter turned the insert into two inserts and the planner planned both
+        correct: true
+      - One plan with the rule's action as a subplan
+      - One plan with a line underneath it reporting the rule and its call count
+      - Two plans, one of which is the rule's condition evaluated once
+  - id: e-rt-triggerline
+    question: "The same five rows go through the trigger instead. What does the plan say?"
+    options:
+      - text: One plan with one line underneath it naming the trigger and the number of calls it made, which is the only place the planner reports a trigger at all
+        correct: true
+      - Two plans, one for the insert and one for the trigger's body
+      - One plan with the trigger's body as a subplan
+      - One plan with no mention of the trigger anywhere
+  - id: e-rt-costargument
+    question: "What is the cost argument, stated from those two readings?"
+    options:
+      - text: The rule's work is a second plan planned once and executed once, while the trigger's work is five calls into a procedural language each with a plan of its own that is never shown
+        correct: true
+      - The rule's work is five rewrites and the trigger's work is one call
+      - The rule's work is free because it happens before planning
+      - Both do the same work, and the difference is only in how the plan reports it
+  - id: e-rt-transition
+    question: "What is the middle ground between the two, and what does its plan line say?"
+    options:
+      - text: A statement trigger with a transition table, reported as one call for the whole statement, with the rows arriving in a named relation the body reads like a table
+        correct: true
+      - A constraint trigger, reported as one call per transaction
+      - A conditional rule, reported as one plan with a one time filter
+      - A before row trigger, reported as one call with no rows
+  - id: e-rt-functioncounts
+    question: "Two thousand rows go each way with the function counters cleared first. What does the function statistics view show?"
+    options:
+      - text: Two thousand calls for the trigger's function and no row at all for the rule side, since the rule's work needed no function
+        correct: true
+      - Two thousand calls for each, since both did the same work
+      - One call for the rule side, which is the rewritten statement
+      - No rows at all for either, since function tracking does not cover triggers
+  - id: e-rt-zerorows
+    question: "An insert that generates no rows is run against both sides. What happens, and why is it the clearest statement of the difference?"
+    options:
+      - text: Neither writes a log row, but the rule's action was rewritten into the statement and executed and inserted nothing while the row trigger was not called once
+        correct: true
+      - The rule writes one log row with a null and the trigger writes none
+      - Both are skipped entirely, since there is nothing to rewrite and nothing to fire
+      - The trigger writes one log row for the statement and the rule writes none
+  - id: e-rt-conditionplan
+    question: "A rule carries a condition that is false for the row being inserted. What does the plan of the insert hold?"
+    options:
+      - text: The second action still, with the condition arriving as a one time filter that throws the whole node away
+        correct: true
+      - Only the first action, since the rewriter dropped the second
+      - The second action with the condition as an ordinary filter evaluated per row
+      - Nothing extra, since a false condition is evaluated during rewriting
+  - id: e-rt-conditionwhen
+    question: "How does a rule's condition differ from a trigger's own condition clause?"
+    options:
+      - text: A rule's condition is planned while a trigger's is evaluated for each row at run time
+        correct: true
+      - A rule's condition is evaluated per row and a trigger's is planned
+      - A rule's condition may only name the new row and a trigger's may name either
+      - They are the same mechanism under two names
+  - id: e-rt-fourevents
+    question: "Why is the statement that empties a table not something a rule can fire for?"
+    options:
+      - text: Because the four events are a read and an insert and an update and a delete, and there is no fifth
+        correct: true
+      - Because it is a data definition command rather than a data change
+      - Because it is caught by an event trigger instead
+      - Because it is a statement level operation and a rule is row level
+  - id: e-rt-nodefer
+    question: "Why can a rule not be deferred?"
+    options:
+      - text: Because a rule happens during rewriting and rewriting has finished by the time anything could be deferred to
+        correct: true
+      - Because only a constraint may be deferred and a rule is not one
+      - Because a rule has no transaction of its own
+      - Because deferral is a property of the action rather than the rule
+  - id: e-rt-withquery
+    question: "A rule's action is written as a common table expression that uses the new row. What does the server say?"
+    options:
+      - text: That it cannot refer to the new row within a with query, because the macro is substituted into the query and a with query is planned on its own
+        correct: true
+      - That a with query is not allowed in a rule action at all
+      - Nothing, and the new row arrives as a null
+      - That the with query must be unconditional
+  - id: e-rt-oldnew
+    question: "What does the server say about the new row in a delete rule and the old row in an insert rule?"
+    options:
+      - text: It names the event and the row in six words each, since each event has one row available to it and not the other
+        correct: true
+      - Nothing, since both rows exist for every event and are null where they do not apply
+      - That both rows may only be used in an update rule
+      - That the row must be named in the condition before it can be used in the action
+  - id: e-rt-notify
+    question: "What is the first of the two things only a rule can do?"
+    options:
+      - text: Send a notification with no function anywhere, its definition printing the notify statement back
+        correct: true
+      - Write to a table in another database
+      - Fire inside a transaction that has already committed
+      - Replace the statement the client sent, which a trigger cannot do
+  - id: e-rt-forread
+    question: "What is the second, and what is that mechanism called?"
+    options:
+      - text: Fire for a read, which is the mechanism called a view, there being no trigger timing for a read at all
+        correct: true
+      - Fire for the statement that empties a table, which is called a truncate rule
+      - Fire once per transaction, which is called a constraint rule
+      - Fire for a schema change, which is called an event rule
+  - id: e-rt-truncatetrigger
+    question: "What can a trigger fire for that no rule can see?"
+    options:
+      - text: The statement that empties a table, with an after truncate trigger declared for each statement
+        correct: true
+      - A read, with an instead of select trigger
+      - A schema change, with an event trigger on the same relation
+      - A notification, which only a trigger may send
+  - id: e-rt-constraint
+    question: "What is the other thing only a trigger can be?"
+    options:
+      - text: A constraint, and therefore deferred to the end of the transaction
+        correct: true
+      - Conditional, since a rule may not carry a condition
+      - Attached to a view, since a rule may only be attached to a table
+      - Owned by an extension, since a rule may not be
+  - id: e-rt-tablerule
+    question: "An unconditional instead rule on a table sends its writes elsewhere, and a trigger sits on the table the client names. What fires?"
+    options:
+      - text: Nothing, because by the time the executor started there was no insert into that table left to fire it
+        correct: true
+      - The trigger fires first and the rule rewrites what is left
+      - Both fire, the rule during rewriting and the trigger during execution
+      - The trigger fires with an empty new row
+  - id: e-rt-replica
+    question: "An insert is made in replica mode against that table, with the rule in its ordinary state. What happens?"
+    options:
+      - text: The statement runs as written and the row lands in the table the client named, because the ordinary state means origin sessions only
+        correct: true
+      - The rule applies as usual, since replica mode only affects triggers
+      - The statement is refused, since a rule may not be applied in replica mode
+      - The row lands in the rule's target table and a notice says replica mode was in force
+  - id: e-rt-replicatrap
+    question: "What is the trap in that reading?"
+    options:
+      - text: The default state of a rule sounds like something that is always on and is not, so the destination of every write through that table changes with no error and no notice anywhere
+        correct: true
+      - Replica mode has to be set by a superuser, so most sessions cannot reach it
+      - The rule is disabled permanently once replica mode has been used
+      - The rule applies but its action runs in the wrong transaction
+  - id: e-rt-replicastates
+    question: "How many enabled states does a rule have, and what does the fourth one mean?"
+    options:
+      - text: Four, the same as a trigger, the fourth being the one that always applies
+        correct: true
+      - Two, enabled and disabled, where a trigger has four
+      - Three, origin and replica and disabled
+      - Four, but the fourth is reserved and has no effect on a rule
+  - id: e-rt-errorplace
+    question: "A rule's action collides with an existing key. What does the client see?"
+    options:
+      - text: A message naming a constraint on a table the client never mentioned, with no line anywhere saying a rule was involved
+        correct: true
+      - A message naming the rule and the relation it is attached to
+      - A message naming the view and a context line naming the rule's action
+      - A message naming the constraint and a hint naming the rule
+  - id: e-rt-errorrollback
+    question: "What is left after that collision?"
+    options:
+      - text: Nothing, since the base insert was rolled back with it
+        correct: true
+      - The base row, since only the rule's action failed
+      - The base row and a log row, since the actions are independent
+      - Nothing in the base table and the log row, which committed first
+  - id: e-rt-errortrigger
+    question: "The same collision happens inside a trigger instead. What does the client see that it did not before?"
+    options:
+      - text: Two more lines, one naming the statement inside the body and one naming the function and the line number in it
+        correct: true
+      - One more line naming the trigger
+      - A hint naming the function to look in
+      - Nothing more, since both mechanisms report the same thing
+  - id: e-rt-dependdrop
+    question: "A rule's action calls a function. What does the server say when the function is dropped?"
+    options:
+      - text: That the rule on the relation depends on the function, naming both
+        correct: true
+      - Nothing, since a rule holds a tree rather than a reference
+      - That the function is used by a view, naming the view only
+      - That the function has dependent objects, without naming them
+  - id: e-rt-serverviews
+    question: "Where does the server itself use the rule system?"
+    options:
+      - text: For one job constantly, which is views, and twice for one special case on the settings view
+        correct: true
+      - For foreign keys, which is why the rule catalogue is never empty
+      - For partition routing, one rule per partition
+      - Nowhere, which is why almost nobody writes one
+  - id: e-rt-servertriggers
+    question: "How many triggers of its own does the server put on its catalog tables?"
+    options:
+      - text: None at all
+        correct: true
+      - One per catalogue that has a dependency, which is seventeen
+      - Two, both on the settings view
+      - One per foreign key between catalogues
+  - id: e-rt-mysqllevel
+    question: "What does MySQL say about a trigger declared for each statement, and what is its only level?"
+    options:
+      - text: It is a syntax error, and the standard view says the orientation is row for every trigger it lists
+        correct: true
+      - It is accepted and reported as statement in the standard view
+      - It is accepted and silently treated as for each row
+      - It is a syntax error, and the standard view reports no orientation at all
+  - id: e-rt-mysqltruncate
+    question: "In MySQL the statement that empties a table is run against a table with a delete trigger. What happens, and why does it matter more there than in Postgres?"
+    options:
+      - text: No delete trigger fires, and it matters more because a trigger is the only mechanism there is
+        correct: true
+      - The delete trigger fires once for the statement, which is the one statement level case
+      - The delete trigger fires once per row, as a delete would
+      - The statement is refused while a delete trigger exists
+  - id: e-rt-sqlitelevel
+    question: "What does SQLite say about a trigger declared for each statement, and how does a per row trigger behave for a three row insert?"
+    options:
+      - text: It is a syntax error with the engine pointing at the word, and the per row trigger logs three rows
+        correct: true
+      - It is accepted, and the per row trigger logs one row
+      - It is a syntax error, and the per row trigger logs one row for the statement
+      - It is accepted and ignored, and the per row trigger logs three rows
+  - id: e-rt-sqlitetruncate
+    question: "How are all the rows of a SQLite table removed, and what does that do to a delete trigger?"
+    options:
+      - text: With a delete carrying no condition, which fires the trigger once per row because there is no statement that empties a table
+        correct: true
+      - With a truncate statement, which fires nothing
+      - With a drop and a recreate, which fires nothing
+      - With a delete carrying no condition, which fires the trigger once for the statement
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, builds the tables and routines it needs, and drops anything it created on the way in, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    An event trigger fires for every schema change in the database, including the ones a later section of the same task makes, so attach each one only around the statements it is meant to see and drop it again straight afterwards. A body that raises refuses the command that fired it, which is the point of a guard and a nuisance everywhere else, and the setting that turns every event trigger in the session off is the way back out. Every task here ends with a count of the event triggers it left behind, and that count is zero.
+
+    Many of these readings are an error the server raised, which psql writes on its standard error stream, so redirect both streams into the file. Where a task asks for an exit status, write it as the word exit and the number on a line of its own, immediately after the output it belongs to, because a status read later is the status of whatever ran last.
+
+  tasks:
+    - id: p-et-basics
+      title: A trigger on a command, what it catches and the one switch
+      goal: |
+        Work in `/home/learner/lab/exam-et/one`. Nothing is built for you.
+
+        Name every object with an `ea_` prefix, drop anything left from an earlier run before you start, and keep each event trigger function body in a file so that it can be read before it is created.
+
+        Record in `catalogue.txt` the count of event triggers in a stock database, the column names of the event trigger catalogue in order, the shared flag of both trigger catalogues, and the count of functions in the catalogue schema whose result type is the event trigger pseudo type, then the body of a function that raises a notice naming the event and the tag, then that function's catalogue row giving its name and argument count and printed result type and volatility letter.
+
+        Record in `events.txt` the error and exit status of calling the function directly, of declaring an argument for one, and of writing the body in plain SQL, then each of the five event names accepted in turn inside a transaction that is rolled back, each with its exit status, then the error and status a sixth name gives, then the count of event triggers left.
+
+        Record in `caught.txt` the notices and command tag of five commands that fire a trigger on the start and the end event, which are a comment and a create schema and a grant and a create table as and one create table that builds a sequence and two indexes behind it, then the four tags of four commands that raise nothing at all, then the catalogue row of a trigger filtered to two tags with the notices and tags of the three commands it is offered, then the error and status of three filters the server refuses.
+
+        Record in `log.txt` the body of a function that writes one row per command into a log table, the rows three changes in one transaction leave, the count of distinct transactions and timestamps behind them, the rows and the table a rolled back command leaves, the settings row of the switch, the rows and the table a command run with the switch off leaves, the four states of the enabled column one at a time, the two lines a schema dump prints for the trigger, and the count of event triggers and of your own relations left at the end.
+      folder: /home/learner/lab/exam-et/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-et/one
+        rm -f /home/learner/lab/exam-et/one/catalogue.txt /home/learner/lab/exam-et/one/events.txt /home/learner/lab/exam-et/one/caught.txt /home/learner/lab/exam-et/one/log.txt
+      hints:
+        - 'The five event names can be tried without leaving anything attached by creating the trigger inside a transaction and rolling it back, which is the only safe way to accept the one that fires for every connection.'
+        - 'Commands on event triggers do not fire event triggers, so a trigger can always be dropped and the four states of its enabled column can be set with the trigger watching.'
+        - 'A notice arrives on the standard error stream and the command tag on standard output, so point both at the file in that order.'
+        - 'The transactions behind a group of log rows are easier to assert as a count of distinct values than as the values themselves, which change every run.'
+      checks:
+        - name: "The catalogue, the function and what it may not be"
+          run: cd /home/learner/lab/exam-et/one && test -s catalogue.txt && cat catalogue.txt
+          expect: |
+            the count of event triggers in this database:
+            0
+            the columns of the catalogue:
+            oid evtname evtevent evtowner evtfoid evtenabled evttags
+            the shared flag of both trigger catalogues:
+            pg_event_trigger|f
+            pg_trigger|f
+            the count of catalogue functions returning the type:
+            1
+            the function body:
+            create function ea_f1() returns event_trigger language plpgsql as $$
+            begin
+              raise notice 'ea_f1 % %', tg_event, tg_tag;
+            end;
+            $$;
+            its catalogue row:
+            ea_f1|0|event_trigger|v
+        - name: "The five events and three refusals"
+          run: cd /home/learner/lab/exam-et/one && test -s events.txt && cat events.txt
+          expect: |
+            calling it directly:
+            ERROR:  trigger functions can only be called as triggers
+            CONTEXT:  compilation of PL/pgSQL function "ea_f1" near line 1
+            exit 1
+            a declared argument:
+            ERROR:  event trigger functions cannot have declared arguments
+            CONTEXT:  compilation of PL/pgSQL function "ea_bad" near line 1
+            exit 1
+            a plain SQL body:
+            ERROR:  SQL functions cannot return type event_trigger
+            exit 1
+            the five events accepted in turn:
+            ddl_command_start:
+            exit 0
+            ddl_command_end:
+            exit 0
+            sql_drop:
+            exit 0
+            table_rewrite:
+            exit 0
+            login:
+            exit 0
+            a sixth name:
+            ERROR:  unrecognized event name "ddl_command_middle"
+            exit 1
+            event triggers left:
+            0
+        - name: "What fires, what does not, and the tag filter"
+          run: cd /home/learner/lab/exam-et/one && test -s caught.txt && cat caught.txt
+          expect: |
+            five commands that fire:
+            NOTICE:  ea_f1 ddl_command_start COMMENT
+            NOTICE:  ea_f1 ddl_command_end COMMENT
+            COMMENT
+            NOTICE:  ea_f1 ddl_command_start CREATE SCHEMA
+            NOTICE:  ea_f1 ddl_command_end CREATE SCHEMA
+            CREATE SCHEMA
+            NOTICE:  ea_f1 ddl_command_start GRANT
+            NOTICE:  ea_f1 ddl_command_end GRANT
+            GRANT
+            NOTICE:  ea_f1 ddl_command_start CREATE TABLE AS
+            NOTICE:  ea_f1 ddl_command_end CREATE TABLE AS
+            SELECT 1
+            NOTICE:  ea_f1 ddl_command_start CREATE TABLE
+            NOTICE:  ea_f1 ddl_command_end CREATE TABLE
+            CREATE TABLE
+            four commands that raise nothing:
+            ANALYZE
+            VACUUM
+            SET
+            TRUNCATE TABLE
+            a tag filter:
+            ea_f2|ddl_command_end|O|{"CREATE TABLE","DROP TABLE"}
+            NOTICE:  ea_f1 ddl_command_end CREATE TABLE
+            CREATE TABLE
+            CREATE VIEW
+            NOTICE:  ea_f1 ddl_command_end DROP TABLE
+            DROP TABLE
+            three refusals:
+            ERROR:  filter value "CREATE WIDGET" not recognized for filter variable "tag"
+            exit 1
+            ERROR:  unrecognized filter variable "tag_name"
+            exit 1
+            ERROR:  event triggers are not supported for SELECT
+            exit 1
+        - name: "A log of every schema change and the switch that stops it"
+          run: cd /home/learner/lab/exam-et/one && test -s log.txt && cat log.txt
+          expect: |
+            the function that fills a log:
+            create function ea_f4() returns event_trigger language plpgsql as $$
+            begin
+              insert into ea_log (tx, ts, ev, tag)
+                values (pg_current_xact_id()::text, transaction_timestamp(), tg_event, tg_tag);
+            end;
+            $$;
+            three changes in one transaction:
+            1|ddl_command_end|CREATE TABLE
+            2|ddl_command_end|CREATE TABLE
+            3|ddl_command_end|CREATE INDEX
+            the transactions and timestamps behind them:
+            1|1
+            a rolled back command:
+            0|0
+            the switch:
+            event_triggers|on|superuser|bool
+            0|1
+            the four states of the enabled column:
+            ea_e3|D
+            ea_e3|O
+            ea_e3|R
+            ea_e3|A
+            what a dump says:
+            CREATE EVENT TRIGGER ea_e3 ON ddl_command_end
+               EXECUTE FUNCTION public.ea_f4();
+            event triggers and relations left:
+            0|0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-et/one
+        rm -f catalogue.txt events.txt caught.txt log.txt ea1.sql ea2.sql
+        psql -w -q -c "set event_triggers = off" -c "drop event trigger if exists ea_e1" -c "drop event trigger if exists ea_e2" -c "drop event trigger if exists ea_e3" -c "drop event trigger if exists ea_s1" -c "drop event trigger if exists ea_n1" -c "drop event trigger if exists ea_f2" -c "drop event trigger if exists ea_f3" 2>/dev/null
+        psql -w -q -c "drop view if exists ea_v1 cascade" -c "drop table if exists ea_t1, ea_t2, ea_t3, ea_l1, ea_l2, ea_l3, ea_l4, ea_log cascade" -c "drop schema if exists ea_sc cascade" -c "drop function if exists ea_f1(), ea_f4() cascade" 2>/dev/null
+        echo "the count of event triggers in this database:" > catalogue.txt
+        psql -w -d learner -tAc "select count(*) from pg_event_trigger" >> catalogue.txt
+        echo "the columns of the catalogue:" >> catalogue.txt
+        psql -w -d learner -tAc "select string_agg(attname, ' ' order by attnum) from pg_attribute where attrelid = 'pg_event_trigger'::regclass and attnum > 0" >> catalogue.txt
+        echo "the shared flag of both trigger catalogues:" >> catalogue.txt
+        psql -w -d learner -tA -F '|' -c "select relname, relisshared from pg_class where relname in ('pg_event_trigger', 'pg_trigger') order by relname" >> catalogue.txt
+        echo "the count of catalogue functions returning the type:" >> catalogue.txt
+        psql -w -d learner -tAc "select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'pg_catalog' and p.prorettype = 'event_trigger'::regtype" >> catalogue.txt
+        cat > ea1.sql <<'EA1'
+        create function ea_f1() returns event_trigger language plpgsql as $$
+        begin
+          raise notice 'ea_f1 % %', tg_event, tg_tag;
+        end;
+        $$;
+        EA1
+        echo "the function body:" >> catalogue.txt
+        cat ea1.sql >> catalogue.txt
+        psql -w -q -f ea1.sql
+        echo "its catalogue row:" >> catalogue.txt
+        psql -w -d learner -tA -F '|' -c "select proname, pronargs, pg_get_function_result(oid) as result, provolatile from pg_proc where proname = 'ea_f1'" >> catalogue.txt
+        echo "calling it directly:" > events.txt
+        psql -w -c "select ea_f1()" >> events.txt 2>&1
+        echo "exit $?" >> events.txt
+        echo "a declared argument:" >> events.txt
+        psql -w -c "create function ea_bad(int) returns event_trigger language plpgsql as 'begin end'" >> events.txt 2>&1
+        echo "exit $?" >> events.txt
+        echo "a plain SQL body:" >> events.txt
+        psql -w -c "create function ea_bad2() returns event_trigger language sql as 'select 1'" >> events.txt 2>&1
+        echo "exit $?" >> events.txt
+        echo "the five events accepted in turn:" >> events.txt
+        for E in ddl_command_start ddl_command_end sql_drop table_rewrite login; do echo "$E:" >> events.txt; psql -w -q -c "begin" -c "create event trigger ea_e1 on $E execute function ea_f1()" -c "rollback" >> events.txt 2>&1; echo "exit $?" >> events.txt; done
+        echo "a sixth name:" >> events.txt
+        psql -w -c "create event trigger ea_e2 on ddl_command_middle execute function ea_f1()" >> events.txt 2>&1
+        echo "exit $?" >> events.txt
+        echo "event triggers left:" >> events.txt
+        psql -w -d learner -tAc "select count(*) from pg_event_trigger" >> events.txt
+        psql -w -q -c "create event trigger ea_s1 on ddl_command_start execute function ea_f1()" -c "create event trigger ea_n1 on ddl_command_end execute function ea_f1()"
+        echo "five commands that fire:" > caught.txt
+        psql -w -c "comment on function ea_f1() is 'lab'" >> caught.txt 2>&1
+        psql -w -c "create schema ea_sc" >> caught.txt 2>&1
+        psql -w -c "grant usage on schema ea_sc to public" >> caught.txt 2>&1
+        psql -w -c "create table ea_t1 as select 1 as id" >> caught.txt 2>&1
+        psql -w -c "create table ea_t2 (id int primary key generated by default as identity, name text unique)" >> caught.txt 2>&1
+        echo "four commands that raise nothing:" >> caught.txt
+        psql -w -c "analyze ea_t1" >> caught.txt 2>&1
+        psql -w -c "vacuum ea_t1" >> caught.txt 2>&1
+        psql -w -c "set work_mem = '8MB'" >> caught.txt 2>&1
+        psql -w -c "truncate ea_t1" >> caught.txt 2>&1
+        psql -w -q -c "drop event trigger ea_s1" -c "drop event trigger ea_n1"
+        echo "a tag filter:" >> caught.txt
+        psql -w -q -c "create event trigger ea_f2 on ddl_command_end when tag in ('CREATE TABLE', 'DROP TABLE') execute function ea_f1()"
+        psql -w -d learner -tA -F '|' -c "select evtname, evtevent, evtenabled, evttags from pg_event_trigger" >> caught.txt
+        psql -w -c "create table ea_t3 (id int)" >> caught.txt 2>&1
+        psql -w -c "create view ea_v1 as select 1 as id" >> caught.txt 2>&1
+        psql -w -c "drop table ea_t3" >> caught.txt 2>&1
+        echo "three refusals:" >> caught.txt
+        psql -w -c "create event trigger ea_f3 on ddl_command_end when tag in ('CREATE WIDGET') execute function ea_f1()" >> caught.txt 2>&1
+        echo "exit $?" >> caught.txt
+        psql -w -c "create event trigger ea_f3 on ddl_command_end when tag_name in ('CREATE TABLE') execute function ea_f1()" >> caught.txt 2>&1
+        echo "exit $?" >> caught.txt
+        psql -w -c "create event trigger ea_f3 on ddl_command_end when tag in ('SELECT') execute function ea_f1()" >> caught.txt 2>&1
+        echo "exit $?" >> caught.txt
+        psql -w -q -c "drop event trigger ea_f2"
+        psql -w -q -c "create table ea_log (seq bigserial primary key, tx text, ts timestamptz, ev text, tag text)"
+        cat > ea2.sql <<'EA2'
+        create function ea_f4() returns event_trigger language plpgsql as $$
+        begin
+          insert into ea_log (tx, ts, ev, tag)
+            values (pg_current_xact_id()::text, transaction_timestamp(), tg_event, tg_tag);
+        end;
+        $$;
+        EA2
+        echo "the function that fills a log:" > log.txt
+        cat ea2.sql >> log.txt
+        psql -w -q -f ea2.sql
+        psql -w -q -c "create event trigger ea_e3 on ddl_command_end execute function ea_f4()"
+        echo "three changes in one transaction:" >> log.txt
+        psql -w -q -c "begin" -c "create table ea_l1 (id int)" -c "create table ea_l2 (id int)" -c "create index ea_i1 on ea_l1 (id)" -c "commit"
+        psql -w -d learner -tA -F '|' -c "select row_number() over (order by seq) as n, ev, tag from ea_log order by seq" >> log.txt
+        echo "the transactions and timestamps behind them:" >> log.txt
+        psql -w -d learner -tA -F '|' -c "select count(distinct tx) as txs, count(distinct ts) as stamps from ea_log" >> log.txt
+        echo "a rolled back command:" >> log.txt
+        psql -w -q -c "delete from ea_log"
+        psql -w -q -c "begin" -c "create table ea_l3 (id int)" -c "rollback"
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ea_log) as rows_logged, (select count(*) from pg_class where relname = 'ea_l3') as table_left" >> log.txt
+        echo "the switch:" >> log.txt
+        psql -w -d learner -tA -F '|' -c "select name, setting, context, vartype from pg_settings where name = 'event_triggers'" >> log.txt
+        psql -w -q -c "set event_triggers = off" -c "create table ea_l4 (id int)"
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ea_log) as rows_logged, (select count(*) from pg_class where relname = 'ea_l4') as table_left" >> log.txt
+        echo "the four states of the enabled column:" >> log.txt
+        for X in disable enable "enable replica" "enable always"; do psql -w -q -c "alter event trigger ea_e3 $X"; psql -w -d learner -tA -F '|' -c "select evtname, evtenabled from pg_event_trigger where evtname = 'ea_e3'" >> log.txt; done
+        echo "what a dump says:" >> log.txt
+        pg_dump -s -d learner 2>/dev/null | grep -A1 "^CREATE EVENT TRIGGER" >> log.txt
+        psql -w -q -c "drop event trigger ea_e3"
+        psql -w -q -c "drop view ea_v1" -c "drop table ea_t1, ea_t2, ea_l1, ea_l2, ea_l4, ea_log cascade" -c "drop schema ea_sc cascade" -c "drop function ea_f1(), ea_f4()" 2>/dev/null
+        echo "event triggers and relations left:" >> log.txt
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from pg_event_trigger) as triggers, (select count(*) from pg_class where relname like 'ea#_%' escape '#') as relations" >> log.txt
+
+    - id: p-et-changed
+      title: What the command touched, what a drop removed and a guard
+      goal: |
+        Work in `/home/learner/lab/exam-et/two`. Nothing is built for you.
+
+        Name every object with an `eb_` prefix, drop anything left from an earlier run before you start, and keep each function body in a file so that it can be read before it is created. A dropped table reports two objects whose names carry the table identifier of the run, so replace any run of three or more digits in an object identity with a single letter before writing it down.
+
+        Record in `commands.txt` the catalogue row of each of the four support functions giving the name and argument count and printed result and volatility letter, then the error and exit status each of the four gives when called outside its own event, then the body of a function that prints the catalogue and the type and the schema and the identity and the column number and the extension flag of every row the command reports, then the notices and command tag of one create table and one alter table and one table built with a serial column and a unique constraint and a rename and a grant and a drop.
+
+        Record in `dropped.txt` the body of a function that reports the type and column number and masked identity and the three flags of every dropped object, then the notices and tag of a dropped index, a dropped column, a whole table, a cascade from a schema, a temporary table, and a drop that drops nothing.
+
+        Record in `rewrite.txt` the body of a function that names the table and the reason, then the notices and tag of a change of column type, a volatile default, a constant default, a change of persistence in both directions, and two commands that write a new copy of a table without being a schema change, then the error and context and exit status the same function gives from the end event.
+
+        Record in `guard.txt` the body of a guard that raises with the privilege error code and a hint, its catalogue row with the stored tag array, the three lines and exit status of the drop it refuses, the same refusal as its error code alone, the tag of a create it does not name, the tag and status of the statement that empties a table, the count of the two tables left, then the body of a guard that reads the dropped objects of a protected schema with the error and detail and status it gives for a direct drop and for a cascade, the counts left behind, and the count of event triggers and of your own relations at the end.
+      folder: /home/learner/lab/exam-et/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-et/two
+        rm -f /home/learner/lab/exam-et/two/commands.txt /home/learner/lab/exam-et/two/dropped.txt /home/learner/lab/exam-et/two/rewrite.txt /home/learner/lab/exam-et/two/guard.txt
+      hints:
+        - 'Three of the four support functions name their own event in the refusal and the fourth does not, which is the clearest way to see which one works in more than one event.'
+        - 'A dropped object list is in no particular order, so order the rows inside the body before raising anything if the reading is to be the same twice.'
+        - 'The two commands that write a new copy of a table without being a schema change need an index to cluster on, so give the table a primary key when you build it.'
+        - 'A guard on the dropped objects can tell a named object from one that went with a cascade by the flag that says the statement named it, and leaving that flag out of the test is what makes the guard catch both.'
+      checks:
+        - name: "The four support functions and what a command reports"
+          run: cd /home/learner/lab/exam-et/two && test -s commands.txt && cat commands.txt
+          expect: |
+            the four support functions:
+            pg_event_trigger_ddl_commands|0|SETOF record|s
+            pg_event_trigger_dropped_objects|0|SETOF record|s
+            pg_event_trigger_table_rewrite_oid|0|oid|s
+            pg_event_trigger_table_rewrite_reason|0|integer|s
+            the refusal each gives outside its own event:
+            ERROR:  pg_event_trigger_ddl_commands() can only be called in an event trigger function
+            exit 1
+            ERROR:  pg_event_trigger_dropped_objects() can only be called in a sql_drop event trigger function
+            exit 1
+            ERROR:  pg_event_trigger_table_rewrite_oid() can only be called in a table_rewrite event trigger function
+            exit 1
+            ERROR:  pg_event_trigger_table_rewrite_reason() can only be called in a table_rewrite event trigger function
+            exit 1
+            the body that prints every readable column:
+            create function eb_f1() returns event_trigger language plpgsql as $$
+            declare
+              r record;
+            begin
+              for r in select * from pg_event_trigger_ddl_commands() loop
+                raise notice 'cmd % % % % % %', r.classid::regclass, r.object_type,
+                  coalesce(r.schema_name, 'none'), coalesce(r.object_identity, 'none'),
+                  r.objsubid, r.in_extension;
+              end loop;
+            end;
+            $$;
+            one create table:
+            NOTICE:  cmd pg_class table public public.eb_t1 0 f
+            NOTICE:  cmd pg_class index public public.eb_t1_pkey 0 f
+            CREATE TABLE
+            one alter table:
+            NOTICE:  cmd pg_class table public public.eb_t1 0 f
+            ALTER TABLE
+            a serial and unique table:
+            NOTICE:  cmd pg_class sequence public public.eb_t2_id_seq 0 f
+            NOTICE:  cmd pg_class table public public.eb_t2 0 f
+            NOTICE:  cmd pg_class index public public.eb_t2_pkey 0 f
+            NOTICE:  cmd pg_class index public public.eb_t2_name_key 0 f
+            NOTICE:  cmd pg_class sequence public public.eb_t2_id_seq 0 f
+            CREATE TABLE
+            a rename:
+            NOTICE:  cmd pg_class table public public.eb_t5 0 f
+            ALTER TABLE
+            a grant:
+            NOTICE:  cmd <NULL> TABLE none none <NULL> f
+            GRANT
+            and a drop:
+            DROP TABLE
+        - name: "What a drop removed, and which object was named"
+          run: cd /home/learner/lab/exam-et/two && test -s dropped.txt && cat dropped.txt
+          expect: |
+            the body that reads the dropped objects:
+            create function eb_f2() returns event_trigger language plpgsql as $$
+            declare
+              r record;
+            begin
+              for r in select * from pg_event_trigger_dropped_objects() order by object_type, object_identity loop
+                raise notice 'gone % % % % % %', r.object_type, r.objsubid,
+                  regexp_replace(coalesce(r.object_identity, 'none'), '[0-9][0-9][0-9]+', 'N'),
+                  r.original, r.normal, r.is_temporary;
+              end loop;
+            end;
+            $$;
+            one index:
+            NOTICE:  gone index 0 public.eb_i1 t f f
+            DROP INDEX
+            one dropped column:
+            NOTICE:  gone table column 3 public.eb_t1.note t f f
+            ALTER TABLE
+            one whole table:
+            NOTICE:  gone index 0 pg_toast.pg_toast_N_index f f f
+            NOTICE:  gone index 0 public.eb_t1_pkey f f f
+            NOTICE:  gone table 0 public.eb_t1 t f f
+            NOTICE:  gone table constraint 0 eb_t1_id_not_null on public.eb_t1 f f f
+            NOTICE:  gone table constraint 0 eb_t1_pkey on public.eb_t1 f f f
+            NOTICE:  gone toast table 0 pg_toast.pg_toast_N f f f
+            NOTICE:  gone type 0 public.eb_t1 f f f
+            NOTICE:  gone type 0 public.eb_t1[] f f f
+            DROP TABLE
+            a cascade:
+            NOTICE:  drop cascades to table eb_sc.eb_p1
+            NOTICE:  gone schema 0 eb_sc t f f
+            NOTICE:  gone table 0 eb_sc.eb_p1 f t f
+            NOTICE:  gone type 0 eb_sc.eb_p1 f f f
+            NOTICE:  gone type 0 eb_sc.eb_p1[] f f f
+            DROP SCHEMA
+            a temporary table:
+            NOTICE:  gone table 0 pg_temp.eb_tmp t f t
+            NOTICE:  gone type 0 pg_temp.eb_tmp f f t
+            NOTICE:  gone type 0 pg_temp.eb_tmp[] f f t
+            CREATE TABLE
+            DROP TABLE
+            and a drop that drops nothing:
+            NOTICE:  table "eb_nothing" does not exist, skipping
+            DROP TABLE
+        - name: "What a rewrite is about, and its one refusal"
+          run: cd /home/learner/lab/exam-et/two && test -s rewrite.txt && cat rewrite.txt
+          expect: |
+            the body that names the table and the reason:
+            create function eb_f3() returns event_trigger language plpgsql as $$
+            begin
+              raise notice 'rewrite % reason %', pg_event_trigger_table_rewrite_oid()::regclass,
+                pg_event_trigger_table_rewrite_reason();
+            end;
+            $$;
+            a change of column type:
+            NOTICE:  rewrite eb_t3 reason 4
+            ALTER TABLE
+            a volatile default:
+            NOTICE:  rewrite eb_t3 reason 2
+            ALTER TABLE
+            a constant default:
+            ALTER TABLE
+            a change of persistence both ways:
+            NOTICE:  rewrite eb_t3 reason 1
+            ALTER TABLE
+            NOTICE:  rewrite eb_t3 reason 1
+            ALTER TABLE
+            two commands that rewrite without being a schema change:
+            VACUUM
+            CLUSTER
+            the refusal the rewrite function meets in the end event:
+            ERROR:  pg_event_trigger_table_rewrite_oid() can only be called in a table_rewrite event trigger function
+            CONTEXT:  PL/pgSQL function eb_f3() line 3 at RAISE
+            exit 1
+        - name: "A guard that refuses, and the object it is asked about"
+          run: cd /home/learner/lab/exam-et/two && test -s guard.txt && cat guard.txt
+          expect: |
+            the guard:
+            create function eb_g1() returns event_trigger language plpgsql as $$
+            begin
+              raise exception 'eb_g1: this database does not allow that command'
+                using errcode = '42501', hint = 'disable the event trigger first';
+            end;
+            $$;
+            eb_e5|ddl_command_start|O|{"DROP TABLE"}
+            a drop it refuses:
+            ERROR:  eb_g1: this database does not allow that command
+            HINT:  disable the event trigger first
+            CONTEXT:  PL/pgSQL function eb_g1() line 3 at RAISE
+            exit 1
+            the same refusal as its code alone:
+            ERROR:  42501
+            exit 1
+            a create it does not name:
+            CREATE TABLE
+            and the statement that empties a table:
+            TRUNCATE TABLE
+            exit 0
+            2
+            a guard that names the object:
+            create function eb_g2() returns event_trigger language plpgsql as $$
+            declare
+              r record;
+            begin
+              for r in select * from pg_event_trigger_dropped_objects() loop
+                if r.schema_name = 'eb_sc' then
+                  raise exception 'eb_g2: the protected schema may not lose %', r.object_identity
+                    using errcode = '42501', detail = 'named by the statement: ' || r.original;
+                end if;
+              end loop;
+            end;
+            $$;
+            a direct drop:
+            ERROR:  eb_g2: the protected schema may not lose eb_sc.eb_p1
+            DETAIL:  named by the statement: true
+            CONTEXT:  PL/pgSQL function eb_g2() line 7 at RAISE
+            exit 1
+            and a cascade:
+            NOTICE:  drop cascades to table eb_sc.eb_p1
+            ERROR:  eb_g2: the protected schema may not lose eb_sc.eb_p1
+            DETAIL:  named by the statement: false
+            CONTEXT:  PL/pgSQL function eb_g2() line 7 at RAISE
+            exit 1
+            1|1
+            event triggers and relations left:
+            0|0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-et/two
+        rm -f commands.txt dropped.txt rewrite.txt guard.txt eb1.sql eb2.sql eb3.sql eb4.sql eb5.sql
+        psql -w -q -c "set event_triggers = off" -c "drop event trigger if exists eb_e1" -c "drop event trigger if exists eb_e2" -c "drop event trigger if exists eb_e3" -c "drop event trigger if exists eb_e4" -c "drop event trigger if exists eb_e5" -c "drop event trigger if exists eb_e6" 2>/dev/null
+        psql -w -q -c "drop view if exists eb_v1 cascade" -c "drop table if exists eb_t1, eb_t2, eb_t3, eb_t4, eb_t4b, eb_t4c, eb_t5 cascade" -c "drop schema if exists eb_sc cascade" -c "drop function if exists eb_f1(), eb_f2(), eb_f3(), eb_g1(), eb_g2(), eb_g3() cascade" 2>/dev/null
+        echo "the four support functions:" > commands.txt
+        psql -w -d learner -tA -F '|' -c "select proname, pronargs, pg_get_function_result(oid) as result, provolatile from pg_proc where proname like 'pg#_event#_trigger#_%' escape '#' order by proname" >> commands.txt
+        echo "the refusal each gives outside its own event:" >> commands.txt
+        psql -w -c "select * from pg_event_trigger_ddl_commands()" >> commands.txt 2>&1
+        echo "exit $?" >> commands.txt
+        psql -w -c "select * from pg_event_trigger_dropped_objects()" >> commands.txt 2>&1
+        echo "exit $?" >> commands.txt
+        psql -w -c "select pg_event_trigger_table_rewrite_oid()" >> commands.txt 2>&1
+        echo "exit $?" >> commands.txt
+        psql -w -c "select pg_event_trigger_table_rewrite_reason()" >> commands.txt 2>&1
+        echo "exit $?" >> commands.txt
+        cat > eb1.sql <<'EB1'
+        create function eb_f1() returns event_trigger language plpgsql as $$
+        declare
+          r record;
+        begin
+          for r in select * from pg_event_trigger_ddl_commands() loop
+            raise notice 'cmd % % % % % %', r.classid::regclass, r.object_type,
+              coalesce(r.schema_name, 'none'), coalesce(r.object_identity, 'none'),
+              r.objsubid, r.in_extension;
+          end loop;
+        end;
+        $$;
+        EB1
+        echo "the body that prints every readable column:" >> commands.txt
+        cat eb1.sql >> commands.txt
+        psql -w -q -f eb1.sql
+        psql -w -q -c "create event trigger eb_e1 on ddl_command_end execute function eb_f1()"
+        echo "one create table:" >> commands.txt
+        psql -w -c "create table eb_t1 (id int primary key, name text)" >> commands.txt 2>&1
+        echo "one alter table:" >> commands.txt
+        psql -w -c "alter table eb_t1 add column note text" >> commands.txt 2>&1
+        echo "a serial and unique table:" >> commands.txt
+        psql -w -c "create table eb_t2 (id serial primary key, name text unique)" >> commands.txt 2>&1
+        echo "a rename:" >> commands.txt
+        psql -w -c "alter table eb_t2 rename to eb_t5" >> commands.txt 2>&1
+        echo "a grant:" >> commands.txt
+        psql -w -c "grant select on eb_t1 to public" >> commands.txt 2>&1
+        echo "and a drop:" >> commands.txt
+        psql -w -c "drop table eb_t5 cascade" >> commands.txt 2>&1
+        psql -w -q -c "drop event trigger eb_e1"
+        cat > eb2.sql <<'EB2'
+        create function eb_f2() returns event_trigger language plpgsql as $$
+        declare
+          r record;
+        begin
+          for r in select * from pg_event_trigger_dropped_objects() order by object_type, object_identity loop
+            raise notice 'gone % % % % % %', r.object_type, r.objsubid,
+              regexp_replace(coalesce(r.object_identity, 'none'), '[0-9][0-9][0-9]+', 'N'),
+              r.original, r.normal, r.is_temporary;
+          end loop;
+        end;
+        $$;
+        EB2
+        echo "the body that reads the dropped objects:" > dropped.txt
+        cat eb2.sql >> dropped.txt
+        psql -w -q -f eb2.sql
+        psql -w -q -c "create event trigger eb_e2 on sql_drop execute function eb_f2()"
+        echo "one index:" >> dropped.txt
+        psql -w -q -c "create index eb_i1 on eb_t1 (name)"
+        psql -w -c "drop index eb_i1" >> dropped.txt 2>&1
+        echo "one dropped column:" >> dropped.txt
+        psql -w -c "alter table eb_t1 drop column note" >> dropped.txt 2>&1
+        echo "one whole table:" >> dropped.txt
+        psql -w -c "drop table eb_t1" >> dropped.txt 2>&1
+        echo "a cascade:" >> dropped.txt
+        psql -w -q -c "create schema eb_sc" -c "create table eb_sc.eb_p1 (id int)"
+        psql -w -c "drop schema eb_sc cascade" >> dropped.txt 2>&1
+        echo "a temporary table:" >> dropped.txt
+        psql -w -c "create temp table eb_tmp (id int); drop table eb_tmp" >> dropped.txt 2>&1
+        echo "and a drop that drops nothing:" >> dropped.txt
+        psql -w -c "drop table if exists eb_nothing" >> dropped.txt 2>&1
+        psql -w -q -c "drop event trigger eb_e2"
+        cat > eb3.sql <<'EB3'
+        create function eb_f3() returns event_trigger language plpgsql as $$
+        begin
+          raise notice 'rewrite % reason %', pg_event_trigger_table_rewrite_oid()::regclass,
+            pg_event_trigger_table_rewrite_reason();
+        end;
+        $$;
+        EB3
+        echo "the body that names the table and the reason:" > rewrite.txt
+        cat eb3.sql >> rewrite.txt
+        psql -w -q -f eb3.sql
+        psql -w -q -c "create table eb_t3 (id int primary key, n int)" -c "insert into eb_t3 select g, g from generate_series(1, 5) g"
+        psql -w -q -c "create event trigger eb_e3 on table_rewrite execute function eb_f3()"
+        echo "a change of column type:" >> rewrite.txt
+        psql -w -c "alter table eb_t3 alter column n type bigint" >> rewrite.txt 2>&1
+        echo "a volatile default:" >> rewrite.txt
+        psql -w -c "alter table eb_t3 add column c text default clock_timestamp()::text" >> rewrite.txt 2>&1
+        echo "a constant default:" >> rewrite.txt
+        psql -w -c "alter table eb_t3 add column d text default 'x'" >> rewrite.txt 2>&1
+        echo "a change of persistence both ways:" >> rewrite.txt
+        psql -w -c "alter table eb_t3 set unlogged" >> rewrite.txt 2>&1
+        psql -w -c "alter table eb_t3 set logged" >> rewrite.txt 2>&1
+        echo "two commands that rewrite without being a schema change:" >> rewrite.txt
+        psql -w -c "vacuum full eb_t3" >> rewrite.txt 2>&1
+        psql -w -c "cluster eb_t3 using eb_t3_pkey" >> rewrite.txt 2>&1
+        psql -w -q -c "drop event trigger eb_e3"
+        echo "the refusal the rewrite function meets in the end event:" >> rewrite.txt
+        psql -w -q -c "create event trigger eb_e4 on ddl_command_end execute function eb_f3()"
+        psql -w -c "create table eb_t4 (id int)" >> rewrite.txt 2>&1
+        echo "exit $?" >> rewrite.txt
+        psql -w -q -c "drop event trigger eb_e4"
+        cat > eb4.sql <<'EB4'
+        create function eb_g1() returns event_trigger language plpgsql as $$
+        begin
+          raise exception 'eb_g1: this database does not allow that command'
+            using errcode = '42501', hint = 'disable the event trigger first';
+        end;
+        $$;
+        EB4
+        echo "the guard:" > guard.txt
+        cat eb4.sql >> guard.txt
+        psql -w -q -f eb4.sql
+        psql -w -q -c "create table eb_t4b (id int)" 2>/dev/null
+        psql -w -q -c "create event trigger eb_e5 on ddl_command_start when tag in ('DROP TABLE') execute function eb_g1()"
+        psql -w -d learner -tA -F '|' -c "select evtname, evtevent, evtenabled, evttags from pg_event_trigger where evtname = 'eb_e5'" >> guard.txt
+        echo "a drop it refuses:" >> guard.txt
+        psql -w -c "drop table eb_t4b" >> guard.txt 2>&1
+        echo "exit $?" >> guard.txt
+        echo "the same refusal as its code alone:" >> guard.txt
+        psql -w --set=VERBOSITY=sqlstate -c "drop table eb_t4b" >> guard.txt 2>&1
+        echo "exit $?" >> guard.txt
+        echo "a create it does not name:" >> guard.txt
+        psql -w -c "create table eb_t4c (id int)" >> guard.txt 2>&1
+        echo "and the statement that empties a table:" >> guard.txt
+        psql -w -c "truncate eb_t4b" >> guard.txt 2>&1
+        echo "exit $?" >> guard.txt
+        psql -w -d learner -tAc "select count(*) from pg_class where relname in ('eb_t4b', 'eb_t4c')" >> guard.txt
+        psql -w -q -c "drop event trigger eb_e5"
+        cat > eb5.sql <<'EB5'
+        create function eb_g2() returns event_trigger language plpgsql as $$
+        declare
+          r record;
+        begin
+          for r in select * from pg_event_trigger_dropped_objects() loop
+            if r.schema_name = 'eb_sc' then
+              raise exception 'eb_g2: the protected schema may not lose %', r.object_identity
+                using errcode = '42501', detail = 'named by the statement: ' || r.original;
+            end if;
+          end loop;
+        end;
+        $$;
+        EB5
+        echo "a guard that names the object:" >> guard.txt
+        cat eb5.sql >> guard.txt
+        psql -w -q -f eb5.sql
+        psql -w -q -c "create schema eb_sc" -c "create table eb_sc.eb_p1 (id int)"
+        psql -w -q -c "create event trigger eb_e6 on sql_drop execute function eb_g2()"
+        echo "a direct drop:" >> guard.txt
+        psql -w -c "drop table eb_sc.eb_p1" >> guard.txt 2>&1
+        echo "exit $?" >> guard.txt
+        echo "and a cascade:" >> guard.txt
+        psql -w -c "drop schema eb_sc cascade" >> guard.txt 2>&1
+        echo "exit $?" >> guard.txt
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from pg_namespace where nspname = 'eb_sc') as schemas, (select count(*) from pg_class where relname = 'eb_p1') as tables" >> guard.txt
+        psql -w -q -c "set event_triggers = off" -c "drop event trigger eb_e6"
+        psql -w -q -c "drop schema if exists eb_sc cascade" -c "drop table if exists eb_t3, eb_t4, eb_t4b, eb_t4c cascade" -c "drop function if exists eb_f1(), eb_f2(), eb_f3(), eb_g1(), eb_g2()" 2>/dev/null
+        echo "event triggers and relations left:" >> guard.txt
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from pg_event_trigger) as triggers, (select count(*) from pg_class where relname like 'eb#_%' escape '#') as relations" >> guard.txt
+
+    - id: p-et-rules
+      title: The rule a view is, what the rewriter does and what it cannot
+      goal: |
+        Work in `/home/learner/lab/exam-et/three`. Nothing is built for you.
+
+        Build a table `ec_t1` of twenty rows with three columns, a second table `ec_t2`, a simple view over the first with a condition on its third column, a view over that view, a view that groups, a view that limits, and a materialized view of the simple view's query. Name everything with an `ec_` prefix and drop anything left from an earlier run before you start.
+
+        Record in `rule.txt` the rule row of the simple view giving its name and event type and instead flag and condition, the boolean that says there is one such rule for every view and materialized view in the database, the kind and rules flag of the table beside the view, the type and a boolean saying the stored body runs past a thousand characters and its first characters, the two functions that print the rule and the query back, the kind and access method and storage flag of the view beside the materialized view, the materialized view's own rule row, the plan that reads its own rows, the only two rules in the database that are not views, and the count of the simple view in the standard rule view.
+
+        Record in `plans.txt` the plan of a query against the simple view and the plan of the view's own query beside it and the verbose form, then the text of the view over a view and the plan of a query against it, then the plan of a condition on the grouped view's aggregate, then the text and plan of the view that limits, then the plan of an insert and of an update through the simple view, then the error and detail and hint and exit status an update against the grouped view gives.
+
+        Record in `limits.txt` the error and exit status of dropping the view's rule, of disabling it, of adding a second rule for a read to the same relation, and of putting one on a table with the kind that table still has, then the error and status of replacing the view to remove a column and of replacing it to rename one.
+
+        Record in `depends.txt` the error and detail and status the drop of the base table gives, the dependency rows behind the rule grouped by the referenced catalogue and column number and type, then the view definition and the view's own column names after a base column is renamed, then the definition after the view's own column is renamed, then the definition of a view replaced with a query against itself with the error and status a read and a request for a plan both give, then the rule counts before and after dropping it and the count of your own relations at the end.
+      folder: /home/learner/lab/exam-et/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-et/three
+        rm -f /home/learner/lab/exam-et/three/rule.txt /home/learner/lab/exam-et/three/plans.txt /home/learner/lab/exam-et/three/limits.txt /home/learner/lab/exam-et/three/depends.txt
+      hints:
+        - 'The rule name a view carries has to be quoted because it begins with an underscore and is stored in upper case.'
+        - 'The stored rule body is a node tree rather than text, so its length and first characters can be read but the column itself cannot be printed whole or compared as text.'
+        - 'The access method of a view is the zero entry, so resolve it through the access method catalogue and report a word rather than the number.'
+        - 'A view replaced with a query against itself is accepted and then fails at the first read, so ask for a plan too and record the same error twice.'
+      checks:
+        - name: "The rule a view is, and the one the server ships"
+          run: cd /home/learner/lab/exam-et/three && test -s rule.txt && cat rule.txt
+          expect: |
+            the rule a view is:
+            _RETURN|1|t|<>
+            one such rule for every view:
+            t
+            the rules flag on a table beside a view:
+            ec_t1|r|f
+            ec_v1|v|t
+            what the rule stores:
+            pg_node_tree|t|({QUERY :commandType 1 :querySource 0 :can
+            the two functions that print it back:
+            CREATE RULE "_RETURN" AS
+                ON SELECT TO public.ec_v1 DO INSTEAD  SELECT id,
+                name
+               FROM ec_t1
+              WHERE (n > 50);
+             SELECT id,
+                name
+               FROM ec_t1
+              WHERE (n > 50);
+            the view beside the materialized view:
+            ec_m1|m|heap|t
+            ec_v1|v|none|f
+            ec_m1|_RETURN|1|t
+            the plan that reads its own rows:
+                QUERY PLAN     
+            -------------------
+             Seq Scan on ec_m1
+            (1 row)
+
+            the only rules in the database that are not views:
+            pg_settings_n|pg_settings|2|t
+            pg_settings_u|pg_settings|2|f
+            the count of this view in the standard rule view:
+            0
+        - name: "What the rewriter does with a view"
+          run: cd /home/learner/lab/exam-et/three && test -s plans.txt && cat plans.txt
+          expect: |
+            a query against a simple view:
+                 QUERY PLAN     
+            --------------------
+             Seq Scan on ec_t1
+               Filter: (n > 50)
+            (2 rows)
+
+            and the view's own query beside it:
+                 QUERY PLAN     
+            --------------------
+             Seq Scan on ec_t1
+               Filter: (n > 50)
+            (2 rows)
+
+            the verbose form:
+                       QUERY PLAN           
+            --------------------------------
+             Seq Scan on public.ec_t1
+               Output: ec_t1.id, ec_t1.name
+               Filter: (ec_t1.n > 50)
+            (3 rows)
+
+            the text of a view over a view:
+             SELECT id,
+                name
+               FROM ec_v1;
+            and the plan of a query against it:
+                 QUERY PLAN     
+            --------------------
+             Seq Scan on ec_t1
+               Filter: (n > 50)
+            (2 rows)
+
+            a view that groups:
+                       QUERY PLAN           
+            --------------------------------
+             HashAggregate
+               Group Key: ec_t1.name
+               Filter: (sum(ec_t1.n) > 100)
+               ->  Seq Scan on ec_t1
+            (4 rows)
+
+            the text of a view that limits:
+             SELECT id,
+                name
+               FROM ec_t1
+              ORDER BY id
+             LIMIT 5;
+            and its plan:
+                                QUERY PLAN                    
+            --------------------------------------------------
+             Subquery Scan on ec_v4
+               Filter: (ec_v4.id > 2)
+               ->  Limit
+                     ->  Index Scan using ec_t1_pkey on ec_t1
+            (4 rows)
+
+            an insert through the simple view:
+               QUERY PLAN    
+            -----------------
+             Insert on ec_t1
+               ->  Result
+            (2 rows)
+
+            an update through it:
+                             QUERY PLAN                 
+            --------------------------------------------
+             Update on ec_t1
+               ->  Index Scan using ec_t1_pkey on ec_t1
+                     Index Cond: (id = 6)
+                     Filter: (n > 50)
+            (4 rows)
+
+            and an update against the grouped view:
+            ERROR:  cannot update view "ec_v3"
+            DETAIL:  Views containing GROUP BY are not automatically updatable.
+            HINT:  To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+            exit 1
+        - name: "What cannot be done to the rule"
+          run: cd /home/learner/lab/exam-et/three && test -s limits.txt && cat limits.txt
+          expect: |
+            dropping the rule:
+            ERROR:  cannot drop rule _RETURN on view ec_v1 because view ec_v1 requires it
+            HINT:  You can drop view ec_v1 instead.
+            exit 1
+            disabling it:
+            ERROR:  ALTER action DISABLE RULE cannot be performed on relation "ec_v1"
+            DETAIL:  This operation is not supported for views.
+            exit 1
+            a second select rule on the same relation:
+            ERROR:  "ec_v1" is already a view
+            exit 1
+            and one on a table:
+            ERROR:  relation "ec_t2" cannot have ON SELECT rules
+            DETAIL:  This operation is not supported for tables.
+            exit 1
+            ec_t2|r
+            a column removed by replacing the view:
+            ERROR:  cannot drop columns from view
+            exit 1
+            and a column renamed the same way:
+            ERROR:  cannot change name of view column "name" to "label"
+            HINT:  Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+            exit 1
+        - name: "What the view depends on, and names under it"
+          run: cd /home/learner/lab/exam-et/three && test -s depends.txt && cat depends.txt
+          expect: |
+            what the base table cannot do:
+            ERROR:  cannot drop table ec_t1 because other objects depend on it
+            DETAIL:  view ec_v1 depends on table ec_t1
+            view ec_v2 depends on view ec_v1
+            view ec_v3 depends on table ec_t1
+            view ec_v4 depends on table ec_t1
+            materialized view ec_m1 depends on table ec_t1
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            exit 1
+            the dependency rows behind the rule:
+            pg_class|0|i|1
+            pg_class|1|n|1
+            pg_class|2|n|1
+            pg_class|3|n|1
+            a renamed base column:
+             SELECT id,
+                label AS name
+               FROM ec_t1
+              WHERE (n > 50);
+            id name
+            and the view's own column renamed:
+            ALTER VIEW
+             SELECT id,
+                label
+               FROM ec_t1
+              WHERE (n > 50);
+            a view that reads itself:
+            CREATE VIEW
+             SELECT id,
+                label
+               FROM ec_v5;
+            ERROR:  infinite recursion detected in rules for relation "ec_v5"
+            exit 1
+            ERROR:  infinite recursion detected in rules for relation "ec_v5"
+            exit 1
+            the rule counts before and after dropping it:
+            1
+            0
+            relations left:
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-et/three
+        rm -f rule.txt plans.txt limits.txt depends.txt
+        psql -w -q -c "drop view if exists ec_v1, ec_v2, ec_v3, ec_v4, ec_v5 cascade" -c "drop materialized view if exists ec_m1 cascade" -c "drop table if exists ec_t1, ec_t2 cascade" 2>/dev/null
+        psql -w -q -c "create table ec_t1 (id int primary key, name text, n int)"
+        psql -w -q -c "insert into ec_t1 select g, 'r' || g, g * 10 from generate_series(1, 20) g"
+        psql -w -q -c "create table ec_t2 (id int primary key, name text)"
+        psql -w -q -c "create view ec_v1 as select id, name from ec_t1 where n > 50"
+        psql -w -q -c "create view ec_v2 as select id, name from ec_v1"
+        psql -w -q -c "create view ec_v3 as select name, sum(n) as total from ec_t1 group by name"
+        psql -w -q -c "create view ec_v4 as select id, name from ec_t1 order by id limit 5"
+        psql -w -q -c "create materialized view ec_m1 as select id, name from ec_t1 where n > 50"
+        echo "the rule a view is:" > rule.txt
+        psql -w -d learner -tA -F '|' -c "select rulename, ev_type, is_instead, ev_qual::text as qual from pg_rewrite where ev_class = 'ec_v1'::regclass" >> rule.txt
+        echo "one such rule for every view:" >> rule.txt
+        psql -w -d learner -tAc "select (select count(*) from pg_rewrite where rulename = '_RETURN') = (select count(*) from pg_class where relkind in ('v', 'm')) as one_each" >> rule.txt
+        echo "the rules flag on a table beside a view:" >> rule.txt
+        psql -w -d learner -tA -F '|' -c "select relname, relkind, relhasrules from pg_class where relname in ('ec_t1', 'ec_v1') order by relname" >> rule.txt
+        echo "what the rule stores:" >> rule.txt
+        psql -w -d learner -tA -F '|' -c "select pg_typeof(ev_action)::text as type, length(ev_action) > 1000 as long, substring(ev_action, 1, 42) as head from pg_rewrite where ev_class = 'ec_v1'::regclass" >> rule.txt
+        echo "the two functions that print it back:" >> rule.txt
+        psql -w -d learner -tAc "select pg_get_ruledef(oid) from pg_rewrite where ev_class = 'ec_v1'::regclass" >> rule.txt
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v1'::regclass)" >> rule.txt
+        echo "the view beside the materialized view:" >> rule.txt
+        psql -w -d learner -tA -F '|' -c "select c.relname, c.relkind, coalesce((select a.amname from pg_am a where a.oid = c.relam), 'none') as access_method, c.relfilenode <> 0 as has_storage from pg_class c where c.relname in ('ec_v1', 'ec_m1') order by c.relname" >> rule.txt
+        psql -w -d learner -tA -F '|' -c "select c.relname, r.rulename, r.ev_type, r.is_instead from pg_rewrite r join pg_class c on c.oid = r.ev_class where c.relname = 'ec_m1'" >> rule.txt
+        echo "the plan that reads its own rows:" >> rule.txt
+        psql -w -c "explain (costs off) select id, name from ec_m1" >> rule.txt 2>&1
+        echo "the only rules in the database that are not views:" >> rule.txt
+        psql -w -d learner -tA -F '|' -c "select r.rulename, c.relname, r.ev_type, r.is_instead from pg_rewrite r join pg_class c on c.oid = r.ev_class where r.rulename <> '_RETURN' order by r.rulename" >> rule.txt
+        echo "the count of this view in the standard rule view:" >> rule.txt
+        psql -w -d learner -tAc "select count(*) from pg_rules where tablename = 'ec_v1'" >> rule.txt
+        echo "a query against a simple view:" > plans.txt
+        psql -w -c "explain (costs off) select id, name from ec_v1" >> plans.txt 2>&1
+        echo "and the view's own query beside it:" >> plans.txt
+        psql -w -c "explain (costs off) select id, name from ec_t1 where n > 50" >> plans.txt 2>&1
+        echo "the verbose form:" >> plans.txt
+        psql -w -c "explain (costs off, verbose) select id, name from ec_v1" >> plans.txt 2>&1
+        echo "the text of a view over a view:" >> plans.txt
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v2'::regclass)" >> plans.txt
+        echo "and the plan of a query against it:" >> plans.txt
+        psql -w -c "explain (costs off) select id, name from ec_v2" >> plans.txt 2>&1
+        echo "a view that groups:" >> plans.txt
+        psql -w -c "explain (costs off) select name, total from ec_v3 where total > 100" >> plans.txt 2>&1
+        echo "the text of a view that limits:" >> plans.txt
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v4'::regclass)" >> plans.txt
+        echo "and its plan:" >> plans.txt
+        psql -w -c "explain (costs off) select id, name from ec_v4 where id > 2" >> plans.txt 2>&1
+        echo "an insert through the simple view:" >> plans.txt
+        psql -w -c "explain (costs off) insert into ec_v1 (id, name) values (99, 'x')" >> plans.txt 2>&1
+        echo "an update through it:" >> plans.txt
+        psql -w -c "explain (costs off) update ec_v1 set name = 'y' where id = 6" >> plans.txt 2>&1
+        echo "and an update against the grouped view:" >> plans.txt
+        psql -w -c "update ec_v3 set total = 1" >> plans.txt 2>&1
+        echo "exit $?" >> plans.txt
+        echo "dropping the rule:" > limits.txt
+        psql -w -c "drop rule \"_RETURN\" on ec_v1" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        echo "disabling it:" >> limits.txt
+        psql -w -c "alter table ec_v1 disable rule \"_RETURN\"" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        echo "a second select rule on the same relation:" >> limits.txt
+        psql -w -c "create rule ec_r1 as on select to ec_v1 do instead select id, name from ec_t1" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        echo "and one on a table:" >> limits.txt
+        psql -w -c "create rule \"_RETURN\" as on select to ec_t2 do instead select id, name from ec_t1" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        psql -w -d learner -tA -F '|' -c "select relname, relkind from pg_class where relname = 'ec_t2'" >> limits.txt
+        echo "a column removed by replacing the view:" >> limits.txt
+        psql -w -c "create or replace view ec_v1 as select id from ec_t1 where n > 50" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        echo "and a column renamed the same way:" >> limits.txt
+        psql -w -c "create or replace view ec_v1 as select id, name as label from ec_t1 where n > 50" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        echo "what the base table cannot do:" > depends.txt
+        psql -w -c "drop table ec_t1" >> depends.txt 2>&1
+        echo "exit $?" >> depends.txt
+        echo "the dependency rows behind the rule:" >> depends.txt
+        psql -w -d learner -tA -F '|' -c "select refclassid::regclass as refclass, refobjsubid, deptype, count(*) as n from pg_depend where classid = 'pg_rewrite'::regclass and objid = (select oid from pg_rewrite where ev_class = 'ec_v1'::regclass) group by 1, 2, 3 order by 1, 2, 3" >> depends.txt
+        echo "a renamed base column:" >> depends.txt
+        psql -w -q -c "alter table ec_t1 rename column name to label"
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v1'::regclass)" >> depends.txt
+        psql -w -d learner -tAc "select string_agg(attname, ' ' order by attnum) from pg_attribute where attrelid = 'ec_v1'::regclass and attnum > 0" >> depends.txt
+        echo "and the view's own column renamed:" >> depends.txt
+        psql -w -c "alter view ec_v1 rename column name to label" >> depends.txt 2>&1
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v1'::regclass)" >> depends.txt
+        echo "a view that reads itself:" >> depends.txt
+        psql -w -q -c "create view ec_v5 as select id, label from ec_t1"
+        psql -w -c "create or replace view ec_v5 as select id, label from ec_v5" >> depends.txt 2>&1
+        psql -w -d learner -tAc "select pg_get_viewdef('ec_v5'::regclass)" >> depends.txt
+        psql -w -c "select count(*) from ec_v5" >> depends.txt 2>&1
+        echo "exit $?" >> depends.txt
+        psql -w -c "explain (costs off) select id from ec_v5" >> depends.txt 2>&1
+        echo "exit $?" >> depends.txt
+        echo "the rule counts before and after dropping it:" >> depends.txt
+        psql -w -d learner -tAc "select count(*) from pg_rewrite where ev_class = 'ec_v5'::regclass" >> depends.txt
+        psql -w -q -c "drop view ec_v5"
+        psql -w -d learner -tAc "select count(*) from pg_rewrite r join pg_class c on c.oid = r.ev_class where c.relname = 'ec_v5'" >> depends.txt
+        psql -w -q -c "drop view ec_v1, ec_v2, ec_v3, ec_v4 cascade" -c "drop materialized view ec_m1 cascade" -c "drop table ec_t1, ec_t2 cascade" 2>/dev/null
+        echo "relations left:" >> depends.txt
+        psql -w -d learner -tAc "select count(*) from pg_class where relname like 'ec#_%' escape '#'" >> depends.txt
+
+    - id: p-et-instead
+      title: A writable view, what a rule is not and what the others do
+      goal: |
+        Work in `/home/learner/lab/exam-et/four`. Nothing is built for you.
+
+        Build a table `ed_t1` and a second table `ed_t2` of twenty rows, a log table with a sequence of its own so the order of the rows can be read, a sequence to count evaluations with, and two identical views over a join of the two tables. Name everything with an `ed_` prefix, drop anything left from an earlier run before you start, keep each trigger function body in a file so that it can be read before it is created, and do the two comparisons in the course MySQL and in a SQLite file of your own.
+
+        Record in `writable.txt` the view definition, the error and detail and hint and exit status of the three writes it refuses, the catalogue rows of the three rules that make it writable with the insert rule printed back, the rules flag of the table beside the view, the tags of an insert and an update with the row read from the table and through the view, the tag of a delete with the rows left, then the error and hint and status an insert with a returning clause gives and what the client is told once the rule has a returning list of its own.
+
+        Record in `macro.txt` the tag of one statement with one call to the sequence with what the two tables hold and where the sequence got to, the tag and the two counts five rows in one statement leave, the tag of an insert with two rules that add to the statement with the order the actions ran in and the rows the replacing rule left, then the tag and status and rows left of a rule with no action at all on a table with the head of what it stores, the state after it is disabled and the tag the same statement then gives, and the error and status the same statement gives on a view.
+
+        Record in `both.txt` the error and exit status of the four statements a rule forbids, then the body and catalogue row of a trigger that does the same job with what an insert with a returning clause gives, the two counts five rows leave, the tag and status of a file loaded through it, and the two counts and the sequence one call leaves, then what happens when a rule is added beside the trigger, then what replica mode does to a rule in its ordinary state and in the state that applies there, then the error and status a key collision from inside a rule gives with the rows left and the same collision from inside a trigger, which carries two more lines.
+
+        Record in `others.txt` what MySQL says about a simple view and a join view with the writes through both, the error and status of a statement level trigger and the only orientation its own trigger has, the two errors and statuses a trigger on a view gives, the count five rows in one statement leaves, the counts the statement that empties a table and the same rows deleted leave, and the error and status a rule gives, then the same four answers from SQLite, which are the refusal a write to a view gives, the rows an instead of trigger then accepts, the error of a statement level trigger and of a rule, and the count of your own relations left at the end.
+      folder: /home/learner/lab/exam-et/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-et/four
+        rm -f /home/learner/lab/exam-et/four/writable.txt /home/learner/lab/exam-et/four/macro.txt /home/learner/lab/exam-et/four/both.txt /home/learner/lab/exam-et/four/others.txt
+      hints:
+        - 'A rule has no returning clause unless one is written into it, so the first insert with a returning clause is a refusal and the second needs the rule replaced.'
+        - 'The new row in a rule is a macro rather than a value, so one call to the sequence written in the statement is evaluated once for every action that uses it.'
+        - 'Replica mode is reached with a session setting, so pair it with the statement it must affect in one client invocation.'
+        - 'A key collision needs a row already in the way, so put one there before the statement that collides with it.'
+      checks:
+        - name: "Three rules make a view writable"
+          run: cd /home/learner/lab/exam-et/four && test -s writable.txt && cat writable.txt
+          expect: |
+            the view definition:
+             SELECT a.id,
+                a.note,
+                b.extra
+               FROM (ed_t1 a
+                 JOIN ed_t2 b ON ((b.id = a.id)));
+            three refusals:
+            ERROR:  cannot insert into view "ed_v1"
+            DETAIL:  Views that do not select from a single table or view are not automatically updatable.
+            HINT:  To enable inserting into the view, provide an INSTEAD OF INSERT trigger or an unconditional ON INSERT DO INSTEAD rule.
+            exit 1
+            ERROR:  cannot update view "ed_v1"
+            DETAIL:  Views that do not select from a single table or view are not automatically updatable.
+            HINT:  To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+            exit 1
+            ERROR:  cannot delete from view "ed_v1"
+            DETAIL:  Views that do not select from a single table or view are not automatically updatable.
+            HINT:  To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+            exit 1
+            the three rules:
+            _RETURN|1|O|t|<>
+            ed_rd|4|O|t|<>
+            ed_ri|3|O|t|<>
+            ed_ru|2|O|t|<>
+            CREATE RULE ed_ri AS
+                ON INSERT TO public.ed_v1 DO INSTEAD  INSERT INTO ed_t1 (id, note)
+              VALUES (new.id, new.note);
+            the relation that holds the rules:
+            ed_t1|f
+            ed_v1|t
+            the three writes:
+            INSERT 0 1
+            UPDATE 1
+            3|THREE
+            3|THREE|e3
+            DELETE 1
+            0
+            a returning clause:
+            ERROR:  cannot perform INSERT RETURNING on relation "ed_v1"
+            HINT:  You need an unconditional ON INSERT DO INSTEAD rule with a RETURNING clause.
+            exit 1
+             id | note |     extra     
+            ----+------+---------------
+              4 | four | from the rule
+            (1 row)
+
+            INSERT 0 1
+        - name: "What a rule is, and what it is not"
+          run: cd /home/learner/lab/exam-et/four && test -s macro.txt && cat macro.txt
+          expect: |
+            one statement with one call to nextval:
+            INSERT 0 1
+            ed_log|1
+            ed_t1|2
+            2
+            five rows in one statement:
+            INSERT 0 5
+            5|5
+            a second also rule and the order the actions ran in:
+            INSERT 0 1
+            1|7|second
+            2|7|copy
+            1
+            a rule with no action at all on a table:
+            DELETE 0
+            exit 0
+            5
+            ed_rn|4|t|({QUERY :commandType 7 :querySource 0 :can
+            ALTER TABLE
+            ed_rn|D
+            DELETE 5
+            and the same statement on a view:
+            ERROR:  ALTER action DISABLE RULE cannot be performed on relation "ed_v1"
+            DETAIL:  This operation is not supported for views.
+            exit 1
+        - name: "The same job with a trigger, and what each one costs"
+          run: cd /home/learner/lab/exam-et/four && test -s both.txt && cat both.txt
+          expect: |
+            four statements a rule forbids:
+            ERROR:  INSERT with ON CONFLICT clause cannot be used with table that has INSERT or UPDATE rules
+            exit 1
+            ERROR:  cannot execute MERGE on relation "ed_v1"
+            DETAIL:  MERGE is not supported for relations with rules.
+            exit 1
+            ERROR:  cannot copy to view "ed_v1"
+            HINT:  To enable copying to a view, provide an INSTEAD OF INSERT trigger.
+            exit 1
+            ERROR:  WITH CHECK OPTION is supported only on automatically updatable views
+            HINT:  Views that do not select from a single table or view are not automatically updatable.
+            exit 1
+            the trigger that does the same job:
+            create function ed_ins() returns trigger language plpgsql as $$
+            begin
+              insert into ed_t1 values (new.id, new.note);
+              insert into ed_log (id, what) values (new.id, 'trigger');
+              return new;
+            end;
+            $$;
+            ed_tr1|69|O
+            an insert with returning through it:
+             id | note | extra 
+            ----+------+-------
+              6 | six  | 
+            (1 row)
+
+            INSERT 0 1
+            five rows in one statement:
+            INSERT 0 5
+            5|5
+            a file loaded through it:
+            COPY 2
+            exit 0
+            one call to nextval through it:
+            INSERT 0 1
+            1|1|1
+            a rule beside the trigger:
+            INSERT 0 1
+            1|0
+            what replica mode does to a rule:
+            SET
+            INSERT 0 1
+            1|0
+            ed_rr|R
+            SET
+            INSERT 0 1
+            0|1
+            a collision from inside a rule:
+            ERROR:  duplicate key value violates unique constraint "ed_t3_pkey"
+            DETAIL:  Key (id)=(5) already exists.
+            exit 1
+            0
+            and the same collision from inside a trigger:
+            create function ed_dup() returns trigger language plpgsql as $$
+            begin
+              insert into ed_t3 values (new.id, 'collide');
+              return new;
+            end;
+            $$;
+            ERROR:  duplicate key value violates unique constraint "ed_t3_pkey"
+            DETAIL:  Key (id)=(5) already exists.
+            CONTEXT:  SQL statement "insert into ed_t3 values (new.id, 'collide')"
+            PL/pgSQL function ed_dup() line 3 at SQL statement
+            exit 1
+            0
+        - name: "What the other two engines do instead"
+          run: cd /home/learner/lab/exam-et/four && test -s others.txt && cat others.txt
+          expect: |
+            what MySQL says about its views:
+            TABLE_NAME	IS_UPDATABLE
+            ed_v1	YES
+            ed_v2	YES
+            writing through both of them:
+            exit 0
+            id	note
+            1	one
+            2	two
+            a statement level trigger:
+            ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'statement insert into ed_log values (0, 'stmt')' at line 1
+            exit 1
+            a trigger on a view:
+            ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'instead of insert on ed_v2 for each row set @x = 1' at line 1
+            exit 1
+            ERROR 1347 (HY000) at line 1: 'learner.ed_v2' is not BASE TABLE
+            exit 1
+            five rows in one statement:
+            n
+            5
+            the only orientation it has:
+            TRIGGER_NAME	ACTION_ORIENTATION
+            ed_tr2	ROW
+            the statement that empties a table against the same rows deleted:
+            after_truncate
+            0
+            after_delete
+            2
+            and a rule:
+            ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'rule ed_r1 as on insert to ed_v1 do instead insert into ed_t1 values (1, 'x')' at line 1
+            exit 1
+            what SQLite says about a write to a view:
+            Error: in prepare, cannot modify ed_v1 because it is a view
+            exit 1
+            with an instead of trigger:
+            exit 0
+            3
+            a statement level trigger:
+            Error: in prepare, near "statement": syntax error
+              ate trigger ed_st1 after insert on ed_t1 for each statement begin insert into 
+                                                  error here ---^
+            exit 1
+            and a rule:
+            Error: in prepare, near "rule": syntax error
+              create rule ed_r1 as on insert to ed_v1 do instead insert into ed_t1 values (1
+                     ^--- error here
+            exit 1
+            relations left:
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-et/four
+        rm -f writable.txt macro.txt both.txt others.txt ed1.sql ed2.sql ed3.sql ed.db ed.tsv
+        psql -w -q -c "drop view if exists ed_v1, ed_v2 cascade" -c "drop table if exists ed_t1, ed_t2, ed_t3, ed_t4, ed_log cascade" -c "drop sequence if exists ed_s1" -c "drop function if exists ed_ins(), ed_row(), ed_dup() cascade" 2>/dev/null
+        psql -w -q -c "create table ed_t1 (id int primary key, note text)"
+        psql -w -q -c "create table ed_t2 (id int primary key, extra text)"
+        psql -w -q -c "insert into ed_t2 select g, 'e' || g from generate_series(1, 20) g"
+        psql -w -q -c "create table ed_log (seq bigserial primary key, id int, what text)"
+        psql -w -q -c "create sequence ed_s1"
+        psql -w -q -c "create view ed_v1 as select a.id, a.note, b.extra from ed_t1 a join ed_t2 b on b.id = a.id"
+        psql -w -q -c "create view ed_v2 as select a.id, a.note, b.extra from ed_t1 a join ed_t2 b on b.id = a.id"
+        echo "the view definition:" > writable.txt
+        psql -w -d learner -tAc "select pg_get_viewdef('ed_v1'::regclass)" >> writable.txt
+        echo "three refusals:" >> writable.txt
+        psql -w -c "insert into ed_v1 (id, note) values (1, 'one')" >> writable.txt 2>&1
+        echo "exit $?" >> writable.txt
+        psql -w -c "update ed_v1 set note = 'x'" >> writable.txt 2>&1
+        echo "exit $?" >> writable.txt
+        psql -w -c "delete from ed_v1" >> writable.txt 2>&1
+        echo "exit $?" >> writable.txt
+        echo "the three rules:" >> writable.txt
+        psql -w -q -c "create rule ed_ri as on insert to ed_v1 do instead insert into ed_t1 values (new.id, new.note)"
+        psql -w -q -c "create rule ed_ru as on update to ed_v1 do instead update ed_t1 set note = new.note where id = old.id"
+        psql -w -q -c "create rule ed_rd as on delete to ed_v1 do instead delete from ed_t1 where id = old.id"
+        psql -w -d learner -tA -F '|' -c "select rulename, ev_type, ev_enabled, is_instead, ev_qual::text as qual from pg_rewrite where ev_class = 'ed_v1'::regclass order by rulename" >> writable.txt
+        psql -w -d learner -tAc "select pg_get_ruledef(oid) from pg_rewrite where ev_class = 'ed_v1'::regclass and rulename = 'ed_ri'" >> writable.txt
+        echo "the relation that holds the rules:" >> writable.txt
+        psql -w -d learner -tA -F '|' -c "select relname, relhasrules from pg_class where relname in ('ed_t1', 'ed_v1') order by relname" >> writable.txt
+        echo "the three writes:" >> writable.txt
+        psql -w -c "insert into ed_v1 (id, note) values (3, 'three')" >> writable.txt 2>&1
+        psql -w -c "update ed_v1 set note = 'THREE' where id = 3" >> writable.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select id, note from ed_t1 order by id" >> writable.txt
+        psql -w -d learner -tA -F '|' -c "select id, note, extra from ed_v1 order by id" >> writable.txt
+        psql -w -c "delete from ed_v1 where id = 3" >> writable.txt 2>&1
+        psql -w -d learner -tAc "select count(*) from ed_t1" >> writable.txt
+        echo "a returning clause:" >> writable.txt
+        psql -w -c "insert into ed_v1 (id, note) values (4, 'four') returning id" >> writable.txt 2>&1
+        echo "exit $?" >> writable.txt
+        psql -w -q -c "create or replace rule ed_ri as on insert to ed_v1 do instead insert into ed_t1 values (new.id, new.note) returning ed_t1.id, ed_t1.note, 'from the rule'"
+        psql -w -c "insert into ed_v1 (id, note) values (4, 'four') returning id, note, extra" >> writable.txt 2>&1
+        psql -w -q -c "delete from ed_t1"
+        echo "one statement with one call to nextval:" > macro.txt
+        psql -w -q -c "create rule ed_rc as on insert to ed_v1 do also insert into ed_log (id, what) values (new.id, 'copy')"
+        psql -w -c "insert into ed_v1 (id, note) values (nextval('ed_s1'), 'seq')" >> macro.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select 'ed_t1' as rel, id from ed_t1 union all select 'ed_log', id from ed_log order by 1, 2" >> macro.txt
+        psql -w -d learner -tAc "select last_value from ed_s1" >> macro.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log"
+        echo "five rows in one statement:" >> macro.txt
+        psql -w -c "insert into ed_v1 (id, note) select g, 'n' from generate_series(1, 5) g" >> macro.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t1) as table_rows, (select count(*) from ed_log) as log_rows" >> macro.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log"
+        echo "a second also rule and the order the actions ran in:" >> macro.txt
+        psql -w -q -c "create rule ed_ra as on insert to ed_v1 do also insert into ed_log (id, what) values (new.id, 'second')"
+        psql -w -c "insert into ed_v1 (id, note) values (7, 'seven')" >> macro.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select row_number() over (order by seq) as n, id, what from ed_log order by seq" >> macro.txt
+        psql -w -d learner -tAc "select count(*) from ed_t1" >> macro.txt
+        psql -w -q -c "drop rule ed_ra on ed_v1" -c "delete from ed_t1" -c "delete from ed_log"
+        echo "a rule with no action at all on a table:" >> macro.txt
+        psql -w -q -c "create table ed_t3 (id int primary key, note text)" -c "insert into ed_t3 select g, 'keep' from generate_series(1, 5) g"
+        psql -w -q -c "create rule ed_rn as on delete to ed_t3 do instead nothing"
+        psql -w -c "delete from ed_t3" >> macro.txt 2>&1
+        echo "exit $?" >> macro.txt
+        psql -w -d learner -tAc "select count(*) from ed_t3" >> macro.txt
+        psql -w -d learner -tA -F '|' -c "select rulename, ev_type, is_instead, substring(ev_action, 1, 42) as head from pg_rewrite where ev_class = 'ed_t3'::regclass" >> macro.txt
+        psql -w -c "alter table ed_t3 disable rule ed_rn" >> macro.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select rulename, ev_enabled from pg_rewrite where ev_class = 'ed_t3'::regclass" >> macro.txt
+        psql -w -c "delete from ed_t3" >> macro.txt 2>&1
+        echo "and the same statement on a view:" >> macro.txt
+        psql -w -c "alter table ed_v1 disable rule ed_ri" >> macro.txt 2>&1
+        echo "exit $?" >> macro.txt
+        echo "four statements a rule forbids:" > both.txt
+        psql -w -c "insert into ed_v1 (id, note) values (1, 'one') on conflict do nothing" >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        psql -w -c "merge into ed_v1 using (select 1 as id) s on s.id = ed_v1.id when not matched then insert (id, note) values (1, 'm')" >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        printf '11\tc11\n12\tc12\n' > ed.tsv
+        psql -w -c "copy ed_v1 (id, note) from stdin" < ed.tsv >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        psql -w -c "create or replace view ed_v1 with (check_option = cascaded) as select a.id, a.note, b.extra from ed_t1 a join ed_t2 b on b.id = a.id" >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        cat > ed1.sql <<'ED1'
+        create function ed_ins() returns trigger language plpgsql as $$
+        begin
+          insert into ed_t1 values (new.id, new.note);
+          insert into ed_log (id, what) values (new.id, 'trigger');
+          return new;
+        end;
+        $$;
+        ED1
+        echo "the trigger that does the same job:" >> both.txt
+        cat ed1.sql >> both.txt
+        psql -w -q -f ed1.sql
+        psql -w -q -c "create trigger ed_tr1 instead of insert on ed_v2 for each row execute function ed_ins()"
+        psql -w -d learner -tA -F '|' -c "select tgname, tgtype, tgenabled from pg_trigger where tgrelid = 'ed_v2'::regclass and not tgisinternal" >> both.txt
+        echo "an insert with returning through it:" >> both.txt
+        psql -w -c "insert into ed_v2 (id, note) values (6, 'six') returning id, note, extra" >> both.txt 2>&1
+        echo "five rows in one statement:" >> both.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log"
+        psql -w -c "insert into ed_v2 (id, note) select g, 'n' from generate_series(1, 5) g" >> both.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t1) as table_rows, (select count(*) from ed_log) as log_rows" >> both.txt
+        echo "a file loaded through it:" >> both.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log"
+        psql -w -c "copy ed_v2 (id, note) from stdin" < ed.tsv >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        echo "one call to nextval through it:" >> both.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log" -c "select setval('ed_s1', 1, false)" > /dev/null
+        psql -w -c "insert into ed_v2 (id, note) values (nextval('ed_s1'), 'seq')" >> both.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t1) as table_rows, (select count(*) from ed_log) as log_rows, (select last_value from ed_s1) as sequence" >> both.txt
+        echo "a rule beside the trigger:" >> both.txt
+        psql -w -q -c "delete from ed_t1" -c "delete from ed_log"
+        psql -w -q -c "create rule ed_rw as on insert to ed_v2 do instead insert into ed_t1 values (new.id, new.note)"
+        psql -w -c "insert into ed_v2 (id, note) values (8, 'eight')" >> both.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t1) as table_rows, (select count(*) from ed_log) as log_rows" >> both.txt
+        psql -w -q -c "drop rule ed_rw on ed_v2" -c "delete from ed_t1" -c "delete from ed_log"
+        echo "what replica mode does to a rule:" >> both.txt
+        psql -w -q -c "create table ed_t4 (id int primary key, note text)"
+        psql -w -q -c "create rule ed_rr as on insert to ed_t4 do instead insert into ed_t1 values (new.id, new.note)"
+        psql -w -c "set session_replication_role = replica" -c "insert into ed_t4 values (9, 'nine')" >> both.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t4) as named_table, (select count(*) from ed_t1) as rule_target" >> both.txt
+        psql -w -q -c "alter table ed_t4 enable replica rule ed_rr"
+        psql -w -d learner -tA -F '|' -c "select rulename, ev_enabled from pg_rewrite where ev_class = 'ed_t4'::regclass" >> both.txt
+        psql -w -q -c "delete from ed_t4" -c "delete from ed_t1"
+        psql -w -c "set session_replication_role = replica" -c "insert into ed_t4 values (9, 'nine')" >> both.txt 2>&1
+        psql -w -d learner -tA -F '|' -c "select (select count(*) from ed_t4) as named_table, (select count(*) from ed_t1) as rule_target" >> both.txt
+        psql -w -q -c "drop rule ed_rr on ed_t4" -c "delete from ed_t1" -c "delete from ed_log"
+        cat > ed2.sql <<'ED2'
+        create function ed_dup() returns trigger language plpgsql as $$
+        begin
+          insert into ed_t3 values (new.id, 'collide');
+          return new;
+        end;
+        $$;
+        ED2
+        echo "a collision from inside a rule:" >> both.txt
+        psql -w -q -c "insert into ed_t3 values (5, 'already here')"
+        psql -w -q -c "create rule ed_rk as on insert to ed_t4 do also insert into ed_t3 values (new.id, 'collide')"
+        psql -w -c "insert into ed_t4 values (5, 'five')" >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        psql -w -d learner -tAc "select count(*) from ed_t4" >> both.txt
+        psql -w -q -c "drop rule ed_rk on ed_t4"
+        echo "and the same collision from inside a trigger:" >> both.txt
+        cat ed2.sql >> both.txt
+        psql -w -q -f ed2.sql
+        psql -w -q -c "create trigger ed_tr2 after insert on ed_t4 for each row execute function ed_dup()"
+        psql -w -c "insert into ed_t4 values (5, 'five')" >> both.txt 2>&1
+        echo "exit $?" >> both.txt
+        psql -w -d learner -tAc "select count(*) from ed_t4" >> both.txt
+        psql -w -q -c "drop trigger ed_tr2 on ed_t4"
+        echo "what MySQL says about its views:" > others.txt
+        mysql learner -e "drop view if exists ed_v1, ed_v2; drop table if exists ed_t1, ed_t2, ed_log" 2>/dev/null
+        mysql learner -e "create table ed_t1 (id int primary key, note varchar(20)); create table ed_t2 (id int primary key, extra varchar(20)); create table ed_log (id int, what varchar(20)); insert into ed_t2 values (1, 'e1'), (2, 'e2'), (3, 'e3'); create view ed_v1 as select id, note from ed_t1; create view ed_v2 as select a.id, a.note, b.extra from ed_t1 a join ed_t2 b on b.id = a.id"
+        mysql learner -e "select table_name, is_updatable from information_schema.views where table_schema = 'learner' and table_name like 'ed#_%' escape '#' order by table_name" >> others.txt
+        echo "writing through both of them:" >> others.txt
+        mysql learner -e "insert into ed_v1 values (1, 'one'); insert into ed_v2 (id, note) values (2, 'two')" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        mysql learner -e "select id, note from ed_t1 order by id" >> others.txt
+        echo "a statement level trigger:" >> others.txt
+        mysql learner -e "create trigger ed_st1 after insert on ed_t1 for each statement insert into ed_log values (0, 'stmt')" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        echo "a trigger on a view:" >> others.txt
+        mysql learner -e "create trigger ed_tr1 instead of insert on ed_v2 for each row set @x = 1" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        mysql learner -e "create trigger ed_tr1 before insert on ed_v2 for each row set @x = 1" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        echo "five rows in one statement:" >> others.txt
+        mysql learner -e "create trigger ed_tr2 after insert on ed_t1 for each row insert into ed_log values (new.id, 'row'); insert into ed_t1 values (11, 'a'), (12, 'b'), (13, 'c'), (14, 'd'), (15, 'e'); select count(*) as n from ed_log" >> others.txt 2>&1
+        echo "the only orientation it has:" >> others.txt
+        mysql learner -e "select trigger_name, action_orientation from information_schema.triggers where trigger_schema = 'learner' and trigger_name like 'ed#_%' escape '#' order by trigger_name" >> others.txt
+        echo "the statement that empties a table against the same rows deleted:" >> others.txt
+        mysql learner -e "create trigger ed_tr3 after delete on ed_t1 for each row insert into ed_log values (old.id, 'gone'); delete from ed_log; truncate table ed_t1; select count(*) as after_truncate from ed_log" >> others.txt 2>&1
+        mysql learner -e "insert into ed_t1 values (21, 'a'), (22, 'b'); delete from ed_log; delete from ed_t1; select count(*) as after_delete from ed_log" >> others.txt 2>&1
+        echo "and a rule:" >> others.txt
+        mysql learner -e "create rule ed_r1 as on insert to ed_v1 do instead insert into ed_t1 values (1, 'x')" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        mysql learner -e "drop view ed_v1, ed_v2; drop table ed_t1, ed_t2, ed_log" 2>/dev/null
+        echo "what SQLite says about a write to a view:" >> others.txt
+        sqlite3 ed.db "create table ed_t1 (id integer primary key, note text)" "create table ed_t2 (id integer primary key, extra text)" "create table ed_log (id integer, what text)" "insert into ed_t2 values (1, 'e1'), (2, 'e2'), (3, 'e3')" "create view ed_v1 as select a.id, a.note, b.extra from ed_t1 a join ed_t2 b on b.id = a.id"
+        sqlite3 ed.db "insert into ed_v1 (id, note) values (1, 'one')" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        echo "with an instead of trigger:" >> others.txt
+        sqlite3 ed.db "create trigger ed_tr1 instead of insert on ed_v1 begin insert into ed_t1 values (new.id, new.note); end" >> others.txt 2>&1
+        sqlite3 ed.db "insert into ed_v1 (id, note) select 1, 'one' union all select 2, 'two' union all select 3, 'three'" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        sqlite3 ed.db "select count(*) as n from ed_t1" >> others.txt
+        echo "a statement level trigger:" >> others.txt
+        sqlite3 ed.db "create trigger ed_st1 after insert on ed_t1 for each statement begin insert into ed_log values (0, 'stmt'); end" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        echo "and a rule:" >> others.txt
+        sqlite3 ed.db "create rule ed_r1 as on insert to ed_v1 do instead insert into ed_t1 values (1, 'x')" >> others.txt 2>&1
+        echo "exit $?" >> others.txt
+        psql -w -q -c "drop view if exists ed_v1, ed_v2 cascade" -c "drop table if exists ed_t1, ed_t2, ed_t3, ed_t4, ed_log cascade" -c "drop sequence if exists ed_s1" -c "drop function if exists ed_ins(), ed_dup() cascade" 2>/dev/null
+        echo "relations left:" >> others.txt
+        psql -w -d learner -tAc "select count(*) from pg_class where relname like 'ed#_%' escape '#'" >> others.txt

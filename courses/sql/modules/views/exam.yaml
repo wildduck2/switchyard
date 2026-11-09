@@ -1,0 +1,842 @@
+id: views-exam
+title: "[[views]] exam: giving a query a name"
+intro: |
+  Sixty questions on the five things a view can be - a stored query the rewriter inlines before the planner ever runs, a target for writes that the server rewrites into writes against the table, a fence that refuses the rows it could not read back, a stored answer with a file of its own and a refresh that replaces it, and an interface that keeps its shape while the storage underneath it is renamed and moved. Fifteen drawn per attempt.
+
+  The practical part asks you to build a view and write through it until the table's own rules stop you, to lose a row through a filtered view and then put the fence up and read every refusal it gives, to store an answer in a materialized view and go stale and refresh it both ways, and to keep one set of column names over a table whose column is renamed and whose schema changes underneath.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cv-storage
+    question: "A view over a table of a thousand rows has just been created. What do relkind, the relation size and reltuples say about it in pg_class?"
+    options:
+      - text: relkind v, a size of zero because it has no file node, and reltuples of minus one that nothing will ever set
+        correct: true
+      - relkind v, a size of one page for the stored definition, and reltuples of a thousand
+      - relkind r, because a view is a relation like any other, with a size of zero
+      - relkind v, a size of zero, and reltuples of zero, which is what an empty relation reports
+    explain: "A view holds no rows at all, so there is no file and no size. The minus one in reltuples is the value that means nobody has counted, and since a view never has rows to count, nothing ever replaces it - ANALYZE on a view does not change it."
+  - id: e-cv-definition
+    question: "The text given to CREATE VIEW is read back with pg_get_viewdef. What comes out?"
+    options:
+      - text: Text regenerated from the stored parse tree, with casts spelled out and the parentheses the tree implies
+        correct: true
+      - The exact text of the CREATE VIEW statement, stored verbatim
+      - The text of the statement with comments and whitespace removed
+      - An error, because a view's definition is only available through information_schema
+    explain: "PostgreSQL stores the parsed query, not the string. Printing it builds new text, which is why a literal comes back with its type spelled out and why a rename in the table shows up in the definition without anybody editing it."
+  - id: e-cv-rule
+    question: "Which catalog row makes a view answer a query at all?"
+    options:
+      - text: A rule in pg_rewrite named _RETURN, attached to the view, which the rewriter substitutes
+        correct: true
+      - A row in pg_proc holding the view's query as a function body
+      - A trigger on the view that runs the query when it is selected from
+      - Nothing; the planner reads the definition out of pg_views when the view is queried
+    explain: "A view is implemented as a rewrite rule. The rule is called _RETURN and it is an INSTEAD rule on select, which is why a view with no such rule is not readable and why the rule shows up in the dependency errors a view causes."
+  - id: e-cv-plan
+    question: "A count through a view and the same count written out by hand produce identical plans. Why?"
+    options:
+      - text: The rewriter replaces the view with its definition before the planner runs, so the planner never sees a view
+        correct: true
+      - The planner caches the view's plan the first time it is used, and the hand-written query matches the cache
+      - Both queries are answered from the same stored result, which is what a view is
+      - They only match for a count; any other query would plan differently through the view
+    explain: "Rewriting happens between parsing and planning. By the time there is a plan, the view is gone and the base tables are in its place, so a view costs nothing by itself and insulates nothing about performance either."
+  - id: e-cv-star
+    question: "A view was created as SELECT * FROM t when t had five columns. A sixth column is added to t. What does the view show?"
+    options:
+      - text: Five columns, because the star was expanded when the view was created; a CREATE OR REPLACE with the same text expands it again
+        correct: true
+      - Six columns, because the star is re-expanded on every query
+      - Five columns, and the sixth can never be published by this view
+      - An error, because the view's column list no longer matches the table
+    explain: "The star is expanded at creation and the parse tree holds the five columns it found. Replacing the view re-runs the expansion, which is why the same statement text produces a different view a month later."
+  - id: e-cv-replace-allowed
+    question: "Which change can CREATE OR REPLACE VIEW make?"
+    options:
+      - text: Any change at all to the query, and appending columns to the end of the list
+        correct: true
+      - Renaming a column, since the whole definition is being replaced
+      - Changing a column's type where the values would convert cleanly
+      - Dropping a column that nothing selects any more
+    explain: "The published shape is the contract: existing columns keep their names, types and positions. What produces them is free to change completely, and new columns may be added at the end."
+  - id: e-cv-alter-rename
+    question: "ALTER VIEW v RENAME COLUMN a TO b is run on a view whose definition selected a plain column a. What does the definition look like afterwards?"
+    options:
+      - text: It gains an alias, reading a AS b, because the output name and the source column now differ
+        correct: true
+      - It is unchanged, since the rename only touches the catalog
+      - It shows b in place of a, as though the base column had been renamed
+      - The rename is refused on a plain column reference
+    explain: "The regenerated text has to produce the view's current column names from the current base columns, so a rename puts an AS where none was needed before. Naming the columns in the CREATE VIEW parenthesis is the other way to the same place."
+  - id: e-cv-grouped-updatable
+    question: "A view with a GROUP BY is asked about in information_schema.views. What do is_updatable and is_insertable_into say?"
+    options:
+      - text: NO and NO, because grouping is one of the constructs that disqualify an automatically updatable view
+        correct: true
+      - YES and NO, since rows can be changed but not added
+      - NO and YES, since rows can be added but not changed
+      - YES and YES, because the view selects from exactly one table
+    explain: "An automatically updatable view needs one FROM item and no grouping, distinct, limit, set operation, CTE or window function. A grouped view fails that test, and nothing but an INSTEAD OF trigger makes it writable."
+  - id: e-cv-search-path
+    question: "A view is created in schema app while app is on the search_path, and read later from a session whose search_path does not include app. What happens?"
+    options:
+      - text: The view resolves its own tables, because the names in its parse tree were resolved when it was created
+        correct: true
+      - The read fails, because the view's tables cannot be found
+      - The read succeeds only if the tables are in the public schema
+      - The view's search_path is stored with it and restored on every read
+    explain: "Name resolution happens once, at creation. A view carries oids, not names, so a reader needs access to the view and nothing else - which is the whole reason a view can publish tables in a schema the reader never names."
+  - id: e-cv-temp-recursive
+    question: "What is CREATE RECURSIVE VIEW, and what happens to a temporary view at the end of a session?"
+    options:
+      - text: Shorthand for an ordinary view over a WITH RECURSIVE query, and the temporary view is dropped with the session
+        correct: true
+      - A view that re-evaluates itself until it stops changing, and the temporary view survives in pg_temp
+      - A materialized view that refreshes recursively, and the temporary view is dropped
+      - A view with a cycle check, and the temporary view becomes permanent when it is committed
+    explain: "The recursive form is a spelling convenience: the catalog afterwards holds an ordinary view whose definition is a WITH RECURSIVE query. A temporary view lives in the session's temporary schema and goes when the session does."
+  - id: e-uv-auto
+    question: "Which of these views is automatically updatable?"
+    options:
+      - text: SELECT id, amount FROM t WHERE status = 'open'
+        correct: true
+      - SELECT DISTINCT customer FROM t
+      - SELECT customer, sum(amount) FROM t GROUP BY customer
+      - SELECT id, amount FROM t ORDER BY amount LIMIT 100
+    explain: "One FROM item, no grouping, no distinct, no limit, no set operation, no CTE, no window function. The filter is allowed and in fact becomes part of the rewritten write."
+  - id: e-uv-bitmask
+    question: "pg_relation_is_updatable answers 28 for a view and 28 for the table it reads. What are those bits, and what does the function's second argument change?"
+    options:
+      - text: 4 for update, 8 for insert and 16 for delete, and the second argument says whether INSTEAD OF triggers may count towards the answer
+        correct: true
+      - 28 columns are writable, and the second argument limits the count to the first N columns
+      - 4 for select, 8 for update and 16 for insert, and the second argument asks about the base table instead
+      - An internal code for automatically updatable, and the second argument controls whether the view is checked recursively
+    explain: "The result is a bitmask of the statements that will work, so a plain table answers the same 28 as a simple view over it - the question is what will run, not what kind of object it is. With triggers excluded, a view whose only write path is an INSTEAD OF INSERT trigger answers 0."
+  - id: e-uv-expression-col
+    question: "A view publishes four columns, one of which is amount * 1.2. An UPDATE sets that column. What happens?"
+    options:
+      - text: It is refused, with a detail line naming the column as not updatable
+        correct: true
+      - It succeeds, and the server divides the value by 1.2 on the way in
+      - It succeeds and sets the base column to the literal value given
+      - The whole view is not updatable, so every write is refused
+    explain: "A column that is an expression has no base column to write to, so that one column is not updatable while the rest of the view is. An insert that leaves it out works and the expression is computed from what did arrive."
+  - id: e-uv-omit-expression
+    question: "A view publishes amount and amount * 1.2 as gross. An insert through it supplies an amount of 140 and leaves gross out. What does a read of the view give back?"
+    options:
+      - text: An amount of 140 and a gross of 168, computed from the row that landed
+        correct: true
+      - An amount of 140 and a gross of null, because nothing was written to it
+      - A refusal, because every column of the view has to be given a value
+      - An amount of 140 and a gross of 140, because the expression was not applied
+    explain: "The expression column is not updatable and does not need to be: leaving it out of the insert is the correct way to write through such a view. It is evaluated on the way out, from the base column the insert did reach."
+  - id: e-uv-filter-anded
+    question: "A view shows the open orders. DELETE FROM the view WHERE id = 4, and order 4 is paid. What is the result?"
+    options:
+      - text: DELETE 0, with no error, because the view's filter is ANDed with the statement's own
+        correct: true
+      - DELETE 1, because the id matched and the filter applies only to reads
+      - An error saying the row is not visible through the view
+      - DELETE 0, and a notice that the row exists but was filtered out
+    explain: "The rewritten statement is a delete against the table with both conditions. A row the view cannot see is a row the write cannot reach, and the only report of that is a count of zero."
+  - id: e-uv-returning
+    question: "An INSERT through a view uses RETURNING. Which columns can it name?"
+    options:
+      - text: The view's columns, because the statement is a statement against the view
+        correct: true
+      - The table's columns, since the write is rewritten against the table
+      - Only the columns given values in the insert
+      - Neither; RETURNING is not allowed on a write through a view
+    explain: "The statement is written against the view, so its output list is the view's. That includes expression columns the insert could not have written, since they are computed from the row that landed."
+  - id: e-uv-view-over-view
+    question: "A view over an updatable view is written through, and the inner view does not publish the amount column. What happens to amount in the new row?"
+    options:
+      - text: It is left null, because no value reached the table through either view and no default applies
+        correct: true
+      - The insert is refused, because the chain cannot reach every column
+      - It takes the table's default, since a write through a view is a write against the table
+      - The inner view's filter supplies a value
+    explain: "A write through a chain of updatable views reaches the table with only the columns the chain named. Anything else is left to the table's defaults - and where there is no default, that means null, which is where a NOT NULL would refuse it."
+  - id: e-uv-table-constraint
+    question: "A write through a view breaks a check constraint on the table. What does the refusal name?"
+    options:
+      - text: The table and the constraint, with the failing row printed in the table's shape including columns the view does not publish
+        correct: true
+      - The view, and the constraint, with the row printed in the view's shape
+      - The view only, since that is what the statement named
+      - The constraint only, with no row, because the row was never written
+    explain: "The write that actually runs is the rewritten one against the table, so the error comes from there with the table's vocabulary. A client that only knows the view's column names will meet names it has never been shown."
+  - id: e-uv-view-default
+    question: "A column has a default on the table and another default set on the view with ALTER VIEW ALTER COLUMN SET DEFAULT. An insert through the view omits the column. Which default is used?"
+    options:
+      - text: The view's, which is stored in pg_attrdef against the view and applied before the write is rewritten
+        correct: true
+      - The table's, because the row is written to the table
+      - Neither; the column is set to null
+      - The insert is refused as ambiguous
+    explain: "Defaults are applied to the statement's target, and the statement's target is the view. The table's default only applies to a write that reaches the table without a value for that column."
+  - id: e-uv-instead-of
+    question: "An INSTEAD OF INSERT trigger is created on a grouped view. What do the catalogs say before and after, and what can be written?"
+    options:
+      - text: The view reports not insertable before and trigger-insertable after, and an insert runs the trigger's own code
+        correct: true
+      - The view becomes automatically updatable, so every write works
+      - Nothing changes in the catalogs, but inserts start working
+      - The trigger is refused, because a grouped view cannot have one
+    explain: "A trigger does not make the view updatable; it replaces the write with whatever the trigger does. The catalog reports it separately - is_trigger_insertable_into rather than is_insertable_into - and the other operations stay refused unless they get triggers of their own."
+  - id: e-wc-without
+    question: "A view shows the northern orders and has no check option. An insert through it supplies a southern region. What happens?"
+    options:
+      - text: The row lands in the table and cannot be read back through the view
+        correct: true
+      - The insert is refused, because a view's filter applies to writes as well as reads
+      - The row lands in the table and the view shows it, since the view was the target
+      - The region is replaced by north, to satisfy the view's condition
+    explain: "Without the clause a view's WHERE clause is a read-time filter and nothing more. The write is rewritten against the table and the row is real - just invisible to whoever wrote it, which is the worst place for a row to be."
+  - id: e-wc-catalog
+    question: "A view is defined WITH CASCADED CHECK OPTION. Where does that show up?"
+    options:
+      - text: As CASCADED in check_option in information_schema.views, and as check_option=cascaded in the view's reloptions
+        correct: true
+      - In the definition text returned by pg_get_viewdef, at the end of the query
+      - As a check constraint on the view in pg_constraint
+      - Only in the error message, since the clause is not recorded anywhere
+    explain: "The standard catalog view reports it in a column of its own, and PostgreSQL stores it as a relation option. It is deliberately absent from the regenerated definition, which is why reading pg_get_viewdef is not enough to know whether a view has a fence."
+  - id: e-wc-refused
+    question: "An insert through a view WITH CHECK OPTION produces a row the view could not read. What does the server say?"
+    options:
+      - text: An error that the new row violates the check option for the view, with the whole failing row in the detail
+        correct: true
+      - An error naming the view's WHERE clause as a violated constraint
+      - A notice, and the row is written anyway
+      - An error naming the base table, since that is where the write would have gone
+    explain: "The message is about the check option and names the view, and the detail prints the row as it would have been. That is the one case where a view's error speaks the view's language rather than the table's."
+  - id: e-wc-update-out
+    question: "A view WITH CHECK OPTION shows the northern orders. Two updates are run against a visible row - one sets the region to south, the other changes only the amount. What happens?"
+    options:
+      - text: The first is refused and the second succeeds
+        correct: true
+      - Both are refused, because any update through such a view is a risk
+      - Both succeed, because the row was visible when the update started
+      - The first succeeds and the row disappears from the view
+    explain: "The clause is checked against the row the write produces, not the row it started from. An update that would move a row out of the view is exactly what the fence exists to stop; one that leaves it inside is ordinary."
+  - id: e-wc-null
+    question: "A view WITH CHECK OPTION filters on region = 'north'. An insert supplies a null region. What happens, and how does that differ from a check constraint?"
+    options:
+      - text: It is refused, because the condition has to evaluate true, where a check constraint passes a row whose condition is unknown
+        correct: true
+      - It is accepted, because null is not south
+      - It is refused, and a check constraint would refuse it in the same way
+      - It is accepted and the row is invisible, like a view with no clause
+    explain: "This is the one place the two mechanisms genuinely differ. A check constraint is satisfied by true or unknown; a check option demands true, so a null in a filtered column is a refusal."
+  - id: e-wc-zero-rows
+    question: "An UPDATE through a view WITH CHECK OPTION names a row the view cannot see. What happens?"
+    options:
+      - text: Zero rows and no error, because the row was never reachable and so no new row was produced to check
+        correct: true
+      - An error about the check option, since the row is outside the view
+      - The row is updated, because the clause only applies to inserts
+      - An error saying the row does not exist
+    explain: "The clause checks rows a write produces. A write that produces nothing has nothing to check, so the only report is a count of zero - the same answer the view with no clause gives."
+  - id: e-wc-local-vs-cascaded
+    question: "An inner view with no clause has an outer view over it. What is the difference between LOCAL and CASCADED on the outer one?"
+    options:
+      - text: LOCAL checks only the outer view's own condition, so a row can be admitted that the outer view cannot see; CASCADED checks the inner conditions too and names the inner view when it refuses
+        correct: true
+      - LOCAL checks the inner views and CASCADED checks only this one
+      - They behave the same unless the inner view also has a clause
+      - LOCAL applies to inserts and CASCADED to inserts and updates
+    explain: "LOCAL is the surprising one: a row satisfying the outer condition but not the inner view's filter is written and then invisible in the very view that accepted it. CASCADED is the default spelling for a reason."
+  - id: e-wc-alter
+    question: "A view was created without a check option. How is one added, and how is it taken off again?"
+    options:
+      - text: ALTER VIEW SET (check_option = cascaded), and ALTER VIEW RESET (check_option)
+        correct: true
+      - CREATE OR REPLACE VIEW is the only way, since the clause is part of the definition
+      - ALTER VIEW ADD CHECK OPTION, and ALTER VIEW DROP CHECK OPTION
+      - It cannot be added afterwards; the view has to be dropped and recreated
+    explain: "The clause is stored as a relation option, so the generic option syntax sets and clears it. Putting the words on the end of a CREATE OR REPLACE works too, and both end up in the same reloptions."
+  - id: e-wc-grouped
+    question: "WITH CHECK OPTION is requested on a view with a GROUP BY. What happens?"
+    options:
+      - text: It is refused, with a hint naming the construct that makes the view not automatically updatable
+        correct: true
+      - It is accepted and has no effect, since the view cannot be written to anyway
+      - It is accepted, and writes through an INSTEAD OF trigger are checked against it
+      - It is accepted, and the group by columns are checked
+    explain: "The clause only means something for a view the server itself rewrites writes against. On a view that is not automatically updatable there is no rewritten row to check, so the server refuses the clause rather than storing a promise it cannot keep."
+  - id: e-wc-engines
+    question: "How do the other two engines handle a view that refuses rows it could not read back?"
+    options:
+      - text: MySQL has the clause and refuses with error 1369; SQLite has no such clause and needs an INSTEAD OF trigger that raises
+        correct: true
+      - Both have the clause with the same two spellings
+      - MySQL has no such clause; SQLite has it under a different name
+      - Neither has it, and both need triggers
+    explain: "MySQL implements the standard clause, including LOCAL and CASCADED, and reports a check option failure as 1369. SQLite has views and INSTEAD OF triggers but no check option, so the fence has to be written by hand with RAISE."
+  - id: e-mv-tag
+    question: "CREATE MATERIALIZED VIEW over a query that returns five rows prints which tag?"
+    options:
+      - text: SELECT 5, because the statement ran the query and stored the rows it returned
+        correct: true
+      - CREATE MATERIALIZED VIEW, the way CREATE VIEW prints CREATE VIEW
+      - INSERT 0 5, because five rows were written to a file
+      - SELECT 0, because no client read the rows
+    explain: "The tag is the query's own, with the number of rows stored. CREATE MATERIALIZED VIEW as a tag is what the WITH NO DATA form prints, because then no query ran."
+  - id: e-mv-catalog
+    question: "Where does a materialized view appear?"
+    options:
+      - text: In pg_class with relkind m and in pg_matviews, and in neither information_schema.tables nor information_schema.views
+        correct: true
+      - In pg_class with relkind v, like any other view
+      - In information_schema.views, with is_updatable NO
+      - In information_schema.tables, because it has storage
+    explain: "The standard has no materialized views, so they are missing from both standard catalog views. An inventory built from information_schema will quietly omit every one of them."
+  - id: e-mv-reltuples
+    question: "A materialized view has just been created with five rows in it. What does reltuples say, and what changes it?"
+    options:
+      - text: Minus one, which means nobody has counted, until ANALYZE sets it to five
+        correct: true
+      - Five, because the create statement counted them
+      - Zero, because statistics are only kept for tables
+      - Minus one, and nothing can change it, since a matview is not analysed
+    explain: "A matview has storage and statistics like a table, and it starts out uncounted like any new relation. ANALYZE and autovacuum treat it as a table, which is also how its plans get good estimates."
+  - id: e-mv-plan
+    question: "A read of a materialized view is explained. What is in the plan?"
+    options:
+      - text: A sequential scan of the matview itself, with no base table and no aggregate anywhere in it
+        correct: true
+      - The whole stored query, the way a plain view is inlined
+      - An index scan of the matview, because a matview is always indexed
+      - A sequential scan of the base table, filtered to the stored rows
+    explain: "Reading a matview reads a file of rows. The query that produced them ran at create or refresh time and has nothing to do with this plan, which is the entire reason a matview is faster than the view it replaces."
+  - id: e-mv-stale
+    question: "Rows are added to the base table of a materialized view. What tells a reader the matview is now out of date?"
+    options:
+      - text: Nothing in the catalog; the matview keeps answering the old number and only the application knows what the refresh schedule is
+        correct: true
+      - relispopulated turns false
+      - A column in pg_matviews records the last refresh time
+      - A notice is raised the next time the matview is read
+    explain: "Staleness is not tracked. There is no last-refresh column anywhere, which is why freezing now() into the matview's own query is the usual way to find out when it was last built."
+  - id: e-mv-refresh-file
+    question: "A plain REFRESH MATERIALIZED VIEW runs. What happens to the relation file, and which lock does it take?"
+    options:
+      - text: The file node changes, because a refresh is a rewrite, and the statement takes an AccessExclusiveLock
+        correct: true
+      - The file node is unchanged and the rows are updated in place, under an ExclusiveLock
+      - The file node changes and the statement takes only a ShareLock
+      - The file node is unchanged, because the matview keeps its identity
+    explain: "The new result is written into a new file and swapped in, which is a file-level operation and needs the strongest table lock. That is what makes a plain refresh unavailable to readers for its whole duration."
+  - id: e-mv-txn
+    question: "BEGIN, REFRESH MATERIALIZED VIEW, then ROLLBACK. What does the matview hold afterwards?"
+    options:
+      - text: What it held before the transaction started
+        correct: true
+      - The refreshed rows, because a refresh is not transactional
+      - Nothing, because the rollback dropped the swapped-in file
+      - The refreshed rows, because the swap had already committed
+    explain: "A refresh is ordinary transactional DDL and rolls back with everything else. That makes the drop-and-recreate and refresh-and-check patterns safe to wrap in a transaction."
+  - id: e-mv-no-replace
+    question: "Which of these does the grammar accept on a materialized view?"
+    options:
+      - text: ALTER MATERIALIZED VIEW RENAME COLUMN and ALTER MATERIALIZED VIEW RENAME TO
+        correct: true
+      - CREATE OR REPLACE MATERIALIZED VIEW, which rebuilds it in place
+      - ALTER MATERIALIZED VIEW ALTER COLUMN SET NOT NULL
+      - CREATE OR REPLACE MATERIALIZED VIEW WITH NO DATA, which empties it
+    explain: "There is no replace form at all - the words produce a syntax error. Changing the query means dropping and recreating, which is a migration, while both renames are ordinary catalog changes."
+  - id: e-mv-not-a-table
+    question: "Four statements are aimed at a materialized view - INSERT, UPDATE, DELETE and TRUNCATE. What comes back?"
+    options:
+      - text: The first three are refused with cannot change materialized view, and TRUNCATE is refused with a message that it is not a table
+        correct: true
+      - All four are refused with the same message
+      - All four work, since a matview has storage
+      - The first three are refused and TRUNCATE empties it
+    explain: "The write path knows the relkind and refuses in one wording; TRUNCATE is a different code path and refuses in another. Setting a NOT NULL or adding a check constraint is refused in a third, saying the operation is not supported for materialized views."
+  - id: e-mv-nodata
+    question: "A materialized view is created WITH NO DATA and then selected from. What happens, and what makes it readable?"
+    options:
+      - text: An error that it has not been populated with a hint naming REFRESH, and a plain refresh fills it
+        correct: true
+      - An empty result, because the matview holds no rows yet
+      - An error, and the only fix is to drop and recreate it with data
+      - An empty result, and the first read populates it
+    explain: "An unpopulated matview is a distinct state, reported by relispopulated, and reading it is an error rather than an empty answer. REFRESH ... WITH NO DATA puts it back into that state and frees the file to zero bytes."
+  - id: e-rc-hint
+    question: "REFRESH MATERIALIZED VIEW CONCURRENTLY is refused on a matview with no indexes. What does the hint ask for?"
+    options:
+      - text: A unique index with no WHERE clause on one or more columns of the materialized view
+        correct: true
+      - Any index, so the refresh has rows to look up
+      - A primary key on the matview
+      - An ANALYZE, so the planner knows the row count
+    explain: "The concurrent form computes the new result into a temporary table and applies the difference, which means matching each new row to the old one it replaces. A unique index over plain columns is what makes that match one to one."
+  - id: e-rc-nonunique
+    question: "A plain index is created on the matview's grouping column and the concurrent refresh is tried again. What happens?"
+    options:
+      - text: The same refusal with the same hint, because the check is on the index's definition and not on the data
+        correct: true
+      - It works, because the refresh only needs a way to find rows
+      - A different error, saying the index is not unique
+      - It works, but falls back to a full refresh internally
+    explain: "A non-unique index would let two stored rows match one new row. The server will not reason about whether the current data happens to be unique, so the original refusal is repeated word for word."
+  - id: e-rc-shape
+    question: "Which unique index qualifies for a concurrent refresh?"
+    options:
+      - text: A unique index on one or more of the matview's columns, with no WHERE clause
+        correct: true
+      - A unique index with WHERE orders > 0, when every stored row satisfies it
+      - A unique index on lower(customer)
+      - Two ordinary indexes that between them cover every column
+    explain: "Partial and expression indexes are both refused with the same message. A partial index cannot be relied on to cover whatever the next refresh produces, and the diff is built on column equality, so an expression gives it nothing to match on."
+  - id: e-rc-filenode
+    question: "What happens to the matview's file node under each form of refresh?"
+    options:
+      - text: The plain form changes it and the concurrent form leaves it alone
+        correct: true
+      - Both change it, since both replace the contents
+      - Neither changes it
+      - The plain form leaves it alone and the concurrent form changes it
+    explain: "A plain refresh writes a new heap and swaps it in, which is why it needs the lock that replacing a file needs. A concurrent refresh changes rows inside the existing heap, which is why it does not."
+  - id: e-rc-stats
+    question: "Ten groups out of two thousand have changed, and a concurrent refresh runs. What do the matview's row counters show?"
+    options:
+      - text: Ten inserts, ten deletes and ten dead rows, with the other groups untouched
+        correct: true
+      - Ten updates, since ten stored rows changed value
+      - Two thousand inserts, since the whole result was recomputed
+      - Nothing, since a refresh is not ordinary DML
+    explain: "The query runs over the whole base table either way, but only the differing rows are applied - as a delete of the old row and an insert of the new one. Those dead rows are work for vacuum later, which a plain refresh never creates."
+  - id: e-rc-cost
+    question: "Which refresh form is faster on the same matview and the same data?"
+    options:
+      - text: The plain one, because the concurrent one does everything it does and then compares and applies the difference
+        correct: true
+      - The concurrent one, because it only touches rows that changed
+      - They are the same, because the query is the same
+      - It depends on how many rows changed
+    explain: "Both run the whole query. The concurrent form then materialises the result, compares it and applies row changes, so it is strictly more work. What it buys is availability, not time."
+  - id: e-rc-lock
+    question: "A concurrent refresh is running. Which lock does it hold, and what gets through?"
+    options:
+      - text: An ExclusiveLock - plain readers get through and a second refresh of the same matview does not
+        correct: true
+      - An AccessExclusiveLock, held for less time than the plain form
+      - No lock at all, which is what concurrent means
+      - An AccessShareLock, the same one a SELECT takes
+    explain: "ExclusiveLock conflicts with everything except AccessShareLock, which is what a plain SELECT takes. So readers see the previous contents until the refresh commits, while a second refresh waits or times out on its lock."
+  - id: e-rc-states
+    question: "Which two requests does CONCURRENTLY refuse outright?"
+    options:
+      - text: Combining it with WITH NO DATA, and running it on a matview that is not populated
+        correct: true
+      - Running it inside a transaction block, and running it on a matview with no index
+      - Running it on a matview built over another matview, and running it twice
+      - Running it on a grouped query, and running it on a window function
+    explain: "Both refusals have one cause - a diff needs something to compare against. The first refresh after a WITH NO DATA creation has to be the plain form, and every one after it can be concurrent."
+  - id: e-rc-reader
+    question: "A reporting transaction has read the matview and is still open. A plain refresh and then a concurrent refresh are attempted. What happens?"
+    options:
+      - text: The plain one waits for the reader, or times out if a lock_timeout is set; the concurrent one goes straight through
+        correct: true
+      - Both wait for the reader, since both change the matview
+      - Both go through, since a reader cannot block a refresh
+      - The plain one goes through and the concurrent one waits
+    explain: "The reader holds an AccessShareLock, which conflicts with the plain refresh's AccessExclusiveLock and not with the concurrent refresh's ExclusiveLock. A plain refresh with no timeout waits, and every reader arriving afterwards queues behind it."
+  - id: e-rc-engines
+    question: "Neither MySQL nor SQLite has a materialized view. What is the equivalent of a refresh that readers do not notice?"
+    options:
+      - text: In MySQL a summary table built beside the live one and rotated in with a single RENAME TABLE; in SQLite the replacement done inside a BEGIN IMMEDIATE transaction
+        correct: true
+      - In MySQL a REFRESH statement with the CONCURRENTLY keyword; in SQLite nothing at all
+      - In both, a trigger on the base table that keeps the summary up to date row by row
+      - In both, a temporary table that readers are redirected to
+    explain: "RENAME TABLE applies several pairs as one operation, so readers see the old summary or the new one and never an empty table. SQLite has one writer at a time, so a transaction does the same job. Both rebuild the whole summary, since nothing is tracking what changed."
+  - id: e-iv-rename
+    question: "A view selects a column with an alias, and the base column is renamed. What does a reader of the view see?"
+    options:
+      - text: No change at all; the regenerated definition shows the new base name and the view's own column keeps its name and type
+        correct: true
+      - The view's column renamed to match
+      - An error until the view is recreated
+      - A refusal of the rename, because a view depends on the column
+    explain: "The parse tree refers to the column by number, not by the text that was typed. A rename changes what the printed definition says and nothing about the view's shape, which is the whole reason a view can be an interface."
+  - id: e-iv-move
+    question: "The table under a view is renamed and then moved to another schema. What happens to the view?"
+    options:
+      - text: It keeps working, and its printed definition becomes schema-qualified with the new names
+        correct: true
+      - It keeps working while the old schema stays on the search_path
+      - It breaks on the move, because the schema is part of the definition
+      - The move is refused while the view exists
+    explain: "The dependency is on the table's oid, which neither operation changes. Names in a definition are regenerated from the catalog every time somebody asks for them."
+  - id: e-iv-replace
+    question: "What can CREATE OR REPLACE VIEW do to an interface, and what does it refuse?"
+    options:
+      - text: It can append a column and rewrite the query; it refuses a rename, a type change and a dropped column
+        correct: true
+      - It can do anything, since the view is being replaced
+      - It can rename a column but not change its type
+      - It can drop a column if nothing selects it
+    explain: "Existing columns are matched by position and have to keep their names and types, so the published shape can only grow in place. Everything else means dropping the view and creating it again."
+  - id: e-iv-depend
+    question: "ALTER TABLE DROP COLUMN on a column a view selects is refused, and the hint mentions CASCADE. What would CASCADE do?"
+    options:
+      - text: Drop the view along with the column
+        correct: true
+      - Drop the column and rewrite the view without it
+      - Drop the column and leave the view to be recreated
+      - Nothing, since CASCADE is not accepted on a column drop
+    explain: "CASCADE drops dependent objects, and the view is one. The recorded dependency that makes a rename invisible is the same one that stops the column disappearing underneath it."
+  - id: e-iv-retype
+    question: "A base column's type has to change and a view selects it. What is the route?"
+    options:
+      - text: Drop the view, change the type and recreate the view in one transaction, restoring everything that hung off the old view
+        correct: true
+      - CREATE OR REPLACE the view with a cast, then change the type
+      - ALTER VIEW the column's type, then the table's
+      - ALTER TABLE with CASCADE, which recreates the view
+    explain: "The type change is refused while the view exists and the view cannot be replaced with a different type for that column. One transaction keeps readers from meeting a missing view, and the privileges, comments and dependent views that went with the old one have to be put back by it."
+  - id: e-iv-nullable
+    question: "A view selects a NOT NULL base column. What does information_schema say about the view's column, and what happens on an insert of a null through the view?"
+    options:
+      - text: The view's column is reported nullable, and the insert is refused by the table's constraint
+        correct: true
+      - The column is reported not nullable, and the insert is refused
+      - The column is reported nullable, and the insert succeeds
+      - The column is reported not nullable, which is what refuses the insert
+    explain: "A view's columns are expressions, so the catalog calls every one of them nullable whatever the base column says. The constraint is still enforced, and the refusal names the base table and base column - invisible in the interface, present in the behaviour."
+  - id: e-iv-privs
+    question: "A role has SELECT on a view and no privilege at all on the table behind it, with the view's options at their defaults. What can it read?"
+    options:
+      - text: The view, because the query runs with the view owner's rights
+        correct: true
+      - Nothing, because reading a view reads the table
+      - The view and the table, since the grant on the view implies one on the table
+      - Only the columns it has been granted on the table
+    explain: "By default a view is a privilege boundary, which is what makes it the standard way to publish part of a table nobody else may read. Setting security_invoker switches the check to the reader, who then needs SELECT on the base table."
+  - id: e-iv-invoker
+    question: "ALTER VIEW SET (security_invoker = true) is run on a view that a role was reading happily. What happens to that role?"
+    options:
+      - text: Its reads fail with permission denied for the base table, which the error names
+        correct: true
+      - Nothing, since it was granted SELECT on the view
+      - Its reads fail with permission denied for the view
+      - It gains access to the base table through the view
+    explain: "With the option set, rights are checked against whoever is reading rather than the owner, so the role needs SELECT on what the view reads. The error names the base table, which also tells the reader what the view was built on."
+  - id: e-iv-plan
+    question: "An index is created on the base column a view renames. What changes?"
+    options:
+      - text: The plan for a query through the view, and nothing a reader of the interface can see
+        correct: true
+      - Nothing, since the view's definition was fixed when it was created
+      - The view's column list, which gains the indexed column
+      - Nothing until the view is recreated
+    explain: "The rewriter inlines the view before the planner runs, so the planner sees the base table and every index on it. Tuning behind a stable interface is the one thing about a view that costs nothing."
+  - id: e-iv-engines
+    question: "The same rename of a base column a view selects, in all three engines. What happens?"
+    options:
+      - text: PostgreSQL regenerates the definition from its parse tree, SQLite rewrites the stored text, and MySQL leaves the stale text and fails with error 1356 on the next read
+        correct: true
+      - All three keep working, because all three track the dependency
+      - All three break and the view has to be recreated
+      - PostgreSQL and MySQL keep working; SQLite has no views
+    explain: "What the engine stores decides it. A parse tree has no name to go stale, SQLite edits its stored text on a rename, and MySQL does not - so a MySQL migration that renames a column has to find and recreate every view over it."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a database holding only your own role. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A command tag goes to standard output and an error or a notice to standard error, so a refusal has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-a-view-and-a-write
+      title: A view, its plan and a write that meets the table
+      goal: |
+        Work in `/home/learner/lab/exam-views/view`. The setup has built `xv_t (id int PRIMARY KEY, customer text NOT NULL, amount numeric(10,2) CHECK (amount > 0), status text DEFAULT 'open')` with a hundred rows, seventy-five of them open and twenty-five paid.
+
+        Create a view `xv_open` publishing `id`, `customer` and `amount` for the open orders and nothing else - the status is not part of it. Then read what the catalog makes of it, write through it twice and once more in a way the table will refuse.
+
+        Write seven files:
+
+        - `kind.txt`: one line, `relkind|stores|reltuples` from `pg_class`, where `stores` is whether the relation size is greater than zero.
+        - `upd.txt`: one line, `is_updatable|is_insertable_into|is_trigger_updatable` from the standard catalog view.
+        - `plan.txt`: the plan of `select count(*) from xv_open` with costs off, one line per plan line, with the leading spaces of each line removed.
+        - `row.txt`: one line, `id|customer|amount|status` read from the table for the row you insert through the view - id `101`, customer `c101`, amount `50.00`, and no status given.
+        - `gone.txt`: one line, the tag from a delete through the view aimed at `id = 4`, which is a paid order.
+        - `err.txt`: two lines, the refusal and its detail when you insert id `102`, customer `c102` and an amount of `0` through the view.
+        - `count.txt`: one line, the number of rows in the view and the number in the table.
+      folder: /home/learner/lab/exam-views/view
+      setup: |
+        mkdir -p /home/learner/lab/exam-views/view
+        rm -f /home/learner/lab/exam-views/view/*.txt
+        psql -q -c "DROP VIEW IF EXISTS xv_open" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xv_t CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xv_t (id int PRIMARY KEY, customer text NOT NULL, amount numeric(10,2) CHECK (amount > 0), status text DEFAULT 'open')" 2>/dev/null
+        psql -q -c "INSERT INTO xv_t SELECT g, 'c' || g, g * 1.50, CASE WHEN g % 4 = 0 THEN 'paid' ELSE 'open' END FROM generate_series(1,100) g" 2>/dev/null
+      hints:
+        - 'A view has no file, so the size comparison answers f, and nothing ever counts its rows.'
+        - 'The plan comes out as rows of one column, so -tAc gives it without a header, and sed strips the indentation.'
+        - 'The view does not publish the status, so the insert cannot give one and the table decides what it is.'
+      checks:
+        - name: The catalog calls it a view with nothing stored and nothing counted
+          run: cd /home/learner/lab/exam-views/view && test -s kind.txt && cat kind.txt
+          expect: "v|f|-1"
+        - name: The server will rewrite writes against it, and no trigger is involved
+          run: cd /home/learner/lab/exam-views/view && test -s upd.txt && cat upd.txt
+          expect: "YES|YES|NO"
+        - name: The plan is the base table and the filter the view carries
+          run: cd /home/learner/lab/exam-views/view && test -s plan.txt && cat plan.txt
+          expect: |
+            Aggregate
+            ->  Seq Scan on xv_t
+            Filter: (status = 'open'::text)
+        - name: The row landed with the status the table filled in
+          run: cd /home/learner/lab/exam-views/view && test -s row.txt && cat row.txt
+          expect: "101|c101|50.00|open"
+        - name: A delete aimed through the view at a paid order reached nothing
+          run: cd /home/learner/lab/exam-views/view && test -s gone.txt && cat gone.txt
+          expect: "DELETE 0"
+        - name: The table refused the write in its own vocabulary
+          run: cd /home/learner/lab/exam-views/view && test -s err.txt && cat err.txt
+          expect: |
+            ERROR:  new row for relation "xv_t" violates check constraint "xv_t_amount_check"
+            DETAIL:  Failing row contains (102, c102, 0.00, open).
+        - name: One row more in each, and the view short of the table by the paid orders
+          run: cd /home/learner/lab/exam-views/view && test -s count.txt && cat count.txt
+          expect: "76|101"
+      solution: |
+        cd ~/lab/exam-views/view
+        psql -q -c "CREATE VIEW xv_open AS SELECT id, customer, amount FROM xv_t WHERE status = 'open'"
+        psql -q -tA -F '|' -c "select relkind, pg_relation_size(oid) > 0, reltuples from pg_class where relname = 'xv_open'" > kind.txt
+        psql -q -tA -F '|' -c "select is_updatable, is_insertable_into, is_trigger_updatable from information_schema.views where table_name = 'xv_open'" > upd.txt
+        psql -q -tAc "explain (costs off) select count(*) from xv_open" | sed -e 's/^ *//' > plan.txt
+        psql -q -c "INSERT INTO xv_open (id, customer, amount) VALUES (101, 'c101', 50.00)"
+        psql -q -tA -F '|' -c "select id, customer, amount, status from xv_t where id = 101" > row.txt
+        psql -c "DELETE FROM xv_open WHERE id = 4" | sed -n '1p' > gone.txt
+        psql -c "INSERT INTO xv_open (id, customer, amount) VALUES (102, 'c102', 0)" 2>&1 | head -2 > err.txt
+        psql -q -tA -F '|' -c "select (select count(*) from xv_open), (select count(*) from xv_t)" > count.txt
+        cat kind.txt upd.txt plan.txt row.txt gone.txt err.txt count.txt
+    - id: p-the-fence
+      title: A row lost through a view, and the fence that stops the next one
+      goal: |
+        Work in `/home/learner/lab/exam-views/fence`. The setup has built `xv_r (id int PRIMARY KEY, region text, amount numeric(10,2))` with four rows - ids `1` and `2` in `north` with amounts `100.00` and `200.00`, ids `3` and `4` in `south`.
+
+        Create a view `xv_n` of the northern rows publishing `id`, `region` and `amount`, with no check option, and insert `(5, 'south', 50.00)` through it. Then put the fence up with `WITH CASCADED CHECK OPTION` on the same definition and collect every refusal it gives.
+
+        Finally build two more views - `xv_n_in` with the same northern filter and no clause, and `xv_n_out` over it taking the rows with an amount above `100` `WITH LOCAL CHECK OPTION` - and insert `(8, 'south', 800.00)` through the outer one.
+
+        Write seven files:
+
+        - `lost.txt`: one line, the number of rows in the view and the number in the table, after the first insert.
+        - `opt.txt`: one line, `check_option|reloptions` - the standard catalog view's word and the relation option behind it.
+        - `refused.txt`: two lines, the refusal and its detail from inserting `(6, 'south', 60.00)` through the fenced view.
+        - `moveout.txt`: one line, the refusal from an update that sets `region` to `south` where `id = 1`.
+        - `ok.txt`: one line, the tag from an update that sets `amount` to `111.00` where `id = 1`.
+        - `nullrow.txt`: one line, the refusal from inserting `(7, NULL, 70.00)`.
+        - `local.txt`: one line, the number of rows in `xv_n_out` and the number in the table, after the insert through it.
+      folder: /home/learner/lab/exam-views/fence
+      setup: |
+        mkdir -p /home/learner/lab/exam-views/fence
+        rm -f /home/learner/lab/exam-views/fence/*.txt
+        psql -q -c "DROP VIEW IF EXISTS xv_n_out" -c "DROP VIEW IF EXISTS xv_n_in" -c "DROP VIEW IF EXISTS xv_n" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xv_r CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xv_r (id int PRIMARY KEY, region text, amount numeric(10,2))" 2>/dev/null
+        psql -q -c "INSERT INTO xv_r VALUES (1, 'north', 100.00), (2, 'north', 200.00), (3, 'south', 30.00), (4, 'south', 40.00)" 2>/dev/null
+      hints:
+        - 'The clause goes on the end of the query inside the same CREATE OR REPLACE VIEW.'
+        - 'The relation option is an array, so it prints with braces around it; join pg_class to the standard catalog view on the name.'
+        - 'LOCAL checks this view and not the one it reads, which is how a row can land that the outer view cannot show.'
+      checks:
+        - name: The first row went into the table where the view cannot reach it
+          run: cd /home/learner/lab/exam-views/fence && test -s lost.txt && cat lost.txt
+          expect: "2|5"
+        - name: The fence is recorded in the standard catalog and in the relation options
+          run: cd /home/learner/lab/exam-views/fence && test -s opt.txt && cat opt.txt
+          expect: "CASCADED|{check_option=cascaded}"
+        - name: The same insert is now refused with the whole row in the detail
+          run: cd /home/learner/lab/exam-views/fence && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  new row violates check option for view "xv_n"
+            DETAIL:  Failing row contains (6, south, 60.00).
+        - name: An update that would move a row out is refused
+          run: cd /home/learner/lab/exam-views/fence && test -s moveout.txt && cat moveout.txt
+          expect: 'ERROR:  new row violates check option for view "xv_n"'
+        - name: An update that leaves the row inside is ordinary
+          run: cd /home/learner/lab/exam-views/fence && test -s ok.txt && cat ok.txt
+          expect: "UPDATE 1"
+        - name: A null in the filtered column is refused where a check constraint would pass it
+          run: cd /home/learner/lab/exam-views/fence && test -s nullrow.txt && cat nullrow.txt
+          expect: 'ERROR:  new row violates check option for view "xv_n"'
+        - name: LOCAL admitted a row the outer view cannot show
+          run: cd /home/learner/lab/exam-views/fence && test -s local.txt && cat local.txt
+          expect: "2|6"
+      solution: |
+        cd ~/lab/exam-views/fence
+        psql -q -c "CREATE VIEW xv_n AS SELECT id, region, amount FROM xv_r WHERE region = 'north'"
+        psql -q -c "INSERT INTO xv_n VALUES (5, 'south', 50.00)"
+        psql -q -tA -F '|' -c "select (select count(*) from xv_n), (select count(*) from xv_r)" > lost.txt
+        psql -q -c "CREATE OR REPLACE VIEW xv_n AS SELECT id, region, amount FROM xv_r WHERE region = 'north' WITH CASCADED CHECK OPTION"
+        psql -q -tA -F '|' -c "select v.check_option, c.reloptions from information_schema.views v join pg_class c on c.relname = v.table_name where v.table_name = 'xv_n'" > opt.txt
+        psql -c "INSERT INTO xv_n VALUES (6, 'south', 60.00)" 2>&1 | head -2 > refused.txt
+        psql -c "UPDATE xv_n SET region = 'south' WHERE id = 1" 2>&1 | head -1 > moveout.txt
+        psql -c "UPDATE xv_n SET amount = 111.00 WHERE id = 1" | sed -n '1p' > ok.txt
+        psql -c "INSERT INTO xv_n VALUES (7, NULL, 70.00)" 2>&1 | head -1 > nullrow.txt
+        psql -q -c "CREATE VIEW xv_n_in AS SELECT id, region, amount FROM xv_r WHERE region = 'north'"
+        psql -q -c "CREATE VIEW xv_n_out AS SELECT id, region, amount FROM xv_n_in WHERE amount > 100 WITH LOCAL CHECK OPTION"
+        psql -q -c "INSERT INTO xv_n_out VALUES (8, 'south', 800.00)"
+        psql -q -tA -F '|' -c "select (select count(*) from xv_n_out), (select count(*) from xv_r)" > local.txt
+        cat lost.txt opt.txt refused.txt moveout.txt ok.txt nullrow.txt local.txt
+    - id: p-the-stored-answer
+      title: An answer with a file of its own, and two ways to rebuild it
+      goal: |
+        Work in `/home/learner/lab/exam-views/matview`. The setup has built `xv_m (id int PRIMARY KEY, customer text, amount numeric(10,2))` with twenty thousand rows over five hundred customers.
+
+        Create a materialized view `xv_sum` holding the customer, a count of rows as `orders` and a sum of amounts as `total`, grouped by customer. Then add five rows to the table - ids `20001` to `20005`, customers by the same `'c' || (g % 500)` rule, amount `1.00` each - and watch the stored answer stay where it was until you refresh it.
+
+        Then try a concurrent refresh with no index on the matview, create the index its hint asks for on `customer` and call it `xv_sum_c`, and refresh concurrently with the relation file node captured before and after. Finally aim an insert and a truncate at the matview.
+
+        Write seven files:
+
+        - `tag.txt`: one line, the command tag the create printed.
+        - `kind.txt`: one line, `relkind|relispopulated|hasindexes`, the first two from `pg_class` and the third from `pg_matviews`.
+        - `stale.txt`: one line, the sum of `orders` the matview reports after the insert, and the number of rows in the table.
+        - `fresh.txt`: one line, the sum of `orders` after a plain refresh.
+        - `conc.txt`: two lines, the refusal and the hint from the concurrent refresh attempted with no index.
+        - `node.txt`: one line, whether the file node was unchanged by the concurrent refresh that worked.
+        - `refuse.txt`: two lines, the refusal of an insert of `('c9', 1, 1)` and the refusal of a truncate.
+      folder: /home/learner/lab/exam-views/matview
+      setup: |
+        mkdir -p /home/learner/lab/exam-views/matview
+        rm -f /home/learner/lab/exam-views/matview/*.txt
+        psql -q -c "DROP MATERIALIZED VIEW IF EXISTS xv_sum" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xv_m CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xv_m (id int PRIMARY KEY, customer text, amount numeric(10,2))" 2>/dev/null
+        psql -q -c "INSERT INTO xv_m SELECT g, 'c' || (g % 500), g * 0.25 FROM generate_series(1,20000) g" 2>/dev/null
+      hints:
+        - 'The tag of a create is the query own tag, so keep the first line of output rather than inventing it.'
+        - 'pg_relation_filenode into a shell variable before the statement, compared in a query after it, answers the question about the file.'
+        - 'The two refusals at the end are worded differently and come from different code paths, so collect them separately.'
+      checks:
+        - name: The create reported the query it ran
+          run: cd /home/learner/lab/exam-views/matview && test -s tag.txt && cat tag.txt
+          expect: "SELECT 500"
+        - name: A populated materialized view with no indexes on it
+          run: cd /home/learner/lab/exam-views/matview && test -s kind.txt && cat kind.txt
+          expect: "m|t|f"
+        - name: The stored answer did not notice the five new rows
+          run: cd /home/learner/lab/exam-views/matview && test -s stale.txt && cat stale.txt
+          expect: "20000|20005"
+        - name: A refresh brought it level with the table
+          run: cd /home/learner/lab/exam-views/matview && test -s fresh.txt && cat fresh.txt
+          expect: "20005"
+        - name: The concurrent form refused and named what it needs
+          run: cd /home/learner/lab/exam-views/matview && test -s conc.txt && cat conc.txt
+          expect: |
+            ERROR:  cannot refresh materialized view "public.xv_sum" concurrently
+            HINT:  Create a unique index with no WHERE clause on one or more columns of the materialized view.
+        - name: With the index it kept the file it already had
+          run: cd /home/learner/lab/exam-views/matview && test -s node.txt && cat node.txt
+          expect: "t"
+        - name: Neither statement will write to it, in two different wordings
+          run: cd /home/learner/lab/exam-views/matview && test -s refuse.txt && cat refuse.txt
+          expect: |
+            ERROR:  cannot change materialized view "xv_sum"
+            ERROR:  "xv_sum" is not a table
+      solution: |
+        cd ~/lab/exam-views/matview
+        psql -c "CREATE MATERIALIZED VIEW xv_sum AS SELECT customer, count(*) AS orders, sum(amount) AS total FROM xv_m GROUP BY customer" | sed -n '1p' > tag.txt
+        psql -q -tA -F '|' -c "select c.relkind, c.relispopulated, m.hasindexes from pg_class c join pg_matviews m on m.matviewname = c.relname where c.relname = 'xv_sum'" > kind.txt
+        psql -q -c "INSERT INTO xv_m SELECT g, 'c' || (g % 500), 1.00 FROM generate_series(20001, 20005) g"
+        psql -q -tA -F '|' -c "select (select sum(orders) from xv_sum), (select count(*) from xv_m)" > stale.txt
+        psql -q -c "REFRESH MATERIALIZED VIEW xv_sum"
+        psql -q -tAc "select sum(orders) from xv_sum" > fresh.txt
+        psql -c "REFRESH MATERIALIZED VIEW CONCURRENTLY xv_sum" 2>&1 | head -2 > conc.txt
+        psql -q -c "CREATE UNIQUE INDEX xv_sum_c ON xv_sum (customer)"
+        N=$(psql -tAc "select pg_relation_filenode('xv_sum'::regclass)")
+        psql -q -c "REFRESH MATERIALIZED VIEW CONCURRENTLY xv_sum"
+        psql -q -tAc "select pg_relation_filenode('xv_sum'::regclass) = '$N'::oid" > node.txt
+        psql -c "INSERT INTO xv_sum VALUES ('c9', 1, 1)" 2>&1 | head -1 > refuse.txt
+        psql -c "TRUNCATE xv_sum" 2>&1 | head -1 >> refuse.txt
+        cat tag.txt kind.txt stale.txt fresh.txt conc.txt node.txt refuse.txt
+    - id: p-the-interface
+      title: One set of names over a table that moves
+      goal: |
+        Work in `/home/learner/lab/exam-views/interface`. The setup has built `xv_i (id int PRIMARY KEY, cust text NOT NULL, amt numeric(10,2))` with a hundred rows.
+
+        Create a view `xv_pub` publishing `id`, `customer` and `amount`. Record its shape, then change the storage underneath it - rename `cust` to `customer_name`, create a schema `xv_store` and move the table into it - and record the shape again.
+
+        Then find the edges. Ask CREATE OR REPLACE VIEW to publish the same column under the name `client`, and ask the table to drop the `amt` column, keeping both refusals. Then append a fourth column `tax`, twenty per cent of the amount, leaving the first three exactly as they are.
+
+        Write seven files:
+
+        - `shape.txt`: two lines, the view's column names in order and comma separated, once before the rename and move and once after.
+        - `def.txt`: one line, the FROM line of the regenerated definition with its leading spaces removed.
+        - `name.txt`: two lines, the refusal and the hint from the attempt to publish `customer` as `client`.
+        - `pin.txt`: two lines, the refusal and its detail from the attempt to drop `amt`.
+        - `cols.txt`: one line, the view's column names in order once `tax` has been appended.
+        - `nullable.txt`: one line, what `information_schema` says about the view's `customer` column and about the base column behind it.
+        - `rows.txt`: one line, the number of rows in the view and the sum of its amounts.
+      folder: /home/learner/lab/exam-views/interface
+      setup: |
+        mkdir -p /home/learner/lab/exam-views/interface
+        rm -f /home/learner/lab/exam-views/interface/*.txt
+        psql -q -c "DROP VIEW IF EXISTS xv_pub" 2>/dev/null
+        psql -q -c "DROP SCHEMA IF EXISTS xv_store CASCADE" 2>/dev/null
+        psql -q -c "DROP TABLE IF EXISTS xv_i CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xv_i (id int PRIMARY KEY, cust text NOT NULL, amt numeric(10,2))" 2>/dev/null
+        psql -q -c "INSERT INTO xv_i SELECT g, 'c' || g, g * 3.00 FROM generate_series(1,100) g" 2>/dev/null
+      hints:
+        - 'string_agg over information_schema.columns ordered by ordinal_position puts a whole shape on one line, and appending to the file the second time keeps both.'
+        - 'ALTER TABLE SET SCHEMA moves a table, and the schema has to exist first.'
+        - 'Twenty per cent of the amount is a new column, so it goes last, and the three before it have to keep their names and types.'
+      checks:
+        - name: The same three names before and after the storage changed
+          run: cd /home/learner/lab/exam-views/interface && test -s shape.txt && cat shape.txt
+          expect: |
+            id,customer,amount
+            id,customer,amount
+        - name: The definition followed the table to its new schema
+          run: cd /home/learner/lab/exam-views/interface && test -s def.txt && cat def.txt
+          expect: "FROM xv_store.xv_i;"
+        - name: A new name for a published column is refused with the statement that does it
+          run: cd /home/learner/lab/exam-views/interface && test -s name.txt && cat name.txt
+          expect: |
+            ERROR:  cannot change name of view column "customer" to "client"
+            HINT:  Use ALTER VIEW ... RENAME COLUMN ... to change name of view column instead.
+        - name: The view pins the column it publishes
+          run: cd /home/learner/lab/exam-views/interface && test -s pin.txt && cat pin.txt
+          expect: |
+            ERROR:  cannot drop column amt of table xv_store.xv_i because other objects depend on it
+            DETAIL:  view xv_pub depends on column amt of table xv_store.xv_i
+        - name: Appending a fourth column is allowed
+          run: cd /home/learner/lab/exam-views/interface && test -s cols.txt && cat cols.txt
+          expect: "id,customer,amount,tax"
+        - name: The interface reports nullable where the table says not null
+          run: cd /home/learner/lab/exam-views/interface && test -s nullable.txt && cat nullable.txt
+          expect: "YES|NO"
+        - name: And the rows are still the rows
+          run: cd /home/learner/lab/exam-views/interface && test -s rows.txt && cat rows.txt
+          expect: "100|15150.00"
+      solution: |
+        cd ~/lab/exam-views/interface
+        psql -q -c "CREATE VIEW xv_pub AS SELECT id, cust AS customer, amt AS amount FROM xv_i"
+        psql -q -tAc "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'xv_pub'" > shape.txt
+        psql -q -c "ALTER TABLE xv_i RENAME COLUMN cust TO customer_name"
+        psql -q -c "CREATE SCHEMA xv_store"
+        psql -q -c "ALTER TABLE xv_i SET SCHEMA xv_store"
+        psql -q -tAc "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'xv_pub'" >> shape.txt
+        psql -q -tAc "select pg_get_viewdef('xv_pub'::regclass, true)" | grep FROM | sed -e 's/^ *//' > def.txt
+        psql -c "CREATE OR REPLACE VIEW xv_pub AS SELECT id, customer_name AS client, amt AS amount FROM xv_store.xv_i" 2>&1 | head -2 > name.txt
+        psql -c "ALTER TABLE xv_store.xv_i DROP COLUMN amt" 2>&1 | head -2 > pin.txt
+        psql -q -c "CREATE OR REPLACE VIEW xv_pub AS SELECT id, customer_name AS customer, amt AS amount, amt * 0.2 AS tax FROM xv_store.xv_i"
+        psql -q -tAc "select string_agg(column_name, ',' order by ordinal_position) from information_schema.columns where table_name = 'xv_pub'" > cols.txt
+        psql -q -tA -F '|' -c "select (select is_nullable from information_schema.columns where table_name = 'xv_pub' and column_name = 'customer'), (select is_nullable from information_schema.columns where table_schema = 'xv_store' and table_name = 'xv_i' and column_name = 'customer_name')" > nullable.txt
+        psql -q -tA -F '|' -c "select count(*), sum(amount) from xv_pub" > rows.txt
+        cat shape.txt def.txt name.txt pin.txt cols.txt nullable.txt rows.txt

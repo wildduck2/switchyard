@@ -1,0 +1,785 @@
+id: functions-and-operators-exam
+title: "[[functions-and-operators]] exam: finding a function, trimming and padding, templates, clocks, rounding, nulls, arrays and ranges, rows from nothing, questions asked of another query, counters and the server itself"
+intro: |
+  Sixty questions on the eleven lessons of this module, fifteen drawn per attempt: the manual chapter and the psql commands that list what a schema has, the trimming that takes a set of characters and the padding that cuts, the template that prints a value and the parser that reads one back, the four clocks and the month that does not come back, the two roundings of a half and the seed that makes a sample repeatable, the functions that ignore a null and the predicates that do not, the slice that runs past the end and the union that refuses a gap, the calls that return rows, the four answers an empty subquery gives, the counter a rollback cannot give back, and the functions that act on the server rather than on data. The practical part asks you to trim and pad and format, to read four clocks and round two ways, to slice an array and join two of them in lock step, and to ask one query a question of another while a sequence counts past a rollback.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-df-empty
+    question: "In a database you have just created, `psql -c '\\df'` lists no rows at all. Why?"
+    options:
+      - text: "Without a pattern it lists only functions you or somebody else created, and a new database has none"
+        correct: true
+      - "The connection has not loaded pg_catalog into the search path yet"
+      - "The built-in functions are listed by \\do rather than by \\df"
+      - "A fresh database has no functions until the first extension is installed"
+    explain: "The thousands of built-ins live in pg_catalog and are hidden unless you ask for system objects with \\dfS or narrow the listing with a pattern. An empty \\df is the normal state of a new database."
+  - id: e-df-trim
+    question: "`\\df trim` finds nothing, yet `SELECT trim(' a ')` works. What is going on?"
+    options:
+      - text: "TRIM is syntax rather than a function name; the parser turns it into btrim, ltrim or rtrim"
+        correct: true
+      - "trim is an operator, so it is listed by \\do"
+      - "trim lives in information_schema, which \\df does not search"
+      - "trim is a macro expanded by psql before the server sees it"
+    explain: "A handful of standard spellings are grammar, not names: TRIM, EXTRACT, OVERLAY, POSITION, SUBSTRING and the current_* family. Looking for them in pg_proc finds nothing because the catalog holds what they become."
+  - id: e-df-pattern
+    question: "`\\df to_char%` lists nothing while `\\df to_char*` lists several. Why?"
+    options:
+      - text: "psql patterns use * and ? rather than the % and _ of LIKE, and they match the whole name"
+        correct: true
+      - "The percent sign has to be doubled inside a psql command"
+      - "to_char is an internal function, so only a trailing * reaches it"
+      - "A pattern with % matches only functions in the current schema"
+    explain: "The backslash commands take shell-style patterns, not SQL LIKE patterns. A bare name with no wildcard therefore has to match the whole function name exactly."
+  - id: e-sf-internal
+    question: "`\\sf ltrim(text)` prints a definition whose body is a single name such as `ltrim1`. What is that?"
+    options:
+      - text: "The name of the C function the server calls; an internal function has no SQL body to show"
+        correct: true
+      - "A deprecated alias that should be called directly instead"
+      - "The name of an overload that will be removed in the next release"
+      - "A placeholder psql prints when it lacks privileges to read the body"
+    explain: "LANGUAGE internal functions are compiled into the server. The catalog stores the C symbol, so that is all \\sf can print. A LANGUAGE sql or plpgsql function prints its real body."
+  - id: e-operator-function
+    question: "A listing of functions returning a date includes `date_mii(date, integer)`. What is it, and should you call it?"
+    options:
+      - text: "The function implementing the date minus integer operator; call the operator, which is the documented interface"
+        correct: true
+      - "A deprecated version of date arithmetic kept for compatibility"
+      - "An internal helper that raises unless called from the planner"
+      - "The function behind date_part, misnamed in the catalog"
+    explain: "Every operator is a function with an entry in pg_operator pointing at it. Calling date_mii works, but the operator is what the manual documents and what keeps working if the implementation is renamed."
+  - id: e-rtrim-set
+    question: "What does `rtrim('report.txt', '.txt')` return?"
+    options:
+      - text: "repor, because the second argument is a set of characters and the trailing r is not in it"
+        correct: true
+      - "report, because the suffix .txt is removed once"
+      - "report.txt, because the suffix does not match exactly"
+      - "repor.txt, because only the final t is removed"
+    explain: "The second argument is a character set, not a suffix: dot, t and x are all stripped from the right until a character outside the set is met. To remove a suffix, test with LIKE and then use left, or anchor a regexp_replace to the end."
+  - id: e-lpad-number
+    question: "Why is `lpad(n::text, 3, '0')` the wrong way to zero-pad an integer to three digits?"
+    options:
+      - text: "A minus sign ends up inside the zeros, and a number wider than three characters is cut rather than kept"
+        correct: true
+      - "lpad pads on the right for numeric input"
+      - "lpad refuses a fill string of a single character"
+      - "lpad rounds the value before padding it"
+    explain: "lpad('-7', 3, '0') gives 0-7 and lpad('12345', 3, '0') gives 123. to_char with a template such as FM000 keeps the sign in front and never truncates."
+  - id: e-split-part-missing
+    question: "`split_part('a.b', '.', 5)` returns something that is not null. What is it, and how should you test for it?"
+    options:
+      - text: "An empty string; test with = '' rather than IS NULL"
+        correct: true
+      - "A null, which IS NULL finds"
+      - "The whole string, since the field does not exist"
+      - "An error, because the field number is past the end"
+    explain: "Asking for a field past the end gives the empty string, which is also what a genuinely empty field gives. A test written as IS NULL silently never fires."
+  - id: e-translate
+    question: "Swapping a for b and b for a with two chained `replace` calls gives `aac` for the input `abc`. What does `translate('abc', 'ab', 'ba')` give, and why?"
+    options:
+      - text: "bac, because translate maps every character in one pass while the second replace sees what the first wrote"
+        correct: true
+      - "aac, the same, since translate is defined as repeated replacement"
+      - "abc, because the two mappings cancel out"
+      - "bbc, because translate applies only the first mapping"
+    explain: "The chained form turns every a into b and then turns every b, including the new ones, back into a. translate reads the input once and maps each character independently, which is why it is the right tool for a swap."
+  - id: e-format-placeholders
+    question: "What does `format('%s|%L|%I', NULL, NULL, 'a b')` return?"
+    options:
+      - text: "An empty field, then NULL, then the identifier in double quotes"
+        correct: true
+      - "Three empty fields, since every null formats as nothing"
+      - "NULL three times, since format spells nulls out"
+      - "An error, because %I refuses a value with a space"
+    explain: "%s writes a null as the empty string, %L writes the SQL literal NULL, and %I quotes an identifier when it needs quoting. Building statements with %s is how an empty string ends up where NULL was meant."
+  - id: e-substr-negative
+    question: "In PostgreSQL, what does `substr('abcdef', -2)` return?"
+    options:
+      - text: "abcdef, because a start before position 1 is simply before the string"
+        correct: true
+      - "ef, the last two characters"
+      - "An empty string, because the start is out of range"
+      - "An error about a negative start position"
+    explain: "PostgreSQL does not read a negative start as a count from the end the way some other languages do; it starts before the beginning and returns what follows. right('abcdef', 2) is the function that gives ef."
+  - id: e-tochar-fm
+    question: "`to_char(7, '000')` returns a value with a leading space. What does adding FM to the template change?"
+    options:
+      - text: "It removes the padding, including the space the sign position reserves"
+        correct: true
+      - "It forces the output to a fixed width by adding more zeros"
+      - "It switches the template to the fill mode of to_date"
+      - "It suppresses the thousands separator only"
+    explain: "Numeric templates reserve a leading position for the sign and pad to the template's width. FM stands for fill mode and strips that padding, which is what you want inside a concatenation."
+  - id: e-tochar-literal
+    question: "A template meant to print the word W before a week number prints something else. How is a literal written inside a to_char template?"
+    options:
+      - text: "In double quotes, because an unquoted letter is read as a pattern code"
+        correct: true
+      - "With a backslash in front of each character"
+      - "In single quotes, doubled if the literal contains one"
+      - "Literals are not possible; concatenate them around the call"
+    explain: "W is the pattern for the week of the month, so it prints a number. Double quotes inside the template mark characters to be copied through untouched."
+  - id: e-tochar-interval
+    question: "What does `to_char(interval '90 minutes', 'HH24:MI')` return?"
+    options:
+      - text: "01:30, because the interval is formatted as a time of day"
+        correct: true
+      - "90:00, the minutes as given"
+      - "00:90, because MI takes the whole value"
+      - "An error, since HH24 applies only to timestamps"
+    explain: "An interval formatted with time patterns is rendered as hours and minutes, so ninety minutes reads as one hour and thirty. It is the readable way to print a duration that is under a day."
+  - id: e-to-date-lenient
+    question: "`to_date` accepts input that does not match its template exactly. What follows for reading data in?"
+    options:
+      - text: "It will happily parse something wrong rather than raise, so validate before trusting it"
+        correct: true
+      - "It raises on any mismatch, so no validation is needed"
+      - "It returns null on a mismatch, which a coalesce can catch"
+      - "It matches only the length of the template and ignores the rest"
+    explain: "The parsing functions are deliberately forgiving: they skip separators and accept short fields. A cast to date is stricter and raises, which is usually what you want when loading data you did not write."
+  - id: e-tochar-display
+    question: "A column is stored as text produced by to_char so that reports do not have to format it. What is wrong with that?"
+    options:
+      - text: "Sorting, comparing and arithmetic are all now text operations on a display string"
+        correct: true
+      - "to_char output cannot be indexed"
+      - "The template is re-evaluated every time the row is read"
+      - "Nothing, as long as every reader uses the same template"
+    explain: "Store the value in its own type and format at the edge. A date stored as a formatted string sorts by its first character and cannot be given to date arithmetic without parsing it back."
+  - id: e-now-vs-clock
+    question: "A statement calls `now()` twice and `clock_timestamp()` twice. Which pairs are equal?"
+    options:
+      - text: "Both calls to now() agree, because now() is the transaction's start time; clock_timestamp reads the wall clock each time"
+        correct: true
+      - "Both pairs agree, since a statement runs at one instant"
+      - "Neither pair agrees, since each call reads the clock"
+      - "The now() calls differ and the clock_timestamp calls agree"
+    explain: "now(), current_timestamp and transaction_timestamp are the transaction's start and are stable for its whole life. statement_timestamp is the statement's start, and clock_timestamp is the only one that moves while a statement runs."
+  - id: e-date-trunc-week
+    question: "`date_trunc('week', timestamp '2026-03-04 10:00')` returns a timestamp two days earlier. What is it?"
+    options:
+      - text: "Midnight on the Monday of that week, because the ISO week starts on Monday"
+        correct: true
+      - "Midnight on the Sunday, following the locale"
+      - "The first day of the month, since week falls back to month"
+      - "The same day at midnight, since week truncates only the time"
+    explain: "PostgreSQL's week is the ISO week and starts on Monday regardless of locale. If a report needs weeks starting on Sunday, shift the date before truncating and shift back afterwards."
+  - id: e-extract-keyword
+    question: "A loop that passes a field name in a variable to `extract` fails with a message about an unrecognised unit. Why, and what works?"
+    options:
+      - text: "The field of extract is a keyword written into the query, not a value; date_part takes the field as a string"
+        correct: true
+      - "extract needs the field in upper case"
+      - "extract accepts a variable only inside a plpgsql function"
+      - "The variable has to be cast to the internal units type"
+    explain: "EXTRACT(field FROM value) is grammar: the field is part of the statement's text. date_part('field', value) is the ordinary function with two arguments, so it takes whatever string you compute."
+  - id: e-month-arith
+    question: "`timestamp '2026-01-31' + interval '1 month'` gives 28 February. Adding a month and then subtracting one does not return 31 January. Why?"
+    options:
+      - text: "Adding a month keeps the day where it exists and clamps it to the end of the month where it does not, which cannot be undone"
+        correct: true
+      - "Interval addition always moves to the last day of the target month"
+      - "The interval is converted to 30 days before being added"
+      - "February is special-cased only in leap years"
+    explain: "Month arithmetic is calendar arithmetic, and clamping loses information. A pipeline that adds and later subtracts a month will not land back where it started for any day after the 28th."
+  - id: e-age-vs-subtract
+    question: "`age(timestamp '2026-03-31', timestamp '2026-01-31')` gives 2 mons while subtracting the two gives a number of days. Which should a report use?"
+    options:
+      - text: "Subtraction when a precise length is needed, age when a human reading in years, months and days is wanted"
+        correct: true
+      - "age always, because subtraction cannot handle timestamps"
+      - "Subtraction always, because age is an estimate"
+      - "They are the same value printed differently"
+    explain: "age gives a calendar interval whose months are not a fixed number of days, so two ages are not comparable by length. Subtraction gives an exact interval of days and time."
+  - id: e-round-numeric-float
+    question: "`round` of 0.5, 1.5 and 2.5 gives 1, 2 and 3 for numeric but 0, 2 and 2 for double precision. What is the rule?"
+    options:
+      - text: "numeric rounds a half away from zero; double precision rounds a half to the nearest even value"
+        correct: true
+      - "double precision cannot represent a half, so the results are arbitrary"
+      - "numeric rounds up and double precision rounds down"
+      - "The difference comes from the display, not from the value"
+    explain: "The two types use different rules on purpose: numeric follows the arithmetic people expect from money, and double precision follows the floating-point standard, whose half-to-even rule keeps a long sum from drifting upwards."
+  - id: e-round-two-args
+    question: "`round(x, 2)` works for a numeric column and fails for a double precision one. Why?"
+    options:
+      - text: "No two-argument round exists for double precision; cast to numeric when a scale is wanted"
+        correct: true
+      - "The second argument has to be a bigint for floats"
+      - "Floats are rounded with trunc rather than round"
+      - "The function exists but needs the schema qualified"
+    explain: "The catalog has round(numeric) and round(numeric, integer) but only round(double precision). Rounding a float to a number of places is a display decision, and casting to numeric is how you say so."
+  - id: e-setseed
+    question: "How do you make a query using `random()` return the same sample twice?"
+    options:
+      - text: "Call setseed with a fixed value in the same session before the query"
+        correct: true
+      - "Pass the seed as an argument to random"
+      - "Wrap the query in a repeatable-read transaction"
+      - "Use random() with an ORDER BY, which is deterministic"
+    explain: "setseed sets the session's generator, so the following sequence of random values repeats exactly. It returns a row of its own, which is why a script reading the next query's output usually has to skip a line."
+  - id: e-modulo-sign
+    question: "What is the sign of `(-7) % 3` in PostgreSQL?"
+    options:
+      - text: "Negative, because the result takes the sign of the dividend"
+        correct: true
+      - "Positive, because a modulus is always non-negative"
+      - "Negative only for a numeric, positive for an integer"
+      - "Undefined, so the expression raises"
+    explain: "The remainder has the sign of the left operand, so -7 % 3 is -1 rather than 2. A hash bucket computed with % therefore needs abs or an offset unless negative keys are impossible."
+  - id: e-trunc-floor
+    question: "`trunc(-1.7)` and `floor(-1.7)` differ. What is the difference?"
+    options:
+      - text: "trunc drops the fraction, moving towards zero; floor moves towards minus infinity"
+        correct: true
+      - "trunc rounds to even and floor rounds down"
+      - "They differ only for numeric, not for double precision"
+      - "trunc raises on a negative argument"
+    explain: "trunc(-1.7) is -1 and floor(-1.7) is -2. For positive numbers they agree, which is why the difference is usually met for the first time on a negative value in production."
+  - id: e-greatest-nulls
+    question: "`greatest(1, NULL, 3)` returns 3 rather than null. Why does that matter?"
+    options:
+      - text: "greatest and least skip nulls, unlike almost every other expression, so a missing value quietly does not count"
+        correct: true
+      - "They treat null as the smallest possible value"
+      - "They raise unless every argument is non-null"
+      - "They return null, and 3 is a display artefact"
+    explain: "Nearly everything else in SQL propagates a null. These two do not, which is convenient until a column is null for a reason and the comparison silently ignores it."
+  - id: e-num-nulls
+    question: "What do `num_nulls` and `num_nonnulls` take, and what do they give?"
+    options:
+      - text: "Any number of arguments of any types, and the count of the ones that are null or not null"
+        correct: true
+      - "A single array, and the count of its null elements"
+      - "A row expression only, and a boolean"
+      - "Two arguments, and the number of them that differ"
+    explain: "They are variadic over mixed types, which makes them the short way to say how many of a row's optional columns were supplied. Called with no arguments at all, neither exists."
+  - id: e-is-distinct
+    question: "`NULL IS DISTINCT FROM NULL` is false while `NULL = NULL` is null. When does that matter?"
+    options:
+      - text: "In any comparison that must treat two missing values as equal, such as a change-detection test between old and new rows"
+        correct: true
+      - "Only inside a CHECK constraint, which rejects null results"
+      - "Only when the two sides have different types"
+      - "It does not; WHERE treats null and false the same way"
+    explain: "IS DISTINCT FROM is the three-valued comparison made two-valued: it never returns null. Comparing an old and a new value with = marks every row whose column is null on both sides as changed, or as unchanged, depending on which way the condition runs."
+  - id: e-case-aggregate
+    question: "`CASE WHEN min(v) > 0 THEN min(1/v) ELSE 0 END` raises a division by zero even though the branch should not be taken. Why?"
+    options:
+      - text: "Aggregates are computed before the CASE is evaluated, so the branch condition cannot protect one"
+        correct: true
+      - "CASE evaluates every branch and keeps the last result"
+      - "min is volatile, so it is evaluated twice"
+      - "The ELSE branch is evaluated first to determine the result type"
+    explain: "CASE short-circuits over ordinary expressions, which is why a division guarded by a condition is safe. An aggregate is not an ordinary expression: it is computed over the whole group first, so a guard in the WHEN cannot stop it."
+  - id: e-coalesce-stop
+    question: "`coalesce(a, expensive_function(b))` is said to be safe because coalesce stops at the first non-null. What is the exception worth knowing?"
+    options:
+      - text: "The same rule that makes it safe does not extend to aggregates or to anything the planner evaluates for the whole group"
+        correct: true
+      - "coalesce evaluates every argument when more than two are given"
+      - "coalesce evaluates its arguments right to left"
+      - "coalesce is a function, so every argument is always evaluated"
+    explain: "coalesce, nullif and CASE all short-circuit over ordinary expressions. Aggregates and subqueries that the planner hoists out are the cases where the intuition breaks, which is the same trap as the CASE question."
+  - id: e-array-slice
+    question: "`(array[1,2,3])[2:9]` returns a two-element array rather than raising. What rule is that?"
+    options:
+      - text: "A slice is clamped to the array's bounds, while a single subscript out of range gives null"
+        correct: true
+      - "A slice past the end pads with nulls to the requested length"
+      - "A slice past the end raises unless the array is empty"
+      - "A slice is clamped only when the lower bound is 1"
+    explain: "Slices clamp and subscripts give null; neither raises. An out-of-range read therefore never tells you it happened, which is why a length check belongs before the subscript."
+  - id: e-array-length-empty
+    question: "For an empty array, `array_length(a, 1)` and `cardinality(a)` disagree. What do they give?"
+    options:
+      - text: "array_length gives null because there is no first dimension; cardinality gives 0"
+        correct: true
+      - "Both give 0, and the difference appears only for multi-dimensional arrays"
+      - "array_length gives 0 and cardinality gives null"
+      - "Both give null, since an empty array has no elements"
+    explain: "An empty array has no dimensions at all, so asking for the length of its first one is a question with no answer. cardinality counts elements across every dimension and is the safer one to compare against zero."
+  - id: e-array-position
+    question: "What does `array_position(array['a','b'], 'b')` return, and what if the value is absent?"
+    options:
+      - text: "2, the subscript of the first match; null when there is no match"
+        correct: true
+      - "1, counting from zero; -1 when there is no match"
+      - "true; false when there is no match"
+      - "2; 0 when there is no match"
+    explain: "It returns a subscript, which is a position in the array's own numbering rather than an offset. A missing value gives null, so a test written as > 0 silently drops the row instead of answering no."
+  - id: e-range-adjacent
+    question: "`'[1,5)'::int4range -|- '[5,9)'::int4range` is true while the two ranges do not overlap. What does the operator mean?"
+    options:
+      - text: "Adjacency: the ranges touch with no gap and no overlap, which is exactly what a half-open bound gives"
+        correct: true
+      - "Containment of one range in the other"
+      - "That the ranges have the same length"
+      - "That the union of the two is a single range of the same type"
+    explain: "The half-open convention is what makes adjacency clean: [1,5) ends where [5,9) begins and nothing is counted twice. Overlap is &&, containment is @> and adjacency is -|-."
+  - id: e-multirange-gap
+    question: "Why does the union operator refuse `'[1,3)'::int4range + '[5,7)'::int4range`?"
+    options:
+      - text: "A range is one contiguous interval and the union has a hole, so the result would need a multirange"
+        correct: true
+      - "The two ranges have different bound styles"
+      - "The operator works only on ranges of a continuous type"
+      - "Union is spelled || for ranges"
+    explain: "Adding two disjoint ranges has no single-range answer. The multirange types exist for exactly this, and the same expression over int4multirange values gives a two-element result."
+  - id: e-generate-series-days
+    question: "`generate_series(date '2026-03-01', date '2026-03-07', interval '1 day')` produces how many rows?"
+    options:
+      - text: "Seven, because both ends are included"
+        correct: true
+      - "Six, because the end is exclusive"
+      - "Eight, because a day is added after the last value"
+      - "Seven, but only when the step divides the span exactly"
+    explain: "generate_series includes both endpoints when the step lands on the end. A step that overshoots simply stops before it, which is why a weekly series over a month does not always reach the last day."
+  - id: e-with-ordinality
+    question: "What does WITH ORDINALITY add to a set-returning function in the FROM clause?"
+    options:
+      - text: "An extra bigint column counting the rows the function produced, from 1"
+        correct: true
+      - "An ORDER BY on the function's output"
+      - "A guarantee that the rows come back in the order they were generated"
+      - "A primary key over the generated rows"
+    explain: "It is the clean way to keep an array's position after unnest, because the subscript is otherwise lost. The count is the order the function emitted rows in, which for unnest is the array's order."
+  - id: e-unnest-two-arrays
+    question: "`unnest(a, b)` walks two arrays in lock step. Where may that form appear?"
+    options:
+      - text: "Only in the FROM clause; the multi-argument form is not allowed in a select list"
+        correct: true
+      - "Anywhere a function call is allowed"
+      - "Only inside a LATERAL subquery"
+      - "Only when both arrays have the same length"
+    explain: "The multi-argument unnest is a table function and is restricted to FROM. Arrays of different lengths are padded with nulls to the longest, which is a quiet way to lose the mismatch."
+  - id: e-srf-in-select
+    question: "Two different set-returning functions in one select list produce a surprising number of rows. What does PostgreSQL do, and what is the clearer form?"
+    options:
+      - text: "It runs them in lock step to the longest, padding with nulls; put each in its own LATERAL in FROM instead"
+        correct: true
+      - "It produces the cross product of the two, which is rarely wanted"
+      - "It raises, since only one set-returning function may appear"
+      - "It keeps only the rows where both produced a value"
+    explain: "Before version 10 the behaviour was a least common multiple of the row counts, which was worse. It is still a construct whose meaning is hard to read, and LATERAL says exactly which rows join to which."
+  - id: e-generate-subscripts
+    question: "What does `generate_subscripts(a, 1)` give that `generate_series(1, array_length(a, 1))` does not?"
+    options:
+      - text: "The array's own subscript range, which need not start at 1, and no rows at all for an empty array"
+        correct: true
+      - "The elements themselves rather than their positions"
+      - "The subscripts in reverse order"
+      - "A bigint rather than an integer"
+    explain: "An array can be built with a lower bound other than 1, and an empty array has no first dimension, so array_length gives null and the generate_series form produces nothing useful. generate_subscripts handles both."
+  - id: e-empty-subquery
+    question: "Over an empty subquery, what do `x IN (...)`, `x = ANY (...)`, `x <> ALL (...)` and `EXISTS (...)` give?"
+    options:
+      - text: "false, false, true, false, because ANY is an OR over no rows and ALL is an AND over no rows"
+        correct: true
+      - "null, null, null, false"
+      - "false, false, false, false"
+      - "true, true, true, true"
+    explain: "A disjunction over nothing is false and a conjunction over nothing is true. A filter written as <> ALL therefore lets every row through when its subquery is empty, which is rarely what was meant."
+  - id: e-not-in-null
+    question: "A `NOT IN` over a column containing one null returns no rows. Why, and why can the planner not turn it into an anti join?"
+    options:
+      - text: "x <> NULL is unknown, so the AND over the rows can never be true; an anti join would give a different answer, so the planner keeps a filter"
+        correct: true
+      - "The planner could use an anti join but prefers a filter for small tables"
+      - "NOT IN deduplicates the subquery, and the null survives"
+      - "It happens only when the outer column is also nullable"
+    explain: "NOT IN expands to an AND of <> over every row. One null makes one term unknown and an AND with an unknown is never true. NOT EXISTS has neither the wrong answer nor the filter."
+  - id: e-exists-select-list
+    question: "`EXISTS (SELECT 1/0 WHERE false)` returns false rather than raising. What does that show?"
+    options:
+      - text: "The subquery's select list is never evaluated; EXISTS asks only whether a row was produced"
+        correct: true
+      - "The planner folds a division by a constant zero to null"
+      - "EXISTS catches errors raised inside its subquery"
+      - "WHERE false removes the whole subquery before planning only for constants"
+    explain: "select 1, select *, select null and select 1/0 are all the same to EXISTS. That is also why EXISTS cannot be confused by a null in the way IN can."
+  - id: e-scalar-two-rows
+    question: "A scalar subquery that has always worked starts failing with a complaint that more than one row was returned. What changed?"
+    options:
+      - text: "The data gained a second matching row; add ORDER BY with LIMIT 1 or enforce the uniqueness that was assumed"
+        correct: true
+      - "The subquery began returning no rows, which is also an error"
+      - "A column was added to the subquery's select list"
+      - "The planner switched to a parallel plan"
+    explain: "A scalar subquery is checked at run time: one row is fine, no rows gives null, two rows raise. The query was only ever as correct as the data."
+  - id: e-semi-anti
+    question: "EXISTS and IN produce the same plan, a semi join, while NOT IN produces a filter with a sub-plan. What follows?"
+    options:
+      - text: "Choose EXISTS or IN for readability, and prefer NOT EXISTS over NOT IN for both correctness and speed"
+        correct: true
+      - "Always rewrite IN as EXISTS, which is faster"
+      - "Always rewrite EXISTS as IN, which lets the planner hash the subquery"
+      - "Use NOT IN when the subquery is small, since the filter is cheap"
+    explain: "The old advice to rewrite IN as EXISTS came from another engine. In PostgreSQL the two plan identically; the advice that survives concerns the negated forms, and it is about the answer being right."
+  - id: e-row-comparison
+    question: "`(created_at, id) > (:last_at, :last_id)` is the condition behind keyset pagination. How is that comparison defined?"
+    options:
+      - text: "Lexicographically: the second field is consulted only when the first ties"
+        correct: true
+      - "Field by field with AND, so both must be greater"
+      - "By comparing the rows as text"
+      - "By comparing the number of fields first"
+    explain: "A row comparison is the ordering a composite index already provides, which is why one index scan continues exactly where the previous page stopped. Written as a > x AND b > y it is a different and wrong condition."
+  - id: e-currval-session
+    question: "A fresh session calling `currval` is told the sequence is not yet defined in this session. What is the correct reading?"
+    options:
+      - text: "currval reports this session's own last nextval, which is what makes it safe to use after an insert"
+        correct: true
+      - "The sequence has never been used and needs priming with setval"
+      - "currval requires an open transaction"
+      - "The role lacks USAGE on the sequence"
+    explain: "A function reporting the global last value would be racy and useless. Call nextval first, or better, read the ids straight from the insert with RETURNING."
+  - id: e-setval-forms
+    question: "After `setval('s', 100)` and after `setval('s', 100, false)`, what does the next nextval give?"
+    options:
+      - text: "101 and 100, because the two-argument form says 100 was used and the flag says it was not"
+        correct: true
+      - "100 and 101, since the flag advances the counter"
+      - "101 in both cases; the flag only controls logging"
+      - "100 in both cases; setval always sets the next value"
+    explain: "setval(s, n) means n was the last value used; setval(s, n, false) means n is the next to use. Getting it backwards produces exactly one duplicate-key error, on the first insert after an import."
+  - id: e-sequence-gap
+    question: "A transaction calls nextval and rolls back, and the number never comes back. Why is that the design?"
+    options:
+      - text: "A transactional sequence would make every session wanting an id wait for every other open transaction"
+        correct: true
+      - "The value is returned on rollback; gaps come only from the cache"
+      - "It is a defect that setting cache to 1 avoids"
+      - "Only an explicit ROLLBACK loses the value; a failed statement returns it"
+    explain: "Gaps are the price of a counter that never blocks, and no setting removes them. An id is an identifier, not a count and not a position."
+  - id: e-sequence-cache
+    question: "A sequence has `cache 10`, and two sessions hand out ids 1 and 11. What does that mean for sorting by id?"
+    options:
+      - text: "Ids across sessions no longer follow commit order, so sorting by id is not sorting by time"
+        correct: true
+      - "One session's block was corrupted and needs a setval"
+      - "The cache must divide the number of sessions"
+      - "Nothing, because the server reorders cached blocks at commit"
+    explain: "Each session reserves a block and hands values out from it. Even with the default cache of 1, two concurrent inserts can commit in the opposite order to their ids. Sort by a timestamp when you mean time."
+  - id: e-serial-sequence-name
+    question: "Why call `pg_get_serial_sequence` rather than building the name as table underscore column underscore seq?"
+    options:
+      - text: "A renamed table keeps the old sequence name, so the convention stops being true"
+        correct: true
+      - "The convention differs between schemas"
+      - "The function also locks the sequence for the caller"
+      - "The convention holds only for identity columns"
+    explain: "The name is a convention at creation time and nothing maintains it afterwards. The function reads the dependency from the catalog, and it returns null for a column with no sequence, which is worth testing for."
+  - id: e-pg-typeof-unknown
+    question: "`pg_typeof('a')` reports unknown while `pg_typeof('a'::text)` reports text. What is unknown?"
+    options:
+      - text: "A literal whose type is not resolved yet; context decides it, with text as the last resort"
+        correct: true
+      - "An error value meaning the parser failed"
+      - "The type of any value the current user may not read"
+      - "The type of every null"
+    explain: "A bare quoted literal, and a bare null, have no type until something gives them one. That is why an error saying a function does not exist for your arguments so often clears up with an explicit cast."
+  - id: e-size-four
+    question: "pg_relation_size, pg_table_size, pg_indexes_size and pg_total_relation_size report four different numbers for one table. Which identity holds?"
+    options:
+      - text: "total equals table plus indexes, and relation is the main fork alone, so it is smaller than table"
+        correct: true
+      - "table equals relation plus indexes"
+      - "total equals relation plus indexes"
+      - "All four agree once the table has been vacuumed"
+    explain: "pg_relation_size defaults to the main data fork; pg_table_size adds the free space map, the visibility map and any TOAST table; pg_indexes_size is the indexes; total is table plus indexes."
+  - id: e-size-pretty
+    question: "`pg_size_pretty(pg_size_bytes('2 GB'))` returns 2048 MB. What should you take from that?"
+    options:
+      - text: "pretty stays in a unit until the value passes ten times it, so the round trip is not an identity and the output is a display string"
+        correct: true
+      - "pg_size_bytes treats GB as 1000 MB"
+      - "pg_size_pretty never reports above MB"
+      - "The value overflowed an integer and was rendered smaller"
+    explain: "Sort and filter on the byte counts and format only at the end. Comparing pretty strings compares text, in whichever unit each value happened to land."
+  - id: e-cancel-vs-terminate
+    question: "What does a client see when its backend is cancelled, against when it is terminated?"
+    options:
+      - text: "A cancel raises an error and leaves the connection open; a terminate raises FATAL and closes it"
+        correct: true
+      - "They are identical apart from the message"
+      - "A cancel closes the connection and a terminate stops only the statement"
+      - "A cancel needs superuser and a terminate does not"
+    explain: "pg_cancel_backend lets the session roll back and carry on, which a connection pool handles as a failed query. pg_terminate_backend ends the connection, which a pool records as a lost one. Try the cancel first."
+  - id: e-signal-return
+    question: "A script loops over pids calling pg_cancel_backend and reports success. Why might it be lying?"
+    options:
+      - text: "A pid that is not a backend produces a warning and the value false rather than an error"
+        correct: true
+      - "The function returns true before the cancel is delivered"
+      - "The function raises and the error handler swallows it"
+      - "Cancels need a pause between them to take effect"
+    explain: "Nothing raises for a stale pid, so a loop that ignores the boolean reports work it never did. Both signalling functions return a boolean for exactly this reason."
+  - id: e-advisory-counted
+    question: "A session calls pg_advisory_lock(42) twice and pg_advisory_unlock(42) once. What is true afterwards?"
+    options:
+      - text: "The session still holds the lock, because session-level advisory locks are counted"
+        correct: true
+      - "The lock is released; the second take was a no-op"
+      - "The second take blocked and the session deadlocked with itself"
+      - "The unlock warned, which means the lock was already gone"
+    explain: "Two takes need two releases. pg_advisory_xact_lock avoids the whole class of bug by releasing at commit with no unlock call, and it is the right choice when the work fits in one transaction."
+  - id: e-advisory-why
+    question: "Why is an advisory lock usually a better single-worker flag than a locked_by column?"
+    options:
+      - text: "It is released automatically when the session ends or the transaction commits, so a crashed worker leaves nothing to reap"
+        correct: true
+      - "It survives a server restart, which a column does not"
+      - "It is stored in shared memory, so it is visible to other databases in the cluster"
+      - "It can be taken without any privilege on the protected table"
+    explain: "A column needs a timeout, a reaper and a decision about what a stale flag means. The cost of the lock is that keys are global to the cluster, so derive them from a hash of something meaningful."
+  - id: e-reload-conf
+    question: "`pg_reload_conf()` returned true but a new setting has not taken effect. What should you check?"
+    options:
+      - text: "pg_settings.pending_restart, since the return value only means the signal was sent"
+        correct: true
+      - "Nothing; true means every setting in the file is now live"
+      - "Whether the function was called inside a transaction"
+      - "Whether the connection was opened before the reload"
+    explain: "A reload re-reads the files, but settings that size shared memory can only change at a restart. pending_restart marks them, and pg_conf_load_time confirms the reload actually happened."
+
+practical:
+  intro: |
+    Four tasks. Each one sets up whatever it needs and writes its answers to files that are checked for their content rather than for the query that produced them, so any route to the right value counts.
+  tasks:
+    - id: p-trimming-and-templates
+      title: Trimming, padding and templates
+      goal: |
+        Work in `/home/learner/lab/exam-functions/strings`.
+
+        Write five files, as bare lines with no headers and no column names. Where a line holds
+        several values, separate them with a pipe.
+
+        - `trim.txt`: one line, `rtrim('report.txt', '.txt')`, whether `split_part('a.b', '.', 5)`
+          equals the empty string, `translate('abc', 'ab', 'ba')` and `substr('abcdef', -2)`.
+        - `pad.txt`: one line, `lpad('-7', 3, '0')`, `to_char(-7, 'FM000')` and
+          `lpad('12345', 3, '0')`.
+        - `fmt.txt`: one line, the result of `format('%s|%L|%I', NULL, NULL, 'a b')`, which already
+          contains its own pipes.
+        - `tochar.txt`: one line, `to_char(1234.5, 'FM9,999.00')`, then the date 2 March 2026 under
+          the template `YYYY-MM-DD Dy IW`, then an interval of ninety minutes under `HH24:MI`.
+        - `names.txt`: one line, the name of the function implementing the operator that subtracts an
+          integer from a date, the number of rows in `pg_proc` whose `proname` is `trim`, and whether
+          `to_regprocedure('btrim(text)')` is not null.
+      folder: /home/learner/lab/exam-functions/strings
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions/strings
+        rm -f /home/learner/lab/exam-functions/strings/*.txt
+      hints:
+        - 'The second argument of rtrim is a set of characters rather than a suffix.'
+        - 'FM in a numeric template removes the padding the sign position would otherwise reserve.'
+        - 'pg_operator rows carry oprcode, oprleft and oprright; the types are written as date and int4.'
+      checks:
+        - name: A set of characters, an empty field, a one-pass swap and a start before the string
+          run: cd /home/learner/lab/exam-functions/strings && test -s trim.txt && cat trim.txt
+          expect: "repor|t|bac|abcdef"
+        - name: The sign inside the zeros, the template that keeps it, and the number that was cut
+          run: cd /home/learner/lab/exam-functions/strings && test -s pad.txt && cat pad.txt
+          expect: "0-7|-007|123"
+        - name: Three placeholders given a null and an identifier
+          run: cd /home/learner/lab/exam-functions/strings && test -s fmt.txt && cat fmt.txt
+          expect: '|NULL|"a b"'
+        - name: A number, a date and a duration under templates
+          run: cd /home/learner/lab/exam-functions/strings && test -s tochar.txt && cat tochar.txt
+          expect: "1,234.50|2026-03-02 Mon 10|01:30"
+        - name: The function behind an operator, and the name that is not a function at all
+          run: cd /home/learner/lab/exam-functions/strings && test -s names.txt && cat names.txt
+          expect: "date_mii|0|t"
+      solution: |
+        cd ~/lab/exam-functions/strings
+        psql -tA -F '|' -c "select rtrim('report.txt', '.txt'), split_part('a.b', '.', 5) = '', translate('abc', 'ab', 'ba'), substr('abcdef', -2)" > trim.txt
+        psql -tA -F '|' -c "select lpad('-7', 3, '0'), to_char(-7, 'FM000'), lpad('12345', 3, '0')" > pad.txt
+        psql -tAc "select format('%s|%L|%I', NULL, NULL, 'a b')" > fmt.txt
+        psql -tA -F '|' -c "select to_char(1234.5, 'FM9,999.00'), to_char(date '2026-03-02', 'YYYY-MM-DD Dy IW'), to_char(interval '90 minutes', 'HH24:MI')" > tochar.txt
+        psql -tA -F '|' -c "select (select oprcode from pg_operator where oprname = '-' and oprleft = 'date'::regtype and oprright = 'int4'::regtype), (select count(*) from pg_proc where proname = 'trim'), to_regprocedure('btrim(text)') is not null" > names.txt
+    - id: p-clocks-and-rounding
+      title: Clocks, calendars and two roundings
+      goal: |
+        Work in `/home/learner/lab/exam-functions/clocks`.
+
+        Write five files, as bare lines with no headers, pipe separated where a line holds several
+        values.
+
+        - `trunc.txt`: one line, `date_trunc('week', timestamp '2026-03-04 10:00')`, the `isodow` of
+          1 March 2026 read with `date_part`, and the ISO week of 1 January 2026 read with `extract`.
+        - `months.txt`: one line, the `age` of 31 March 2026 against 31 January 2026, the timestamp
+          31 January 2026 plus an interval of one month, and the number of days between 1 March 2026
+          and 1 February 2026 as plain dates.
+        - `round.txt`: one line, `round` of 0.5, 1.5 and 2.5 as numeric, then `round` of the same
+          three as double precision.
+        - `signs.txt`: one line, `trunc(-1.7)`, `floor(-1.7)`, `ceil(-1.7)`, `(-7) % 3` and
+          `div(-7, 3)`.
+        - `nulls.txt`: one line, `greatest(1, NULL, 3)`, `least(1, NULL, 3)`,
+          `num_nulls(1, NULL, 3)`, `num_nonnulls(1, NULL, 3)`, whether `NULL = NULL` is null,
+          `NULL IS DISTINCT FROM NULL`, `1 IS DISTINCT FROM NULL` and
+          `coalesce(NULL, NULL, 'x')`.
+      folder: /home/learner/lab/exam-functions/clocks
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions/clocks
+        rm -f /home/learner/lab/exam-functions/clocks/*.txt
+      hints:
+        - 'The field of extract is a keyword written into the statement; date_part takes it as a string.'
+        - 'A half rounds away from zero for numeric and to the nearest even value for double precision.'
+        - 'Two of the eight values in the last file are the ones greatest and least quietly skip.'
+      checks:
+        - name: A week that starts on Monday, a Sunday numbered seven, and a first week
+          run: cd /home/learner/lab/exam-functions/clocks && test -s trunc.txt && cat trunc.txt
+          expect: "2026-03-02 00:00:00|7|1"
+        - name: Two months, a clamped end of month, and a count of days
+          run: cd /home/learner/lab/exam-functions/clocks && test -s months.txt && cat months.txt
+          expect: "2 mons|2026-02-28 00:00:00|28"
+        - name: The same three halves rounded two different ways
+          run: cd /home/learner/lab/exam-functions/clocks && test -s round.txt && cat round.txt
+          expect: "1|2|3|0|2|2"
+        - name: Towards zero, towards minus infinity, and a remainder that keeps its sign
+          run: cd /home/learner/lab/exam-functions/clocks && test -s signs.txt && cat signs.txt
+          expect: "-1|-2|-1|-1|-2"
+        - name: The two functions that skip a null, and the predicates that do not
+          run: cd /home/learner/lab/exam-functions/clocks && test -s nulls.txt && cat nulls.txt
+          expect: "3|1|1|2|t|f|t|x"
+      solution: |
+        cd ~/lab/exam-functions/clocks
+        psql -tA -F '|' -c "select date_trunc('week', timestamp '2026-03-04 10:00'), date_part('isodow', date '2026-03-01'), extract(week from date '2026-01-01')" > trunc.txt
+        psql -tA -F '|' -c "select age(timestamp '2026-03-31', timestamp '2026-01-31'), timestamp '2026-01-31' + interval '1 month', date '2026-03-01' - date '2026-02-01'" > months.txt
+        psql -tA -F '|' -c "select round(0.5::numeric), round(1.5::numeric), round(2.5::numeric), round(0.5::double precision), round(1.5::double precision), round(2.5::double precision)" > round.txt
+        psql -tA -F '|' -c "select trunc(-1.7), floor(-1.7), ceil(-1.7), (-7) % 3, div(-7, 3)" > signs.txt
+        psql -tA -F '|' -c "select greatest(1, null, 3), least(1, null, 3), num_nulls(1, null, 3), num_nonnulls(1, null, 3), (null = null) is null, null is distinct from null, 1 is distinct from null, coalesce(null, null, 'x')" > nulls.txt
+    - id: p-collections-and-rows
+      title: Slices, ranges and rows from nothing
+      goal: |
+        Work in `/home/learner/lab/exam-functions/collections`.
+
+        Write six files, as bare lines with no headers, pipe separated where a line holds several
+        values.
+
+        - `slice.txt`: one line, the slice `[2:9]` of `array[1,2,3]`, `array_length(array[1,2,3], 1)`,
+          `array_position(array['a','b'], 'b')`, `cardinality('{}'::int[])` and whether
+          `array_length('{}'::int[], 1)` is null.
+        - `sorted.txt`: one line, the elements of `array[3,1,2]` unnested and joined with commas in
+          ascending order.
+        - `ranges.txt`: one line, whether `[1,5)` and `[4,9)` overlap as int4ranges, whether `[1,5)`
+          and `[5,9)` are adjacent, whether `[1,5)` contains 4, and the upper bound of `[1,5)`.
+        - `multi.txt`: one line, the union of the int4multiranges `{[1,3)}` and `{[5,7)}`.
+        - `days.txt`: one line, the number of rows in a series of one-day steps from 1 March 2026 to
+          7 March 2026.
+        - `ord.txt`: two lines. First, the elements of `array['a','b','c']` with their ordinality,
+          each written as the element, a colon and the position, joined with commas. Second, the
+          pairs from unnesting `array[1,2]` and `array['x','y']` in lock step, each written as the
+          two values joined by a hyphen, the pairs joined with commas.
+      folder: /home/learner/lab/exam-functions/collections
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions/collections
+        rm -f /home/learner/lab/exam-functions/collections/*.txt
+      hints:
+        - 'A slice is clamped to the array bounds while a single subscript out of range gives null.'
+        - 'The union of two disjoint ranges has no single-range answer, which is what the multirange types are for.'
+        - 'The two-argument unnest is a table function, so it belongs in FROM and not in a select list.'
+      checks:
+        - name: A clamped slice, a length, a subscript, and an empty array answered two ways
+          run: cd /home/learner/lab/exam-functions/collections && test -s slice.txt && cat slice.txt
+          expect: "{2,3}|3|2|0|t"
+        - name: Three elements back in order
+          run: cd /home/learner/lab/exam-functions/collections && test -s sorted.txt && cat sorted.txt
+          expect: "1,2,3"
+        - name: Overlap, adjacency, containment and a bound
+          run: cd /home/learner/lab/exam-functions/collections && test -s ranges.txt && cat ranges.txt
+          expect: "t|t|t|5"
+        - name: A union that keeps its gap
+          run: cd /home/learner/lab/exam-functions/collections && test -s multi.txt && cat multi.txt
+          expect: "{[1,3),[5,7)}"
+        - name: A row for every day, both ends included
+          run: cd /home/learner/lab/exam-functions/collections && test -s days.txt && cat days.txt
+          expect: "7"
+        - name: Positions kept, and two arrays walked together
+          run: cd /home/learner/lab/exam-functions/collections && test -s ord.txt && cat ord.txt
+          expect: |
+            a:1,b:2,c:3
+            1-x,2-y
+      solution: |
+        cd ~/lab/exam-functions/collections
+        psql -tA -F '|' -c "select (array[1,2,3])[2:9], array_length(array[1,2,3], 1), array_position(array['a','b'], 'b'), cardinality('{}'::int[]), array_length('{}'::int[], 1) is null" > slice.txt
+        psql -tAc "select string_agg(u::text, ',' order by u) from unnest(array[3,1,2]) u" > sorted.txt
+        psql -tA -F '|' -c "select '[1,5)'::int4range && '[4,9)'::int4range, '[1,5)'::int4range -|- '[5,9)'::int4range, '[1,5)'::int4range @> 4, upper('[1,5)'::int4range)" > ranges.txt
+        psql -tAc "select '{[1,3)}'::int4multirange + '{[5,7)}'::int4multirange" > multi.txt
+        psql -tAc "select count(*) from generate_series(date '2026-03-01', date '2026-03-07', interval '1 day')" > days.txt
+        psql -tAc "select string_agg(v || ':' || o, ',') from unnest(array['a','b','c']) with ordinality t(v, o)" > ord.txt
+        psql -tAc "select string_agg(a || '-' || b, ',') from (select * from unnest(array[1,2], array['x','y']) as t(a, b)) s" >> ord.txt
+    - id: p-questions-and-counters
+      title: Questions asked of another query, and a counter
+      goal: |
+        Work in `/home/learner/lab/exam-functions/counters`.
+
+        The setup creates `xcustomers (id, name)` holding ana, bo and cy as ids 1 to 3, and
+        `xorders (id, customer_id)` holding three orders for ana and bo and one whose
+        `customer_id` is null. It also creates an empty sequence called `xseq`.
+
+        Write six files, as bare lines with no headers, pipe separated where a line holds several
+        values.
+
+        - `empty.txt`: one line, over an empty subquery, `1 IN`, `1 = ANY`, `1 <> ALL` and `EXISTS`.
+        - `anti.txt`: one line, the number of customers with no orders as `NOT IN` counts them, and
+          as `NOT EXISTS` counts them.
+        - `scalar.txt`: one line, whether a scalar subquery returning no rows is null, whether
+          `(1, 'a') IN (SELECT 1, 'a')`, and whether `row(1, 2) < (SELECT 1, 3)`.
+        - `seq.txt`: one line, the first two values `nextval('xseq')` hands out.
+        - `setval.txt`: one line, the value after `setval('xseq', 50)` followed by `nextval`, and the
+          value after `setval('xseq', 50, false)` followed by `nextval`.
+        - `admin.txt`: one line, `pg_size_bytes('1 MB')`, `pg_size_pretty(1024::bigint)`,
+          `pg_column_size(1::int)` and `pg_column_size('abc'::text)`.
+      folder: /home/learner/lab/exam-functions/counters
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions/counters
+        rm -f /home/learner/lab/exam-functions/counters/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xorders CASCADE" \
+          -c "DROP TABLE IF EXISTS xcustomers CASCADE" \
+          -c "DROP SEQUENCE IF EXISTS xseq" \
+          -c "CREATE TABLE xcustomers (id int primary key, name text)" \
+          -c "CREATE TABLE xorders (id int, customer_id int)" \
+          -c "INSERT INTO xcustomers VALUES (1,'ana'),(2,'bo'),(3,'cy')" \
+          -c "INSERT INTO xorders VALUES (10,1),(11,1),(12,2),(13,NULL)" \
+          -c "CREATE SEQUENCE xseq"
+      hints:
+        - 'An OR over no rows is false and an AND over no rows is true.'
+        - 'The null customer_id is what makes the two counts of the same thing disagree.'
+        - 'The two-argument setval says the value was used; the three-argument form with false says it was not.'
+      checks:
+        - name: Four answers over an empty subquery
+          run: cd /home/learner/lab/exam-functions/counters && test -s empty.txt && cat empty.txt
+          expect: "f|f|t|f"
+        - name: Two counts of the customers with no orders
+          run: cd /home/learner/lab/exam-functions/counters && test -s anti.txt && cat anti.txt
+          expect: "0|1"
+        - name: A scalar subquery with no rows, and two row comparisons
+          run: cd /home/learner/lab/exam-functions/counters && test -s scalar.txt && cat scalar.txt
+          expect: "t|t|t"
+        - name: The first two values of a new sequence
+          run: cd /home/learner/lab/exam-functions/counters && test -s seq.txt && cat seq.txt
+          expect: "1|2"
+        - name: Both forms of setval
+          run: cd /home/learner/lab/exam-functions/counters && test -s setval.txt && cat setval.txt
+          expect: "51|50"
+        - name: A size parsed, a size formatted, and two values measured
+          run: cd /home/learner/lab/exam-functions/counters && test -s admin.txt && cat admin.txt
+          expect: "1048576|1024 bytes|4|7"
+      solution: |
+        cd ~/lab/exam-functions/counters
+        psql -tA -F '|' -c "select 1 in (select 1 where false), 1 = any (select 1 where false), 1 <> all (select 1 where false), exists (select 1 where false)" > empty.txt
+        psql -tA -F '|' -c "select (select count(*) from xcustomers c where c.id not in (select o.customer_id from xorders o)), (select count(*) from xcustomers c where not exists (select 1 from xorders o where o.customer_id = c.id))" > anti.txt
+        psql -tA -F '|' -c "select (select 1 where false) is null, (1, 'a') in (select 1, 'a'), row(1, 2) < (select 1, 3)" > scalar.txt
+        psql -tA -F '|' -c "select nextval('xseq'), nextval('xseq')" > seq.txt
+        psql -q -c "select setval('xseq', 50)" > /dev/null
+        a=$(psql -tAc "select nextval('xseq')")
+        psql -q -c "select setval('xseq', 50, false)" > /dev/null
+        b=$(psql -tAc "select nextval('xseq')")
+        printf '%s|%s\n' "$a" "$b" > setval.txt
+        psql -tA -F '|' -c "select pg_size_bytes('1 MB'), pg_size_pretty(1024::bigint), pg_column_size(1::int), pg_column_size('abc'::text)" > admin.txt

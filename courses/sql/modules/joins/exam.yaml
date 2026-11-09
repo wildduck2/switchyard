@@ -1,0 +1,763 @@
+id: joins-exam
+title: "[[joins]] exam: two tables, and every way of putting them together"
+intro: |
+  Fifty-six questions on the inner join and the product it filters, the outer joins and the WHERE that undoes them, the cross join written on purpose and by accident, the three spellings of one join condition, the table joined to itself, the four ways of asking whether a row exists, the subquery in FROM that can see the row beside it, and the total that doubles when two child tables join the same parent, fifteen drawn per attempt. The practical part asks you to pair two tables four ways and name who was left out, to write one join three ways and mirror a table against itself, to ask the existence question four ways and find the one that can never answer yes, and to take two rows per group with a lateral before fixing a report whose totals came out twice too big.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-inner-is-filtered-product
+    question: What does an inner join compute, before any optimisation?
+    options:
+      - text: Every pair of one row from each side, kept only where the ON condition is true
+        correct: true
+      - Every row of the left side, matched to the first row of the right side that satisfies the condition
+      - The rows the two tables have in common, compared column by column
+      - The union of the two tables, with unmatched rows dropped
+    explain: The definition is the product filtered by the predicate. The planner never builds the whole product, but every question about what a join returns is answered by thinking of it that way.
+  - id: e-join-keyword-default
+    question: What does the bare word JOIN mean?
+    options:
+      - text: INNER JOIN; the word INNER is optional and changes nothing
+        correct: true
+      - It depends on the server setting default_join_type
+      - A cross join, because no kind was specified
+      - A natural join, because no ON clause has been read yet
+    explain: JOIN, INNER JOIN and CROSS JOIN with a WHERE all describe the same result. LEFT, RIGHT and FULL are the ones that change it, and their own OUTER is likewise optional.
+  - id: e-on-vs-where-inner
+    question: For an inner join, what is the difference between a condition in ON and the same condition in WHERE?
+    options:
+      - text: None in the result; the planner may use either, and the choice is about where the reader expects to find it
+        correct: true
+      - ON is evaluated first, so it is always faster
+      - WHERE cannot refer to columns of the right table
+      - ON may only contain equalities, so some conditions cannot move
+    explain: For an inner join the two are interchangeable, and conventionally ON holds the relationship between the tables while WHERE holds the restriction on the result. For an outer join they are not interchangeable at all.
+  - id: e-join-column-count
+    question: Joining a four-column table to a two-column table with ON gives how many columns in SELECT *?
+    options:
+      - text: Six, because ON merges nothing
+        correct: true
+      - Five, because the join column appears once
+      - Four, because the right table contributes only its non-key columns
+      - It depends on whether the join column has the same name on both sides
+    explain: ON leaves both sides whole, so the key appears twice when both tables name it. USING merges it into one column and NATURAL does the same, which is where five would come from.
+  - id: e-no-match-no-row
+    question: An inner join between staff and dept on the department id; a staff row has no department. What happens to that row?
+    options:
+      - text: It does not appear in the result at all
+        correct: true
+      - It appears once with nulls in the dept columns
+      - It appears once per dept row
+      - The join fails with an error about a missing match
+    explain: An inner join emits only matched pairs. A row with nothing to match is simply gone, and noticing that disappearance is what sends you to a left join.
+  - id: e-three-table-chain
+    question: In a chain of inner joins, does the written order of the joins change the result?
+    options:
+      - text: No; inner joins are associative and commutative, so only the readability changes
+        correct: true
+      - Yes; each join is applied to the result of the previous one, so the order decides which rows survive
+      - Yes, unless every join condition is an equality
+      - Only when the chain has more than three tables
+    explain: The planner reorders inner joins freely for exactly this reason. Outer joins are a different matter, since a left join of a left join is not the same as the other grouping.
+  - id: e-qualify-ambiguous
+    question: Why does SELECT id FROM staff JOIN dept ON dept.id = staff.dept_id fail?
+    options:
+      - text: Both tables have a column called id, so the bare name is ambiguous and must be qualified
+        correct: true
+      - The ON clause must name the left table first
+      - A column used in ON cannot also be selected
+      - The join needs an alias for each table before any column can be selected
+    explain: Qualify it as staff.id or dept.id, or give each table an alias and use that. The error names the column, which makes it one of the easier ones to read.
+
+  - id: e-left-keeps-left
+    question: What does LEFT JOIN add to an inner join?
+    options:
+      - text: Every left row that matched nothing is emitted once, with nulls in all the right-hand columns
+        correct: true
+      - It sorts the result so that the left table's rows come first
+      - It prefers the left table's values when a column name appears on both sides
+      - It keeps the left table's row order
+    explain: The matched rows are exactly the inner join's. The outer part is the unmatched left rows, padded with nulls, and the nulls are what every later clause has to cope with.
+  - id: e-where-kills-the-outer
+    question: Why does adding WHERE d.label <> 'eng' after a LEFT JOIN to dept turn it into an inner join?
+    options:
+      - text: The padded rows have a null label, the comparison is unknown there, and WHERE drops every row it does not find true
+        correct: true
+      - WHERE is evaluated before the join, so the unmatched rows never existed
+      - A left join silently becomes an inner join whenever the right table is mentioned in WHERE
+      - The planner rewrites it for speed; adding a hint restores the outer rows
+    explain: This is the commonest outer-join bug. Move the condition into ON, where it filters only what may match, or write it to accept the null explicitly.
+  - id: e-on-vs-where-outer
+    question: For a LEFT JOIN, what does a condition in ON do that the same condition in WHERE does not?
+    options:
+      - text: It decides which right rows are eligible to match, while the left row survives either way
+        correct: true
+      - It is checked only when the right row is null
+      - Nothing; the two are interchangeable for every join kind
+      - It is applied after the padding, so it sees the nulls
+    explain: ON governs matching; WHERE filters the finished result. For an inner join that distinction is invisible, and for an outer join it is the whole difference.
+  - id: e-count-star-after-left
+    question: After a LEFT JOIN, what do count(*) and count(right_column) count?
+    options:
+      - text: count(*) counts rows including the padded ones, count(right_column) counts only the rows that matched
+        correct: true
+      - Both count the same thing, since count ignores nulls in all its forms
+      - count(*) counts distinct left rows, count(right_column) counts all rows
+      - count(right_column) errors, because the column may be null
+    explain: count(*) takes no argument and skips nothing; count of a column skips nulls. Three sensible numbers come out of the same left join, and the report usually wants the one that was not written.
+  - id: e-full-join-both-sides
+    question: What does FULL JOIN return that neither LEFT nor RIGHT does?
+    options:
+      - text: The matched pairs plus the unmatched rows of both sides, each padded with nulls on the other side
+        correct: true
+      - Every pair of rows from both tables, matched or not
+      - The rows present in both tables and nothing else
+      - The same as a LEFT JOIN, with the sides swapped in the output
+    explain: A full join is the union of the left and right outer joins. It is the tool for reconciling two lists when either may hold something the other does not.
+  - id: e-right-is-left-reversed
+    question: What is the relationship between A RIGHT JOIN B and B LEFT JOIN A?
+    options:
+      - text: They produce the same rows; only the column order differs
+        correct: true
+      - They differ whenever either table has unmatched rows
+      - RIGHT JOIN keeps the padded rows of both sides, LEFT JOIN of one
+      - They are the same only when the join condition is an equality
+    explain: RIGHT exists so that a long chain does not have to be rewritten backwards. Many styles avoid it entirely for that reason, since a reader following a chain of LEFT joins has one direction to hold in mind.
+  - id: e-anti-via-is-null
+    question: What does a LEFT JOIN followed by WHERE right.key IS NULL return?
+    options:
+      - text: Exactly the left rows that matched nothing, which is an anti join written the long way
+        correct: true
+      - The left rows whose key is itself null
+      - Nothing, because the padded rows were already dropped by the join
+      - The rows that matched a right row holding a null
+    explain: It works, and it is the pre-EXISTS way of writing an anti join. The column tested must be one that cannot be null in a real matched row, or genuine matches are swept up with the orphans.
+
+  - id: e-cross-has-no-on
+    question: What distinguishes CROSS JOIN syntactically from the other join kinds?
+    options:
+      - text: It takes no ON or USING clause, because there is nothing to filter
+        correct: true
+      - It requires an ON clause that evaluates to true
+      - It may join only two tables, never three
+      - It must be the first join in a FROM clause
+    explain: Writing ON after CROSS JOIN is a syntax error. The product is the whole point, and a condition would make it an inner join, which is how you should write it instead.
+  - id: e-comma-is-cross
+    question: What does FROM a, b mean?
+    options:
+      - text: A cross join; the comma is the older spelling of the same thing
+        correct: true
+      - An inner join on the columns the two tables share
+      - A union of the two tables
+      - A syntax error in modern PostgreSQL
+    explain: The comma form is why an accidental product looks so innocent, being a legal query with a forgotten WHERE. Writing joins explicitly makes the missing condition visible as a missing clause.
+  - id: e-accidental-product
+    question: A join of a 500-row table to a 2000-row table returns a million rows. What is the most likely cause?
+    options:
+      - text: The join condition is missing or always true, so the query is a product
+        correct: true
+      - The tables need to be analyzed so the planner picks a better join
+      - One of the tables has a million rows that are not visible in a count
+      - A LEFT JOIN was used where an inner join was needed
+    explain: 500 times 2000 is exactly a million, and a row count that is the product of the table sizes is the signature. Check the ON clause, and check for a comma where a join was meant.
+  - id: e-cross-row-count
+    question: How many rows does a cross join of a 5-row table and a 3-row table return?
+    options:
+      - text: Fifteen, always, whatever the data
+        correct: true
+      - Five, one per left row
+      - Eight, the two tables concatenated
+      - It depends on how many values the two tables have in common
+    explain: The product has no condition to reduce it, so the count is purely arithmetic. That predictability is what makes a cross join useful for generating a grid.
+  - id: e-cross-with-where-is-inner
+    question: What is the result of FROM a CROSS JOIN b WHERE a.k = b.k?
+    options:
+      - text: The same rows as a INNER JOIN b ON a.k = b.k
+        correct: true
+      - A product, because WHERE cannot filter a cross join
+      - An error, because a cross join may not be filtered
+      - The same as a LEFT JOIN, since WHERE is applied after the product
+    explain: The two are the same query written two ways, which is the clearest demonstration that an inner join is a filtered product. The explicit form says the intent; the cross form says the mechanism.
+  - id: e-cross-on-purpose
+    question: What is a cross join genuinely for?
+    options:
+      - text: Generating every combination deliberately, such as each size paired with each colour, or each day paired with each room
+        correct: true
+      - Joining tables that have no column in common
+      - Speeding up a join whose condition is expensive
+      - Combining two tables when you are unsure which columns match
+    explain: A complete grid is the use case, every slot that could exist, which an outer join against the real data then fills in or leaves empty. The accidental product is the same operation arrived at by mistake.
+  - id: e-cross-lateral-one-row
+    question: Why is CROSS JOIN LATERAL safe with an aggregate subquery that would be dangerous with a plain cross join?
+    options:
+      - text: An aggregate with no GROUP BY returns exactly one row, so the product multiplies by one
+        correct: true
+      - LATERAL converts the cross join into a left join automatically
+      - The planner rewrites any lateral as an inner join
+      - A cross join to a subquery never produces more than one row
+    explain: One row per left row is not a product in any meaningful sense. A lateral with LIMIT 2 does multiply, by two, which is exactly what a top-N-per-group query wants.
+
+  - id: e-using-merges
+    question: What does USING (dept_id) do that ON a.dept_id = b.dept_id does not?
+    options:
+      - text: It merges the two columns into one in the output and makes the unqualified name legal
+        correct: true
+      - It allows the two columns to have different types
+      - It makes the join an outer join
+      - It compares the columns without regard to null
+    explain: With USING, dept_id appears once and may be written bare. With ON, it appears twice and must be qualified. The row set is identical; the output shape is not.
+  - id: e-using-column-count
+    question: Where does the merged column appear in the output of SELECT * with USING?
+    options:
+      - text: First, before the left table's remaining columns
+        correct: true
+      - In the position it held in the left table
+      - Last, after both tables' columns
+      - Twice, once for each side, as with ON
+    explain: The merged columns are promoted to the front in the order they were named in USING. Code reading by position breaks when a join is switched between ON and USING, which is one more reason to name the columns you want.
+  - id: e-using-needs-same-name
+    question: When can USING not be used?
+    options:
+      - text: When the columns have different names, or the condition is anything other than equality
+        correct: true
+      - When either table is the result of a subquery
+      - When the join is an outer join
+      - When the tables have more than one column in common
+    explain: USING is equality on identically named columns, nothing else. A range condition, a function call, or a join between order_id and id all need ON.
+  - id: e-natural-joins-every-common
+    question: What does NATURAL JOIN join on?
+    options:
+      - text: Every column name the two tables have in common, with equality, all merged in the output
+        correct: true
+      - The primary key of the left table against any matching column on the right
+      - The columns declared in a foreign key between the two tables
+      - The first column the two tables have in common
+    explain: It is USING with the column list inferred from the names. That inference is the whole objection to it, since a column added to either table later joins the two silently.
+  - id: e-natural-no-common
+    question: What does a NATURAL JOIN of two tables with no column names in common return?
+    options:
+      - text: The full product, since a join on no columns restricts nothing
+        correct: true
+      - Zero rows, since nothing can match
+      - An error saying there is no common column
+      - The same as an inner join on the primary keys
+    explain: PostgreSQL, SQLite and MySQL all return the product. It is the most surprising thing NATURAL does, and no error is raised anywhere along the way.
+  - id: e-rename-breaks-natural
+    question: A NATURAL JOIN works, then someone renames the shared column on one side. What happens?
+    options:
+      - text: It keeps running and returns the product, or joins on a different column, with no error
+        correct: true
+      - It fails immediately with a column-not-found error
+      - It continues to work, because the join was resolved when the query was written
+      - It returns zero rows, which makes the breakage easy to spot
+    explain: A rename changes which columns are common, and the join follows silently. A USING clause names the column, so the same rename gives an error at parse time; the loud failure is the feature.
+  - id: e-select-star-view-duplicate
+    question: Why can CREATE VIEW v AS SELECT * FROM a JOIN b ON a.k = b.k fail while the SELECT alone succeeds?
+    options:
+      - text: The view must name every output column, and ON leaves the join key present twice, so the duplicate name is rejected
+        correct: true
+      - A view may not contain a join
+      - SELECT * is not allowed in a view definition
+      - The view needs an ORDER BY to fix the column order
+    explain: A query may return two columns with the same name; a view may not. Spell out the columns, or use USING, which merges the key into one.
+
+  - id: e-self-needs-alias
+    question: Why must a self-join give the table two aliases?
+    options:
+      - text: Every column reference would otherwise be ambiguous, since both occurrences have the same name
+        correct: true
+      - Because a table may appear only once in a FROM clause without one
+      - Because the planner cannot otherwise build two scans
+      - Because the join condition must compare two different tables
+    explain: The aliases are two names for the same table, and the query reads as though two tables were involved. Name them for their roles, such as e and m for employee and manager, rather than a and b.
+  - id: e-pair-once
+    question: How do you list each pair of colleagues once rather than twice?
+    options:
+      - text: Add an inequality such as a.name < b.name to the join condition
+        correct: true
+      - Add SELECT DISTINCT
+      - Join with USING instead of ON
+      - Add a GROUP BY over both names
+    explain: Equality alone gives both orderings and every row paired with itself. The strict inequality keeps one of each pair and drops the self-pairs in the same stroke, which is why it is preferred to a.name <> b.name.
+  - id: e-self-equal-excluded
+    question: What does a.id <> b.id remove from a self-join on the department, that a.id < b.id also removes?
+    options:
+      - text: The rows pairing each person with themselves
+        correct: true
+      - The rows pairing two people in different departments
+      - The rows where either id is null
+      - Nothing; both conditions keep the same rows
+    explain: Both remove the self-pairs. Only the strict ordering also removes the mirror image, so <> gives twice as many rows as < over the same data.
+  - id: e-self-left-for-the-root
+    question: A self-join on manager_id loses the person at the top. Why, and what fixes it?
+    options:
+      - text: Their manager_id is null so nothing matches; a LEFT JOIN keeps them with a null manager
+        correct: true
+      - Their row is filtered by the alias; a different alias fixes it
+      - The join needs USING instead of ON
+      - Nothing is lost; the top person appears as their own manager
+    explain: It is the ordinary outer-join situation, with both sides being the same table. The root of any hierarchy is the row whose parent reference is null.
+  - id: e-self-chain-depth
+    question: How many self-joins does it take to find someone's manager's manager?
+    options:
+      - text: Two, one per level, each with its own alias
+        correct: true
+      - One, with the condition written twice
+      - None; a single join follows the chain to its end
+      - Two, but only if the chain is exactly two levels deep
+    explain: A plain join follows one step. Each further level is another alias and another join, which is why a chain of unknown depth wants a recursive query rather than a fixed stack of joins.
+  - id: e-self-cross-pairs
+    question: A self-join with no condition at all over a 5-row table returns how many rows?
+    options:
+      - text: Twenty-five, the table crossed with itself
+        correct: true
+      - Five, each row paired with itself
+      - Ten, each unordered pair once
+      - Zero, since no condition can be satisfied
+    explain: It is a product like any other. The twenty is what an inequality leaves, and the ten is what a strict ordering leaves.
+  - id: e-self-on-inequality
+    question: What kind of question needs a self-join with an inequality in the condition rather than an equality?
+    options:
+      - text: One comparing a row to other rows by value, such as every pair where one price is higher than another
+        correct: true
+      - One joining a table to a lookup table
+      - One counting rows per group
+      - One where the two aliases refer to different tables
+    explain: Equality finds rows that share a value; inequality finds rows that stand in a relation to each other. The second is the self-join's distinctive use, and the one a plain GROUP BY cannot express.
+
+  - id: e-exists-one-row
+    question: Why is SELECT 1 the conventional body of an EXISTS subquery?
+    options:
+      - text: Only the presence of a row matters, so the select list is never evaluated
+        correct: true
+      - Because EXISTS requires exactly one column
+      - Because SELECT * would return every column and slow the query down
+      - Because 1 is the only value that compares as true
+    explain: SELECT 1, SELECT * and SELECT id all plan identically. The convention signals to the reader that the values are irrelevant, which is the point of a semi join.
+  - id: e-in-vs-join-duplicates
+    question: How does WHERE id IN (SELECT staff_id FROM assign) differ from a join to assign?
+    options:
+      - text: It returns each staff row once however many assignments it has; the join returns one row per assignment
+        correct: true
+      - It is slower, because the subquery is evaluated once per row
+      - It cannot use an index on assign
+      - It returns the assign columns as well
+    explain: That one-row-per-left-row property is what semi join means. The join followed by SELECT DISTINCT is the same answer arrived at by making duplicates and then removing them.
+  - id: e-not-in-null
+    question: Why does WHERE id NOT IN (SELECT staff_id FROM assign) return no rows when one staff_id is null?
+    options:
+      - text: The comparison against the null is unknown, so NOT IN is never true for any row
+        correct: true
+      - NOT IN treats a null subquery result as an error and returns nothing
+      - The subquery returns no rows at all when it contains a null
+      - NOT IN requires the subquery column to be declared NOT NULL
+    explain: NOT IN is a chain of inequalities joined by AND, and one unknown makes the whole chain unknown rather than true. NOT EXISTS has no such problem, which is why it is the recommended form.
+  - id: e-not-exists-plan
+    question: What does the plan of a NOT EXISTS query typically show?
+    options:
+      - text: An anti join node, such as Hash Anti Join
+        correct: true
+      - A nested loop with the subquery re-executed per row
+      - A SubPlan, which means the subquery is run separately
+      - A Seq Scan on the outer table and nothing else
+    explain: The planner recognises the pattern and turns it into a single pass. Seeing the anti join in the plan is the confirmation that the rewrite happened.
+  - id: e-not-in-no-anti
+    question: Why does a NOT IN query not get an anti join node, when NOT EXISTS does?
+    options:
+      - text: The anti join would lose NOT IN's three-valued behaviour, which the planner must preserve
+        correct: true
+      - The planner has no anti join for NOT IN, only for NOT EXISTS
+      - NOT IN subqueries are always materialised first
+      - Only equality subqueries can become joins
+    explain: The semantics differ, so the plans differ. Declaring the column NOT NULL, or filtering the null out in the subquery, lets the planner use the better shape, which is a practical reason to prefer NOT EXISTS.
+  - id: e-anti-left-is-null-equivalent
+    question: Which of these is NOT an anti join?
+    options:
+      - text: A LEFT JOIN with WHERE on a left-hand column
+        correct: true
+      - A LEFT JOIN with WHERE right.key IS NULL
+      - WHERE NOT EXISTS with a correlated subquery
+      - WHERE key NOT IN over a column with no nulls
+    explain: The three forms that test for the absence of a match are anti joins; a condition on the left table is an ordinary filter. The left-join-and-IS-NULL form works but reads as a trick, and NOT EXISTS says what it means.
+  - id: e-semi-direction
+    question: Which rows can a semi join emit?
+    options:
+      - text: Rows of the outer table only, at most one per outer row
+        correct: true
+      - Rows of both tables, paired
+      - Rows of the inner table only
+      - One row per matching pair
+    explain: A semi join answers a yes-or-no question about each outer row. Nothing from the inner side reaches the output, which is why you cannot select a column from an EXISTS subquery's table.
+
+  - id: e-lateral-sees-left
+    question: What does LATERAL allow a subquery in FROM to do?
+    options:
+      - text: Refer to columns of the FROM items written before it
+        correct: true
+      - Run once per query instead of once per row
+      - Return more than one column
+      - Join without an ON clause
+    explain: Without LATERAL, a FROM subquery is evaluated independently of its neighbours, and naming an outer column is an error. The keyword is what makes the reference legal.
+  - id: e-lateral-without-keyword
+    question: What happens if the LATERAL keyword is left out of a subquery that references the table beside it?
+    options:
+      - text: An error saying that the referenced table or column is missing from the FROM clause
+        correct: true
+      - It works, since the reference itself implies LATERAL
+      - It returns a product
+      - It returns nulls in place of the referenced values
+    explain: The reference is simply out of scope. The exception is a function call in FROM, which may reference earlier items without the keyword, so LATERAL before one is a noise word.
+  - id: e-lateral-is-nested-loop
+    question: What join node does a lateral always produce in the plan?
+    options:
+      - text: A Nested Loop, since the right side is re-evaluated for each left row
+        correct: true
+      - A Hash Join, because the correlation is hashed
+      - A Merge Join, since both sides are ordered by the correlated column
+      - Whichever the planner prefers, as with any join
+    explain: The right side depends on the current left row, so it cannot be built once and reused. That makes an index on the correlated column the difference between a fast lateral and a slow one.
+  - id: e-lateral-cross-drops
+    question: A CROSS JOIN LATERAL whose subquery returns no rows for some left row. What happens to that row?
+    options:
+      - text: It is dropped, exactly as with an inner join
+        correct: true
+      - It is kept, with nulls from the subquery
+      - The whole query returns no rows
+      - The subquery is retried without the correlation
+    explain: Zero rows on one side of a product gives zero rows out. An aggregate subquery never hits this, because an aggregate with no GROUP BY always returns a row; a LIMIT subquery hits it whenever a group is empty.
+  - id: e-lateral-left-on-true
+    question: What does LEFT JOIN LATERAL (...) ON true accomplish?
+    options:
+      - text: It keeps left rows whose subquery returned nothing, padding them with nulls
+        correct: true
+      - It makes the subquery run only once
+      - It is the only legal way to write a lateral join
+      - It filters the subquery to the rows where the correlation holds
+    explain: An outer join needs a condition, the correlation is already inside the subquery, and so the condition is the constant true. It is the standard idiom for a top-N-per-group that must not lose empty groups.
+  - id: e-lateral-top-n
+    question: Why is a lateral the natural way to take the newest two rows per group?
+    options:
+      - text: The subquery can order and limit within one group, which a plain join cannot do
+        correct: true
+      - It is the only construct that allows ORDER BY in a subquery
+      - A plain join returns the newest row automatically
+      - GROUP BY cannot be used with ORDER BY
+    explain: LIMIT applies to the whole result of a plain subquery and to one group inside a lateral. A window function with a row number is the other standard answer, and which is faster depends on the data.
+  - id: e-lateral-count
+    question: A lateral with LIMIT 3 over a 10-row outer table returns at most how many rows?
+    options:
+      - text: Thirty, three per outer row
+        correct: true
+      - Three, since the limit applies to the result
+      - Ten, one per outer row
+      - Thirteen
+    explain: The limit is per evaluation, and the lateral is evaluated once per outer row. Fewer come back where a group holds fewer than three rows, and none at all where the group is empty and the join is a cross join.
+
+  - id: e-fanout-multiplies
+    question: An order with 3 items and 4 payments, joined to both and grouped by order. What comes out?
+    options:
+      - text: Twelve rows, an item total four times too big and a payment total three times too big
+        correct: true
+      - Seven rows, the two children concatenated
+      - Twelve rows, with both totals correct because the grouping removes the duplication
+      - Three rows, since the items side decides the row count
+    explain: Each item is paired with each payment, so each contributes once per row of the opposite side. With one of each the bug is invisible, which is how it survives testing.
+  - id: e-fanout-detect
+    question: What is the one-line test for fan-out in a reporting join?
+    options:
+      - text: Compare count(*) with count(distinct <the grouping key>) over the joined rows
+        correct: true
+      - Compare sum(x) with sum(distinct x)
+      - Check whether the plan shows a Nested Loop
+      - Compare the row count with the sum of the table sizes
+    explain: The grouping key should appear once per group; more rows than distinct keys means something was multiplied. The sum comparison differs whenever two rows legitimately share a value, so it answers a different question.
+  - id: e-fanout-fix-preagg
+    question: Why does aggregating each child table before joining fix a doubled total?
+    options:
+      - text: Each derived table then has at most one row per key, and a join to a unique side cannot multiply
+        correct: true
+      - Because GROUP BY in a subquery removes duplicate rows from the outer query
+      - Because the planner then chooses a hash join
+      - Because the derived tables are materialised, so each is read once
+    explain: Uniqueness in the join key is the property that matters, which is also why joining to a primary key is always safe. The outer query then needs no grouping at all.
+  - id: e-sum-distinct-not-a-fix
+    question: Why is sum(distinct line_total) not a fix for a fanned-out sum?
+    options:
+      - text: It also removes the contribution of two different rows that happen to share a value
+        correct: true
+      - It is not supported by every server
+      - It returns null when the group has one row
+      - It fixes the sum but not the count
+    explain: DISTINCT removes duplicate values; fan-out creates duplicate rows. Two real items at the same price should contribute twice and contribute once, and nothing in the output says so.
+  - id: e-select-distinct-not-a-fix
+    question: What is wrong with wrapping a fanned-out query in SELECT DISTINCT?
+    options:
+      - text: It silently drops genuinely identical rows, and adds a sort that the correct query would not need
+        correct: true
+      - It cannot be combined with GROUP BY
+      - It removes rows containing nulls
+      - Nothing; it is the recommended fix
+    explain: It patches the symptom. count(distinct key) is the one safe member of the family, because a key cannot legitimately repeat.
+  - id: e-lookup-duplicate
+    question: Joining three item rows to a lookup table gives five rows and a larger total. What happened?
+    options:
+      - text: The lookup table holds a duplicate of one key, so the items carrying it matched twice
+        correct: true
+      - The join should have been an outer join
+      - The lookup table is missing an index on the key
+      - The item rows contain duplicates
+    explain: A join to a non-unique column duplicates the left row once per match. Nothing in the query is wrong; the assumption that the lookup key was unique is what failed.
+  - id: e-unique-constraint-prevents
+    question: What stops a lookup table from fanning a join out, and tells the planner so?
+    options:
+      - text: A unique constraint on the join key
+        correct: true
+      - An index on the join key
+      - A foreign key from the other table
+      - Declaring the column NOT NULL
+    explain: A plain index enforces nothing and a NOT NULL says nothing about duplicates. The unique constraint makes the duplicate impossible and makes the guarantee visible, which a foreign key would then require anyway.
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no headers and no row count. Where a dash is asked for, it stands in for a missing value.
+  tasks:
+    - id: p-every-pair-and-who-was-left-out
+      title: Pair two tables four ways, then name who was left out
+      goal: |
+        Work in `/home/learner/lab/exam-joins/pairs`.
+
+        The setup creates `dept (id, label)` with three rows and `staff (id, name, dept_id, manager_id)` with five. One person has no department and one department has nobody in it.
+
+        Write four files:
+
+        - `inner.txt`: `name|label` for every person who has a department, in name order.
+        - `all.txt`: `name|label` for every person, with `-` for the one who has no department, in name order.
+        - `orphans.txt`: two lines, `staff|<name>` for the person in no department and `dept|<label>` for the department with nobody, sorted by the first field and then the second.
+        - `trap.txt`: one line, `a|b`, the number of rows a left join from staff to dept returns when the condition `d.label <> 'eng'` sits in WHERE, and the number it returns when the same condition sits in ON.
+      folder: /home/learner/lab/exam-joins/pairs
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins/pairs
+        rm -f /home/learner/lab/exam-joins/pairs/*.txt
+        psql -q -c "DROP TABLE IF EXISTS staff CASCADE" \
+          -c "DROP TABLE IF EXISTS dept CASCADE" \
+          -c "CREATE TABLE dept (id int PRIMARY KEY, label text)" \
+          -c "CREATE TABLE staff (id int PRIMARY KEY, name text, dept_id int, manager_id int)" \
+          -c "INSERT INTO dept VALUES (1,'sales'),(2,'eng'),(3,'legal')" \
+          -c "INSERT INTO staff VALUES (1,'ana',1,NULL),(2,'bo',1,1),(3,'cy',2,1),(4,'di',NULL,2),(5,'ed',2,3)"
+      hints:
+        - 'An inner join emits only the matched pairs; a left join adds the unmatched left rows padded with nulls.'
+        - 'The department with nobody in it is found by starting from dept, not from staff.'
+        - 'A condition on the right table in WHERE drops the padded rows, because a comparison against null is unknown.'
+      checks:
+        - name: Only the matched pairs
+          run: cd /home/learner/lab/exam-joins/pairs && test -s inner.txt && cat inner.txt
+          expect: |
+            ana|sales
+            bo|sales
+            cy|eng
+            ed|eng
+        - name: Everyone, including the one with no department
+          run: cd /home/learner/lab/exam-joins/pairs && test -s all.txt && cat all.txt
+          expect: |
+            ana|sales
+            bo|sales
+            cy|eng
+            di|-
+            ed|eng
+        - name: Both sides of the gap
+          run: cd /home/learner/lab/exam-joins/pairs && test -s orphans.txt && cat orphans.txt
+          expect: |
+            dept|legal
+            staff|di
+        - name: The WHERE undid the outer join
+          run: cd /home/learner/lab/exam-joins/pairs && test -s trap.txt && cat trap.txt
+          expect: "2|5"
+      solution: |
+        cd ~/lab/exam-joins/pairs
+        psql -tA -F '|' -c "select s.name, d.label from staff s join dept d on d.id = s.dept_id order by s.name" > inner.txt
+        psql -tA -F '|' -c "select s.name, coalesce(d.label,'-') from staff s left join dept d on d.id = s.dept_id order by s.name" > all.txt
+        psql -tA -F '|' -c "select 'staff', s.name from staff s left join dept d on d.id = s.dept_id where d.id is null union all select 'dept', d.label from dept d left join staff s on s.dept_id = d.id where s.id is null order by 1, 2" > orphans.txt
+        psql -tA -F '|' -c "select (select count(*) from staff s left join dept d on d.id = s.dept_id where d.label <> 'eng'), (select count(*) from staff s left join dept d on d.id = s.dept_id and d.label <> 'eng')" > trap.txt
+        cat inner.txt all.txt orphans.txt trap.txt
+    - id: p-three-spellings-and-a-mirror
+      title: One join written three ways, and a table joined to itself
+      goal: |
+        Work in `/home/learner/lab/exam-joins/spellings`.
+
+        The setup creates the same `staff` table and a `team (dept_id, label)` table, so that the two share exactly one column name.
+
+        Write four files:
+
+        - `cols.txt`: one line, `a|b|c`, the number of columns `SELECT *` returns when staff and team are joined with ON, with USING, and with NATURAL. Measure it rather than counting by hand.
+        - `rows.txt`: one line, `a|b|c`, the number of rows each of those three joins returns.
+        - `pairs.txt`: `name|name` for each pair of people in the same department, each pair appearing once, sorted by both names.
+        - `chain.txt`: `name|manager` for every person, with `-` for the one who has no manager, in name order.
+      folder: /home/learner/lab/exam-joins/spellings
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins/spellings
+        rm -f /home/learner/lab/exam-joins/spellings/*.txt
+        psql -q -c "DROP TABLE IF EXISTS team CASCADE" \
+          -c "DROP TABLE IF EXISTS staff CASCADE" \
+          -c "CREATE TABLE staff (id int PRIMARY KEY, name text, dept_id int, manager_id int)" \
+          -c "CREATE TABLE team (dept_id int PRIMARY KEY, label text)" \
+          -c "INSERT INTO staff VALUES (1,'ana',1,NULL),(2,'bo',1,1),(3,'cy',2,1),(4,'di',NULL,2),(5,'ed',2,3)" \
+          -c "INSERT INTO team VALUES (1,'sales'),(2,'eng'),(3,'legal')"
+      hints:
+        - 'A query with `limit 0` and `--csv` prints only the header line, and `awk -F, ''{print NF}''` counts the fields in it.'
+        - 'ON leaves both copies of the key; USING and NATURAL merge it into one.'
+        - 'A strict inequality between the two names keeps one of each pair and drops the self-pairs at the same time.'
+      checks:
+        - name: ON leaves the key twice
+          run: cd /home/learner/lab/exam-joins/spellings && test -s cols.txt && cat cols.txt
+          expect: "6|5|5"
+        - name: The three spellings agree on the rows
+          run: cd /home/learner/lab/exam-joins/spellings && test -s rows.txt && cat rows.txt
+          expect: "4|4|4"
+        - name: Each pair of colleagues once
+          run: cd /home/learner/lab/exam-joins/spellings && test -s pairs.txt && cat pairs.txt
+          expect: |
+            ana|bo
+            cy|ed
+        - name: Everyone, including the one at the top
+          run: cd /home/learner/lab/exam-joins/spellings && test -s chain.txt && cat chain.txt
+          expect: |
+            ana|-
+            bo|ana
+            cy|ana
+            di|bo
+            ed|cy
+      solution: |
+        cd ~/lab/exam-joins/spellings
+        a=$(psql --csv -c "select * from staff s join team t on t.dept_id = s.dept_id limit 0" | head -1 | awk -F, '{print NF}')
+        b=$(psql --csv -c "select * from staff s join team t using (dept_id) limit 0" | head -1 | awk -F, '{print NF}')
+        c=$(psql --csv -c "select * from staff s natural join team t limit 0" | head -1 | awk -F, '{print NF}')
+        printf '%s|%s|%s\n' "$a" "$b" "$c" > cols.txt
+        psql -tA -F '|' -c "select (select count(*) from staff s join team t on t.dept_id = s.dept_id), (select count(*) from staff s join team t using (dept_id)), (select count(*) from staff s natural join team t)" > rows.txt
+        psql -tA -F '|' -c "select a.name, b.name from staff a join staff b on b.dept_id = a.dept_id and a.name < b.name order by 1, 2" > pairs.txt
+        psql -tA -F '|' -c "select e.name, coalesce(m.name,'-') from staff e left join staff m on m.id = e.manager_id order by 1" > chain.txt
+        cat cols.txt rows.txt pairs.txt chain.txt
+    - id: p-does-a-row-exist
+      title: Ask the same question four ways, and find the one that cannot answer
+      goal: |
+        Work in `/home/learner/lab/exam-joins/exists`.
+
+        The setup creates `staff` again and an `assign (staff_id, project, hours)` table holding four rows, one of which has no staff id at all.
+
+        Write four files:
+
+        - `yes.txt`: the name of every person who has at least one assignment, found with EXISTS, one per line in name order.
+        - `no.txt`: the name of every person who has none, found with NOT EXISTS, one per line in name order.
+        - `trap.txt`: one line, the number of rows returned by the same question written with `NOT IN` over the unfiltered subquery.
+        - `counts.txt`: one line, `a|b|c`, the number of rows an inner join to assign returns, the number of distinct staff ids in that join, and the number of rows the EXISTS form returns.
+      folder: /home/learner/lab/exam-joins/exists
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins/exists
+        rm -f /home/learner/lab/exam-joins/exists/*.txt
+        psql -q -c "DROP TABLE IF EXISTS assign CASCADE" \
+          -c "DROP TABLE IF EXISTS staff CASCADE" \
+          -c "CREATE TABLE staff (id int PRIMARY KEY, name text, dept_id int, manager_id int)" \
+          -c "CREATE TABLE assign (staff_id int, project text, hours numeric(6,2))" \
+          -c "INSERT INTO staff VALUES (1,'ana',1,NULL),(2,'bo',1,1),(3,'cy',2,1),(4,'di',NULL,2),(5,'ed',2,3)" \
+          -c "INSERT INTO assign VALUES (1,'atlas',8.00),(1,'borax',2.50),(3,'atlas',4.00),(NULL,'ghost',1.00)"
+      hints:
+        - 'The body of an EXISTS subquery is conventionally SELECT 1, because only the presence of a row matters.'
+        - 'NOT IN compares against every value the subquery returns, and one of them is missing.'
+        - 'The join and the EXISTS form disagree because one emits a row per assignment and the other a row per person.'
+      checks:
+        - name: Two people have work
+          run: cd /home/learner/lab/exam-joins/exists && test -s yes.txt && cat yes.txt
+          expect: |
+            ana
+            cy
+        - name: Three do not
+          run: cd /home/learner/lab/exam-joins/exists && test -s no.txt && cat no.txt
+          expect: |
+            bo
+            di
+            ed
+        - name: NOT IN can never say yes here
+          run: cd /home/learner/lab/exam-joins/exists && test -s trap.txt && cat trap.txt
+          expect: "0"
+        - name: The join counts assignments, EXISTS counts people
+          run: cd /home/learner/lab/exam-joins/exists && test -s counts.txt && cat counts.txt
+          expect: "3|2|2"
+      solution: |
+        cd ~/lab/exam-joins/exists
+        psql -tA -c "select name from staff s where exists (select 1 from assign a where a.staff_id = s.id) order by name" > yes.txt
+        psql -tA -c "select name from staff s where not exists (select 1 from assign a where a.staff_id = s.id) order by name" > no.txt
+        psql -tA -c "select count(*) from staff s where s.id not in (select staff_id from assign)" > trap.txt
+        psql -tA -F '|' -c "select (select count(*) from staff s join assign a on a.staff_id = s.id), (select count(distinct s.id) from staff s join assign a on a.staff_id = s.id), (select count(*) from staff s where exists (select 1 from assign a where a.staff_id = s.id))" > counts.txt
+        cat yes.txt no.txt trap.txt counts.txt
+    - id: p-two-per-group-and-a-doubled-total
+      title: Two rows per group, and a report that came out twice too big
+      goal: |
+        Work in `/home/learner/lab/exam-joins/lateral`.
+
+        The setup creates `dept`, `staff`, `assign (staff_id, project, hours)` and `note (staff_id, body, minutes)`. Two people have both assignments and notes; one department has nobody in it.
+
+        Write four files:
+
+        - `top.txt`: `label|name` for the two highest-numbered people in each department, taken with a lateral subquery, sorted by label and then name. A department with nobody in it does not appear.
+        - `keep.txt`: the same report written so that the empty department appears once with a `-`, sorted by label and then by the second field.
+        - `broken.txt`: `id|hours|minutes|rows` per person, from a single query joining staff to both child tables and grouping by the person, in id order. The totals will be wrong; write them as the query reports them.
+        - `fixed.txt`: `id|hours|minutes` for every person, with the true totals and a `0` where there is nothing, in id order.
+      folder: /home/learner/lab/exam-joins/lateral
+      setup: |
+        mkdir -p /home/learner/lab/exam-joins/lateral
+        rm -f /home/learner/lab/exam-joins/lateral/*.txt
+        psql -q -c "DROP TABLE IF EXISTS note CASCADE" \
+          -c "DROP TABLE IF EXISTS assign CASCADE" \
+          -c "DROP TABLE IF EXISTS staff CASCADE" \
+          -c "DROP TABLE IF EXISTS dept CASCADE" \
+          -c "CREATE TABLE dept (id int PRIMARY KEY, label text)" \
+          -c "CREATE TABLE staff (id int PRIMARY KEY, name text, dept_id int, manager_id int)" \
+          -c "CREATE TABLE assign (staff_id int, project text, hours numeric(6,2))" \
+          -c "CREATE TABLE note (staff_id int, body text, minutes int)" \
+          -c "INSERT INTO dept VALUES (1,'sales'),(2,'eng'),(3,'legal')" \
+          -c "INSERT INTO staff VALUES (1,'ana',1,NULL),(2,'bo',1,1),(3,'cy',2,1),(4,'di',NULL,2),(5,'ed',2,3)" \
+          -c "INSERT INTO assign VALUES (1,'atlas',8.00),(1,'borax',2.50),(3,'atlas',4.00),(NULL,'ghost',1.00)" \
+          -c "INSERT INTO note VALUES (1,'kickoff',30),(1,'review',45),(3,'standup',15)"
+      hints:
+        - 'A lateral subquery may order and limit within one group, which a plain join cannot.'
+        - 'An empty subquery drops the left row under CROSS JOIN LATERAL and keeps it under LEFT JOIN LATERAL with ON true.'
+        - 'Two assignments times two notes is four rows, and both totals are multiplied by the other side.'
+      checks:
+        - name: Two per department, and the empty one gone
+          run: cd /home/learner/lab/exam-joins/lateral && test -s top.txt && cat top.txt
+          expect: |
+            eng|cy
+            eng|ed
+            sales|ana
+            sales|bo
+        - name: The empty department back
+          run: cd /home/learner/lab/exam-joins/lateral && test -s keep.txt && cat keep.txt
+          expect: |
+            eng|cy
+            eng|ed
+            legal|-
+            sales|ana
+            sales|bo
+        - name: Both totals multiplied by the other side
+          run: cd /home/learner/lab/exam-joins/lateral && test -s broken.txt && cat broken.txt
+          expect: |
+            1|21.00|150|4
+            3|4.00|15|1
+        - name: The truth, including the three with nothing
+          run: cd /home/learner/lab/exam-joins/lateral && test -s fixed.txt && cat fixed.txt
+          expect: |
+            1|10.50|75
+            2|0|0
+            3|4.00|15
+            4|0|0
+            5|0|0
+      solution: |
+        cd ~/lab/exam-joins/lateral
+        psql -tA -F '|' -c "select d.label, t.name from dept d cross join lateral (select s.name from staff s where s.dept_id = d.id order by s.id desc limit 2) t order by d.label, t.name" > top.txt
+        psql -tA -F '|' -c "select d.label, coalesce(t.name,'-') from dept d left join lateral (select s.name from staff s where s.dept_id = d.id order by s.id desc limit 2) t on true order by d.label, 2" > keep.txt
+        psql -tA -F '|' -c "select s.id, sum(a.hours), sum(n.minutes), count(*) from staff s join assign a on a.staff_id = s.id join note n on n.staff_id = s.id group by s.id order by s.id" > broken.txt
+        psql -tA -F '|' -c "select s.id, coalesce(ag.h,0), coalesce(ng.m,0) from staff s left join (select staff_id, sum(hours) h from assign group by staff_id) ag on ag.staff_id = s.id left join (select staff_id, sum(minutes) m from note group by staff_id) ng on ng.staff_id = s.id order by s.id" > fixed.txt
+        cat top.txt keep.txt broken.txt fixed.txt

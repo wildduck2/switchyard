@@ -1,0 +1,597 @@
+id: querying-rows-exam
+title: "[[querying-rows]] exam: one table, and every question you can ask it"
+intro: |
+  Forty questions on projection, filtering, the three-valued logic a missing value forces on you, sorting, paging, duplicate removal, the cost of a quoted name and the five parts of an error, fifteen drawn per attempt. The practical part asks you to answer four questions about a table whose values are partly missing, to sort and page through it twice, to reduce it to one row per group twice, and to read four failures for what they actually say.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-star-in-a-view
+    question: Why is `SELECT *` a liability in a query that is stored rather than typed once?
+    options:
+      - text: The column list is resolved when the query is stored, so a later column is missing from it while a dropped column breaks it, and either way the shape of the result changes under its callers
+        correct: true
+      - It is slower to parse than a written-out list
+      - It cannot be used with a WHERE clause
+      - It always reads every column from disk even when the planner does not need them
+    explain: The danger is the contract, not the speed. Code that reads a result by position, or a view that was expanded at creation time, breaks or silently changes meaning when the table does.
+  - id: e-alias-scope
+    question: 'Why does `SELECT price * 2 AS doubled FROM books WHERE doubled > 20` fail?'
+    options:
+      - text: WHERE is evaluated before the select list, so the output name does not exist yet
+        correct: true
+      - An alias may only name a column, never an expression
+      - The alias needs double quotes to be visible in WHERE
+      - Multiplication is not allowed in a select list
+    explain: An output name is available to ORDER BY, which runs after the select list, and not to WHERE or GROUP BY, which run before it. Repeat the expression, or wrap the query.
+  - id: e-as-is-optional
+    question: What is the difference between `SELECT price p` and `SELECT price AS p`?
+    options:
+      - text: Nothing, except that leaving out AS makes a missing comma look like an alias instead of an error
+        correct: true
+      - Without AS the alias is folded to upper case
+      - Without AS the alias is only visible to ORDER BY
+      - Without AS the server rejects the statement in strict mode
+    explain: AS is optional for a column alias, and omitting it is how `SELECT id, title author FROM books` quietly returns two columns instead of three.
+  - id: e-expression-column-name
+    question: What does the column of `SELECT 2 + 2` get called when no alias is given?
+    options:
+      - text: Something the server chooses, often the function name or a placeholder, which is why anything a program reads by name should be aliased
+        correct: true
+      - The text of the expression
+      - It has no name and cannot be referenced
+      - The name of the first column mentioned in it
+    explain: The default name for an expression is an implementation detail. A column a client reads by key gets an alias.
+  - id: e-projection-row-count
+    question: Can a projection change the number of rows a query returns?
+    options:
+      - text: 'No: it changes the columns of each row, and only a clause such as WHERE, DISTINCT, LIMIT or a join changes how many rows there are'
+        correct: true
+      - Yes, when it contains an aggregate
+      - Yes, when two expressions produce the same value
+      - Yes, when a column is null in some rows
+    explain: Keeping those two ideas apart is what makes a long query readable. An aggregate with no GROUP BY does change the count, which is why it is not a projection.
+  - id: e-not-equal-spellings
+    question: What is the difference between `<>` and `!=` in PostgreSQL?
+    options:
+      - text: None, because the parser turns the second into the first before anything else sees it
+        correct: true
+      - '`!=` also matches rows where the column is null'
+      - '`!=` is faster, since it maps onto a single machine instruction'
+      - '`!=` works only on numbers'
+    explain: An EXPLAIN of a query written with the second spelling shows the first, which is the proof that they are one operator.
+  - id: e-between-is-inclusive
+    question: '`WHERE year BETWEEN 1965 AND 1970` is shorthand for what?'
+    options:
+      - text: '`year >= 1965 AND year <= 1970`, so both endpoints are included'
+        correct: true
+      - '`year > 1965 AND year < 1970`'
+      - '`year >= 1965 AND year < 1970`'
+      - An index range scan, which is why it cannot be rewritten
+    explain: Inclusive at both ends. For dates and timestamps that is exactly the trap, since a range ending at midnight includes the instant of midnight itself.
+  - id: e-between-reversed
+    question: How many rows does `WHERE year BETWEEN 1970 AND 1965` return?
+    options:
+      - text: None, because it expands to `year >= 1970 AND year <= 1965`, which nothing satisfies
+        correct: true
+      - The same rows as the endpoints written the other way round
+      - All the rows, since the condition is meaningless
+      - It is a syntax error
+    explain: There is a spelling that sorts the endpoints for you, BETWEEN SYMMETRIC, and the plain form is not it.
+  - id: e-in-rewrite
+    question: What does the planner turn `WHERE year IN (1965, 1969)` into?
+    options:
+      - text: An equality against an array, `year = ANY (...)`, which is why a long IN list and an array parameter behave the same way
+        correct: true
+      - A chain of OR conditions, one per element, in the plan
+      - A nested loop over a one-column table
+      - A hash join against a constant relation
+    explain: Knowing the rewrite is what lets you pass one array parameter instead of building an IN list with as many placeholders as values.
+  - id: e-and-or-precedence
+    question: 'How does the server read `price < 13 OR year > 1969 AND pages > 300`?'
+    options:
+      - text: 'As `price < 13 OR (year > 1969 AND pages > 300)`, since AND binds tighter than OR'
+        correct: true
+      - Left to right, as written
+      - 'As `(price < 13 OR year > 1969) AND pages > 300`'
+      - It is ambiguous and the server raises an error
+    explain: AND binds tighter, always. Parentheses cost nothing and remove the question, which is why a mixed condition should carry them even when they change nothing.
+  - id: e-equals-null
+    question: What does `WHERE author = NULL` match?
+    options:
+      - text: Nothing, because the comparison is unknown for every row and WHERE keeps only rows where it is true
+        correct: true
+      - Every row whose author is missing
+      - Every row, since anything equals an unknown
+      - It is a syntax error
+    explain: Unknown is not true, so the row is dropped. `IS NULL` is the test for a missing value.
+  - id: e-not-in-with-null
+    question: Why does `WHERE id NOT IN (1, NULL)` return no rows at all?
+    options:
+      - text: It expands to `id <> 1 AND id <> NULL`, and the second comparison is unknown, so the whole condition is never true
+        correct: true
+      - A null in an IN list is a syntax error
+      - NOT IN ignores nulls, so it returns every row
+      - The planner rewrites it to FALSE deliberately
+    explain: This is the classic bug, and it appears when the list is a subquery over a nullable column. `NOT EXISTS` is the rewrite that behaves.
+  - id: e-is-distinct-from
+    question: What does `author IS DISTINCT FROM 'Lem'` do that `author <> 'Lem'` does not?
+    options:
+      - text: It treats a missing author as different from Lem and returns those rows too, so it is never unknown
+        correct: true
+      - It compares case insensitively
+      - It is an index-only operator
+      - It raises an error when the column is null
+    explain: Two values are distinct when they differ, and a missing value is distinct from anything. It is the comparison that answers true or false and nothing else.
+  - id: e-unique-and-nulls
+    question: How many rows holding a null can a column with a UNIQUE constraint hold?
+    options:
+      - text: Any number of them, because two nulls are not equal and the constraint only forbids equal values
+        correct: true
+      - One, since all nulls are the same value
+      - None, since a unique column is implicitly NOT NULL
+      - It depends on the index type
+    explain: UNIQUE NULLS NOT DISTINCT is the newer spelling that asks for the other behaviour. A primary key forbids nulls for a different reason, its NOT NULL.
+  - id: e-check-and-null
+    question: 'A column has `CHECK (qty > 0)`. What happens to an insert that leaves qty missing?'
+    options:
+      - text: It is accepted, because a check constraint rejects a row only when its condition is false, and unknown is not false
+        correct: true
+      - It is rejected, since unknown fails the check
+      - It is accepted and qty is set to zero
+      - The constraint is ignored for that column
+    explain: A check constraint passes on unknown. If the column must be there, say NOT NULL as well.
+  - id: e-avg-ignores-nulls
+    question: Over six rows where two have no price, what is the difference between `avg(price)` and `sum(price) / count(*)`?
+    options:
+      - text: avg divides by the four rows that have a price, while the division by count(*) divides by six, so the two answers differ
+        correct: true
+      - Nothing, since both ignore the missing values
+      - avg returns null because some rows are missing a price
+      - sum returns null because some rows are missing a price
+    explain: Every aggregate but count(*) skips nulls. Which denominator you want is a question about the data, and writing avg means you have chosen the first one.
+  - id: e-order-by-position
+    question: What does `ORDER BY 2` sort by?
+    options:
+      - text: The second expression in the select list, which makes the sort silently change meaning when the list is edited
+        correct: true
+      - The literal number two, so the sort does nothing
+      - The second column of the table, whatever the select list holds
+      - Nothing, since a position is not a valid sort key
+    explain: Handy when typing, a liability when stored. A position is also the only way to sort by an expression that has no name at all.
+  - id: e-order-by-ties
+    question: Two rows compare equal on every sort key. What order are they returned in?
+    options:
+      - text: Whatever order the plan happens to produce, which can change between runs and between versions
+        correct: true
+      - The order they were inserted in
+      - Primary key order
+      - Alphabetical order of the whole row
+    explain: A stable result needs a tiebreaker in the ORDER BY, usually a key. Nothing else promises anything.
+  - id: e-nulls-placement-default
+    question: Where do missing values land in `ORDER BY pages` in PostgreSQL, and why?
+    options:
+      - text: Last, because a null is treated as larger than any value for sorting, and the default for ascending order is NULLS LAST
+        correct: true
+      - First, since a null is treated as the smallest value
+      - At the position of a zero
+      - Wherever the plan happens to put them
+    explain: The pairing is what catches people out. Ascending puts them last and descending puts them first, so reversing a sort also moves the missing rows.
+  - id: e-order-by-subquery
+    question: Is the order of a subquery guaranteed to survive into the outer query?
+    options:
+      - text: 'No: only the outermost ORDER BY promises anything, and an inner one can be reordered or discarded'
+        correct: true
+      - Yes, a subquery materializes in order
+      - Yes, as long as the subquery has a LIMIT
+      - Only when the outer query has no WHERE clause
+    explain: The one case where an inner order has meaning is with a LIMIT, where it decides which rows are kept, and even then the outer query needs its own ORDER BY to present them in order.
+  - id: e-order-by-text-number
+    question: Why does sorting a column of numbers stored as text give 1, 10, 2?
+    options:
+      - text: Text is compared character by character, so the comparison ends at the first difference, where 1 is less than 2
+        correct: true
+      - The sort is case insensitive
+      - Short strings sort before long ones
+      - The collation reverses digits
+    explain: Casting the key to a number in the ORDER BY fixes the display, and storing a number as text remains the real mistake.
+  - id: e-limit-without-order
+    question: What does `LIMIT 2` with no ORDER BY return?
+    options:
+      - text: Two rows the server found first, which can be different rows after an update, a vacuum or a plan change
+        correct: true
+      - The two rows with the lowest primary key
+      - The two most recently inserted rows
+      - An error, since a limit needs an order
+    explain: A limit without an order is a request for any rows. Updating one row is enough to change the answer, because the new version is written elsewhere in the table.
+  - id: e-offset-paging-drift
+    question: Why can OFFSET paging skip a row entirely?
+    options:
+      - text: Each page is a new query against the current table, so a row inserted or deleted before the offset shifts everything after it
+        correct: true
+      - The offset is counted in bytes rather than rows
+      - The server caches the first page and reuses it
+      - An offset larger than the table raises an error
+    explain: Paging by a key you remember from the last row, rather than by a count of rows to skip, is immune to this. It is also faster, because the server stops scanning at the key.
+  - id: e-offset-cost
+    question: What does the server do to satisfy `OFFSET 10000 LIMIT 10`?
+    options:
+      - text: Produces the first ten thousand rows in order and throws them away, which is why deep pages get slower and slower
+        correct: true
+      - Jumps straight to the ten-thousandth row using the index
+      - Reads the rows in reverse to save work
+      - Refuses the query above a configured offset
+    explain: There is no way to skip rows without producing them, index or not. The cure is a key range, not a bigger offset.
+  - id: e-fetch-with-ties
+    question: What does `FETCH FIRST 2 ROWS WITH TIES` return?
+    options:
+      - text: Two rows, plus every further row that compares equal to the second one on the ORDER BY keys, so the result can be longer than asked for
+        correct: true
+      - Exactly two rows, chosen at random among ties
+      - Two rows, plus the row before them
+      - An error, unless the keys are unique
+    explain: It needs an ORDER BY to have any meaning, and it is the standard spelling for the question that LIMIT cannot ask.
+  - id: e-limit-negative
+    question: What does `LIMIT -1` do in PostgreSQL?
+    options:
+      - text: Raises an error saying the limit must not be negative
+        correct: true
+      - Returns every row, as in some other engines
+      - Returns no rows
+      - Counts from the end of the result
+    explain: '`LIMIT ALL` and `LIMIT NULL` are the spellings that mean no limit. A negative number is a mistake and is reported as one.'
+  - id: e-distinct-is-rows
+    question: What does `SELECT DISTINCT member, shelf FROM loans` remove?
+    options:
+      - text: Rows that duplicate another row across both columns, so a member can still appear many times
+        correct: true
+      - Duplicate members, keeping the first shelf seen for each
+      - Duplicate shelves, keeping the first member seen for each
+      - Nothing, since DISTINCT applies to one column at a time
+    explain: DISTINCT is a property of the whole select list. Wanting one row per member is a different question, answered by DISTINCT ON or by GROUP BY.
+  - id: e-distinct-nulls
+    question: How many rows does DISTINCT keep from three rows whose only column is null?
+    options:
+      - text: One, because DISTINCT treats two nulls as the same value even though equality does not
+        correct: true
+      - Three, since nulls are never equal
+      - None, since a null is not a value
+      - It depends on the sort order
+    explain: Duplicate removal, grouping and UNION all treat nulls as equal to each other. Only the comparison operators do not, which is the inconsistency to remember.
+  - id: e-distinct-order-by-rule
+    question: Why does `SELECT DISTINCT member FROM loans ORDER BY id` fail?
+    options:
+      - text: After duplicate removal there is no single id left to sort by, so ORDER BY may only name expressions that are in the select list
+        correct: true
+      - ORDER BY may never name a column that is not selected
+      - The id column would have to be indexed
+      - DISTINCT forbids ORDER BY entirely
+    explain: The error says it plainly, that for SELECT DISTINCT the ORDER BY expressions must appear in the select list. Without DISTINCT the same sort is perfectly legal.
+  - id: e-distinct-on-first-row
+    question: 'Which row does `SELECT DISTINCT ON (book_id) * FROM loans ORDER BY book_id, id DESC` keep for each book?'
+    options:
+      - text: The one with the highest id, because DISTINCT ON keeps the first row of each group in the order given
+        correct: true
+      - The one with the lowest id
+      - An arbitrary row, since DISTINCT ON ignores the sort
+      - All of them, since the sort has two keys
+    explain: The leading ORDER BY expressions must match the DISTINCT ON list, and whatever comes after them decides which row of the group survives.
+  - id: e-distinct-on-no-order
+    question: What does DISTINCT ON do when there is no ORDER BY?
+    options:
+      - text: Keeps one unpredictable row per group, which makes the query look like it works until the plan changes
+        correct: true
+      - Raises an error
+      - Keeps the row with the lowest primary key
+      - Keeps every row
+    explain: It is accepted and it is a bug. DISTINCT ON without an ORDER BY is a coin toss written in SQL.
+  - id: e-fold-direction
+    question: '`CREATE TABLE Shelf (Id int)` creates a table called what in PostgreSQL?'
+    options:
+      - text: '`shelf`, with a column `id`, because an unquoted identifier is folded to lower case before anything looks at it'
+        correct: true
+      - '`Shelf`, with a column `Id`'
+      - '`SHELF`, since the standard folds names to upper case'
+      - Either, depending on the client
+    explain: The fold is the reason SQL feels case insensitive. The standard folds the other way, which is why a quoted name is portable in neither direction.
+  - id: e-quoted-name-cost
+    question: What does creating a table as a quoted mixed-case name commit you to?
+    options:
+      - text: Quoting the name in every later statement, view, migration and dump, for as long as the table exists
+        correct: true
+      - Nothing, since quotes are only needed at creation time
+      - Quoting it in DDL but not in queries
+      - Using the same case, with the quotes optional
+    explain: An unquoted reference is folded, so it misses the stored name. The cost is paid by everyone who touches the table afterwards.
+  - id: e-quote-ident
+    question: What does `quote_ident` do with a name that needs no protection?
+    options:
+      - text: Returns it unchanged, adding quotes only when the name is mixed case, holds a special character or is a reserved word
+        correct: true
+      - Always adds quotes
+      - Always removes quotes
+      - Raises an error for a reserved word
+    explain: That is exactly why dynamic SQL should go through it or through format with the identifier placeholder, instead of a hand-rolled rule.
+  - id: e-keyword-categories
+    question: '`year` is a PostgreSQL keyword and `CREATE TABLE year (...)` works anyway. Why?'
+    options:
+      - text: It is an unreserved keyword, and only the fully reserved ones cannot be identifiers without quotes
+        correct: true
+      - Keywords are only reserved inside a SELECT
+      - The server special-cases date-related words
+      - It works by accident and is undefined behaviour
+    explain: The catalog function pg_get_keywords names the category of every keyword. Avoiding all of them is still the habit that survives the next engine and the next release.
+  - id: e-double-quoted-string
+    question: 'What does `SELECT "hello"` do in PostgreSQL, SQLite and MySQL?'
+    options:
+      - text: PostgreSQL raises an undefined-column error, while SQLite falls back to a string and MySQL treats double quotes as string quotes by default
+        correct: true
+      - All three return the string hello
+      - All three raise an error about a missing column
+      - PostgreSQL returns the string and the other two raise an error
+    explain: This is the quoting difference that turns a typo into a silently wrong result rather than an error, which is why SQLite has a pragma to turn the fallback off.
+  - id: e-sqlstate-class
+    question: What do the first two characters of a SQLSTATE tell you?
+    options:
+      - text: The class of the error, so 22 is a data exception, 23 an integrity constraint violation and 42 a syntax or access rule problem
+        correct: true
+      - The PostgreSQL major version that defined it
+      - The severity, from notice to panic
+      - The schema the error came from
+    explain: Branching on the class is how a program decides whether to retry, report or give up, with class 40 and class 57 being the two worth retrying.
+  - id: e-branch-on-what
+    question: What should application code use to recognise a duplicate key?
+    options:
+      - text: The SQLSTATE 23505 and the constraint-name field beside it, both of which arrive as separate fields and do not change
+        correct: true
+      - The text of the primary message
+      - The HINT line
+      - The LOCATION line naming the server function
+    explain: Messages get reworded and translated, and the LOCATION moves with every release. The code and the schema, table, column and constraint fields are the stable part.
+  - id: e-aborted-transaction
+    question: 'Inside a transaction, one statement fails and every statement after it reports that the current transaction is aborted. Which error should you read?'
+    options:
+      - text: The first one, since everything after it is the same refusal repeated until the transaction ends
+        correct: true
+      - The last one, which is the most recent state
+      - All of them, since each is a separate problem
+      - The one with a LINE number, whichever it is
+    explain: That repeated message is 25P02, in_failed_sql_transaction. It carries no information beyond the fact that the transaction is over.
+  - id: e-on-error-stop
+    question: 'A deployment runs `psql -f migrate.sql`, one statement fails, and the exit status is zero. Why?'
+    options:
+      - text: Without ON_ERROR_STOP, psql runs the rest of the file and exits successfully, so the status says nothing about the statements in it
+        correct: true
+      - psql exits zero only when every statement succeeded, so something else failed
+      - The error went to standard output and was redirected away
+      - The whole file was rolled back, so there was no error to report
+    explain: Two settings make a script trustworthy, ON_ERROR_STOP for the exit status and an explicit transaction so a failure does not leave half of the file applied.
+
+practical:
+  intro: Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the database and the files you leave behind.
+  tasks:
+    - id: p-filter-and-the-missing-value
+      title: Four questions about a table with holes in it
+      goal: |
+        Work in `/home/learner/lab/exam-querying/filter`.
+
+        The setup creates `titles (id, name, author, year, pages, price)` holding six rows, of which two have no author, one has no page count and one has no price.
+
+        Write four files, as bare lines with no headers and no row count:
+
+        - `window.txt`: the ids of the rows whose year falls in 1965 to 1970 inclusive, one per line, in id order.
+        - `known.txt`: one line, as `rows|authors|distinct_authors`, being the number of rows, the number of rows with an author, and the number of different authors.
+        - `unknown.txt`: the ids of the rows for which `pages > 300` is not true, one per line, in id order. The row with no page count belongs in this list.
+        - `missing.txt`: the id of every row with no price, found without comparing anything to null with an equals sign.
+      folder: /home/learner/lab/exam-querying/filter
+      setup: |
+        mkdir -p /home/learner/lab/exam-querying/filter
+        rm -f /home/learner/lab/exam-querying/filter/*.txt
+        psql -q -c "DROP TABLE IF EXISTS titles CASCADE" \
+          -c "CREATE TABLE titles (id int PRIMARY KEY, name text NOT NULL, author text, year int, pages int, price numeric(6,2))" \
+          -c "INSERT INTO titles VALUES (1,'Dune','Herbert',1965,412,14.99),(2,'Solaris','Lem',1961,204,9.50),(3,'The Left Hand of Darkness','Le Guin',1969,304,12.00),(4,'Anthology',NULL,1970,NULL,7.25),(5,'Roadside Picnic','Strugatsky',1972,224,11.75),(6,'Fragments',NULL,1968,96,NULL)"
+      hints:
+        - 'One operator covers an inclusive range at both ends, and it expands to two comparisons joined by AND.'
+        - 'count(*) counts rows, count(column) counts the rows where that column has a value, and count(DISTINCT column) counts the different values.'
+        - 'A comparison against a missing value is unknown, and the test for not true is spelled IS NOT TRUE.'
+      checks:
+        - name: The year window is inclusive at both ends
+          run: cd /home/learner/lab/exam-querying/filter && test -s window.txt && test "$(cat window.txt)" = "$(psql -tAc 'SELECT id FROM titles WHERE year BETWEEN 1965 AND 1970 ORDER BY id')" && cat window.txt
+          expect: |
+            1
+            3
+            4
+            6
+        - name: The three counts are three different numbers
+          run: cd /home/learner/lab/exam-querying/filter && test -s known.txt && cat known.txt
+          expect: "6|4|4"
+        - name: The unknown comparison counts as not true
+          run: cd /home/learner/lab/exam-querying/filter && test -s unknown.txt && test "$(cat unknown.txt)" = "$(psql -tAc 'SELECT id FROM titles WHERE (pages > 300) IS NOT TRUE ORDER BY id')" && cat unknown.txt
+          expect: |
+            2
+            4
+            5
+            6
+        - name: The missing price was found without an equality
+          run: cd /home/learner/lab/exam-querying/filter && test -s missing.txt && cat missing.txt
+          expect: "6"
+      solution: |
+        cd ~/lab/exam-querying/filter
+        psql -tAc 'SELECT id FROM titles WHERE year BETWEEN 1965 AND 1970 ORDER BY id' > window.txt
+        psql -tAc "SELECT count(*) || '|' || count(author) || '|' || count(DISTINCT author) FROM titles" > known.txt
+        psql -tAc 'SELECT id FROM titles WHERE (pages > 300) IS NOT TRUE ORDER BY id' > unknown.txt
+        psql -tAc 'SELECT id FROM titles WHERE price IS NULL ORDER BY id' > missing.txt
+        cat window.txt known.txt unknown.txt missing.txt
+    - id: p-sort-and-page
+      title: Sort it twice, then take the middle page
+      goal: |
+        Work in `/home/learner/lab/exam-querying/page`.
+
+        The setup creates the same six-row `titles` table in your database again.
+
+        Write four files, as bare lines with no headers:
+
+        - `newest.txt`: the ids in descending order of year, one per line.
+        - `page2.txt`: the second page of two rows when the table is ordered by price ascending with the missing price last, as `id|price`.
+        - `after3.txt`: the two rows that follow id 3 when the table is ordered by id, as ids, found with a key comparison rather than by skipping rows.
+        - `thin.txt`: the ids ordered by page count with the missing count first, then by id, one per line.
+      folder: /home/learner/lab/exam-querying/page
+      setup: |
+        mkdir -p /home/learner/lab/exam-querying/page
+        rm -f /home/learner/lab/exam-querying/page/*.txt
+        psql -q -c "DROP TABLE IF EXISTS titles CASCADE" \
+          -c "CREATE TABLE titles (id int PRIMARY KEY, name text NOT NULL, author text, year int, pages int, price numeric(6,2))" \
+          -c "INSERT INTO titles VALUES (1,'Dune','Herbert',1965,412,14.99),(2,'Solaris','Lem',1961,204,9.50),(3,'The Left Hand of Darkness','Le Guin',1969,304,12.00),(4,'Anthology',NULL,1970,NULL,7.25),(5,'Roadside Picnic','Strugatsky',1972,224,11.75),(6,'Fragments',NULL,1968,96,NULL)"
+      hints:
+        - 'Ascending order already puts the missing values last, and descending order already puts them first, so only one of the two sorts here needs saying out loud.'
+        - 'A page of two rows after the first page is LIMIT 2 OFFSET 2.'
+        - 'Paging by a key means asking for the rows greater than the last one you saw, with a limit and no offset at all.'
+      checks:
+        - name: The newest rows come first
+          run: cd /home/learner/lab/exam-querying/page && test -s newest.txt && test "$(cat newest.txt)" = "$(psql -tAc 'SELECT id FROM titles ORDER BY year DESC')" && cat newest.txt
+          expect: |
+            5
+            4
+            3
+            6
+            1
+            2
+        - name: The second page by price holds the third and fourth rows
+          run: cd /home/learner/lab/exam-querying/page && test -s page2.txt && test "$(cat page2.txt)" = "$(psql -tAc 'SELECT id, price FROM titles ORDER BY price NULLS LAST LIMIT 2 OFFSET 2')" && cat page2.txt
+          expect: |
+            5|11.75
+            3|12.00
+        - name: The next page was found by key
+          run: cd /home/learner/lab/exam-querying/page && test -s after3.txt && test "$(cat after3.txt)" = "$(psql -tAc 'SELECT id FROM titles WHERE id > 3 ORDER BY id LIMIT 2')" && cat after3.txt
+          expect: |
+            4
+            5
+        - name: The missing page count sorts first
+          run: cd /home/learner/lab/exam-querying/page && test -s thin.txt && test "$(cat thin.txt)" = "$(psql -tAc 'SELECT id FROM titles ORDER BY pages NULLS FIRST, id')" && cat thin.txt
+          expect: |
+            4
+            6
+            2
+            5
+            3
+            1
+      solution: |
+        cd ~/lab/exam-querying/page
+        psql -tAc 'SELECT id FROM titles ORDER BY year DESC' > newest.txt
+        psql -tAc 'SELECT id, price FROM titles ORDER BY price NULLS LAST LIMIT 2 OFFSET 2' > page2.txt
+        psql -tAc 'SELECT id FROM titles WHERE id > 3 ORDER BY id LIMIT 2' > after3.txt
+        psql -tAc 'SELECT id FROM titles ORDER BY pages NULLS FIRST, id' > thin.txt
+        cat newest.txt page2.txt after3.txt thin.txt
+    - id: p-one-row-per-group
+      title: One row per group, from each end
+      goal: |
+        Work in `/home/learner/lab/exam-querying/groups`.
+
+        The setup creates `checkouts (id, title_id, member, shelf)` holding eight rows, where every column repeats and two rows have no member.
+
+        Write four files, as bare lines with no headers:
+
+        - `members.txt`: the different members, one per line, in order, leaving out the rows that have none.
+        - `counts.txt`: one line, as `rows|members|distinct_members|distinct_shelves`.
+        - `first.txt`: for each title, the row with the lowest id, as `title_id|id`, in title order, using the clause that keeps one row per group.
+        - `last.txt`: the same, for the highest id in each title.
+      folder: /home/learner/lab/exam-querying/groups
+      setup: |
+        mkdir -p /home/learner/lab/exam-querying/groups
+        rm -f /home/learner/lab/exam-querying/groups/*.txt
+        psql -q -c "DROP TABLE IF EXISTS checkouts CASCADE" \
+          -c "CREATE TABLE checkouts (id int PRIMARY KEY, title_id int NOT NULL, member text, shelf text)" \
+          -c "INSERT INTO checkouts VALUES (1,1,'ana','A'),(2,1,'ben','A'),(3,2,'ana','B'),(4,3,NULL,'B'),(5,2,'ana',NULL),(6,3,NULL,'A'),(7,1,'ben','A'),(8,2,'cid','C')"
+      hints:
+        - 'DISTINCT keeps one row for all the nulls together, so the rows with no member have to be filtered out rather than deduplicated away.'
+        - 'The four counts are count(*), count(member), count(DISTINCT member) and count(DISTINCT shelf).'
+        - 'DISTINCT ON keeps the first row of each group in the order you give, and the leading sort keys have to be the ones in the parentheses.'
+      checks:
+        - name: The members are the three that are recorded
+          run: cd /home/learner/lab/exam-querying/groups && test -s members.txt && test "$(cat members.txt)" = "$(psql -tAc 'SELECT DISTINCT member FROM checkouts WHERE member IS NOT NULL ORDER BY member')" && cat members.txt
+          expect: |
+            ana
+            ben
+            cid
+        - name: The four counts are what the table holds
+          run: cd /home/learner/lab/exam-querying/groups && test -s counts.txt && cat counts.txt
+          expect: "8|6|3|3"
+        - name: The first row of each title is the lowest id
+          run: cd /home/learner/lab/exam-querying/groups && test -s first.txt && test "$(cat first.txt)" = "$(psql -tAc 'SELECT DISTINCT ON (title_id) title_id, id FROM checkouts ORDER BY title_id, id')" && cat first.txt
+          expect: |
+            1|1
+            2|3
+            3|4
+        - name: The last row of each title is the highest id
+          run: cd /home/learner/lab/exam-querying/groups && test -s last.txt && test "$(cat last.txt)" = "$(psql -tAc 'SELECT DISTINCT ON (title_id) title_id, id FROM checkouts ORDER BY title_id, id DESC')" && cat last.txt
+          expect: |
+            1|7
+            2|8
+            3|6
+      solution: |
+        cd ~/lab/exam-querying/groups
+        psql -tAc 'SELECT DISTINCT member FROM checkouts WHERE member IS NOT NULL ORDER BY member' > members.txt
+        psql -tAc "SELECT count(*) || '|' || count(member) || '|' || count(DISTINCT member) || '|' || count(DISTINCT shelf) FROM checkouts" > counts.txt
+        psql -tAc 'SELECT DISTINCT ON (title_id) title_id, id FROM checkouts ORDER BY title_id, id' > first.txt
+        psql -tAc 'SELECT DISTINCT ON (title_id) title_id, id FROM checkouts ORDER BY title_id, id DESC' > last.txt
+        cat members.txt counts.txt first.txt last.txt
+    - id: p-read-the-failure
+      title: Four failures, read for what they say
+      goal: |
+        Work in `/home/learner/lab/exam-querying/failure`.
+
+        The setup creates `parts (id, code, qty)` with a primary key, a unique code and a check that qty is above zero, holding the single row `(1, 'aa', 5)`. It also writes two files, `load.sql`, three inserts whose middle one breaks the check constraint, and `broken.sql`, a four-line query with a misspelled column in it.
+
+        Write four files:
+
+        - `codes.txt`: three lines as `label|code`, holding the SQLSTATE of three failures, in this order. `duplicate`, for inserting the code `aa` again. `check`, for inserting a qty of zero. `column`, for selecting a column that does not exist.
+        - `detail.txt`: one line, the whole DETAIL line from the duplicate insert, starting with the word DETAIL.
+        - `stop.txt`: two lines, the exit status of running `load.sql` with the setting that makes psql stop at the first error, and then the ids in the table afterwards, comma separated with no spaces, in ascending order.
+        - `line.txt`: one line, the number the server reports after the word LINE when `broken.sql` is run.
+      folder: /home/learner/lab/exam-querying/failure
+      setup: |
+        mkdir -p /home/learner/lab/exam-querying/failure
+        rm -f /home/learner/lab/exam-querying/failure/*.txt
+        printf "INSERT INTO parts VALUES (10, 'jj', 1);\nINSERT INTO parts VALUES (11, 'kk', 0);\nINSERT INTO parts VALUES (12, 'll', 1);\n" > /home/learner/lab/exam-querying/failure/load.sql
+        printf 'SELECT id,\n       code\n  FROM parts\n WHERE cod = $$jj$$;\n' > /home/learner/lab/exam-querying/failure/broken.sql
+        psql -q -c "DROP TABLE IF EXISTS parts CASCADE" \
+          -c "CREATE TABLE parts (id int PRIMARY KEY, code text UNIQUE, qty int CHECK (qty > 0))" \
+          -c "INSERT INTO parts VALUES (1, 'aa', 5)"
+      hints:
+        - 'psql -v VERBOSITY=sqlstate makes the ERROR line hold the five-character code and nothing else, and the error goes to standard error.'
+        - 'The setting that stops a script is a psql variable, so it is written -v ON_ERROR_STOP=1, and the exit status it gives for a failed script is not 1.'
+        - 'Each statement in a file is its own transaction unless the file opens one, so the statements before the failure stay.'
+      checks:
+        - name: The three codes are the three the server gives
+          run: cd /home/learner/lab/exam-querying/failure && test -s codes.txt && cat codes.txt
+          expect: |
+            duplicate|23505
+            check|23514
+            column|42703
+        - name: The detail line names the key that already exists
+          run: cd /home/learner/lab/exam-querying/failure && test -s detail.txt && cat detail.txt
+          expect: 'DETAIL:  Key (code)=(aa) already exists.'
+        - name: The script stopped at the error and said so
+          run: cd /home/learner/lab/exam-querying/failure && test -s stop.txt && cat stop.txt
+          expect: |
+            3
+            1,10
+        - name: The reported line is the one the caret sits on
+          run: cd /home/learner/lab/exam-querying/failure && test -s line.txt && test "$(cat line.txt)" = "$(psql -f broken.sql 2>&1 | sed -n 's/^LINE \([0-9]*\):.*/\1/p')" && cat line.txt
+          expect: "4"
+      solution: |
+        cd ~/lab/exam-querying/failure
+        rm -f codes.txt
+        for pair in "duplicate:INSERT INTO parts VALUES (99, 'aa', 1)" "check:INSERT INTO parts VALUES (99, 'mm', 0)" "column:SELECT nocol FROM parts"; do
+          label=${pair%%:*}
+          q=${pair#*:}
+          code=$(psql -v VERBOSITY=sqlstate -tAc "$q" 2>&1 | sed -n 's/^ERROR:  //p')
+          printf '%s|%s\n' "$label" "$code" >> codes.txt
+        done
+        psql -c "INSERT INTO parts VALUES (99, 'aa', 1)" 2>&1 | sed -n '/^DETAIL/p' > detail.txt
+        psql -q -v ON_ERROR_STOP=1 -f load.sql
+        printf '%s\n' "$?" > stop.txt
+        psql -tAc "SELECT string_agg(id::text, ',' ORDER BY id) FROM parts" >> stop.txt
+        psql -f broken.sql 2>&1 | sed -n 's/^LINE \([0-9]*\):.*/\1/p' > line.txt
+        cat codes.txt detail.txt stop.txt line.txt

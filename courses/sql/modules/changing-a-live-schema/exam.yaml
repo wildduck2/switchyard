@@ -1,0 +1,973 @@
+id: changing-a-live-schema-exam
+title: "[[changing-a-live-schema]] exam: changing a table the application is using"
+intro: |
+  Seventy questions on the statement that changes a table while the application is using it - the tag that is the same for every form of it and the file node that is the only honest report, the default stored once in the catalog and the one that writes every row, the scan a promise about half a million rows costs and the two steps that take the lock out of it, the mode every form takes and the queue that forms behind a change that cannot get in, the deadline that turns an outage into a retry, the rename that breaks every deployed reader and the view that puts the old names back, and the dependency rows that decide whether a drop is refused or silently breaks something nobody is watching. Fifteen drawn per attempt.
+
+  The practical part asks you to make four changes to one table and report which of them moved its file, to make a column not null twice over without holding the lock for the scan, to read the lock a change takes and watch a queue form behind one that is waiting, and to rename a column and then find out what depends on it before dropping it.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ab-tag-says-nothing
+    question: "Two statements both answer with the tag ALTER TABLE. One wrote a single catalog row and the other wrote every row of the table into a new file. What tells them apart?"
+    options:
+      - text: The file node, read with pg_relation_filenode before and after the statement
+        correct: true
+      - The tag, which carries a row count for a rewrite and none for a catalog change
+      - The duration, since a catalog change is always under a millisecond
+      - Nothing, because a rewrite can only be inferred from the size of the table afterwards
+    explain: "Every form of ALTER TABLE answers with the same two words, so the tag is no evidence at all. A rewrite writes a new file and points the table at it, so the file node changes; a catalog-only change leaves it alone."
+  - id: e-ab-nullable-add
+    question: "A nullable column with no default is added to a table of two hundred million rows. What does the server do to the rows?"
+    options:
+      - text: Nothing, because a row written when the table had fewer columns is read as null for the ones it does not contain
+        correct: true
+      - It writes a null into every row, which is why the change is proportional to the table
+      - It rewrites the table into a new file with the extra column in every row
+      - It refuses the statement on a table that size and asks for a default
+    explain: "A row carries a bitmap of its own nulls and stops there. When the catalog says the table has one more column, a row too short to hold it reads as null, so adding a nullable column is a catalog write at any size."
+  - id: e-ab-default-missing-value
+    question: "ADD COLUMN flag boolean NOT NULL DEFAULT false on a two hundred thousand row table leaves the file node unchanged. Where is the false that all those rows now answer with?"
+    options:
+      - text: In the catalog, as attmissingval on the column, with atthasmissing set
+        correct: true
+      - In each row, written by the statement in a single pass that reuses the existing file
+      - Nowhere - the rows still read as null and the default applies only to new rows
+      - In the table's TOAST table, which is what the missing value mechanism uses
+    explain: "A constant default is evaluated once and stored in the catalog as the missing value, and a row too short to hold the column is read as that value instead of as null. The value moves into the row the next time the row is written."
+  - id: e-ab-volatile-default
+    question: "Why does ADD COLUMN r double precision DEFAULT random() rewrite the table when ADD COLUMN flag boolean DEFAULT false does not?"
+    options:
+      - text: Because random is volatile, so it has to be evaluated per row, so the rows have to be written
+        correct: true
+      - Because double precision is wider than boolean and needs the extra space allocating
+      - Because a function call in a default is never eligible for the fast path
+      - Because the column is nullable, and nullable columns with defaults are always rewritten
+    explain: "The fast path needs one value for every row, which means the expression is evaluated once. A volatile function may answer differently for the same arguments inside one statement, so every row gets its own value and every row is written."
+  - id: e-ab-now-is-stable
+    question: "ADD COLUMN seen timestamptz DEFAULT now() on a large table. What happens?"
+    options:
+      - text: No rewrite, because now is stable - one timestamp is evaluated and stored as the missing value, and every existing row shares it
+        correct: true
+      - A rewrite, because every row needs its own timestamp
+      - No rewrite, and the existing rows read as null until they are next written
+      - The statement is refused, because a timestamp default cannot be stored as a missing value
+    explain: "Stable means the same answer for the whole statement, so the server evaluates it once and takes the fast path. The same statement with clock_timestamp, which is volatile, rewrites the table and gives every row a different value."
+  - id: e-ab-generated-stored
+    question: "A stored generated column and a virtual generated column are added to the same table. Which of them rewrites it?"
+    options:
+      - text: The stored one, because every row gets its own computed value written into it
+        correct: true
+      - The virtual one, because the expression has to be recorded against every row
+      - Both, because a generated column is computed from the row either way
+      - Neither, because the expression is kept in the catalog in both cases
+    explain: "A stored generated column holds a value per row, so the table is written out again. A virtual one is computed when it is read, so adding it is a catalog change and the better answer when the expression is cheap."
+  - id: e-ab-drop-space
+    question: "A text column holding a hundred characters per row is dropped from a table of two hundred thousand rows. What happens to the twenty megabytes it occupied?"
+    options:
+      - text: They stay in the file, unreachable, until the rows are written again or the table is rewritten
+        correct: true
+      - They are returned to the operating system when the statement commits
+      - They are returned to the table as free space that the next inserts will use
+      - They are moved into the TOAST table, which autovacuum then truncates
+    explain: "A drop is a catalog operation: the column is marked as gone and the server stops reading it, but the bytes are still in every row. VACUUM FULL or any other rewrite is what gives the space back."
+  - id: e-ab-attisdropped
+    question: "What does the catalog hold for a column that has been dropped?"
+    options:
+      - text: The pg_attribute row, with attisdropped set and a name nothing can collide with, kept because the rows still contain the column
+        correct: true
+      - Nothing - the row is deleted, which is why the column number can be reused
+      - The row with attnum set to zero, which is how the server marks it as gone
+      - A row in pg_attrdef recording the drop, for the benefit of a later vacuum
+    explain: "The server needs to know how wide the dropped column was to find the columns after it in an existing row, so the row stays with a placeholder name. The next column added gets the next number, never the gap."
+  - id: e-ab-set-default-existing
+    question: "A table has two hundred thousand rows with null in a column. ALTER COLUMN note SET DEFAULT 'none' is run. What do those rows read afterwards?"
+    options:
+      - text: Null, because SET DEFAULT writes one catalog row and says nothing about rows that are already there
+        correct: true
+      - The string none, through the same missing value mechanism that ADD COLUMN uses
+      - Null until the next vacuum fills them in
+      - The statement is refused, because a default cannot be added to a column that has nulls in it
+    explain: "This is the opposite of ADD COLUMN with a DEFAULT, which does apply to existing rows through the missing value. Adding the column and setting the default are one statement apart and two different outcomes."
+  - id: e-ab-one-statement
+    question: "A migration adds three columns to a large table, two of which force a rewrite. Why write it as one ALTER TABLE with commas rather than three statements?"
+    options:
+      - text: Because one statement takes the lock once, does one pass of the work and commits once, so the table is rewritten once
+        correct: true
+      - Because three statements cannot be rolled back together
+      - Because the server refuses more than one ALTER TABLE per table per transaction
+      - Because commas are the only way to add a column with a default to a table that has rows
+    explain: "Commas are free, and everything a migration has to do to one table belongs in one ALTER TABLE. Three statements take the lock three times and rewrite the table twice for no reason."
+  - id: e-ct-no-implicit-cast
+    question: "ALTER TABLE t ALTER COLUMN n TYPE integer on a text column is refused. What does the server say and ask for?"
+    options:
+      - text: That the column cannot be cast automatically to type integer, with a hint naming USING
+        correct: true
+      - That there is no operator for the comparison, with a hint naming an explicit cast
+      - That the column contains values that are not integers, naming the first one
+      - That the type change requires CASCADE because the column has dependents
+    explain: "There is no implicit cast from text to integer, because the server will not decide what a text column means as a number. USING is the clause that says, with an expression evaluated once per row."
+  - id: e-ct-free-changes
+    question: "Which of these type changes leaves the table's file alone?"
+    options:
+      - text: varchar(10) to varchar(20)
+        correct: true
+      - numeric(12,2) to numeric(12,4)
+      - integer to bigint
+      - timestamp to timestamptz in a session whose time zone is Paris
+    explain: "Widening a varchar cannot make an existing value invalid, so there is nothing to check and nothing to write. Dropping the limit for text and raising numeric precision while keeping the scale are on the same list."
+  - id: e-ct-scale-rewrites
+    question: "Why is numeric(12,2) to numeric(12,4) a rewrite when numeric(10,2) to numeric(12,2) is not?"
+    options:
+      - text: Because the stored form of a numeric carries its own digits, so changing the scale changes what has to be stored for every value
+        correct: true
+      - Because the second one widens and the first one narrows
+      - Because only the precision is recorded in atttypmod, so a scale change has nowhere to be recorded
+      - Because a scale change needs the column's statistics rebuilding, which forces a rewrite
+    explain: "Both read like widenings and only one is. The precision is a limit that no stored value can break when it goes up; the scale is part of how the value itself is written down."
+  - id: e-ct-index-rebuilt
+    question: "An integer primary key is changed to bigint. What happens to the index behind the key?"
+    options:
+      - text: It is rebuilt inside the same statement, under the same lock, and gets a new file of its own
+        correct: true
+      - It survives, because an index stores the column's values and bigint sorts the same way
+      - It is dropped and has to be recreated afterwards by hand
+      - It is marked invalid and rebuilt by the next vacuum
+    explain: "An eight-byte column cannot be indexed by an index built for four-byte values, so every index on the column is rebuilt in the same statement. On a large table that is usually the expensive half of the work."
+  - id: e-ct-time-zone
+    question: "The same timestamp to timestamptz statement rewrites the table in one session and not in another. What differs?"
+    options:
+      - text: The session time zone - in UTC the conversion is the identity, anywhere else every value has to be shifted
+        correct: true
+      - The size of the table, since the fast path applies below a threshold
+      - Whether the column has an index, which decides whether the rewrite can be skipped
+      - Whether the statement runs inside an explicit transaction
+    explain: "A timestamptz is stored as an instant in UTC, so in a UTC session the stored bytes already mean what the new type says. In Paris ten in the morning means nine UTC, so every row is read, shifted and written. Set the time zone explicitly in a migration."
+  - id: e-ct-statistics
+    question: "A catalog-only type change on a column that had been analyzed. What happens to the column's statistics?"
+    options:
+      - text: They are gone, so the planner guesses for that column until the next ANALYZE
+        correct: true
+      - They are kept, because the rows were not touched
+      - They are rebuilt by the statement itself as part of the change
+      - They are kept but marked stale, and the planner applies a penalty to them
+    explain: "A type change takes the column's pg_stats row with it whether or not it touched a row. Running ANALYZE after a migration is cheap and is often the reason an application got slow at midnight."
+  - id: e-ct-view-blocks
+    question: "A view selects the column whose type is being changed. What does the server do?"
+    options:
+      - text: Refuses, naming the rule behind the view, and there is no CASCADE for this one
+        correct: true
+      - Refuses, and offers CASCADE, which would drop the view
+      - Rewrites the view definition against the new type
+      - Allows the change and leaves the view broken until it is next selected from
+    explain: "The error names the _RETURN rule, which is how a view is stored. A view has a column list with types in it and the server will not rewrite someone else's definition on a guess, so the migration has to drop the view, change the type and recreate it."
+  - id: e-ct-half-widened-key
+    question: "A parent key is widened to bigint and the child's referencing column is left as integer. When does that go wrong?"
+    options:
+      - text: At insert time on the child, with integer out of range, once the keys pass two billion
+        correct: true
+      - Immediately, because the foreign key constraint cannot span two types
+      - At the next VACUUM, which revalidates the constraint
+      - Never, because the child column is widened automatically with the parent
+    explain: "PostgreSQL allows a foreign key between different numeric types and revalidates it as part of the statement, so nothing looks broken. The half that was left behind is the one the application writes to. Find every referencing column in pg_constraint before starting."
+  - id: e-ct-check-recompiled
+    question: "A check constraint written as id > 0 against an integer column, after the column becomes numeric. What does the catalog hold?"
+    options:
+      - text: The same rule recompiled against the new type, reading id > (0)::numeric, and still validated
+        correct: true
+      - The original text, since a constraint is stored as it was typed
+      - Nothing, because the constraint is dropped by the type change
+      - The rule marked not valid, to be revalidated by hand
+    explain: "Check constraints are a dependency the server handles, and it handles them by rewriting them and rechecking them in the same statement. A foreign key definition comes out unchanged, because it names columns rather than types."
+  - id: e-ct-one-bad-row
+    question: "A cast from text to integer on two hundred million rows fails on the last row, which holds the word abc. What is the state afterwards?"
+    options:
+      - text: The column is still text and forty minutes of rewriting is thrown away, because the statement is one transaction
+        correct: true
+      - The column is integer and the bad row holds null
+      - The column is integer and the bad row was skipped with a warning
+      - The rows up to the bad one are converted and the rest are left as text
+    explain: "A transaction that raises an error changes nothing, which is the safe outcome and an expensive one. Run a SELECT with the same expression first, or use pg_input_is_valid to turn a failing cast into a decision about which rows to keep."
+  - id: e-nn-refusal
+    question: "SET NOT NULL on a column that has nulls in it. What does the server report?"
+    options:
+      - text: That the column of the relation contains null values, having stopped at the first one it found
+        correct: true
+      - The count of rows that are null, so the backfill can be sized
+      - The primary key of the first offending row, in a detail line
+      - That the constraint was added as not valid, since the existing rows fail it
+    explain: "The error does not say how many rows are null or which, because the scan stops as soon as one is found. Counting them is a query you run yourself before asking for the constraint."
+  - id: e-nn-cost
+    question: "SET NOT NULL on a clean column of five hundred thousand rows. What does it cost?"
+    options:
+      - text: A sequential scan to prove the promise, no rewrite, under AccessExclusiveLock for the whole scan
+        correct: true
+      - A rewrite, because the column's nullability is part of every row
+      - A catalog write only, since there are no nulls to deal with
+      - A scan under ShareUpdateExclusiveLock, which readers and writers walk past
+    explain: "Nothing about a row changes when a column becomes not null, so the file does not move. The only work is proving it, and the lock held for the proof excludes even a plain SELECT, which is what makes the statement dangerous at scale."
+  - id: e-nn-catalog-row
+    question: "What did PostgreSQL 17 give a NOT NULL that it did not have before?"
+    options:
+      - text: A row in pg_constraint of type n with a name, so it can be named, dropped by name and marked not valid
+        correct: true
+      - A flag in pg_attribute, which is what attnotnull is
+      - The ability to be deferred until the end of the transaction
+      - A faster scan, by reading the column's index instead of the table
+    explain: "Before then a NOT NULL was only the attnotnull flag. Now it is a constraint like the others, which is what makes the two-step in PostgreSQL 18 possible and what lets you list every not-null constraint in a schema by filtering on contype."
+  - id: e-nn-not-valid
+    question: "A NOT NULL constraint is added NOT VALID. What is true the moment the statement commits?"
+    options:
+      - text: attnotnull is already set, so new rows are refused, and convalidated is false, so the old rows have not been looked at
+        correct: true
+      - Neither new nor old rows are checked until the constraint is validated
+      - New rows are checked and old rows are rewritten in the background
+      - The constraint is enforced for old rows and ignored for new ones
+    explain: "That is the whole point of the two-step: enforcement starts immediately, which is usually the urgent half of the problem, and the proof about the rows already there happens later at a time of your choosing."
+  - id: e-nn-add-lock
+    question: "Adding a NOT NULL constraint as NOT VALID still takes AccessExclusiveLock. Why is that acceptable on a live table?"
+    options:
+      - text: Because it holds it for the time of a catalog write rather than the time of a scan
+        correct: true
+      - Because the lock is taken on the constraint rather than on the table
+      - Because a NOT VALID constraint takes the lock without conflicting with readers
+      - Because the server downgrades the lock as soon as the catalog row is written
+    explain: "The mode is the same and the duration is not. A lock held for a millisecond is a different proposition from one held for four seconds, and with a lock_timeout in front of it this form is safe to run on a busy table."
+  - id: e-nn-check-route
+    question: "On PostgreSQL 16 the two-step for NOT NULL is not available. What does the older route do?"
+    options:
+      - text: Adds CHECK (col IS NOT NULL) as not valid, validates it under a weaker lock, and then lets SET NOT NULL skip its scan
+        correct: true
+      - Adds the NOT NULL inside a transaction with a lock timeout and retries it
+      - Copies the table, adds the constraint to the copy and renames it into place
+      - Sets the column's default and relies on it to keep nulls out
+    explain: "A validated check proving the column is never null is proof enough for SET NOT NULL, so the second statement is a catalog write. VALIDATE CONSTRAINT does the scan under ShareUpdateExclusiveLock, which ordinary readers and writers go straight past."
+  - id: e-nn-drop-the-check
+    question: "The check constraint route has finished and both the check and the NOT NULL are in place. What now?"
+    options:
+      - text: Drop the check, after the SET NOT NULL and never before, because it was scaffolding
+        correct: true
+      - Keep both, since two constraints saying the same thing cost nothing
+      - Drop the NOT NULL and keep the check, which is the cheaper of the two to enforce
+      - Validate the NOT NULL as well, which the check does not do
+    explain: "The NOT NULL is the real constraint. Dropping the check before the SET NOT NULL takes away the proof the server was about to rely on, and the scan comes back."
+  - id: e-nn-new-column
+    question: "A not-null column has to be added to a table of a hundred million rows. What makes that instant?"
+    options:
+      - text: Giving it a default, which is stored once in the catalog as the missing value
+        correct: true
+      - Adding it as NOT VALID and validating it later
+      - Adding it nullable and setting attnotnull in the catalog by hand
+      - Nothing - a not-null column on a table that size always costs a rewrite
+    explain: "A column that does not exist yet is never the hard case. The default is evaluated once, stored as the missing value, and every existing row reads it without being touched."
+  - id: e-nn-backfill
+    question: "A new column must be not null with a value computed per row. What does the middle step look like?"
+    options:
+      - text: A backfill in batches bounded by the key, each its own transaction, with a predicate that makes the loop re-runnable
+        correct: true
+      - One UPDATE over the whole table, inside the same transaction as the ALTER
+      - A trigger that fills the column in as rows are read
+      - A rewrite with ALTER COLUMN TYPE using the computed expression
+    explain: "Batches bounded by the key hold only row locks and commit as they go. The predicate that skips rows already done is what lets the loop be run again after a failure halfway."
+  - id: e-nn-default-for-old-code
+    question: "The migration added a not-null column with a default. Code deployed before the migration inserts two of the table's four columns. What happens?"
+    options:
+      - text: It succeeds, because the columns it does not name have defaults to fall back on
+        correct: true
+      - It fails, because a not-null column has to be named by every writer
+      - It succeeds and stores null in the new column, which the constraint then rejects at commit
+      - It succeeds only if the insert is made by the role that ran the migration
+    explain: "That is what the default is for, beyond the instant add. A not-null column with no default is a column every writer has to know about, which is how a deploy fails five minutes after the migration passed."
+  - id: e-lk-access-exclusive
+    question: "A session holds AccessExclusiveLock on a table. Which other statement can proceed?"
+    options:
+      - text: None of them, including a plain SELECT, which needs AccessShareLock
+        correct: true
+      - A SELECT, because reads never conflict with schema changes
+      - An UPDATE, because row locks are taken in the row rather than in the table
+      - An ANALYZE, because it only reads statistics
+    explain: "AccessExclusiveLock is the strongest of the eight modes and conflicts with all of them. While a session holds it, every other session that wants the table waits, including the ones that only want to read it."
+  - id: e-lk-lock-follows-statement
+    question: "RENAME COLUMN changes one catalog field and does no work on the heap. What lock does it take?"
+    options:
+      - text: AccessExclusiveLock, the same as ADD COLUMN and SET NOT NULL, because the lock follows the kind of statement rather than the amount of work
+        correct: true
+      - ShareUpdateExclusiveLock, since there is nothing to protect readers from
+      - AccessShareLock, since nothing in the table is being read or written
+      - No lock at all, which is why a rename is called free
+    explain: "SET DEFAULT is the same. Being cheap is not the same as being gentle: the statement is over in a millisecond, but for that millisecond nothing else can touch the table, and inside a long transaction the lock is held for the whole transaction."
+  - id: e-lk-foreign-key
+    question: "ADD CONSTRAINT ... FOREIGN KEY on a busy table. What does it do to the readers?"
+    options:
+      - text: Nothing - it takes ShareRowExclusiveLock, which conflicts with writes and other DDL but not with a plain SELECT
+        correct: true
+      - It stops them, because every ADD CONSTRAINT takes the strongest lock
+      - It stops them only for the duration of the scan that proves the existing rows
+      - It stops them on the child table and not on the parent
+    explain: "This is the exception worth remembering. Adding it NOT VALID skips the scan but takes the same two modes, so the win from NOT VALID is in the duration rather than the strength. The parent is locked in the same mode, which is why adding a key to a hot parent blocks writes on a table the statement does not name."
+  - id: e-lk-check-not-valid
+    question: "ADD CONSTRAINT ... CHECK (...) NOT VALID skips the scan over the existing rows. What lock does it take?"
+    options:
+      - text: AccessExclusiveLock, because it is still a catalog change to the table
+        correct: true
+      - ShareUpdateExclusiveLock, the same as the validation that follows it
+      - ShareRowExclusiveLock, the same as a foreign key
+      - AccessShareLock, since no rows are read
+    explain: "The strength is the same and the hold is short. Validating it afterwards is the cheap half: VALIDATE CONSTRAINT scans every row under ShareUpdateExclusiveLock, which readers and writers walk straight past, and that is the whole reason the two-step exists."
+  - id: e-lk-create-index
+    question: "CREATE INDEX on a table, without CONCURRENTLY. What happens to the traffic?"
+    options:
+      - text: Readers keep reading and writers wait, because the build holds ShareLock for its duration
+        correct: true
+      - Everything waits, because an index build takes AccessExclusiveLock
+      - Nothing waits, because an index is a separate relation
+      - Writers keep writing and readers wait, which is why the concurrent form exists
+    explain: "ShareLock sits between the two extremes. CREATE INDEX CONCURRENTLY drops to ShareUpdateExclusiveLock so writers continue as well, at the price of two passes and of not being allowed to run inside a transaction."
+  - id: e-lk-until-transaction-ends
+    question: "An ALTER TABLE inside a transaction finishes in a millisecond and the transaction then stays open for four seconds. What do the other sessions see?"
+    options:
+      - text: Four seconds of waiting, because a lock is held until the transaction ends and not until the statement does
+        correct: true
+      - A millisecond of waiting, because the lock is released when the statement finishes
+      - No waiting, because the change is not visible until the transaction commits
+      - An error, because a schema change cannot be held open across other sessions
+    explain: "That is the most expensive fact in the lesson. A migration tool that runs several statements in one transaction, or a human who typed BEGIN and then read the next line of the runbook, keeps the table shut for the whole time."
+  - id: e-lk-queue-jumping
+    question: "A long reader holds the table. A schema change arrives and waits. A second plain reader arrives after it. What does the second reader do?"
+    options:
+      - text: Waits, because a new request does not jump the queue even when its mode is compatible with the holder's
+        correct: true
+      - Runs immediately, because two readers are compatible with each other
+      - Runs immediately and the schema change is cancelled
+      - Waits only until the first reader commits, then runs ahead of the change
+    explain: "One statement that cannot get its lock is enough to stop every read on the table. What people remember afterwards is that reads stopped while nothing was holding a strong lock."
+  - id: e-lk-who-to-cancel
+    question: "The queue is a long reader holding the lock, an ALTER TABLE waiting for it, and three readers waiting behind the ALTER TABLE. Which session do you cancel?"
+    options:
+      - text: The ALTER TABLE, because it is both a victim and the cause of everything behind it
+        correct: true
+      - The long reader, because it is the one holding the lock
+      - The three readers, because they are the ones the application is waiting on
+      - None of them - cancelling a waiter leaves the lock graph in an inconsistent state
+    explain: "Cancelling the waiter clears the queue in about a tenth of a second while the long reader keeps its lock: the readers were never blocked by each other, only by the waiter between them. pg_cancel_backend cancels the statement and leaves the connection open."
+  - id: e-lk-blocking-pids
+    question: "What does a monitoring query built on pg_blocking_pids give you that pg_locks does not?"
+    options:
+      - text: The edges of the graph - which session is waiting on which - from one function call per session
+        correct: true
+      - The duration each lock has been held, which pg_locks does not record
+      - The lock modes, which pg_locks reports only as oids
+      - The statements that are waiting, which pg_locks does not join to
+    explain: "Joining pg_stat_activity to itself on b.pid = any (pg_blocking_pids(a.pid)) gives one row per edge. Counting the sessions with a non-empty array is the cheapest lock alarm there is."
+  - id: e-lk-other-engines
+    question: "A SQLite write transaction is open on a database file and a schema change is attempted from another connection. What happens?"
+    options:
+      - text: The whole file is refused, because SQLite locks the database rather than the table
+        correct: true
+      - The change waits for the table, as it would in PostgreSQL
+      - The change succeeds, because SQLite has no schema locks
+      - The change succeeds and the open transaction is rolled back
+    explain: "SQLite has no queue and no lock table, so a busy timeout is a retry loop rather than a place in a line. MySQL does queue, on a metadata lock, and an instant change still waits behind a transaction that did nothing but read the table."
+  - id: e-tm-what-it-bounds
+    question: "What does lock_timeout bound?"
+    options:
+      - text: The time a statement will spend waiting for a lock, and only that
+        correct: true
+      - The whole statement, waiting and working together
+      - The time a transaction may hold a lock before the server takes it away
+      - The time a statement may be idle inside a transaction
+    explain: "Once the lock is granted the statement runs for as long as the work takes. statement_timeout is the one that bounds the whole statement, which makes it dangerous on a migration that rewrites a table."
+  - id: e-tm-the-good-outcome
+    question: "A migration reports canceling statement due to lock timeout. What is the state of the table?"
+    options:
+      - text: Untouched, because a statement cancelled while waiting has not done anything
+        correct: true
+      - Half changed, which is why the migration has to be re-run from the start
+      - Changed, with the lock released early
+      - Locked until the session that was cancelled disconnects
+    explain: "That message is worth recognising on sight, because it is the good outcome: the migration failed and nothing else noticed. There is nothing to undo and the statement can be tried again."
+  - id: e-tm-protects-the-queue
+    question: "Beyond protecting the migration, what does a two hundred millisecond lock_timeout protect?"
+    options:
+      - text: Everything that would have queued behind the waiting change, because the queue never forms
+        correct: true
+      - The holder of the lock, which can no longer be cancelled by the change
+      - The server's memory, since a long lock queue is held in shared memory
+      - Nothing else - the setting is local to the session that sets it
+    explain: "With the change gone from the queue, a reader that arrives next runs immediately. The worst case for everyone behind a change becomes the deadline you chose rather than the length of the longest query on the system."
+  - id: e-tm-statement-timeout
+    question: "A fifty millisecond statement_timeout is set in a session that then rewrites five hundred thousand rows. What happens?"
+    options:
+      - text: The rewrite is killed in the middle and rolled back, and all the work is thrown away
+        correct: true
+      - The rewrite completes, because the timeout applies only to the wait for the lock
+      - The rewrite completes and the timeout applies to the next statement
+      - The server refuses the statement before starting it, having estimated the duration
+    explain: "statement_timeout bounds waiting and working together. A migration wants a small lock_timeout and either no statement_timeout or one chosen for the size of the table; an application connection wants the opposite."
+  - id: e-tm-on-error-stop
+    question: "A retry loop tests psql's exit status to decide whether to try again. What has to be set for that to work?"
+    options:
+      - text: ON_ERROR_STOP, because without it psql reports the error and still exits zero
+        correct: true
+      - lock_timeout, because a statement that times out does not set an exit status
+      - ON_ERROR_ROLLBACK, which makes a failed statement roll back its own work
+      - Nothing - psql exits non-zero whenever a statement fails
+    explain: "By default psql prints the error, carries on with the next statement and exits zero, so the loop sees a success and stops retrying after the first attempt."
+  - id: e-tm-nowait
+    question: "Where does NOWAIT live, and what does it do?"
+    options:
+      - text: On LOCK TABLE and on SELECT ... FOR UPDATE, and it fails in one round trip rather than waiting at all
+        correct: true
+      - On ALTER TABLE, as an alternative to setting lock_timeout
+      - On BEGIN, where it applies to every statement in the transaction
+      - On ALTER TABLE, where it means do not wait for the rewrite to finish
+    explain: "There is no NOWAIT on ALTER TABLE, which is why the useful shape is LOCK TABLE ... NOWAIT inside a transaction with the ALTER TABLE after it. The refusal says it could not obtain the lock on the relation."
+  - id: e-tm-lock-first
+    question: "A migration has four statements that all need the same table. What is the shape that does the waiting once?"
+    options:
+      - text: One transaction with SET LOCAL lock_timeout, then LOCK TABLE in ACCESS EXCLUSIVE, then the four statements, which never wait
+        correct: true
+      - Four statements each with their own lock_timeout, run in sequence
+      - One transaction that takes a weak lock first and upgrades it when the first change needs it
+      - One statement per transaction, with a retry loop around each one
+    explain: "The LOCK TABLE does all the waiting under the deadline and everything after it already holds the lock it needs. Asking for a weaker mode first would mean waiting twice and upgrading in between, which is how a deadlock gets written by accident."
+  - id: e-tm-where-to-set-it
+    question: "A migration user should carry a lock_timeout without every script remembering to set it. Where does it go?"
+    options:
+      - text: On the role, with ALTER ROLE ... SET, which shows up in pg_db_role_setting
+        correct: true
+      - In the server configuration file, so every session has it
+      - In a SET LOCAL at the top of each transaction, which is the only level that persists
+      - On the database, which is the only level that applies to future sessions
+    explain: "A role setting applies to every future session of that role. In the server configuration file it would apply to the application's statements too, and an ordinary UPDATE that waits two hundred milliseconds for a row lock would start failing."
+  - id: e-tm-idle-in-transaction
+    question: "What does idle_in_transaction_session_timeout deal with that lock_timeout cannot?"
+    options:
+      - text: The session holding the table while doing nothing, which it terminates on a timer
+        correct: true
+      - The long running query, which it cancels once it passes the limit
+      - The queue of waiters, which it clears oldest first
+      - The migration itself, by giving it a deadline for the whole transaction
+    explain: "The client finds out the next time it tries to use the connection, as a FATAL about an idle-in-transaction timeout, and every lock the transaction held was released the moment it died. A long running query is not idle and will not be touched by it."
+  - id: e-tm-other-engines
+    question: "Which MySQL setting covers the wait a schema change does, and what is its default?"
+    options:
+      - text: lock_wait_timeout, whose default is about a year, which is the same promise PostgreSQL makes with a zero
+        correct: true
+      - innodb_lock_wait_timeout, whose default is fifty seconds
+      - lock_timeout, whose default is zero
+      - wait_timeout, whose default is eight hours
+    explain: "innodb_lock_wait_timeout is about row locks inside InnoDB. lock_wait_timeout is the one that covers metadata locks, which is what a schema change waits for. SQLite's version is the busy timeout, set per connection, which is a retry loop built into the driver."
+  - id: e-rn-instant-and-broken
+    question: "A column is renamed on a table a hundred thousand rows deep. What does it cost and what does it break?"
+    options:
+      - text: One catalog field and a few tens of milliseconds, and every deployed reader that names the old column
+        correct: true
+      - A rewrite proportional to the table, and nothing, because references are by number
+      - One catalog field, and nothing, because the server keeps the old name as an alias
+      - A scan of the table to rebuild its indexes, and every writer
+    explain: "The rename is the cheapest change in the module and the most disruptive, because the catalog is not where the application keeps its SQL. The reader that arrives next gets a column does not exist error with a caret under the old name."
+  - id: e-rn-view-shim
+    question: "The view route renames the table to a new name, renames the column there, and creates a view with the old table name and the old column names. What can the unchanged application do through it?"
+    options:
+      - text: Read and write, because a simple view over one table is auto-updatable and needs no trigger
+        correct: true
+      - Read only, so the writes have to be redirected at the same time
+      - Read and write, but only after a rule is written for each of insert, update and delete
+      - Nothing, because a view cannot have the same name as the table it replaced
+    explain: "information_schema reports is_insertable_into as YES for the view as well as the table, and an insert through it reports INSERT 0 1 while the row lands in the renamed table under the new column name."
+  - id: e-rn-naive-trigger
+    question: "The two-column route uses one BEFORE INSERT OR UPDATE trigger that copies whichever column is null into the other. An update sets the old name to a new value. What happens?"
+    options:
+      - text: The update reports one row and changes nothing, because neither column was null so the stale value was copied back over the write
+        correct: true
+      - Both columns get the new value, which is what the trigger is for
+      - The update is refused, because a trigger cannot write to the column that fired it
+      - The new column gets the value and the old one is set to null
+    explain: "On an update both columns already hold a value, so the null test is no use. The fix is a trigger per event: the insert trigger tests for null, and the update trigger compares NEW against OLD and copies the side that actually changed."
+  - id: e-rn-both-named
+    question: "The two-trigger sync is in place and one statement sets both columns to different values. Which one wins?"
+    options:
+      - text: The old name, because the update trigger tests it first and copies it over the other
+        correct: true
+      - The new name, because it is the one the migration is moving towards
+      - Neither - the trigger raises an exception for an ambiguous write
+      - Both are kept, which is how the columns get out of step
+    explain: "The order of the tests in the trigger body is the tie-break, and it is worth knowing which one it is. A writer that names both columns at once is a bug, and this is what the database does with it."
+  - id: e-rn-drop-order
+    question: "The old column is dropped while the sync triggers still name it. What does the next write report?"
+    options:
+      - text: That the record new has no field email, with a context line naming the assignment and the function line it is on
+        correct: true
+      - Nothing - PL/pgSQL skips an assignment to a column that no longer exists
+      - That the column does not exist, from the parser, before the trigger runs
+      - That the trigger is invalid and has been disabled
+    explain: "A PL/pgSQL body is parsed when it runs, so the trigger was fine until the column went. Drop the triggers and their functions first, then the column, which is the opposite of the order the plan was written in."
+  - id: e-rn-generated-mirror
+    question: "Instead of triggers, the new column is a stored generated column computed from the old one. What does that cost you?"
+    options:
+      - text: Writes to the new name, which are refused with cannot insert a non-DEFAULT value
+        correct: true
+      - Reads of the new name, which see the value one statement late
+      - Nothing, which is why it is the recommended route
+      - The old column, which cannot keep its default once a generated column reads it
+    explain: "A generated column is computed and never written, so code that has migrated to the new name cannot write through it. It is a read-compatibility tool, not a two-way mirror, and it also pins the old column in place for as long as it exists."
+  - id: e-rn-leftovers
+    question: "A table is renamed. What keeps the old name?"
+    options:
+      - text: The indexes, the constraints and the sequences, which keep whatever names they were given
+        correct: true
+      - Nothing - the server renames every object whose name contains the table name
+      - The primary key index only, because its name is generated from the table name
+      - The sequences only, because they are separate relations
+    explain: "Renaming a table renames exactly the table. ALTER INDEX ... RENAME TO and ALTER SEQUENCE ... RENAME TO are the statements for the rest, and a migration that forgets them leaves a trail of the old name through the schema."
+  - id: e-rn-view-keeps-names
+    question: "A view was created over a column that has since been renamed. What does the view answer with?"
+    options:
+      - text: The name it was created with, while its definition now reads the new column aliased to the old name
+        correct: true
+      - The new name, which the view picked up with the rename
+      - An error, because the view's definition no longer parses
+      - Null for that column, until the view is recreated
+    explain: "References inside a view are by column number, so a rename cannot break one and cannot fix one either. That is useful at three in the morning and it is also how a schema ends up with two names for one thing."
+  - id: e-rn-sqlite
+    question: "SQLite renames a column that a view selects. What happens to the view?"
+    options:
+      - text: Its stored SQL is rewritten to the new name, so a query asking for the old output name fails
+        correct: true
+      - It keeps its own column name, as in PostgreSQL
+      - It is dropped, because SQLite cannot rewrite a view definition
+      - It stops working until legacy_alter_table is turned on
+    explain: "SQLite stores the schema as text and edits it, so the rename reaches into the view and takes its output name with it. MySQL behaves like PostgreSQL here: the reader breaks with an unknown column error, and a view with the old names is the same shim."
+  - id: e-rn-plan
+    question: "What is the order of the steps in the two-column route?"
+    options:
+      - text: Add the column, backfill it, sync both ways, migrate the readers and writers, drop the triggers, drop the old column
+        correct: true
+      - Rename the column, add a view with the old name, migrate the code, drop the view
+      - Add the column, drop the old one, backfill from a backup, add the sync
+      - Rename the column and add the old name back as a generated column, then migrate the code
+    explain: "Every step has to leave the schema usable by both the old and the new code, which is what makes the route safe to stop halfway. The triggers come out before the column they name, or the next write finds a field that is no longer there."
+  - id: e-dc-auto-vs-normal
+    question: "An index and a view both read the same column. What does the catalog record for each?"
+    options:
+      - text: An automatic dependency for the index, which is dropped with the column silently, and a normal one for the view, which refuses the drop
+        correct: true
+      - A normal dependency for both, so both refuse the drop
+      - An internal dependency for the index and a normal one for the view
+      - An automatic dependency for both, so neither is mentioned
+    explain: "An index, a default, a single-column check and a primary key are part of the column's definition, so they go with it. A view is a separate object someone else may be using, so the statement is refused on its account."
+  - id: e-dc-check-twice
+    question: "A single-column check constraint appears twice in the dependency list for that column, once as automatic and once as normal. Why?"
+    options:
+      - text: Because the constraint is attached to the column, which is the automatic row, and its expression reads the column, which is the normal one
+        correct: true
+      - Because the listing counts both the constraint and the index behind it
+      - Because the constraint is recorded once for the table and once for the column
+      - Because it is a duplicate row, which VACUUM will remove
+    explain: "For a single-column check both rows point at the same place, which is why the drop is not refused on its account. A check reading two columns has its normal row against each of them."
+  - id: e-dc-transitive
+    question: "The DETAIL of a refused column drop has a line saying that one view depends on another view. What is it telling you?"
+    options:
+      - text: That the dependency is transitive, and CASCADE would walk past the first view to the second
+        correct: true
+      - That the second view has to be dropped before the first one can be
+      - That the two views are the same object under two names
+      - That the second view does not read the column and can be ignored
+    explain: "PostgreSQL walks the graph and prints every edge it found, so a line can be about an object depending on another object rather than on the column. That is the warning that CASCADE reaches further than the list of direct dependents."
+  - id: e-dc-which-function
+    question: "Three functions read the same column: one PL/pgSQL with a quoted body, one SQL with a quoted body, one SQL written with BEGIN ATOMIC. Which one does the catalog know about?"
+    options:
+      - text: The BEGIN ATOMIC one, because a standard SQL body is parsed at creation time and stored as a parse tree
+        correct: true
+      - Both SQL ones, because SQL function bodies are always parsed
+      - All three, because a function body is always checked against the schema
+      - None, because a function never depends on a table
+    explain: "A quoted body is a string that is parsed when the function runs, so there is nothing to record a dependency against. The BEGIN ATOMIC form is a dependent object like a view, and the drop is refused on its account."
+  - id: e-dc-surviving-function
+    question: "A column is dropped with CASCADE. A PL/pgSQL function whose body reads it is untouched. When do you find out?"
+    options:
+      - text: When something calls it, as a column does not exist error pointing at a line inside the body
+        correct: true
+      - At the drop, which reports the function in its notice
+      - At the next ANALYZE, which revalidates function bodies
+      - Never, because PL/pgSQL returns null for a missing column
+    explain: "Nothing recorded that the function read the column, so nothing refused the drop and nothing reported it. Prepared statements in a pool, application SQL, dashboards and nightly reports are all in the same category."
+  - id: e-dc-rollback-trick
+    question: "You want the exact list of what CASCADE would drop, before committing to it. What do you do?"
+    options:
+      - text: Run the drop with CASCADE inside a transaction, read the notice, and roll back
+        correct: true
+      - Read pg_depend and work out the closure by hand
+      - Restore last night's backup to a scratch database and try it there
+      - Nothing - CASCADE reports only after it has committed
+    explain: "DDL in PostgreSQL is transactional, so this gives you the full notice with the objects named in dependency order and leaves the database exactly as it was. The only cost is the moment of AccessExclusiveLock while it runs."
+  - id: e-dc-parent-cascade
+    question: "DROP TABLE parent CASCADE is run on a table a child references. What is the child like afterwards?"
+    options:
+      - text: Unchanged in its rows and missing its constraint, so the column no longer guarantees anything
+        correct: true
+      - Dropped as well, because it depends on the parent
+      - Emptied, because its rows pointed at rows that no longer exist
+      - Unchanged, with the constraint marked not valid
+    explain: "The dependent object is the constraint rather than the table, so that is what CASCADE drops, and the notice says so in as many words. It is the kind of thing to find in the notice rather than six months later."
+  - id: e-dc-generated-dependent
+    question: "A stored generated column is computed from another column of the same table, and that column is dropped with CASCADE. What does the notice say was dropped?"
+    options:
+      - text: The generated column, which is the one case where CASCADE removes part of a table rather than a whole object
+        correct: true
+      - The whole table, since a generated column cannot exist without its source
+      - Nothing - a generated column is an automatic dependent and goes silently
+      - The expression, leaving the column in place holding its last computed values
+    explain: "A generated column has a normal dependency on the columns its expression reads, so the plain drop is refused and CASCADE takes the column with it."
+  - id: e-dc-replay-grants
+    question: "A column two views read has to change type, so the views are dropped and recreated from pg_get_viewdef. What does that not carry over?"
+    options:
+      - text: The grants, comments, policies and owner, because the recreated views are new objects
+        correct: true
+      - The view definitions, which have to be remembered from somewhere else
+      - The rows, which are lost when the views are dropped
+      - The dependency rows, which have to be written into pg_depend by hand
+    explain: "pg_get_viewdef renders the stored parse tree, so the queries come back exactly. What a new object does not inherit is its ACL, which is how a migration reports success and the application loses access at the same moment."
+  - id: e-dc-engines
+    question: "A column is dropped out from under a view that reads it. What do MySQL and SQLite do?"
+    options:
+      - text: MySQL allows it and the view fails when it is next selected from, while SQLite refuses the whole statement
+        correct: true
+      - Both refuse, as PostgreSQL does
+      - Both allow it, and both rewrite the view to leave the column out
+      - MySQL refuses and SQLite drops the view along with the column
+    explain: "MySQL records which tables a view reads in information_schema.view_table_usage and does not act on it, so there is nothing to say RESTRICT or CASCADE to. SQLite checks the whole schema and gives up if the column is mentioned anywhere it cannot fix, so the fix there is to drop the index or the view yourself first."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the tables it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. A command tag goes to standard output and an error or a notice to standard error, so a refusal has to be redirected before it can be filtered or written to a file.
+  tasks:
+    - id: p-what-it-cost
+      title: Four changes, and which of them moved the file
+      goal: |
+        Work in `/home/learner/lab/exam-live/cost`. The setup has built `xa_t (id int PRIMARY KEY, v varchar(10), amount numeric(10,2), n text)` with a hundred thousand rows in it.
+
+        Make four changes, reading `pg_relation_filenode` around each one so you can say which of them rewrote the table. Add a nullable `note text`, then add `flag boolean NOT NULL DEFAULT false`. Then widen `v` to `varchar(20)`, then change `amount` to `numeric(12,4)`.
+
+        Then ask for `n` as an `integer` with no cast, keeping the two lines the server answers with, and do it properly with a `USING` expression. Finally drop `note`, and run one statement that adds `flag` again and drops a column called `gone`, neither of which it should have to do, in the form that makes a migration script runnable twice.
+
+        Write seven files:
+
+        - `free.txt`: one line, two booleans - whether the file node survived the `note` column and whether it survived the `flag` column.
+        - `missing.txt`: one line, `atthasmissing|attmissingval` for `flag`.
+        - `widen.txt`: one line, two booleans - whether the file node survived the `varchar` change and whether it survived the `numeric` change.
+        - `err.txt`: two lines, the refusal of the bare type change and the hint under it.
+        - `drop.txt`: one line, `moved|dropped` - whether the file node survived the drop of `note`, and how many columns of the table are marked as dropped in the catalog.
+        - `cols.txt`: one line per live column, `name|type`, in column number order, with `format_type` giving the type.
+        - `idem.txt`: two lines, the notices from the statement that had nothing to do.
+      folder: /home/learner/lab/exam-live/cost
+      setup: |
+        mkdir -p /home/learner/lab/exam-live/cost
+        rm -f /home/learner/lab/exam-live/cost/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xa_t CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xa_t (id int PRIMARY KEY, v varchar(10), amount numeric(10,2), n text)" 2>/dev/null
+        psql -q -c "INSERT INTO xa_t SELECT g, 'v' || g, g / 100.0, g::text FROM generate_series(1,100000) g" 2>/dev/null
+      hints:
+        - 'A shell variable holding the file node from before the statement can be compared in a query after it.'
+        - 'The missing value is an array column, so it prints with braces around it.'
+        - 'IF NOT EXISTS and IF EXISTS turn a statement that has nothing to do into a notice, and a notice is on standard error.'
+      checks:
+        - name: Both column additions left the file alone
+          run: cd /home/learner/lab/exam-live/cost && test -s free.txt && cat free.txt
+          expect: "t|t"
+        - name: The default for the rows that never saw it is in the catalog
+          run: cd /home/learner/lab/exam-live/cost && test -s missing.txt && cat missing.txt
+          expect: "t|{f}"
+        - name: One type change was free and the other was not
+          run: cd /home/learner/lab/exam-live/cost && test -s widen.txt && cat widen.txt
+          expect: "t|f"
+        - name: The server would not guess the cast and said what to write
+          run: cd /home/learner/lab/exam-live/cost && test -s err.txt && cat err.txt
+          expect: |
+            ERROR:  column "n" cannot be cast automatically to type integer
+            HINT:  You might need to specify "USING n::integer".
+        - name: The drop kept the bytes and left a row in the catalog
+          run: cd /home/learner/lab/exam-live/cost && test -s drop.txt && cat drop.txt
+          expect: "t|1"
+        - name: Five live columns with the types the changes left them
+          run: cd /home/learner/lab/exam-live/cost && test -s cols.txt && cat cols.txt
+          expect: |
+            id|integer
+            v|character varying(20)
+            amount|numeric(12,4)
+            n|integer
+            flag|boolean
+        - name: The statement with nothing to do said so twice and succeeded
+          run: cd /home/learner/lab/exam-live/cost && test -s idem.txt && cat idem.txt
+          expect: |
+            NOTICE:  column "flag" of relation "xa_t" already exists, skipping
+            NOTICE:  column "gone" of relation "xa_t" does not exist, skipping
+      solution: |
+        cd /home/learner/lab/exam-live/cost
+        F=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -c "ALTER TABLE xa_t ADD COLUMN note text"
+        A=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -c "ALTER TABLE xa_t ADD COLUMN flag boolean NOT NULL DEFAULT false"
+        B=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -tA -F '|' -c "select $F = $A, $A = $B" > free.txt
+        psql -q -tA -F '|' -c "select atthasmissing, attmissingval from pg_attribute where attrelid = 'xa_t'::regclass and attname = 'flag'" > missing.txt
+        psql -q -c "ALTER TABLE xa_t ALTER COLUMN v TYPE varchar(20)"
+        C=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -c "ALTER TABLE xa_t ALTER COLUMN amount TYPE numeric(12,4)"
+        D=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -tA -F '|' -c "select $B = $C, $C = $D" > widen.txt
+        psql -c "ALTER TABLE xa_t ALTER COLUMN n TYPE integer" 2>&1 | head -2 > err.txt
+        psql -q -c "ALTER TABLE xa_t ALTER COLUMN n TYPE integer USING n::integer"
+        E=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -c "ALTER TABLE xa_t DROP COLUMN note"
+        G=$(psql -q -tAc "select pg_relation_filenode('xa_t')")
+        psql -q -tA -F '|' -c "select $E = $G, (select count(*) from pg_attribute where attrelid = 'xa_t'::regclass and attisdropped)" > drop.txt
+        psql -q -tA -F '|' -c "select attname, format_type(atttypid, atttypmod) from pg_attribute where attrelid = 'xa_t'::regclass and attnum > 0 and not attisdropped order by attnum" > cols.txt
+        psql -q -c "ALTER TABLE xa_t ADD COLUMN IF NOT EXISTS flag boolean" -c "ALTER TABLE xa_t DROP COLUMN IF EXISTS gone" > idem.txt 2>&1
+        cat free.txt missing.txt widen.txt err.txt drop.txt cols.txt idem.txt
+    - id: p-not-null-two-ways
+      title: A promise about two hundred thousand rows
+      goal: |
+        Work in `/home/learner/lab/exam-live/notnull`. The setup has built `xa_n (id int PRIMARY KEY, pad text, email text)` with two hundred thousand rows, every `pad` filled in and every `email` null.
+
+        Make both columns `NOT NULL`, by the two different routes.
+
+        For `email`, ask for the constraint first and keep the refusal. Then fill the column in with `u` followed by the id, in batches of fifty thousand chosen by the key, in a loop that prints `batch ` and the number of rows each round and stops when a round comes back empty. Then ask for the constraint again.
+
+        For `pad`, take the older route. Add a check constraint called `xa_pad_chk` saying the column is not null, as not valid. Read the lock its validation takes, from inside a transaction you roll back, then validate it for real and read the flag that says it is validated. Then make the column `NOT NULL` and drop the scaffolding.
+
+        Write seven files:
+
+        - `refused.txt`: one line, the refusal from the first attempt on `email`.
+        - `loop.txt`: one line per round of the backfill.
+        - `lock.txt`: one line, the lock mode the validation holds on the table.
+        - `conv.txt`: one line, `convalidated` for `xa_pad_chk` after the real validation.
+        - `defs.txt`: one line per not-null constraint on the table, `name|definition`, ordered by name, with `pg_get_constraintdef` giving the definition.
+        - `chk.txt`: one line, how many check constraints the table has left.
+        - `insert.txt`: one line, the first line of the refusal when a row with a null `email` is offered.
+      folder: /home/learner/lab/exam-live/notnull
+      setup: |
+        mkdir -p /home/learner/lab/exam-live/notnull
+        rm -f /home/learner/lab/exam-live/notnull/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xa_n CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xa_n (id int PRIMARY KEY, pad text, email text)" 2>/dev/null
+        psql -q -c "INSERT INTO xa_n SELECT g, 'p' || g, NULL FROM generate_series(1,200000) g" 2>/dev/null
+      hints:
+        - 'There is no LIMIT on UPDATE, so the rows for one batch are chosen by a subquery that has one, and a CTE around the statement turns the row count into a value the shell can read.'
+        - 'A whole transaction can go in one -c string, and psql prints the result of the last query in it.'
+        - 'A validated check saying the column is never null is proof enough for SET NOT NULL, and the check is dropped after that statement rather than before it.'
+      checks:
+        - name: The first attempt found a null and stopped
+          run: cd /home/learner/lab/exam-live/notnull && test -s refused.txt && cat refused.txt
+          expect: 'ERROR:  column "email" of relation "xa_n" contains null values'
+        - name: Four batches and a round that found nothing
+          run: cd /home/learner/lab/exam-live/notnull && test -s loop.txt && cat loop.txt
+          expect: |
+            batch 50000
+            batch 50000
+            batch 50000
+            batch 50000
+            batch 0
+        - name: The validation scans under a lock readers and writers walk past
+          run: cd /home/learner/lab/exam-live/notnull && test -s lock.txt && cat lock.txt
+          expect: "ShareUpdateExclusiveLock"
+        - name: The check covers every row that was already there
+          run: cd /home/learner/lab/exam-live/notnull && test -s conv.txt && cat conv.txt
+          expect: "t"
+        - name: Three not-null constraints, each printed as two words and a name
+          run: cd /home/learner/lab/exam-live/notnull && test -s defs.txt && cat defs.txt
+          expect: |
+            xa_n_email_not_null|NOT NULL email
+            xa_n_id_not_null|NOT NULL id
+            xa_n_pad_not_null|NOT NULL pad
+        - name: The scaffolding was taken down afterwards
+          run: cd /home/learner/lab/exam-live/notnull && test -s chk.txt && cat chk.txt
+          expect: "0"
+        - name: A null is refused by the column rather than by the check
+          run: cd /home/learner/lab/exam-live/notnull && test -s insert.txt && cat insert.txt
+          expect: 'ERROR:  null value in column "email" of relation "xa_n" violates not-null constraint'
+      solution: |
+        cd /home/learner/lab/exam-live/notnull
+        psql -c "ALTER TABLE xa_n ALTER COLUMN email SET NOT NULL" 2>&1 | head -1 > refused.txt
+        while true; do N=$(psql -q -tAc "WITH u AS (UPDATE xa_n SET email = 'u' || id WHERE id IN (SELECT id FROM xa_n WHERE email IS NULL LIMIT 50000) RETURNING 1) SELECT count(*) FROM u"); echo "batch $N"; test "$N" -gt 0 || break; done > loop.txt
+        psql -q -c "ALTER TABLE xa_n ALTER COLUMN email SET NOT NULL"
+        psql -q -c "ALTER TABLE xa_n ADD CONSTRAINT xa_pad_chk CHECK (pad IS NOT NULL) NOT VALID"
+        psql -q -tA -c "BEGIN; ALTER TABLE xa_n VALIDATE CONSTRAINT xa_pad_chk; SELECT mode FROM pg_locks WHERE relation = 'xa_n'::regclass AND locktype = 'relation'; ROLLBACK" > lock.txt
+        psql -q -c "ALTER TABLE xa_n VALIDATE CONSTRAINT xa_pad_chk"
+        psql -q -tAc "select convalidated from pg_constraint where conname = 'xa_pad_chk'" > conv.txt
+        psql -q -c "ALTER TABLE xa_n ALTER COLUMN pad SET NOT NULL"
+        psql -q -c "ALTER TABLE xa_n DROP CONSTRAINT xa_pad_chk"
+        psql -q -tA -F '|' -c "select conname, pg_get_constraintdef(oid) from pg_constraint where conrelid = 'xa_n'::regclass and contype = 'n' order by conname" > defs.txt
+        psql -q -tAc "select count(*) from pg_constraint where conrelid = 'xa_n'::regclass and contype = 'c'" > chk.txt
+        psql -c "INSERT INTO xa_n (id, pad, email) VALUES (200001, 'p', NULL)" 2>&1 | head -1 > insert.txt
+        cat refused.txt loop.txt lock.txt conv.txt defs.txt chk.txt insert.txt
+    - id: p-the-queue
+      title: The lock, the queue and the deadline
+      goal: |
+        Work in `/home/learner/lab/exam-live/queue`. The setup has built `xa_q (id int PRIMARY KEY, v text)` with two thousand rows.
+
+        First read three lock modes, each inside its own transaction that you roll back: the mode an `ADD COLUMN` holds on the table, the mode a plain `CREATE INDEX` holds, and the mode a `select count(*)` holds. The third one answers with its own count as well as the mode, and only the mode belongs in the file.
+
+        Then build the pileup. Start a session in the background that reads the table inside a transaction and then sleeps for eight seconds. Wait until its lock is there rather than sleeping for a guess. Start an `ALTER TABLE xa_q ADD COLUMN c int` in the background, keeping its output in a file, and wait until it is waiting. Start a `select count(*)` in the background and wait until two sessions are waiting. Read the three locks on the table and count the blocked sessions. Then cancel the waiting schema change and keep what it printed.
+
+        Finally, with a reader holding the table again, run the change with a two hundred millisecond `lock_timeout` and keep the one line it prints, ask for the lock with `NOWAIT` and keep the one line that prints, and then land the change with a retry loop that keeps trying until it gets in.
+
+        Write seven files:
+
+        - `modes.txt`: three lines, the three lock modes in the order above.
+        - `pileup.txt`: three lines, `mode|granted` for every lock on the table, granted rows first and then by mode.
+        - `blocked.txt`: one line, how many sessions have a non-empty `pg_blocking_pids` while the pileup stands.
+        - `cancelled.txt`: one line, what the cancelled schema change printed.
+        - `tmo.txt`: one line, what the change with a deadline printed.
+        - `nowait.txt`: one line, what the `NOWAIT` request printed.
+        - `cols.txt`: one line per column of the table once the change is in.
+      folder: /home/learner/lab/exam-live/queue
+      setup: |
+        mkdir -p /home/learner/lab/exam-live/queue
+        rm -f /home/learner/lab/exam-live/queue/*.txt /home/learner/lab/exam-live/queue/*.out
+        psql -q -c "DROP TABLE IF EXISTS xa_q CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xa_q (id int PRIMARY KEY, v text)" 2>/dev/null
+        psql -q -c "INSERT INTO xa_q SELECT g, 'v' || g FROM generate_series(1,2000) g" 2>/dev/null
+      hints:
+        - 'A whole transaction fits in one -c string, and psql prints every result in it, so a read that answers with a count of its own needs the last line of the output rather than all of it.'
+        - 'An until loop that asks pg_locks for the count it is waiting for, with a tenth of a second between tries, is how you wait for a state instead of guessing an interval.'
+        - 'psql reports an error and still exits zero unless it is told otherwise, which is what the retry loop has to test.'
+      checks:
+        - name: Three statements, three different modes
+          run: cd /home/learner/lab/exam-live/queue && test -s modes.txt && cat modes.txt
+          expect: |
+            AccessExclusiveLock
+            ShareLock
+            AccessShareLock
+        - name: A reader with the table, a change waiting and a reader stuck behind it
+          run: cd /home/learner/lab/exam-live/queue && test -s pileup.txt && cat pileup.txt
+          expect: |
+            AccessShareLock|t
+            AccessExclusiveLock|f
+            AccessShareLock|f
+        - name: Two sessions were blocked, not one
+          run: cd /home/learner/lab/exam-live/queue && test -s blocked.txt && cat blocked.txt
+          expect: "2"
+        - name: The waiting change was cancelled on request
+          run: cd /home/learner/lab/exam-live/queue && test -s cancelled.txt && cat cancelled.txt
+          expect: "ERROR:  canceling statement due to user request"
+        - name: The deadline gave up on its own
+          run: cd /home/learner/lab/exam-live/queue && test -s tmo.txt && cat tmo.txt
+          expect: "ERROR:  canceling statement due to lock timeout"
+        - name: Asking without waiting failed in one round trip
+          run: cd /home/learner/lab/exam-live/queue && test -s nowait.txt && cat nowait.txt
+          expect: 'ERROR:  could not obtain lock on relation "xa_q"'
+        - name: The change landed in the end
+          run: cd /home/learner/lab/exam-live/queue && test -s cols.txt && cat cols.txt
+          expect: |
+            id
+            v
+            c
+      solution: |
+        cd /home/learner/lab/exam-live/queue
+        psql -q -tA -c "BEGIN; ALTER TABLE xa_q ADD COLUMN c1 int; SELECT mode FROM pg_locks WHERE relation = 'xa_q'::regclass AND locktype = 'relation'; ROLLBACK" > modes.txt
+        psql -q -tA -c "BEGIN; CREATE INDEX xa_q_v ON xa_q (v); SELECT mode FROM pg_locks WHERE relation = 'xa_q'::regclass AND locktype = 'relation'; ROLLBACK" >> modes.txt
+        psql -q -tA -c "BEGIN; SELECT count(*) FROM xa_q; SELECT mode FROM pg_locks WHERE relation = 'xa_q'::regclass AND locktype = 'relation'; ROLLBACK" | tail -1 >> modes.txt
+        (printf "BEGIN;\nselect count(*) from xa_q;\nselect pg_sleep(8);\nCOMMIT;\n" | psql -q -tA > /dev/null 2>&1) &
+        until psql -tAc "select count(*) from pg_locks where relation = 'xa_q'::regclass and mode = 'AccessShareLock'" | grep -qx 1; do sleep 0.1; done
+        (psql -q -c "ALTER TABLE xa_q ADD COLUMN c int" > alter.out 2>&1) &
+        until psql -tAc "select count(*) from pg_locks where relation = 'xa_q'::regclass and not granted" | grep -qx 1; do sleep 0.1; done
+        (psql -q -tAc "select count(*) from xa_q" > /dev/null 2>&1) &
+        until psql -tAc "select count(*) from pg_locks where relation = 'xa_q'::regclass and not granted" | grep -qx 2; do sleep 0.1; done
+        psql -q -tA -F '|' -c "select mode, granted from pg_locks where relation = 'xa_q'::regclass and locktype = 'relation' order by granted desc, mode" > pileup.txt
+        psql -q -tAc "select count(*) from pg_stat_activity where cardinality(pg_blocking_pids(pid)) > 0" > blocked.txt
+        psql -q -tAc "select pg_cancel_backend(pid) from pg_stat_activity where wait_event_type = 'Lock' and query like 'ALTER TABLE%'" > /dev/null
+        wait
+        cp alter.out cancelled.txt
+        (printf "BEGIN;\nselect count(*) from xa_q;\nselect pg_sleep(4);\nCOMMIT;\n" | psql -q -tA > /dev/null 2>&1) &
+        until psql -tAc "select count(*) from pg_locks where relation = 'xa_q'::regclass and mode = 'AccessShareLock'" | grep -qx 1; do sleep 0.1; done
+        psql -q -c "SET lock_timeout = 200" -c "ALTER TABLE xa_q ADD COLUMN c int" 2>&1 | head -1 > tmo.txt
+        psql -q -c "BEGIN; LOCK TABLE xa_q IN ACCESS EXCLUSIVE MODE NOWAIT; ROLLBACK" 2>&1 | head -1 > nowait.txt
+        until psql -q -v ON_ERROR_STOP=1 -c "SET lock_timeout = 200" -c "ALTER TABLE xa_q ADD COLUMN c int" 2> /dev/null; do sleep 1; done
+        wait
+        psql -q -tAc "select attname from pg_attribute where attrelid = 'xa_q'::regclass and attnum > 0 and not attisdropped order by attnum" > cols.txt
+        cat modes.txt pileup.txt blocked.txt cancelled.txt tmo.txt nowait.txt cols.txt
+    - id: p-rename-then-drop
+      title: A rename, and what the catalog knew about it
+      goal: |
+        Work in `/home/learner/lab/exam-live/rename`. The setup has built `xa_r (id int PRIMARY KEY, email text, note text)` with a thousand rows, a view `xa_rv` selecting `id` and `email` from it, and a check constraint `xa_email_chk` saying the email is not the empty string.
+
+        Rename `email` to `email_address`, then find out what that did and did not break. Read what a reader that still asks for `email` from the table gets. Read the column names the view answers with. Read every dependency the catalog records on the renamed column, as `deptype|description`, ordered by both fields.
+
+        Then try to drop the column, keeping the three lines of the refusal. Run the same drop with CASCADE inside a transaction you roll back, keeping the notice, and show the view is still there. Then do it for real and show what went.
+
+        Write eight files:
+
+        - `broken.txt`: one line, the first line of what the old reader gets.
+        - `view.txt`: one line per column the view has, in order.
+        - `deps.txt`: one line per dependency on the renamed column.
+        - `err.txt`: three lines, the refusal of the plain drop.
+        - `notice.txt`: one line, the notice the CASCADE printed inside the transaction.
+        - `rolled.txt`: one line, how many relations called `xa_rv` exist after the rollback.
+        - `after.txt`: one line, `view|check` - how many relations called `xa_rv` and how many constraints called `xa_email_chk` exist after the real drop.
+        - `cols.txt`: one line per column the table has left.
+      folder: /home/learner/lab/exam-live/rename
+      setup: |
+        mkdir -p /home/learner/lab/exam-live/rename
+        rm -f /home/learner/lab/exam-live/rename/*.txt
+        psql -q -c "DROP TABLE IF EXISTS xa_r CASCADE" 2>/dev/null
+        psql -q -c "CREATE TABLE xa_r (id int PRIMARY KEY, email text, note text)" 2>/dev/null
+        psql -q -c "INSERT INTO xa_r SELECT g, 'user' || g || '@example.com', 'n' FROM generate_series(1,1000) g" 2>/dev/null
+        psql -q -c "CREATE VIEW xa_rv AS SELECT id, email FROM xa_r" 2>/dev/null
+        psql -q -c "ALTER TABLE xa_r ADD CONSTRAINT xa_email_chk CHECK (email <> '')" 2>/dev/null
+      hints:
+        - 'The referenced column is refobjsubid in pg_depend, and attnum in pg_attribute is the number to match it against.'
+        - 'A view has columns of its own in pg_attribute, under the view name.'
+        - 'DDL is transactional, so BEGIN, the CASCADE and ROLLBACK can all go in one psql invocation, and with -q the notice is the only thing it prints.'
+      checks:
+        - name: The reader that was not changed cannot find the column
+          run: cd /home/learner/lab/exam-live/rename && test -s broken.txt && cat broken.txt
+          expect: 'ERROR:  column "email" does not exist'
+        - name: The view still answers under the names it was created with
+          run: cd /home/learner/lab/exam-live/rename && test -s view.txt && cat view.txt
+          expect: |
+            id
+            email
+        - name: Three dependencies, two of them the one constraint
+          run: cd /home/learner/lab/exam-live/rename && test -s deps.txt && cat deps.txt
+          expect: |
+            a|constraint xa_email_chk on table xa_r
+            n|constraint xa_email_chk on table xa_r
+            n|rule _RETURN on view xa_rv
+        - name: The plain drop was refused on the view's account
+          run: cd /home/learner/lab/exam-live/rename && test -s err.txt && cat err.txt
+          expect: |
+            ERROR:  cannot drop column email_address of table xa_r because other objects depend on it
+            DETAIL:  view xa_rv depends on column email_address of table xa_r
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+        - name: The cascade named the view before anything happened to it
+          run: cd /home/learner/lab/exam-live/rename && test -s notice.txt && cat notice.txt
+          expect: "NOTICE:  drop cascades to view xa_rv"
+        - name: The rollback put the view back
+          run: cd /home/learner/lab/exam-live/rename && test -s rolled.txt && cat rolled.txt
+          expect: "1"
+        - name: The real drop took the view and the constraint
+          run: cd /home/learner/lab/exam-live/rename && test -s after.txt && cat after.txt
+          expect: "0|0"
+        - name: Two columns left, in the order they were added
+          run: cd /home/learner/lab/exam-live/rename && test -s cols.txt && cat cols.txt
+          expect: |
+            id
+            note
+      solution: |
+        cd /home/learner/lab/exam-live/rename
+        psql -q -c "ALTER TABLE xa_r RENAME COLUMN email TO email_address"
+        psql -c "SELECT id, email FROM xa_r WHERE id = 1" 2>&1 | head -1 > broken.txt
+        psql -q -tAc "select attname from pg_attribute where attrelid = 'xa_rv'::regclass and attnum > 0 order by attnum" > view.txt
+        psql -q -tA -F '|' -c "select d.deptype, pg_describe_object(d.classid, d.objid, d.objsubid) from pg_depend d where d.refclassid = 'pg_class'::regclass and d.refobjid = 'xa_r'::regclass and d.refobjsubid = (select attnum from pg_attribute where attrelid = 'xa_r'::regclass and attname = 'email_address') order by 1, 2" > deps.txt
+        psql -c "ALTER TABLE xa_r DROP COLUMN email_address" 2>&1 | head -3 > err.txt
+        psql -q -c "BEGIN; ALTER TABLE xa_r DROP COLUMN email_address CASCADE; ROLLBACK" > notice.txt 2>&1
+        psql -q -tAc "select count(*) from pg_class where relname = 'xa_rv'" > rolled.txt
+        psql -q -c "ALTER TABLE xa_r DROP COLUMN email_address CASCADE" > /dev/null 2>&1
+        psql -q -tA -F '|' -c "select (select count(*) from pg_class where relname = 'xa_rv'), (select count(*) from pg_constraint where conname = 'xa_email_chk')" > after.txt
+        psql -q -tAc "select attname from pg_attribute where attrelid = 'xa_r'::regclass and attnum > 0 and not attisdropped order by attnum" > cols.txt
+        cat broken.txt view.txt deps.txt err.txt notice.txt rolled.txt after.txt cols.txt

@@ -11,7 +11,7 @@ const COURSES = join(import.meta.dir, "../../../../../courses")
 describe("CourseIcon", () => {
   it("draws every course's logo, as one filled path in the text colour", () => {
     const icons = readdirSync(COURSES).map((c) => /^icon: (\S+)$/m.exec(readFileSync(join(COURSES, c, "course.yaml"), "utf8"))?.[1])
-    expect(icons.sort()).toEqual(["docker", "git", "kubernetes", "linux", "rust", "rust"])
+    expect(icons.sort()).toEqual(["docker", "git", "kubernetes", "linux", "postgresql", "rust", "rust"])
     for (const icon of icons as CourseIconName[]) {
       const svg = renderToStaticMarkup(<CourseIcon icon={icon} />)
       expect(svg).toContain('viewBox="0 0 24 24"')

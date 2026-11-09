@@ -1,0 +1,1274 @@
+id: monitoring-exam
+title: "[[monitoring]] exam: the counters, the live view, the log and the health check"
+intro: |
+  Questions on the statement store and what a statement's identity is, on the one row per process the server is running and what each state means, on the log as the only place that can say what was slow at three in the morning, on the relation and index counters and the three columns that are not counters at all, on the block counters and the famous ratio that cannot be interpreted, on what a connection costs and what a pooler changes, and on the handful of numbers worth waking somebody for. Fifteen drawn per attempt.
+
+  The practical part asks you to install the statement store and rank what you find, to read a blocked session and name what is holding it, to turn on the log and read one statement out of it, and to build a health check whose thresholds live in the database.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-mo-pss-two-halves
+    question: "CREATE EXTENSION pg_stat_statements succeeded and every read of the view then failed. What is wrong?"
+    options:
+      - text: The library was never loaded by the postmaster, and the extension is only half the job
+        correct: true
+      - The extension was created in the wrong database, so the view belongs to another one
+      - The view needs a superuser, and the role that created the extension is not one
+      - The counters are empty until a statement finishes, and the view errors while it is empty
+    explain: "Creating the extension makes the catalog entries. Loading the library is what makes them work, and it has to happen at startup."
+  - id: e-mo-pss-restart
+    question: "What does it take to load the pg_stat_statements library?"
+    options:
+      - text: Putting it in shared_preload_libraries and restarting the server
+        correct: true
+      - A LOAD statement in the session that wants to read the view
+      - A reload, since shared_preload_libraries is a sighup setting
+      - Nothing, since the extension loads the library when it is created
+    explain: "It hooks the executor and its entries live in shared memory sized at startup, so nothing short of a restart will do."
+  - id: e-mo-pss-which-half
+    question: "Which message means the library is loaded and the extension is not?"
+    options:
+      - text: A complaint that the relation pg_stat_statements does not exist
+        correct: true
+      - A message naming shared_preload_libraries
+      - A message about the extension not being available
+      - A permission denied on the view
+    explain: "The two halves fail in two distinguishable ways, and the relation complaint is the one that means you have a library and no catalog entries in this database."
+  - id: e-mo-pss-diagnostic
+    question: "You cannot read the view and want to know whether the library is loaded. What answers it from an ordinary session?"
+    options:
+      - text: Counting the pg_settings rows whose name begins with the library's name, where zero means never loaded and five means loaded
+        correct: true
+      - Reading pg_extension, which lists the libraries the server has loaded
+      - Reading pg_available_extensions, which shows the installed version
+      - Looking for the library file on disk with pg_ls_dir
+    explain: "A loaded library contributes its settings to pg_settings whatever the extension catalog says, which makes a count of them the diagnostic that always works."
+  - id: e-mo-pss-identity
+    question: "Two statements differ only in a constant and in their whitespace. How many rows do they make?"
+    options:
+      - text: One, because the identity of a statement is its parse tree with the constants replaced
+        correct: true
+      - Two, because the stored text is the first spelling the server saw
+      - Two, because whitespace is part of the hash
+      - One, but only if both were run by the same role and the role is not part of the identity
+    explain: "Case and whitespace collapse and an IN list of any length collapses, while the user who ran it is kept, so the same text under two roles is two rows."
+  - id: e-mo-pss-text
+    question: "What text does the view show for a statement it has seen in three spellings?"
+    options:
+      - text: The first spelling the server saw, with the constants replaced by placeholders
+        correct: true
+      - A canonical form produced by the parser
+      - The most recent spelling, since each call overwrites the text
+      - The longest of the three, because the store keeps the fullest form
+    explain: "There is no canonical form in there. What you read is the first spelling, which is why the text in the view sometimes looks oddly formatted."
+  - id: e-mo-pss-blocks
+    question: "A table has been prewarmed and a statement scans all of it. What do the statement's block counters show?"
+    options:
+      - text: A shared_blks_hit equal to the table's relpages and nothing read
+        correct: true
+      - A shared_blks_read equal to relpages, since the scan read every page
+      - Both counters at about half of relpages, since the ring recycles buffers
+      - Nothing, since block counters need track_io_timing
+    explain: "The block counters are exact and they are the easiest numbers in the view to check against something you already know."
+  - id: e-mo-pss-ranking
+    question: "Which ranking answers where the server's time went?"
+    options:
+      - text: By total_exec_time, with the largest as a share of the sum saying whether there is one thing to fix
+        correct: true
+      - By mean_exec_time, since the slowest statement is the problem
+      - By calls, since the most frequent statement dominates
+      - By rows, since the statement that returns the most does the most work
+    explain: "Total time answers where the time went, calls answers what the server mostly does, and a mean on its own answers neither."
+  - id: e-mo-pss-empty
+    question: "The view returns no rows on a server that has been busy all day. What is the first thing to suspect?"
+    options:
+      - text: That pg_stat_statements.track is none, which looks exactly like a quiet server
+        correct: true
+      - That the counters were saved at shutdown and not read back
+      - That every entry was evicted, since eviction empties the store
+      - That the statements were all utility statements, which are not recorded
+    explain: "An empty view is not evidence of a quiet server, and the track setting is a plain session setting any superuser can change."
+  - id: e-mo-pss-toplevel
+    question: "What does pg_stat_statements.track = all add?"
+    options:
+      - text: A row for each statement inside a function, with toplevel false
+        correct: true
+      - Rows for utility statements, which the default leaves out
+      - Planning counters, which the default leaves at zero
+      - The parameter values, which the default replaces with placeholders
+    explain: "Utility statements are recorded by default and planning is not, and track = all is about nesting rather than about either of those."
+  - id: e-mo-pss-reset
+    question: "Which reset keeps every total and moves only one pair of columns?"
+    options:
+      - text: A reset with minmax_only, which clears the minimum and maximum and moves minmax_stats_since above stats_since
+        correct: true
+      - A reset with a queryid, which clears that statement's row
+      - A reset with no arguments, which clears the whole store
+      - A reset with a userid, which clears one role's statements
+    explain: "The two since columns are how you tell which kind of reset happened, and minmax_only is the one that keeps the history and throws away the extremes."
+  - id: e-mo-pss-eviction
+    question: "What happens at pg_stat_statements.max, and where do you see it?"
+    options:
+      - text: The least recently used entries are evicted in blocks, and the dealloc counter in the information view counts it
+        correct: true
+      - The oldest entries are overwritten one at a time, and nothing records it
+      - New statements stop being recorded, and a warning goes to the log
+      - The store is written to disk and emptied, and stats_reset moves
+    explain: "A dealloc counter that keeps climbing means the cap is too small for the number of distinct statements this server runs."
+  - id: e-mo-pss-save
+    question: "You restart the server cleanly and expect the statement counters to be empty. What do you find?"
+    options:
+      - text: The counters as they were, because pg_stat_statements.save is on by default and writes them at shutdown
+        correct: true
+      - The counters empty, because shared memory is reinitialized at startup
+      - The counters empty, because save only keeps the query texts
+      - The counters as they were, but with every queryid changed
+    explain: "A clean restart does not give you a clean slate. A crash does, which is the one case where the saved file is not read back."
+  - id: e-mo-act-nothing-installed
+    question: "What does it take to read pg_stat_activity?"
+    options:
+      - text: Nothing, since it is a catalog view on any server
+        correct: true
+      - The pg_stat_statements library, which it shares its shared memory with
+      - The pg_read_all_stats role, without which the view is empty
+      - track_activities on, without which the view does not exist
+    explain: "It is there on a server where nobody has created an extension, which is the first difference from the statement store."
+  - id: e-mo-act-not-sessions
+    question: "A count of rows in pg_stat_activity on an idle server gives seven. How many are connections?"
+    options:
+      - text: One, since five of the seven kinds of process are the server's own and have no database and no user
+        correct: true
+      - Seven, since every row is a session
+      - Six, since only the autovacuum launcher is not a session
+      - None, since an idle server has no sessions at all
+    explain: "A connection count that forgets the filter on backend_type reports a server with several connections when nobody is connected, which is why the filter is in every query in the lesson."
+  - id: e-mo-act-own-row
+    question: "What state does your own row always have?"
+    options:
+      - text: Active, running the query you are using to look
+        correct: true
+      - Idle, since the view is read between statements
+      - Idle in transaction, since reading the view opens one
+      - Whatever it was before the query started, since the snapshot predates it
+    explain: "Your own row is always there and always active, which is worth remembering before counting active sessions."
+  - id: e-mo-act-appname
+    question: "Which column of the view does the client control, and why does it matter?"
+    options:
+      - text: application_name, which is the only field that says which part of your system sent the statement
+        correct: true
+      - backend_type, which a client sets when it connects
+      - client_hostname, which the client sends with its startup packet
+      - query_id, which the driver computes and sends
+    explain: "Setting it well is the cheapest monitoring improvement an application can make, and it reaches the log through the prefix as well."
+  - id: e-mo-act-active-waiting
+    question: "A session is active and has a wait event. What is it doing?"
+    options:
+      - text: Waiting, not using a processor, and the wait event kind says where to look
+        correct: true
+      - Running on a processor, since active means running
+      - Nothing, since a wait event means the state is stale
+      - Waiting for the client, which is what every wait event means
+    explain: "Active with a wait event of the Lock kind is a session stuck behind somebody else, and active with Client and ClientRead is a session waiting for the next statement."
+  - id: e-mo-act-timestamps
+    question: "Four columns in the view are timestamps and none is a duration. What do you subtract them from?"
+    options:
+      - text: clock_timestamp(), because now() is the start of your own transaction
+        correct: true
+      - now(), which is the current time in every context
+      - statement_timestamp(), which is the only safe one
+      - The server's start time, which gives the age within the run
+    explain: "In a transaction that has been open for a minute, now() is a minute old, and every age computed from it is a minute short."
+  - id: e-mo-act-idle-in-xact
+    question: "Which idle in transaction session is the dangerous one?"
+    options:
+      - text: The one whose backend_xid is filled in, because it has written
+        correct: true
+      - The one with the oldest query text, because it did the most work
+      - The one with no wait event, because it is not even waiting for its client
+      - Every one equally, because the state is what holds the locks
+    explain: "A transaction that has written holds a transaction id, which pins the oldest id the whole cluster can clean up to, and a read only one at read committed holds nothing."
+  - id: e-mo-act-query-column
+    question: "A session is idle in transaction and its query column holds an expensive statement. What is it running?"
+    options:
+      - text: Nothing, because for a session that is not active the query column is the last statement that ran
+        correct: true
+      - That statement, which is why the state is idle in transaction
+      - That statement, but in a parallel worker rather than in the leader
+      - Nothing, and the column is empty for an idle session anyway
+    explain: "This is the single most misread column in the view, and the state is the only thing that says whether the text is a statement or a memory."
+  - id: e-mo-act-state-change
+    question: "Which column gives the age of an idle transaction to threshold on?"
+    options:
+      - text: state_change, which is when the session entered its current state
+        correct: true
+      - xact_start, which is when the transaction began
+      - query_start, which is when the last statement started
+      - backend_start, which is when the session connected
+    explain: "The transaction start answers how long the transaction has been open, and the state change answers how long nothing has been happening in it, which is the number that says it is abandoned."
+  - id: e-mo-act-blocking
+    question: "What does pg_blocking_pids return, and what makes it useful?"
+    options:
+      - text: The processes blocking one process, which joined back to the view names the blocker and its state
+        correct: true
+      - The processes one session is blocking, which is the other direction
+      - The locks a session holds, one row per lock
+      - The queue of waiters behind a lock, in order
+    explain: "The answer is often a transaction rather than a query, and the two row report that says who is stuck and that the blocker is sitting at a prompt is the one worth producing from memory."
+  - id: e-mo-act-parallel
+    question: "How does a parallel query appear in the view?"
+    options:
+      - text: As several rows sharing one leader_pid, each reporting the whole statement
+        correct: true
+      - As one row, since the workers are threads of the leader
+      - As one row per worker, each reporting its own share of the statement
+      - As one row whose leader_pid points at itself
+    explain: "One statement can be three rows, which matters before using this view to count what a server is running."
+  - id: e-mo-act-truncation
+    question: "track_activity_query_size is 1024 and a statement is twelve hundred characters. How much of it is in the view?"
+    options:
+      - text: One thousand and twenty three characters, because the limit includes the terminator
+        correct: true
+      - One thousand and twenty four characters exactly
+      - All of it, since the setting is a hint rather than a limit
+      - None of it, since a statement over the limit is replaced by a notice
+    explain: "That one byte is the explanation for a query column that ends in the middle of a word, and raising the setting needs a restart."
+  - id: e-mo-act-redacted
+    question: "A monitoring role with no grants reads the view. What does it see?"
+    options:
+      - text: Its own row in full and every other row with an empty state and a notice in place of the query text
+        correct: true
+      - An error about insufficient privilege
+      - Only its own row, with the others filtered out
+      - Everything, since the view is readable by anybody
+    explain: "It is a view that quietly redacts itself, and one grant of pg_read_all_stats unmasks the whole thing without making the role a superuser."
+  - id: e-mo-act-cancel-terminate
+    question: "Which function ends the statement and leaves the connection?"
+    options:
+      - text: pg_cancel_backend, and the terminate is the one that ends the connection
+        correct: true
+      - pg_terminate_backend, with its second argument set to zero
+      - Either of them, since both end the statement and the connection
+      - pg_cancel_backend, but only for a statement that is not in a transaction
+    explain: "Try the cancel first. The terminate takes an optional timeout in milliseconds so a script can find out whether the process is actually gone rather than only that the signal was sent."
+  - id: e-mo-act-timeouts
+    question: "Which of the five timeouts cancels a statement rather than ending the connection?"
+    options:
+      - text: statement_timeout and lock_timeout, while the two idle ones and transaction_timeout end the connection
+        correct: true
+      - All five end the connection, which is why each one names itself
+      - All five cancel the statement, and the client reconnects itself
+      - Only statement_timeout, since a lock wait cannot be interrupted
+    explain: "That is the difference between an error the application can retry and a connection it has to open again, and all five are in milliseconds and in the user context."
+  - id: e-mo-log-where
+    question: "log_directory names a directory inside the data directory and there is no such directory. Where is the log?"
+    options:
+      - text: In a file somebody else opened, because the collector is off and the packaging redirected the server's standard error into it
+        correct: true
+      - In the systemd journal, which the collector writes to when the directory is missing
+      - Nowhere, since a missing log_directory turns logging off
+      - In the data directory anyway, since the server creates it at startup
+    explain: "Three of the settings that look like they decide where the log goes exist only to tell the collector what to do, and pg_lsclusters names the file that is actually being written."
+  - id: e-mo-log-reading
+    question: "Why does sudo wc -l < /var/log/postgresql/postgresql-18-main.log fail?"
+    options:
+      - text: Because the redirection is done by your shell, which cannot open the file, before sudo is involved
+        correct: true
+      - Because wc cannot read from a redirection under sudo
+      - Because the file is mode six four zero and wc needs it to be readable by all
+      - Because sudo strips the redirection from the command line
+    explain: "Pass the file as an argument instead. The same trap catches every pipeline that reads a file only root can open."
+  - id: e-mo-log-threshold
+    question: "What does log_min_duration_statement = 0 do?"
+    options:
+      - text: Logs every statement, including the set that turned it on
+        correct: true
+      - Logs nothing, since zero is the sentinel for off
+      - Logs statements that took no measurable time
+      - Logs every statement but without its duration
+    explain: "Minus one means never and zero means always, and on a busy server zero is a way to lose a disk."
+  - id: e-mo-log-prefix-q
+    question: "What does the %q escape in log_line_prefix do?"
+    options:
+      - text: Everything after it is omitted for a process with no session, which is why a checkpoint line has no user
+        correct: true
+      - It quotes the fields that follow, so a parser can split them safely
+      - It prints the query id, which joins the line to the statement store
+      - It suppresses the line entirely for a process with no session
+    explain: "A log parser has to cope with both shapes of line, and the escape is how the server produces them from one prefix."
+  - id: e-mo-log-two-escapes
+    question: "Which two prefix escapes are worth adding to the default, and what do they give you?"
+    options:
+      - text: The application name, which says which part of your system sent the statement, and the transaction id, which is zero until a transaction writes
+        correct: true
+      - The session id and the line number, which make every line unique
+      - The host and the port, which say where the client connected from
+      - The query id and the plan id, which join the line to the statement store
+    explain: "A log with the application name in the prefix can be grouped by application and a log without it cannot."
+  - id: e-mo-log-three-settings
+    question: "log_duration and log_min_duration_statement are both on. How many lines does one statement write?"
+    options:
+      - text: One, because the threshold's line already contains the duration and the server does not write it twice
+        correct: true
+      - Two, one from each setting
+      - Two, but only for a statement over the threshold
+      - One, and it carries no statement text because log_duration wins
+    explain: "log_duration on its own is a privacy answer rather than a performance one, since it writes a duration with nothing to say what was slow."
+  - id: e-mo-log-statement-all
+    question: "Why is log_statement = all two lines per statement when a duration threshold is also set?"
+    options:
+      - text: Because the text is written before the statement runs and the duration arrives when it finishes
+        correct: true
+      - Because the threshold writes the text again with the duration
+      - Because the parse and the execute are logged separately
+      - Because an error line always follows a logged statement
+    explain: "That is the price of the one thing the threshold cannot do, which is logging a statement that never finishes and therefore has no duration."
+  - id: e-mo-log-errors
+    question: "A log is full of error messages with no statements under them. What has been changed?"
+    options:
+      - text: log_min_error_statement has been raised above the default of error
+        correct: true
+      - log_error_verbosity has been set to terse
+      - log_statement has been set to none
+      - log_min_duration_statement has been set to minus one
+    explain: "At its default the setting adds a STATEMENT line under the message, and raising it leaves errors with nothing to blame."
+  - id: e-mo-log-parameters
+    question: "A statement using parameters is logged and the values are nowhere in the line. What brings them?"
+    options:
+      - text: Nothing more, since the values arrive as a DETAIL line under the bind and the execute when the client uses the extended protocol
+        correct: true
+      - Setting log_statement to all, which writes the statement with its values pasted in
+      - Raising log_parameter_max_length, which is zero by default
+      - Turning on log_duration, which adds the parameters with the timing
+    explain: "The log is the only place that can say which parameter value was slow, and the statement view cannot, because it normalizes the constants away."
+  - id: e-mo-log-param-length
+    question: "What does log_parameter_max_length = 0 do?"
+    options:
+      - text: Logs no parameter values at all, which keeps the durations without writing customer data into a file
+        correct: true
+      - Logs every value in full, since zero means no limit
+      - Cuts every value to nothing and writes three dots instead
+      - Turns the DETAIL lines into a count of parameters
+    explain: "The default is no limit and a small number cuts the value with three dots, which is the setting to reach for when the parameters are the data."
+  - id: e-mo-log-truncation
+    question: "A statement looks cut off in pg_stat_activity. Where is the whole thing?"
+    options:
+      - text: In the log, which does not truncate statements
+        correct: true
+      - Nowhere, since both places use track_activity_query_size
+      - In pg_stat_statements, which keeps the full text
+      - In the log, but only with log_error_verbosity set to verbose
+    explain: "The two places to read the same statement have two different limits, and the view's is one byte less than its setting."
+  - id: e-mo-log-sampling
+    question: "What is the difference between log_statement_sample_rate and log_transaction_sample_rate?"
+    options:
+      - text: The first decides per statement, so a transaction can be logged in pieces, and the second decides once per transaction and then logs all of it
+        correct: true
+      - The first is a fraction and the second is a count of transactions
+      - The first applies under the threshold and the second applies over it
+      - The first needs log_min_duration_sample and the second needs log_duration
+    explain: "The transaction rate is the setting for a server whose problem is a slow sequence rather than a slow statement, and it needs no duration threshold at all."
+  - id: e-mo-log-lock-waits
+    question: "log_lock_waits is on. What decides how long a wait has to last before a line is written?"
+    options:
+      - text: deadlock_timeout, which is not a logging setting at all
+        correct: true
+      - log_min_duration_statement, since the wait is part of the statement
+      - lock_timeout, which is when the statement gives up
+      - log_lock_waits itself, which takes a number of milliseconds
+    explain: "A pair of lines saying still waiting and then acquired is a wait that resolved, and a first line with no second one is a wait that did not."
+  - id: e-mo-log-temp-files
+    question: "Which setting answers whether work_mem is too small?"
+    options:
+      - text: log_temp_files, in kilobytes with zero for all of them, and the line carries the statement
+        correct: true
+      - log_duration, since a sort on disk takes longer
+      - log_statement = mod, which logs the statements that write
+      - log_checkpoints, since the files are written at a checkpoint
+    explain: "The line gives the size in bytes and the path inside the data directory, and the statement attached to it is the one to fix."
+  - id: e-mo-log-connections
+    question: "Setting log_connections for your own session is refused. Why?"
+    options:
+      - text: Because it is superuser-backend, so it can only be set at connection time, and by then the connection has happened
+        correct: true
+      - Because it is a postmaster setting and needs a restart
+      - Because it is a sighup setting and needs a reload
+      - Because an ordinary role cannot change any logging setting
+    explain: "Server wide it works, and in version eighteen it takes a list of aspects rather than a boolean, with an empty value meaning off."
+  - id: e-mo-log-csvlog
+    question: "You set log_destination to csvlog and reload. The next line is in the same text format as before. Why?"
+    options:
+      - text: Because csvlog is written by the collector, which is off, and turning it on is a postmaster setting
+        correct: true
+      - Because the reload was not enough and the setting needs a restart of its own
+      - Because csvlog only applies to the lines the collector would rotate
+      - Because the setting was rejected and the server kept the old value
+    explain: "The reload accepted the value and said so, and nothing warned, which is the kind of change that looks like it landed and did not."
+  - id: e-mo-rel-fifteen
+    question: "Fifteen views carry the relation counters. How do their names decompose?"
+    options:
+      - text: The activity prefix and the block prefix, times all and sys and user, times tables and indexes, plus three views for your own transaction
+        correct: true
+      - One view per scope per relation kind, which is eighteen, with three deprecated
+      - One view per counter family, with the transaction views being copies
+      - Five views per scope, which is fifteen, with no transaction views at all
+    explain: "It is fifteen rather than twenty because there is no block counter transaction family and no index member of the transaction one."
+  - id: e-mo-rel-widths
+    question: "How wide are the three views that do the work?"
+    options:
+      - text: Thirty columns for a table, nine for an index and eleven for the blocks
+        correct: true
+      - Eleven for a table, seven for an index and five for a sequence
+      - Twenty for a table, nine for an index and four for the blocks
+      - Thirty for a table, thirty for an index and eleven for the blocks
+    explain: "The thirty are worth reading in order, because the order is the story of what read it, what wrote to it, the estimates, and the maintenance history."
+  - id: e-mo-rel-idx-scan-sum
+    question: "Where is pg_stat_user_tables.idx_scan stored?"
+    options:
+      - text: Nowhere, since the view definition totals it over the table's indexes when you read it
+        correct: true
+      - In the table's own counter, beside seq_scan
+      - In the index catalog, as a column of pg_index
+      - In shared memory, as one counter per table and index pair
+    explain: "last_idx_scan is a max over the indexes and idx_tup_fetch is a sum over them plus the table's own counter, which is where most of the confusion in the lesson comes from."
+  - id: e-mo-rel-reset-table
+    question: "You reset one table's counters and its idx_scan does not move. Why not, and what works?"
+    options:
+      - text: Because that number is a sum over the indexes, each of which is a relation with its own row, so the function has to be called on every index of the table
+        correct: true
+      - Because the reset only clears the block counters, and a wider reset is needed
+      - Because the reset is asynchronous and the stats reporter had not flushed
+      - Because resetting a table resets the estimates and not the counters
+    explain: "The honest way is a one-liner that finds the indexes in the catalog and calls the function on every one of their OIDs."
+  - id: e-mo-rel-seq-tup
+    question: "What is seq_tup_read divided by seq_scan?"
+    options:
+      - text: The average number of rows a sequential scan of that table read
+        correct: true
+      - The number of pages each scan read
+      - The fraction of the table each scan covered
+      - The number of rows each scan returned to the client
+    explain: "It is the number that says whether a sequential scan matters, since a small number on a small table is the planner doing the right thing."
+  - id: e-mo-rel-parallel-scans
+    question: "A statement with two parallel workers scans a table once. What does seq_scan go up by?"
+    options:
+      - text: Three, because the counter is per process and the leader is one of them
+        correct: true
+      - One, because the table was scanned once
+      - Two, one per worker, since the leader does not scan
+      - Three, and seq_tup_read goes up by three times the table
+    explain: "The row count is the table counted once while the scan count is per process, so the rows divided by the scans is not the rows a statement read."
+  - id: e-mo-rel-bitmap
+    question: "A bitmap scan reads two hundred rows through an index. Which counter moves?"
+    options:
+      - text: The table's idx_tup_fetch, because the heap node reads the pages and the index only built a bitmap
+        correct: true
+      - The index's idx_tup_fetch, since the rows were found through the index
+      - Neither, since a bitmap scan is counted as a sequential scan
+      - Both, since the fetch is counted once on each side
+    explain: "On a server whose plans are mostly bitmap scans every index reports near zero fetches and nothing is wrong, which leaves the scan count and the entries read as the only reliable columns there."
+  - id: e-mo-rel-index-only
+    question: "Which counters does an index-only scan move?"
+    options:
+      - text: idx_scan and idx_tup_read, and never idx_tup_fetch
+        correct: true
+      - idx_scan and idx_tup_fetch, like any index scan
+      - Only idx_scan, since nothing was read
+      - The table's counters, since the visibility map is part of the table
+    explain: "It never looks at the table, which is the signature of the cheapest thing an index can do."
+  - id: e-mo-rel-count-plan
+    question: "Why is a dashboard that ranks tables by seq_scan and invites you to add an index wrong half the time?"
+    options:
+      - text: Because a bare count is a sequential scan or an index-only scan depending on the sizes, and an export is supposed to read everything
+        correct: true
+      - Because seq_scan counts pages rather than scans
+      - Because the counter includes the scans autovacuum does
+      - Because a sequential scan of a small table is counted twice
+    explain: "Read the plan before concluding anything from that column, and read the rows per scan beside it."
+  - id: e-mo-rel-writes
+    question: "A transaction inserts a row and rolls back. What do the write counters say?"
+    options:
+      - text: The insert is counted, because the row was written and its index entries were made and vacuum has to clean all of it up
+        correct: true
+      - Nothing, since the transaction did not commit
+      - The insert is counted and then subtracted when the rollback happens
+      - The insert is counted as a dead row only
+    explain: "A server whose insert count is far ahead of the rows you can see is doing a lot of rolling back."
+  - id: e-mo-rel-hot
+    question: "What does an update need to be counted as a HOT update?"
+    options:
+      - text: To change no indexed column and to find room on the page it is already on
+        correct: true
+      - To change no indexed column, whatever the page looks like
+      - To fit on a page with a fillfactor under a hundred, whatever it changes
+      - To be the only update in its transaction
+    explain: "A falling HOT fraction is a fillfactor problem, and every update that is not HOT is writing to every index on the table."
+  - id: e-mo-rel-live-tup
+    question: "A table holding two hundred thousand rows reports n_live_tup of zero just after a reset. Why?"
+    options:
+      - text: Because it is a number vacuum and analyze leave behind rather than a row count the server keeps
+        correct: true
+      - Because the reset cleared the table and the rows are dead
+      - Because the estimate is only maintained for tables with autovacuum on
+      - Because the stats reporter had not flushed the insert yet
+    explain: "A monitoring query that treats it as the size of a table reports an empty table after a reset."
+  - id: e-mo-rel-dead-after-vacuum
+    question: "n_dead_tup is still in the hundreds after a manual vacuum. What is the usual reason?"
+    options:
+      - text: Vacuum bypassed the index cleanup because the table was barely dirty, and said so in its verbose output
+        correct: true
+      - A transaction older than the vacuum is holding the rows
+      - The estimate is stale and needs an analyze
+      - The dead rows are in the TOAST table, which vacuum skips
+    explain: "It left the dead line pointers because scanning the indexes to clean them up was not worth it, and that is not the same as a stuck transaction."
+  - id: e-mo-rel-zero-scans
+    question: "An index reports idx_scan of zero. Which three innocent explanations come first?"
+    options:
+      - text: It belongs to a constraint, it is the child side of a foreign key, or a wider index is currently getting the scans
+        correct: true
+      - It was created today, it is partial, or it is on a view
+      - The table is too small, the planner is misconfigured, or the counters are off
+      - It is an expression index, a unique index, or an index on a text column
+    explain: "A zero means no scan has started since the counters were reset, which is not the same as the index doing nothing."
+  - id: e-mo-rel-foreign-key
+    question: "A child table's index has a hundred scans and nobody has queried the child. Where did they come from?"
+    options:
+      - text: From deletes on the parent, since each one checks that no child row references it
+        correct: true
+      - From inserts into the child, which check the parent
+      - From autovacuum, which scans every index it cleans
+      - From the planner, which samples indexes while estimating
+    explain: "A foreign key scans the parent's index on every insert into the child and the child's index on every delete from the parent, which is the second reason not to drop an index with no scans."
+  - id: e-mo-io-hit-read
+    question: "What does a read in the block counters mean?"
+    options:
+      - text: The block was not in shared buffers, and nothing about where it came from instead
+        correct: true
+      - The block came from a disk
+      - The block was read from the write-ahead log
+      - The block was read twice, once by the scan and once by the writer
+    explain: "On a machine with free memory it almost always came from the operating system's own cache, which is the most important thing about the word read in all of these views."
+  - id: e-mo-io-widths
+    question: "How wide is pg_statio_user_indexes, and what is in it?"
+    options:
+      - text: Seven columns, being five of identity plus the read and the hit counters
+        correct: true
+      - Eleven columns, matching the table view
+      - Five columns, with the two counters combined into a ratio
+      - Twenty columns, matching pg_stat_io
+    explain: "It is the smallest view in the module, and there is nothing in it about which statement did the reading or when."
+  - id: e-mo-io-dimensions
+    question: "What is pg_stat_io cut by?"
+    options:
+      - text: Backend type, object and context, of whose combinations only the ones that can happen exist
+        correct: true
+      - Relation, index and sequence, one row each
+      - Read, write and extend, one row per operation
+      - Database, table and index, like the statio views
+    explain: "A temporary relation only ever uses the normal context because the ring buffers and the vacuum strategy are about shared buffers, and the log has two contexts and no bulkread."
+  - id: e-mo-io-ops-vs-blocks
+    question: "A scan reads six thousand blocks and pg_stat_io reports under four hundred reads. Why do they disagree?"
+    options:
+      - text: Because pg_stat_io counts I/O operations and the server combines up to io_combine_limit blocks into one
+        correct: true
+      - Because pg_stat_io counts only the reads that reached a disk
+      - Because the statio views count blocks twice, once per fork
+      - Because one of the two was reset more recently than the other
+    explain: "A dashboard comparing the two views without knowing this reports a server whose numbers do not add up, and the fix is to divide read_bytes by the block size."
+  - id: e-mo-io-ring
+    question: "A sequential scan of a table larger than a quarter of shared_buffers runs twice. What do the counters say about the second run?"
+    options:
+      - text: It read the whole table again, because the scan uses a small ring and recycles it
+        correct: true
+      - It read nothing, because the first run warmed the cache
+      - It read half the table, because the ring kept the other half
+      - It read nothing, because the ring is only used for writes
+    explain: "Without the ring one aggregate over a large table would evict everything else on the server to cache data nobody will read again."
+  - id: e-mo-io-prewarm
+    question: "Why does pg_prewarm followed by the same scan report no reads at all?"
+    options:
+      - text: Because prewarm reads with the ordinary strategy so every page goes in, and a page the scan then finds is a hit and is left alone
+        correct: true
+      - Because prewarm turns the ring off for that relation
+      - Because prewarm sets the usage count to five, which the ring will not evict
+      - Because prewarm records the pages as hits in advance
+    explain: "The ring is for pages a scan has to read, which is why the rule is not about the size of the table against the cache."
+  - id: e-mo-io-buffercache
+    question: "What is the cost of reading pg_buffercache, and which two columns are worth it?"
+    options:
+      - text: It walks the whole descriptor array, one row per buffer, and isdirty and usagecount are the columns worth the walk
+        correct: true
+      - It is a cheap summary, and the relation and the block number are the useful columns
+      - It samples the cache, and the hit ratio per relation is what it adds
+      - It reads the buffers themselves, and the page contents are what it is for
+    explain: "A cache full of usage counts at five is a cache under pressure, and reading the view every ten seconds is not something to put on a dashboard."
+  - id: e-mo-io-indexes-bigger
+    question: "A large table holds ninety pages of the cache while its two indexes hold over a thousand. What does that tell you?"
+    options:
+      - text: Nothing in itself, since the indexes of a large table usually hold more of the cache than the table does
+        correct: true
+      - That the indexes are bloated and need rebuilding
+      - That the table is being scanned sequentially and the ring is evicting it
+      - That shared_buffers is too small for this workload
+    explain: "It is normal rather than a finding, although the ring is also part of the explanation for why the table's share is so small."
+  - id: e-mo-io-timing
+    question: "track_io_timing is on and a node reports three hundred blocks read in a fraction of a millisecond. What does the ratio tell you?"
+    options:
+      - text: That well under a microsecond per block is nothing a disk could answer, so the reads came from memory
+        correct: true
+      - That the timing is wrong, since a read must take longer than that
+      - That the blocks were hits rather than reads
+      - That the clock readings were optimized away
+    explain: "The setting is off by default, is superuser, and costs two clock readings per block operation, and the ratio is what makes a read interpretable."
+  - id: e-mo-io-ratio-climbs
+    question: "The same server reports a hit ratio of seventy and then ninety with nothing changed. How?"
+    options:
+      - text: Because it is a cumulative average since the counters were reset, so the numerator keeps growing
+        correct: true
+      - Because the cache warmed up and is now holding the working set
+      - Because a vacuum ran and moved the counters
+      - Because the second reading included the planner's catalog lookups
+    explain: "The longer a server runs the closer to a hundred it gets however badly it is behaving, so the only honest use is the difference between two readings."
+  - id: e-mo-io-null-ratio
+    question: "A per table hit ratio is null. What does a monitoring query that coalesces it to zero report?"
+    options:
+      - text: A catastrophe on every table nobody has touched since the reset
+        correct: true
+      - The correct value, since no blocks means no hits
+      - An error, since the ratio cannot be computed
+      - A hundred per cent, since nothing was read
+    explain: "A null means no blocks either way, which is the opposite of a problem."
+  - id: e-mo-io-effective-cache
+    question: "What does effective_cache_size change in these views?"
+    options:
+      - text: Nothing, since it is an input to the planner's cost estimates and reserves no memory
+        correct: true
+      - The hit ratio, since it sizes the cache the ratio is computed over
+      - The ring size, which is a fraction of it
+      - The read counters, since it decides how much is read at once
+    explain: "It only makes index scans look cheaper, and it is the setting most often mistaken for one that would answer how much memory the server should have."
+  - id: e-mo-io-bgwriter
+    question: "A query copied from an older tuning guide fails on a missing pg_stat_bgwriter column. What happened?"
+    options:
+      - text: Its block counters moved into pg_stat_io and its checkpoint counters into the new pg_stat_checkpointer in version seventeen
+        correct: true
+      - The view was renamed and a compatibility view was left behind
+      - The columns were moved into pg_stat_database
+      - The view needs track_io_timing on before those columns appear
+    explain: "Failing on a missing column rather than returning a wrong answer is the better of the two outcomes, and the checkpointer view is where the requested against timed ratio lives now."
+  - id: e-mo-io-mysql-ratio
+    question: "Where does MySQL's buffer pool hit ratio come from, and what is the catch?"
+    options:
+      - text: From two status variables counting requests and reads, which are totals since startup with no way to reset them
+        correct: true
+      - From the hit_rate column of the buffer page view, which is the ratio itself
+      - From the performance schema, which has to be on
+      - From information_schema.innodb_metrics, where the counter is disabled by default
+    explain: "It is the same cumulative problem as PostgreSQL's with the extra twist that there is no reset at all, and the hit_rate column beside it is a per interval rate that reads zero when the InnoDB monitor is not running."
+  - id: e-mo-io-sqlite-cache
+    question: "A SQLite program sets a large cache_size and the next connection is back to the default. Why?"
+    options:
+      - text: Because the cache is per connection and nothing in the file remembers the pragma
+        correct: true
+      - Because a positive value is pages and the program set kibibytes
+      - Because the pragma needs to be set before the file is opened
+      - Because vacuum resets it along with the page count
+    explain: "A program that wants a bigger cache sets it on every connection it opens, which is the same conclusion as the instrumentation and the limits."
+  - id: e-mo-cn-what-it-is
+    question: "A PostgreSQL server with eight processes gets one connection and has nine. What is the ninth?"
+    options:
+      - text: A forked backend process with its own memory and its own catalog cache
+        correct: true
+      - A thread inside the postmaster
+      - An I/O worker started for that session
+      - A parallel worker for the session's first statement
+    explain: "One connection is one process, which is why connecting is expensive and why a thousand idle connections are a thousand processes the kernel has to schedule."
+  - id: e-mo-cn-cost
+    question: "Making one connection cost about as much as running forty statements inside one. What does that argue for?"
+    options:
+      - text: Opening the connection once and keeping it, or taking one from a pool
+        correct: true
+      - Raising max_connections so more can be made at once
+      - Lowering shared_buffers so each process costs less to set up
+      - Nothing, since the cost is paid by the client rather than the server
+    explain: "An application that connects per request spends most of its database time connecting."
+  - id: e-mo-cn-idle-cost
+    question: "What is an idle session, as the server sees it?"
+    options:
+      - text: A live process waiting on Client and ClientRead, still holding its memory and its temporary tables
+        correct: true
+      - A closed connection the server is keeping a row for
+      - A process that has been swapped out and costs nothing
+      - A thread parked in the thread cache
+    explain: "Inside a transaction it also holds its snapshot, which is the difference between an idle session and an idle transaction."
+  - id: e-mo-cn-session-counters
+    question: "Which view counts sessions as they end, and how does it split them?"
+    options:
+      - text: pg_stat_database, into the ones that closed normally and the killed and the fatal and the abandoned
+        correct: true
+      - pg_stat_activity, which keeps a row until the counters are reset
+      - pg_stat_statements, which counts one call per connection
+      - pg_stat_io, under the client backend rows
+    explain: "A server whose abandoned count is climbing has clients that are not closing their connections, and one whose fatal count is climbing is ending them itself."
+  - id: e-mo-cn-three-limits
+    question: "Three things can refuse a connection. In what order are they checked?"
+    options:
+      - text: The role limit, then the database limit, then the global one
+        correct: true
+      - The global limit, then the database limit, then the role limit
+      - The database limit, then the global one, and the role limit only for non-superusers
+      - All three at once, with the first message to be produced winning
+    explain: "The three refusal messages are different on purpose, which is how you tell which pool ran out."
+  - id: e-mo-cn-superuser-exempt
+    question: "A role has a connection limit of two, two of its sessions are open, and a superuser connects successfully. Why?"
+    options:
+      - text: Because role and database limits do not apply to superusers at all
+        correct: true
+      - Because the superuser took one of the reserved slots
+      - Because the limit counts only sessions running a statement
+      - Because the limit applies to the database and not to the role
+    explain: "It is how an administrator gets in when an application has used up its allowance, and also why testing a limit as a superuser shows you nothing."
+  - id: e-mo-cn-restart
+    question: "Which of these needs a restart to change?"
+    options:
+      - text: max_connections, and so do superuser_reserved_connections and reserved_connections
+        correct: true
+      - datconnlimit, which is stored in the database catalog
+      - rolconnlimit, which is stored in the role catalog
+      - None of them, since all four can be reloaded
+    explain: "All three global settings have the postmaster context, so alter system and a reload leave the running value alone and set pending_restart until the server comes back."
+  - id: e-mo-cn-last-message
+    question: "Which message means there is nothing left in any pool?"
+    options:
+      - text: The complaint that there are too many clients already
+        correct: true
+      - The one naming the reserved role
+      - The one naming the superuser attribute
+      - The one naming the role's connection limit
+    explain: "The three messages arrive in order as the server fills, and each one says which pool ran out."
+  - id: e-mo-cn-pooler-view
+    question: "A pooler is in front of the server. What does a dashboard grouped by client address see?"
+    options:
+      - text: The pooler, since the server sees the pooler's connections and never the clients
+        correct: true
+      - The clients, since the pooler passes their addresses through
+      - Nothing, since the column is empty for pooled connections
+      - Both, one row per client and one for the pooler
+    explain: "The same is true of the application name, which is why a pooled application has to send something the pooler forwards if it wants to be told apart."
+  - id: e-mo-cn-transaction-mode
+    question: "In transaction pooling, what happens to a temporary table one client creates?"
+    options:
+      - text: It is found by whoever gets that server connection next, because the client only held it for the length of a transaction
+        correct: true
+      - It is dropped when the transaction ends, like any temporary table
+      - It stays with the client, since the pooler tracks session state
+      - It causes an error, since the pooler refuses statements that create one
+    explain: "A set, a prepared statement, an advisory lock and listen all leak the same way, because they belong to a session and the client does not own one."
+  - id: e-mo-cn-session-mode
+    question: "What does session pooling run when a client goes away, and what does that cost?"
+    options:
+      - text: The reset query, which is DISCARD ALL, and it costs a pool as big as your busiest moment
+        correct: true
+      - Nothing, since a session is dropped rather than reused
+      - A rollback, which is enough because a session holds no other state
+      - A reconnection, which is why session mode is slower per statement
+    explain: "Nothing leaks in session mode, which is the trade for holding a server connection for the whole of a client's session."
+  - id: e-mo-cn-two-limits
+    question: "What is the relationship between max_client_conn and default_pool_size?"
+    options:
+      - text: The first is how many clients the pooler accepts and is normally many times the second, which is how many server connections it opens
+        correct: true
+      - They are the same number, under two names for the two sides
+      - The first must be smaller, since every client needs a server connection
+      - The second is a fraction of the first, computed by the pooler
+    explain: "A client over the pool size waits and is told it was queued, while a client over the client limit is refused outright with a message naming the setting."
+  - id: e-mo-cn-mysql-threads
+    question: "What does MySQL do instead of forking a process per connection?"
+    options:
+      - text: Serves each connection from a thread and caches the threads, so a warm server creates none
+        correct: true
+      - Forks a process and reuses it, which is what the thread cache counts
+      - Multiplexes every connection onto a fixed pool of threads
+      - Creates a thread per statement rather than per connection
+    explain: "It also lets you change max_connections while it runs, which PostgreSQL does not, and it has an idle timeout on by default."
+  - id: e-mo-cn-mysql-refusals
+    question: "Where does MySQL record that it ran out of connections last Tuesday?"
+    options:
+      - text: In the status variable counting refusals at the limit, with a high water mark kept beside it
+        correct: true
+      - In the error log only, since no counter survives
+      - In the performance schema, which has to be on
+      - Nowhere, which is the same as PostgreSQL
+    explain: "A MySQL server will tell you that it ran out while a PostgreSQL server will not, and an account with the right privilege always gets one connection over the limit."
+  - id: e-mo-cn-sqlite
+    question: "What does SQLite have instead of a connection limit?"
+    options:
+      - text: One writer at a time, so a second writer is refused at once, and a busy_timeout you set on every connection
+        correct: true
+      - A limit on open handles, set by a pragma
+      - A pool of file descriptors shared between connections
+      - Nothing, since a handle costs nothing and nothing can be refused
+    explain: "A handle is a file open costing well under a tenth of a millisecond, and the retry policy lives in your program because nothing in the file remembers the timeout."
+  - id: e-mo-hk-three-tests
+    question: "What does a number have to pass to belong in a health check?"
+    options:
+      - text: It has to be cheap to read every minute, have a threshold you can defend out loud, and have an action for whoever reads it
+        correct: true
+      - It has to be a gauge rather than a counter, and be in a catalog view
+      - It has to be comparable between servers, and have a documented default
+      - It has to be in pg_stat_activity, since only live state is worth paging on
+    explain: "A page that leaves the person reading it with nothing to do trains everybody to ignore the next one, which is why the action is one of the three tests."
+  - id: e-mo-hk-isready-first
+    question: "Why is pg_isready the first check rather than a query?"
+    options:
+      - text: Because it can still answer when the server is too sick to run a query, and reporting eight failed queries hides the real news
+        correct: true
+      - Because it is the only check that does not need a password
+      - Because it resets nothing, while a query moves the counters
+      - Because it reports the recovery state, which the other checks depend on
+    explain: "Zero means the server answered and two means nothing answered at that address, which covers a stopped server, a wrong port and a machine that is not there."
+  - id: e-mo-hk-conn-threshold
+    question: "Why is the connection check at eighty per cent of max_connections?"
+    options:
+      - text: Because the last few slots are reserved for superusers, and once they are gone you cannot connect to look
+        correct: true
+      - Because the server slows down above eighty per cent
+      - Because autovacuum needs the remaining twenty per cent for its workers
+      - Because the pooler cannot open more than eighty per cent of the limit
+    explain: "A server at eighty per cent is almost never one that needs a bigger limit, and raising it turns a refusal into a slow server."
+  - id: e-mo-hk-two-xact-checks
+    question: "Why are long transactions and idle transactions two separate checks?"
+    options:
+      - text: Because a long running transaction may be a report that is genuinely slow, while a long idle transaction is always a bug
+        correct: true
+      - Because they read different views
+      - Because one is a gauge and the other is a counter
+      - Because an idle transaction holds no locks and a long one does
+    explain: "The server is holding locks and a transaction id for a client that is not asking it to do anything, which is why the idle one is the alarming shape."
+  - id: e-mo-hk-ungranted
+    question: "What is the cheapest measure of contention on a PostgreSQL server?"
+    options:
+      - text: A count of rows in pg_locks whose granted is false
+        correct: true
+      - A count of sessions whose state is active
+      - The deadlock counter in pg_stat_database
+      - The lock wait time in pg_stat_statements
+    explain: "On a healthy server it is zero almost every time you look, and the honest threshold is on the age of the oldest wait rather than on the count."
+  - id: e-mo-hk-blocker-beside
+    question: "Why does the lock wait check report pg_blocking_pids beside the count?"
+    options:
+      - text: Because a count alone does not say what to do, and the blocker's state usually names the real problem
+        correct: true
+      - Because the count is unreliable without it
+      - Because the function is cheaper than counting pg_locks
+      - Because a wait with no blocker is a deadlock
+    explain: "A blocker whose state is idle in transaction is two checks firing together, which is the most common two line story in a PostgreSQL incident."
+  - id: e-mo-hk-horizon-three
+    question: "Which three sources does the horizon check count?"
+    options:
+      - text: Backends with an old transaction, prepared transactions, and inactive replication slots
+        correct: true
+      - Backends, autovacuum workers, and standbys
+      - Prepared transactions, two phase commit resolvers, and logical subscriptions
+      - Long transactions, long statements, and long lock waits
+    explain: "A prepared transaction has no session and survives a restart, and an inactive slot keeps WAL as well as rows, so a check that only reads pg_stat_activity misses two of the three."
+  - id: e-mo-hk-slot-limit
+    question: "max_slot_wal_keep_size is minus one. What does that mean and why does it matter?"
+    options:
+      - text: No limit, so an abandoned slot keeps every WAL segment until the disk is full
+        correct: true
+      - No slots allowed, so the check can never fire
+      - A limit of one segment, which breaks the slot immediately
+      - The default of one gigabyte, expressed as a sentinel
+    explain: "Setting it to a number tells the server to break the slot rather than fill the disk, which is almost always the right trade."
+  - id: e-mo-hk-wraparound
+    question: "Why warn on the freeze age at seventy five per cent of autovacuum_freeze_max_age?"
+    options:
+      - text: Because the emergency autovacuum should have fixed it by a hundred, and the far end is a server that refuses transactions until it is vacuumed offline
+        correct: true
+      - Because queries slow down steadily as the age rises
+      - Because autovacuum stops running once the setting is passed
+      - Because the counter cannot be moved back down without a dump and reload
+    explain: "Every other check is about a server that is slow or growing. This one is about a server that stops, and seventy five per cent is weeks of notice."
+  - id: e-mo-hk-backlog-two
+    question: "Why does the vacuum backlog check need a count and a percentage?"
+    options:
+      - text: Because a percentage alone fires on tiny tables and a count alone fires on large ones where a steady fraction of dead rows is healthy
+        correct: true
+      - Because n_dead_tup is an estimate and the two conditions correct it
+      - Because autovacuum uses the same two numbers and they have to match
+      - Because the percentage is null for a table nobody has analyzed
+    explain: "The table's size belongs in the detail as well, so whoever reads the page can tell two hundred kilobytes from two hundred gigabytes."
+  - id: e-mo-hk-cumulative
+    question: "Which of the counters a health check reads can use a threshold of greater than zero?"
+    options:
+      - text: The checksum failures, because every increment is evidence that a page did not match its checksum
+        correct: true
+      - The deadlocks, because a healthy server never has one
+      - The temporary files, because work_mem should be large enough
+      - The conflicts, because a primary has none
+    explain: "The others are cumulative and need a stored previous reading and a difference, which is what a monitoring system scraping these views is really doing."
+  - id: e-mo-hk-disk
+    question: "Why is the free disk check a line of shell rather than part of the view?"
+    options:
+      - text: Because nothing inside the server knows how much room is left on the filesystem
+        correct: true
+      - Because reading it from SQL needs a superuser
+      - Because pg_database_size is too slow to run every minute
+      - Because the data directory may be on a different machine
+    explain: "A server that runs out of disk panics and shuts down, and if it was the WAL filesystem that filled, starting it again is a careful operation rather than a command."
+  - id: e-mo-hk-one-view
+    question: "Why put every check in one view returning an item, a status and a detail?"
+    options:
+      - text: Because it is one round trip and one consistent moment, and a check that returns a number leaves the thresholds in whatever reads it
+        correct: true
+      - Because a view is faster than ten queries
+      - Because only a view can be granted to a monitoring role
+      - Because the status strings are what the exit codes are computed from
+    explain: "Two dashboards reading raw numbers can disagree about whether the server is healthy, which is the argument for deciding in one place."
+  - id: e-mo-hk-current-setting
+    question: "Why read a threshold with the two argument form of current_setting?"
+    options:
+      - text: Because it returns null instead of erroring when nothing has set it, which lets the view carry a default and still be testable
+        correct: true
+      - Because a custom setting cannot be read any other way
+      - Because it reads the value from pg_db_role_setting rather than the session
+      - Because it avoids a permission check on the setting
+    explain: "Setting it in a session is how you test a health check without editing it, and alter database is how you make the threshold durable."
+  - id: e-mo-hk-exit-codes
+    question: "What do the script's exit codes of zero, one and two mean?"
+    options:
+      - text: Fine, warning and critical, which is the convention almost every monitoring system already understands
+        correct: true
+      - Fine, error and timeout
+      - Nothing in particular, since the output is what is parsed
+      - Rows returned, rows not ok, and no connection
+    explain: "Choosing them means the script can be dropped into whatever is already running without a line of glue."
+  - id: e-mo-hk-not-paging
+    question: "Which of these does not belong in a health check?"
+    options:
+      - text: The cache hit ratio, which climbs towards a hundred the longer the server runs
+        correct: true
+      - The count of ungranted locks, which is zero on a healthy server
+      - The freeze age as a fraction of its limit, which ends in an outage
+      - The checksum failure count, where anything above zero is a page
+    explain: "Indexes with no scans belong in the same category, and replication lag belongs there only on a server with no standbys."
+  - id: e-mo-hk-amcheck
+    question: "Why is bt_index_check scheduled rather than polled?"
+    options:
+      - text: Because it reads every page of the index, which on a real server means reading the database through the cache everything else is using
+        correct: true
+      - Because it takes a lock that blocks reads
+      - Because it can only run on a standby
+      - Because it resets the index counters
+    explain: "It is the only check that finds an index that has silently stopped matching its table, and the parent form also takes a lock that blocks writes."
+  - id: e-mo-hk-mysql-counters
+    question: "A MySQL health check warns on a nonzero refusal counter and never goes quiet. Why?"
+    options:
+      - text: Because the status counters are cumulative since startup and nothing in MySQL resets them
+        correct: true
+      - Because the performance schema is off, so the counter is stale
+      - Because the counter includes refusals from other accounts
+      - Because the threshold has to be set per account rather than globally
+    explain: "The honest rows in a MySQL check are the ones computed from current state, such as the connection count, the current row lock waits and the count of transactions over a threshold."
+  - id: e-mo-hk-mysql-metrics
+    question: "What has to be checked before believing a zero from information_schema.innodb_metrics?"
+    options:
+      - text: The status column, since most of the counters there are disabled
+        correct: true
+      - The performance schema, since the view needs it on
+      - The InnoDB monitor, since the view is only written while it runs
+      - The privileges, since the view is redacted for ordinary accounts
+    explain: "A disabled counter is not an error and still returns a row, which is the same shape of trap as an empty instrumentation table."
+  - id: e-mo-hk-replica-status
+    question: "What does show replica status return on a MySQL server that is not a replica?"
+    options:
+      - text: Nothing at all, with a successful exit code
+        correct: true
+      - An error naming the missing replication configuration
+      - A row with every column null
+      - A warning, which is why a lag check has to read it twice
+    explain: "The natural way to write a lag check is to read a column of that result, and on a primary there is no result to read, which makes a naive script fail rather than report."
+  - id: e-mo-hk-sqlite-integrity
+    question: "What does SQLite have that no server in this module offers?"
+    options:
+      - text: A verification of the entire database, every page and every index against its table, in one statement
+        correct: true
+      - A cumulative counter of corrupt pages
+      - A background process that verifies the file
+      - A health pragma that reports every check at once
+    explain: "It is possible because the file is small and nobody else is using it, and the same property means nothing is running in the background to notice, so checking it is your job."
+  - id: e-mo-hk-sqlite-fk
+    question: "Why does a SQLite health check run foreign_key_check at all?"
+    options:
+      - text: Because foreign keys are enforced only when a connection asks for them, so a row pointing at a missing parent can already be in the file
+        correct: true
+      - Because the pragma rebuilds the indexes behind the keys
+      - Because integrity_check skips foreign keys on purpose to stay fast
+      - Because a vacuum can break them and they have to be re-verified
+    explain: "The default is off, which means most files written by a program that did not turn them on, and the check reports the table and the rowid and the parent and the key."
+  - id: e-mo-hk-sqlite-freelist
+    question: "Deleting most of the rows from a SQLite table leaves the file the same size. What is the check?"
+    options:
+      - text: The ratio of the free list to the page count, since those pages are empty and the file will not shrink on its own
+        correct: true
+      - The page count on its own, since it is the file's size
+      - The page size, which grows as pages are freed
+      - Nothing, since the space is reused and never wasted
+    explain: "A vacuum rewrites the file and takes the free list back to nothing, which on a small file is a second of work."
+  - id: e-mo-hk-sqlite-wal
+    question: "A SQLite WAL file keeps growing. What is the usual cause?"
+    options:
+      - text: A long lived read transaction, which stops the checkpoints the same way an old transaction pins the horizon
+        correct: true
+      - A missing vacuum, which is what truncates the WAL
+      - A cache that is too small, so pages spill into the WAL
+      - The journal mode having been changed while the file was open
+    explain: "A truncating checkpoint that reports three zeros means it worked, and the WAL file itself goes when the last connection closes."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to the state the course starts from, with no extensions created and nothing in `shared_preload_libraries`. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for several values on one line, separate them with single spaces unless it says otherwise. Two of these tasks restart the server, so wait for it to answer again rather than sleeping for a fixed time. Reading the log needs `sudo`, and the file has to be an argument rather than a redirection.
+  tasks:
+    - id: p-install-and-rank
+      title: Install the statement store
+      goal: |
+        Work in `/home/learner/lab/exam-monitoring/one`. A table `px_t` of five thousand rows and a PL/pgSQL function `px_f` that counts them are built for you. The server has no `pg_stat_statements` library loaded and no extension created.
+
+        Load the library, restart the server, create the extension, and record in `settings.txt` how many rows of `pg_settings` have a name beginning with the library's name.
+
+        Reset the counters, run the same statement three times with the constants 1, 2 and 3, and record in `norm.txt` the stored query text and the call count for it, separated by a bar.
+
+        Reset the counters again, prewarm `px_t`, run a sum over its `v` column, and record in `blocks.txt` two words, `yes` or `no` for whether that statement's `shared_blks_hit` equals the table's `relpages`, then `yes` or `no` for whether its `shared_blks_read` is zero.
+
+        Reset the counters once more, set the track setting so that statements inside functions get their own rows, call `px_f`, and record in `nested.txt` how many rows of the view have `toplevel` false.
+      folder: /home/learner/lab/exam-monitoring/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-monitoring/one
+        rm -f /home/learner/lab/exam-monitoring/one/settings.txt /home/learner/lab/exam-monitoring/one/norm.txt /home/learner/lab/exam-monitoring/one/blocks.txt /home/learner/lab/exam-monitoring/one/nested.txt
+        psql -q -c "set client_min_messages = warning" -c "drop extension if exists pg_stat_statements" > /dev/null
+        psql -q -c "alter system reset shared_preload_libraries" > /dev/null
+        sudo pg_ctlcluster 18 main restart
+        until psql -tAc "select 1" > /dev/null 2>&1; do sleep 0.2; done
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists px_t" -c "drop function if exists px_f()" -c "create table px_t(id int primary key, v int) with (autovacuum_enabled = off)" -c "insert into px_t select g, g from generate_series(1, 5000) g" -c "vacuum (analyze) px_t" -c "create function px_f() returns bigint language plpgsql as 'begin return (select count(*) from px_t); end'" > /dev/null
+      hints:
+        - 'The library name is also the prefix of the settings it contributes, so one like pattern answers the first file.'
+        - 'The stored text has the constants replaced by placeholders, and the three calls are one row.'
+        - 'relpages is a column of pg_class, and the table was vacuumed so it matches the number of blocks a scan reads.'
+        - 'The track setting is an ordinary session setting once the library is loaded, so a set in the session that calls the function is enough, with the value in quotes because all is a keyword.'
+      checks:
+        - name: the library contributes five settings
+          run: cd /home/learner/lab/exam-monitoring/one && test -s settings.txt && cat settings.txt
+          expect: |
+            5
+        - name: three calls are one normalized row
+          run: cd /home/learner/lab/exam-monitoring/one && test -s norm.txt && cat norm.txt
+          expect: |
+            select count(*) from px_t where id = $1|3
+        - name: the block counters are exact
+          run: cd /home/learner/lab/exam-monitoring/one && test -s blocks.txt && cat blocks.txt
+          expect: |
+            yes yes
+        - name: and the function body gets its own row
+          run: cd /home/learner/lab/exam-monitoring/one && test -s nested.txt && cat nested.txt
+          expect: |
+            1
+      solution: |
+        cd /home/learner/lab/exam-monitoring/one
+        rm -f settings.txt norm.txt blocks.txt nested.txt
+        psql -q -c "alter system set shared_preload_libraries = 'pg_stat_statements'" > /dev/null
+        sudo pg_ctlcluster 18 main restart
+        until psql -tAc "select 1" > /dev/null 2>&1; do sleep 0.2; done
+        psql -q -c "create extension pg_stat_statements" > /dev/null
+        psql -tAqc "select count(*) from pg_settings where name like 'pg_stat_statements%'" > settings.txt
+        psql -q -tAc "select pg_stat_statements_reset()" > /dev/null
+        psql -q -c "select count(*) from px_t where id = 1" -c "select count(*) from px_t where id = 2" -c "select count(*) from px_t where id = 3" > /dev/null
+        psql -tAqF '|' -c "select query, calls from pg_stat_statements where query like 'select count(*) from px_t where id =%'" > norm.txt
+        psql -q -tAc "select pg_stat_statements_reset()" > /dev/null
+        psql -q -tAc "select pg_prewarm('px_t')" > /dev/null
+        psql -q -c "select sum(v) from px_t" > /dev/null
+        psql -tAqF ' ' -c "select case when shared_blks_hit = (select relpages from pg_class where relname = 'px_t') then 'yes' else 'no' end, case when shared_blks_read = 0 then 'yes' else 'no' end from pg_stat_statements where query = 'select sum(v) from px_t'" > blocks.txt
+        psql -q -tAc "select pg_stat_statements_reset()" > /dev/null
+        psql -q -c "set pg_stat_statements.track = 'all'" -c "select px_f()" > /dev/null
+        psql -tAqc "select count(*) from pg_stat_statements where not toplevel" > nested.txt
+    - id: p-who-is-stuck
+      title: Read a blocked session
+      goal: |
+        Work in `/home/learner/lab/exam-monitoring/two`. A table `px_s` with two rows is built for you.
+
+        Open three sessions that stay connected and do nothing, with the application names `ex-a`, which has run a statement outside a transaction, `ex-b`, which has read inside an open transaction, and `ex-c`, which has updated the row with id 1 inside an open transaction.
+
+        Record in `states.txt` their `state` values, one per line, ordered by application name.
+
+        Record in `xid.txt` one line of three words, `true` or `false` for whether each of the three has a `backend_xid`, in the same order and separated by single spaces.
+
+        Open a fourth session `ex-d` that tries to update the same row, and record in `blocked.txt` one line of five fields separated by bars, being its application name, its wait event type, its wait event, the application name of the session blocking it, and that session's state.
+
+        Cancel the statement in `ex-d`, then stop every session whose application name begins with `ex-`, and record in `stopped.txt` one line of two numbers, how many backends the cancel was sent to and how many of those sessions are left.
+      folder: /home/learner/lab/exam-monitoring/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-monitoring/two
+        rm -f /home/learner/lab/exam-monitoring/two/states.txt /home/learner/lab/exam-monitoring/two/xid.txt /home/learner/lab/exam-monitoring/two/blocked.txt /home/learner/lab/exam-monitoring/two/stopped.txt
+        psql -q -tAc "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name like 'ex-%'" > /dev/null
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists px_s" -c "create table px_s(id int primary key, v int)" -c "insert into px_s values (1, 0), (2, 0)" > /dev/null
+      hints:
+        - 'A session that stays is a subshell feeding psql on a pipe with a sleep after the statements, put in the background, and PGAPPNAME sets the application name.'
+        - 'Wait for each session to reach the state you are about to read rather than sleeping, by polling pg_stat_activity for it.'
+        - 'string_agg with an order by puts three values on one line, and pg_blocking_pids joined back to the view names the blocker.'
+        - 'A cancel ends the statement and leaves the session, so the count of what is left comes after the terminate.'
+      checks:
+        - name: three ways of doing nothing
+          run: cd /home/learner/lab/exam-monitoring/two && test -s states.txt && cat states.txt
+          expect: |
+            idle
+            idle in transaction
+            idle in transaction
+        - name: and only the writer has an id
+          run: cd /home/learner/lab/exam-monitoring/two && test -s xid.txt && cat xid.txt
+          expect: |
+            false false true
+        - name: the waiter and what holds it
+          run: cd /home/learner/lab/exam-monitoring/two && test -s blocked.txt && cat blocked.txt
+          expect: |
+            ex-d|Lock|transactionid|ex-c|idle in transaction
+        - name: a cancel and then nothing left
+          run: cd /home/learner/lab/exam-monitoring/two && test -s stopped.txt && cat stopped.txt
+          expect: |
+            1 0
+      solution: |
+        cd /home/learner/lab/exam-monitoring/two
+        rm -f states.txt xid.txt blocked.txt stopped.txt
+        (printf 'select 1;\n'; sleep 60) | PGAPPNAME=ex-a psql -q > /dev/null 2>&1 &
+        (printf 'begin;\nselect v from px_s where id = 2;\n'; sleep 60) | PGAPPNAME=ex-b psql -q > /dev/null 2>&1 &
+        (printf 'begin;\nupdate px_s set v = 1 where id = 1;\n'; sleep 60) | PGAPPNAME=ex-c psql -q > /dev/null 2>&1 &
+        until [ "$(psql -tAqc "select count(*) from pg_stat_activity where application_name in ('ex-a','ex-b','ex-c') and state in ('idle', 'idle in transaction')")" = "3" ]; do sleep 0.1; done
+        psql -tAqc "select state from pg_stat_activity where application_name in ('ex-a','ex-b','ex-c') order by application_name" > states.txt
+        psql -tAqc "select string_agg((backend_xid is not null)::text, ' ' order by application_name) from pg_stat_activity where application_name in ('ex-a','ex-b','ex-c')" > xid.txt
+        (printf 'update px_s set v = 2 where id = 1;\n'; sleep 60) | PGAPPNAME=ex-d psql -q > /dev/null 2>&1 &
+        until [ "$(psql -tAqc "select count(*) from pg_stat_activity where application_name = 'ex-d' and wait_event_type = 'Lock'")" = "1" ]; do sleep 0.1; done
+        psql -tAqF '|' -c "select a.application_name, a.wait_event_type, a.wait_event, b.application_name, b.state from pg_stat_activity a join pg_stat_activity b on b.pid = any(pg_blocking_pids(a.pid)) where a.application_name = 'ex-d'" > blocked.txt
+        C=$(psql -tAqc "select count(pg_cancel_backend(pid)) from pg_stat_activity where application_name = 'ex-d'")
+        psql -q -tAc "select count(pg_terminate_backend(pid)) from pg_stat_activity where application_name like 'ex-%'" > /dev/null
+        until [ "$(psql -tAqc "select count(*) from pg_stat_activity where application_name like 'ex-%'")" = "0" ]; do sleep 0.1; done
+        echo "$C $(psql -tAqc "select count(*) from pg_stat_activity where application_name like 'ex-%'")" > stopped.txt
+    - id: p-read-the-log
+      title: Read one statement out of the log
+      goal: |
+        Work in `/home/learner/lab/exam-monitoring/three`. A table `px_l` of a hundred rows is built for you and the logging settings are back at their defaults.
+
+        Record in `path.txt` the path of the file the server's output is actually going to, as the cluster tool reports it.
+
+        Turn the duration threshold down to zero for your own session only, run one statement that reads `px_l`, and record in `lines.txt` the number of lines the log gained that contain the text `from px_l`.
+
+        From that line, record in `shape.txt` one line of three words, the user, the database and the severity.
+
+        Then run a statement through the extended protocol that reads one row of `px_l` by a parameter whose value is 42, and record in `param.txt` the text of the last `DETAIL` line in the log with everything up to and including `DETAIL` and the two spaces after it removed.
+      folder: /home/learner/lab/exam-monitoring/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-monitoring/three
+        rm -f /home/learner/lab/exam-monitoring/three/path.txt /home/learner/lab/exam-monitoring/three/lines.txt /home/learner/lab/exam-monitoring/three/shape.txt /home/learner/lab/exam-monitoring/three/param.txt /home/learner/lab/exam-monitoring/three/q.sql
+        psql -q -c "alter system reset log_min_duration_statement" -c "alter system reset log_line_prefix" -c "alter system reset log_parameter_max_length" > /dev/null
+        psql -q -tAc "select pg_reload_conf()" > /dev/null
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists px_l" -c "create table px_l(id int primary key, v int)" -c "insert into px_l select g, g * 10 from generate_series(1, 100) g" > /dev/null
+      hints:
+        - 'The cluster tool prints one row per cluster and the file is its last column.'
+        - 'Count the matching lines before and after and subtract, and pass the file to grep as an argument rather than redirecting it, because the redirection is your shell and not sudo.'
+        - 'The default prefix carries the user and the database joined by an at sign, before the severity and its colon.'
+        - 'A backslash command cannot go inside a dash c argument, so the parameterized statement belongs in a file read with dash f.'
+      checks:
+        - name: where the log really is
+          run: cd /home/learner/lab/exam-monitoring/three && test -s path.txt && cat path.txt
+          expect: |
+            /var/log/postgresql/postgresql-18-main.log
+        - name: one statement is one line
+          run: cd /home/learner/lab/exam-monitoring/three && test -s lines.txt && cat lines.txt
+          expect: |
+            1
+        - name: who ran it and where
+          run: cd /home/learner/lab/exam-monitoring/three && test -s shape.txt && cat shape.txt
+          expect: |
+            learner learner LOG
+        - name: and the parameter value is in the log
+          run: cd /home/learner/lab/exam-monitoring/three && test -s param.txt && cat param.txt
+          expect: |
+            Parameters: $1 = '42'
+      solution: |
+        cd /home/learner/lab/exam-monitoring/three
+        rm -f path.txt lines.txt shape.txt param.txt q.sql
+        G=$(pg_lsclusters | awk 'NR == 2 {print $NF}')
+        echo "$G" > path.txt
+        B=$(sudo grep -c "from px_l" "$G" || true)
+        psql -q -c "set log_min_duration_statement = 0" -c "select count(*) from px_l" > /dev/null
+        A=$(sudo grep -c "from px_l" "$G")
+        echo $((A - B)) > lines.txt
+        sudo grep "from px_l" "$G" | tail -1 | sed -E 's/.*\] ([^ ]+)@([^ ]+) ([A-Z]+):.*/\1 \2 \3/' > shape.txt
+        printf '%s\n' 'select v from px_l where id = $1 \bind 42 \g' > q.sql
+        psql -q -c "set log_min_duration_statement = 0" -f q.sql > /dev/null
+        sudo grep "DETAIL" "$G" | tail -1 | sed -E 's/.*DETAIL:  //' > param.txt
+    - id: p-a-check-of-your-own
+      title: A health check of your own
+      goal: |
+        Work in `/home/learner/lab/exam-monitoring/four`. A table `px_h` of five thousand rows with autovacuum turned off is built for you.
+
+        Write a view called `px_health` returning one row per check with the columns `item`, `status` and `detail`. The four items are `connections`, warning over eighty per cent of `max_connections`, `long transactions`, warning when a client backend has had a transaction open longer than a threshold read from the setting `px.max_xact_seconds` with the two argument form of `current_setting` and a fallback of 300, `horizon holders`, warning when any replication slot is inactive, and `vacuum backlog`, warning when a user table has more than a thousand dead rows and more than a fifth of its rows dead.
+
+        Record in `shape.txt` one line of two numbers, how many rows the view returns and how many columns it has.
+
+        Record in `quiet.txt` how many of those rows are not `ok` while nothing is wrong.
+
+        Then make an inactive physical replication slot called `ex_spare` and delete four thousand rows from `px_h`, and record in `tripped.txt` the `item` of every row that is not `ok`, one per line ordered by item.
+
+        Write a script called `check.sh` that exits 2 after a line of its own if `pg_isready` fails, exits 1 after printing the rows that are not `ok` if any of them is, and otherwise prints one line and exits 0. Record in `codes.txt` one line of three numbers, its exit code while nothing is wrong, its exit code with the slot and the dead rows in place, and its exit code after you have dropped the slot and vacuumed the table.
+      folder: /home/learner/lab/exam-monitoring/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-monitoring/four
+        rm -f /home/learner/lab/exam-monitoring/four/shape.txt /home/learner/lab/exam-monitoring/four/quiet.txt /home/learner/lab/exam-monitoring/four/tripped.txt /home/learner/lab/exam-monitoring/four/codes.txt /home/learner/lab/exam-monitoring/four/check.sh
+        psql -q -tAc "select pg_drop_replication_slot(slot_name) from pg_replication_slots" > /dev/null
+        psql -q -c "set client_min_messages = warning" -c "drop view if exists px_health" -c "drop table if exists px_h" -c "create table px_h(id int primary key, v int) with (autovacuum_enabled = off)" -c "insert into px_h select g, g from generate_series(1, 5000) g" -c "vacuum (analyze) px_h" > /dev/null
+      hints:
+        - 'A union all of four selects takes its column names from the first one, and a with clause is the tidy place for the threshold.'
+        - 'An inactive slot is one whose active column is false, and a slot nobody has connected to has never been active.'
+        - 'The unaligned tuples-only output is one line per row with bars between the columns, so counting the rows that are not ok is a grep away.'
+        - 'Measure the quiet exit code before you break anything, since the third number is the same check after you have put it back.'
+      checks:
+        - name: four checks and three columns
+          run: cd /home/learner/lab/exam-monitoring/four && test -s shape.txt && cat shape.txt
+          expect: |
+            4 3
+        - name: quiet while nothing is wrong
+          run: cd /home/learner/lab/exam-monitoring/four && test -s quiet.txt && cat quiet.txt
+          expect: |
+            0
+        - name: two of them over the line
+          run: cd /home/learner/lab/exam-monitoring/four && test -s tripped.txt && cat tripped.txt
+          expect: |
+            horizon holders
+            vacuum backlog
+        - name: and the script says so in its exit code
+          run: cd /home/learner/lab/exam-monitoring/four && test -s codes.txt && cat codes.txt
+          expect: |
+            0 1 0
+      solution: |
+        cd /home/learner/lab/exam-monitoring/four
+        rm -f shape.txt quiet.txt tripped.txt codes.txt check.sh
+        psql -q -c "create view px_health as with t as (select coalesce(current_setting('px.max_xact_seconds', true), '300')::int as xact_s) select 'connections' as item, case when (select count(*) from pg_stat_activity where backend_type = 'client backend') * 100 > current_setting('max_connections')::int * 80 then 'WARN' else 'ok' end as status, (select count(*)::text from pg_stat_activity where backend_type = 'client backend') as detail union all select 'long transactions', case when (select count(*) from pg_stat_activity where backend_type = 'client backend' and now() - xact_start > (select xact_s from t) * interval '1 s') > 0 then 'WARN' else 'ok' end, (select count(*)::text from pg_stat_activity where backend_type = 'client backend' and now() - xact_start > (select xact_s from t) * interval '1 s') union all select 'horizon holders', case when (select count(*) from pg_replication_slots where not active) > 0 then 'WARN' else 'ok' end, (select count(*)::text from pg_replication_slots where not active) union all select 'vacuum backlog', case when (select count(*) from pg_stat_user_tables where n_dead_tup > 1000 and n_dead_tup > 0.2 * greatest(n_live_tup, 1)) > 0 then 'WARN' else 'ok' end, (select count(*)::text from pg_stat_user_tables where n_dead_tup > 1000 and n_dead_tup > 0.2 * greatest(n_live_tup, 1))" > /dev/null
+        printf '%s\n' 'pg_isready -q || { echo "CRIT: not accepting connections"; exit 2; }' 'BAD=$(psql -tAqX -c "table px_health" | grep -cv "|ok|")' '[ "$BAD" -gt 0 ] && { psql -tAqX -c "table px_health" | grep -v "|ok|"; echo "WARN: $BAD over the line"; exit 1; }' 'echo "OK: every check under its threshold"' > check.sh
+        R=$(psql -tAqc "select count(*) from px_health")
+        N=$(psql -tAqc "select count(*) from information_schema.columns where table_name = 'px_health'")
+        echo "$R $N" > shape.txt
+        psql -tAqc "select count(*) from px_health where status <> 'ok'" > quiet.txt
+        sh check.sh > /dev/null
+        A=$?
+        psql -q -tAc "select pg_create_physical_replication_slot('ex_spare')" > /dev/null
+        psql -q -c "delete from px_h where id > 1000" > /dev/null
+        psql -tAqc "select item from px_health where status <> 'ok' order by item" > tripped.txt
+        sh check.sh > /dev/null
+        B=$?
+        psql -q -tAc "select pg_drop_replication_slot('ex_spare')" > /dev/null
+        psql -q -c "vacuum (analyze) px_h" > /dev/null
+        sh check.sh > /dev/null
+        D=$?
+        echo "$A $B $D" > codes.txt

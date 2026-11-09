@@ -60,5 +60,5 @@ it("names the course's icon, from the set the site can draw", () => {
   const course = (icon: string) => () => compileCourse(yaml("  - { id: m, title: M, lessons: [] }\n", undefined, icon), "course.yaml", heads(), new Set(), P)
   expect(course("icon: rust\n")().icon).toBe("rust")
   expect(course("")).toThrow(/icon/)
-  expect(course("icon: python\n")).toThrow(/icon must be one of docker, git, kubernetes, linux, rust, not "python"/)
+  expect(course("icon: python\n")).toThrow(/icon must be one of docker, git, kubernetes, linux, postgresql, rust, not "python"/)
 })

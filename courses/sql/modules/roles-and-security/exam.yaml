@@ -1,0 +1,1971 @@
+id: roles-and-security-exam
+title: "[[roles-and-security]] exam: the role, the grant, the owner, the schema, the policy, the record and the audit"
+intro: |
+  Questions on what a role is and what the one boolean that makes it an account does, on where a privilege is stored and what the letters in an access control list mean, on what an owner may do that no grant confers and what default privileges do and do not cover, on what a search path decides and what it never decides, on row-level security and the empty result that is not an error, on the eight gates a connection passes and the order they are checked in, on auditing a cluster's passwords and reading which sessions are encrypted, on building an application role out of refusals, and on what the statement log, a trigger and an event trigger each cannot see. Fifteen drawn per attempt.
+
+  The practical part asks you to take four roles through the login and membership machinery and the two statements that let one of them be dropped, to grant and revoke a table and its columns and read the access control lists that result, to build a row-level security arrangement and prove which of its pieces is the boundary, and to assemble an application role from its refusals and audit what it then did.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rs-role-is-user
+    question: "What is the difference between a user and a group in PostgreSQL?"
+    options:
+      - text: One boolean column on the same kind of object, the one that says whether the role may log in
+        correct: true
+      - They are two different catalog objects with two different create statements
+      - A group has members and a user cannot have any
+      - A user lives in one database and a group is cluster-wide
+  - id: e-rs-role-scope
+    question: "A role owns a table in one database. What is it in the other databases of the same cluster?"
+    options:
+      - text: The same role, because roles live in a catalog shared by the whole cluster
+        correct: true
+      - A different role that happens to have the same name
+      - Nothing, since a role is created inside one database
+      - A role with no privileges until it is created again there
+  - id: e-rs-rolpassword
+    question: "What does pg_roles print in the password column?"
+    options:
+      - text: Eight asterisks, with only a superuser reading pg_authid able to see the real column
+        correct: true
+      - The verifier in full, which is why the view is superuser-only
+      - An empty string for every role
+      - The method name without the verifier
+  - id: e-rs-predefined
+    question: "What are the sixteen roles whose names start with pg_ on a fresh cluster?"
+    options:
+      - text: Bundles of permissions you grant membership in, rather than attributes you set
+        correct: true
+      - Internal roles the server uses for its own background workers
+      - Templates copied when a new role is created
+      - Reserved names that cannot be granted to anything
+  - id: e-rs-password-failed
+    question: "A client is told that password authentication failed. What are the possibilities and where are they distinguished?"
+    options:
+      - text: A wrong password or an expiry that has passed, distinguished only in the server log
+        correct: true
+      - Only a wrong password, since an expiry has its own message
+      - Only an expiry, since a wrong password is reported as a protocol error
+      - Either, and the client is told which in the detail line
+  - id: e-rs-valid-until-trust
+    question: "A role's valid-until date has passed and its record in the authentication file says trust. What happens when it connects?"
+    options:
+      - text: It connects, because the date is only enforced by password authentication
+        correct: true
+      - It is refused with a message naming the expiry
+      - It is refused with the ordinary password message
+      - It connects and is immediately disconnected
+  - id: e-rs-conn-limit-zero
+    question: "A role's connection limit is set to zero while two of its sessions are open. What happens?"
+    options:
+      - text: The open sessions continue and every new connection is refused, and a superuser is unaffected
+        correct: true
+      - The open sessions are terminated at once
+      - Nothing until the server is reloaded
+      - Every connection including a superuser's is refused
+  - id: e-rs-set-not-in-row
+    question: "Where does ALTER ROLE ... SET put the value?"
+    options:
+      - text: In pg_db_role_setting, so the same role can carry a different value in each database
+        correct: true
+      - In the role's own row in pg_authid
+      - In postgresql.auto.conf beside the other system-wide settings
+      - In the session that ran the statement and nowhere else
+  - id: e-rs-membership-options
+    question: "Which of a membership's three options decides whether privileges flow to the member?"
+    options:
+      - text: The grant's inherit option, not the member role's own inherit attribute
+        correct: true
+      - The member role's inherit attribute, which the grant cannot override
+      - The admin option, since inheriting is a kind of administration
+      - The set option, since privileges flow once the role has been set
+  - id: e-rs-noinherit-default
+    question: "A role is altered to noinherit while it already holds a membership. What changes?"
+    options:
+      - text: Nothing for that membership, because the attribute only supplies the default for grants made afterwards
+        correct: true
+      - The existing membership stops inheriting at once
+      - Every membership is revoked
+      - The role can no longer be granted anything
+  - id: e-rs-set-role
+    question: "What does SET ROLE change?"
+    options:
+      - text: current_user, leaving session_user alone, and only to a role the session may set
+        correct: true
+      - Both current_user and session_user, which is why it needs a password
+      - session_user only, since the current user is derived from it
+      - The role's attributes for the duration of the session
+  - id: e-rs-createrole
+    question: "What can a role holding CREATE ROLE and nothing else do?"
+    options:
+      - text: Create and administer the roles it creates, and not create, drop or alter a superuser
+        correct: true
+      - Everything a superuser can do except read data
+      - Create roles and grant any privilege on any object
+      - Alter any role in the cluster including superusers
+  - id: e-rs-drop-blocked
+    question: "A DROP ROLE is refused. Which two things can be holding it, and which cannot?"
+    options:
+      - text: Objects it owns and privileges it holds block the drop, and memberships never do
+        correct: true
+      - Memberships block the drop and owned objects do not
+      - Open sessions block the drop and nothing else does
+      - Only objects it owns, since privileges are dropped with the role
+  - id: e-rs-reassign-vs-drop-owned
+    question: "What is the difference between REASSIGN OWNED BY and DROP OWNED BY?"
+    options:
+      - text: The first moves the objects to another role and the second destroys them along with the privileges
+        correct: true
+      - The first moves privileges and the second moves objects
+      - They are two spellings of the same statement
+      - The first works per database and the second per cluster
+  - id: e-rs-drop-owned-memberships
+    question: "What does DROP OWNED BY remove besides the objects the role owns?"
+    options:
+      - text: The privileges it holds and its memberships
+        correct: true
+      - Only the objects, which is why a second statement is needed for privileges
+      - The role itself
+      - The default privileges every other role set for it
+  - id: e-rs-mysql-account
+    question: "What is an account name in MySQL?"
+    options:
+      - text: A user part and a host part together, so the same user part with two hosts is two accounts
+        correct: true
+      - A user name, with the host stored as a property of it
+      - A user name and a database name together
+      - A user name only, since MySQL matches the host from the authentication file
+  - id: e-rs-mysql-role
+    question: "What is a role in MySQL?"
+    options:
+      - text: An account that is locked and has an expired password, which does nothing until a session activates it
+        correct: true
+      - A separate catalog object with its own create statement and no password
+      - An alias for a set of grants with no row of its own
+      - An account whose host part is a wildcard
+  - id: e-rs-sqlite-account
+    question: "What is an account in SQLite?"
+    options:
+      - text: The operating system account, with the file mode as the privilege list
+        correct: true
+      - A row in an internal table created by the first connection
+      - Nothing, since every SQLite connection is a superuser of its file
+      - A property of the connection string
+  - id: e-rs-sqlite-two-accounts
+    question: "Two accounts need different access to the same SQLite data. What does that take?"
+    options:
+      - text: A server in front of the file, because a file mode cannot express two different answers
+        correct: true
+      - Two connections opened with different pragmas
+      - A view for one of them and the table for the other
+      - An attached second file holding the restricted rows
+  - id: e-rs-pg-authid-columns
+    question: "Why does every password reading in a role audit print a method and a length rather than a value?"
+    options:
+      - text: Because the verifier itself is a secret worth keeping out of a log or a terminal
+        correct: true
+      - Because the column cannot be selected directly
+      - Because the server returns it only as a length
+      - Because a verifier is too long to print
+  - id: e-rs-reserved-prefix
+    question: "What happens if you try to create a role whose name starts with pg_?"
+    options:
+      - text: The server refuses it, because the prefix is reserved for roles a future version may add
+        correct: true
+      - It is created and shadows any predefined role of that name
+      - It is created with a warning
+      - It is created but cannot be granted anything
+  - id: e-rs-nologin-message
+    question: "What is the one connection refusal in this module that names its own cause plainly?"
+    options:
+      - text: The one for a role that is not permitted to log in
+        correct: true
+      - The one for a wrong password
+      - The one for an expired password
+      - The one for a role that does not exist
+  - id: e-rs-where-privileges-live
+    question: "Where is a privilege stored?"
+    options:
+      - text: On the object, which is why what a role may do has no single place to look
+        correct: true
+      - On the role, in a list beside its attributes
+      - In a separate catalog keyed by role and object
+      - In the schema that holds the object
+  - id: e-rs-acl-entry
+    question: "What are the parts of one entry in an access control list?"
+    options:
+      - text: Grantee, an equals sign, the privilege letters, a slash and the grantor
+        correct: true
+      - Grantee, a colon, the privilege names and the date granted
+      - Grantor, an equals sign, the letters and the grantee
+      - Role, object kind and privilege letters separated by slashes
+  - id: e-rs-letter-r
+    question: "Which privilege does the letter r stand for in a table's access control list?"
+    options:
+      - text: SELECT, which is the one that catches everybody
+        correct: true
+      - REFERENCES
+      - RULE
+      - TRUNCATE
+  - id: e-rs-letter-a
+    question: "Which privilege does the letter a stand for?"
+    options:
+      - text: INSERT, since the letter comes from append
+        correct: true
+      - ALTER
+      - ALL
+      - MAINTAIN
+  - id: e-rs-null-acl
+    question: "A table's access control list is null. What does that mean?"
+    options:
+      - text: No grant has been made, so the default for that object kind applies
+        correct: true
+      - No role has any privilege on it, not even its owner
+      - Every privilege was revoked
+      - The table is inaccessible until a grant is made
+  - id: e-rs-null-vs-empty
+    question: "What is the difference between a null access control list and an empty one?"
+    options:
+      - text: A null means the default applies and an empty one means every grant was revoked and the default does not come back
+        correct: true
+      - They mean the same thing and differ only in rendering
+      - An empty list means the owner was dropped
+      - A null list means the object has no owner
+  - id: e-rs-all-privileges
+    question: "What does GRANT ALL PRIVILEGES record?"
+    options:
+      - text: The privileges that exist at the moment it runs, expanded at grant time rather than kept as an intention
+        correct: true
+      - An intention, so a privilege added by a later version is included automatically
+      - A single letter standing for everything
+      - A grant of every privilege plus ownership
+  - id: e-rs-column-grant-storage
+    question: "Where does a column-level grant live, and what does it do to the table's own list?"
+    options:
+      - text: In pg_attribute, leaving the table's list untouched
+        correct: true
+      - In the table's own list, with the column named after the letter
+      - In pg_default_acl beside the defaults
+      - In a separate catalog of column privileges keyed by role
+  - id: e-rs-column-grant-count
+    question: "A role holds a grant on two columns of a table and nothing on the table. What can it do with a count of all rows?"
+    options:
+      - text: Run it, because counting rows reads no column in particular
+        correct: true
+      - Nothing, since the table itself was not granted
+      - Run it only if the count names one of the granted columns
+      - Run it and get the number of rows the role may see
+  - id: e-rs-table-revoke-columns
+    question: "A table-level REVOKE SELECT runs on a table whose columns were granted individually. What happens to the column grants?"
+    options:
+      - text: They go too, in Postgres and in MySQL both, and there is no spelling of the revoke that spares them
+        correct: true
+      - They survive, since they live in a different catalog
+      - They survive in Postgres and go in MySQL
+      - They go only if CASCADE is given
+  - id: e-rs-two-privileges
+    question: "A role was granted select on a table in a schema and nothing else. What happens when it reads the table?"
+    options:
+      - text: It is refused in a message naming the schema, because usage on the schema is a separate privilege
+        correct: true
+      - It reads the table, since the table grant is what matters
+      - It is refused in a message naming the table
+      - It is refused with no detail, since two privileges are missing
+  - id: e-rs-all-tables-snapshot
+    question: "What does GRANT SELECT ON ALL TABLES IN SCHEMA cover?"
+    options:
+      - text: The tables that exist when it runs, so a table created afterwards has nothing
+        correct: true
+      - Every table in the schema now and in the future
+      - Every table the granting role owns, now and in the future
+      - Every table, plus the sequences that belong to them
+  - id: e-rs-public-schema-15
+    question: "What did PostgreSQL 15 change about the public schema?"
+    options:
+      - text: It grants only usage to PUBLIC, so a role that can log in cannot create a table there without being granted create
+        correct: true
+      - It is no longer created at all
+      - It became owned by the database owner rather than by a predefined role
+      - It is no longer in the default search path
+  - id: e-rs-grant-option-marking
+    question: "How is WITH GRANT OPTION recorded, and what is its scope?"
+    options:
+      - text: An asterisk after the privilege letter, and it is per privilege rather than per grant
+        correct: true
+      - A separate entry in the list with an empty grantee
+      - A column in pg_authid on the granted role
+      - A flag on the whole entry covering every letter in it
+  - id: e-rs-revoke-cascade
+    question: "A role granted a privilege onward under a grant option, and now the original grant is revoked. What happens?"
+    options:
+      - text: The revoke is refused until CASCADE is given, because it would orphan the onward grant
+        correct: true
+      - Both grants disappear silently
+      - The original grant goes and the onward one survives
+      - The revoke succeeds and the onward grant is marked invalid
+  - id: e-rs-public-entry
+    question: "How does a grant to PUBLIC appear in an access control list, and who holds it?"
+    options:
+      - text: An entry with an empty grantee, held by every role that exists or ever will
+        correct: true
+      - An entry whose grantee is the word public
+      - A flag on the object rather than an entry
+      - An entry per role, written when each role is created
+  - id: e-rs-public-defaults
+    question: "Which two default grants to PUBLIC are the ones people forget to revoke?"
+    options:
+      - text: CONNECT on a new database and EXECUTE on a new function
+        correct: true
+      - SELECT on a new table and USAGE on a new sequence
+      - USAGE on a new schema and CREATE in it
+      - TEMPORARY on a new database and TRIGGER on a new table
+  - id: e-rs-mysql-five-tables
+    question: "Where does MySQL store privileges?"
+    options:
+      - text: In five tables keyed by account rather than on the objects
+        correct: true
+      - On each object, as Postgres does, with a different rendering
+      - In one table keyed by account and object
+      - In the data dictionary beside each table definition
+  - id: e-rs-mysql-revoke-all
+    question: "What does MySQL's privilege storage make easy that Postgres cannot do in one statement?"
+    options:
+      - text: Revoking everything an account holds everywhere
+        correct: true
+      - Granting a privilege on tables that do not exist yet
+      - Reading what one object permits, for every account
+      - Granting a privilege per column
+  - id: e-rs-mysql-grant-option
+    question: "What can MySQL's grant option not do that the Postgres one can?"
+    options:
+      - text: Apply to one privilege rather than to everything the account holds at that level
+        correct: true
+      - Be granted at all without a superuser
+      - Be revoked once given
+      - Be recorded in the account row
+  - id: e-rs-sqlite-nothing
+    question: "What stands in for a grant in SQLite?"
+    options:
+      - text: Nothing, and a read-only connection or a view is a choice the reading program makes rather than a limit imposed on it
+        correct: true
+      - A pragma that sets per-table permissions
+      - The file mode, which SQLite enforces per table
+      - An authorizer callback every build enables by default
+  - id: e-rs-who-may-touch
+    question: "Which question does storing privileges on the object answer in one place?"
+    options:
+      - text: Who may touch this table
+        correct: true
+      - What may this role do
+      - Which objects does this role own
+      - Which privileges were granted today
+  - id: e-rs-owner-privileges
+    question: "Where are an owner's privileges written down?"
+    options:
+      - text: Nowhere, until something is granted, because they are the list the server supplies when it finds a null
+        correct: true
+      - In the access control list, as the first entry
+      - In pg_authid on the owning role
+      - In pg_default_acl, keyed by the owner
+  - id: e-rs-acldefault
+    question: "What does the acldefault function print?"
+    options:
+      - text: The list the server would use for an object kind with no grants, for a given owner
+        correct: true
+      - The default privileges a role has set with ALTER DEFAULT PRIVILEGES
+      - The privileges PUBLIC holds on every object of that kind
+      - The list of an object after every grant is revoked
+  - id: e-rs-owner-revoked-self
+    question: "An owner revokes select on its own table. What can it still do?"
+    options:
+      - text: Alter it, drop it, comment on it and grant on it, because those are checked against ownership
+        correct: true
+      - Nothing, since the owner now holds no privilege
+      - Read it anyway, since an owner cannot lock itself out
+      - Only grant select back to itself
+  - id: e-rs-vacuum-warning
+    question: "A maintenance job vacuums a table the role has no MAINTAIN privilege on. What happens?"
+    options:
+      - text: A warning naming the table, the table is skipped, and the statement reports success
+        correct: true
+      - An error that stops the statement
+      - The table is vacuumed anyway, since vacuum is checked against ownership
+      - Nothing is reported and the table is vacuumed
+  - id: e-rs-owner-change-acl
+    question: "What does ALTER TABLE ... OWNER TO do to the access control list?"
+    options:
+      - text: Rewrites it, dropping what the old owner held and changing the grantor of everything it granted
+        correct: true
+      - Leaves it alone, since ownership is not a privilege
+      - Clears it entirely
+      - Adds the new owner as an entry and leaves the rest
+  - id: e-rs-default-acl-catalog
+    question: "What is unusual about pg_default_acl among the privilege catalogs?"
+    options:
+      - text: It is the only one not attached to an object
+        correct: true
+      - It is the only one a non-superuser cannot read
+      - It is the only one stored per database rather than per cluster
+      - It is the only one written by the server rather than by a statement
+  - id: e-rs-default-acl-key
+    question: "A default privilege row is keyed by which role?"
+    options:
+      - text: The role that will create the object, not the owner of the schema and not the role that ran the statement
+        correct: true
+      - The owner of the schema the objects will land in
+      - The role the privileges are granted to
+      - The role that ran the ALTER DEFAULT PRIVILEGES statement
+  - id: e-rs-default-acl-other-creator
+    question: "A default privilege row names one role, and somebody else creates a table in that schema. What does the table arrive with?"
+    options:
+      - text: Nothing, and no error or warning anywhere says so
+        correct: true
+      - The same grants, since the row applies to the schema
+      - The same grants, with the creator recorded as grantor
+      - An error refusing the create
+  - id: e-rs-defaults-not-retroactive
+    question: "Default privileges have just been set for a schema that already holds tables. What do the existing tables get?"
+    options:
+      - text: Nothing, so the statement that fixes them is still a GRANT ON ALL TABLES run alongside
+        correct: true
+      - The new defaults, applied when the statement commits
+      - The new defaults after the next vacuum
+      - The new defaults only for tables owned by the named role
+  - id: e-rs-default-revoke-execute
+    question: "Which form of ALTER DEFAULT PRIVILEGES to revoke execute on functions from PUBLIC actually works?"
+    options:
+      - text: The one without the schema clause, since the form naming a schema reports success and stores nothing
+        correct: true
+      - The one naming a schema, since defaults are per schema
+      - Both, since the schema clause only narrows it
+      - Neither, since execute on functions cannot be defaulted away
+  - id: e-rs-second-default
+    question: "A second ALTER DEFAULT PRIVILEGES runs for the same role, schema and object kind. What happens to the first?"
+    options:
+      - text: It is replaced, since the row is replaced rather than added to
+        correct: true
+      - It is kept and the two are combined
+      - The statement is refused as a duplicate
+      - Both rows exist and the more recent one wins at creation time
+  - id: e-rs-mysql-no-ownership
+    question: "How does MySQL manage without ownership and without default privileges?"
+    options:
+      - text: A grant on a database covers the tables added to it afterwards, and cannot be narrowed to the ones that exist now
+        correct: true
+      - Every table is owned by the account that created it and inherits its grants
+      - It has default privileges under another name
+      - Its grants are re-evaluated by a background job
+  - id: e-rs-mysql-definer-view
+    question: "Whose privileges does a MySQL view run with by default?"
+    options:
+      - text: The account that created it, which makes every unexamined view a path to data its readers were not granted
+        correct: true
+      - The account reading it, as a Postgres view does
+      - The account that owns the base table
+      - Neither, since a view carries no privileges of its own
+  - id: e-rs-sqlite-new-table
+    question: "What decides who may read a table just created in a SQLite database?"
+    options:
+      - text: The mode of the file
+        correct: true
+      - The mode of the table, stored in the schema
+      - The connection that created it, until it closes
+      - Nothing, since SQLite tables are always world-readable
+  - id: e-rs-ownership-not-a-privilege
+    question: "Why can ownership not be revoked?"
+    options:
+      - text: It is not a privilege, so the only way to take it away is to change the owner
+        correct: true
+      - It can be revoked, with REVOKE OWNERSHIP
+      - It can only be revoked by a superuser
+      - It is revoked automatically when the owner loses every privilege
+  - id: e-rs-owner-side-of-line
+    question: "Which of these is checked against ownership rather than against a privilege?"
+    options:
+      - text: DROP TABLE
+        correct: true
+      - TRUNCATE
+      - SELECT
+      - VACUUM
+  - id: e-rs-reassign-defaults
+    question: "A REASSIGN OWNED BY moves every object a role owns. What does it leave behind?"
+    options:
+      - text: The role's pg_default_acl rows, which have to be removed separately
+        correct: true
+      - Nothing at all, which is why it allows a drop on its own
+      - The privileges the role held on other roles' objects, which it also moves
+      - The role's memberships, which it converts to ownership
+  - id: e-rs-owner-grant-back
+    question: "An owner's privileges have been written into the list and then revoked. How does the owner get them back?"
+    options:
+      - text: By granting them to itself, since the default does not come back once the list is not null
+        correct: true
+      - By waiting, since the server restores the default at the next checkpoint
+      - By changing the owner to itself again
+      - It cannot, and the table must be recreated
+  - id: e-rs-non-superuser-owner
+    question: "Why is a table in a privilege experiment owned by a role that is not a superuser?"
+    options:
+      - text: Because a superuser passes every check, so nothing can be measured through one
+        correct: true
+      - Because a superuser cannot own a table
+      - Because ownership by a superuser is not recorded
+      - Because a superuser's grants cannot be revoked
+  - id: e-rs-maintain
+    question: "What is the MAINTAIN privilege for?"
+    options:
+      - text: The maintenance statements such as vacuum and analyze, which are otherwise owner-only
+        correct: true
+      - Altering a table without owning it
+      - Reading the table's statistics
+      - Creating indexes on somebody else's table
+  - id: e-rs-not-owner-error
+    question: "What does a non-superuser get for an ALTER TABLE on a table it does not own?"
+    options:
+      - text: A refusal saying it must be the owner of the table
+        correct: true
+      - A refusal saying permission denied for the table
+      - A refusal naming the privilege that is missing
+      - A warning and the statement is skipped
+  - id: e-rs-default-acl-sequences
+    question: "A schema's default privileges cover tables but not sequences. What breaks?"
+    options:
+      - text: An insert into a new table with a serial key, which needs a privilege on an object nobody granted anything on
+        correct: true
+      - Nothing, since sequences inherit the table's grants
+      - Every select on the new tables
+      - The create statement itself
+  - id: e-rs-three-part-name
+    question: "What happens to a name with three parts in it in PostgreSQL?"
+    options:
+      - text: It is refused, because a schema is a namespace inside one database and not a way out of it
+        correct: true
+      - It reaches the named database, as it does in other engines
+      - It is accepted and the first part is ignored
+      - It is accepted only for system catalogs
+  - id: e-rs-search-path-decides
+    question: "What does the search path decide?"
+    options:
+      - text: What an unqualified name means, and nothing else
+        correct: true
+      - Which schemas a role may use
+      - Which schemas exist in the database
+      - Both what an unqualified name means and what a qualified one may reach
+  - id: e-rs-path-silent-drop
+    question: "An entry in the search path names a schema the current role has no usage on. What happens?"
+    options:
+      - text: The entry is dropped silently, so the same path string can resolve differently for two roles
+        correct: true
+      - The session fails to start
+      - A warning is logged at every statement
+      - The entry is kept and every unqualified name through it is refused
+  - id: e-rs-path-expanded
+    question: "Why is the expanded path longer than the string you set?"
+    options:
+      - text: Because pg_catalog is prepended unless you name it yourself, and a temporary schema is prepended ahead of that once the session creates one
+        correct: true
+      - Because every schema the role may use is appended
+      - Because the public schema is always appended at the end
+      - Because the database's own setting is concatenated with the role's
+  - id: e-rs-path-create-rule
+    question: "How does an unqualified CREATE TABLE choose its schema?"
+    options:
+      - text: It picks the first visible entry and then insists on create privilege in that one schema
+        correct: true
+      - It tries each entry in turn until one allows the create
+      - It uses the last entry in the path
+      - It uses the role's own schema regardless of the path
+  - id: e-rs-path-public-create
+    question: "A role's path begins with the public schema on a modern cluster, and its own schema is second. What does an unqualified create do?"
+    options:
+      - text: It fails, because the public schema is visible and does not grant create, and the server does not move on
+        correct: true
+      - It creates the table in the role's own schema
+      - It creates the table in the public schema
+      - It fails with a message saying no schema has been selected
+  - id: e-rs-user-placeholder
+    question: "What is the placeholder in a default search path for?"
+    options:
+      - text: It is replaced with the session's current role name, which is the whole schema-per-tenant mechanism
+        correct: true
+      - It names the schema the database owner chose
+      - It stands for every schema the role may use
+      - It is a literal schema name reserved by the server
+  - id: e-rs-placeholder-no-schema
+    question: "A role's name matches no schema. What does the placeholder expand to?"
+    options:
+      - text: Nothing, and it vanishes from the expanded path with no error and no warning
+        correct: true
+      - The public schema
+      - The role's own name, which is then refused
+      - An error at session start
+  - id: e-rs-tenant-boundary
+    question: "In a schema-per-tenant arrangement, what actually keeps one tenant out of another's tables?"
+    options:
+      - text: Usage on the schema and a privilege on the table, two refusals that name which of the two is missing
+        correct: true
+      - The search path, which names only the tenant's own schema
+      - The schema's ownership
+      - The database's connect privilege
+  - id: e-rs-metadata-leak
+    question: "What can a role with nothing granted anywhere read out of the Postgres catalogs?"
+    options:
+      - text: Every schema, table, column and type name in the database, and not a single row
+        correct: true
+      - Nothing at all, since the catalogs are privilege-filtered
+      - Only the objects it has some privilege on
+      - Only the schema names
+  - id: e-rs-information-schema-filter
+    question: "How does information_schema differ from the catalogs underneath it?"
+    options:
+      - text: It filters by privilege, which the catalogs do not
+        correct: true
+      - It is faster, and otherwise identical
+      - It is superuser-only
+      - It shows more objects, including ones in other databases
+  - id: e-rs-definer-path
+    question: "A security definer function has an unqualified name in its body and no pinned path. What does it read?"
+    options:
+      - text: Whatever the caller's path points at, with the owner's privileges
+        correct: true
+      - Whatever the owner's path points at
+      - The schema the function itself lives in
+      - Nothing, since an unqualified name in a function body is refused
+  - id: e-rs-definer-pin
+    question: "What does a pinned search path on a definer function end with, and why?"
+    options:
+      - text: pg_temp, so that the caller's temporary objects cannot answer the body's names either
+        correct: true
+      - public, so that built-in functions resolve
+      - pg_catalog, so that the catalogs come last
+      - The function's own schema, so it can find itself
+  - id: e-rs-schema-rename
+    question: "A schema is renamed. What happens to the paths that named it?"
+    options:
+      - text: They silently lose that entry, because those paths live in a catalog the rename does not touch
+        correct: true
+      - They are updated with the new name
+      - Every session using one of them is terminated
+      - The rename is refused while any path names it
+  - id: e-rs-path-precedence
+    question: "Which search path setting wins?"
+    options:
+      - text: Anything the client sends at connection time, then the role in that database, then the role, then the database
+        correct: true
+      - The database, since it is the broadest setting
+      - The configuration file, since it is read first
+      - The role, which cannot be overridden by a client
+  - id: e-rs-mysql-schema-is-database
+    question: "What is a schema in MySQL?"
+    options:
+      - text: A database, exactly and literally, with the two words interchangeable in its grammar
+        correct: true
+      - A namespace inside a database, as in Postgres
+      - A set of grants with a name
+      - A view over the data dictionary
+  - id: e-rs-mysql-cross-database
+    question: "What can a MySQL query do that a Postgres one cannot, and at what cost?"
+    options:
+      - text: Join across two databases in one query, at the cost of there being no namespace inside a database
+        correct: true
+      - Join across two servers, at the cost of a slower plan
+      - Resolve an unqualified name through a list of databases, at the cost of ambiguity
+      - Grant per column, at the cost of no table-level grants
+  - id: e-rs-mysql-metadata
+    question: "How does MySQL's metadata visibility compare with Postgres?"
+    options:
+      - text: It filters information_schema by privilege and has no unfiltered catalog underneath, so database-per-tenant hides metadata
+        correct: true
+      - It exposes everything, as the Postgres catalogs do
+      - It filters only the table listing and not the column listing
+      - It hides metadata only from accounts without the process privilege
+  - id: e-rs-sqlite-schema
+    question: "What is a schema in SQLite?"
+    options:
+      - text: An attached file, with resolution order temp then main then attach order and no way to change it
+        correct: true
+      - A namespace inside the file, as in Postgres
+      - A table prefix with no meaning to the engine
+      - A view over the file's own catalog
+  - id: e-rs-sqlite-join-across
+    question: "What does a join across two attached SQLite files take?"
+    options:
+      - text: Nothing special, since both files are open in one connection
+        correct: true
+      - A separate process for each file
+      - A temporary table holding one side
+      - A pragma that enables cross-schema joins
+  - id: e-rs-path-not-a-boundary
+    question: "Why is a search path never a boundary?"
+    options:
+      - text: Because a qualified name ignores it completely and there is no setting of it that prevents one
+        correct: true
+      - Because any role can change it
+      - Because it is stored in a catalog every role can read
+      - Because the server expands it at session start
+  - id: e-rs-shadow-builtin
+    question: "What is the only way for a user-defined function to shadow a built-in one of the same name?"
+    options:
+      - text: Naming pg_catalog in the path explicitly, so the implicit entry at the front goes away
+        correct: true
+      - Creating it in the public schema
+      - Creating it with the same argument types and a higher cost
+      - There is no way, since built-in names are reserved
+  - id: e-rs-rls-enabled-no-policy
+    question: "Row-level security is enabled on a table and no policy has been written. What does a role holding select get?"
+    options:
+      - text: An empty result, because the default is to deny and there is no error for a row that was filtered
+        correct: true
+      - An error naming the table
+      - Every row, since no policy restricts anything
+      - An error saying no policy applies
+  - id: e-rs-rls-owner-exempt
+    question: "Who still reads every row of a table with row-level security enabled and no policies?"
+    options:
+      - text: The table's owner, unless the table is forced
+        correct: true
+      - Every role with select, since policies apply only to writes
+      - Nobody, including the owner
+      - Only a superuser
+  - id: e-rs-rls-privilege-first
+    question: "A role has no select privilege and no policy admits its rows. Which failure does it see?"
+    options:
+      - text: The privilege failure, an error naming the table, because the privilege is checked first
+        correct: true
+      - The policy failure, an empty result
+      - Both, as an error with a detail line
+      - Neither, since the two cancel out
+  - id: e-rs-rls-using-vs-check
+    question: "Which expression does an insert need, and which does an update need?"
+    options:
+      - text: An insert needs WITH CHECK, and an update needs both USING and WITH CHECK
+        correct: true
+      - An insert needs USING, and an update needs only WITH CHECK
+      - Both need only USING
+      - Both need only WITH CHECK
+  - id: e-rs-rls-two-outcomes
+    question: "How do you tell which of a policy's two expressions refused a write?"
+    options:
+      - text: A write that cannot find a row reports zero rows and no error, and a write producing a disallowed row raises the error
+        correct: true
+      - The error text names the expression
+      - The detail line names USING or WITH CHECK
+      - Both raise the same error and there is no way to tell
+  - id: e-rs-rls-permissive-or
+    question: "Two permissive policies apply to a role. How are they combined?"
+    options:
+      - text: With OR, so adding a permissive policy can only widen what the role reads
+        correct: true
+      - With AND, so adding one can only narrow it
+      - The most recently created one wins
+      - The statement is refused as ambiguous
+  - id: e-rs-rls-restrictive
+    question: "A rule must hold whatever anybody else adds. What kind of policy expresses it?"
+    options:
+      - text: A restrictive one, because restrictive policies are AND'd with the result of OR-ing the permissive ones
+        correct: true
+      - A permissive one created first
+      - A permissive one with the roles column left empty
+      - A policy on the ALL command
+  - id: e-rs-rls-all-command
+    question: "A policy is named for the ALL command. Where do its two expressions apply?"
+    options:
+      - text: Its USING to reads and to the rows an update may touch, its WITH CHECK to the rows a write may produce
+        correct: true
+      - Its USING to everything, with the check ignored
+      - Its WITH CHECK to everything, with the USING ignored
+      - Both to reads only, since ALL is a read-time shorthand
+  - id: e-rs-rls-returning
+    question: "An insert the write policy admits is given a RETURNING clause and now fails. Why?"
+    options:
+      - text: Returning the row means reading it, and the select policy does not admit it
+        correct: true
+      - RETURNING is not allowed on a table with policies
+      - The write policy is re-evaluated against the returned row
+      - The row was written and the read failed afterwards, so the error is cosmetic
+  - id: e-rs-rls-exemptions
+    question: "Which roles are never subject to a policy?"
+    options:
+      - text: A role with the bypass attribute and a superuser, and the owner unless the table is forced
+        correct: true
+      - Only a superuser
+      - Only the table's owner
+      - A role holding every privilege on the table
+  - id: e-rs-rls-force
+    question: "An application connects as the table's owner. What has to be turned on?"
+    options:
+      - text: Forcing on the table, since an owner is otherwise not subject to its own policies
+        correct: true
+      - The bypass attribute on the application role
+      - Row-level security on the schema
+      - Nothing, since an owner is subject to its own policies
+  - id: e-rs-rls-row-security-off
+    question: "What does setting row_security off do?"
+    options:
+      - text: Asks to be told with an error if any policy would have applied, which is why only an already-exempt role gets its rows
+        correct: true
+      - Disables policies for the session
+      - Disables policies for the table
+      - Nothing, since it is not a settable parameter
+  - id: e-rs-rls-unique-index
+    question: "A role inserts a row whose key collides with a row the policy hides. What happens?"
+    options:
+      - text: The unique index refuses it by name, so the role has learned that a row with that key exists
+        correct: true
+      - The insert succeeds, since the invisible row is not considered
+      - The insert reports zero rows with no error
+      - The policy is checked after the index, so the row-level security error is raised instead
+  - id: e-rs-rls-truncate
+    question: "A role holds truncate on a table whose policy admits it no rows. What can it do?"
+    options:
+      - text: Empty the table, because a truncate is not a row operation and is not rewritten with the policy
+        correct: true
+      - Nothing, since the policy applies to every statement
+      - Remove only the rows the policy admits, which is none
+      - Nothing, since truncate requires ownership
+  - id: e-rs-rls-policy-readable
+    question: "Who can read the text of a policy?"
+    options:
+      - text: Every role, including the one the policy filters out
+        correct: true
+      - Only a superuser
+      - Only the table's owner
+      - Only roles the policy names
+  - id: e-rs-rls-current-role-shape
+    question: "When is comparing a tenant column against the current role the right shape?"
+    options:
+      - text: When each tenant connects as its own role
+        correct: true
+      - When the application connects as one role behind a pool
+      - Always, since it needs no client cooperation
+      - Never, since the current role is not a constant
+  - id: e-rs-rls-setting-shape
+    question: "A policy compares a column against a session setting. When is that a boundary?"
+    options:
+      - text: Only when the client setting the value is the application rather than the tenant
+        correct: true
+      - Always, since the setting is checked by the server
+      - Never, since any role can set it
+      - Only when the setting is marked as a reserved parameter
+  - id: e-rs-rls-unset-setting
+    question: "A policy reads a session setting that has never been set, asking for a null rather than an error. What does the role read?"
+    options:
+      - text: Nothing, which is the right default for a connection that forgot to say which tenant it is
+        correct: true
+      - Every row, since the comparison is unknown
+      - An error at planning time
+      - The rows of the tenant that connected most recently
+  - id: e-rs-rls-disable
+    question: "What happens to the policies when row-level security is turned off for a table?"
+    options:
+      - text: They stay in the catalog doing nothing, so turning it back on restores them exactly
+        correct: true
+      - They are dropped
+      - They are marked invalid and must be recreated
+      - They apply to the owner only
+  - id: e-rs-rls-policy-role-dependency
+    question: "A policy names a role, and somebody tries to drop that role. What happens?"
+    options:
+      - text: The drop is refused, and DROP OWNED BY does not clear this one, so the policy has to be dropped or altered first
+        correct: true
+      - The drop succeeds and the policy is dropped with it
+      - The drop succeeds and the policy keeps a dangling reference
+      - The drop succeeds and the policy starts applying to everybody
+  - id: e-rs-rls-mysql
+    question: "How does MySQL get per-account row filtering?"
+    options:
+      - text: From a definer view filtering on the connected-account function, which is a convention the application must follow
+        correct: true
+      - From policies, under a different name
+      - From column-level grants on the tenant column
+      - From an account-level filter in the grant tables
+  - id: e-rs-rls-sqlite
+    question: "What is the equivalent arrangement in SQLite?"
+    options:
+      - text: One file per tenant and its mode, since there is no caller to filter on
+        correct: true
+      - A view per tenant, which SQLite enforces
+      - A policy pragma per table
+      - An authorizer callback that filters rows
+  - id: e-rs-hba-view
+    question: "Why read the authentication file through pg_hba_file_rules rather than by eye?"
+    options:
+      - text: Because the view is what the server thinks the file says, and the file on disk may not be in force
+        correct: true
+      - Because the file is not readable by a non-superuser
+      - Because the view expands the group names the file uses
+      - Because the file is stored in a binary format
+  - id: e-rs-hba-lists
+    question: "What are a record's database field and user field?"
+    options:
+      - text: Lists, so a list of one is still a list
+        correct: true
+      - Single names, with commas meaning something else
+      - Regular expressions
+      - Names or the word all, with nothing in between
+  - id: e-rs-hba-sameuser
+    question: "What does the word sameuser mean in a record's database field?"
+    options:
+      - text: A rule allowing a connection only when the database name equals the role name
+        correct: true
+      - A database created for each role
+      - Every database the role owns
+      - The database the role connected to last
+  - id: e-rs-hba-plus
+    question: "What does a plus in front of a name in the user field mean?"
+    options:
+      - text: Every member of that group, expanded at match time
+        correct: true
+      - A role whose name starts with that string
+      - A role that may use SET ROLE to become that one
+      - A literal role name containing a plus
+  - id: e-rs-hba-matrix
+    question: "Why test the file as a matrix of every role against every database over both transports?"
+    options:
+      - text: Because the socket and the loopback address are different paths through the same file and tell you nothing about each other
+        correct: true
+      - Because the view cannot be trusted
+      - Because the order of records changes between reloads
+      - Because a role's privileges differ per transport
+  - id: e-rs-hba-two-refusals
+    question: "What is the difference between a refusal naming the role, the database and the transport, and one saying there is no entry?"
+    options:
+      - text: The first means a record matched and said no, the second means no record matched at all
+        correct: true
+      - The first is a privilege failure and the second a file failure
+      - They are two wordings of the same refusal
+      - The first comes from the socket and the second from the network
+  - id: e-rs-hba-hostname
+    question: "A connection string names a host name instead of an address and is now refused for want of any entry. Why?"
+    options:
+      - text: The name resolved to the loopback address of the other family, and no record names that address
+        correct: true
+      - Host names are not matched against records at all
+      - The server does not listen on names
+      - The record's address field was a name and the client sent an address
+  - id: e-rs-hba-gate-order
+    question: "In what order are the gates a connection passes checked?"
+    options:
+      - text: The file, the role's existence, its login attribute, its connection limit, the database's flag, the connect privilege, the database's limit
+        correct: true
+      - The role's existence, the file, the connect privilege, then everything else
+      - The database's flag first, since it stops a superuser too
+      - The connect privilege first, since it is the only one with a detail line
+  - id: e-rs-hba-role-before-database
+    question: "A role has a connection limit of zero and the database it names is refusing connections. Which does the server report?"
+    options:
+      - text: The connection limit, because both of the role's gates are checked before any of the database's
+        correct: true
+      - The database's flag, since it is the broader restriction
+      - Both, in one message with two detail lines
+      - Whichever was set more recently
+  - id: e-rs-hba-datallowconn
+    question: "What is the flag that stops a database accepting connections good for, and what is it bad for?"
+    options:
+      - text: Taking a database out of service, since it stops a superuser too, and keeping one role out, since it keeps everybody out
+        correct: true
+      - Keeping one role out, which is exactly what it does
+      - Blocking replication connections only
+      - Nothing, since a superuser bypasses it
+  - id: e-rs-hba-detail-line
+    question: "Which of the connection refusals carries a detail line, and what does it name?"
+    options:
+      - text: The connect privilege one, and the detail names the privilege
+        correct: true
+      - The login attribute one, and the detail names the role
+      - The password one, and the detail names the record
+      - None of them, since detail lines go only to the log
+  - id: e-rs-hba-first-match
+    question: "A deny record sits below a permissive catch-all. What does it do?"
+    options:
+      - text: Nothing, because the file is first-match-wins and a record that is never reached is a comment
+        correct: true
+      - It denies, since deny records are checked first
+      - It denies for roles the catch-all does not name
+      - It is reported as unreachable in the view
+  - id: e-rs-hba-order-rule
+    question: "What is the rule that follows from first-match-wins?"
+    options:
+      - text: Write the specific records first and the permissive ones last
+        correct: true
+      - Write the permissive records first so a client always matches something
+      - Order does not matter as long as every record is correct
+      - Put every deny record at the end of the file
+  - id: e-rs-hba-syntax-error
+    question: "A syntax error is introduced into the file and a reload is run. What is the state afterwards?"
+    options:
+      - text: The server keeps the rules it already had, so the file on disk and the rules in force differ
+        correct: true
+      - The server refuses new connections until the file is fixed
+      - The server shuts down
+      - The server loads the file up to the broken line
+  - id: e-rs-hba-check-after-edit
+    question: "What is the check to run after editing the authentication file?"
+    options:
+      - text: The error column of the rules view, since the reload command reports success either way
+        correct: true
+      - Whether the reload command returned successfully
+      - Whether a test connection succeeds
+      - The server log, which is the only place a parse error appears
+  - id: e-rs-hba-mysql-host
+    question: "What does the host part of a MySQL account name do?"
+    options:
+      - text: What the address field of a Postgres record does, making the connection's origin part of who the account is
+        correct: true
+      - Nothing, since MySQL matches the host separately
+      - It names the host the account may be administered from
+      - It names the host the account's data lives on
+  - id: e-rs-hba-mysql-order
+    question: "How does MySQL decide which of two matching account rows to use?"
+    options:
+      - text: Most specific host part first, in an order it computes and you cannot choose
+        correct: true
+      - The order the accounts were created in
+      - The order the rows appear in the account table
+      - Alphabetically by host part
+  - id: e-rs-hba-mysql-two-accounts
+    question: "Two MySQL accounts have the same user part and different host parts. What are they?"
+    options:
+      - text: Two accounts with two passwords, so the right password for one is the wrong password for the other
+        correct: true
+      - One account reachable from two hosts
+      - One account with two verifiers
+      - An error, since user parts must be unique
+  - id: e-rs-hba-mysql-require-ssl
+    question: "A MySQL account requires an encrypted transport. What happens over the Unix socket?"
+    options:
+      - text: It is refused, with the ordinary access-denied message and nothing in it about transport
+        correct: true
+      - It connects, since a socket is local
+      - It connects with a warning
+      - It is refused with a message naming the requirement
+  - id: e-rs-hba-mysql-lock
+    question: "Which MySQL account property reports its own cause in the refusal?"
+    options:
+      - text: The lock, which is the equivalent of the login attribute
+        correct: true
+      - The transport requirement
+      - The connection limit
+      - The password expiry
+  - id: e-rs-hba-sqlite
+    question: "What stands in for an authentication file in SQLite?"
+    options:
+      - text: Nothing, since there is no connection to authenticate, and who may open the file is the whole boundary
+        correct: true
+      - The mode the program opens the file with, which the engine enforces per account
+      - A pragma listing the accounts allowed to attach
+      - The directory's own access control list
+  - id: e-rs-hba-identity-map
+    question: "What is the identity map file beside the authentication file for?"
+    options:
+      - text: Mapping an external name to a database role, and it is empty on a fresh cluster
+        correct: true
+      - Listing the roles each record applies to
+      - Recording which records matched which connections
+      - Mapping a database name to a schema
+  - id: e-rs-pw-review
+    question: "What does one password review query over the role catalog answer?"
+    options:
+      - text: Whether each role may log in, whether it has a verifier, which kind it is, and whether its expiry has passed
+        correct: true
+      - Which roles have weak passwords
+      - Which roles have connected recently and with what method
+      - Which records of the authentication file each role matches
+  - id: e-rs-pw-method-column
+    question: "How should the method column of such a review be derived?"
+    options:
+      - text: As a pattern test returning a constant, so the review never prints a verifier
+        correct: true
+      - By splitting the verifier on its separator
+      - By reading the password encryption setting
+      - By asking the server which method each role last authenticated with
+  - id: e-rs-pw-encryption-setting
+    question: "A cluster's password encryption setting names the modern method and one role still carries a legacy verifier. Why?"
+    options:
+      - text: The setting applies only when a password is set, so only setting that password again replaces the verifier
+        correct: true
+      - The setting is advisory and the server picks per role
+      - The role was created before the setting existed and is exempt
+      - Legacy verifiers are upgraded at the next connection
+  - id: e-rs-pw-no-verifier
+    question: "A role has no verifier at all. What does that mean?"
+    options:
+      - text: Not that it cannot connect, but that its authentication is whatever the file says
+        correct: true
+      - That it cannot connect until a password is set
+      - That it connects with trust everywhere
+      - That it is locked
+  - id: e-rs-pw-hole
+    question: "What makes a role with no verifier a hole?"
+    options:
+      - text: A matching record that demands less than the role can prove
+        correct: true
+      - Any record at all, since a role with no verifier always connects
+      - A record naming a password method, which it then fails
+      - Nothing, since a role with no verifier cannot authenticate
+  - id: e-rs-pw-legacy-against-modern
+    question: "A legacy verifier meets a record naming the modern method. What does the client see?"
+    options:
+      - text: The ordinary password message, which says nothing about verifiers, with the method column of the review the only thing that predicted it
+        correct: true
+      - A message naming the method the record requires
+      - A message naming the verifier format
+      - A successful connection, since the server falls back
+  - id: e-rs-pw-session-encrypted
+    question: "How do you find out whether a session is encrypted?"
+    options:
+      - text: From the view with one row per backend, which reports what was actually negotiated
+        correct: true
+      - From the setting that enables encryption
+      - From the authentication file record that matched
+      - From the role's own attributes
+  - id: e-rs-pw-socket-row
+    question: "What does that view report for a session over the Unix socket?"
+    options:
+      - text: The flag false and nulls for the rest, since the socket is not encrypted
+        correct: true
+      - No row at all
+      - The flag true, since a local socket cannot be intercepted
+      - The protocol version with an empty cipher
+  - id: e-rs-pw-ssl-filtered
+    question: "Who sees every row of that per-session view?"
+    options:
+      - text: A superuser, since the view is privilege-filtered and anybody else sees only their own session
+        correct: true
+      - Every role, which is why it is safe to query from an application
+      - Only the role that owns the database
+      - Nobody, since it is readable only through the activity view
+  - id: e-rs-pw-count-to-watch
+    question: "Which number is worth watching in a cluster-wide encryption audit?"
+    options:
+      - text: The count of unencrypted sessions above the count of socket sessions
+        correct: true
+      - The count of sessions using the strongest cipher
+      - The total count of sessions
+      - The count of sessions with a client certificate
+  - id: e-rs-pw-require-two-records
+    question: "Requiring an encrypted transport for one role takes how many records, and why?"
+    options:
+      - text: Two, because a record requiring encryption declines to match rather than refusing
+        correct: true
+      - One, naming the role and the encrypted form
+      - One, with a reject option
+      - Three, one per transport plus a catch-all
+  - id: e-rs-pw-checked-once
+    question: "When is a password checked?"
+    options:
+      - text: Once at authentication and never again, so changing it does not disturb a session already connected
+        correct: true
+      - At every statement, which is why a change takes effect at once
+      - At every statement for a role with an expiry and once otherwise
+      - Once per transaction
+  - id: e-rs-pw-rotation-window
+    question: "Why does a Postgres password rotation have a window?"
+    options:
+      - text: Because the cluster cannot hold two valid passwords at once
+        correct: true
+      - Because the reload has to be waited for
+      - Because the old verifier is cached for a few minutes
+      - Because open sessions have to be closed first
+  - id: e-rs-pw-rotation-ways
+    question: "Which of these is a way around that window?"
+    options:
+      - text: Authenticating with a certificate instead
+        correct: true
+      - Setting the password twice in one transaction
+      - Setting a validity period that overlaps
+      - Reloading the server between the two statements
+  - id: e-rs-pw-null-password
+    question: "A role's password is set to nothing. What is the role afterwards?"
+    options:
+      - text: Able to log in, with no verifier, so it cannot authenticate by password and may authenticate another way
+        correct: true
+      - Unable to log in at all
+      - Locked until a new password is set
+      - Able to log in with an empty password
+  - id: e-rs-pw-cert-option
+    question: "A certificate option is added to a record whose method is a password one. What does the record now require?"
+    options:
+      - text: Both, with the two refusals naming which half failed
+        correct: true
+      - The certificate only, since it is the stronger of the two
+      - Either one, whichever the client offers
+      - The password only, with the certificate recorded for the log
+  - id: e-rs-pw-cert-cn
+    question: "What does the strict form of the client certificate option require?"
+    options:
+      - text: The certificate's common name to equal the role name
+        correct: true
+      - The certificate to be issued by the server's own authority
+      - The certificate to carry the role name in an extension
+      - The certificate to have been issued after the role was created
+  - id: e-rs-pw-mysql-retain
+    question: "What can MySQL do during a password rotation that Postgres cannot?"
+    options:
+      - text: Retain the current password while setting a new one, so both work until the old one is discarded
+        correct: true
+      - Change a password without an administrative account
+      - Change a password without disconnecting anything
+      - Set a password that becomes valid at a future time
+  - id: e-rs-pw-mysql-three
+    question: "Which three password properties does MySQL have per account that Postgres has none of?"
+    options:
+      - text: A reuse history, a reuse interval and a requirement to supply the current password
+        correct: true
+      - A minimum length, a character class requirement and an expiry
+      - A lock, an expiry and a verifier format
+      - A per-account cipher, a certificate subject and an issuer
+  - id: e-rs-pw-sqlite-key
+    question: "A standard SQLite build is given a pragma setting an encryption key. What happens?"
+    options:
+      - text: It is silently ignored, and the check is whether the build answers the pragma naming its cipher version
+        correct: true
+      - The database is encrypted with that key
+      - An error is raised saying encryption is not compiled in
+      - The key is stored in the file header and ignored
+  - id: e-rs-pw-cert-only
+    question: "Why is certificate authentication the method to reach for when the client is a machine?"
+    options:
+      - text: Because there is no password to rotate and the thing that expires is the certificate
+        correct: true
+      - Because it is faster than a password exchange
+      - Because it needs no record in the authentication file
+      - Because it works over the Unix socket as well
+  - id: e-rs-pw-log-detail
+    question: "Where is the reason for a refused password authentication recorded?"
+    options:
+      - text: In the server log, in a detail line the client is never given
+        correct: true
+      - In the client's error message, after the first line
+      - In a system view the role can read afterwards
+      - Nowhere, since the server does not record it
+  - id: e-rs-ar-what-it-is
+    question: "What is an application role?"
+    options:
+      - text: An arrangement rather than a feature, a role that can log in with usage on its schema and privileges on the tables its queries name
+        correct: true
+      - A role attribute set at creation time
+      - A predefined role you grant membership in
+      - A role created by the application's migration tool
+  - id: e-rs-ar-method
+    question: "What is the method for building one?"
+    options:
+      - text: Run the application's statements against a role with nothing granted and add exactly what each refusal names
+        correct: true
+      - Grant everything and revoke what the application never uses
+      - Copy the grants from a role that already works
+      - Grant all privileges on the schema and narrow it later
+  - id: e-rs-ar-two-roles
+    question: "Why keep the role that owns tables separate from the role that queries them?"
+    options:
+      - text: Because alter and drop are checked against ownership, so a role that owns nothing cannot reach them whatever it is granted
+        correct: true
+      - Because one of them needs a password and the other does not
+      - Because a single role cannot hold both kinds of privilege
+      - Because migrations run in a different database
+  - id: e-rs-ar-three-refusals
+    question: "A refusal says ownership rather than permission denied. What fixes it?"
+    options:
+      - text: No grant, since there is no privilege that confers it
+        correct: true
+      - A grant of the privilege the statement needs
+      - Usage on the schema
+      - A grant with the grant option
+  - id: e-rs-ar-serial-sequence
+    question: "An insert into a table with a serial key is refused on an object nobody granted anything on. What is it?"
+    options:
+      - text: The sequence the column's default calls into, which needs usage
+        correct: true
+      - The schema, which needs usage
+      - The index on the key, which needs a privilege of its own
+      - The table's own type, which needs usage
+  - id: e-rs-ar-identity
+    question: "What does an identity column need beyond insert on the table?"
+    options:
+      - text: Nothing, since its sequence is reached through the column definition rather than a privilege-checked path
+        correct: true
+      - Usage on its sequence, as a serial column does
+      - Select on the table as well
+      - Usage on the schema the sequence lives in
+  - id: e-rs-ar-view-vs-function
+    question: "A role holds select on a view and execute on a plain SQL function, and nothing on the table both of them read. Which works?"
+    options:
+      - text: The view, because its base tables are checked against the view's owner
+        correct: true
+      - The function, because execute implies what its body needs
+      - Both, since each object was granted
+      - Neither, since the base table was not granted
+  - id: e-rs-ar-connect-default
+    question: "What is the default for connect on a new database, and what follows?"
+    options:
+      - text: It is granted to everybody, so the arrangement starts by revoking it and granting it to the roles that belong there
+        correct: true
+      - It is granted to the owner only, so nothing needs doing
+      - It is granted to every role that can log in, and cannot be revoked
+      - There is no such privilege, so the authentication file is the only gate
+  - id: e-rs-ar-grant-all-schema
+    question: "What does GRANT ALL ON SCHEMA give, and why is it the wrong statement?"
+    options:
+      - text: Usage and create, and create lets the application role own objects
+        correct: true
+      - Usage only, which is harmless and merely imprecise
+      - Every privilege on every table in the schema
+      - Ownership of the schema
+  - id: e-rs-ar-defaults
+    question: "Grants cover the tables that exist. What covers the ones a migration adds next week?"
+    options:
+      - text: Default privileges, attached to the role that will create the object
+        correct: true
+      - A grant on all tables in the schema, which applies to future tables too
+      - Ownership of the schema by the application role
+      - Nothing, so the grant has to be repeated after each migration
+  - id: e-rs-ar-invariants
+    question: "Which three invariants are worth asserting in a monitoring query about an application role?"
+    options:
+      - text: It owns nothing, may truncate nothing, and has no create privilege on its schema
+        correct: true
+      - It has a password, a connection limit and a statement timeout
+      - It is not a superuser, not a member of any role and not locked
+      - It holds select, insert and update and nothing else
+  - id: e-rs-ar-read-only-setting
+    question: "A reporting role is given a read-only transaction default. What is it worth?"
+    options:
+      - text: A seatbelt rather than a boundary, since the session can set it back
+        correct: true
+      - A boundary, since only a superuser can change it
+      - Nothing at all, since the setting is advisory
+      - A boundary for writes and a seatbelt for reads
+  - id: e-rs-ar-read-only-message
+    question: "A role with writing privileges runs an insert in a session whose transactions default to read only. Which message comes back?"
+    options:
+      - text: The read-only one, because that check fires before the privilege check
+        correct: true
+      - The permission denied one, since privileges are checked first
+      - Both, in one message
+      - Neither, since the insert succeeds
+  - id: e-rs-ar-two-settings
+    question: "Which two settings on a role keep one application from taking the cluster with it?"
+    options:
+      - text: A statement timeout and a connection limit, the limit counted across the whole cluster
+        correct: true
+      - A statement timeout and a read-only default
+      - A connection limit and a query limit per hour
+      - A memory limit and a temporary file limit
+  - id: e-rs-ar-timeout-level
+    question: "Why set a statement timeout on the role rather than in the application?"
+    options:
+      - text: Because the alternative is every connection in the pool having to remember to set it
+        correct: true
+      - Because an application cannot set it
+      - Because a role-level timeout cannot be overridden
+      - Because it is cheaper for the server to enforce
+  - id: e-rs-ar-mysql-one-grant
+    question: "Why does the MySQL version of the arrangement need one grant where Postgres needs two?"
+    options:
+      - text: Because there is no schema level to grant usage on
+        correct: true
+      - Because MySQL grants are per account rather than per object
+      - Because a MySQL grant covers future tables
+      - Because MySQL has no connect privilege
+  - id: e-rs-ar-mysql-autoincrement
+    question: "What does a MySQL auto-increment column need beyond the table privilege?"
+    options:
+      - text: Nothing, since it is a property of the column rather than a separate object
+        correct: true
+      - Usage on the sequence it draws from
+      - The insert privilege on the sequence table
+      - A grant on the information schema
+  - id: e-rs-ar-mysql-truncate
+    question: "Which privilege is a MySQL truncate checked against?"
+    options:
+      - text: Drop, so an account that may empty a table may also remove it
+        correct: true
+      - Delete, since a truncate removes rows
+      - Truncate, which is its own privilege as in Postgres
+      - Alter, since it recreates the table
+  - id: e-rs-ar-mysql-first-refusal
+    question: "A new MySQL account with nothing granted names a database on the command line. What happens?"
+    options:
+      - text: It is refused with a message naming the database, before any query is parsed
+        correct: true
+      - It connects and is refused on the first table it names
+      - It connects and reads nothing
+      - It is refused with a message naming the first table
+  - id: e-rs-ar-sqlite
+    question: "What is the SQLite version of the arrangement?"
+    options:
+      - text: A file mode and two operating system accounts, with no unit smaller than the file
+        correct: true
+      - A read-only connection for the application and a writable one for migrations
+      - One table per role with views in between
+      - A pragma that limits the statements a connection may run
+  - id: e-rs-ar-public-schema-create
+    question: "An application role has no create privilege on its own schema. Can it create a table in the public schema instead?"
+    options:
+      - text: Not since version 15, because the public schema grants only usage to everybody
+        correct: true
+      - Yes, and the table would be owned by the migration role
+      - Yes, and it would be owned by the application role
+      - No, because the public schema does not exist in a new database
+  - id: e-rs-ar-why-no-truncate
+    question: "Why is truncate deliberately left out of an application role's grants?"
+    options:
+      - text: Because a truncate takes every row and no filter can stop it
+        correct: true
+      - Because it is checked against ownership and cannot be granted
+      - Because it bypasses the audit trigger, which is its only risk
+      - Because it is implied by delete anyway
+  - id: e-rs-au-three-mechanisms
+    question: "Which question does each of the three auditing mechanisms answer?"
+    options:
+      - text: The log records attempts, a trigger records what changed, an event trigger records schema changes
+        correct: true
+      - The log records writes, a trigger records reads, an event trigger records connections
+      - All three record the same thing at different levels of detail
+      - The log records rows, a trigger records statements, an event trigger records sessions
+  - id: e-rs-au-mod-vs-all
+    question: "An audit has to say who read which rows. Which statement logging setting can do it?"
+    options:
+      - text: Only the one that logs everything, since the one named for modifications does not log a select at all
+        correct: true
+      - The one named for modifications, since a read of restricted data is a modification of nothing
+      - Either, since they differ only in volume
+      - Neither, since reads are recorded by connection logging
+  - id: e-rs-au-function-body
+    question: "With everything logged, what does the statement log hold for a call of a function that inserts a row?"
+    options:
+      - text: The call and nothing else, since the body's statements were never sent by a client
+        correct: true
+      - The call and the insert
+      - The insert only
+      - Nothing, since a function call is not a statement
+  - id: e-rs-au-row-counts
+    question: "Two update statements with the same text ran, one changing three rows and one changing none. What does the log show?"
+    options:
+      - text: Two identical lines, since the log records what was asked rather than what happened
+        correct: true
+      - Two lines with the row counts appended
+      - One line, since the server collapses repeats
+      - Two lines, the second marked as having changed nothing
+  - id: e-rs-au-extended-protocol
+    question: "A client uses the extended protocol. What does the statement log hold?"
+    options:
+      - text: A statement text with placeholders, with the values in a separate detail line that can be truncated or turned off
+        correct: true
+      - The statement with the values substituted in
+      - Nothing, since only simple queries are logged
+      - The values only, since the text is cached
+  - id: e-rs-au-one-role
+    question: "Six people use an application that connects as one role. What does the log say about who ran a statement?"
+    options:
+      - text: The role, six times, with nothing the server can see distinguishing them
+        correct: true
+      - The role and the client address, which identifies the person
+      - The application name, which the client sets per person
+      - Nothing, since the role is only logged at connection time
+  - id: e-rs-au-four-lines
+    question: "How many lines does connection logging write for one session, and what does the second of them name?"
+    options:
+      - text: Four, and the second names the authentication method and the file and line number of the record that matched
+        correct: true
+      - Two, and the second names the session's duration
+      - Four, and the second names the application and the database
+      - One, written at the end, naming everything at once
+  - id: e-rs-au-first-line-prefix
+    question: "Why does the first connection line carry an unknown role and an unknown database in its prefix?"
+    options:
+      - text: Because it is written before the server knows who is asking
+        correct: true
+      - Because the prefix is only filled in for statements
+      - Because the connection has not been authorized yet, so the role is hidden
+      - Because the line is written by the postmaster rather than a backend
+  - id: e-rs-au-conn-cost
+    question: "What do the two connection logging settings cost?"
+    options:
+      - text: Almost nothing, since a session logs four lines however long it lives
+        correct: true
+      - One line per statement, like statement logging
+      - A line per statement plus one per transaction
+      - Enough that they are usually left off on a busy server
+  - id: e-rs-au-definer-needed
+    question: "An audit trigger's function is refused on the audit table and the audited statement fails with it. What fixes it?"
+    options:
+      - text: Marking the function a security definer so its body runs with the owner's privileges
+        correct: true
+      - Granting the audited role insert on the audit table
+      - Making the trigger a statement-level trigger
+      - Returning null from the trigger function
+  - id: e-rs-au-why-definer-right
+    question: "Why is a definer function the right answer here, given the warnings about them elsewhere?"
+    options:
+      - text: Because the point of an audit table is that the audited role cannot write to it directly, and this is the only path it does not control
+        correct: true
+      - Because an audit trigger cannot be written any other way
+      - Because the owner's privileges are narrower than the caller's
+      - Because the warnings apply only to functions a role may call directly
+  - id: e-rs-au-per-row
+    question: "An update changes three rows. How many audit rows does a row trigger write, and what does that cost?"
+    options:
+      - text: Three, which makes an audit trigger expensive on a bulk update
+        correct: true
+      - One, naming the statement
+      - Three, written outside the transaction so they cost nothing
+      - One per column changed
+  - id: e-rs-au-rollback
+    question: "A role deletes a row inside a transaction and rolls it back. What is left?"
+    options:
+      - text: A log line and no audit row, since the audit row was part of the transaction
+        correct: true
+      - Both, since the trigger fired
+      - Neither, since nothing committed
+      - An audit row and no log line
+  - id: e-rs-au-opposite-directions
+    question: "How do the log and a trigger fail in opposite directions?"
+    options:
+      - text: A trigger loses every attempt that was rolled back and the log cannot tell you which attempts took effect
+        correct: true
+      - A trigger loses reads and the log loses writes
+      - A trigger loses values and the log loses names
+      - A trigger loses statements inside functions and the log loses rows
+  - id: e-rs-au-outside-transaction
+    question: "What does it take to get a trigger's detail out of the transaction that wrote it?"
+    options:
+      - text: Another connection, which means an extension
+        correct: true
+      - A trigger marked as not transactional
+      - An autonomous transaction, which Postgres has
+      - Writing the audit row with a notice instead
+  - id: e-rs-au-no-select-trigger
+    question: "What does a trigger do for auditing reads?"
+    options:
+      - text: Nothing, since the grammar has no select trigger and a trigger is part of the write path
+        correct: true
+      - A statement-level trigger fires on a select
+      - A before trigger can see a read
+      - A trigger on the audited table's log table records reads
+  - id: e-rs-au-truncate-hole
+    question: "A role holding truncate empties an audited table. What does a row trigger record?"
+    options:
+      - text: Nothing, since a truncate is not a row operation
+        correct: true
+      - One row per row removed
+      - One row naming the statement
+      - Nothing, and there is no way to catch it in either engine
+  - id: e-rs-au-truncate-trigger
+    question: "What can a statement-level truncate trigger record?"
+    options:
+      - text: Only that it happened, since there were no rows to pass it
+        correct: true
+      - The rows that were removed, from the table's dead versions
+      - The number of rows removed
+      - The statement text
+  - id: e-rs-au-actor-setting
+    question: "An application sets a session parameter in its own namespace and the trigger records it. What is it worth?"
+    options:
+      - text: A record of what the application claimed, useful when the application is trusted and worthless as evidence against it
+        correct: true
+      - A record the server verifies, so it is as good as the role
+      - Nothing, since the value cannot be read in a trigger
+      - A boundary, since only the application may set that namespace
+  - id: e-rs-au-actor-unset
+    question: "A session forgets to set that parameter and the trigger reads it asking for a null rather than an error. What is recorded?"
+    options:
+      - text: The role, which is the honest fallback
+        correct: true
+      - An error, which is how the omission is noticed
+      - An empty string
+      - The value the previous session set, since the parameter is per connection pool
+  - id: e-rs-au-event-trigger
+    question: "Which mechanism records a create table, and what does setting one up take?"
+    options:
+      - text: An event trigger, created only by a superuser and per database rather than per cluster
+        correct: true
+      - A row trigger on the catalog that holds the table list
+      - The statement log, which is the only record of a schema change
+      - An event trigger, which applies to the whole cluster
+  - id: e-rs-au-event-trigger-dml
+    question: "Does an event trigger fire for an insert?"
+    options:
+      - text: No, which is the division of labour between it and a row trigger
+        correct: true
+      - Yes, since an insert is a command
+      - Yes, if it is declared for the end of any command
+      - Only inside a transaction that also ran a schema change
+  - id: e-rs-au-mysql-general-log
+    question: "What is different about MySQL's general log?"
+    options:
+      - text: It logs everything with no setting equivalent to logging writes only, and it can be written to a table
+        correct: true
+      - It logs writes only, like the Postgres modification setting
+      - It logs per account, so it can be narrowed
+      - It logs statements inside stored programs, which Postgres does not
+  - id: e-rs-au-mysql-log-table
+    question: "The general log is written to a table. What has to be checked?"
+    options:
+      - text: That the account being audited cannot read it, let alone empty it
+        correct: true
+      - That the table is partitioned, or it will fill the disk
+      - That the table has an index on the account column
+      - Nothing, since the table is internal and not grantable
+  - id: e-rs-au-mysql-digest
+    question: "What does the digest table answer, and what does it not?"
+    options:
+      - text: Which statement shapes ran and how often, and nothing about who or when
+        correct: true
+      - Which accounts ran which statements, and not how long they took
+      - Everything the general log does, more cheaply
+      - Which statements failed, and not which succeeded
+  - id: e-rs-au-mysql-trigger-definer
+    question: "A MySQL audit trigger records the administrative account for a delete the application ran. Why?"
+    options:
+      - text: The trigger body runs as its definer, so the privilege-holding function returns the definer
+        correct: true
+      - The application account has no privilege on the audit table
+      - MySQL records the account that created the audited table
+      - The two account functions mean the same thing and the row is simply wrong
+  - id: e-rs-au-mysql-trigger-fix
+    question: "Which function does a MySQL audit trigger have to use?"
+    options:
+      - text: The one naming the account that connected, which the definer does not affect
+        correct: true
+      - The one naming the privilege-holding account, which is the only one available in a trigger
+      - Either, since they agree inside a trigger
+      - Neither, since the account has to be passed in as a parameter
+  - id: e-rs-au-mysql-truncate
+    question: "Why has the MySQL truncate hole no fix?"
+    options:
+      - text: Because MySQL has no statement-level trigger, so the only answer is not granting drop
+        correct: true
+      - Because a MySQL truncate is a row operation that bypasses triggers deliberately
+      - Because its audit plugin is required for it
+      - Because its truncate cannot be revoked
+  - id: e-rs-au-sqlite
+    question: "What is an audit trail for a SQLite database?"
+    options:
+      - text: A trigger for what changed and the operating system for who did it
+        correct: true
+      - A trigger, which records the connection's account
+      - The write-ahead log, which holds the account per frame
+      - Nothing, since SQLite has no triggers
+  - id: e-rs-au-pgaudit
+    question: "What does pgaudit do that the built-in logging cannot, and where does it come from?"
+    options:
+      - text: Log by object and by privilege class rather than by statement text, and it is an extension rather than part of the base installation
+        correct: true
+      - Log inside function bodies, and it is built in since version 15
+      - Write audit rows outside the transaction, and it ships with the server
+      - Log reads only, and it is a contrib module enabled by default
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Every task here builds the cluster it needs with `initdb`, because each one creates roles, grants, policies and triggers, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tA` belongs on most of these commands. Where a task asks for a refusal, keep the error line alone, with no statement echo and no position marker. Every cluster here needs its own port and its own socket directory, a record that trusts every role over that socket, and a stop when you are done with it.
+  tasks:
+    - id: p-rs-login
+      title: Four roles, one that cannot enter and one that cannot be dropped
+      goal: |
+        Work in `/home/learner/lab/exam-rs/one`. Nothing is built for you.
+
+        Build a cluster on port 6036 in a `p` directory with a log prefix of nothing, autovacuum off, and a socket record that trusts every role. Create four roles, `owner1` and `member1` which may log in, `grp` which may not, and `noenter` which may not either. Create a schema `ao` owned by `owner1` with usage granted to everybody, and have `owner1` create a table `ao.t` of one int column with three rows in it and grant select on it to `grp`. Grant `grp` to `member1`.
+
+        Record in `nologin.txt` the line the server sends a connection attempt by `noenter`, from the word FATAL onwards.
+
+        Record in `inherit.txt` three lines, the count `member1` reads from the table, then the count it reads after it has been altered to noinherit, then the error line it gets after the membership has been revoked and granted again.
+
+        Record in `blocked.txt` the error line a DROP ROLE of `owner1` produces while it still owns things.
+
+        Record in `dropped.txt` the number of roles of that name after you have moved its objects to your own role, destroyed what it still held, and dropped it.
+      folder: /home/learner/lab/exam-rs/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-rs/one
+        rm -f /home/learner/lab/exam-rs/one/nologin.txt /home/learner/lab/exam-rs/one/inherit.txt /home/learner/lab/exam-rs/one/blocked.txt /home/learner/lab/exam-rs/one/dropped.txt
+        if [ -f /home/learner/lab/exam-rs/one/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rs/one/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'A role that may not log in is simply a role created without the login attribute.'
+        - 'Keep the error line alone by filtering the combined output from the word ERROR or FATAL onwards.'
+        - 'Altering a role to noinherit changes nothing for a membership it already holds, which is the point of the second reading.'
+        - 'Two statements stand between a role that owns things and a role that can be dropped, and one of them names the role the objects go to.'
+      checks:
+        - name: the role that may not log in
+          run: cd /home/learner/lab/exam-rs/one && test -s nologin.txt && cat nologin.txt
+          expect: |
+            FATAL:  role "noenter" is not permitted to log in
+        - name: what noinherit did and did not change
+          run: cd /home/learner/lab/exam-rs/one && test -s inherit.txt && cat inherit.txt
+          expect: |
+            3
+            3
+            ERROR:  permission denied for table t
+        - name: the drop that was refused
+          run: cd /home/learner/lab/exam-rs/one && test -s blocked.txt && cat blocked.txt
+          expect: |
+            ERROR:  role "owner1" cannot be dropped because some objects depend on it
+        - name: and the role that is gone
+          run: cd /home/learner/lab/exam-rs/one && test -s dropped.txt && cat dropped.txt
+          expect: |
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rs/one
+        rm -f nologin.txt inherit.txt blocked.txt dropped.txt pg.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "port = 6036" "unix_socket_directories = '/home/learner/lab/exam-rs/one'" "listen_addresses = ''" "log_min_messages = warning" >> p/postgresql.conf
+        printf '%s\n' 'local   all   all   trust' > p/pg_hba.conf
+        pg_ctl -D p -l pg.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-rs/one
+        export PGPORT=6036
+        export PGDATABASE=postgres
+        psql -w -q -c "create role owner1 login" -c "create role member1 login" -c "create role grp" -c "create role noenter"
+        psql -w -q -c "create schema ao authorization owner1" -c "grant usage on schema ao to public"
+        psql -w -U owner1 -q -c "create table ao.t (id int)" -c "insert into ao.t values (1), (2), (3)" -c "grant select on ao.t to grp"
+        psql -w -q -c "grant grp to member1"
+        psql -w -U noenter -c "select 1" 2>&1 | grep -o "FATAL.*" > nologin.txt
+        psql -w -U member1 -tAc "select count(*) from ao.t" > inherit.txt
+        psql -w -q -c "alter role member1 noinherit"
+        psql -w -U member1 -tAc "select count(*) from ao.t" >> inherit.txt
+        psql -w -q -c "revoke grp from member1" -c "grant grp to member1"
+        psql -w -U member1 -tAc "select count(*) from ao.t" 2>&1 | grep -o "ERROR.*" >> inherit.txt
+        psql -w -c "drop role owner1" 2>&1 | grep -o "ERROR.*" > blocked.txt
+        psql -w -q -c "reassign owned by owner1 to learner" -c "drop owned by owner1" -c "drop role owner1"
+        psql -w -tAc "select count(*) from pg_roles where rolname = 'owner1'" > dropped.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-rs-grant
+      title: One table, two columns, and the revoke that takes both
+      goal: |
+        Work in `/home/learner/lab/exam-rs/two`. Nothing is built for you.
+
+        Build a cluster on port 6037 in a `p` directory with a log prefix of nothing, autovacuum off, and a socket record that trusts every role. Create roles `owner2` and `app`, both able to log in, and a schema `ap` owned by `owner2` with usage granted to everybody. Have `owner2` create a table `ap.items` of an int `id`, a text `sku` and a numeric `price` with three rows, and a table `ap.orders` of an int `id`, a text `sku` and an int `qty` with two rows. Grant the application role select and insert on the first table, and select on the `id` and `sku` columns only of the second.
+
+        Record in `acl.txt` the entries of the first table's access control list, one per line, in the order the server stores them.
+
+        Record in `cols.txt` three lines, the second table's own list, which is the word null, then one line per granted column holding the column name and the entry separated by a space, in column order.
+
+        Record in `count.txt` the number of rows the application role counts in the second table, holding nothing on the table itself.
+
+        Record in `revoked.txt` two numbers, the count of that table's columns carrying a list before and after a table-level revoke of select from the application role.
+      folder: /home/learner/lab/exam-rs/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-rs/two
+        rm -f /home/learner/lab/exam-rs/two/acl.txt /home/learner/lab/exam-rs/two/cols.txt /home/learner/lab/exam-rs/two/count.txt /home/learner/lab/exam-rs/two/revoked.txt
+        if [ -f /home/learner/lab/exam-rs/two/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rs/two/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'A table list is an array, and unnest with a cast to text gives one entry per line.'
+        - 'A column list lives in pg_attribute, and the rows to read are the ones whose list is not null.'
+        - 'Counting rows reads no column in particular, which is why the third file is not a refusal.'
+        - 'Grant the columns as owner2, so the grantor in every entry is the same role.'
+      checks:
+        - name: the owner entry and the granted one
+          run: cd /home/learner/lab/exam-rs/two && test -s acl.txt && cat acl.txt
+          expect: |
+            owner2=arwdDxtm/owner2
+            app=ar/owner2
+        - name: a column grant leaves the table alone
+          run: cd /home/learner/lab/exam-rs/two && test -s cols.txt && cat cols.txt
+          expect: |
+            null
+            id app=r/owner2
+            sku app=r/owner2
+        - name: what it can still count
+          run: cd /home/learner/lab/exam-rs/two && test -s count.txt && cat count.txt
+          expect: |
+            2
+        - name: and what the table-level revoke took
+          run: cd /home/learner/lab/exam-rs/two && test -s revoked.txt && cat revoked.txt
+          expect: |
+            2
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rs/two
+        rm -f acl.txt cols.txt count.txt revoked.txt pg.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "port = 6037" "unix_socket_directories = '/home/learner/lab/exam-rs/two'" "listen_addresses = ''" "log_min_messages = warning" >> p/postgresql.conf
+        printf '%s\n' 'local   all   all   trust' > p/pg_hba.conf
+        pg_ctl -D p -l pg.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-rs/two
+        export PGPORT=6037
+        export PGDATABASE=postgres
+        psql -w -q -c "create role owner2 login" -c "create role app login"
+        psql -w -q -c "create schema ap authorization owner2" -c "grant usage on schema ap to public"
+        psql -w -U owner2 -q -c "create table ap.items (id int, sku text, price numeric)" -c "insert into ap.items values (1, 'a-1', 1.00), (2, 'b-2', 2.00), (3, 'c-3', 3.00)"
+        psql -w -U owner2 -q -c "create table ap.orders (id int, sku text, qty int)" -c "insert into ap.orders values (1, 'a-1', 5), (2, 'b-2', 6)"
+        psql -w -U owner2 -q -c "grant select, insert on ap.items to app"
+        psql -w -U owner2 -q -c "grant select (id, sku) on ap.orders to app"
+        psql -w -tAc "select unnest(relacl)::text from pg_class where oid = 'ap.items'::regclass" > acl.txt
+        psql -w -tAc "select coalesce(relacl::text, 'null') from pg_class where oid = 'ap.orders'::regclass" > cols.txt
+        psql -w -tAc "select attname || ' ' || unnest(attacl)::text from pg_attribute where attrelid = 'ap.orders'::regclass and attacl is not null order by attnum" >> cols.txt
+        psql -w -U app -tAc "select count(*) from ap.orders" > count.txt
+        psql -w -tAc "select count(*) from pg_attribute where attrelid = 'ap.orders'::regclass and attacl is not null" > revoked.txt
+        psql -w -U owner2 -q -c "revoke select on ap.orders from app"
+        psql -w -tAc "select count(*) from pg_attribute where attrelid = 'ap.orders'::regclass and attacl is not null" >> revoked.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-rs-rls
+      title: The empty result, the widening, and the truncate
+      goal: |
+        Work in `/home/learner/lab/exam-rs/three`. Nothing is built for you.
+
+        Build a cluster on port 6038 in a `p` directory with a log prefix of nothing, autovacuum off, and a socket record that trusts every role. Create roles `own3`, `t1` and `t2`, all able to log in, and a schema `rs` owned by `own3` with usage granted to everybody. Have `own3` create a table `rs.items` of an int `id` primary key, a text `tenant` and a numeric `amount`, holding five rows, three with the tenant `t1` and two with the tenant `t2`. Grant both tenant roles select, insert, update, delete and truncate on it, and enable row-level security.
+
+        Record in `empty.txt` the number of rows the first tenant role reads before any policy exists.
+
+        Record in `each.txt` two numbers, what each tenant role reads under one select policy comparing the tenant column against the current role, the first role first.
+
+        Record in `widened.txt` what the first tenant role reads once a second permissive select policy admitting the other tenant's rows has been added.
+
+        Record in `trunc.txt` four numbers, with both of those policies dropped and one policy for every command admitting nothing in their place, the rows the first tenant role can see, the rows the owner can see, the rows that role's delete of the whole table removed, and the rows the owner can see after that role has truncated it.
+      folder: /home/learner/lab/exam-rs/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-rs/three
+        rm -f /home/learner/lab/exam-rs/three/empty.txt /home/learner/lab/exam-rs/three/each.txt /home/learner/lab/exam-rs/three/widened.txt /home/learner/lab/exam-rs/three/trunc.txt
+        if [ -f /home/learner/lab/exam-rs/three/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rs/three/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'Enabling the feature with no policy denies every row and raises no error, which is what the first file records.'
+        - 'Permissive policies are OR-ed together, so the second one can only widen what the first role reads.'
+        - 'A policy for every command needs both expressions, and false is a legal expression.'
+        - 'Count the rows a delete removed by wrapping it in a common table expression that returns something.'
+      checks:
+        - name: enabled and denying
+          run: cd /home/learner/lab/exam-rs/three && test -s empty.txt && cat empty.txt
+          expect: |
+            0
+        - name: one policy, two answers
+          run: cd /home/learner/lab/exam-rs/three && test -s each.txt && cat each.txt
+          expect: |
+            3
+            2
+        - name: and the second policy widened it
+          run: cd /home/learner/lab/exam-rs/three && test -s widened.txt && cat widened.txt
+          expect: |
+            5
+        - name: what a policy does not stop
+          run: cd /home/learner/lab/exam-rs/three && test -s trunc.txt && cat trunc.txt
+          expect: |
+            0
+            5
+            0
+            0
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rs/three
+        rm -f empty.txt each.txt widened.txt trunc.txt pg.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "port = 6038" "unix_socket_directories = '/home/learner/lab/exam-rs/three'" "listen_addresses = ''" "log_min_messages = warning" >> p/postgresql.conf
+        printf '%s\n' 'local   all   all   trust' > p/pg_hba.conf
+        pg_ctl -D p -l pg.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-rs/three
+        export PGPORT=6038
+        export PGDATABASE=postgres
+        psql -w -q -c "create role own3 login" -c "create role t1 login" -c "create role t2 login"
+        psql -w -q -c "create schema rs authorization own3" -c "grant usage on schema rs to public"
+        psql -w -U own3 -q -c "create table rs.items (id int primary key, tenant text, amount numeric)" -c "insert into rs.items values (1, 't1', 10.00), (2, 't1', 20.00), (3, 't1', 30.00), (4, 't2', 40.00), (5, 't2', 50.00)"
+        psql -w -U own3 -q -c "grant select, insert, update, delete, truncate on rs.items to t1" -c "grant select, insert, update, delete, truncate on rs.items to t2"
+        psql -w -U own3 -q -c "alter table rs.items enable row level security"
+        psql -w -U t1 -tAc "select count(*) from rs.items" > empty.txt
+        psql -w -U own3 -q -c "create policy own on rs.items for select using (tenant = current_user)"
+        psql -w -U t1 -tAc "select count(*) from rs.items" > each.txt
+        psql -w -U t2 -tAc "select count(*) from rs.items" >> each.txt
+        psql -w -U own3 -q -c "create policy other on rs.items for select using (tenant = 't2')"
+        psql -w -U t1 -tAc "select count(*) from rs.items" > widened.txt
+        psql -w -U own3 -q -c "drop policy own on rs.items" -c "drop policy other on rs.items" -c "create policy none on rs.items for all using (false) with check (false)"
+        psql -w -U t1 -tAc "select count(*) from rs.items" > trunc.txt
+        psql -w -U own3 -tAc "select count(*) from rs.items" >> trunc.txt
+        psql -w -U t1 -tAc "with d as (delete from rs.items returning 1) select count(*) from d" >> trunc.txt
+        psql -w -U t1 -q -c "truncate rs.items"
+        psql -w -U own3 -tAc "select count(*) from rs.items" >> trunc.txt
+        pg_ctl -D p -m fast stop > /dev/null
+    - id: p-rs-audit
+      title: An application role built from refusals, and what it then did
+      goal: |
+        Work in `/home/learner/lab/exam-rs/four`. Nothing is built for you.
+
+        Build a cluster on port 6039 in a `p` directory with a log prefix of nothing, autovacuum off, data-changing statements logged, and a socket record that trusts every role. Create roles `mig` and `app`, both able to log in, and a database `shop`. Inside it create a schema `ap` owned by `mig`, and have `mig` create a table `ap.items` with a serial key and a text `sku` holding three rows, and a table `ap.audit` with a serial key, a text `who`, a text `act` and a jsonb `row`. Grant the application role nothing.
+
+        Record in `refusals.txt` three error lines, the one the application role gets reading the table before anything is granted, the one it gets after usage on the schema alone, and the one its insert gets after select, insert, update and delete on the table, each with nothing after it.
+
+        Then grant whatever the third refusal asked for and let the insert through.
+
+        Record in `invariants.txt` one line of three values separated by spaces, the number of objects the application role owns, the number of truncate grants it holds, and whether it may create in the schema.
+
+        Then write a row trigger on the item table, owned by `mig` and marked so that the application role can write through it, recording the role, the operation and the row as a document.
+
+        Record in `audit.txt` the audit rows one update of three rows by the application role produces, each as the operation and the row's key separated by a space, in key order.
+
+        Record in `rolled.txt` two numbers, with the audit table emptied first, the audit rows left after the application role deletes one row inside a transaction it then rolls back, and the number of log lines holding that delete.
+      folder: /home/learner/lab/exam-rs/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-rs/four
+        rm -f /home/learner/lab/exam-rs/four/refusals.txt /home/learner/lab/exam-rs/four/invariants.txt /home/learner/lab/exam-rs/four/audit.txt /home/learner/lab/exam-rs/four/rolled.txt
+        if [ -f /home/learner/lab/exam-rs/four/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-rs/four/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The third refusal names an object you never created directly, and the grant it wants is usage.'
+        - 'The ownership count comes from pg_class and the truncate count from information_schema.role_table_grants.'
+        - 'A trigger function the audited role can write through is a security definer function owned by the role that owns the audit table.'
+        - 'Send the transaction as three statements in one psql invocation so they share a session, and wait for the log line rather than sleeping.'
+      checks:
+        - name: three refusals in order
+          run: cd /home/learner/lab/exam-rs/four && test -s refusals.txt && cat refusals.txt
+          expect: |
+            ERROR:  permission denied for schema ap
+            ERROR:  permission denied for table items
+            ERROR:  permission denied for sequence items_id_seq
+        - name: the three invariants
+          run: cd /home/learner/lab/exam-rs/four && test -s invariants.txt && cat invariants.txt
+          expect: |
+            0 0 false
+        - name: one audit row per row changed
+          run: cd /home/learner/lab/exam-rs/four && test -s audit.txt && cat audit.txt
+          expect: |
+            UPDATE 1
+            UPDATE 2
+            UPDATE 3
+        - name: and the rollback took the evidence
+          run: cd /home/learner/lab/exam-rs/four && test -s rolled.txt && cat rolled.txt
+          expect: |
+            0
+            1
+      timeout: 300
+      solution: |
+        cd /home/learner/lab/exam-rs/four
+        rm -f refusals.txt invariants.txt audit.txt rolled.txt pg.log b1.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 --no-sync > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "port = 6039" "unix_socket_directories = '/home/learner/lab/exam-rs/four'" "listen_addresses = ''" "log_statement = 'mod'" "log_min_messages = warning" >> p/postgresql.conf
+        printf '%s\n' 'local   all   all   trust' > p/pg_hba.conf
+        pg_ctl -D p -l pg.log start > /dev/null
+        export PGHOST=/home/learner/lab/exam-rs/four
+        export PGPORT=6039
+        export PGDATABASE=postgres
+        psql -w -q -c "create role mig login" -c "create role app login" -c "create database shop"
+        export PGDATABASE=shop
+        psql -w -q -c "create schema ap authorization mig"
+        psql -w -U mig -q -c "create table ap.items (id serial primary key, sku text)" -c "insert into ap.items (sku) values ('a-1'), ('b-2'), ('c-3')"
+        psql -w -U mig -q -c "create table ap.audit (id serial primary key, who text, act text, row jsonb)"
+        psql -w -U app -c "select count(*) from ap.items" 2>&1 | grep -o "ERROR.*" > refusals.txt
+        psql -w -U mig -q -c "grant usage on schema ap to app"
+        psql -w -U app -c "select count(*) from ap.items" 2>&1 | grep -o "ERROR.*" >> refusals.txt
+        psql -w -U mig -q -c "grant select, insert, update, delete on ap.items to app"
+        psql -w -U app -c "insert into ap.items (sku) values ('d-4')" 2>&1 | grep -o "ERROR.*" >> refusals.txt
+        psql -w -U mig -q -c "grant usage on sequence ap.items_id_seq to app"
+        psql -w -U app -q -c "insert into ap.items (sku) values ('d-4')"
+        psql -w -tAc "select (select count(*) from pg_class where relowner = 'app'::regrole) || ' ' || (select count(*) from information_schema.role_table_grants where grantee = 'app' and privilege_type = 'TRUNCATE') || ' ' || has_schema_privilege('app', 'ap', 'create')::text" > invariants.txt
+        psql -w -U mig -q -c "create function ap.note_change() returns trigger as 'begin insert into ap.audit (who, act, row) values (session_user, tg_op, case when tg_op = ''DELETE'' then to_jsonb(old) else to_jsonb(new) end); return null; end' language plpgsql security definer"
+        psql -w -U mig -q -c "create trigger t_items after insert or update or delete on ap.items for each row execute function ap.note_change()"
+        psql -w -U app -q -c "update ap.items set sku = 'x' where id <= 3"
+        psql -w -tAc "select act || ' ' || (row ->> 'id') from ap.audit order by id" > audit.txt
+        psql -w -U mig -q -c "truncate ap.audit"
+        cp pg.log b1.log
+        psql -w -U app -c "begin" -c "delete from ap.items where id = 1" -c "rollback" > /dev/null
+        until [ "$(grep -c 'delete from ap.items where id = 1' pg.log)" -gt "$(grep -c 'delete from ap.items where id = 1' b1.log)" ]; do sleep 1; done
+        psql -w -tAc "select count(*) from ap.audit" > rolled.txt
+        grep -c 'delete from ap.items where id = 1' pg.log >> rolled.txt
+        pg_ctl -D p -m fast stop > /dev/null

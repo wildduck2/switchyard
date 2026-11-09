@@ -1,0 +1,623 @@
+id: type-conversion-exam
+title: "[[type-conversion]] exam: casts, operators, functions, values in columns and unions, and casts of your own"
+intro: |
+  Forty-six questions on how PostgreSQL decides what type an expression has, fifteen drawn per attempt: the casts in pg_cast with their contexts and methods and the ones built from input and output functions, the operator found by an exact match or by the steps that rank the rest, the function chosen by its arguments and its place in the search path, the value fitted into a column, the one type a union or a CASE settles on, and the cast you add yourself. The practical part asks you to read casts from the catalog and watch them run, to predict the operator, the function and the SQLSTATE an expression resolves to, to store values and unite columns, and to give an enum an integer and a second enum a way in.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-casts-function-style
+    question: "No function `int4(text)` exists. Why does `int4('4' || '2')` return 42?"
+    options:
+      - text: "With no exact match, a one-argument call named after a type becomes a cast when the conversion goes through text"
+        correct: true
+      - "The concatenation of two digits is an integer"
+      - "int4(numeric) is chosen and reads the text as a number"
+      - "psql rewrites calls named after types into casts before sending them"
+    explain: "No int4 takes text, and int4 is the name of a type, so the parser asks whether text converts to integer by a binary cast or through text. It does, through the integer input function, so the call is a cast in disguise. integer('42') is a syntax error instead, because integer is a keyword."
+  - id: e-casts-minus
+    question: "What does `SELECT -1::text` do?"
+    options:
+      - text: "It fails, because the cast binds tighter than the minus, and text has no prefix minus"
+        correct: true
+      - "It returns -1 as text"
+      - "It returns 1, and the minus is dropped"
+      - "It fails, because -1 is not a valid text literal"
+    explain: "The constant is 1, the cast makes it text, and the minus applied afterwards finds operator does not exist: - text. (-1)::text is the text -1."
+  - id: e-casts-binary
+    question: "`pg_cast` gives the cast from varchar to text the method b. What happens when a varchar is passed to a function that takes text?"
+    options:
+      - text: "Nothing runs: the bytes are already a valid text value, and the parser only relabels it"
+        correct: true
+      - "A built-in function copies the value into a new text value"
+      - "The value is written out by its output function and read back as text"
+      - "The call fails unless the varchar is cast explicitly"
+    explain: "b means binary coercible. f would name a function in castfunc, and i would go through the output and input functions."
+  - id: e-casts-char-padding
+    question: "What does `'[' || 'ab  '::char(4)::text || ']'` return?"
+    options:
+      - text: "[ab], because the cast from character to text is a function that drops the padding"
+        correct: true
+      - "[ab  ], because the cast only relabels the bytes"
+      - "[ab  ], because a character value keeps its trailing spaces everywhere"
+      - "An error, because char(4) has no cast to text"
+    explain: "The cast from character to text has the method f and the function text(character). The same text through varchar(4) keeps both spaces, because that cast is binary."
+  - id: e-casts-io-contexts
+    question: "`pg_cast` has no row between date and text. Which of these works?"
+    options:
+      - text: "Inserting a date into a text column, with no cast written"
+        correct: true
+      - "Inserting the value of a text column into a date column, with no cast written"
+      - "Passing a date to length(), with no cast written"
+      - "Comparing a date with a text value, with no cast written"
+    explain: "PostgreSQL builds I/O casts between every type and the string types: to a string type they work on assignment, from one only when written. Inside an expression neither direction is implicit."
+  - id: e-casts-array-rounding
+    question: "What do `ARRAY[2.5, 3.5]::int[]` and `ARRAY[2.5, 3.5]::float8[]::int[]` return?"
+    options:
+      - text: "{3,4} and {2,4}: each element is cast by its own type's rule, numeric half away from zero and double precision half to even"
+        correct: true
+      - "{3,4} both times, because an array cast rounds like numeric"
+      - "{2,3} both times, because an array cast truncates"
+      - "An error, because arrays have no rows in pg_cast"
+    explain: "Arrays convert element by element with whatever cast the element types have. 2.5 as a double precision rounds to the even 2, and 3.5 to the even 4."
+  - id: e-casts-sizing-flag
+    question: "`'abcdef'::varchar(3)` returns abc, while inserting 'abcdef' into a varchar(3) column fails. What decides it?"
+    options:
+      - text: "The third argument of the sizing function, true only for a cast written in the query, which cuts instead of refusing"
+        correct: true
+      - "The insert runs the length check twice"
+      - "An explicit cast skips the sizing function"
+      - "The column stores a larger type modifier than the cast"
+    explain: "Both call varchar(character varying, integer, boolean) with the modifier 7, the length plus four. The SQL standard asks an explicit cast to cut and an assignment to refuse."
+  - id: e-casts-implicit-numbers
+    question: "Which of these conversions does the parser make on its own inside an expression?"
+    options:
+      - text: "bigint to double precision"
+        correct: true
+      - "double precision to numeric"
+      - "numeric to integer"
+      - "integer to text"
+    explain: "Among the number types the implicit casts run one way, along int2 int4 int8 numeric float4 float8. Going left takes an assignment cast, and integer to text has not been implicit since PostgreSQL 8.3."
+  - id: e-casts-length-number
+    question: "Why does `length(12345)` fail in PostgreSQL 18?"
+    options:
+      - text: "No type has converted to text on its own since 8.3, and there is no length(integer)"
+        correct: true
+      - "length counts bytes, and an integer has none to count"
+      - "The literal is too long for an integer"
+      - "length takes only an untyped literal"
+    explain: "length(12345::text) is 5. 12345 || ' km' still works, because the || operator has a version that takes any non-array type next to a text."
+  - id: e-oper-power-type
+    question: "What type does `2 ^ 3` return?"
+    options:
+      - text: "double precision, because ^ exists only for double precision and numeric, and double precision is the preferred number type"
+        correct: true
+      - "integer, because both operands are integers"
+      - "numeric, because numeric is exact"
+      - "bigint, because a power can overflow an integer"
+    explain: "Neither candidate matches two integers, both take them through implicit casts, and the preferred type wins. 2.0 ^ 3 matches numeric ^ numeric on one side and returns numeric."
+  - id: e-oper-unknown-assumed
+    question: "Why is `'2' + 2` 4, while `2 + '2.5'` is an error?"
+    options:
+      - text: "An untyped literal is first assumed to have the other operand's type, and 2.5 is not valid input for an integer"
+        correct: true
+      - "+ reads a literal on its left as numeric and on its right as integer"
+      - "A literal with a decimal point cannot be converted from text"
+      - "'2' + 2 is string concatenation that happens to look like a sum"
+    explain: "Both find integer + integer as an exact match. The literal is then read by the integer input function, which refuses 2.5 with invalid input syntax for type integer."
+  - id: e-oper-two-unknowns
+    question: "What does `SELECT '1' + '2'` do?"
+    options:
+      - text: "It fails with operator is not unique: unknown + unknown"
+        correct: true
+      - "It returns 3"
+      - "It returns 12"
+      - "It fails with operator does not exist: text + text"
+    explain: "With two untyped literals there is no type to assume. No + takes a string type, and the candidates take numbers, dates, intervals and more, so nothing picks one. SQLite and MySQL both return 3."
+  - id: e-oper-text-compare
+    question: "What does `'100' < '99'` return?"
+    options:
+      - text: "true, because both literals resolve to text and compare as strings"
+        correct: true
+      - "false, because both literals are read as numbers"
+      - "An error, because the operator is not unique"
+      - "null, because neither side has a type"
+    explain: "When the candidates take different categories, the string category wins for an untyped argument. The comparison then goes character by character, and 1 sorts before 9."
+  - id: e-oper-real-numeric-mix
+    question: "What type is `1.5::numeric + 1.5::real`?"
+    options:
+      - text: "double precision: no + takes that pair, and the numeric is converted to the preferred double precision"
+        correct: true
+      - "real, because real is the smaller type"
+      - "numeric, because numeric is exact"
+      - "An error, because the operator is not unique"
+    explain: "real converts to numeric only on assignment, so numeric + numeric is out. Of the float candidates, the ones that take the real as it is come first, and of those, the one with double precision where the numeric needs converting wins."
+  - id: e-oper-date-plus
+    question: "`now() + '1 day'` works. Why does `current_date + '1 day'` fail as not unique?"
+    options:
+      - text: "date has + operators for an integer, an interval and two kinds of time, which are in different categories, and no rule picks one for the literal"
+        correct: true
+      - "'1 day' is not a valid date"
+      - "date has no + operator at all"
+      - "current_date is text until it is cast"
+    explain: "timestamp with time zone has a single +, with an interval, so the literal becomes an interval. With a date, write interval '1 day' or the integer 1."
+  - id: e-oper-domain-literal
+    question: "A domain code over text has its own operator `code = text`, which compares in upper case. A column c of type code holds ABC. Why does `c = 'abc'` find nothing, while `c = text 'abc'` finds the row?"
+    options:
+      - text: "With an untyped literal, the domain counts as its base type, and text = text matches exactly before the domain's own operator is looked at"
+        correct: true
+      - "An operator on a domain is used only inside a CHECK constraint"
+      - "The literal is folded to upper case only when it is typed"
+      - "code = text is chosen both times, but only the typed literal is converted to upper case"
+    explain: "The exact-match step first assumes the literal is a code and finds no code = code, then tries the base type on both sides and finds text = text. A typed text on the right matches code = text exactly."
+  - id: e-oper-new-operator
+    question: "After `CREATE OPERATOR + (LEFTARG = text, RIGHTARG = integer, FUNCTION = text_plus_int)`, what does `'1' + 2` return?"
+    options:
+      - text: "3, because the literal is first assumed to be an integer, and integer + integer matches exactly"
+        correct: true
+      - "The result of text_plus_int, because a string literal prefers text"
+      - "An error, because the operator is now not unique"
+      - "12"
+    explain: "The new operator serves a text or a varchar on the left. 'abc' + 2 fails with invalid input syntax for type integer, because the exact match is still found first."
+  - id: e-func-substr-number
+    question: "Why does `substr('12345', 3)` return 345, while `substr(12345, 3)` fails?"
+    options:
+      - text: "An untyped literal can become text, but an integer has no implicit cast to text or bytea"
+        correct: true
+      - "substr counts from the right for a number"
+      - "An integer has no third digit"
+      - "substr takes only typed text"
+    explain: "The substr functions take text or bytea. The literal prefers the string category, so substr(text, integer) wins, while the integer 12345 fits no candidate: function substr(integer, integer) does not exist."
+  - id: e-func-sqrt-types
+    question: "What types do `sqrt(16)` and `sqrt(16.0)` return?"
+    options:
+      - text: "double precision, then numeric"
+        correct: true
+      - "integer, then numeric"
+      - "double precision both times"
+      - "numeric both times"
+    explain: "An integer matches neither sqrt exactly, and of the two types it converts to, double precision is the preferred one. 16.0 is a numeric and matches sqrt(numeric) exactly."
+  - id: e-func-two-categories
+    question: "Only `when_is(integer)` and `when_is(date)` exist. What does `when_is('7')` do?"
+    options:
+      - text: "It fails with function when_is(unknown) is not unique"
+        correct: true
+      - "It calls the integer version, because 7 is a number"
+      - "It calls the date version, because a date is the preferred type"
+      - "It fails with invalid input syntax for type date"
+    explain: "The literal could become either type, the two are in different categories, and neither is a string type, so nothing decides. when_is(7) and when_is('7'::int) find the integer version."
+  - id: e-func-string-wins
+    question: "A third function `when_is(text)` is added next to the integer and date versions. What do `when_is('7')` and `when_is('2026-10-25')` call now?"
+    options:
+      - text: "The text version both times, because an untyped argument prefers the string category"
+        correct: true
+      - "The integer version, then the date version"
+      - "Neither, because three candidates are more ambiguous than two"
+      - "The text version, then the date version"
+    explain: "What the literal says plays no part in the choice. Once a candidate takes a string type at that position, it wins."
+  - id: e-func-path-identical
+    question: "Schemas early and late both have a function `same(integer)`. With `search_path = early, late`, which runs for `same(1)`?"
+    options:
+      - text: "early.same, because between identical argument types the one earlier in the path wins"
+        correct: true
+      - "late.same, because the last schema overrides the others"
+      - "Neither, because the call is ambiguous"
+      - "Whichever was created first"
+    explain: "With the path swapped to late, early, late.same runs. Functions with different argument types compete on their types alone, wherever they are in the path."
+  - id: e-func-path-exact
+    question: "early has `pick(numeric)`, late has `pick(integer)`, and `search_path = early, late`. Which runs for `pick(1)`?"
+    options:
+      - text: "late.pick, because it matches the integer exactly, and the path does not rank different signatures"
+        correct: true
+      - "early.pick, because early comes first in the path"
+      - "Neither, because the call is ambiguous"
+      - "early.pick, because numeric is the preferred number type"
+    explain: "pick(1.5) runs early.pick, since a numeric has no implicit cast to integer. The path decides only between functions with the same argument types."
+  - id: e-func-catalog-first
+    question: "You create `public.upper(text)`, returning 'mine'. With the default search path, what does `upper('abc')` return?"
+    options:
+      - text: "ABC, because pg_catalog is searched first unless the path names it later"
+        correct: true
+      - "mine, because public is in the search path"
+      - "An error, because upper(text) is now ambiguous"
+      - "mine, because a newer function replaces a built-in one"
+    explain: "public.upper('abc') calls yours, and so does every call after SET search_path = public, pg_catalog. Naming pg_catalog later in the path is how a schema takes over a built-in name, which is why a schema others can write to should never come early in it."
+  - id: e-func-defaults-clash
+    question: "`dflt(a integer, b integer DEFAULT 0)` and `dflt(a integer, c text DEFAULT 'x')` both exist. What does `dflt(1)` do?"
+    options:
+      - text: "It fails as not unique, because with their defaults filled in both take a single integer"
+        correct: true
+      - "It calls the one created first"
+      - "It calls the integer version, because 0 is a closer default than 'x'"
+      - "It fails, because a call must give every argument"
+    explain: "dflt(1, 2) and dflt(1, 'y') pick one each, and dflt(1, c => 'y') names the argument to choose. The two definitions can live together; only the call that both could serve fails."
+  - id: e-func-variadic-last
+    question: "`vf(VARIADIC numeric[])`, `vf(numeric)` and `vf(integer)` all exist. Which runs for `vf(0)`, `vf(0.0)` and `vf(1, 2.5, 3)`?"
+    options:
+      - text: "vf(integer), vf(numeric), then the variadic one"
+        correct: true
+      - "The variadic one all three times"
+      - "vf(numeric) all three times"
+      - "vf(integer), then the variadic one twice"
+    explain: "A variadic function is expanded into as many arguments as the call has. When that ties with an ordinary function, the ordinary one wins, so the variadic one keeps the calls nothing else can take, and VARIADIC ARRAY[...] calls it directly."
+  - id: e-store-char-octets
+    question: "`INSERT INTO padded (v) SELECT 'abc' || 'def'` stores into a char(10) column. What does `octet_length(v)` return?"
+    options:
+      - text: "10, because the sizing cast pads the value to the declared length"
+        correct: true
+      - "6, because a character value is stored without its padding"
+      - "An error, because the expression is text and the column is character"
+      - "14, because the four-byte header is counted"
+    explain: "The concatenation is text, which converts to character implicitly, and the sizing cast bpchar(character, integer, boolean) then pads it with four spaces."
+  - id: e-store-varchar-spaces
+    question: "Inserting 'abc   ' into a varchar(3) column works, but 'abc  d' fails. Why?"
+    options:
+      - text: "Characters past the limit may be dropped only when they are all spaces"
+        correct: true
+      - "The first value is trimmed on both sides before the check"
+      - "A letter after spaces starts a second value"
+      - "The second has more characters than the first"
+    explain: "The stored value is abc, three bytes long. The SQL standard lets trailing spaces go silently and refuses anything else with value too long for type character varying(3)."
+  - id: e-store-literal-or-integer
+    question: "For a boolean column b, `INSERT INTO stored (b) VALUES ('yes')` works and `VALUES (1)` fails. Why?"
+    options:
+      - text: "'yes' is an untyped literal read by the boolean input function, and the cast from integer to boolean is explicit only"
+        correct: true
+      - "A boolean accepts words but not digits"
+      - "VALUES (1) creates an integer column first and cannot change it"
+      - "1 is read as a column number"
+    explain: "The error says column b is of type boolean but expression is of type integer. 1::boolean works, and so does the literal '1', which the input function reads as true."
+  - id: e-store-subquery-column
+    question: "`INSERT INTO stored (d) SELECT '2026-10-26'` works for a date column, but `INSERT INTO stored (d) SELECT x FROM (SELECT '2026-10-27' AS x) s` fails. Why?"
+    options:
+      - text: "In the subquery the literal is an output column, which becomes text, and text converts to date only when the cast is written"
+        correct: true
+      - "A subquery cannot feed an INSERT"
+      - "The second date is not valid"
+      - "The alias x hides the column type from the INSERT"
+    explain: "A literal at the top level of the INSERT's own SELECT takes the column's type. One level down it is a finished column of the subquery, and an untyped output column is resolved as text."
+  - id: e-union-first-type
+    question: "What type is the column of `SELECT 'ab'::char(3) UNION SELECT 'ab '::text`, and how many rows come back?"
+    options:
+      - text: "character, and one row, because text converts back to character and the first type stays"
+        correct: true
+      - "text, and two rows, because text is the preferred string type"
+      - "text, and one row"
+      - "character, and two rows"
+    explain: "The candidate moves only to a type it converts to implicitly that does not convert back. Text and character convert both ways, so the first type wins. With text first, text stays, the character loses its padding, and two rows come back."
+  - id: e-case-else-counts-first
+    question: "Which result does CASE look at first when it chooses the type of the whole expression?"
+    options:
+      - text: "The ELSE result"
+        correct: true
+      - "The first THEN result"
+      - "The THEN result of the branch that is true"
+      - "The widest of the results"
+    explain: "CASE puts its ELSE first in the list it resolves, so with a character in one place and a text in the other, the ELSE decides which of the two the result is."
+  - id: e-union-chain-pairs
+    question: "Why does `SELECT NULL UNION SELECT NULL UNION SELECT 1` fail with UNION types text and integer cannot be matched?"
+    options:
+      - text: "Unions resolve two at a time, and the first pair, two untyped nulls, became text"
+        correct: true
+      - "A null cannot be mixed with a number in a union"
+      - "The last union is resolved first"
+      - "UNION removes the nulls and leaves nothing to match"
+    explain: "Typing the first null as NULL::integer makes the first pair integer, and the whole chain resolves as integer, with two rows."
+  - id: e-greatest-literals
+    question: "What do `GREATEST('10', '9')` and `GREATEST(10, '9')` return?"
+    options:
+      - text: "9 and 10, because two untyped literals resolve to text, while one integer makes the literal an integer"
+        correct: true
+      - "10 both times"
+      - "9 both times"
+      - "10 and 9"
+    explain: "GREATEST, LEAST, COALESCE, ARRAY[] and VALUES follow the same rules as UNION and CASE. Text compares character by character, so 9 is the greater string."
+  - id: e-domain-kept
+    question: "With a domain caps over text, what type is `CASE WHEN true THEN 'A'::caps ELSE 'b' END`?"
+    options:
+      - text: "text, because a domain is kept only when every input is exactly that domain"
+        correct: true
+      - "caps, because the THEN branch is the one that runs"
+      - "caps, and the ELSE value fails the check"
+      - "unknown, because one input has no type"
+    explain: "With any other input the domain counts as its base type, so the ELSE value b is never checked against it. With caps on both sides the result is caps."
+  - id: e-mkcast-who
+    question: "Who may create a cast from a new enum size to integer?"
+    options:
+      - text: "The owner of size or of integer, with USAGE on the other type"
+        correct: true
+      - "Only a superuser"
+      - "Anyone with USAGE on both types"
+      - "Only someone who owns both types"
+    explain: "Owning either side is enough. Only a cast WITHOUT FUNCTION needs a superuser, because a wrong binary cast can crash the server."
+  - id: e-mkcast-no-alter
+    question: "A cast from size to integer is explicit. How do you make it an assignment cast?"
+    options:
+      - text: "DROP CAST (size AS integer), then CREATE CAST again with AS ASSIGNMENT"
+        correct: true
+      - "ALTER CAST (size AS integer) AS ASSIGNMENT"
+      - "CREATE OR REPLACE CAST with AS ASSIGNMENT"
+      - "ALTER TYPE size with the new context"
+    explain: "There is no ALTER CAST and no OR REPLACE. A CREATE CAST with no AS clause is explicit, castcontext e."
+  - id: e-mkcast-assignment-reach
+    question: "With an assignment cast from size to integer, which of these works?"
+    options:
+      - text: "Inserting 'large'::size into an integer column"
+        correct: true
+      - "'large'::size + 1"
+      - "'large'::size > 2"
+      - "abs('large'::size)"
+    explain: "An assignment cast runs on the way into a column and wherever it is written. Operators and functions use implicit casts only, so the other three find nothing that takes a size."
+  - id: e-mkcast-implicit-still
+    question: "After `CREATE CAST (size AS integer) WITH FUNCTION int4(size) AS IMPLICIT`, which of these still works?"
+    options:
+      - text: "'large'::size + 1, which returns 4"
+        correct: true
+      - "'large'::size = 'large'::size"
+      - "'large'::size > 'medium'"
+      - "'large'::size IN ('small', 'large')"
+    explain: "Every comparison of a size with a size or with a label now fails as not unique, because the enum operator and the integer one both take two sizes. The arithmetic has only integer candidates, and integer + integer matches one argument exactly."
+  - id: e-mkcast-extra-args
+    question: "A cast function may take a second and a third argument. What are they?"
+    options:
+      - text: "An integer with the target's type modifier, -1 when there is none, and a boolean that is true for an explicit cast"
+        correct: true
+      - "The source's type modifier and the target's"
+      - "A collation and a time zone"
+      - "A default value and a flag that allows nulls"
+    explain: "The sizing casts use both, and a cast from a type to itself is allowed only with a function that takes more than one argument."
+  - id: e-mkcast-same-type
+    question: "Why does `CREATE CAST (size AS size) WITH INOUT` fail?"
+    options:
+      - text: "A cast from a type to itself is allowed only as a sizing cast, with a function of more than one argument"
+        correct: true
+      - "An enum cannot be written out as text"
+      - "WITH INOUT needs a superuser"
+      - "The cast exists already"
+    explain: "The error is source data type and target data type are the same. The built-in sizing casts, such as the one for varchar, take the type modifier as their second argument."
+  - id: e-mkcast-enum-bytes
+    question: "Why does `CREATE CAST (size AS tshirt) WITHOUT FUNCTION` fail even for a superuser, when both are enums?"
+    options:
+      - text: "An enum value is stored as the number of its label's row in pg_enum, so no two enums are binary-compatible"
+        correct: true
+      - "The two enums have different numbers of labels"
+      - "WITHOUT FUNCTION is only for domains"
+      - "A binary cast must be implicit"
+    explain: "The error is enum data types are not binary-compatible. WITH INOUT writes the label out as text and reads it back, which works for every label the target has."
+  - id: e-mkcast-inout-missing-label
+    question: "Casts from size to tshirt and back, both WITH INOUT, exist, and tshirt has a label xlarge that size lacks. What does `'xlarge'::tshirt::size` do?"
+    options:
+      - text: "It fails with invalid input value for enum size, when the input function of size reads the label"
+        correct: true
+      - "It returns large, the nearest label"
+      - "It returns null"
+      - "It fails with cannot cast type tshirt to size"
+    explain: "The failure comes at run time, from the label, not from the cast. That is why the direction that can fail is better left explicit."
+  - id: e-mkcast-domain-base
+    question: "A domain rank over integer and a cast from size to integer exist. What does `'large'::size::rank` return?"
+    options:
+      - text: "3, through the cast to the base type, followed by the domain's check"
+        correct: true
+      - "An error, because there is no cast from size to rank"
+      - "large, because rank is a domain"
+      - "An error, because a domain cannot be the target of a cast"
+    explain: "Casts are looked up between base types. A cast created to the domain itself is stored, warned about and never used."
+  - id: e-mkcast-depends
+    question: "What happens on `DROP FUNCTION int4(size)` while a cast uses it?"
+    options:
+      - text: "It fails, because the cast depends on the function; drop the cast first or use CASCADE"
+        correct: true
+      - "It drops the function and leaves a cast that fails when used"
+      - "It drops the function and turns the cast into an I/O cast"
+      - "It drops the function and the cast without a word"
+    explain: "The DETAIL line names the cast from size to integer. The cast depends on its two types the same way, so DROP TYPE size CASCADE removes it too."
+  - id: e-mkcast-sqlite-names
+    question: "SQLite has no CREATE CAST and accepts any type name in a CAST. What does `CAST('3.5' AS floating point)` return there?"
+    options:
+      - text: "3, because the name contains INT, which gives integer affinity"
+        correct: true
+      - "3.5, because floating names a real type"
+      - "An error, because floating point is not a type"
+      - "'3.5', unchanged, because the name is unknown"
+    explain: "The letters of the name choose one of five affinities, and INT is tested first, so the INT at the end of POINT wins. A name that matches no rule, like size, gives numeric affinity."
+
+practical:
+  intro: |
+    Four tasks. Each one sets up whatever it needs and writes its answers to files that are checked for their content rather than for the query that produced them, so any route to the right value counts.
+  tasks:
+    - id: p-casts-in-the-catalog
+      title: Casts in the catalog, and casts at work
+      goal: |
+        Work in `/home/learner/lab/exam-type-conversion/casts`.
+
+        The setup creates the empty table `short_codes (code varchar(5))`.
+
+        Write four files, as bare lines with no headers:
+
+        - `context.txt`: one line, pipe separated, the context letters from `pg_cast` of the casts from `integer` to `bigint`, from `bigint` to `integer` and from `integer` to `boolean`.
+        - `method.txt`: one line, pipe separated, the method letters from `pg_cast` of the casts from `varchar` to `text`, from `character` to `text` and from `integer` to `oid`.
+        - `values.txt`: one line, pipe separated, `int4('7' || '5')`, `(-5)::text`, `ARRAY[2.5, 3.5]::int[]` and `ARRAY[2.5, 3.5]::float8[]::int[]`.
+        - `sizing.txt`: one line, pipe separated, `'abcdefgh'::varchar(5)`, the count of lines saying the value is too long, from inserting `'abcdefgh'` into `short_codes`, and the type modifier `pg_attribute` stores for the column `code`.
+      folder: /home/learner/lab/exam-type-conversion/casts
+      setup: |
+        mkdir -p /home/learner/lab/exam-type-conversion/casts
+        rm -f /home/learner/lab/exam-type-conversion/casts/*.txt
+        psql -q -c "DROP TABLE IF EXISTS short_codes" -c "CREATE TABLE short_codes (code varchar(5))"
+      hints:
+        - 'castcontext is e, a or i, and castmethod is f, b or i; a scalar subquery per cast puts them on one line.'
+        - 'A function call named after a type, with a text argument, is a cast in disguise; the minus needs parentheses to come first.'
+        - 'An explicit cast to varchar(5) cuts; storing refuses. The modifier is the length plus four.'
+      checks:
+        - name: Three contexts
+          run: cd /home/learner/lab/exam-type-conversion/casts && test -s context.txt && cat context.txt
+          expect: "i|a|e"
+        - name: Three methods
+          run: cd /home/learner/lab/exam-type-conversion/casts && test -s method.txt && cat method.txt
+          expect: "b|f|b"
+        - name: Casts at work
+          run: cd /home/learner/lab/exam-type-conversion/casts && test -s values.txt && cat values.txt
+          expect: "75|-5|{3,4}|{2,4}"
+        - name: Cut, refused and measured
+          run: cd /home/learner/lab/exam-type-conversion/casts && test -s sizing.txt && cat sizing.txt
+          expect: "abcde|1|9"
+      solution: |
+        cd ~/lab/exam-type-conversion/casts
+        psql -tAc "SELECT (SELECT castcontext FROM pg_cast WHERE castsource = 'integer'::regtype AND casttarget = 'bigint'::regtype), (SELECT castcontext FROM pg_cast WHERE castsource = 'bigint'::regtype AND casttarget = 'integer'::regtype), (SELECT castcontext FROM pg_cast WHERE castsource = 'integer'::regtype AND casttarget = 'boolean'::regtype)" > context.txt
+        psql -tAc "SELECT (SELECT castmethod FROM pg_cast WHERE castsource = 'varchar'::regtype AND casttarget = 'text'::regtype), (SELECT castmethod FROM pg_cast WHERE castsource = 'character'::regtype AND casttarget = 'text'::regtype), (SELECT castmethod FROM pg_cast WHERE castsource = 'integer'::regtype AND casttarget = 'oid'::regtype)" > method.txt
+        psql -tAc "SELECT int4('7' || '5'), (-5)::text, ARRAY[2.5, 3.5]::int[], ARRAY[2.5, 3.5]::float8[]::int[]" > values.txt
+        a=$(psql -tAc "SELECT 'abcdefgh'::varchar(5)")
+        b=$(psql -c "INSERT INTO short_codes VALUES ('abcdefgh')" 2>&1 | grep -c 'value too long')
+        c=$(psql -tAc "SELECT atttypmod FROM pg_attribute WHERE attrelid = 'short_codes'::regclass AND attname = 'code'")
+        echo "$a|$b|$c" > sizing.txt
+        cat context.txt method.txt values.txt sizing.txt
+    - id: p-the-operator-and-the-function
+      title: The operator, the function and the error
+      goal: |
+        Work in `/home/learner/lab/exam-type-conversion/resolve`.
+
+        The setup creates the schemas `north` and `south`, with `north.kind(numeric)` returning `north numeric`, `south.kind(integer)` returning `south integer`, and a `twin(integer)` in each, returning the name of its schema.
+
+        Write four files, as bare lines with no headers:
+
+        - `types.txt`: one line, pipe separated, the types of `2 ^ 2`, `2.0 ^ 2`, `1.5::real + 1`, `sqrt(9)` and `round(9, 1)`.
+        - `unknowns.txt`: one line, pipe separated, `'7' + 3`, `'abc' < 'abd'`, `'100' < '99'` and `@ '-8'`.
+        - `errors.txt`: one line, pipe separated, the SQLSTATE of `SELECT '1' * '2'` and the SQLSTATE of `SELECT 'abc'::text * 2`.
+        - `path.txt`: two lines, pipe separated, `kind(5)`, `kind(5.5)` and `twin(5)`, first with the search path set to `north, south`, then with it set to `south, north`.
+      folder: /home/learner/lab/exam-type-conversion/resolve
+      setup: |
+        mkdir -p /home/learner/lab/exam-type-conversion/resolve
+        rm -f /home/learner/lab/exam-type-conversion/resolve/*.txt
+        psql -q -c "DROP SCHEMA IF EXISTS north CASCADE" -c "DROP SCHEMA IF EXISTS south CASCADE" \
+          -c "CREATE SCHEMA north" -c "CREATE SCHEMA south" \
+          -c "CREATE FUNCTION north.kind(x numeric) RETURNS text LANGUAGE sql RETURN 'north numeric'" \
+          -c "CREATE FUNCTION south.kind(x integer) RETURNS text LANGUAGE sql RETURN 'south integer'" \
+          -c "CREATE FUNCTION north.twin(x integer) RETURNS text LANGUAGE sql RETURN 'north'" \
+          -c "CREATE FUNCTION south.twin(x integer) RETURNS text LANGUAGE sql RETURN 'south'"
+      hints:
+        - 'pg_typeof names the type an expression resolved to.'
+        - 'psql prints only the SQLSTATE of an error after \set VERBOSITY sqlstate.'
+        - 'SET lasts for the session, so several -c options to one psql share it; -q keeps the SET tags out of the file.'
+      checks:
+        - name: Five types
+          run: cd /home/learner/lab/exam-type-conversion/resolve && test -s types.txt && cat types.txt
+          expect: "double precision|numeric|double precision|double precision|numeric"
+        - name: Four untyped literals
+          run: cd /home/learner/lab/exam-type-conversion/resolve && test -s unknowns.txt && cat unknowns.txt
+          expect: "10|t|t|8"
+        - name: Not unique, then does not exist
+          run: cd /home/learner/lab/exam-type-conversion/resolve && test -s errors.txt && cat errors.txt
+          expect: "42725|42883"
+        - name: Types first, then the path
+          run: cd /home/learner/lab/exam-type-conversion/resolve && test -s path.txt && cat path.txt
+          expect: |
+            south integer|north numeric|north
+            south integer|north numeric|south
+      solution: |
+        cd ~/lab/exam-type-conversion/resolve
+        psql -tAc "SELECT pg_typeof(2 ^ 2), pg_typeof(2.0 ^ 2), pg_typeof(1.5::real + 1), pg_typeof(sqrt(9)), pg_typeof(round(9, 1))" > types.txt
+        psql -tAc "SELECT '7' + 3, 'abc' < 'abd', '100' < '99', @ '-8'" > unknowns.txt
+        a=$(psql -c '\set VERBOSITY sqlstate' -c "SELECT '1' * '2'" 2>&1 | sed 's/ERROR:  //')
+        b=$(psql -c '\set VERBOSITY sqlstate' -c "SELECT 'abc'::text * 2" 2>&1 | sed 's/ERROR:  //')
+        echo "$a|$b" > errors.txt
+        psql -q -tA -c "SET search_path = north, south" -c "SELECT kind(5), kind(5.5), twin(5)" -c "SET search_path = south, north" -c "SELECT kind(5), kind(5.5), twin(5)" > path.txt
+        cat types.txt unknowns.txt errors.txt path.txt
+    - id: p-into-columns-and-unions
+      title: Into columns, and into one type
+      goal: |
+        Work in `/home/learner/lab/exam-type-conversion/columns`.
+
+        The setup creates the empty table `intake (d date, n integer, b boolean, v varchar(4), c char(5))`.
+
+        Write four files, as bare lines with no headers:
+
+        - `stored.txt`: after inserting one row of the literals `'2026-12-01'`, `'42'`, `'on'`, `'ab'` and `'ab'`, one line, pipe separated, `d`, `n + 1`, `b`, `octet_length(v)` and `octet_length(c)`.
+        - `refused.txt`: one line, pipe separated, the count of lines saying the column is of type integer but the expression is of type text, from `INSERT INTO intake (n) SELECT x FROM (SELECT '7' AS x) s`, and the count of lines saying the value is too long, from inserting `'abcde'` into `v`.
+        - `union.txt`: one line, pipe separated, the type of the column of `SELECT 1 AS x UNION SELECT 2.5`, of `SELECT 'a'::varchar(3) AS x UNION SELECT 'b'::text` and of `SELECT 'b'::text AS x UNION SELECT 'a'::varchar(3)`.
+        - `case.txt`: one line, pipe separated, the types of `CASE WHEN true THEN 1 ELSE 2.5 END` and of `CASE WHEN true THEN 'a' END`, and the value of `'[' || CASE WHEN true THEN 'cd '::text ELSE 'cd'::char(3) END || ']'`.
+      folder: /home/learner/lab/exam-type-conversion/columns
+      setup: |
+        mkdir -p /home/learner/lab/exam-type-conversion/columns
+        rm -f /home/learner/lab/exam-type-conversion/columns/*.txt
+        psql -q -c "DROP TABLE IF EXISTS intake" -c "CREATE TABLE intake (d date, n integer, b boolean, v varchar(4), c char(5))"
+      hints:
+        - 'An untyped literal in VALUES is read by the input function of its column; a char column is padded to its length.'
+        - 'Send psql''s standard error into the pipeline with 2>&1 before counting what it printed.'
+        - 'The first type stays unless it converts implicitly to the next one and the next one does not convert back; CASE looks at its ELSE first.'
+      checks:
+        - name: Five literals stored
+          run: cd /home/learner/lab/exam-type-conversion/columns && test -s stored.txt && cat stored.txt
+          expect: "2026-12-01|43|t|2|5"
+        - name: Text from a subquery, and a letter too many
+          run: cd /home/learner/lab/exam-type-conversion/columns && test -s refused.txt && cat refused.txt
+          expect: "1|1"
+        - name: Three unions
+          run: cd /home/learner/lab/exam-type-conversion/columns && test -s union.txt && cat union.txt
+          expect: "numeric|character varying|text"
+        - name: Three CASEs
+          run: cd /home/learner/lab/exam-type-conversion/columns && test -s case.txt && cat case.txt
+          expect: "numeric|text|[cd]"
+      solution: |
+        cd ~/lab/exam-type-conversion/columns
+        psql -q -c "INSERT INTO intake VALUES ('2026-12-01', '42', 'on', 'ab', 'ab')"
+        psql -tAc "SELECT d, n + 1, b, octet_length(v), octet_length(c) FROM intake" > stored.txt
+        a=$(psql -c "INSERT INTO intake (n) SELECT x FROM (SELECT '7' AS x) s" 2>&1 | grep -c 'is of type integer but expression is of type text')
+        b=$(psql -c "INSERT INTO intake (v) VALUES ('abcde')" 2>&1 | grep -c 'value too long')
+        echo "$a|$b" > refused.txt
+        psql -tAc "SELECT (SELECT pg_typeof(x) FROM (SELECT 1 AS x UNION SELECT 2.5) u LIMIT 1), (SELECT pg_typeof(x) FROM (SELECT 'a'::varchar(3) AS x UNION SELECT 'b'::text) u LIMIT 1), (SELECT pg_typeof(x) FROM (SELECT 'b'::text AS x UNION SELECT 'a'::varchar(3)) u LIMIT 1)" > union.txt
+        psql -tAc "SELECT pg_typeof(CASE WHEN true THEN 1 ELSE 2.5 END), pg_typeof(CASE WHEN true THEN 'a' END), '[' || CASE WHEN true THEN 'cd '::text ELSE 'cd'::char(3) END || ']'" > case.txt
+        cat stored.txt refused.txt union.txt case.txt
+    - id: p-a-cast-of-your-own
+      title: A cast of your own
+      goal: |
+        Work in `/home/learner/lab/exam-type-conversion/own-cast`.
+
+        The setup drops the types `grade` and `tier` with everything that depends on them and creates them again, `grade` as an enum of `low`, `mid` and `high` and `tier` as an enum of `low`, `mid`, `high` and `top`. It also creates the empty table `scores (g integer)`, dropping the old one.
+
+        Create a function `int4(g grade)` that returns the position of `g` among the labels, an assignment cast from `grade` to `integer` that uses it, and an explicit I/O conversion cast from `grade` to `tier`. Then write four files, as bare lines with no headers:
+
+        - `cast.txt`: after inserting `'low'::grade` into `scores` with no cast to integer written, one line, pipe separated, `'high'::grade::integer`, `int4('mid'::grade)` and the value in `scores`.
+        - `catalog.txt`: one line, pipe separated, the context and the method of the cast from `grade` to `integer`, then the context and the method of the cast from `grade` to `tier`.
+        - `labels.txt`: one line, pipe separated, `'mid'::grade::tier` and the count of lines saying the cast is impossible, from `'top'::tier::grade`.
+        - `equal.txt`: one line, pipe separated, `'mid'::grade = 'mid'` and the count of lines saying the operator does not exist, from `'high'::grade + 1`.
+      folder: /home/learner/lab/exam-type-conversion/own-cast
+      setup: |
+        mkdir -p /home/learner/lab/exam-type-conversion/own-cast
+        rm -f /home/learner/lab/exam-type-conversion/own-cast/*.txt
+        psql -q -c "DROP TABLE IF EXISTS scores" -c "DROP TYPE IF EXISTS grade CASCADE" -c "DROP TYPE IF EXISTS tier CASCADE" \
+          -c "CREATE TYPE grade AS ENUM ('low', 'mid', 'high')" \
+          -c "CREATE TYPE tier AS ENUM ('low', 'mid', 'high', 'top')" \
+          -c "CREATE TABLE scores (g integer)"
+      hints:
+        - 'array_position(enum_range(NULL::grade), g) is the position of a label.'
+        - 'AS ASSIGNMENT on one cast, no AS clause and WITH INOUT on the other.'
+        - 'A cast goes one way, so nothing takes a tier back to a grade.'
+      checks:
+        - name: An assignment cast to integer
+          run: psql -tAc "SELECT castcontext FROM pg_cast WHERE castsource = 'grade'::regtype AND casttarget = 'integer'::regtype"
+          expect: "a"
+        - name: Cast, called and stored
+          run: cd /home/learner/lab/exam-type-conversion/own-cast && test -s cast.txt && cat cast.txt
+          expect: "3|2|1"
+        - name: Two rows in pg_cast
+          run: cd /home/learner/lab/exam-type-conversion/own-cast && test -s catalog.txt && cat catalog.txt
+          expect: "a|f|e|i"
+        - name: One way only
+          run: cd /home/learner/lab/exam-type-conversion/own-cast && test -s labels.txt && cat labels.txt
+          expect: "mid|1"
+        - name: Labels still compare, and no arithmetic
+          run: cd /home/learner/lab/exam-type-conversion/own-cast && test -s equal.txt && cat equal.txt
+          expect: "t|1"
+      solution: |
+        cd ~/lab/exam-type-conversion/own-cast
+        psql -c "CREATE FUNCTION int4(g grade) RETURNS integer LANGUAGE sql RETURN array_position(enum_range(NULL::grade), g)" -c "CREATE CAST (grade AS integer) WITH FUNCTION int4(grade) AS ASSIGNMENT" -c "CREATE CAST (grade AS tier) WITH INOUT"
+        psql -q -c "INSERT INTO scores VALUES ('low'::grade)"
+        psql -tAc "SELECT 'high'::grade::integer, int4('mid'::grade), (SELECT g FROM scores)" > cast.txt
+        psql -tAc "SELECT a.castcontext, a.castmethod, b.castcontext, b.castmethod FROM pg_cast a, pg_cast b WHERE a.castsource = 'grade'::regtype AND a.casttarget = 'integer'::regtype AND b.castsource = 'grade'::regtype AND b.casttarget = 'tier'::regtype" > catalog.txt
+        a=$(psql -tAc "SELECT 'mid'::grade::tier")
+        b=$(psql -tAc "SELECT 'top'::tier::grade" 2>&1 | grep -c 'cannot cast type tier to grade')
+        echo "$a|$b" > labels.txt
+        a=$(psql -tAc "SELECT 'mid'::grade = 'mid'")
+        b=$(psql -tAc "SELECT 'high'::grade + 1" 2>&1 | grep -c 'operator does not exist')
+        echo "$a|$b" > equal.txt
+        cat cast.txt catalog.txt labels.txt equal.txt

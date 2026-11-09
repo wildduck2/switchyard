@@ -46,7 +46,7 @@ function resetCopy(profile: ProfileInfo | undefined, docker: boolean) {
     },
     recreate: {
       title: `Recreate ${name} from scratch?`,
-      text: `Throws every node away${docker ? ", pulled images included," : ""} and starts new ones. Use it when something is badly broken.`,
+      text: `Throws every node away${docker ? ", pulled images included," : ""} and starts new ones, with only the add-ons the last lesson used. Use it when something is badly broken.`,
     },
   }
 }
@@ -130,9 +130,10 @@ export function TerminalDock({
 
   return (
     <section className={cn("flex h-full min-h-0 flex-col bg-card", className)} aria-label="Sandbox terminal">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
+      <header className="@container flex h-11 shrink-0 items-center gap-2 border-b ps-3 pe-1.5">
         <TerminalIcon className="size-4 text-muted-foreground" />
-        <span className="text-sm font-semibold">Sandbox</span>
+        {/* beside the tabs only where the toolbar has room for it: the tabs and the badge say what this is */}
+        <span className={cn("text-sm font-semibold", (nodes.length > 1 || editor) && "hidden @[32rem]:inline")}>Sandbox</span>
         {nodes.length > 1 || editor ? (
           <div role="tablist" aria-label={editor ? "Terminal and editor" : "Nodes"} className="flex items-center gap-0.5 rounded-md bg-muted/60 p-0.5">
             {nodes.length > 1 ? (
@@ -168,12 +169,13 @@ export function TerminalDock({
         ) : (
           <StateIcon tone={sb.tone} />
         )}
-        <div className="ms-auto flex items-center">
+        <div className="ms-auto flex shrink-0 items-center">
           <Confirm title={copy.reset.title} description={copy.reset.text} action="Reset" onConfirm={() => reset("soft")}>
-            <Button variant="ghost" size="sm" className="h-7 gap-1.5 px-2.5 text-muted-foreground" disabled={!sb.ready}>
-              <RotateCcwIcon className="size-3.5" />
-              Reset
-            </Button>
+            <span>
+              <IconAction label="Reset" disabled={!sb.ready}>
+                <RotateCcwIcon className="size-3.5" />
+              </IconAction>
+            </span>
           </Confirm>
           <Confirm title={copy.recreate.title} description={copy.recreate.text} action="Recreate" destructive onConfirm={() => reset("hard")}>
             <span>

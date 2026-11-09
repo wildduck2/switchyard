@@ -1,0 +1,1124 @@
+id: query-tuning-exam
+title: "[[query-tuning]] exam: the rewrite, the count of statements, and the measurement that settles it"
+intro: |
+  Questions on what makes a predicate reachable by an index and the four ways of breaking it, on the subquery shapes the planner flattens and the two it does not, on what OFFSET really does and the cursor that replaces it, on finding one query per row in a log that says nothing is slow, on the four things you can count instead of a table, on what PREPARE saves and what it risks, on the three costs a statement pays and how to stop paying them, and on taking one slow shape from the statement store to a plan, a fix and a measurement. Fifteen drawn per attempt.
+
+  The practical part asks you to make a predicate reachable, to page without an offset and without skipping a row, to turn a loop of statements into one, and to run a tuning session end to end on a workload you did not write.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-qt-sargable-rule
+    question: "What makes a predicate sargable?"
+    options:
+      - text: The indexed column stands alone on one side of the operator
+        correct: true
+      - The predicate appears first in the WHERE clause
+      - The predicate uses an equality rather than an inequality
+      - An index exists on the column the predicate mentions
+    explain: "Every way of breaking it is a way of putting something else around the column, whether a function, a cast or arithmetic."
+  - id: e-qt-cond-vs-filter
+    question: "Your condition appears on a Filter line rather than an Index Cond line. What does that mean?"
+    options:
+      - text: The index walk was not narrowed by it, and every row the scan produced was tested against it afterwards
+        correct: true
+      - The condition was applied twice, once in the index and once above it
+      - The planner could not parse the condition
+      - The condition is applied to the table rather than to the index, which costs nothing extra
+    explain: "An index condition narrows the walk and a filter does not. Which line your condition landed on is how you find out whether the index is working."
+  - id: e-qt-index-only-filter
+    question: "A plan is an index only scan and your predicate is in its filter. Is the index working?"
+    options:
+      - text: No, the planner is reading the index because it is smaller than the table and testing every entry in it
+        correct: true
+      - Yes, an index only scan is the cheapest plan there is
+      - Yes, because the index was used to answer the query without touching the table
+      - It cannot be told from the plan
+    explain: "The node name alone says nothing. An index only scan that filters is a full read of the index."
+  - id: e-qt-cast-to-date
+    question: "A timestamp column is cast to a date and compared with one day. What is the rewrite that reaches the index?"
+    options:
+      - text: A half-open range on the bare column, greater than or equal to the start of the day and strictly less than the start of the next
+        correct: true
+      - A BETWEEN with both ends inclusive on the bare column
+      - An equality against the day cast to a timestamp
+      - A LIKE against the text form of the column
+    explain: "Both ends inclusive would include the first instant of the next day. The half-open form is the one that is exactly equivalent."
+  - id: e-qt-extract-month
+    question: "A predicate extracts the month from a date column. Why is there no single-range rewrite?"
+    options:
+      - text: The same month of different years is not contiguous in the index, so it needs a range per year or an expression index
+        correct: true
+      - Because extract always returns a numeric and the index is over a date
+      - Because the planner cannot invert the extract function
+      - Because the index would have to be sorted by month
+    explain: "A range is one contiguous stretch of the index. March of every year is many stretches, which is why this one gets a range per year or an index over the expression."
+  - id: e-qt-arithmetic
+    question: "A predicate multiplies the indexed column by two and compares the result. What do you do?"
+    options:
+      - text: Divide the constant instead, leaving the column bare
+        correct: true
+      - Create an index over the column multiplied by two, which is the only fix
+      - Nothing, because the planner moves the arithmetic for you
+      - Cast the column to numeric first so the comparison is exact
+    explain: "Arithmetic on the column is the same mistake as a function on the column. The constant side is where the arithmetic belongs."
+  - id: e-qt-constant-side
+    question: "A predicate compares the column against now minus an interval. What does that cost the index?"
+    options:
+      - text: Nothing, because anything on the constant side is evaluated once and the search runs with the answer
+        correct: true
+      - It becomes a filter, because now is a function call
+      - It is re-evaluated for every row of the table
+      - It prevents an index only scan but allows an index scan
+    explain: "A call to now, a subtraction of an interval, even a scalar subquery: the planner works the lot out once before it searches."
+  - id: e-qt-expression-index
+    question: "You cannot rewrite the predicate, so you index the expression. What are the two things to know about that index?"
+    options:
+      - text: It is used only by a condition that matches the expression exactly, and it costs an evaluation of the expression on every write
+        correct: true
+      - It is used by any condition mentioning the column, and it costs nothing extra
+      - It replaces the index on the column, which should be dropped
+      - It cannot be unique and cannot be partial
+    explain: "The matching is textual in effect. A condition written slightly differently gets no help from it, and every insert pays for the expression."
+  - id: e-qt-prefix-pattern
+    question: "A prefix pattern on a text column does not reach the index. What is the usual reason?"
+    options:
+      - text: The database is not collated as C or POSIX, so the index needs the pattern operator class
+        correct: true
+      - The pattern operator class is deprecated and the collation must be changed instead
+      - LIKE never reaches an index in PostgreSQL
+      - The column needs a trigram index
+    explain: "The collation decides the order of the index, and only C and POSIX order agrees with the order LIKE needs. C.UTF-8 is not the C collation."
+  - id: e-qt-leading-wildcard
+    question: "A pattern with a wildcard at the front is slow. What reaches it?"
+    options:
+      - text: A trigram index, because no rewrite turns a leading wildcard into a range
+        correct: true
+      - The pattern operator class, as for a prefix pattern
+      - Reversing the column and the pattern and using a prefix match
+      - Nothing at all, so the scan is the answer
+    explain: "A range needs a known beginning. A leading wildcard has none, which is why it gets a different kind of index rather than a rewrite."
+  - id: e-qt-coalesce
+    question: "A coalesce around a nullable column defeats the index. What is the rewrite?"
+    options:
+      - text: The value or a null test, joined by OR, because a B-tree stores nulls and both halves reach the index
+        correct: true
+      - A partial index excluding the nulls
+      - An expression index over the coalesce, which is the only option
+      - Replacing the nulls in the table with the default value
+    explain: "The coalesce was asking two questions at once. Asking them separately leaves the column bare in both."
+  - id: e-qt-inequality-scan
+    question: "An inequality matches most of the table and the plan is a sequential scan. What is the fix?"
+    options:
+      - text: None is needed, because reading every page in order is the right plan for a predicate that matches most rows
+        correct: true
+      - A partial index over the matching rows
+      - Forcing the index with the scan switched off
+      - Lowering the random page cost until the index wins
+    explain: "Tuning includes recognising the plans that are already correct. Saying so is the right answer."
+  - id: e-qt-exists-semi-join
+    question: "A query written with EXISTS plans as a semi join with no subquery node. What happened?"
+    options:
+      - text: The planner flattened the subquery into a join that stops at the first matching inner row
+        correct: true
+      - The subquery was executed once and its result cached
+      - The semi join is the subquery node printed under another name
+      - EXISTS is always executed as a join because the standard requires it
+    explain: "Flattening is visible in the plan. EXISTS, IN and the explicit ANY form all reach the same semi join here."
+  - id: e-qt-semi-no-distinct
+    question: "Why does a semi join need no DISTINCT where the equivalent inner join does?"
+    options:
+      - text: It emits an outer row at most once, because it stops as soon as one inner row matches
+        correct: true
+      - Because it sorts its output, which removes duplicates
+      - Because the planner adds a unique node above it
+      - Because a semi join can only be used on unique columns
+    explain: "The inner join answers the same question by producing a row per match and then throwing almost all of them away."
+  - id: e-qt-not-in-null
+    question: "NOT IN over a nullable column returns no rows at all. Why?"
+    options:
+      - text: NOT IN is a chain of inequalities joined by AND, and a comparison with null is null, so the whole chain can never be true
+        correct: true
+      - Because the planner rewrites NOT IN into an anti join that drops every row
+      - Because nulls sort last and the hash lookup never reaches them
+      - Because NOT IN requires the subquery column to be declared not null
+    explain: "The plan shows a negated ANY over a hashed subplan rather than an anti join, which is the sign that no flattening happened. Prefer NOT EXISTS."
+  - id: e-qt-not-exists
+    question: "What does NOT EXISTS give you that NOT IN does not?"
+    options:
+      - text: An anti join, and an answer that is correct when the inner column holds nulls
+        correct: true
+      - A faster plan for the same semantics, which are identical
+      - An index only scan on the inner table
+      - A guarantee that the subquery runs once
+    explain: "The semantics differ, and the difference is the null. NOT EXISTS is the form to write."
+  - id: e-qt-unflattened-shapes
+    question: "Which two subquery shapes are not flattened?"
+    options:
+      - text: A scalar subquery in the select list and a correlated aggregate in a predicate, both of which print a SubPlan with a loop count
+        correct: true
+      - EXISTS and NOT EXISTS, which stay subqueries by definition
+      - IN with a list and IN with a subquery
+      - A subquery in the FROM clause and a common table expression
+    explain: "The loop count on the SubPlan is the number to judge them by, because it is how many times the inner query ran."
+  - id: e-qt-scalar-subquery-worth
+    question: "Is a scalar subquery in the select list always worth rewriting as a join?"
+    options:
+      - text: No, it won here because five hundred index only descents were cheaper than one pass over the whole table
+        correct: true
+      - Yes, because a SubPlan always costs more than a join
+      - Yes, because the planner cannot cost a SubPlan correctly
+      - No, because a join cannot produce the same answer
+    explain: "The join wins when the outer side is large. With a small outer side the per-row lookup is the cheaper shape, and the buffer counts said so."
+  - id: e-qt-correlated-aggregate
+    question: "A correlated aggregate in a predicate, such as a comparison against the maximum for the same customer. What is the rewrite?"
+    options:
+      - text: A window function or DISTINCT ON, which computes the aggregate once per group instead of once per row
+        correct: true
+      - A scalar subquery in the select list, which is cheaper
+      - An index over the aggregated column, which makes the subquery cheap enough
+      - Nothing, because a correlated aggregate is already one pass
+    explain: "This is the shape that is always worth rewriting. The latest row per customer went from six hundred thousand buffers to two hundred thousand, and the comparison against a group average improved by a factor of five hundred."
+  - id: e-qt-run-condition
+    question: "A row number window used to take the latest row per customer carries a run condition in its plan. What is that?"
+    options:
+      - text: A condition the window node can stop on, so it leaves each partition after the first row rather than numbering all of them
+        correct: true
+      - A condition the planner could not push down any further
+      - A warning that the window frame is unbounded
+      - A condition evaluated once before the scan
+    explain: "Without it the window would number every row of every partition. With it the node abandons a partition as soon as the predicate can no longer be satisfied."
+  - id: e-qt-lateral
+    question: "You want three rows per customer. What shape is that?"
+    options:
+      - text: A LATERAL subquery with a LIMIT, which may reference the outer row
+        correct: true
+      - A window function with a frame of three rows
+      - A join with a LIMIT, which applies per outer row
+      - A correlated scalar subquery, three of them
+    explain: "CROSS JOIN LATERAL drops outer rows with no matches and LEFT JOIN LATERAL with ON TRUE keeps them, which is the choice to make deliberately."
+  - id: e-qt-all-subquery
+    question: "A comparison with ALL over a subquery is slow and the plan shows no join. What do you write instead?"
+    options:
+      - text: A comparison against the maximum the subquery produces
+        correct: true
+      - The same thing with ANY, which is flattened
+      - NOT EXISTS over the negated comparison
+      - A LATERAL subquery with a LIMIT of one
+    explain: "ALL is not flattened into anything. Greater than every value is greater than the largest value, and that one the planner can work with."
+  - id: e-qt-offset-work
+    question: "What does OFFSET actually do?"
+    options:
+      - text: It produces every row up to the offset in order and discards them
+        correct: true
+      - It skips to the row at that position in the index
+      - It asks the storage engine for a starting position
+      - It applies a condition on the sort key equivalent to a cursor
+    explain: "Which is why the deep page cost two thousand two hundred and forty buffers for twenty rows, and the inner node reported two hundred thousand actual rows."
+  - id: e-qt-offset-plan-line
+    question: "Where in a plan does the cost of a deep offset appear?"
+    options:
+      - text: On the actual row count of the node under the Limit, which reports every row produced and discarded
+        correct: true
+      - On the Limit node, whose actual row count is the offset plus the page
+      - On a separate Offset node
+      - Nowhere, which is why a deep offset is hard to find
+    explain: "The Limit node emits twenty rows. The scan under it produced a hundred thousand and twenty, and that is the number to read."
+  - id: e-qt-keyset
+    question: "What does keyset paging replace the offset with?"
+    options:
+      - text: A comparison against the sort key of the last row of the previous page
+        correct: true
+      - A count of the rows already shown
+      - A server side cursor held open between requests
+      - A snapshot of the result set in a temporary table
+    explain: "The comparison becomes an index condition, so the index is descended to the cursor and read forward. Every page costs the same four buffers."
+  - id: e-qt-cursor-unique
+    question: "A hundred rows share each timestamp, and the cursor compares the timestamp alone. What goes wrong?"
+    options:
+      - text: The page boundary falls inside a tied group, and a strict comparison skips the rest of that group while a non-strict one repeats it
+        correct: true
+      - The comparison becomes a filter rather than an index condition
+      - The pages stop being the same size
+      - Nothing, as long as the ORDER BY is on the timestamp alone
+    explain: "The rule that matters more than any plan in the lesson. Sort by something unique, or add a unique tiebreaker to both the ORDER BY and the comparison."
+  - id: e-qt-row-comparison
+    question: "In PostgreSQL, why write the cursor as a row comparison rather than the expanded OR form?"
+    options:
+      - text: The row comparison becomes an index condition over the composite index, while the OR becomes a filter that costs what the offset cost
+        correct: true
+      - The OR form returns different rows
+      - The row comparison is the only form the standard allows
+      - The OR form cannot be parameterised
+    explain: "Both return the same rows. One is a starting position and the other is a test applied to every row on the way down."
+  - id: e-qt-mysql-cursor
+    question: "In MySQL the two spellings of the cursor behave the opposite way round. Which is which?"
+    options:
+      - text: The expanded OR form becomes a range on the index and the row comparison is applied as a filter
+        correct: true
+      - Both become ranges, so the choice does not matter
+      - The row comparison becomes a range and the OR form is a filter, as in PostgreSQL
+      - Neither reaches the index, so MySQL cannot do keyset paging
+    explain: "Which leaves one portable choice and one spelling per engine. The OR form is the one that is a range in MySQL and a filter in PostgreSQL."
+  - id: e-qt-direction-mismatch
+    question: "The index is on the timestamp and the id both descending, and the ORDER BY flips one of them. What happens?"
+    options:
+      - text: The plan gains a sort above the index scan, and the row comparison is no longer usable, because a tuple comparison is lexicographic in one direction
+        correct: true
+      - The index is no longer used at all
+      - Nothing, because the planner can read an index in either direction
+      - The cursor still works but each page returns the rows in the wrong order
+    explain: "The index, the ORDER BY and the cursor comparison have to agree on the columns and on every direction. One flipped direction broke the plan into an incremental sort."
+  - id: e-qt-exact-count
+    question: "The page needs a total count. What are the three options and their costs?"
+    options:
+      - text: An exact count, which is a full scan on every request, the catalog estimate, which is free and drifts, or no count at all
+        correct: true
+      - An exact count, a cached count in a summary table, or a count of the current page
+      - Only an exact count, since an estimate cannot be trusted
+      - A count over an empty window in the same query, which is the cheapest of the three
+    explain: "The window form is the worst of all, because it materialises every row before the Limit can be applied and spills to disk doing it."
+  - id: e-qt-previous-page
+    question: "How do you implement a previous link with keyset paging?"
+    options:
+      - text: Reverse the comparison and the ORDER BY, then reverse the rows back in an outer ORDER BY
+        correct: true
+      - Keep a stack of the cursors of every page visited
+      - Use a negative offset from the current cursor
+      - Page forward from the beginning again
+    explain: "The inner query reads the index backwards from the cursor and the outer ORDER BY puts the twenty rows into the order the user expects, which over twenty rows costs nothing."
+  - id: e-qt-offset-right
+    question: "When is OFFSET still the right answer?"
+    options:
+      - text: When the product needs numbered pages, because a keyset cursor cannot jump to a page it has never visited
+        correct: true
+      - When the table is large, because the offset is applied in the index
+      - When the sort key has ties, because the cursor would be ambiguous
+      - Never, since keyset paging covers every case
+    explain: "There is no cursor for page five thousand until the user has been through page five thousand. If the page numbers are a requirement, the deep pages are simply expensive."
+  - id: e-qt-deferred-join
+    question: "MySQL's deferred join pushes the offset into a subquery that selects only the key. What does it save?"
+    options:
+      - text: Nothing of the index walk, but the row lookups fall from a hundred thousand to the size of one page
+        correct: true
+      - The whole walk, because the subquery can jump to the offset
+      - The sort, because the subquery is already ordered
+      - The round trip, because the two statements become one
+    explain: "On a table where the index is narrow and the row is wide, that is the difference between a slow page and an impossible one."
+  - id: e-qt-fetch-first
+    question: "What is the standard spelling of LIMIT?"
+    options:
+      - text: FETCH FIRST n ROWS ONLY, with OFFSET n ROWS before it
+        correct: true
+      - LIMIT n OFFSET m, which is in the standard
+      - TOP n, with no offset form
+      - There is none, because paging is outside the standard
+    explain: "PostgreSQL accepts both spellings and gives the same plan. LIMIT is understood by PostgreSQL and MySQL and SQLite, and FETCH FIRST by PostgreSQL and the big commercial engines."
+  - id: e-qt-n-plus-one
+    question: "What is an N plus one?"
+    options:
+      - text: One query that fetches a list, and then one more query per element of that list
+        correct: true
+      - A query that runs one more time than it needs to
+      - A join that produces one row too many
+      - A loop that runs a statement a fixed number of times
+    explain: "The name is the arithmetic. Two hundred customers give two hundred and one statements."
+  - id: e-qt-n-plus-one-hides
+    question: "Why does a slow query log with a duration threshold never catch an N plus one?"
+    options:
+      - text: Every one of the N is fast, so setting the threshold where it belongs puts all of them under it
+        correct: true
+      - Because the statements are identical and the log records each shape once
+      - Because the log records only statements that read more than a page
+      - Because the loop runs in the application rather than the server
+    explain: "There is no slow query to find. The pathology is visible only in the count."
+  - id: e-qt-normalise-log
+    question: "How do you find an N plus one in a log you did not write?"
+    options:
+      - text: Strip each line to its statement text, replace the literals with a placeholder, sort and count, and look for a shape with an improbable count
+        correct: true
+      - Grep for the marker comment the application adds
+      - Sort by duration and read the top of the list
+      - Count the distinct statements, which will be unusually high
+    explain: "Without the substitution, two hundred distinct statements each appear once and the list says nothing. The cruder the normalisation, the more useful the count."
+  - id: e-qt-pid-in-log
+    question: "What does the process id in the log prefix tell you about a loop of statements?"
+    options:
+      - text: Whether the application held one connection for the loop or opened a new one per statement
+        correct: true
+      - Which statement in the loop was the slowest
+      - Whether the statements ran inside one transaction
+      - How many backends the server has in total
+    explain: "One backend for the whole file is the good case a pool gives. Two hundred backends is the same work plus two hundred connection setups."
+  - id: e-qt-loop-vs-join-counters
+    question: "The loop of two hundred lookups made two hundred index scans and read six hundred and two blocks. The join read a hundred and thirty-seven and made none. Why none?"
+    options:
+      - text: The two hundred index descents became one sequential read of the order table
+        correct: true
+      - The join answered from the index alone, so the scan was not counted
+      - The counters do not count index scans inside a join
+      - The join read the table from the cache rather than through the index
+    explain: "The join reads more of the order table, not less, and wins anyway because it reads it once and sequentially in a single statement."
+  - id: e-qt-any-array
+    question: "The cheapest of the three forms was one statement with the keys in an array. What does its plan show?"
+    options:
+      - text: An index scan whose condition compares the column against any of an array built once before the scan
+        correct: true
+      - A hash join against a values list
+      - Two hundred index searches, one per key
+      - A sequential scan with the array as a filter
+    explain: "One index search for the whole answer and twenty-four blocks, which is less than either the loop or the join, and it looks most like the code it replaces."
+  - id: e-qt-array-limit
+    question: "What is the limit of the array form?"
+    options:
+      - text: The statement text grows with the number of keys, so a very large list wants a join, a temporary table or chunks
+        correct: true
+      - The array can hold at most a thousand elements
+      - The planner cannot estimate a condition against an array
+      - It cannot be used with a composite key
+    explain: "Two hundred ids inline is nothing and two hundred thousand is a statement measured in megabytes. A loop of twenty statements that each handle a thousand keys is not an N plus one."
+  - id: e-qt-loop-not-pathology
+    question: "Three lookups in a loop cost nine blocks and three round trips. Is that an N plus one?"
+    options:
+      - text: No, and the question to ask about any loop is what decides how many times it runs
+        correct: true
+      - Yes, because any loop of statements is one
+      - Yes, but it is too small to matter yet
+      - No, because three statements always cost less than one join
+    explain: "A loop over a page of twenty is twenty statements for ever. A loop over every customer is twenty today and twenty thousand when the application succeeds."
+  - id: e-qt-mysql-handler-join
+    question: "MySQL's handler counters showed the join reading slightly more rows than the loop. What does that mean for the rewrite?"
+    options:
+      - text: The saving is the two hundred round trips rather than any work inside the engine, and it is still the right trade
+        correct: true
+      - The rewrite was a mistake and the loop should be kept
+      - The counters are measuring the wrong thing
+      - The join will become cheaper once the table grows
+    explain: "Those counters are indifferent to caching and count rows handed between the optimizer and the storage engine. What the join removes is the waiting."
+  - id: e-qt-sqlite-loop
+    question: "In SQLite the loop of two hundred lookups was three times cheaper than the join. Why?"
+    options:
+      - text: There is no client, no connection and no round trip, so the cost the rewrite removes everywhere else is absent
+        correct: true
+      - Because SQLite has no query planner
+      - Because the join was written badly
+      - Because the step counter does not count work inside a join
+    explain: "SQLite joins by nested loop, so the join is the same searches with the join and grouping machinery added on top. An N plus one is a client server pathology."
+  - id: e-qt-count-visits
+    question: "Why is a count of a whole table expensive?"
+    options:
+      - text: To count the rows the server has to visit them, so it reads every page of the table
+        correct: true
+      - Because counting requires a sort
+      - Because the count has to be computed twice to be exact
+      - Because PostgreSQL keeps no statistics on the table
+    explain: "There is no join to fix and no predicate to rewrite. The only way to make a count cheaper is to count something smaller."
+  - id: e-qt-count-index-only
+    question: "A filtered count fell from fourteen hundred and seventy-one buffers to five with an index over the column. What made it that cheap?"
+    options:
+      - text: An index only scan, which answered from the index alone because the visibility map marked the pages all visible
+        correct: true
+      - The index being sorted, which let the server count without reading entries
+      - The count being answered from the catalog
+      - The planner estimating the count rather than computing it
+    explain: "The heap fetch count of zero is the part that makes it cheap, and it is conditional on the visibility map, which is maintained by vacuum."
+  - id: e-qt-count-all-scan
+    question: "The same index exists but the unfiltered count is still a sequential scan. Why?"
+    options:
+      - text: At the default random page cost, reading the index pages randomly plus the per-entry costs comes to more than reading the table sequentially
+        correct: true
+      - Because an index cannot answer a count with no predicate
+      - Because the index is larger than the table
+      - Because the planner never uses an index for an aggregate
+    explain: "Lowering the random page cost to one point one made the planner choose the index on its own, with nothing switched off. The index was reachable all along."
+  - id: e-qt-partial-index
+    question: "What is a partial index?"
+    options:
+      - text: An index with a WHERE clause of its own, holding only the rows that match it
+        correct: true
+      - An index over part of a column, such as its first ten characters
+      - An index that is built in the background and may be incomplete
+      - An index over a subset of the columns the query mentions
+    explain: "Two thousand rows of index instead of two hundred thousand, which was eight pages against a hundred and seventy-one."
+  - id: e-qt-partial-no-cond
+    question: "The plan using a partial index has no index condition at all. Why not?"
+    options:
+      - text: The index contains nothing but matching rows, so there is nothing to search for and the server reads it end to end
+        correct: true
+      - The condition was pushed into the table scan above it
+      - The planner forgot to print it
+      - The index condition is implied and costs nothing, so it is omitted
+    explain: "Every entry it finds is part of the answer. The planner is allowed to do this because it proved the index predicate implies the query predicate."
+  - id: e-qt-partial-worse
+    question: "A partial index made a count worse than the sequential scan it replaced. How?"
+    options:
+      - text: The second predicate was not in the index key, so one row per entry was fetched from a table whose matching rows are spread over every page
+        correct: true
+      - The index was stale and had to be rebuilt
+      - The partial index was not allowed for that predicate, so the server read both
+      - The index predicate did not match, so every entry was filtered
+    explain: "Eight pages of index plus fourteen hundred and seventy of table. The shape to aim for is the selecting predicate in the WHERE clause of the index and the compared column in the key."
+  - id: e-qt-partial-other-side
+    question: "You have a partial index over the pending rows. What answers a count of the done rows?"
+    options:
+      - text: A sequential scan, which is correct because the predicate matches nearly every row
+        correct: true
+      - The same partial index, read in reverse
+      - A second partial index over the done rows, which is always worth having
+      - The catalog estimate, since no index can answer it
+    explain: "A partial index is an answer to one question. When both counts matter, the honest answer is the full index at a hundred and seventy-one pages instead of eight."
+  - id: e-qt-include
+    question: "A sum over a date range should stay index only. What does the INCLUDE clause do?"
+    options:
+      - text: It puts the summed column in the leaf pages without making it part of the key
+        correct: true
+      - It includes the rows that would otherwise be excluded by the index predicate
+      - It adds the column to the key, which is what makes the scan index only
+      - It includes the table pages in the index, which is why no heap fetch is needed
+    explain: "The range is found by the key and the summed column is along for the ride, which took the count from fourteen hundred and seventy-one buffers to two hundred and forty-two."
+  - id: e-qt-one-insert
+    question: "Every index only scan reported zero heap fetches, and then one insert made it two. What changed?"
+    options:
+      - text: The new row cleared the all visible bit of the page it landed on, so index entries pointing into that page have to be checked against the table
+        correct: true
+      - The index became stale and now needs a rebuild
+      - The statistics are out of date, so the planner stopped trusting the index
+      - The insert added two entries to the index
+    explain: "A vacuum sets the bit back and the count returns to zero. On a table taking writes some proportion of the pages is always marked not all visible."
+  - id: e-qt-matview-stale
+    question: "A materialized view read one buffer and said two thousand and one while the table said two thousand and six. Why?"
+    options:
+      - text: It is the answer to its query at the moment it was last populated, and nothing in the server updates it when the rows change
+        correct: true
+      - The view was still being refreshed in the background
+      - The view counts only committed rows and the others were uncommitted
+      - The view holds an estimate rather than a count
+    explain: "A plain view would have re-run the aggregate and said two thousand and six for fourteen hundred and seventy-one pages of work. Cheap because it is a snapshot, wrong because it is a snapshot."
+  - id: e-qt-refresh-locks
+    question: "What does a plain REFRESH of a materialized view lock?"
+    options:
+      - text: It takes an access exclusive lock, so nobody can even read the view while it runs
+        correct: true
+      - Nothing, because the new contents are swapped in atomically
+      - A share lock, which blocks writers only
+      - The underlying tables, not the view
+    explain: "For a view that exists to make a number cheap, locking out the readers is a poor bargain, which is what the concurrent form is for."
+  - id: e-qt-refresh-concurrently
+    question: "A concurrent refresh is refused until you create something. What, and why?"
+    options:
+      - text: A unique index with no WHERE clause, because applying a difference requires telling which stored row corresponds to which new row
+        correct: true
+      - A primary key on the underlying table
+      - A partial index matching the view definition
+      - A second materialized view to swap with
+    explain: "With the index in place the strongest lock is an exclusive lock, which lets readers straight through and blocks writers and other refreshes."
+  - id: e-qt-refresh-cost
+    question: "What does a refresh cost?"
+    options:
+      - text: The original query, every page of it, and the concurrent form does more work than the plain one rather than less
+        correct: true
+      - Nothing, because the view is only a page
+      - Half the original query, because the view is already populated
+      - The difference between the old and the new contents
+    explain: "The work did not go away. It moved off the read path and onto a schedule, which is a win when the question is asked far more often than the answer has to change."
+  - id: e-qt-summary-trigger-cost
+    question: "A summary table maintained by an after insert row trigger. Where is the bill?"
+    options:
+      - text: On the write path, where a thousand inserts made a thousand updates of one row and grew that table from one page to seven
+        correct: true
+      - On the read path, where the summary has to be joined back to the table
+      - Nowhere, which is why it is better than a materialized view
+      - On the planner, which has to consider the summary for every query
+    explain: "Every update writes a new version and leaves the old one behind. The plan reports the trigger as a thousand calls, and a statement level trigger would have run once."
+  - id: e-qt-summary-hot-row
+    question: "What cost of a summary table appears in no plan and no counter?"
+    options:
+      - text: A single row that every inserting transaction updates is a serialization point, so concurrent inserts wait for each other
+        correct: true
+      - The disk space the old row versions take
+      - The CPU of evaluating the trigger function
+      - The lock the trigger takes on the whole summary table
+    explain: "It behaves fine when the groups are many and badly when everything funnels into one row."
+  - id: e-qt-mysql-no-partial
+    question: "What does MySQL not have, of the four forms in the lesson?"
+    options:
+      - text: Partial indexes, since CREATE INDEX accepts no WHERE clause
+        correct: true
+      - Materialized views, which it calls summary tables
+      - Triggers, which is why the summary has to be maintained by the application
+      - Expression indexes, which is why the count cannot be made cheap
+    explain: "The parser objects at exactly the word where. What it offers instead is the full index over the column, and functional key parts when the thing worth indexing is an expression."
+  - id: e-qt-sqlite-count-steps
+    question: "A plain count in SQLite is nine bytecode steps whatever index it uses. What does that tell you?"
+    options:
+      - text: One instruction counts the entries of a B-tree, so the loop runs inside the engine where the step counter cannot see it
+        correct: true
+      - The count is answered from the schema rather than the data
+      - SQLite caches the count after the first time
+      - The step counter is only an estimate
+    explain: "Part of using an instrument is knowing where it stops standing for anything. A filtered count, where there is bytecode per row, is measured exactly."
+  - id: e-qt-prepare-does
+    question: "What does PREPARE do?"
+    options:
+      - text: It parses and rewrites the statement and stops, leaving the planning to the first execution
+        correct: true
+      - It parses, rewrites and plans the statement
+      - It plans the statement and caches the plan on disk
+      - It reserves a slot in the plan cache without reading the statement
+    explain: "Both plan counters read zero immediately after PREPARE, which is how you know nothing has been planned."
+  - id: e-qt-five-then-generic
+    question: "A prepared statement is executed two thousand times and the counters read five custom and one thousand nine hundred and ninety-five generic. How many times was it planned?"
+    options:
+      - text: Six times, five plans for their own values and one generic plan that was then reused
+        correct: true
+      - Two thousand times, once per execution
+      - Five times, with the generic executions reusing the fifth plan
+      - Once, when it was prepared
+    explain: "The counters count executions by the kind of plan they used, not plannings. Five plus one distinct plans is six."
+  - id: e-qt-generic-plan-sign
+    question: "How do you tell a generic plan from a plan made for a value, in any plan output?"
+    options:
+      - text: A literal in the condition means the planner had the value, and a dollar sign and a number mean it did not
+        correct: true
+      - A generic plan prints the word generic on the plan node
+      - A generic plan has no cost estimate
+      - A generic plan always uses a sequential scan
+    explain: "SQLite prints a question mark where the value goes, for exactly the same reason."
+  - id: e-qt-prepare-saving-invisible
+    question: "Why does the saving from PREPARE never show up as a drop in buffer counts?"
+    options:
+      - text: After the first statement needs them, the planner's catalog rows are cached in the backend, so planning is pure CPU that no page counter reports
+        correct: true
+      - Because planning never reads pages at all
+      - Because the buffer counter is reset between statements
+      - Because the saving is in the parse rather than the plan
+    explain: "The first statement in a session printed a hundred and eight buffers under planning and the second printed no planning section at all. What is left is the clock."
+  - id: e-qt-prepare-size-of-saving
+    question: "Two thousand prepared primary key lookups were barely cheaper than two thousand statements, while two hundred executions of an eight table join were more than ten times cheaper. What is the rule?"
+    options:
+      - text: The saving is the number of plannings avoided times the cost of one planning, and only the second factor changed
+        correct: true
+      - The saving grows with the number of tables because each one is parsed separately
+      - The saving is proportional to the number of executions
+      - A prepared statement only helps a join
+    explain: "A primary key lookup has one sensible plan found in microseconds. An eight table join has a planning cost measured in milliseconds."
+  - id: e-qt-prepared-session
+    question: "Your connection pool hands a request a different backend. What happens to the prepared statement?"
+    options:
+      - text: The new backend has never heard of it, and the error says the statement does not exist
+        correct: true
+      - It is re-prepared automatically on first use
+      - It is shared, because prepared statements belong to the database
+      - It is found, because the plan cache is server wide
+    explain: "A prepared statement lives in one session and dies with it, which is why prepared statements and pooling have to be thought about together."
+  - id: e-qt-parameter-not-identifier
+    question: "Can a parameter stand where a table name goes?"
+    options:
+      - text: No, because parsing and planning happen before the value arrives and both need to know which objects are read
+        correct: true
+      - Yes, if the parameter type is declared as text
+      - Yes, through the protocol level form only
+      - No, but a column name or a sort direction can be
+    explain: "The parser rejects it before any type is considered, and the same is true of a column name and a sort direction. An application that lets the user choose a sort column validates that name itself."
+  - id: e-qt-skewed-never-generic
+    question: "Six executions of a prepared count on a skewed column gave six custom plans and no generic plan. What happened?"
+    options:
+      - text: The server built a generic plan, found its estimated cost worse than the average of the others, and went on planning every execution
+        correct: true
+      - Six executions are too few, and the seventh would have gone generic
+      - A skewed column is not eligible for a generic plan
+      - The generic plan was used but counted in the custom column
+    explain: "The plan cache is protecting the query. A prepared statement is not a promise that planning stops."
+  - id: e-qt-plan-invalidation
+    question: "Which of these does not invalidate a cached plan?"
+    options:
+      - text: Inserting rows into the table, however many
+        correct: true
+      - Creating an index on the table
+      - Adding or dropping a column
+      - Running ANALYZE or creating a statistics object
+    explain: "One form of invalidation is not quiet at all: a statement selecting every column fails outright after a column is added, with the error that a cached plan must not change its result type."
+  - id: e-qt-mysql-execute
+    question: "What does MySQL's EXECUTE take?"
+    options:
+      - text: User variables only, so a literal is a syntax error and you set a variable first
+        correct: true
+      - Literals and variables alike, as in PostgreSQL
+      - A list of positional parameters in parentheses
+      - Nothing, because the values are bound at prepare time
+    explain: "Which makes the SQL level form clumsy enough to be used mostly for dynamic SQL inside stored programs rather than for saving planning work."
+  - id: e-qt-sqlite-prepare
+    question: "In SQLite the bytecode for a literal and for a parameter were the same twelve lines and both ran in ten steps. Where is the saving?"
+    options:
+      - text: In the compile, which turns statement text into bytecode and is not bytecode itself
+        correct: true
+      - In the single instruction that differs
+      - There is none, because SQLite has no planner
+      - In the step count, once the statement is reused
+    explain: "The shell recompiles every statement you type, so nothing at that prompt can demonstrate it. A program that prepares once outside a loop and binds inside it is the whole technique."
+  - id: e-qt-statement-is-a-wait
+    question: "What is the cost that appears in no plan, no cost estimate and no statement duration?"
+    options:
+      - text: The round trip, which is the gap between what the server says it spent and what the program took
+        correct: true
+      - The planning time, which is reported separately
+      - The commit, which is charged to the next statement
+      - The parse, which the server does not time
+    explain: "A statement is a question asked and an answer waited for. The number of statements is the number of waits."
+  - id: e-qt-count-the-statements
+    question: "How do you find out how many statements a loop in application code really sends?"
+    options:
+      - text: Set the duration threshold to zero, run it, and count the log lines written while it ran
+        correct: true
+      - Read the statement count from the plan
+      - Count the rows the loop produced
+      - Ask the driver, which is the only component that knows
+    explain: "A thousand lines is the round trip count, and also the parse count, the plan count and, outside a transaction, the commit count."
+  - id: e-qt-three-costs
+    question: "A thousand single row inserts outside a transaction. What are the three per-statement costs besides the round trip?"
+    options:
+      - text: A parse, a plan, and a commit that reaches the disk
+        correct: true
+      - A parse, a lock and a vacuum
+      - A connection, an authentication and a fork
+      - A parse, a plan and an index update
+    explain: "Every statement outside a transaction is its own transaction, which is why the commit count equals the statement count."
+  - id: e-qt-synchronous-commit
+    question: "Turning synchronous_commit off for one session cut the server time of a thousand inserts to under a quarter. What was that measuring?"
+    options:
+      - text: How much of the per-statement cost was the commit waiting for the write ahead log to reach the disk
+        correct: true
+      - How much faster the statements parse without durability
+      - The saving a transaction would give, which is the same thing
+      - The cost of the round trips, which the setting removes
+    explain: "It is a durability decision rather than a tuning trick, used here as a measuring instrument to find out what the thousand statements were buying."
+  - id: e-qt-one-transaction
+    question: "Wrapping a thousand single row inserts in one transaction changes what?"
+    options:
+      - text: It removes nine hundred and ninety-nine commits and nothing else, and it is the cheapest change available when the statements cannot change
+        correct: true
+      - It removes the parses as well, since the statements are now one unit
+      - It removes the round trips, since the client sends one unit
+      - It removes nothing measurable, since each insert still writes its own rows
+    explain: "There are still a thousand statements in the log, a thousand parses and a thousand round trips. A transaction is also the unit the disk flush is paid for."
+  - id: e-qt-multi-row-insert
+    question: "One multi-row insert instead of a thousand single ones. What does it remove, and what does it cost?"
+    options:
+      - text: One parse, one plan, one commit and one round trip, at the price of a statement whose text grows with the batch
+        correct: true
+      - Only the round trips, since the server still parses each row
+      - Only the commits, which is what the transaction form does too
+      - Nothing on this machine, since the socket is local
+    explain: "More than five times cheaper, and fifteen kilobytes of statement text for a thousand rows. A statement with a different number of rows is also a different statement."
+  - id: e-qt-unnest-form
+    question: "The unnest form sends one array per column. What does that buy over a multi-row values list?"
+    options:
+      - text: A statement of a fixed size for any batch, so one prepared statement serves every batch size
+        correct: true
+      - A cheaper plan, because a function scan is cheaper than a values list
+      - Fewer commits, because the arrays arrive as one value
+      - Nothing, since it is the same statement written differently
+    explain: "Eighty-four bytes whatever the batch size, against fifteen kilobytes for a thousand-row values list, because the rows travel as parameters rather than as statement text."
+  - id: e-qt-returning
+    question: "Your code inserts a row and then runs a second statement to find the key it was given. What replaces that?"
+    options:
+      - text: A RETURNING clause, which hands back a column from every row the statement wrote in the same answer
+        correct: true
+      - A sequence lookup, which is cheaper than a second statement
+      - A trigger that writes the key into a side table
+      - Nothing, since the key is not known until the transaction commits
+    explain: "A thousand ids from one statement and one wait, and the same clause works on UPDATE and DELETE."
+  - id: e-qt-batch-update
+    question: "An update needs a different value per row. How does it batch?"
+    options:
+      - text: Turn the keys and the new values into two arrays, unnest them and join the table against the result
+        correct: true
+      - It cannot, which is why a loop is correct here
+      - With one statement per distinct value, which is usually few
+      - With a CASE expression per row, which is one statement
+    explain: "The plan is a nested loop over a function scan driving an index scan on the primary key, at one statement and one round trip. A delete of many keys is simpler still, because a list of keys is one array parameter."
+  - id: e-qt-copy
+    question: "At ten thousand rows, what makes COPY the form to reach for rather than a bigger insert?"
+    options:
+      - text: The statement does not grow with the batch, because the stream is parsed as data rather than as SQL
+        correct: true
+      - It is always at least twice as cheap, which the measurement showed
+      - It commits once where the insert commits per row
+      - It bypasses the indexes and the constraints
+    explain: "Neither form was twice as cheap as the other over a local socket. What differs is the direction of travel, and copy is the form that will still be sensible at ten million rows."
+  - id: e-qt-pipeline
+    question: "What does a pipeline change, and what does it leave alone?"
+    options:
+      - text: It removes the waiting between statements and leaves the parse and the plan exactly as they were
+        correct: true
+      - It removes the parse, because the statements are sent as one message
+      - It removes the commits, because they are batched by the server
+      - It removes the round trip and the parse, which makes batching unnecessary
+    explain: "Which is why it composes with batching rather than replacing it. A pipeline of prepared batch inserts is what a well written loader looks like."
+  - id: e-qt-pipeline-flushes
+    question: "A pipeline also cut the server time for the same thousand statements to under a quarter. Why would the server charge less per statement?"
+    options:
+      - text: With the next message already in the buffer the commits queue up and their flushes coalesce rather than each one stopping for the disk alone
+        correct: true
+      - Because the statements are parsed once between them
+      - Because the server skips the plan for a repeated statement
+      - Because the extended protocol does less work per statement
+    explain: "The log shows a parse, a bind and an execute for every statement, so none of that work was skipped. What changed is how the flushes were paid for."
+  - id: e-qt-connection-per-statement
+    question: "Two hundred statements through two hundred separate client invocations were more than ten times more expensive than the same statements on one connection. What is the lesson?"
+    options:
+      - text: A connection is a socket connect, an authentication, a fork and a fresh backend with an empty cache, and no amount of batching saves you from paying it per statement
+        correct: true
+      - The statements should have been batched, which is the larger saving
+      - The client is slow to start, which is a client problem rather than a server one
+      - Two hundred backends is a server configuration problem
+    explain: "A connection pool belongs in front of every other optimisation in the lesson, and the process ids in the log are how you find out whether you have one."
+  - id: e-qt-mysql-handler-write
+    question: "In MySQL, Com_insert read a thousand and then one when the inserts were batched, while Handler_write read a thousand both times. What does that say?"
+    options:
+      - text: The storage engine wrote the same rows either way, so the saving was not down there
+        correct: true
+      - The batch was silently split back into single row inserts
+      - Handler_write counts statements rather than rows
+      - The counters disagree because one is per session and the other is global
+    explain: "Com_insert counts statements and Handler_write counts rows handed to the engine. Batching changes the first number and not the second."
+  - id: e-qt-sqlite-commit
+    question: "SQLite has no client, no server and no socket, and yet a thousand inserts in one transaction were more than ten times cheaper than the same inserts in autocommit. What was the saving?"
+    options:
+      - text: A thousand journal writes and a thousand flushes became one
+        correct: true
+      - A thousand round trips into the library
+      - A thousand parses, since the statement is compiled once
+      - A thousand index updates, which the transaction defers
+    explain: "This is the single most important performance fact about SQLite, and it is not about round trips at all. The multi-row form added nothing measurable once the commits were gone."
+  - id: e-qt-store-preload
+    question: "CREATE EXTENSION pg_stat_statements succeeds and the next select from its view fails. Why?"
+    options:
+      - text: The library that collects the statistics has to be loaded at server start, and the extension is only the SQL side of it
+        correct: true
+      - The extension was created in the wrong database
+      - The view is empty and selecting from an empty view is an error
+      - The role lacks permission on the view
+    explain: "The counting happens in a library that has to be in the server's address space from the moment it starts, which is what shared_preload_libraries is for."
+  - id: e-qt-pending-restart
+    question: "After ALTER SYSTEM and a reload the running value is still empty and pending_restart reads true. What does that mean?"
+    options:
+      - text: The value is on disk and will take effect at the next server start, because a reload cannot apply it
+        correct: true
+      - The ALTER SYSTEM was rejected
+      - The reload failed and must be repeated
+      - Another session holds the old value
+    explain: "A preloaded library has to be mapped before the postmaster forks any backend, which a running server cannot do."
+  - id: e-qt-normalisation
+    question: "Three statements selecting three different constants produce one row in the store reading three calls. What has the server done?"
+    options:
+      - text: Replaced the constants with placeholders, so statements of the same shape share one row
+        correct: true
+      - Kept the last of the three and counted the others against it
+      - Prepared the statement, which is why the text has a dollar sign in it
+      - Grouped them because they ran in the same session
+    explain: "A store with one row per statement text would be a log. Folding the literals away is what turns a million statements into a handful of rows you can rank."
+  - id: e-qt-total-vs-mean
+    question: "Ordered by total time the worst shape ran twenty times, and ordered by mean time it was a report that ran once. Which ordering do you start from?"
+    options:
+      - text: Total time, because it is what the server is actually spending its time on
+        correct: true
+      - Mean time, because the slowest single statement is what users notice
+      - Either, because the two agree once the workload is large enough
+      - Neither, because the call count is what matters
+    explain: "Total time is the bill. Mean time then tells you whether a shape is expensive per call or merely frequent."
+  - id: e-qt-blocks-not-time
+    question: "One shape read two hundred thousand blocks across its calls, more than any other, and came third by total time. How?"
+    options:
+      - text: Every one of those blocks was already cached, and a cached block is cheap against the CPU the top statements were spending
+        correct: true
+      - The block counter is an estimate
+      - Those blocks were read by the planner rather than the executor
+      - The ranking had not finished recording
+    explain: "Blocks and time answer different questions. Two hundred calls over a cached table cost less than twenty calls doing a lot of work per row."
+  - id: e-qt-track-planning
+    question: "The top shape had twenty calls and a planning count of zero. Why zero?"
+    options:
+      - text: Plan tracking is off by default, so those columns say nothing until it is turned on
+        correct: true
+      - The statement was planned once and the column counts only later plannings
+      - The statement is prepared, so it is no longer planned
+      - Planning is free for a sequential scan
+    explain: "Collecting planning times costs something on every statement, so it ships off. Turn it on when you suspect planning is the problem."
+  - id: e-qt-store-to-plan
+    question: "The store gave you a normalised statement. How do you get the plan of the statement that actually ran, with its real values?"
+    options:
+      - text: Load auto_explain in a session and set its duration threshold to zero, which writes the plan and the real statement text to the log
+        correct: true
+      - Explain the normalised text, since the placeholders stand for the values
+      - Read the plan from a column of the store
+      - Prepare the statement and explain an execution of it
+    explain: "The store keeps counters and a statement text and no plans. auto_explain is a module rather than an extension, so it needs no restart."
+  - id: e-qt-cpu-not-blocks
+    question: "After an index over the expression, the shape was more than twenty times cheaper and the blocks a call did not move. Where did the saving come from?"
+    options:
+      - text: The CPU of evaluating the expression on every row, which the index removed by having the values already computed
+        correct: true
+      - Fewer pages read, which the counter failed to report
+      - Caching, since the second run found the pages loaded
+      - The index being smaller than the table
+    explain: "The index scan still fetched two thousand rows spread over every page of the table. The pages are the same pages, and the work is not the same work."
+  - id: e-qt-whole-workload
+    question: "What is the measurement a tuning session is judged by?"
+    options:
+      - text: The total cost of the whole workload before and after, because a shape made twenty times cheaper matters only as much as its share of the total
+        correct: true
+      - The improvement of the shape you fixed
+      - The number of shapes whose plan changed
+      - The drop in the block counts
+    explain: "Both changes together made the workload more than three times cheaper, which is a smaller number than either fix and the only one that answers the question."
+  - id: e-qt-store-ceiling
+    question: "What does the statement store cost you to keep?"
+    options:
+      - text: A bounded number of shapes, with the least used discarded when it fills and the discard count published so you can see it happening
+        correct: true
+      - Nothing, since it is only counters
+      - A row per statement executed, which grows without limit
+      - A write to disk per statement, which is why it needs a restart
+    explain: "A tracking mode decides whether nested statements are counted too, and the lesson put the whole thing back when it was done."
+  - id: e-qt-mysql-rows-examined
+    question: "The same functional index cut MySQL's rows examined for that shape a hundredfold while PostgreSQL's pages a call hardly moved. Why?"
+    options:
+      - text: The two instruments count different things, rows handed to the storage engine against pages touched in the buffer cache
+        correct: true
+      - MySQL's index is better for this predicate
+      - PostgreSQL did not actually use its index
+      - MySQL cached the result of the count
+    explain: "Rows examined falls as soon as the engine stops looking at rows it will discard. Pages touched falls only when there are fewer pages to touch."
+  - id: e-qt-sqlite-expert
+    question: "SQLite's index adviser printed no new indexes for a predicate wrapped in a function call. What does that tell you?"
+    options:
+      - text: It suggests indexes over columns, and this predicate would need an index over the expression
+        correct: true
+      - The predicate already has an index that serves it
+      - The adviser only works on joins
+      - The statement was too cheap to be worth an index
+    explain: "It reads the statement, prints the index it would create and the plan that index would get, and runs nothing. Being honest about what it cannot do is part of the instrument."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the table it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for a line of a plan, strip the leading spaces, and where it asks for a node name, strip the arrow as well. Every table these tasks build has parallel workers switched off, has been analyzed at a statistics target of ten thousand, and has been prewarmed, so no estimate in them is sampled and every buffer number is a hit.
+  tasks:
+    - id: p-make-it-reachable
+      title: Make the predicate reachable
+      goal: |
+        Work in `/home/learner/lab/exam-tuning/one`. The table `xt_a` holds 200,000 rows, one in a hundred of them pending, with an index `xt_a_created` on its timestamp and `xt_a_amount` on its amount, and no index on its status.
+
+        Take the plan of a count of the rows whose status, upper cased, is the text PENDING, and record in `filter.txt` the line that shows your condition was not used to narrow anything.
+
+        Create an index that makes that same predicate reachable, and record in `cond.txt` the line of the new plan that shows it worked.
+
+        The predicate `created_at::date = '2024-03-05'` is not reachable either. Rewrite it so that it is, without creating anything, and record in `range.txt` the index condition line of its plan.
+
+        Do the same for `amount * 2 > 1998` and record its index condition line in `arith.txt`.
+      folder: /home/learner/lab/exam-tuning/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-tuning/one
+        rm -f /home/learner/lab/exam-tuning/one/filter.txt /home/learner/lab/exam-tuning/one/cond.txt /home/learner/lab/exam-tuning/one/range.txt /home/learner/lab/exam-tuning/one/arith.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xt_a" -c "create table xt_a (id bigint generated always as identity primary key, status text not null, created_at timestamp not null, amount int not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xt_a (status, created_at, amount) select case when g % 100 = 0 then 'pending' else 'done' end, '2024-01-01'::timestamp + ((g % 100) * interval '1 day'), (g % 1000) + 1 from generate_series(1, 200000) g" -c "create index xt_a_created on xt_a (created_at)" -c "create index xt_a_amount on xt_a (amount)" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_a" -c "select pg_prewarm('xt_a'), pg_prewarm('xt_a_created'), pg_prewarm('xt_a_amount')" > /dev/null
+      hints:
+        - 'Take every plan with costs off, so only the lines you are asked for can vary.'
+        - 'A new index is of no use to the planner until the statistics for it exist, so analyze the table at the same target it was analyzed at.'
+        - 'A date equality on a timestamp is a half-open range on the bare column, and arithmetic on the column belongs on the constant instead.'
+      checks:
+        - name: The condition that narrowed nothing
+          run: cd /home/learner/lab/exam-tuning/one && test -s filter.txt && cat filter.txt
+          expect: |
+            Filter: (upper(status) = 'PENDING'::text)
+        - name: And the same condition after the index
+          run: cd /home/learner/lab/exam-tuning/one && test -s cond.txt && cat cond.txt
+          expect: |
+            Index Cond: (upper(status) = 'PENDING'::text)
+        - name: The date equality as a range
+          run: cd /home/learner/lab/exam-tuning/one && test -s range.txt && cat range.txt
+          expect: |
+            Index Cond: ((created_at >= '2024-03-05 00:00:00'::timestamp without time zone) AND (created_at < '2024-03-06 00:00:00'::timestamp without time zone))
+        - name: And the arithmetic moved to the constant
+          run: cd /home/learner/lab/exam-tuning/one && test -s arith.txt && cat arith.txt
+          expect: |
+            Index Cond: (amount > 999)
+      solution: |
+        cd /home/learner/lab/exam-tuning/one
+        rm -f filter.txt cond.txt range.txt arith.txt
+        psql -tAq -c "explain (costs off) select count(*) from xt_a where upper(status) = 'PENDING'" | grep "Filter" | sed 's/^ *//' > filter.txt
+        psql -q -c "set client_min_messages = warning" -c "create index xt_a_us on xt_a (upper(status))" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_a" -c "select pg_prewarm('xt_a_us')" > /dev/null
+        psql -tAq -c "explain (costs off) select count(*) from xt_a where upper(status) = 'PENDING'" | grep "Index Cond" | sed 's/^ *//' > cond.txt
+        psql -tAq -c "explain (costs off) select count(*) from xt_a where created_at >= '2024-03-05' and created_at < '2024-03-06'" | grep "Index Cond" | sed 's/^ *//' > range.txt
+        psql -tAq -c "explain (costs off) select count(*) from xt_a where amount > 999" | grep "Index Cond" | sed 's/^ *//' > arith.txt
+    - id: p-page-without-an-offset
+      title: Page without an offset
+      goal: |
+        Work in `/home/learner/lab/exam-tuning/two`. The table `xt_b` holds 200,000 rows with an index `xt_b_feed` on the timestamp descending and the id descending, which is the order every query here asks for, and a hundred rows share every timestamp.
+
+        Take the page of twenty rows at an offset of 99,940 with the measurements, and record in `deep.txt` the actual row count of the index scan node, exactly as the plan prints it.
+
+        Take the timestamp and the id of the last row of that page as your cursor, ask for the twenty rows after it without an offset, and record in `keyset.txt` the actual row count of that plan's index scan node the same way.
+
+        Record in `rows.txt` two lines, the first id of that keyset page and its last id.
+
+        Then ask for the same page with a cursor that compares the timestamp alone, and record in `skip.txt` the line `the single column cursor skipped a row: yes` or the same line ending in `no`, decided by comparing the first id each of the two cursors returns.
+      folder: /home/learner/lab/exam-tuning/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-tuning/two
+        rm -f /home/learner/lab/exam-tuning/two/deep.txt /home/learner/lab/exam-tuning/two/keyset.txt /home/learner/lab/exam-tuning/two/rows.txt /home/learner/lab/exam-tuning/two/skip.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xt_b" -c "create table xt_b (id bigint generated always as identity primary key, created_at timestamp not null, title text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xt_b (created_at, title) select '2024-01-01'::timestamp + ((g / 100) * interval '1 hour'), 'row ' || g from generate_series(1, 200000) g" -c "create index xt_b_feed on xt_b (created_at desc, id desc)" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_b" -c "select pg_prewarm('xt_b'), pg_prewarm('xt_b_feed')" > /dev/null
+      hints:
+        - 'Every statement here selects the id and the title and orders by the timestamp descending and the id descending, so the index can provide the order.'
+        - 'A cursor on two columns is written as a row comparison, a parenthesised list of columns against a parenthesised list of values, which PostgreSQL turns into an index condition.'
+        - 'Take the measured plans with timing off and summary off, and read the actual row count with its two decimal places as the plan prints it.'
+      checks:
+        - name: What the offset produced
+          run: cd /home/learner/lab/exam-tuning/two && test -s deep.txt && cat deep.txt
+          expect: |
+            99960.00
+        - name: And what the cursor produced
+          run: cd /home/learner/lab/exam-tuning/two && test -s keyset.txt && cat keyset.txt
+          expect: |
+            20.00
+        - name: The page continues where the last one stopped
+          run: cd /home/learner/lab/exam-tuning/two && test -s rows.txt && cat rows.txt
+          expect: |
+            100040
+            100021
+        - name: And the cursor on one column loses a row
+          run: cd /home/learner/lab/exam-tuning/two && test -s skip.txt && cat skip.txt
+          expect: |
+            the single column cursor skipped a row: yes
+      solution: |
+        cd /home/learner/lab/exam-tuning/two
+        rm -f deep.txt keyset.txt rows.txt skip.txt
+        psql -tAq -c "explain (analyze, buffers, timing off, summary off) select id, title from xt_b order by created_at desc, id desc limit 20 offset 99940" | grep "Index Scan" | grep -o "actual rows=[0-9.]*" | sed 's/actual rows=//' > deep.txt
+        C=$(psql -tAq -c "select created_at || '|' || id from xt_b order by created_at desc, id desc limit 20 offset 99940" | tail -1)
+        TS=${C%|*}
+        ID=${C#*|}
+        psql -tAq -c "explain (analyze, buffers, timing off, summary off) select id, title from xt_b where (created_at, id) < ('$TS', $ID) order by created_at desc, id desc limit 20" | grep "Index Scan" | grep -o "actual rows=[0-9.]*" | sed 's/actual rows=//' > keyset.txt
+        psql -tAq -c "select id from xt_b where (created_at, id) < ('$TS', $ID) order by created_at desc, id desc limit 20" > page.txt
+        head -1 page.txt > rows.txt
+        tail -1 page.txt >> rows.txt
+        A=$(head -1 page.txt)
+        B=$(psql -tAq -c "select id from xt_b where created_at < '$TS' order by created_at desc, id desc limit 1")
+        if [ "$A" = "$B" ]; then echo "the single column cursor skipped a row: no" > skip.txt; else echo "the single column cursor skipped a row: yes" > skip.txt; fi
+    - id: p-one-statement-instead
+      title: One statement instead of two hundred
+      goal: |
+        Work in `/home/learner/lab/exam-tuning/three`. The table `xt_c` holds 200 customers and `xt_d` holds 20,000 orders at a hundred each, with an index `xt_d_cust` on the customer column.
+
+        Build a file of one count per customer, the way an application loop would send them, run it in one session with every statement logged, and record in `lines.txt` the number of lines it added to the server log.
+
+        Normalise those log lines by replacing their numbers with the letter N, count the shapes, and record the result in `shape.txt` as the count and the shape on one line with no leading spaces.
+
+        Record in `scans.txt` two lines, `the loop made N index scans` and `the join made N`, where the numbers come from the index scan counter of `xt_d` before and after the loop and then after answering the same question with one grouped left join.
+
+        Finally answer it with one statement whose condition compares the customer against an array of the keys, and record in `one.txt` the index searches of its measured plan.
+      folder: /home/learner/lab/exam-tuning/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-tuning/three
+        rm -f /home/learner/lab/exam-tuning/three/lines.txt /home/learner/lab/exam-tuning/three/shape.txt /home/learner/lab/exam-tuning/three/scans.txt /home/learner/lab/exam-tuning/three/one.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xt_d" -c "drop table if exists xt_c" -c "create table xt_c (id int primary key, name text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xt_c select g, 'cust ' || g from generate_series(1, 200) g" -c "create table xt_d (id bigint generated always as identity primary key, cust int not null, amount int not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xt_d (cust, amount) select 1 + (g % 200), (g % 1000) + 1 from generate_series(1, 20000) g" -c "create index xt_d_cust on xt_d (cust)" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_c" -c "vacuum (analyze) xt_d" -c "select pg_prewarm('xt_c'), pg_prewarm('xt_d'), pg_prewarm('xt_d_cust')" > /dev/null
+      hints:
+        - 'The log file is readable only as root, so take its size with sudo stat before the run and read the new part with sudo tail -c plus one more byte.'
+        - 'Set the duration threshold to zero in the same session that runs the file, which a pipe into psql does if the setting is the first line.'
+        - 'The index scan counter is idx_scan in pg_stat_user_tables, and the array form puts the keys in an array built by a subquery so that the condition stays an index condition.'
+      checks:
+        - name: One statement per customer
+          run: cd /home/learner/lab/exam-tuning/three && test -s lines.txt && cat lines.txt
+          expect: |
+            200
+        - name: And all of them one shape
+          run: cd /home/learner/lab/exam-tuning/three && test -s shape.txt && cat shape.txt
+          expect: |
+            200 select count(*) from xt_d where cust = N
+        - name: The loop descended the index once per customer
+          run: cd /home/learner/lab/exam-tuning/three && test -s scans.txt && cat scans.txt
+          expect: |
+            the loop made 200 index scans
+            the join made 0
+        - name: And the array form searched once for all of them
+          run: cd /home/learner/lab/exam-tuning/three && test -s one.txt && cat one.txt
+          expect: |
+            1
+      solution: |
+        cd /home/learner/lab/exam-tuning/three
+        rm -f lines.txt shape.txt scans.txt one.txt
+        L=/var/log/postgresql/postgresql-18-main.log
+        psql -tAq -c "select 'select count(*) from xt_d where cust = ' || id || ';' from xt_c order by id" > loop.sql
+        S1=$(psql -tAq -c "select idx_scan from pg_stat_user_tables where relname = 'xt_d'")
+        OFF=$(sudo stat -c %s $L)
+        { echo "set log_min_duration_statement = 0;"; cat loop.sql; } | psql -q > /dev/null
+        sudo tail -c +$((OFF + 1)) $L | grep -a -c "from xt_d where cust" > lines.txt
+        sudo tail -c +$((OFF + 1)) $L | grep -a -o "select count(.) from xt_d where cust = [0-9]*" | sed 's/[0-9][0-9]*/N/g' | sort | uniq -c | sed 's/^ *//' > shape.txt
+        S2=$(psql -tAq -c "select idx_scan from pg_stat_user_tables where relname = 'xt_d'")
+        psql -q -c "select c.id, count(d.id) from xt_c c left join xt_d d on d.cust = c.id group by c.id" > /dev/null
+        S3=$(psql -tAq -c "select idx_scan from pg_stat_user_tables where relname = 'xt_d'")
+        echo "the loop made $((S2 - S1)) index scans" > scans.txt
+        echo "the join made $((S3 - S2))" >> scans.txt
+        psql -tAq -c "explain (analyze, buffers, timing off, summary off) select cust, count(*) from xt_d where cust = any (array(select id from xt_c)) group by cust" | grep "Index Searches" | sed 's/.*Index Searches: //' > one.txt
+    - id: p-a-session-of-your-own
+      title: A session of your own
+      goal: |
+        Work in `/home/learner/lab/exam-tuning/four`. The table `xt_e` holds 200,000 rows with one in a hundred pending and no index but its primary key, and `work.sql` holds a workload of a hundred and twenty statements in two shapes that you did not write.
+
+        Make sure the statement store is recording, run the workload once, and record in `top.txt` the query text of the shape with the most total time.
+
+        Make one change that serves that shape, run the workload again, and record in `blocks.txt` two lines, `without the index | N blocks a call` and `with it           | N blocks a call`, with the second line padded exactly as shown.
+
+        Record in `cheaper.txt` the line `the twenty counts with the index were more than twenty times cheaper`, or the same sentence ending in ten times, twice as cheap, or no cheaper, decided by the total time the store recorded for that shape before and after.
+
+        Record in `plan.txt` two lines of the plan after the change, the scan node and its index condition, with the leading spaces and the arrow stripped.
+      folder: /home/learner/lab/exam-tuning/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-tuning/four
+        rm -f /home/learner/lab/exam-tuning/four/top.txt /home/learner/lab/exam-tuning/four/blocks.txt /home/learner/lab/exam-tuning/four/cheaper.txt /home/learner/lab/exam-tuning/four/plan.txt
+        psql -q -c "set client_min_messages = warning" -c "drop table if exists xt_e" -c "create table xt_e (id bigint generated always as identity primary key, status text not null, amount int not null, note text not null) with (parallel_workers = 0, autovacuum_enabled = off)" -c "insert into xt_e (status, amount, note) select case when g % 100 = 0 then 'pending' else 'done' end, (g % 1000) + 1, 'note ' || g from generate_series(1, 200000) g" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_e" -c "select pg_prewarm('xt_e'), pg_prewarm('xt_e_pkey')" > /dev/null
+        { psql -tAq -c "select 'select count(*) from xt_e where status = ''pending'' and amount > 500;' from generate_series(1, 20) g"; psql -tAq -c "select 'select note from xt_e where id = ' || g || ';' from generate_series(1, 100) g"; } > /home/learner/lab/exam-tuning/four/work.sql
+      hints:
+        - 'The library has to be preloaded and the server restarted before the view can be read, and pg_ctlcluster with sudo does the restart.'
+        - 'Reset the counters immediately before each run, and exclude the name of the view from your own queries or they will appear in their own answer.'
+        - 'The shape to fix matches one row in a hundred, so the index that serves it holds only those rows and carries the compared column in its key.'
+      checks:
+        - name: The shape costing the most
+          run: cd /home/learner/lab/exam-tuning/four && test -s top.txt && cat top.txt
+          expect: |
+            select count(*) from xt_e where status = $1 and amount > $2
+        - name: The blocks a call before and after
+          run: cd /home/learner/lab/exam-tuning/four && test -s blocks.txt && cat blocks.txt
+          expect: |
+            without the index | 1471 blocks a call
+            with it           | 4 blocks a call
+        - name: And the time the store recorded
+          run: cd /home/learner/lab/exam-tuning/four && test -s cheaper.txt && cat cheaper.txt
+          expect: |
+            the twenty counts with the index were more than twenty times cheaper
+        - name: The plan that did it
+          run: cd /home/learner/lab/exam-tuning/four && test -s plan.txt && cat plan.txt
+          expect: |
+            Index Only Scan using xt_e_pend on xt_e
+            Index Cond: (amount > 500)
+      solution: |
+        cd /home/learner/lab/exam-tuning/four
+        rm -f top.txt blocks.txt cheaper.txt plan.txt
+        P=$(psql -tAq -c "show shared_preload_libraries")
+        if [ "$P" = "pg_stat_statements" ]; then :; else psql -q -c "alter system set shared_preload_libraries = 'pg_stat_statements'" > /dev/null; sudo pg_ctlcluster 18 main restart; fi
+        psql -q -c "set client_min_messages = warning" -c "create extension if not exists pg_stat_statements" > /dev/null
+        psql -q -c "select pg_stat_statements_reset()" > /dev/null
+        psql -q -f work.sql > /dev/null
+        psql -tAq -c "select query from pg_stat_statements where query like '%xt_e%' and query not like '%pg_stat_statements%' order by total_exec_time desc limit 1" > top.txt
+        T1=$(psql -tAq -c "select round(total_exec_time::numeric) from pg_stat_statements where query like '%count%xt_e%' and query not like '%pg_stat_statements%'")
+        B1=$(psql -tAq -c "select shared_blks_hit / calls from pg_stat_statements where query like '%count%xt_e%' and query not like '%pg_stat_statements%'")
+        psql -q -c "set client_min_messages = warning" -c "create index xt_e_pend on xt_e (amount) where status = 'pending'" -c "set default_statistics_target = 10000" -c "vacuum (analyze) xt_e" -c "select pg_prewarm('xt_e_pend')" > /dev/null
+        psql -q -c "select pg_stat_statements_reset()" > /dev/null
+        psql -q -f work.sql > /dev/null
+        T2=$(psql -tAq -c "select round(total_exec_time::numeric) from pg_stat_statements where query like '%count%xt_e%' and query not like '%pg_stat_statements%'")
+        B2=$(psql -tAq -c "select shared_blks_hit / calls from pg_stat_statements where query like '%count%xt_e%' and query not like '%pg_stat_statements%'")
+        echo "without the index | $B1 blocks a call" > blocks.txt
+        echo "with it           | $B2 blocks a call" >> blocks.txt
+        if [ $((T2 * 20)) -lt $T1 ]; then echo "the twenty counts with the index were more than twenty times cheaper" > cheaper.txt; elif [ $((T2 * 10)) -lt $T1 ]; then echo "the twenty counts with the index were more than ten times cheaper" > cheaper.txt; elif [ $((T2 * 2)) -lt $T1 ]; then echo "the twenty counts with the index were more than twice as cheap" > cheaper.txt; else echo "the twenty counts with the index were no cheaper" > cheaper.txt; fi
+        psql -tAq -c "explain (costs off) select count(*) from xt_e where status = 'pending' and amount > 500" | grep "Index" | sed 's/^ *//; s/^-> *//' > plan.txt

@@ -149,7 +149,7 @@ function Steps({ req }: { req: SandboxReq | null }) {
   )
 }
 
-/** with no lesson's sandbox on its way, a start of the machine, with the add-ons switched on below */
+/** with no lesson's sandbox on its way, a start of the machine, with the add-ons lessons installed before */
 function StartMachine() {
   const sb = useSandboxState()
   const [busy, setBusy] = useState(false)
@@ -166,7 +166,7 @@ function StartMachine() {
   return (
     <div className="flex flex-col gap-3">
       <p className="text-sm leading-6 text-muted-foreground">
-        No sandbox runs yet. A lesson starts the one it needs, or start the {title} machine now, with the add-ons switched on below.
+        No sandbox runs yet. A lesson starts the one it needs when you open it, or start the {title} machine now.
       </p>
       <Button variant="outline" size="sm" className="w-fit" loading={busy} icon={<PlayIcon />} onClick={start}>
         Start
@@ -189,7 +189,7 @@ function Machine() {
     )
   const { nodes, editor } = sb.sandbox
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
-  // what the heading, the add-ons' switches and the editor's button do not already say
+  // what the heading, the add-ons' list and the editor's button do not already say
   const specs: Spec[] = [
     {
       icon: ServerIcon,
@@ -226,6 +226,9 @@ function Machine() {
       tint: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
     },
   ]
+  // the heading names the profile, so the line under it starts at the nodes
+  const detail =
+    sb.sandbox.phase === "ready" ? [`${nodes.length} node${nodes.length === 1 ? "" : "s"}`, nodes[0]?.engine].filter(Boolean).join(" · ") : sb.detail
   // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
   return (
@@ -235,7 +238,7 @@ function Machine() {
           <h2 className="font-semibold">{sb.profile ? `${sb.profile.title} sandbox` : "Sandbox"}</h2>
           <StateBadge tone={sb.tone}>{sb.word}</StateBadge>
         </div>
-        <p className="text-sm text-muted-foreground">{sb.detail}</p>
+        <p className="text-sm text-muted-foreground">{detail}</p>
       </div>
       <SpecGrid specs={specs} />
       {/* one node is all in the line under the heading */}
@@ -278,7 +281,7 @@ function Machine() {
           </Button>
           <Confirm
             title="Recreate the sandbox?"
-            description="Deletes every node with everything in it and starts fresh ones."
+            description="Deletes every node with everything in it and starts fresh ones, with only the add-ons the last lesson used."
             action="Recreate"
             destructive
             onConfirm={() => doReset("hard")}
