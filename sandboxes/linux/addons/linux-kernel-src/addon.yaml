@@ -7,7 +7,9 @@ description: >-
   and would take hours. About 1 GB on disk, and a build adds 2 GB more.
 install: |
   echo "Installing the kernel's build tools"
-  packages install gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu flex bison bc cpio kmod xz-utils libelf-dev libssl-dev libncurses-dev dpkg-dev debhelper fakeroot
+  # libc6-dev-amd64-cross: the headers package rebuilds its own tools for x86_64, against x86_64's C
+  # library; libdw-dev is one of the build dependencies bindeb-pkg checks for
+  packages install gcc-x86-64-linux-gnu binutils-x86-64-linux-gnu libc6-dev-amd64-cross flex bison bc cpio kmod xz-utils libelf-dev libdw-dev libssl-dev libncurses-dev dpkg-dev debhelper fakeroot
   echo "Downloading the source of Linux 7.0.14"
   cp "$(get https://cdn.kernel.org/pub/linux/kernel/v7.x/linux-7.0.14.tar.xz de9999b784d2293f00d39c62d8f92a08ab8a54bc4e80ffd250a0c09cb07a0f98)" /usr/src/linux-7.0.14.tar.xz
   chmod 644 /usr/src/linux-7.0.14.tar.xz
@@ -15,6 +17,6 @@ remove: |
   rm -f /usr/src/linux-7.0.14.tar.xz
   # the compiler stays: on an x86_64 host it is the native gcc, and bc, cpio and libssl-dev are other
   # add-ons' too
-  packages remove flex bison libelf-dev libncurses-dev debhelper fakeroot
+  packages remove libc6-dev-amd64-cross flex bison libelf-dev libdw-dev libncurses-dev debhelper fakeroot
 ready: { run: 'command -v x86_64-linux-gnu-gcc && command -v bison && test -s /usr/src/linux-7.0.14.tar.xz', timeout: 60 }
 memory: 4096

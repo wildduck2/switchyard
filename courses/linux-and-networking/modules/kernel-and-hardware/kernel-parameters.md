@@ -35,10 +35,10 @@ A kernel has two kinds of setting: those decided when it was built, from the fir
 $ vm
 
 $ ls /proc/sys
-abi  crypto  debug  dev  fs  kernel  net  user  vm
+abi  debug  dev  fs  kernel  net  user  vm
 
 $ ls /proc/sys/kernel | wc -l
-162
+143
 
 $ cat /proc/sys/kernel/hostname
 vm
@@ -56,7 +56,9 @@ $ cat /proc/sys/vm/swappiness
 | `/proc/sys/vm/` | Virtual memory: swapping, flushing, overcommit |
 | `/proc/sys/net/` | Networking: forwarding, TCP, buffers |
 | `/proc/sys/fs/` | Filesystems: how many files may be open |
-| `/proc/sys/dev/`, `abi/`, `debug/`, `crypto/`, `user/` | Devices, compatibility, debugging, crypto policy, namespace limits |
+| `/proc/sys/dev/`, `abi/`, `debug/`, `user/` | Devices, compatibility, debugging, namespace limits |
+
+Some kernels have one more, `crypto/`, for the crypto policy of a machine certified for FIPS. Ubuntu's kernel is built without that, so it has none.
 
 ## sysctl
 
@@ -70,7 +72,7 @@ $ sysctl -n vm.swappiness
 60
 
 $ sysctl -a 2>/dev/null | wc -l
-1124
+1072
 
 $ sysctl -a 2>/dev/null | grep -E '^net.ipv4.tcp_(syncookies|fin_timeout) '
 net.ipv4.tcp_fin_timeout = 60
@@ -100,7 +102,7 @@ Some are refused, and each kind says why:
 ```console runnable
 $ sudo sysctl -w kernel.osrelease=9.9; echo "said $?"
 sysctl: setting key "kernel.osrelease": Operation not permitted
-said 1
+said 0
 
 $ sudo sysctl -w vm.swappiness=999; echo "said $?"
 sysctl: setting key "vm.swappiness": Invalid argument
@@ -111,6 +113,8 @@ sysctl: cannot stat /proc/sys/no/such/key: No such file or directory
 said 1
 ```
 
+Watch the first one's status. `sysctl` printed that it was refused and still said `0`, so a script cannot trust its status alone. The other two said `1`. To know a write took, read the value back.
+
 ## Making it last
 
 At boot, `systemd-sysctl.service` reads settings from files, and these are the places, with later files winning:
@@ -120,26 +124,28 @@ At boot, `systemd-sysctl.service` reads settings from files, and these are the p
 | `/usr/lib/sysctl.d/*.conf` | Packages. Do not edit these |
 | `/run/sysctl.d/*.conf` | Generated, for this boot only |
 | **`/etc/sysctl.d/*.conf`** | You. A file here with the same name replaces the one in `/usr/lib` |
-| **`/etc/sysctl.conf`** | The old single file, read last. On Debian and Ubuntu it is a link: `/etc/sysctl.d/99-sysctl.conf` |
+| `/etc/sysctl.conf` | The old single file. `sysctl --system` reads it after all the others, if it is there, and `systemd-sysctl` does not read it at all. Ubuntu 26.04 has none |
 
 All the files in those folders are sorted by name together, whichever folder they are in, so `10-` runs before `99-`, and the last value for a name wins. Each line is one setting, and a `-` in front means do not complain if it cannot be set:
 
 ```console runnable
 $ ls /etc/sysctl.d /usr/lib/sysctl.d
 /etc/sysctl.d:
-10-bufferbloat.conf           10-kernel-hardening.conf  10-magic-sysrq.conf      10-ptrace.conf
-10-console-messages.conf      10-map-count.conf         10-network-security.conf  10-zeropage.conf
-10-ipv6-privacy.conf          99-cloudimg-ipv6.conf     99-sysctl.conf           README.sysctl
+99-cloudimg-ipv6.conf  README.sysctl
 
 /usr/lib/sysctl.d:
-50-default.conf  50-pid-max.conf  99-protect-links.conf
+10-apparmor.conf         50-default.conf  55-bufferbloat.conf       55-ipv6-privacy.conf      55-magic-sysrq.conf  55-network-security.conf  55-zeropage.conf
+10-coredump-debian.conf  50-pid-max.conf  55-console-messages.conf  55-kernel-hardening.conf  55-map-count.conf    55-ptrace.conf
 
-$ cat /etc/sysctl.d/10-magic-sysrq.conf | grep -v '^#' | grep .
+$ grep -v '^#' /usr/lib/sysctl.d/55-magic-sysrq.conf | grep .; dpkg -S /usr/lib/sysctl.d/55-magic-sysrq.conf
 kernel.sysrq = 176
+procps: /usr/lib/sysctl.d/55-magic-sysrq.conf
 
-$ ls -l /etc/sysctl.d/99-sysctl.conf | cut -d" " -f9-
-/etc/sysctl.d/99-sysctl.conf -> ../sysctl.conf
+$ ls /etc/sysctl.conf
+ls: cannot access '/etc/sysctl.conf': No such file or directory
 ```
+
+Ubuntu's own defaults come from the package `procps`, in `/usr/lib/sysctl.d`, so `/etc/sysctl.d` holds only what was added to this machine: one file from the cloud image, and a `README`.
 
 Add your own, and read it back with **`sysctl --system`**, which loads everything just as boot does and says each file as it reads it:
 
@@ -149,10 +155,9 @@ $ printf '# for this course\nvm.swappiness = 10\n-no.such.key = 1\n' | sudo tee 
 vm.swappiness = 10
 -no.such.key = 1
 
-$ sudo sysctl --system | grep -A 2 60-course
+$ sudo sysctl --system | grep -E '60-course|swappiness'
 * Applying /etc/sysctl.d/60-course.conf ...
 vm.swappiness = 10
-* Applying /usr/lib/sysctl.d/99-protect-links.conf ...
 
 $ sysctl -n vm.swappiness
 10
@@ -160,12 +165,21 @@ $ sysctl -n vm.swappiness
 
 To load one file, use `sysctl -p FILE`. Without a name, `-p` reads `/etc/sysctl.conf` alone, and that old habit misses the folders.
 
-Name yours so that it sorts where you want. Something at `99-` beats everything shipped, but `/etc/sysctl.conf` sits at `99-sysctl.conf`, so `99-z…` comes after it.
+It names every file it reads first, and then every value it set, in the same order, so the two lines it found are far apart in its output. `-no.such.key` said nothing at all.
+
+Name yours so that it sorts where you want. What packages ship here is at `10-` to `55-`, so `60-` beats it, and the cloud image's `99-` file comes after yours.
+
+Taking the file away does not take the value away:
 
 ```console runnable
 $ sudo rm /etc/sysctl.d/60-course.conf; sudo sysctl -q --system; sysctl -n vm.swappiness
+10
+
+$ sudo sysctl -q -w vm.swappiness=60; sysctl -n vm.swappiness
 60
 ```
+
+No other file sets `vm.swappiness`, so reading them all again left it as it was. A value stays until something sets it, or until a reboot puts the kernel's own default back.
 
 ## Which ones belong to whom
 
@@ -198,20 +212,26 @@ $ sudo ip netns exec ns1 sysctl -n vm.swappiness
 $ sudo sysctl -q -w vm.swappiness=60
 ```
 
-`net.ipv4.ip_forward` has its own value in each namespace, and `vm.swappiness` does not. Most of `net.*` is per-namespace, as each namespace has its own stack, but a few are not, such as `net.core.rmem_max`. A process in a namespace can see the whole list, and the namespace-only ones are the shorter:
+`net.ipv4.ip_forward` has its own value in each namespace, and `vm.swappiness` does not. Most of `net.*` is per-namespace, as each namespace has its own network stack. Count them on each side:
 
 ```console runnable
-$ sudo sysctl -a 2>/dev/null | wc -l
-1124
-
-$ sudo ip netns exec ns1 sysctl -a 2>/dev/null | wc -l
-1124
+$ sudo sysctl -a 2>/dev/null | grep -c '^net\.'
+761
 
 $ sudo ip netns exec ns1 sysctl -a 2>/dev/null | grep -c '^net\.'
-645
+536
+
+$ sudo sysctl -a 2>/dev/null | grep -c '\.enp0s7\.'
+125
+
+$ sudo sysctl -a 2>/dev/null | grep -vc '^net\.'; sudo ip netns exec ns1 sysctl -a 2>/dev/null | grep -vc '^net\.'
+327
+327
 
 $ sudo ip netns del ns1
 ```
+
+Each network interface has settings of its own, with its name in them, such as `net.ipv4.conf.enp0s7.forwarding`. `ns1` has only its own `lo`, and the machine's `enp0s7` is missing there, with all its settings. Everything outside `net.` is the same list on both sides, as those settings belong to the whole machine.
 
 A container is the everyday case. It gets its own namespace, so it can set its own `net.ipv4.ip_forward`, and a setting outside does not reach it. A global one like `vm.swappiness` cannot be changed for one container, whichever way it tries. So check which kind you have, before believing a setting that "does not work".
 
@@ -245,6 +265,7 @@ vm.dirty_background_ratio = 10
 vm.dirty_expire_centisecs = 3000
 
 $ exit
+logout
 ```
 
 ```quiz

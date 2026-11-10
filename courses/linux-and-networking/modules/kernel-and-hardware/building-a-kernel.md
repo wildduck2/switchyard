@@ -52,8 +52,8 @@ Unpack it, in a folder of your own. By tradition, source lives at `/usr/src/linu
 
 ```console runnable
 $ mkdir -p ~/lab/kernel; cd ~/lab/kernel; tar -xf /usr/src/linux-7.0.14.tar.xz; cd linux-7.0.14; ls
-arch   certs    CREDITS  Documentation  fs       init      ipc     Kconfig  lib       MAINTAINERS  mm   README  rust     scripts   sound  usr
-block  COPYING  crypto   drivers        include  io_uring  Kbuild  kernel   LICENSES  Makefile     net  samples  security  tools  virt
+COPYING  Documentation  Kconfig   MAINTAINERS  README  block  crypto   fs       init      ipc     lib  net   samples  security  tools  virt
+CREDITS  Kbuild         LICENSES  Makefile     arch    certs  drivers  include  io_uring  kernel  mm   rust  scripts  sound     usr
 
 $ sed -n 2,5p Makefile
 VERSION = 7
@@ -97,23 +97,24 @@ A common path for upgrading is to copy your running config over `.config`, and t
 Here, start small. `defconfig` gives a kernel for a typical machine, and `kvm_guest.config` adds what a virtual machine needs, built in:
 
 ```console runnable
-$ m x86_64_defconfig 2>&1 | tail -n 1
+$ m x86_64_defconfig 2>&1 | grep written
 # configuration written to .config
 
-$ m kvm_guest.config 2>&1 | tail -n 1
+$ m kvm_guest.config 2>&1 | grep written
+# merged configuration written to .config (needs make)
 # configuration written to .config
 
 $ grep -c '^CONFIG_' .config
-2711
+1761
 
 $ grep -E '^CONFIG_(VIRTIO_BLK|VIRTIO_NET|EXT4_FS|LOCALVERSION)=' .config
 CONFIG_LOCALVERSION=""
-CONFIG_EXT4_FS=y
 CONFIG_VIRTIO_BLK=y
 CONFIG_VIRTIO_NET=y
+CONFIG_EXT4_FS=y
 ```
 
-That is about a third of a distribution's config, and the root disk's driver and filesystem are `y`, so it can reach its root with no initramfs at all. Now make a change. `scripts/config` edits by name, and `olddefconfig` tidies up after it, as an option may need others:
+"(needs make)" is the merge saying it added lines without checking them. The target runs `olddefconfig` straight after, which checks them, and that is the second line. Ubuntu's own config sets over 10,000 options, so this one is about a sixth of it, and the root disk's driver and filesystem are `y`, so it can reach its root with no initramfs at all. Now make a change. `scripts/config` edits by name, and `olddefconfig` tidies up after it, as an option may need others:
 
 ```console runnable
 $ scripts/config --set-str LOCALVERSION -mine
@@ -122,17 +123,14 @@ $ scripts/config --module DUMMY
 
 $ scripts/config --enable IKCONFIG --enable IKCONFIG_PROC
 
-$ m olddefconfig 2>&1 | tail -n 1
+$ m olddefconfig 2>&1 | grep written
 # configuration written to .config
 
 $ grep -E '^CONFIG_(LOCALVERSION|DUMMY|IKCONFIG|IKCONFIG_PROC)=' .config
 CONFIG_LOCALVERSION="-mine"
-CONFIG_DUMMY=m
 CONFIG_IKCONFIG=y
 CONFIG_IKCONFIG_PROC=y
-
-$ m kernelrelease
-7.0.14-mine
+CONFIG_DUMMY=m
 ```
 
 `LOCALVERSION` is added to the version's name, and that is what keeps your kernel's `/lib/modules/` folder from colliding with any other's. Without one, a rebuild of the same version would overwrite the modules of the kernel you may be running.
@@ -153,14 +151,14 @@ The main targets are these:
 | `make rpm-pkg`, `make binrpm-pkg` | RPM packages, with or without a source package |
 | `make help` | Lists all of them |
 
-`-jN` runs N jobs, and the usual number is one per CPU. This next line takes around 15 minutes with four CPUs, and it prints a line for each file as it goes. It runs in the background so you have this terminal back, with the output in a file. `tail -f` follows it, and `Ctrl-C` stops only `tail`:
+`-jN` runs N jobs, and the usual number is one per CPU. This next line took 13 minutes when this lesson was written, and it prints a line for each file as it goes. **`setsid -f`** starts it on its own, away from this terminal, so you have the terminal back and the build goes on even if you close it. The output goes to a file, as nobody is there to read it. The `m` function is only in this shell, so the line spells out `make`. `tail -f build.log` follows it, and `Ctrl-C` stops only `tail`:
 
 ```console runnable
-$ (m -j4 bzImage modules > build.log 2>&1; echo "finished: $?" >> build.log) &
+$ setsid -f sh -c 'make ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- -j4 bzImage modules > build.log 2>&1; echo "finished: $?" >> build.log'
 
 $ sleep 5; tail -n 2 build.log | cut -c1-60
-  CC      kernel/bounds.s
-  CALL    scripts/checksyscalls.sh
+  HOSTCC  scripts/tracepoint-update.o
+  INSTALL /home/learner/lab/kernel/linux-7.0.14/tools/objtoo
 ```
 
 While that runs, look at what a build line says: `CC` is a compile, `LD` a link, `AR` an archive, and `HOSTCC` a tool for the build itself. A line that begins `error:` is what you search the log for when it stops. When a build fails on an option you just changed, turn that option off, or look at what its Kconfig file says it depends on.
@@ -169,20 +167,25 @@ When it has finished, the last lines say so:
 
 ```console runnable
 $ until grep -q '^finished:' build.log; do sleep 10; done; tail -n 4 build.log | cut -c1-70
-  LD [M]  drivers/net/dummy.ko
-  Kernel: arch/x86/boot/bzImage is ready  (#1)
-  MODPOST Module.symvers
+  OBJCOPY arch/x86/boot/setup.bin
+  BUILD   arch/x86/boot/bzImage
+Kernel: arch/x86/boot/bzImage is ready  (#1)
 finished: 0
 
 $ ls -l vmlinux arch/x86/boot/bzImage | cut -d" " -f5,9
-56218840 vmlinux
-13639168 arch/x86/boot/bzImage
+14791680 arch/x86/boot/bzImage
+52746464 vmlinux
 
-$ file arch/x86/boot/bzImage | cut -c1-82
-arch/x86/boot/bzImage: Linux kernel x86 boot executable bzImage, version 7.0.14-mine
+$ file arch/x86/boot/bzImage | cut -c1-85
+arch/x86/boot/bzImage: Linux kernel x86 boot executable, bzImage, version 7.0.14-mine
 ```
 
-There are `vmlinux` and `bzImage`, from the first lesson, side by side.
+There are `vmlinux` and `bzImage`, from the first lesson, side by side. The build also wrote its own copy of the configuration, and `make kernelrelease` reads that one, so it prints the full name only from now on:
+
+```console runnable
+$ m kernelrelease
+7.0.14-mine
+```
 
 ## Installing
 
@@ -198,23 +201,22 @@ sudo make install
 You cannot run those here as written, because this tree is for another machine, and the node is not the machine you will boot. `INSTALL_MOD_PATH` puts modules anywhere you choose, and the same goes for strip, to save space:
 
 ```console runnable
-$ m INSTALL_MOD_PATH=$PWD/out INSTALL_MOD_STRIP=1 modules_install 2>&1 | tail -n 1 | cut -c1-60
+$ m INSTALL_MOD_PATH=$PWD/out INSTALL_MOD_STRIP=1 modules_install 2>&1 | tail -n 1 | sed "s|$PWD/||"
   DEPMOD  out/lib/modules/7.0.14-mine
 
 $ ls out/lib/modules/7.0.14-mine
-build          modules.alias.bin          modules.builtin.modinfo  modules.dep.bin  modules.softdep      modules.weakdep
-kernel         modules.builtin            modules.dep              modules.devname  modules.symbols
-modules.alias  modules.builtin.alias.bin  modules.builtin.bin      modules.order    modules.symbols.bin
+build   modules.alias      modules.builtin            modules.builtin.bin      modules.dep      modules.devname  modules.softdep  modules.symbols.bin
+kernel  modules.alias.bin  modules.builtin.alias.bin  modules.builtin.modinfo  modules.dep.bin  modules.order    modules.symbols  modules.weakdep
 
 $ find out -name '*.ko*' | wc -l
-63
+10
 
 $ command -v installkernel kernel-install
 /usr/sbin/installkernel
 /usr/bin/kernel-install
 ```
 
-`63` modules, in a config of `y` for almost everything. A distribution's has about 6,000.
+`10` modules, because defconfig builds almost everything in, with `y`. A distribution's kernel turns most things into modules, and has thousands of them.
 
 ## Packages
 
@@ -227,12 +229,24 @@ If you run your own kernel on more than one machine, build a package. Then `apt`
 | `make rpm-pkg` | RPM binary and source packages, for Fedora or RHEL |
 | `make binrpm-pkg` | RPM binary packages only |
 
+`bindeb-pkg` hands the work to `dpkg-buildpackage`, Debian's package builder, and the first thing that does is check that everything the build needs is installed. Here it stops at that check:
+
 ```console runnable
-$ m -j4 bindeb-pkg > deb.log 2>&1; echo "said $?"; ls .. | grep -E '\.deb$' | cut -d_ -f1,2
+$ m -j4 bindeb-pkg > deb.log 2>&1; echo "said $?"; grep -o "unmet build dependencies: .*" deb.log
+said 2
+unmet build dependencies: build-essential:native libssl-dev
+```
+
+The check asks the package system, not the disk. `build-essential` is the package that stands for a C compiler, `make` and the C library's headers, and `:native` means for the machine doing the build. This node has all of those, installed one by one, but not that package. A name with no `:native`, like `libssl-dev` here, means the one for the machine the kernel is for. With module signing turned on, the headers package carries a program for that machine that links OpenSSL, and an arm64 node cannot install the x86_64 `libssl-dev` beside its own. On an x86_64 machine building for itself, the two are the same, and `sudo apt install build-essential libssl-dev libdw-dev` settles the whole list.
+
+When you know the tools are there, as here, you can tell it to skip the check. `DPKG_FLAGS` passes options on to `dpkg-buildpackage`, and `-d` is the one that skips it. The kernel is already built, so this only packs it:
+
+```console runnable
+$ m -j4 bindeb-pkg DPKG_FLAGS=-d > deb.log 2>&1; echo "said $?"; ls .. | grep -E '\.deb$' | cut -d_ -f1,2
 said 0
-linux-headers-7.0.14-mine_7.0.14-1
-linux-image-7.0.14-mine_7.0.14-1
-linux-libc-dev_7.0.14-1
+linux-headers-7.0.14-mine_7.0.14-3
+linux-image-7.0.14-mine_7.0.14-3
+linux-libc-dev_7.0.14-3
 
 $ dpkg-deb -c ../linux-image-7.0.14-mine_*.deb | awk '{print $6}' | grep -E '^./boot/'
 ./boot/
@@ -241,18 +255,27 @@ $ dpkg-deb -c ../linux-image-7.0.14-mine_*.deb | awk '{print $6}' | grep -E '^./
 ./boot/vmlinuz-7.0.14-mine
 ```
 
-Under `-pkg`, the kernel is in a package, ready for `sudo dpkg -i`, with hooks in it to make an initramfs and update GRUB.
+The number after the version is the package's revision. `bindeb-pkg` takes it from a counter in the tree, the file `.version`, and adds one each time it runs, so the run that stopped at the check counted too. `linux-image` is the kernel and its modules. `linux-headers` is what a module from outside the tree builds against, on the machine that runs this kernel. `linux-libc-dev` is the kernel's interface for programs, the headers under `/usr/include/linux`.
+
+The headers package was the hard one to cross-build. It is for building modules on the target machine, so its own tools, `fixdep` and `modpost`, are built a second time, for x86_64, and that needs the x86_64 C library's headers. On this arm64 node they come from `libc6-dev-amd64-cross`, which the add-on installed. Without that package the headers fail with `sys/types.h: No such file or directory`, and the other two are still built:
+
+```console runnable
+$ dpkg-deb -x ../linux-headers-7.0.14-mine_*.deb hdr; file hdr/usr/src/linux-headers-7.0.14-mine/scripts/basic/fixdep | cut -d, -f1,2; rm -rf hdr
+hdr/usr/src/linux-headers-7.0.14-mine/scripts/basic/fixdep: ELF 64-bit LSB pie executable, x86-64
+```
+
+With a package, the kernel is ready for `sudo dpkg -i`, and the package has hooks in it that make an initramfs and update GRUB. `apt remove` takes it away again.
 
 ## Booting it
 
-`vm boot --kernel` boots a kernel file directly, as the bootloader lessons did. Stop the machine first, then boot with this tree's kernel. It has virtio and ext4 built in, so it can reach the root with nothing else, and that means this one needs no initramfs:
+`vm boot --kernel` boots a kernel file directly, as the bootloader lessons did. Stop the machine first, then boot with this tree's kernel. It has virtio and ext4 built in, so it can reach the root with nothing else, and that means this one needs no initramfs. With no initramfs, though, the root has to be named in a way the kernel understands by itself: `/dev/vda1`, `PARTUUID=…` or `PARTLABEL=…`. `LABEL=` and `UUID=` name a filesystem, and it is a program in the initramfs that looks those up, so they do not work here:
 
 ```console runnable
-$ vm stop; vm boot --kernel arch/x86/boot/bzImage --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0'
+$ vm stop; vm boot --kernel arch/x86/boot/bzImage --append 'root=/dev/vda1 ro console=ttyS0'
 
 $ vm run 'uname -r; cat /proc/cmdline; zcat /proc/config.gz | grep -E "^CONFIG_LOCALVERSION="'
 7.0.14-mine
-root=LABEL=cloudimg-rootfs ro console=ttyS0
+root=/dev/vda1 ro console=ttyS0
 CONFIG_LOCALVERSION="-mine"
 ```
 
@@ -260,16 +283,19 @@ That is your kernel, running the same Ubuntu disk as before. `/proc/config.gz` e
 
 ```console runnable
 $ vm run 'modprobe dummy; echo "said $?"; ls /lib/modules'
-modprobe: FATAL: Module dummy not found in directory /lib/modules/7.0.14-mine
 said 1
+modprobe: FATAL: Module dummy not found in directory /lib/modules/7.0.14-mine
 7.0.0-38-generic
+7.0.0-43-generic
 
-$ cat out/lib/modules/7.0.14-mine/kernel/drivers/net/dummy.ko | vm run 'mkdir -p /lib/modules/$(uname -r)/kernel/drivers/net; cat > /lib/modules/$(uname -r)/kernel/drivers/net/dummy.ko; depmod; modprobe dummy; lsmod | cut -d" " -f1 | grep dummy; ip -br link show type dummy | cut -d" " -f1'
+$ cat out/lib/modules/7.0.14-mine/kernel/drivers/net/dummy.ko | vm run 'mkdir -p /lib/modules/$(uname -r)/kernel/drivers/net; cat > /lib/modules/$(uname -r)/kernel/drivers/net/dummy.ko; depmod; modprobe dummy; lsmod | cut -d" " -f1 | grep dummy'
+depmod: WARNING: could not open modules.order at /lib/modules/7.0.14-mine: No such file or directory
+depmod: WARNING: could not open modules.builtin at /lib/modules/7.0.14-mine: No such file or directory
+depmod: WARNING: could not open modules.builtin.modinfo at /lib/modules/7.0.14-mine: No such file or directory
 dummy
-dummy0
 ```
 
-That pipes one module into the machine, with `vm run`'s input as the file, and it is `modules_install` by hand: the module in the right folder, then `depmod`, then `modprobe`.
+That pipes one module into the machine, with `vm run`'s input as the file, and it is `modules_install` by hand: the module in the right folder, then `depmod`, then `modprobe`. `depmod` warns about three files it expected, `modules.order`, `modules.builtin` and `modules.builtin.modinfo`, which `modules_install` would have copied from the build. It writes `modules.dep` anyway, and that is all `modprobe` needs. The files in `/etc/modprobe.d` and `/usr/lib/modprobe.d` belong to the disk, not to a kernel, so systemd's `numdummies=0` from the modules lesson still applies, and `dummy` makes no interface of its own here either.
 
 ## An initramfs
 
@@ -277,11 +303,13 @@ This kernel did not need an initramfs, since its root driver was built in. A ker
 
 ```console runnable
 $ vm run 'cd /tmp; mkinitramfs -o /tmp/initrd-mine 7.0.14-mine 2>&1 | grep -v "^W:" | head -n 2; ls -l /tmp/initrd-mine | cut -d" " -f5; lsinitramfs /tmp/initrd-mine | grep -c "^usr/lib/modules/7.0.14-mine"'
-16723413
-1
+cat: /var/tmp/mkinitramfs_jiFPHk/lib/modules/7.0.14-mine/modules.builtin: No such file or directory
+depmod: WARNING: could not open modules.order at /var/tmp/mkinitramfs_jiFPHk/lib/modules/7.0.14-mine: No such file or directory
+29516957
+12
 ```
 
-So in the normal order of things, the steps for a new kernel are: `make modules_install`, then `make install`, which runs this for you, then reboot. The boot module's lesson on the initramfs has the rest.
+`mkinitramfs` misses the same files, and says so, then goes on. The image is about 28 MB, and 12 of its entries are under this kernel's module folder. So in the normal order of things, the steps for a new kernel are: `make modules_install`, then `make install`, which runs this for you, then reboot. The boot module's lesson on the initramfs has the rest.
 
 ## Modules from outside the tree
 
@@ -290,7 +318,7 @@ A module that is not in the kernel's source, such as a vendor's driver, is built
 ```console runnable
 $ vm stop
 
-$ vm run 'mkdir -p /usr/src/hello-1.0; printf "%s\n" "#include <linux/module.h>" "static int __init hello_init(void) { pr_info(\"hello: loaded\\\\n\"); return 0; }" "static void __exit hello_exit(void) { pr_info(\"hello: unloaded\\\\n\"); }" "module_init(hello_init);" "module_exit(hello_exit);" "MODULE_LICENSE(\"GPL\");" > /usr/src/hello-1.0/hello.c; echo "obj-m := hello.o" > /usr/src/hello-1.0/Makefile; cat /usr/src/hello-1.0/hello.c'
+$ vm run 'mkdir -p /usr/src/hello-1.0; printf "%s\n" "#include <linux/module.h>" "static int __init hello_init(void) { pr_info(\"hello: loaded\\n\"); return 0; }" "static void __exit hello_exit(void) { pr_info(\"hello: unloaded\\n\"); }" "module_init(hello_init);" "module_exit(hello_exit);" "MODULE_LICENSE(\"GPL\");" > /usr/src/hello-1.0/hello.c; echo "obj-m := hello.o" > /usr/src/hello-1.0/Makefile; cat /usr/src/hello-1.0/hello.c'
 #include <linux/module.h>
 static int __init hello_init(void) { pr_info("hello: loaded\n"); return 0; }
 static void __exit hello_exit(void) { pr_info("hello: unloaded\n"); }
@@ -298,13 +326,15 @@ module_init(hello_init);
 module_exit(hello_exit);
 MODULE_LICENSE("GPL");
 
-$ vm run 'cd /usr/src/hello-1.0; make -s -C /lib/modules/$(uname -r)/build M=$PWD modules 2>&1 | tail -n 1; ls *.ko; modinfo -F vermagic hello.ko; insmod hello.ko; dmesg | tail -n 1 | cut -d"]" -f2; rmmod hello; make -s -C /lib/modules/$(uname -r)/build M=$PWD clean'
+$ vm run 'cd /usr/src/hello-1.0; make -s -C /lib/modules/$(uname -r)/build M=$PWD modules 2>&1 | tail -n 1; ls *.ko; modinfo -F vermagic hello.ko; insmod hello.ko; dmesg | tail -n 2 | cut -d"]" -f2; rmmod hello; make -s -C /lib/modules/$(uname -r)/build M=$PWD clean'
+Skipping BTF generation for hello.ko due to unavailability of vmlinux
 hello.ko
-7.0.0-38-generic SMP preempt mod_unload modversions 
+7.0.0-43-generic SMP preempt mod_unload modversions
+ hello: module verification failed: signature and/or required key missing - tainting kernel
  hello: loaded
 ```
 
-`make -C …/build M=$PWD modules` goes into the headers' tree, and comes back to compile this folder. `obj-m := hello.o` says what to build. That `vermagic` line means it fits this kernel and no other. When the distribution moves to `-39`, the module no longer loads, and you would have to build it again.
+`make -C …/build M=$PWD modules` goes into the headers' tree, and comes back to compile this folder. The one line it prints is about **BTF**, a description of the module's types that BPF tools read. It is built from the kernel's own `vmlinux` file, which Ubuntu's headers leave out, and the module works without it. The kernel's line, `module verification failed`, says the module has no signature. Ubuntu signs its own modules, and this kernel checks, but only warns: it loads the module and marks itself **tainted**, which the troubleshooting lesson reads. With Secure Boot on, it would refuse the module. `obj-m := hello.o` says what to build. That `vermagic` line means it fits this kernel and no other. When the distribution moves to `-44`, the module no longer loads, and you would have to build it again.
 
 ## dkms
 
@@ -316,17 +346,17 @@ Creating symlink /var/lib/dkms/hello/1.0/source -> /usr/src/hello-1.0
 hello/1.0: added
 
 $ vm run 'dkms build hello/1.0 2>&1 | tail -n 1; dkms status; dkms install hello/1.0 2>&1 | tail -n 1; dkms status'
-Cleaning build area... done.
-hello/1.0, 7.0.0-38-generic, x86_64: built
-depmod... done.
-hello/1.0, 7.0.0-38-generic, x86_64: installed
+Signing module /var/lib/dkms/hello/1.0/build/hello.ko
+hello/1.0, 7.0.0-43-generic, x86_64: built
+Running depmod............ done.
+hello/1.0, 7.0.0-43-generic, x86_64: installed
 
 $ vm run 'modinfo -n hello; modprobe hello; lsmod | grep -c hello; modprobe -r hello'
-/lib/modules/7.0.0-38-generic/updates/dkms/hello.ko.zst
+/lib/modules/7.0.0-43-generic/updates/dkms/hello.ko.zst
 1
 ```
 
-Three states are shown by `dkms status`: **added**, **built**, **installed**. `AUTOINSTALL=yes` is the line that matters. A package hook runs `dkms autoinstall` whenever a kernel is installed, and every module that has this is rebuilt for the new kernel, as long as its headers are there. `dkms remove hello/1.0 --all` undoes it. This is the way the VirtualBox guest drivers and Nvidia's drivers survive an upgrade.
+`dkms` signed the module as it built it, with a key of its own that it made in `/var/lib/dkms`. With Secure Boot on, that key has to be enrolled with `mokutil --import` before the kernel trusts it. Three states are shown by `dkms status`: **added**, **built**, **installed**. `AUTOINSTALL=yes` is the line that matters. A package hook runs `dkms autoinstall` whenever a kernel is installed, and every module that has this is rebuilt for the new kernel, as long as its headers are there. `dkms remove hello/1.0 --all` undoes it. This is the way the VirtualBox guest drivers and Nvidia's drivers survive an upgrade.
 
 ```console runnable
 $ vm run 'dkms remove hello/1.0 --all > /dev/null; dkms status | wc -l'
@@ -422,7 +452,7 @@ explain: "A kernel package's hook calls `dkms autoinstall`. Loading at boot is t
 
 ## Practice
 
-The first two tasks work with `.config` and take seconds. The third builds a real kernel, and needs about 15 minutes.
+The first two tasks take a minute or so. The third builds a real kernel, and needs about 10 minutes.
 
 ```task
 id: bk-config
@@ -435,7 +465,7 @@ goal: |
   - `DUMMY` is built as a module.
   - `IKCONFIG` and `IKCONFIG_PROC` are built in.
   
-  Finish so the file is consistent, and `make … kernelrelease` prints `7.0.14-task`.
+  Finish so the file is consistent: `make … olddefconfig`, run on it once more, would change nothing.
 
   Pass `ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu-` to `make` each time.
 setup: |
@@ -446,10 +476,10 @@ hints:
   - '`scripts/config --set-str LOCALVERSION -task --module DUMMY --enable IKCONFIG --enable IKCONFIG_PROC`.'
   - 'Then `make … olddefconfig`, to tidy up.'
 checks:
-  - name: the release
+  - name: the file is consistent
     run: |
-      make -s -C /home/learner/lab/kernel-cfg/linux-7.0.14 ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- kernelrelease
-    expect: 7.0.14-task
+      cd /home/learner/lab/kernel-cfg/linux-7.0.14 && cp .config /tmp/bk-cfg && make -s ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- KCONFIG_CONFIG=/tmp/bk-cfg olddefconfig > /dev/null 2>&1 && cmp -s .config /tmp/bk-cfg && echo consistent; rm -f /tmp/bk-cfg /tmp/bk-cfg.old
+    expect: consistent
     timeout: 120
   - name: the choices
     run: |
@@ -479,7 +509,7 @@ goal: |
   3. Load it.
 setup: |
   vm stop
-  vm run 'mkdir -p /usr/src/greet-2.0; printf "%s\n" "#include <linux/module.h>" "static int __init g_init(void) { pr_info(\"greet: hello\\\\n\"); return 0; }" "static void __exit g_exit(void) { }" "module_init(g_init);" "module_exit(g_exit);" "MODULE_LICENSE(\"GPL\");" > /usr/src/greet-2.0/greet.c; echo "obj-m := greet.o" > /usr/src/greet-2.0/Makefile'
+  vm run 'dkms remove greet/2.0 --all > /dev/null 2>&1; rm -rf /usr/src/greet-2.0; mkdir -p /usr/src/greet-2.0; printf "%s\n" "#include <linux/module.h>" "static int __init g_init(void) { pr_info(\"greet: hello\\n\"); return 0; }" "static void __exit g_exit(void) { }" "module_init(g_init);" "module_exit(g_exit);" "MODULE_LICENSE(\"GPL\");" > /usr/src/greet-2.0/greet.c; echo "obj-m := greet.o" > /usr/src/greet-2.0/Makefile'
 hints:
   - '`dkms.conf` has lines for `PACKAGE_NAME`, `PACKAGE_VERSION`, `BUILT_MODULE_NAME[0]`, `DEST_MODULE_LOCATION[0]` and `AUTOINSTALL`.'
   - '`dkms add greet/2.0`, then `build`, then `install`.'
@@ -513,33 +543,43 @@ goal: |
   Build a kernel from `/home/learner/lab/kernel-boot/linux-7.0.14`, which the setup has unpacked, and boot the virtual machine with it, so that `uname -r` in the machine prints `7.0.14-built`.
 
   - Use `x86_64_defconfig` and `kvm_guest.config`, with `-built` as the local part of the version.
-  - Boot with `vm boot --kernel FILE --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0'`, after `vm stop`.
+  - Leave out what this machine has no use for, which also makes the build shorter: turn off `DRM`, `SOUND`, `USB_SUPPORT`, `WIRELESS`, `WLAN`, `NETFILTER` and `NFS_FS`.
+  - Boot with `vm boot --kernel FILE --append 'root=/dev/vda1 ro console=ttyS0'`, after `vm stop`.
 
-  The build can take 15 minutes, and that is why it is in the background in the solution. `tail -f` shows how it is going.
+  The build takes about 9 minutes. The solution starts it in the background, with the boot to follow when it has finished, and the checks wait for it while a build or a boot is still going.
 setup: |
   vm stop
   [ -d /home/learner/lab/kernel-boot/linux-7.0.14 ] || { mkdir -p /home/learner/lab/kernel-boot; tar -C /home/learner/lab/kernel-boot -xf /usr/src/linux-7.0.14.tar.xz; }
+  rm -f /home/learner/lab/kernel-boot/linux-7.0.14/arch/x86/boot/bzImage /home/learner/lab/kernel-boot/linux-7.0.14/build.log
 hints:
-  - 'The steps for `.config` are the same as in the lesson, with `scripts/config --set-str LOCALVERSION -built`.'
+  - 'The steps for `.config` are the same as in the lesson: `scripts/config --set-str LOCALVERSION -built`, and `--disable` for each of the seven.'
   - '`make ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- -j4 bzImage` is enough here. No modules are needed for this.'
   - 'The file is `arch/x86/boot/bzImage`.'
 checks:
+  - name: the kernel is built, with your choices
+    run: |
+      cd /home/learner/lab/kernel-boot/linux-7.0.14 && timeout 290 sh -c 'until file arch/x86/boot/bzImage 2>/dev/null | grep -q "version 7.0.14-built "; do pgrep -x make > /dev/null || break; sleep 5; done'; file arch/x86/boot/bzImage | grep -o "version [^ ]*"; grep -cE '^CONFIG_(DRM|SOUND|USB_SUPPORT|WIRELESS|WLAN|NETFILTER|NFS_FS)=' .config
+    expect: |
+      version 7.0.14-built
+      0
+    wait: 60
+    timeout: 300
   - name: the machine runs your kernel
     run: |
-      vm run 'uname -r'
+      timeout 200 sh -c 'until vm log | grep -q "Linux version 7.0.14-built "; do pgrep -x make > /dev/null || pgrep -f "[v]m boot" > /dev/null || pgrep -f "[q]emu-system" > /dev/null || break; sleep 5; done'; vm run 'uname -r'
     expect: 7.0.14-built
     timeout: 300
   - name: it was given what you said
     run: |
       vm run 'cat /proc/cmdline'
-    expect: root=LABEL=cloudimg-rootfs ro console=ttyS0
+    expect: root=/dev/vda1 ro console=ttyS0
 solution: |
+  vm stop
   cd /home/learner/lab/kernel-boot/linux-7.0.14
   make -s ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- x86_64_defconfig kvm_guest.config
-  scripts/config --set-str LOCALVERSION -built
+  scripts/config --set-str LOCALVERSION -built --disable DRM --disable SOUND --disable USB_SUPPORT --disable WIRELESS --disable WLAN --disable NETFILTER --disable NFS_FS
   make -s ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- olddefconfig
-  make -s ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- -j4 bzImage > build.log 2>&1
-  vm stop
-  vm boot --kernel arch/x86/boot/bzImage --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0'
+  setsid -f sh -c 'make ARCH=x86_64 CROSS_COMPILE=x86_64-linux-gnu- -j4 bzImage > build.log 2>&1 && vm stop && vm boot --kernel arch/x86/boot/bzImage --append "root=/dev/vda1 ro console=ttyS0"; echo "finished: $?" >> build.log'
+  timeout 280 sh -c 'until grep -q "^finished:" build.log; do sleep 10; done'
   cd
 ```

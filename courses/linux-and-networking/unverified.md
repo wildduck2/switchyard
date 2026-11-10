@@ -15,14 +15,6 @@ with the capture tools, then `bun run verify`.
 
 ## The list
 
-- kernel-and-hardware/the-kernel
-- kernel-and-hardware/kernel-modules
-- kernel-and-hardware/kernel-parameters
-- kernel-and-hardware/hardware-discovery
-- kernel-and-hardware/devices-and-udev
-- kernel-and-hardware/building-a-kernel
-- kernel-and-hardware/kernel-troubleshooting
-- kernel-and-hardware/virtual-machines-and-cloud-guests
 - performance-and-capacity/memory-and-swap
 - performance-and-capacity/disk-io
 - performance-and-capacity/profiling-with-perf

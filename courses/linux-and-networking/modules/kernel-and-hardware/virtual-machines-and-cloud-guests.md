@@ -98,16 +98,23 @@ An emulated network card is slow, as each packet makes the hypervisor copy regis
 
 ```console runnable
 $ vm run 'lspci | grep -ci virtio; lsmod | grep -E "^virtio|^vmw|^hv_" | cut -d" " -f1; ls /sys/bus/virtio/drivers; ls /sys/bus/virtio/devices | wc -l'
-4
-9pnet_virtio
-virtio_rng
+3
+virtiofs
+vmw_vsock_virtio_transport
+vmw_vsock_virtio_transport_common
 virtio_balloon
 virtio_blk
 virtio_console
+virtio_iommu
 virtio_net
+virtio_rproc_serial
 virtio_scsi
+virtiofs
+vmw_vsock_virtio_transport
 3
 ```
+
+Three PCI devices speak virtio here: the disk, the second disk controller and the network card. Yet `lsmod` names none of their drivers, because Ubuntu builds `virtio_blk`, `virtio_net` and `virtio_scsi` into the kernel itself, and `lsmod` lists only modules that were loaded later. The three it does list are for sharing a folder with the host (`virtiofs`) and for talking to it over a socket (`vsock`), and nothing here uses them. `/sys/bus/virtio/drivers` lists every virtio driver the kernel has, built in or loaded, and the last line counts the devices bound to them.
 
 | Platform | Guest drivers and tools |
 | --- | --- |
@@ -130,20 +137,25 @@ A cloud image is one disk, handed to any number of guests. Each needs a name, it
 
 ```console runnable
 $ vm run 'ls /etc/cloud; dpkg -l cloud-init | tail -n 1 | cut -c1-40; ls /etc/cloud/cloud.cfg.d | head -n 4; ls /var/lib/cloud/instance 2>/dev/null | head -n 6'
-cloud.cfg  cloud.cfg.d  templates
-ii  cloud-init                            
+build.info
+clean.d
+cloud-init.disabled
+cloud.cfg
+cloud.cfg.d
+templates
+ii  cloud-init     26.1-0ubuntu3~26.04.1
 05_logging.cfg
 90_dpkg.cfg
-99-disable.cfg
+README
 boot-finished
 cloud-config.txt
 datasource
+handlers
+network-config.json
 obj.pkl
-result.json
-scripts
 ```
 
-This machine's first boot was during installation of its add-on, and then cloud-init was turned off. So try a real run on a fresh one, using the option for a brand-new image, as a guest with its own small data disk.
+This machine's first boot was during installation of its add-on, and then cloud-init was turned off, by the file `cloud-init.disabled` in that first list. While that file exists, cloud-init does nothing at boot. So try a real run on a fresh one, using the option for a brand-new image, as a guest with its own small data disk.
 
 Three files make a NoCloud data source:
 
@@ -172,11 +184,11 @@ runcmd:
 $ printf '%s\n' 'instance-id: web1-001' 'local-hostname: web1' > meta-data
 
 $ cloud-localds seed.img user-data meta-data; ls -l seed.img | cut -d" " -f5
-372736
+374784
 
 $ vm stop; vm boot --cdrom ~/lab/ci/seed.img
 
-$ vm run 'blkid -L CIDATA 2>/dev/null; blkid -s LABEL -o value /dev/sr0'
+$ vm run 'blkid -L cidata; blkid -s LABEL -o value /dev/sr0'
 /dev/sr0
 cidata
 ```
@@ -221,16 +233,18 @@ An image is a snapshot of a running machine. Whatever the image held gets repeat
 Look at the first few on this machine:
 
 ```console runnable
-$ vm run 'cat /etc/machine-id; ls -l /var/lib/dbus/machine-id | cut -d" " -f9-; systemd-id128 machine-id; systemd-id128 boot-id | wc -c; hostid; ls /etc/ssh/ssh_host_*_key | wc -l'
-e3b4c07a1f4e4bd7a6f6e2a3d1a0b9c4
-/var/lib/dbus/machine-id -> /etc/machine-id
-e3b4c07a1f4e4bd7a6f6e2a3d1a0b9c4
+$ vm run 'wc -c < /etc/machine-id; readlink /var/lib/dbus/machine-id; systemd-id128 machine-id | cmp -s - /etc/machine-id && echo same; systemd-id128 boot-id | wc -c; hostid; ls /etc/ssh/ssh_host_*_key | wc -l'
 33
-7f000101
+/etc/machine-id
+same
+33
+000a0f02
 3
 ```
 
-The D-Bus file is often a link to the same id, so one reset covers both. `systemd-id128` reads such ids, and `systemd-id128 new` makes a fresh one.
+The ID is 32 hex digits and a newline, so `wc -c` counts 33. It is not printed here: anything the machine reports to can know it by that ID, so treat it as you would a serial number. The D-Bus file is a link to the same ID, so one reset covers both. `systemd-id128` reads such IDs, and `systemd-id128 new` makes a fresh one.
+
+`hostid` finds no `/etc/hostid` here, so it makes a number from the machine's IPv4 address instead: `10.0.2.15` is `0a 00 02 0f` in hex, and with its two halves swapped that is `000a0f02`. Every clone that gets the same address prints the same number, so a tool that relies on it needs its own `/etc/hostid` in each clone.
 
 So "cleaning" an image means this: stop, wipe each of those, and let the next boot make new ones. A file that is **empty** (not missing) tells `systemd` that this is the first boot, and it makes a new id then. Here is that by hand, on a running machine, and compare before and after:
 
@@ -255,9 +269,14 @@ new
 
 ```console runnable
 $ vm run 'mkdir -p /tmp/rootfs/etc; systemd-firstboot --root=/tmp/rootfs --hostname=clone7 --timezone=UTC --locale=C.UTF-8 --setup-machine-id; ls /tmp/rootfs/etc; cat /tmp/rootfs/etc/hostname; wc -c < /tmp/rootfs/etc/machine-id'
+/tmp/rootfs: /etc/locale.conf written.
+/tmp/rootfs: /etc/localtime written
+/tmp/rootfs: /etc/hostname written.
+/tmp/rootfs: /etc/machine-id written.
 hostname
-localtime
+kernel
 locale.conf
+localtime
 machine-id
 clone7
 33
@@ -268,7 +287,7 @@ $ dbus-uuidgen | wc -c
 $ vm stop; cd; rm -rf ~/lab/ci
 ```
 
-Each is 32 hex digits and a newline. Those are the same kind of id, and the name "machine-id" comes from D-Bus.
+`systemd-firstboot` says what it wrote, one line for each file. The empty `kernel` folder beside them is made every time, whichever settings it is given. The machine ID and `dbus-uuidgen`'s id are each 32 hex digits and a newline. Those are the same kind of id, and the name "machine-id" comes from D-Bus.
 
 ```quiz
 id: vm-detect

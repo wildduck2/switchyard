@@ -28,7 +28,7 @@ resources:
   - title: "Predictable network interface names"
     url: https://systemd.io/PREDICTABLE_INTERFACE_NAMES/
     kind: article
-    note: "Why the interface here is enp0s2, and what its name is built from. udev does this too."
+    note: "Why the interface here is enp0s7, and what its name is built from. udev does this too."
 ---
 
 ## Files that are not files
@@ -38,15 +38,15 @@ Programs get to most hardware through **`/dev/`**. A device file holds no data. 
 ```console runnable
 $ vm
 
-$ ls -l /dev/vda /dev/vda1 /dev/null /dev/tty1 /dev/urandom | cut -d" " -f1,5-6,9-
-brw-rw---- 252, 0 /dev/vda
-brw-rw---- 252, 1 /dev/vda1
+$ ls -l /dev/vda /dev/vda1 /dev/null /dev/tty1 /dev/urandom | awk '{print $1, $5, $6, $NF}'
 crw-rw-rw- 1, 3 /dev/null
-crw--w---- 4, 1 /dev/tty1
+crw------- 4, 1 /dev/tty1
 crw-rw-rw- 1, 9 /dev/urandom
+brw-rw---- 253, 0 /dev/vda
+brw-rw---- 253, 1 /dev/vda1
 
 $ stat -c '%n %F major=%Hr minor=%Lr' /dev/vda /dev/null
-/dev/vda block special file major=252 minor=0
+/dev/vda block special file major=253 minor=0
 /dev/null character special file major=1 minor=3
 ```
 
@@ -54,40 +54,51 @@ The first character of `ls -l` is the type, and in the spot where a size would b
 
 - **`b`**, a block device, has data in fixed-size blocks that can be read in any order, such as a disk.
 - **`c`**, a character device, is a stream of bytes, such as a terminal or `/dev/null`.
-- The **major** number says which driver. The **minor** says which device of that driver. So `252,0` is the first disk of the virtio driver, and `252,1` its first partition.
+- The **major** number says which driver. The **minor** says which device of that driver. So `253,0` is the first disk of the virtio driver, and `253,1` its first partition.
 
-The list of drivers and their numbers is in `/proc/devices`, and the same numbers appear in `/sys`:
+The list of drivers and their numbers is in `/proc/devices`, and the same numbers appear in `/sys`. Old drivers such as `mem`, at 1, and the terminals, at 4, have the same number on every Linux machine. Newer ones, such as virtio's disks, take a free number as they start, counting down from 254, so theirs can differ from one machine or kernel to the next. The file has two lists, character devices first and then block devices, and each has numbers of its own, so `252` is `tpm` in one and `device-mapper` in the other:
 
 ```console runnable
-$ grep -E '^ *(1|4|252) ' /proc/devices
+$ grep -E '^ *(1|4|252|253) ' /proc/devices
   1 mem
   4 /dev/vc/0
   4 tty
-  1 ramdisk
-252 virtblk
+  4 ttyS
+252 tpm
+253 pwm
+252 device-mapper
+253 virtblk
 
-$ ls -l /sys/dev/block/252:0 | cut -d" " -f9-
-/sys/dev/block/252:0 -> ../../devices/pci0000:00/0000:00:03.0/virtio1/block/vda
+$ ls -l /sys/dev/block/253:0 | cut -d" " -f9-
+/sys/dev/block/253:0 -> ../../devices/pci0000:00/0000:00:01.0/virtio0/block/vda
 ```
 
 The name means nothing to the kernel, and the numbers everything. **`mknod`** makes a node by hand, and a name you pick works as well as the proper one:
 
 ```console runnable
-$ sudo mknod /tmp/mynull c 1 3; sudo chmod 666 /tmp/mynull
+$ sudo mknod mynull c 1 3; sudo chmod 666 mynull
 
-$ ls -l /tmp/mynull | cut -d" " -f1,5-6
+$ ls -l mynull | cut -d" " -f1,5-6
 crw-rw-rw- 1, 3
 
-$ echo gone > /tmp/mynull; wc -c < /tmp/mynull
+$ echo gone > mynull; wc -c < mynull
 0
 
-$ sudo mknod /tmp/mydisk b 252 0; sudo head -c 512 /tmp/mydisk | tail -c 2 | od -A n -t x1
+$ sudo mknod mydisk b 253 0; sudo head -c 512 mydisk | tail -c 2 | od -A n -t x1
  55 aa
-
-$ sudo rm /tmp/mynull /tmp/mydisk
 ```
 
-`/tmp/mydisk` is the whole of the first disk, and that `55 aa` is the signature that ends a boot sector. So making a device node gives access to whatever it points to, and that is why only root can do it, and why `nodev` is a mount option.
+`mydisk` is the whole of the first disk, and that `55 aa` is the signature that ends a boot sector. So making a device node gives access to whatever it points to, and that is why only root can do it. It is also why `nodev` is a mount option, and `/tmp` here has it. The same node, moved there, opens nothing:
+
+```console runnable
+$ sudo mv mynull /tmp/; cat /tmp/mynull
+cat: /tmp/mynull: Permission denied
+
+$ findmnt -n -o FSTYPE,OPTIONS /tmp | cut -d, -f1-3
+tmpfs rw,nosuid,nodev
+
+$ sudo rm /tmp/mynull mydisk
+```
 
 Nobody uses `mknod` for daily work now, but containers and rescue shells do, and it is what was once used to fill `/dev` with thousands of nodes, in case the devices existed.
 
@@ -100,10 +111,10 @@ $ findmnt -n -o FSTYPE,SOURCE /dev
 devtmpfs udev
 
 $ ls /dev | wc -l
-188
+202
 
 $ ls -l /dev/disk/by-uuid | wc -l
-5
+4
 ```
 
 So there are two actors, and they do different things when a device shows up:
@@ -120,21 +131,22 @@ Those events can be watched. Do this from the node, as you plug in a disk. Leave
 
 ```console runnable
 $ exit
+logout
 
 $ vm run 'setsid -f timeout 40 udevadm monitor --kernel --udev --subsystem-match=block > /tmp/mon.txt 2>&1 < /dev/null'
 
 $ vm disk extra 1G
 
-$ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/disk/by-id/virtio-extra ] && break; sleep 1; done; udevadm settle; cut -c1-90 /tmp/mon.txt'
+$ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/disk/by-id/virtio-extra ] && break; sleep 1; done; udevadm settle; cut -c 1-100 /tmp/mon.txt'
 monitor will print the received events for:
 UDEV - the event which udev sends out after rule processing
 KERNEL - the kernel uevent
 
-KERNEL[412.771203] add      /devices/pci0000:00/0000:00:01.0/0000:01:00.0/virtio4/block/vdb (block)
-UDEV  [412.803551] add      /devices/pci0000:00/0000:00:01.0/0000:01:00.0/virtio4/block/vdb (block)
+KERNEL[129.786623] add      /devices/pci0000:00/0000:00:03.0/0000:01:00.0/virtio3/block/vdb (block)
+UDEV  [130.513236] add      /devices/pci0000:00/0000:00:03.0/0000:01:00.0/virtio3/block/vdb (block)
 ```
 
-Each change arrives twice. `KERNEL` is the raw event, and `UDEV` is the same thing with the rules done, about 30 ms later here. `--property` prints each event's full contents, and the unfiltered form shows that one disk produces events from PCI and virtio too.
+Each change arrives twice. `KERNEL` is the raw event, and `UDEV` is the same thing with the rules done, most of a second later here, on a machine that is emulated and slow. `--property` prints each event's full contents, and the unfiltered form shows that one disk produces events from PCI and virtio too.
 
 Now take it out, and watch again:
 
@@ -145,7 +157,7 @@ vdb    1G extra
 
 $ vm unplug extra
 
-$ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/vdb ] || break; sleep 1; done; grep -c "^.*remove.*block/vdb" /tmp/mon.txt; ls /dev/vdb 2>&1 | cut -d" " -f3-'
+$ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/vdb ] || break; sleep 1; done; grep -c "^.*remove.*block/vdb" /tmp/mon.txt; ls /dev/vdb 2>&1 | cut -d" " -f4-'
 2
 '/dev/vdb': No such file or directory
 ```
@@ -158,49 +170,53 @@ $ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/vdb ] || break; sleep 1; d
 $ vm disk extra 1G
 
 $ vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/vdb ] && break; sleep 1; done; udevadm settle; udevadm info /dev/vdb | cut -c1-70'
-P: /devices/pci0000:00/0000:00:01.0/0000:01:00.0/virtio4/block/vdb
+P: /devices/pci0000:00/0000:00:03.0/0000:01:00.0/virtio3/block/vdb
 M: vdb
-R: b
+J: b253:16
 U: block
 T: disk
-D: b 252:16
+D: b 253:16
 N: vdb
 L: 0
-S: disk/by-id/virtio-extra
+S: disk/by-path/virtio-pci-0000:01:00.0
 S: disk/by-path/pci-0000:01:00.0
-S: disk/by-diskseq/5
-Q: 5
-E: DEVPATH=/devices/pci0000:00/0000:00:01.0/0000:01:00.0/virtio4/block/vdb
+S: disk/by-id/virtio-extra
+S: disk/by-diskseq/13
+Q: 13
+E: DEVPATH=/devices/pci0000:00/0000:00:03.0/0000:01:00.0/virtio3/block
 E: DEVNAME=/dev/vdb
 E: DEVTYPE=disk
-E: MAJOR=252
+E: DISKSEQ=13
+E: MAJOR=253
 E: MINOR=16
 E: SUBSYSTEM=block
+E: USEC_INITIALIZED=144108335
 E: ID_SERIAL=extra
 E: ID_PATH=pci-0000:01:00.0
-E: DEVLINKS=/dev/disk/by-id/virtio-extra /dev/disk/by-path/pci-0000:01:00.0 /dev/disk/by-diskseq/5
+E: ID_PATH_TAG=pci-0000_01_00_0
+E: DEVLINKS=/dev/disk/by-path/virtio-pci-0000:01:00.0 /dev/disk/by-pat
 E: TAGS=:systemd:
+E: CURRENT_TAGS=:systemd:
 
 $ vm run 'udevadm info -q property --property=ID_SERIAL --value /dev/vdb'
 extra
 ```
 
-The letter says what each line is: `P` the path in `/sys`, `N` the name, `S` a link, and `E` a property. Two more forms give what you need to write a rule. `-a`, for attributes, climbs from the device through each of its parents:
+The letter says what each line is: `P` the path in `/sys`, `N` the name, `S` a link, and `E` a property. The rest: `M` is the last part of the path, `J` and `D` the device numbers, `U` and `T` the subsystem and the kind of device, and `L` the priority of the links, for when two devices want the same one. `Q` is the disk's sequence number. The kernel gives each disk it sets up the next one, so a name that comes back, such as `vdb`, never has an old disk's number. Two more forms give what you need to write a rule. `-a`, for attributes, climbs from the device through each of its parents:
 
 ```console runnable
-$ vm run 'udevadm info -a /dev/vdb | sed -n 7,18p | cut -c1-70'
-  looking at device '/devices/pci0000:00/0000:00:01.0/0000:01:00.0/virtio4/block/vdb':
+$ vm run 'udevadm info -a /dev/vdb | sed -n 8,18p | cut -c1-90'
+  looking at device '/devices/pci0000:00/0000:00:03.0/0000:01:00.0/virtio3/block/vdb':
     KERNEL=="vdb"
     SUBSYSTEM=="block"
     DRIVER==""
     ATTR{alignment_offset}=="0"
+    ATTR{cache_type}=="write back"
     ATTR{capability}=="0"
-    ATTR{discard_alignment}=="512"
+    ATTR{discard_alignment}=="0"
+    ATTR{diskseq}=="13"
     ATTR{events}==""
-    ATTR{ro}=="0"
-    ATTR{serial}=="extra"
-    ATTR{size}=="2097152"
-    ATTR{stat}=="     119        0     5528 …"
+    ATTR{events_async}==""
 ```
 
 ## Stable names
@@ -209,15 +225,24 @@ Those links in `/dev/disk/` are the point of it all. Kernel names depend on the 
 
 ```console runnable
 $ vm run 'ls /dev/disk; ls -l /dev/disk/by-label /dev/disk/by-id | cut -d" " -f9-'
-by-diskseq  by-id  by-label  by-partuuid  by-path  by-uuid
-
+by-designator
+by-diskseq
+by-id
+by-label
+by-partlabel
+by-partuuid
+by-path
+by-uuid
 /dev/disk/by-id:
+
+ata-QEMU_DVD-ROM_QM00005 -> ../../sr0
 virtio-extra -> ../../vdb
 
 /dev/disk/by-label:
-BOOT -> ../../vda16
-cloudimg-rootfs -> ../../vda1
+
+BOOT -> ../../vda13
 UEFI -> ../../vda15
+cloudimg-rootfs -> ../../vda1
 ```
 
 | Link | Built from | It changes when |
@@ -227,16 +252,22 @@ UEFI -> ../../vda15
 | `by-id` | Model and serial number | The disk is replaced |
 | `by-path` | Which slot it is in | You move it |
 | `by-partuuid` | The partition table's id | You re-partition |
+| `by-partlabel` | The partition's name in a GPT table, such as `cloudimg-rootfs` | You rename the partition |
+| `by-designator` | What the partition is for, from its GPT type: `root`, `esp`, `xbootldr` | You change its type |
+| `by-diskseq` | The disk's sequence number, `Q` above | The disk is set up again, even the same one |
 
 An `fstab` line should use the UUID, as the disks module shows. Where these links come from is ordinary text:
 
 ```console runnable
-$ vm run 'ls /usr/lib/udev/rules.d | wc -l; ls /usr/lib/udev/rules.d | grep -E "60-persistent-storage|80-net-setup|99-systemd"; grep -m 1 -n "by-uuid" /usr/lib/udev/rules.d/60-persistent-storage.rules | cut -c1-100'
-79
+$ vm run 'ls /usr/lib/udev/rules.d | wc -l; ls /usr/lib/udev/rules.d | grep -E "60-persistent-storage|80-net-setup|99-systemd"; grep -m 1 -n "by-uuid/\$env" /usr/lib/udev/rules.d/60-persistent-storage.rules'
+124
+60-persistent-storage-dm.rules
+60-persistent-storage-mtd.rules
+60-persistent-storage-tape.rules
 60-persistent-storage.rules
 80-net-setup-link.rules
 99-systemd.rules
-85:ENV{ID_FS_USAGE}=="filesystem|other|crypto", ENV{ID_FS_UUID_ENC}=="?*", SYMLINK+="disk/by-uuid/$env{ID_FS_UUID_ENC}"
+138:ENV{ID_FS_USAGE}=="filesystem|other|crypto", ENV{ID_FS_UUID_ENC}=="?*", SYMLINK+="disk/by-uuid/$env{ID_FS_UUID_ENC}"
 ```
 
 ## A rule of your own
@@ -272,24 +303,25 @@ Write it, then test it. **`udevadm test`** runs the rules for one device, and ch
 $ vm run 'printf "%s\n" "SUBSYSTEM==\"block\", ENV{ID_SERIAL}==\"extra\", SYMLINK+=\"coursedisk\", GROUP=\"learner\", MODE=\"0660\"" > /etc/udev/rules.d/70-course.rules; cat /etc/udev/rules.d/70-course.rules'
 SUBSYSTEM=="block", ENV{ID_SERIAL}=="extra", SYMLINK+="coursedisk", GROUP="learner", MODE="0660"
 
-$ vm run 'udevadm test /sys/block/vdb 2>&1 | grep -E "70-course|^DEVLINKS" | cut -c1-90'
-vdb: /etc/udev/rules.d/70-course.rules:1 Added SYMLINK 'coursedisk'
+$ vm run 'udevadm test /sys/block/vdb 2>&1 | grep 70-course'
+Reading rules file: /etc/udev/rules.d/70-course.rules
+/etc/udev/rules.d/70-course.rules:1 Group learner configured to own a device node is not a system group. Support for device node ownership by non-system accounts is deprecated and will be removed in the future.
 vdb: /etc/udev/rules.d/70-course.rules:1 GROUP="learner": Set group ID: 1000
 vdb: /etc/udev/rules.d/70-course.rules:1 MODE="0660": Set mode: 0660
-DEVLINKS=/dev/coursedisk /dev/disk/by-id/virtio-extra /dev/disk/by-path/pci-0000:01:00.0 /dev/disk/by-diskseq/5
+vdb: /etc/udev/rules.d/70-course.rules:1 SYMLINK+="coursedisk": Added device node symlink "coursedisk".
 
-$ vm run 'ls /dev/coursedisk 2>&1 | cut -d" " -f3-'
+$ vm run 'ls /dev/coursedisk 2>&1 | cut -d" " -f4-'
 '/dev/coursedisk': No such file or directory
 ```
 
-A test shows it would work, but no link exists. Two more steps are needed for a device that is already here: `udevadm control --reload` makes the daemon read its rules, and **`udevadm trigger`** replays the event as if the device had just appeared. A device plugged in later needs only the first:
+A test shows it would work, but no link exists. It also warns that `learner` is not a system group. A device owned through an ordinary user's group still works, but that is on its way out, and a later systemd will refuse it. A group made for devices, such as `disk`, or a system group of your own from `groupadd -r`, is the lasting choice. Two more steps are needed for a device that is already here: `udevadm control --reload` makes the daemon read its rules, and **`udevadm trigger`** replays the event as if the device had just appeared. A device plugged in later needs only the first:
 
 ```console runnable
 $ vm run 'udevadm control --reload; udevadm trigger --action=add /sys/block/vdb; udevadm settle; ls -l /dev/coursedisk | cut -d" " -f9-; ls -l /dev/vdb | cut -d" " -f1,3-4'
 /dev/coursedisk -> vdb
 brw-rw---- root learner
 
-$ vm unplug extra; vm disk other 1G; vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/disk/by-id/virtio-other ] && break; sleep 1; done; udevadm settle; ls /dev/coursedisk 2>&1 | cut -d" " -f3-'
+$ vm unplug extra; vm disk other 1G; vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/disk/by-id/virtio-other ] && break; sleep 1; done; udevadm settle; ls /dev/coursedisk 2>&1 | cut -d" " -f4-'
 '/dev/coursedisk': No such file or directory
 
 $ vm unplug other; vm disk extra 1G; vm run 'for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /dev/coursedisk ] && break; sleep 1; done; readlink /dev/coursedisk'
@@ -302,7 +334,7 @@ The rule follows the serial number: a different disk does not get the name, and 
 $ vm unplug extra; vm run 'rm /etc/udev/rules.d/70-course.rules; udevadm control --reload'
 ```
 
-Network interfaces are renamed the same way. `80-net-setup-link.rules` gives the predictable name `enp0s2`, from the slot, and a `.link` file in `/etc/systemd/network/` can give it another, as the networking modules showed.
+Network interfaces are renamed the same way. `80-net-setup-link.rules` gives the predictable name `enp0s7`, from the slot, and a `.link` file in `/etc/systemd/network/` can give it another, as the networking modules showed.
 
 ```quiz
 id: du-who
@@ -318,7 +350,7 @@ explain: "Modern kernels make nodes themselves, so /dev works before udev has st
 
 ```quiz
 id: du-major
-question: "`ls -l /dev/vda1` shows `b` and `252, 1`. What does `252` say?"
+question: "`ls -l /dev/vda1` shows `b` and `253, 1`. What does `253` say?"
 options:
   - text: "Which driver answers when the file is opened"
     correct: true
@@ -474,8 +506,8 @@ hints:
 checks:
   - name: the numbers are right
     run: |
-      vm run 'cat /home/learner/numbers.txt | tr -d " "; stat -c "%Hr:%Lr" /dev/vda1' | uniq | wc -l
-    expect: "1"
+      vm run '[ "$(tr -d " " < /home/learner/numbers.txt)" = "$(stat -c "%Hr:%Lr" /dev/vda1)" ] && echo same'
+    expect: same
     timeout: 300
   - name: the node is a character device with those numbers
     run: |
@@ -483,9 +515,9 @@ checks:
     expect: character special file 1:3 666 learner
   - name: it discards what it gets
     run: |
-      vm run 'su learner -c "echo x > /home/learner/console && wc -c < /home/learner/console"'
+      vm run 'su learner -c "[ -c /home/learner/console ] && echo x > /home/learner/console && wc -c < /home/learner/console"'
     expect: "0"
 solution: |
   vm run 'stat -c "%Hr:%Lr" /dev/vda1 > /home/learner/numbers.txt'
-  vm run 'mknod /home/learner/console c 1 3; chmod 666 /home/learner/console; chown learner: /home/learner/console'
+  vm run 'rm -f /home/learner/console; mknod /home/learner/console c 1 3; chmod 666 /home/learner/console; chown learner: /home/learner/console'
 ```

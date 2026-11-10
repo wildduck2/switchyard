@@ -45,19 +45,19 @@ Most of this runs from the node, through `vm run`, because the machine will die 
 The kernel keeps a ring buffer of messages in memory, in a fixed space, where the oldest fall off when it fills. Two commands read it:
 
 ```console runnable
-$ vm run 'dmesg | head -n 3 | cut -d" " -f2- | cut -c1-70'
-Linux version 7.0.0-38-generic (buildd@lcy02-amd64-041) (x86_64-linux-
-Command line: BOOT_IMAGE=/vmlinuz-7.0.0-38-generic root=LABEL=cloudim
-KERNEL supported cpus:
+$ vm run 'dmesg | head -n 3 | cut -d"]" -f2- | cut -c1-70'
+ Linux version 7.0.0-43-generic (buildd@lcy02-amd64-080) (x86_64-linux
+ Command line: BOOT_IMAGE=/vmlinuz-7.0.0-43-generic root=UUID=a9c87573
+ KERNEL supported cpus:
 
 $ vm run 'dmesg --level=err,warn | wc -l'
-7
+6
 
 $ vm run 'dmesg -T | tail -n 1 | cut -c1-1'
 [
 
 $ vm run 'journalctl -k -b -n 1 --no-pager -o cat | cut -c1-60; journalctl -k -p err -b --no-pager | wc -l'
-systemd-journald[364]: Time spent on flushing to /var/log/jo
+kvm_amd: PMU virtualization is disabled
 1
 
 $ vm run 'cat /proc/sys/kernel/printk'
@@ -78,49 +78,68 @@ Reading the previous boot needs a persistent journal, from the logging module. A
 A module runs in the kernel, so a small module can break it. This one reads from address 0, which is a mistake every C programmer has made:
 
 ```console runnable
-$ vm run 'mkdir -p /root/oops; printf "%s\n" "#include <linux/module.h>" "static int bad_value(int *p) { return *p; }" "static int __init oops_init(void) { pr_info(\"oops: about to read NULL\\\\n\"); return bad_value(NULL); }" "module_init(oops_init);" "MODULE_LICENSE(\"GPL\");" > /root/oops/oops.c; echo "obj-m := oops.o" > /root/oops/Makefile; make -s -C /lib/modules/$(uname -r)/build M=/root/oops modules 2>&1 | tail -n 1; ls /root/oops/oops.ko'
+$ vm run 'mkdir -p /root/oops; printf "%s\n" "#include <linux/module.h>" "static int bad_value(int *p) { return *p; }" "static int __init oops_init(void) { pr_info(\"oops: about to read NULL\\n\"); return bad_value(NULL); }" "module_init(oops_init);" "MODULE_LICENSE(\"GPL\");" > /root/oops/oops.c; echo "obj-m := oops.o" > /root/oops/Makefile; make -s -C /lib/modules/$(uname -r)/build M=/root/oops modules 2>&1 | tail -n 1; ls /root/oops/oops.ko'
+Skipping BTF generation for oops.ko due to unavailability of vmlinux
 /root/oops/oops.ko
 ```
+
+The one line `make` prints is about **BTF**, a description of the module's types that BPF tools read. `make` builds it from the kernel's own `vmlinux` file, and Ubuntu's headers leave that file out. The module works without it.
 
 Load it, and it reads from 0:
 
 ```console runnable
-$ vm run 'insmod /root/oops/oops.ko; echo "said $?"'
-Segmentation fault
-said 139
+$ vm run 'exec 2>&1; insmod /root/oops/oops.ko; echo "said $?"'
+Killed
+said 137
 
-$ vm run 'cat /proc/sys/kernel/tainted; dmesg | grep -A 28 "BUG: kernel NULL" | cut -d"]" -f2- | cut -c1-74'
+$ vm run 'cat /proc/sys/kernel/tainted; dmesg | sed -n "/BUG: kernel NULL/,/end trace/p" | cut -d"]" -f2- | grep -v "^  ? " | cut -c1-74'
 12416
  BUG: kernel NULL pointer dereference, address: 0000000000000000
  #PF: supervisor read access in kernel mode
  #PF: error_code(0x0000) - not-present page
- PGD 0 P4D 0 
- Oops: Oops: 0000 [#1] SMP PTI
- CPU: 1 UID: 0 PID: 1647 Comm: insmod Tainted: G           OE      7.0.0-38-generic #38-Ubuntu PREEMPT_DYNAMIC 
- Hardware name: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian 04/01/2014
- RIP: 0010:oops_init+0x1a/0xff0 [oops]
- Code: Unable to access opcode bytes at 0xffffffffc0394ff0.
- RSP: 0018:ffffc90000d17b18 EFLAGS: 00000246
- RAX: 0000000000000019 RBX: 0000000000000000 RCX: 0000000000000000
+ PGD 32eb2067 P4D 0
+ Oops: Oops: 0000 [#1] SMP NOPTI
+ CPU: 0 UID: 0 PID: 2227 Comm: insmod Tainted: G           OE       7.0.0-
+ Tainted: [O]=OOT_MODULE, [E]=UNSIGNED_MODULE
+ Hardware name: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.17.0-debian-1.
+ RIP: 0010:oops_init+0x15/0xff0 [oops]
+ Code: 00 00 00 00 00 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 90 0f 1
+ RSP: 0018:ff6b9a8c81d33958 EFLAGS: 00010246
+ RAX: 0000000000000018 RBX: 0000000000000000 RCX: 0000000000000000
  RDX: 0000000000000000 RSI: 0000000000000000 RDI: 0000000000000000
- RBP: ffffc90000d17b20 R08: 0000000000000000 R09: 0000000000000000
- R10: 0000000000000000 R11: 0000000000000000 R12: ffffffffc0395000
- R13: ffff888003c0a200 R14: 0000000000000000 R15: ffffc90000d17ce0
- FS:  00007f2a44d1b740(0000) GS:ffff88807dd00000(0000) knlGS:0000000000000000
+ RBP: ff6b9a8c81d33958 R08: 0000000000000000 R09: 0000000000000000
+ R10: 0000000000000000 R11: 0000000000000000 R12: ff2969c141a95e60
+ R13: ffffffffc0b43040 R14: ffffffffc0fda010 R15: 00006433937fc98b
+ FS:  0000709e78c223c0(0000) GS:ff2969c1d97f7000(0000) knlGS:0000000000000
  CS:  0010 DS: 0000 ES: 0000 CR0: 0000000080050033
- CR2: 0000000000000000 CR3: 0000000006a2e000 CR4: 00000000000006f0
+ CR2: 0000000000000000 CR3: 0000000007203000 CR4: 0000000000751ef0
+ PKRU: 55555554
  Call Trace:
   <TASK>
-  do_one_initcall+0x5e/0x340
-  do_init_module+0x60/0x240
-  load_module+0x1ee4/0x2190
-  init_module_from_file+0x8b/0xd0
-  __x64_sys_finit_module+0x10f/0x1d0
-  do_syscall_64+0x76/0x180
+  do_one_initcall+0x59/0x350
+  do_init_module+0x8b/0x290
+  load_module+0x855/0x960
+  init_module_from_file+0xfb/0x180
+  idempotent_init_module+0x10e/0x300
+  __x64_sys_finit_module+0x73/0xf0
+  x64_sys_call+0xe2e/0x2390
+  do_syscall_64+0x105/0x580
   entry_SYSCALL_64_after_hwframe+0x76/0x7e
+ RIP: 0033:0x709e78334acd
+ Code: ff c3 66 2e 0f 1f 84 00 00 00 00 00 90 f3 0f 1e fa 48 89 f8 48 89 f
+ RSP: 002b:00007ffc0d2343d8 EFLAGS: 00000246 ORIG_RAX: 0000000000000139
+ RAX: ffffffffffffffda RBX: 00006433a395c4c0 RCX: 0000709e78334acd
+ RDX: 0000000000000000 RSI: 00006433937fc98b RDI: 0000000000000003
+ RBP: 00007ffc0d234470 R08: 0000000000000000 R09: 0000000000000003
+ R10: 0000000000000000 R11: 0000000000000246 R12: 00006433937fc98b
+ R13: 00006433a395c160 R14: 0000000000000000 R15: 00006433a395c4c0
   </TASK>
- Modules linked in: oops(OE+) binfmt_misc nls_iso8859_1 …
+ Modules linked in: oops(OE+) kvm_amd ccp kvm ppdev irqbypass ghash_clmuln
+ CR2: 0000000000000000
+ ---[ end trace 0000000000000000 ]---
 ```
+
+`insmod` got no error back. The kernel killed it with the signal `KILL`, which is what `137` means: 128 plus the signal's number, 9. When kernel code fails, the kernel ends whichever process it was running that code for, and writes down why. The second command reads that report, from `BUG:` to the line that ends it.
 
 Read it from the top, line by line, with the parts you will really use:
 
@@ -128,13 +147,15 @@ Read it from the top, line by line, with the parts you will really use:
 | --- | --- |
 | `BUG: kernel NULL pointer dereference, address: 0` | **What** went wrong, and at what address. A small address such as this means a NULL pointer, maybe with an offset |
 | `#PF: supervisor read access in kernel mode` | It was a **read**, from kernel code |
-| `Oops: 0000 [#1] SMP PTI` | The error code. `[#1]` says this is the first since boot, which matters, as anything after the first may just be fallout |
-| `CPU: 1 … PID: 1647 Comm: insmod` | **Who** was running: this program had called the kernel |
-| `Tainted: G OE` | The kernel's state: see the next section |
+| `Oops: 0000 [#1] SMP NOPTI` | The error code. `[#1]` says this is the first since boot, which matters, as anything after the first may just be fallout. `NOPTI` says the kernel left out page-table isolation, its defence against the Meltdown flaw, as this CPU is not open to it |
+| `CPU: 0 … PID: 2227 Comm: insmod` | **Who** was running: this program had called the kernel |
+| `Tainted: G OE` | The kernel's state: see the next section. The line after it spells the letters out |
 | `Hardware name:` | Which machine, for a bug report |
-| `RIP: 0010:oops_init+0x1a/0xff0 [oops]` | **Where** it failed: this function, `0x1a` bytes in, in the module named `oops`. This is the line to find |
+| `RIP: 0010:oops_init+0x15/0xff0 [oops]` | **Where** it failed: this function, `0x15` bytes in, in the module named `oops`. This is the line to find |
+| `Code:` | The machine code around the failing instruction, as bytes, for a developer to decode |
 | The register lines | The CPU's state. `CR2` is the address it failed to read |
-| `Call Trace:` | How it got there, newest at the top |
+| `Call Trace:` | How it got there, newest at the top. A line that starts with `?` is a guess, an address that only looks like a return address, so those are left out here |
+| `RIP: 0033:…` in the trace | Where the program itself was when it called the kernel, with its own registers. `ORIG_RAX` is the system call's number: `0x139` is 313, `finit_module`, which loads a module from a file |
 | `Modules linked in:` | What was loaded, and flags for each |
 
 So in one breath: a NULL read, in `oops_init`, in the module `oops`, while `insmod` was loading it. Everything you would do next starts from `RIP`. In a real case, that names a driver, and the fix is a newer driver, or a report about it.
@@ -147,23 +168,38 @@ The kernel killed that process and carried on. Look closer: this machine is stil
 
 ```console runnable
 $ vm run 'uname -r; lsmod | grep -c "^oops"; grep -E "^(State|Name)" /proc/1/status | wc -l'
-7.0.0-38-generic
+7.0.0-43-generic
 1
 2
 
 $ vm run 'lsmod | grep "^oops"; rmmod oops; echo "said $?"'
-oops                   12288  1
+oops                    8192  1
 rmmod: ERROR: Module oops is in use
 said 1
 
-$ vm run 'timeout 3 insmod /root/oops/oops.ko; echo "said $?"'
-insmod: ERROR: could not insert module /root/oops/oops.ko: File exists
-said 1
+$ vm run 'exec 2>&1; timeout 3 insmod /root/oops/oops.ko; echo "said $?"'
+Killed
+said 137
+
+$ vm run 'dmesg | grep -E "BUG:|Oops:|note:" | cut -d"]" -f2-'
+ BUG: kernel NULL pointer dereference, address: 0000000000000000
+ Oops: Oops: 0000 [#1] SMP NOPTI
+ note: insmod[2227] exited with irqs disabled
+ BUG: unable to handle page fault for address: ff6b9a8c81d33b68
+ Oops: Oops: 0000 [#2] SMP NOPTI
+ note: insmod[2741] exited with irqs disabled
+ note: insmod[2741] exited with preempt_count 1
+
+$ vm run 'dmesg | grep -A 4 "Oops: 0000 \[#2\]" | grep -E "Comm:|RIP:" | cut -d"]" -f2- | cut -c1-61'
+ CPU: 0 UID: 0 PID: 2741 Comm: insmod Tainted: G      D    OE
+ RIP: 0010:idempotent_init_module+0xb7/0x300
 ```
 
-The module never finished loading, and now it can never be unloaded. Locks it held may never be let go. A machine that has had an oops should be treated as unreliable, and restarted when convenient.
+The module never finished loading, and now it can never be unloaded. Loading it again was a second oops, `#2`, and this one is not in `oops.ko` at all. `idempotent_init_module` is the kernel's own code that makes sure one module file is not loaded twice at the same time. It found the note the first, unfinished load had left for it, and that note pointed at memory that was gone. The `D` in the `Tainted:` field says this kernel has had an oops before.
 
-**Taint** is how the kernel keeps track of that. It is a number in which each bit records something that happened, and it never goes back:
+Each `note:` line is the kernel's last word on a process it ended. The second one says more: `preempt_count 1` means `insmod` died holding a **spinlock**, a lock for code inside the kernel, which only it could have let go. It is the lock that the code for loading modules takes first.
+
+**Taint** is how the kernel keeps track of all this. It is a number in which each bit records something that happened, and it never goes back:
 
 ```console runnable
 $ vm run 'n=$(cat /proc/sys/kernel/tainted); for b in 0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18; do [ $(( (n >> b) & 1 )) = 1 ] && echo "bit $b"; done'
@@ -183,6 +219,55 @@ bit 13
 
 Kernel developers often will not look at a report that has `P`, `O` or `E`, as they cannot see the code behind it. So reproduce a bug on a clean kernel first.
 
+## A machine going bad
+
+Most of this machine still works, and that is the danger. Now load any module at all, and watch what that lock does to it:
+
+```console runnable
+$ vm run '(modprobe dummy > /dev/null 2>&1 &); sleep 40; ps -o stat=,comm= -C modprobe'
+R    modprobe
+
+$ vm log | grep -m 1 "soft lockup" | cut -d"]" -f2-
+ watchdog: BUG: soft lockup - CPU#1 stuck for 26s! [modprobe:3278]
+```
+
+`vm log` is what the machine's console printed, and the kernel writes its messages there too. `modprobe` is in the `R` state, running, and has not stopped running since: it spins on one CPU, testing the lock again and again, and while it spins, the kernel cannot give that CPU to anything else. The kernel's **watchdog** notices a CPU that has let nothing else run for 20 seconds, and reports it as a **soft lockup**. It reports and does nothing more, every half a minute, for as long as it lasts.
+
+A machine with half its CPUs gone still answers pings, but much of the kernel waits now and then for every CPU to check in, and one of them never will. Soon even a login does not finish:
+
+```console runnable
+$ timeout 20 vm run true; echo "said $?"
+said 124
+```
+
+`124` is `timeout` saying it gave up: SSH took the connection, and the login behind it never ended.
+
+## Restarting after an oops
+
+So restart it. That is harder than it sounds, even with a way in. A clean reboot stops every service first, and some of them never stop, as they wait for that lock or that CPU. systemd waits ninety seconds for each, then gives it more. In one run of this lesson, four minutes into a `systemctl reboot`, the console said this:
+
+```text
+[***   ] (1 of 2) Job NetworkManager.service/stop running (3min 59s / 4min 30s)
+[ ***  ] (2 of 2) Job systemd-networkd.servi… 4min 30s): Processing requests...
+```
+
+Ten minutes after that it still had not rebooted. When nothing gets in, and nothing stops, what is left is the **reset button**. On a server, that is the button on the front, or the "power reset" of its management card. Here `vm monitor` talks to QEMU, the program that is this machine, and its `system_reset` presses that button:
+
+```console runnable
+$ vm monitor system_reset
+
+$ until vm run true 2>/dev/null; do sleep 2; done
+
+$ vm run 'cat /proc/sys/kernel/tainted; lsmod | grep -c "^oops"; journalctl -b -o cat | grep "^BOOT: recovering journal"'
+0
+0
+BOOT: recovering journal
+```
+
+A reset is a new start for the whole machine: no service is stopped, nothing is synced and nothing is unmounted. The taint is back to `0`, and the module is gone. Each filesystem's journal puts right what was left half written, which is what a journal is for. The last line is `fsck`, run at boot, replaying the journal of the partition labelled `BOOT`, which a clean reboot would have unmounted first.
+
+Had the machine still let you in, SysRq, which has its own section below, would have done the same from inside the kernel, with `echo b > /proc/sysrq-trigger`.
+
 ## When it should panic
 
 An oops the kernel survives may leave a machine that is slowly going bad, doing wrong things while still answering pings. On servers that have a partner ready to take over, a fast death is often better. Two parameters arrange that:
@@ -191,18 +276,17 @@ An oops the kernel survives may leave a machine that is slowly going bad, doing 
 | --- | --- | --- |
 | `kernel.panic_on_oops` | `0` | `1` makes any oops a panic |
 | `kernel.panic` | `0` | Seconds after a panic until it reboots. `0` means it stops forever |
-| `kernel.softlockup_panic` | `0` | Panic if a CPU is stuck in the kernel |
+| `kernel.softlockup_panic` | `0` | `1` makes a soft lockup, like the one above, a panic |
 | `kernel.hung_task_panic` | `0` | Panic if a process stays stuck for too long |
 
-A machine with `panic_on_oops=1` and `panic=10` reboots itself ten seconds after any kernel bug. Try it: this needs a fresh machine, as the old one's module is stuck:
+A machine with `panic_on_oops=1` and `panic=10` reboots itself ten seconds after any kernel bug. Try it on the machine that has just restarted:
 
 ```console runnable
-$ vm reboot; vm run 'uname -r; uptime -s > /tmp/up; sysctl -w kernel.panic_on_oops=1 kernel.panic=5'
-7.0.0-38-generic
+$ vm run 'sysctl -w kernel.panic_on_oops=1 kernel.panic=5'
 kernel.panic_on_oops = 1
 kernel.panic = 5
 
-$ vm run 'cat /proc/sys/kernel/random/boot_id' > /tmp/boot1; vm run '(sleep 1; insmod /root/oops/oops.ko) > /dev/null 2>&1 &' ; sleep 20
+$ vm run 'cat /proc/sys/kernel/random/boot_id' > /tmp/boot1; vm run '(sleep 1; insmod /root/oops/oops.ko) > /dev/null 2>&1 &'; sleep 20
 
 $ vm log | grep -E 'Kernel panic|Rebooting in' | cut -d"]" -f2- | cut -c1-70
  Kernel panic - not syncing: Fatal exception
@@ -212,7 +296,9 @@ $ for i in $(seq 60); do vm run 'cat /proc/sys/kernel/random/boot_id' > /tmp/boo
 a new boot
 ```
 
-`vm log` is the machine's serial port, and that is the point of it: a panicking kernel cannot write to a disk or a network, and the only sure way to see its last words is a console that some other machine is listening to. For a real server, that is a serial console or its management card. There is also `netconsole`, which sends kernel messages over UDP with no help from the rest of the network stack.
+The `sleep 1` lets `vm run` return before the machine goes. Every boot has its own **boot ID**, in `/proc/sys/kernel/random/boot_id`, so a different one means the kernel started again.
+
+`vm log` is the machine's serial port, and this is why it matters: a panicking kernel cannot write to a disk or a network, and the only sure way to see its last words is a console that some other machine is listening to. For a real server, that is a serial console or its management card. There is also `netconsole`, which sends kernel messages over UDP with no help from the rest of the network stack.
 
 "not syncing" means it has not written the disk's cached data, on purpose, because a broken kernel should not touch a disk.
 
@@ -223,12 +309,12 @@ When a machine seems frozen, the kernel may still be alive. **SysRq** is a key c
 ```console runnable
 $ vm run 'cat /proc/sys/kernel/sysrq; echo h > /proc/sysrq-trigger; dmesg | tail -n 1 | cut -d"]" -f2- | cut -c1-100'
 176
- sysrq: HELP : loglevel(0-9) reboot(b) crash(c) terminate-all-tasks(e) memory-full-oom-kill(f) kill-all-
+ sysrq: HELP : loglevel(0-9) reboot(b) crash(c) terminate-all-tasks(e) memory-full-oom-kill(f) kill-
 
-$ vm run 'echo m > /proc/sysrq-trigger; dmesg | grep -m 1 -E "Mem-Info" | cut -d"]" -f2-; echo t > /proc/sysrq-trigger; dmesg | grep -cE "^.*task:"; echo w > /proc/sysrq-trigger; dmesg | grep -c "blocked state"'
+$ vm run 'echo m > /proc/sysrq-trigger; dmesg | grep -m 1 -E "Mem-Info" | cut -d"]" -f2-; echo t > /proc/sysrq-trigger; dmesg | grep -cE "^.*task:"; echo w > /proc/sysrq-trigger; dmesg | grep -c "Show Blocked State"'
  Mem-Info:
- 94
- 1
+166
+1
 ```
 
 | Key | Does |
@@ -248,9 +334,21 @@ $ vm run 'echo m > /proc/sysrq-trigger; dmesg | grep -m 1 -E "Mem-Info" | cut -d
 | `o` | Powers off |
 | `c` | Crashes, for testing kdump |
 
+`t` wrote a stanza for each task, 166 of them, each with `task:` in it, and `w` wrote its heading, `Show Blocked State`, with any tasks stuck in the `D` state under it.
+
 The classic way to get out of a frozen machine is to go through them slowly, with some seconds between each, in the order **R E I S U B**: take the keyboard back, terminate, kill, sync, unmount, reboot. "Reboot even if system utterly broken" is one way to remember it, and it does far less damage than a power button.
 
-`kernel.sysrq` says which are allowed. `1` is all of them, `0` none, and anything else is a sum of bits. Ubuntu's `176` is 16 + 32 + 128: sync, read-only and reboot. Writing to `/proc/sysrq-trigger` as root always works, whatever that says, and that is what let this run.
+`kernel.sysrq` says which are allowed from the keyboard. `1` is all of them, `0` none, and anything else is a sum of bits. Ubuntu's `176` is 16 + 32 + 128: sync, read-only and reboot. The dumps, `m`, `t` and `w`, are 8, so they are not in it. Writing to `/proc/sysrq-trigger` as root always works, whatever that says, and that is what let them run above. The keyboard is held to it. `sendkey` presses keys on the machine's own keyboard:
+
+```console runnable
+$ vm monitor 'sendkey alt-sysrq-m'; sleep 2; vm log | grep "sysrq:" | tail -n 1 | cut -d"]" -f2-
+ sysrq: This sysrq operation is disabled.
+
+$ vm monitor 'sendkey alt-sysrq-h'; sleep 2; vm log | grep "sysrq:" | tail -n 1 | cut -d"]" -f2- | cut -c1-40
+ sysrq: HELP : loglevel(0-9) reboot(b) c
+```
+
+Help is always allowed. The keys only work while the kernel can still take them in, and on the machine with the stuck CPU above, they did nothing.
 
 ## kdump
 
@@ -267,45 +365,69 @@ Installed already here, as `linux-crashdump` and `kdump-tools`. It needs a reboo
 ```console runnable
 $ vm stop; vm boot --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 crashkernel=256M'
 
-$ vm run 'grep -o "crashkernel=[^ ]*" /proc/cmdline; dmesg | grep -m 1 "crashkernel reserved\|Reserving" | cut -d"]" -f2- | cut -c1-70; cat /sys/kernel/kexec_crash_size'
+$ vm run 'grep -o "crashkernel=[^ ]*" /proc/cmdline; dmesg | grep -m 1 "crashkernel reserved" | cut -d"]" -f2- | cut -c1-72; cat /sys/kernel/kexec_crash_size; free -m | head -n 2'
 crashkernel=256M
- crashkernel reserved: 0x000000002f000000 - 0x000000003f000000 (256 MB)
+ crashkernel reserved: 0x000000002c000000 - 0x000000003c000000 (256 MB)
 268435456
+               total        used        free      shared  buff/cache   available
+Mem:             698         330          93           1         379         368
+```
 
+`kexec_crash_size` is the same 256 MB, in bytes, and `free` now counts only 698 MB in all. Memory set aside for the crash kernel is no longer the machine's to use, and that is the price of kdump. Next, whether it is ready:
+
+```console runnable
 $ vm run 'kdump-config show | grep -E "^(DUMP_MODE|USE_KDUMP|KDUMP_COREDIR|current state)"; grep -E "^(USE_KDUMP|KDUMP_COREDIR)" /etc/default/kdump-tools; kdump-config status'
-DUMP_MODE:              kdump
-USE_KDUMP:              1
-KDUMP_COREDIR:          /var/crash
-current state:          ready to kdump
+DUMP_MODE:		kdump
+USE_KDUMP:		1
+KDUMP_COREDIR:		/var/crash
+current state:    ready to kdump
 USE_KDUMP=1
+KDUMP_COREDIR="/var/crash"
 current state   : ready to kdump
 ```
 
-`ready to kdump` means that the second kernel is loaded. Test it with `c`, the one that crashes. The machine dies, the second kernel starts, writes the dump, and reboots. All of that takes a while under emulation, so give it some time:
+`ready to kdump` means that the second kernel is loaded. Test it with `c`, the one that crashes. The machine dies, the second kernel starts, writes the dump, and reboots. Under emulation that takes over three minutes, so wait until the machine answers again:
 
 ```console runnable
-$ vm run '(sleep 1; echo c > /proc/sysrq-trigger) > /dev/null 2>&1 &'; sleep 30
+$ vm run '(sleep 1; echo c > /proc/sysrq-trigger) > /dev/null 2>&1 &'; sleep 20
 
-$ vm log | grep -E 'sysrq: Trigger a crash|Kernel panic|saving vmcore|Copying data' | cut -d"]" -f2- | cut -c1-70 | head -n 3
+$ until vm run true 2>/dev/null; do sleep 5; done
+
+$ vm log | grep -E 'sysrq: Trigger|Kernel panic|saved vmcore|Restarting system' | cut -d"]" -f2- | cut -c1-80
  sysrq: Trigger a crash
  Kernel panic - not syncing: sysrq triggered crash
- kdump-tools[323]: Starting kdump-tools:  * running makedumpfile -F -c -d 31 /proc/vmcore …
+ kdump-tools[616]:  * kdump-tools: saved vmcore in /var/crash/202611101318
+ reboot: Restarting system
 
-$ for i in $(seq 90); do vm run 'ls /var/crash/2*/dump.* > /dev/null 2>&1' && break; sleep 5; done; vm run 'ls /var/crash/*/; du -sh /var/crash/*/dump.* | cut -f1'
-dmesg.202611071432
-dump.202611071432
-51M
+$ vm log | grep -m 1 "not supported" | cut -d"]" -f2-
+ kdump-tools[634]: The kernel version is not supported.
 ```
 
-Two files come out: **`dmesg.*`**, the log up to the crash, as text, and **`dump.*`**, the memory. `-d 31` told `makedumpfile` to leave out pages that hold no kernel data, and that is why a 3 GB machine made a dump of only about 50 MB. The tail of the text file already answers most questions, and is what to read first:
+The panic, then the second kernel saving the dump, then the reboot. The last line is a warning worth knowing: this `makedumpfile` is older than the kernel it read, and does not know its layout, so it adds that the dump may be incomplete. A dump tool older than the kernel is a common way for kdump to let you down, and it is why you test it again after a kernel upgrade.
 
 ```console runnable
-$ vm run 'grep -E "Kernel panic|RIP:" /var/crash/*/dmesg.* | head -n 2 | cut -d"]" -f2- | cut -c1-70'
+$ vm run 'ls /var/crash/*/; du -sh /var/crash/*/dump.* | cut -f1'
+dmesg.202611101318
+dump.202611101318
+47M
+```
+
+Two files come out: **`dmesg.*`**, the log up to the crash, as text, and **`dump.*`**, the memory. `-d 31` told `makedumpfile` to leave out pages that hold no kernel data, and that is why a 1 GiB machine made a dump of only about 50 MB. The text file already answers most questions, and is what to read first. Its lines carry a second bracket, such as `[T1680]`, naming the task that printed it, so `cut` takes the third field here:
+
+```console runnable
+$ vm run 'grep -A 30 "Kernel panic" /var/crash/*/dmesg.* | grep -E "panic|sysrq|RIP:" | cut -d"]" -f3- | cut -c1-60'
  Kernel panic - not syncing: sysrq triggered crash
- RIP: 0010:sysrq_handle_crash+0x1a/0x20
+  vpanic+0x262/0x4b0
+  panic+0x67/0x70
+  sysrq_handle_crash+0x1a/0x20
+  __handle_sysrq.cold+0x23/0x167
+  write_sysrq_trigger+0x62/0xc0
+ RIP: 0033:0x74732c8a03e6
 
 $ vm stop
 ```
+
+Read the call trace from the bottom up: a write to `/proc/sysrq-trigger` ran the handler for `c`, and that called `panic`, which hands the work to `vpanic`. A name that ends in `.cold`, such as `__handle_sysrq.cold`, is the part of a function that the compiler moved aside, as code it expects to run rarely. This `RIP:` is not in the kernel at all. `0033` is the code segment of user programs, and the address is inside the C library's `write`, where the shell's `echo` was when the kernel stopped. An oops in a driver shows `0010`, the kernel's own, with a function name.
 
 For the dump, the tool is **`crash`**, which takes the dump and a `vmlinux` with debug symbols, from the `linux-image-*-dbgsym` package, and it opens a prompt. In it, `bt` shows the failing stack, `ps` the processes, `log` the kernel's log, and `mod` the modules. That package is over 1 GB, so this lesson stops here. On a production server, the dump goes with the bug report.
 
@@ -314,7 +436,7 @@ id: kt-rip
 question: "In an oops, which line tells you which function failed?"
 options:
   - "`Hardware name:`"
-  - text: "`RIP:`, as in `RIP: 0010:oops_init+0x1a/0xff0 [oops]`"
+  - text: "`RIP:`, as in `RIP: 0010:oops_init+0x15/0xff0 [oops]`"
     correct: true
   - "`RAX:`"
   - "`CR3:`"
@@ -467,7 +589,7 @@ goal: |
 
   1. Dump memory information to the kernel's log, with the key for it.
   2. Save the line that begins `Mem-Info:` and the line after it, without the bracketed times, to `/home/learner/mem.txt`.
-  3. Make the machine allow only sync, unmount and reboot from the keyboard. The `kernel.sysrq` value for these is `176`, which may already be set. Write it in a new file `/etc/sysctl.d/70-sysrq.conf`.
+  3. Make the machine allow only sync, remount read-only and reboot from the keyboard. The `kernel.sysrq` value for these is `176`, which may already be set. Write it in a new file `/etc/sysctl.d/70-sysrq.conf`.
 setup: |
   vm stop
 hints:

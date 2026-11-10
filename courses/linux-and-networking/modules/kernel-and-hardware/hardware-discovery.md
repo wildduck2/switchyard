@@ -47,33 +47,33 @@ $ vm
 
 ```console runnable
 $ lscpu | head -n 22
-Architecture:                x86_64
-  CPU op-mode(s):            32-bit, 64-bit
-  Address sizes:             48 bits physical, 57 bits virtual
-  Byte Order:                Little Endian
-CPU(s):                      2
-  On-line CPU(s) list:       0,1
-Vendor ID:                   AuthenticAMD
-  Model name:                QEMU TCG CPU version 2.5+
-    CPU family:              6
-    Model:                   6
-    Thread(s) per core:      1
-    Core(s) per socket:      1
-    Socket(s):               2
-    Stepping:                3
-    BogoMIPS:                4000.00
-    Flags:                   fpu de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush mmx fxsr sse sse2 …
-Virtualization features:     
-  Hypervisor vendor:         KVM
-  Virtualization type:       full
-Caches (sum of all):         
-  L1d:                       128 KiB (2 instances)
-  L1i:                       128 KiB (2 instances)
+Architecture:                            x86_64
+CPU op-mode(s):                          32-bit, 64-bit
+Address sizes:                           40 bits physical, 57 bits virtual
+Byte Order:                              Little Endian
+CPU(s):                                  2
+On-line CPU(s) list:                     0,1
+Vendor ID:                               AuthenticAMD
+Model name:                              QEMU TCG CPU version 2.5+
+CPU family:                              6
+Model:                                   6
+Thread(s) per core:                      1
+Core(s) per socket:                      2
+Socket(s):                               1
+Stepping:                                3
+BogoMIPS:                                2000.01
+Flags:                                   fpu de pse tsc msr pae mce cx8 apic sep mtrr pge mca cmov pat pse36 clflush acpi mmx fxsr sse sse2 ss ht syscall nx mmxext pdpe1gb rdtscp lm 3dnowext 3dnow nopl xtopology cpuid pni pclmulqdq monitor ssse3 fma cx16 sse4_1 sse4_2 x2apic movbe popcnt aes xsave avx f16c rdrand hypervisor lahf_lm cmp_legacy svm cr8_legacy abm sse4a 3dnowprefetch vmmcall fsgsbase bmi1 avx2 smep bmi2 erms mpx rdseed adx smap clflushopt clwb sha_ni xsaveopt xgetbv1 xsaveerptr wbnoinvd arat npt vgif umip pku ospke vaes la57 rdpid fsrm
+Virtualization:                          AMD-V
+L1d cache:                               128 KiB (2 instances)
+L1i cache:                               128 KiB (2 instances)
+L2 cache:                                1 MiB (2 instances)
+L3 cache:                                32 MiB (2 instances)
+NUMA node(s):                            1
 
 $ lscpu -e
 CPU NODE SOCKET CORE L1d:L1i:L2:L3 ONLINE
   0    0      0    0 0:0:0:0          yes
-  1    0      1    1 1:1:1:1          yes
+  1    0      0    1 1:1:1:0          yes
 
 $ nproc
 2
@@ -89,30 +89,30 @@ model		: 6
 model name	: QEMU TCG CPU version 2.5+
 ```
 
-Read `CPU(s)` as sockets × cores × threads. Here it is 2 × 1 × 1. On a real server you might see `Socket(s): 2`, `Core(s) per socket: 16`, `Thread(s) per core: 2`, and so 64 "CPUs". `/proc/cpuinfo` has a stanza for each, and is what scripts grep. The `Flags` line says what the CPU can do: `vmx` or `svm` means it can run virtual machines at speed, and `aes` that it has AES instructions.
+Read `CPU(s)` as sockets × cores × threads. Here it is 1 × 2 × 1: one socket, with two cores. `lscpu -e` gives each CPU a line: both are on socket 0, each with its own L1 and L2, and they share L3 number 0. On a real server you might see `Socket(s): 2`, `Core(s) per socket: 16`, `Thread(s) per core: 2`, and so 64 "CPUs". `/proc/cpuinfo` has a stanza for each, and is what scripts grep. The `Flags` line says what the CPU can do: `vmx` or `svm` means it can run virtual machines at speed, and `aes` that it has AES instructions. QEMU's software CPU claims `svm`, and that is where `Virtualization: AMD-V` comes from.
 
 ## Memory
 
 ```console runnable
 $ free -h
                total        used        free      shared  buff/cache   available
-Mem:           954Mi       281Mi       434Mi       1.1Mi       239Mi       631Mi
+Mem:           954Mi       224Mi       451Mi       1.0Mi       300Mi       730Mi
 Swap:             0B          0B          0B
 
 $ lsmem
-RANGE                                  SIZE  STATE REMOVABLE BLOCK
-0x0000000000000000-0x000000003fffffff    1G online       yes   0-7
+RANGE                                 SIZE  STATE REMOVABLE BLOCK
+0x0000000000000000-0x000000003fffffff   1G online       yes   0-7
 
-Memory block size:       128M
-Total online memory:       1G
-Total offline memory:      0B
+Memory block size:                128M
+Total online memory:                1G
+Total offline memory:               0B
 
 $ sed -n 1,5p /proc/meminfo
 MemTotal:         977868 kB
-MemFree:          444104 kB
-MemAvailable:     646004 kB
-Buffers:           18868 kB
-Cached:           224112 kB
+MemFree:          456736 kB
+MemAvailable:     742852 kB
+Buffers:           15728 kB
+Cached:           275452 kB
 ```
 
 `lsmem` shows the ranges the kernel can use, `/proc/meminfo` how they are being used, and the module on performance reads the rest of that file. The physical parts, from the firmware's own tables, come from `dmidecode`:
@@ -136,37 +136,41 @@ Almost every card in a machine hangs off PCI or PCI Express. **`lspci`** (`/sbin
 ```console runnable
 $ lspci
 00:00.0 Host bridge: Intel Corporation 82G33/G31/P35/P31 Express DRAM Controller
-00:01.0 PCI bridge: Red Hat, Inc. QEMU PCIe Root port
-00:02.0 Ethernet controller: Red Hat, Inc. Virtio 1.0 network device (rev 01)
-00:03.0 SCSI storage controller: Red Hat, Inc. Virtio block device
-00:04.0 USB controller: Red Hat, Inc. QEMU XHCI Host Controller (rev 01)
+00:01.0 SCSI storage controller: Red Hat, Inc. Virtio block device
+00:02.0 SCSI storage controller: Red Hat, Inc. Virtio SCSI
+00:03.0 PCI bridge: Red Hat, Inc. QEMU PCIe Root port
+00:04.0 PCI bridge: Red Hat, Inc. QEMU PCIe Root port
+00:05.0 PCI bridge: Red Hat, Inc. QEMU PCIe Root port
+00:06.0 PCI bridge: Red Hat, Inc. QEMU PCIe Root port
+00:07.0 Ethernet controller: Red Hat, Inc. Virtio network device
+00:08.0 USB controller: Red Hat, Inc. QEMU XHCI Host Controller (rev 01)
 00:1f.0 ISA bridge: Intel Corporation 82801IB (ICH9) LPC Interface Controller (rev 02)
 00:1f.2 SATA controller: Intel Corporation 82801IR/IO/IH (ICH9R/DO/DH) 6 port SATA Controller [AHCI mode] (rev 02)
 00:1f.3 SMBus: Intel Corporation 82801I (ICH9 Family) SMBus Controller (rev 02)
 
 $ lspci -nn | grep -i ethernet
-00:02.0 Ethernet controller [0200]: Red Hat, Inc. Virtio 1.0 network device [1af4:1041] (rev 01)
+00:07.0 Ethernet controller [0200]: Red Hat, Inc. Virtio network device [1af4:1000]
 
-$ lspci -k -s 00:02.0
-00:02.0 Ethernet controller: Red Hat, Inc. Virtio 1.0 network device (rev 01)
-	Subsystem: Red Hat, Inc. Device 1100
+$ lspci -k -s 00:07.0
+00:07.0 Ethernet controller: Red Hat, Inc. Virtio network device
+	Subsystem: Red Hat, Inc. Device 0001
 	Kernel driver in use: virtio-pci
 	Kernel modules: virtio_pci
 
 $ lspci -t | head -n 5
 -[0000:00]-+-00.0
-           +-01.0-[01]--
+           +-01.0
            +-02.0
-           +-03.0
-           +-04.0
+           +-03.0-[01]--
+           +-04.0-[02]--
 ```
 
-`00:02.0` is bus, device and function. The most useful options:
+`00:07.0` is bus, device and function. The four `PCI bridge` lines are empty slots, there so that a disk can be plugged in while the machine runs, as the next lesson does. The most useful options:
 
 | Option | Adds |
 | --- | --- |
 | `-k` | Which driver is in use, and which could be |
-| `-nn` | The numeric ids, `[1af4:1041]`, vendor and device. These are what you search for |
+| `-nn` | The numeric ids, `[1af4:1000]`, vendor and device. These are what you search for |
 | `-v`, `-vv` | Details: memory ranges, interrupts, capabilities |
 | `-s ADDRESS` | Only this device |
 | `-t` | As a tree of bridges |
@@ -175,53 +179,54 @@ $ lspci -t | head -n 5
 
 ## USB
 
-**`lsusb`** (`/usr/bin/lsusb`) is the same for USB. This virtual machine has one controller and one keyboard:
+**`lsusb`** (`/usr/bin/lsusb`) is the same for USB. This virtual machine has one controller and one keyboard, though `lsusb` calls it something else:
 
 ```console runnable
 $ lsusb
-Bus 001 Device 002: ID 0627:0001 Adomax Technology Co., Ltd QEMU Keyboard
 Bus 001 Device 001: ID 1d6b:0002 Linux Foundation 2.0 root hub
+Bus 001 Device 002: ID 0627:0001 Adomax Technology Co., Ltd QEMU Tablet
 Bus 002 Device 001: ID 1d6b:0003 Linux Foundation 3.0 root hub
 
 $ lsusb -t
 /:  Bus 001.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/4p, 480M
-    |__ Port 001: Dev 002, If 0, Class=Human Interface Device, Driver=usbhid, 12M
+    |__ Port 001: Dev 002, If 0, Class=Human Interface Device, Driver=usbhid, 480M
 /:  Bus 002.Port 001: Dev 001, Class=root_hub, Driver=xhci_hcd/4p, 5000M
 
-$ lsusb -d 0627:0001 -v 2>/dev/null | grep -E 'idVendor|idProduct|bcdUSB'
-  bcdUSB               2.00
+$ lsusb -d 0627:0001 -v 2>/dev/null | grep -E 'idVendor|idProduct|iProduct'
   idVendor           0x0627 Adomax Technology Co., Ltd
-  idProduct          0x0001 QEMU Keyboard
+  idProduct          0x0001 QEMU Tablet
+  iProduct                4 QEMU USB Keyboard
 ```
 
-`ID 0627:0001` is the vendor and product, and works like the numbers from `lspci -nn`. `-t` shows the tree, with speed and driver, and that is where to look when a fast device is running at 480M, because a hub or a cable is holding it back.
+`ID 0627:0001` is the vendor and product, and works like the numbers from `lspci -nn`. The names beside it come from a list of known ids, not from the device. QEMU gives its keyboard, mouse and tablet the same id, and the list says `QEMU Tablet`. The device's own name is `iProduct`, in `-v`. `-t` shows the tree, with speed and driver, and that is where to look when a fast device is running at 480M, because a hub or a cable is holding it back. The keyboard here says 480M too, which only a virtual one would: a real keyboard runs at 1.5M or 12M.
 
 ## Disks
 
 ```console runnable
 $ lsblk -o NAME,SIZE,TYPE,TRAN,MODEL,MOUNTPOINTS
-NAME     SIZE TYPE TRAN   MODEL MOUNTPOINTS
-vda       10G disk virtio       
-├─vda1     9G part              /
-├─vda14    4M part              
-├─vda15  106M part              /boot/efi
-└─vda16  913M part              /boot
+NAME     SIZE TYPE TRAN   MODEL        MOUNTPOINTS
+sr0     1024M rom  sata   QEMU DVD-ROM
+vda       16G disk virtio
+├─vda1  14.9G part virtio              /
+├─vda13 1023M part virtio              /boot
+├─vda14    4M part virtio
+└─vda15  106M part virtio              /boot/efi
 ```
 
-The module on disks has much more about this one. There is also a catch-all, `lshw`, which prints everything from the firmware's point of view:
+`sr0` is an empty DVD drive, which QEMU adds unless it is told not to. The module on disks has much more about this one. There is also a catch-all, `lshw`, which prints everything from the firmware's point of view:
 
 ```console runnable
 $ sudo lshw -short 2>/dev/null | sed -n 1,10p
-H/W path        Device  Class       Description
-===================================================
-                        system      Standard PC (Q35 + ICH9, 2009)
-/0                      bus         Motherboard
-/0/0                    memory      96KiB BIOS
-/0/400                  processor   QEMU TCG CPU version 2.5+
-/0/401                  processor   QEMU TCG CPU version 2.5+
-/0/1000                 memory      1GiB System Memory
-/0/1000/0               memory      1GiB DIMM RAM
-/0/100                  bridge      82G33/G31/P35/P31 Express DRAM Controller
+H/W path           Device      Class          Description
+=========================================================
+                               system         Standard PC (Q35 + ICH9, 2009)
+/0                             bus            Motherboard
+/0/0                           memory         96KiB BIOS
+/0/400                         processor      QEMU TCG CPU version 2.5+
+/0/1000                        memory         1GiB System Memory
+/0/1000/0                      memory         1GiB DIMM RAM
+/0/100                         bridge         82G33/G31/P35/P31 Express DRAM Controller
+/0/100/1                       storage        Virtio block device
 ```
 
 ## Interrupts, ports and DMA
@@ -232,27 +237,27 @@ Devices get attention by raising an **interrupt**, and older ones talk through *
 $ lsdev | head -n 8
 Device            DMA   IRQ  I/O Ports
 ------------------------------------------------
-0000:00:02.0                 c000-c01f
-0000:00:1f.2                 c040-c05f
-ACPI                         0600-067f
-acpi                     9
-ahci                         c040-c05f
-cascade             4    2
+0000:00:01.0                   0000-0000
+0000:00:02.0                   0000-0000
+0000:00:07.0                   0000-0000
+0000:00:1f.0                   0000-0000
+0000:00:1f.2                   0000-0000
+0000:00:1f.3                   0000-0000
 ```
 
-Look at the sources that it reads:
+Every range is `0000-0000`, because `lsdev` ran without `sudo`. The kernel shows the real addresses in `/proc/ioports` to root only, and `sudo lsdev` prints them. Look at the sources that it reads:
 
 ```console runnable
 $ sed -n 1,6p /proc/interrupts | cut -c1-58
-           CPU0       CPU1       
-  1:          9          0  IO-APIC   1-edge      i8042
-  4:        214          0  IO-APIC   4-edge      ttyS0
-  8:          0          0  IO-APIC   8-edge      rtc0
-  9:          0          0  IO-APIC   9-fasteoi   acpi
- 12:         15          0  IO-APIC  12-edge      i8042
+           CPU0       CPU1
+  0:       1019          0  IO-APIC   2-edge      timer
+  1:          0          9  IO-APIC   1-edge      i8042
+  4:          0       1017  IO-APIC   4-edge      ttyS0
+  7:          0          0  IO-APIC   7-edge      parport0
+  8:          1          0  IO-APIC   8-edge      rtc0
 
 $ grep -E 'virtio|ttyS' /proc/interrupts | wc -l
-9
+12
 
 $ sudo sed -n 1,3p /proc/ioports
 0000-0cf7 : PCI Bus 0000:00
@@ -276,28 +281,30 @@ $ ls /sys
 block  bus  class  dev  devices  firmware  fs  hypervisor  kernel  module  power
 
 $ ls /sys/class | head -n 6
+accel
 ata_device
 ata_link
 ata_port
 backlight
 bdi
-block
 
 $ ls -l /sys/class/net/ | tail -n 2 | cut -d" " -f9-
-enp0s2 -> ../../devices/pci0000:00/0000:00:02.0/virtio0/net/enp0s2
+enp0s7 -> ../../devices/pci0000:00/0000:00:07.0/virtio2/net/enp0s7
 lo -> ../../devices/virtual/net/lo
 
-$ cat /sys/class/net/enp0s2/address /sys/class/net/enp0s2/mtu
+$ cat /sys/class/net/enp0s7/address /sys/class/net/enp0s7/mtu
 52:54:00:12:34:56
 1500
 
 $ cat /sys/block/vda/size /sys/block/vda/queue/rotational
-20971520
+33554432
 1
 
-$ readlink /sys/class/net/enp0s2/device/driver
+$ readlink /sys/class/net/enp0s7/device/driver
 ../../../../bus/virtio/drivers/virtio_net
 ```
+
+`size` counts 512-byte sectors, whatever the disk's own sector size, so 33554432 is 16 GiB. `rotational` is 1 because virtio does not tell the kernel otherwise, and then it assumes a spinning disk.
 
 | Folder | What it shows |
 | --- | --- |
@@ -312,7 +319,7 @@ Everything else in this lesson reads from these. `lspci -k` looks in `/sys/bus/p
 
 ## Unbinding a driver
 
-A driver and a device can be separated without unloading anything. Each driver has `bind` and `unbind` files, and writing a device's name tells it to let go or take hold. Do this on USB, as losing a virtual keyboard harms nothing:
+A driver and a device can be separated without unloading anything. Each driver has `bind` and `unbind` files, and writing a device's name tells it to let go or take hold. Do this on USB, as losing a virtual keyboard harms nothing here, where nobody types on it:
 
 ```console runnable
 $ ls /sys/bus/usb/drivers/usbhid/
@@ -328,9 +335,9 @@ $ lsusb -t | grep -c Driver=usbhid
 0
 
 $ lsusb -t | sed -n 2p
-    |__ Port 001: Dev 002, If 0, Class=Human Interface Device, Driver=[none], 12M
+    |__ Port 001: Dev 002, If 0, Class=Human Interface Device, Driver=[none], 480M
 
-$ lsusb | grep -c Keyboard
+$ lsusb -d 0627:0001 | wc -l
 1
 
 $ echo 1-1:1.0 | sudo tee /sys/bus/usb/drivers/usbhid/bind
@@ -342,7 +349,7 @@ $ lsusb -t | grep -c Driver=usbhid
 
 The device stayed on the bus, as `lsusb` shows, with `Driver=[none]`. That is exactly how a device gets passed through to a virtual machine: unbind it here, and give it to `vfio`.
 
-USB has another gate, a level up. A device has an **`authorized`** file. When it reads 0, the kernel keeps the device on the bus but will not let anything talk to it. That is the mechanism behind USB allow-listing tools such as `usbguard`:
+USB has another gate, a level up. A device has an **`authorized`** file. When it reads 0, the kernel keeps the device on the bus but takes away its interfaces, here `1-1:1.0`, the part a driver talks to, so nothing can use it. That is the mechanism behind USB allow-listing tools such as `usbguard`:
 
 ```console runnable
 $ cat /sys/bus/usb/devices/1-1/authorized
@@ -351,20 +358,23 @@ $ cat /sys/bus/usb/devices/1-1/authorized
 $ echo 0 | sudo tee /sys/bus/usb/devices/1-1/authorized
 0
 
-$ lsusb | grep -c Keyboard
+$ ls /sys/bus/usb/devices/ | grep -c 1-1:1.0
 0
+
+$ lsusb -d 0627:0001 | wc -l
+1
 
 $ echo 1 | sudo tee /sys/bus/usb/devices/1-1/authorized
 1
 
-$ for i in 1 2 3 4 5; do lsusb | grep -q Keyboard && break; sleep 1; done; lsusb | grep -c Keyboard
+$ for i in 1 2 3 4 5; do [ -e /sys/bus/usb/devices/1-1:1.0 ] && break; sleep 1; done; ls /sys/bus/usb/devices/ | grep -c 1-1:1.0
 1
 
 $ cat /sys/bus/usb/devices/usb1/authorized_default
 1
 ```
 
-`authorized_default` is what a newly plugged device gets, on that controller. Set it to `0`, and nothing plugged in works until someone says yes.
+`lsusb` still lists the device, as it reads only what the device says about itself, but with no interface there is nothing for `usbhid` to take. `authorized_default` is what a newly plugged device gets, on that controller. Set it to `0`, and nothing plugged in works until someone says yes.
 
 ## D-Bus
 
@@ -377,14 +387,14 @@ Programs on the bus own well-known names, such as `org.freedesktop.hostname1`, e
 
 ```console runnable
 $ busctl list --no-pager | sed -n 1p | cut -c1-40
-NAME                                     
+NAME                            PID PROC
 
 $ busctl list --no-pager | awk '{print $1}' | grep -E '^org\.freedesktop\.' | head -n 5
 org.freedesktop.DBus
+org.freedesktop.ModemManager1
+org.freedesktop.NetworkManager
+org.freedesktop.PackageKit
 org.freedesktop.PolicyKit1
-org.freedesktop.hostname1
-org.freedesktop.locale1
-org.freedesktop.login1
 
 $ busctl tree org.freedesktop.hostname1 --no-pager
 └─ /org
@@ -393,38 +403,49 @@ $ busctl tree org.freedesktop.hostname1 --no-pager
     └─ /org/freedesktop/hostname1
 
 $ busctl introspect org.freedesktop.hostname1 /org/freedesktop/hostname1 --no-pager | grep -E 'Hostname|Kernel' | cut -c1-70
-.Hostname                           property  s         "vm"      
-.KernelName                         property  s         "Linux"   
-.KernelRelease                      property  s         "7.0.0-38…
-.SetHostname                        method    sb        -         
+.SetHostname                        method    sb        -
+.SetPrettyHostname                  method    sb        -
+.SetStaticHostname                  method    sb        -
+.DefaultHostname                    property  s         "localhost"
+.Hostname                           property  s         "vm"
+.HostnameSource                     property  s         "static"
+.KernelName                         property  s         "Linux"
+.KernelRelease                      property  s         "7.0.0-43-gene
+.KernelVersion                      property  s         "#43-Ubuntu SM
+.PrettyHostname                     property  s         ""
+.StaticHostname                     property  s         "vm"
 
 $ busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 KernelRelease
-s "7.0.0-38-generic"
+s "7.0.0-43-generic"
 
 $ busctl call org.freedesktop.login1 /org/freedesktop/login1 org.freedesktop.login1.Manager CanPowerOff
-s "yes"
+s "challenge"
 ```
 
-`hostnamectl` is mostly a front for that service. `s` is D-Bus for a string, `sb` a string and a boolean. The older tool, **`dbus-send`**, comes with D-Bus itself and is found in many scripts, and **`dbus-monitor`** shows traffic, like `tcpdump` for the bus:
+`hostnamectl` is mostly a front for that service. `s` is D-Bus for a string, `sb` a string and a boolean. `challenge` means yes, once the user proves who they are: `org.freedesktop.PolicyKit1`, polkit, decides that, and it asks for a password here because this user came in over SSH, not at the machine's own screen. The older tool, **`dbus-send`**, comes with D-Bus itself and is found in many scripts, and **`dbus-monitor`** shows traffic, like `tcpdump` for the bus:
 
 ```console runnable
 $ dbus-send --system --print-reply --dest=org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.DBus.Properties.Get string:org.freedesktop.hostname1 string:Hostname | tail -n 1
    variant       string "vm"
 
-$ dbus-run-session -- sh -c 'echo "$DBUS_SESSION_BUS_ADDRESS" | cut -d: -f1; busctl --user list --no-pager 2>&1 | wc -l'
+$ dbus-run-session -- sh -c 'echo "$DBUS_SESSION_BUS_ADDRESS" | cut -d: -f1; busctl --user list --no-pager 2>&1 | cut -d" " -f1'
 unix
-1
+NAME
+:1.0
+org.freedesktop.DBus
+org.freedesktop.systemd1
 
 $ dbus-uuidgen
-9d3e6c1f4ab14c5d8f1d7a6b2e8c0f31
+f69ccd40f15d5d81b27be63a6af312b2
 ```
 
-`dbus-uuidgen` makes the kind of id a bus keeps at `/var/lib/dbus/machine-id`, which the last lesson of the module comes to.
+A new session bus has three names on it. `org.freedesktop.DBus` is the bus itself. `:1.0` is the program asking, `busctl`: a name that starts with `:` is a unique name, one for each connection, never used twice. `org.freedesktop.systemd1` is not running but **activatable**: a file in `/usr/share/dbus-1/services/` names it, so the bus could start it on the first call. `dbus-uuidgen` makes the kind of id a bus keeps at `/var/lib/dbus/machine-id`, which the last lesson of the module comes to.
 
 To watch the bus, run `sudo dbus-monitor --system` and do something in another window. It runs until you stop it. `sudo busctl monitor` is the same, with better formatting.
 
 ```console runnable
 $ exit
+logout
 ```
 
 ```quiz
@@ -523,15 +544,15 @@ goal: |
 
   1. How many CPUs the kernel sees: a number.
   2. Total memory from `/proc/meminfo`, in kB: a number, with no units.
-  3. The numeric id of the Ethernet controller, as `lspci -nn` writes it, such as `1af4:1041`.
+  3. The numeric id of the Ethernet controller, as `lspci -nn` writes it, such as `1af4:1001`.
   4. The name of the kernel driver in use for that device.
-  5. The USB id of the keyboard, as `lsusb` writes it.
+  5. The USB id of the one USB device that is not a hub, as `lsusb` writes it.
 setup: |
   vm stop
 hints:
   - '`nproc`. `awk "/MemTotal/ {print \$2}" /proc/meminfo`.'
-  - '`lspci -nn | grep -i ethernet | grep -o "[0-9a-f]\{4\}:[0-9a-f]\{4\}"`. For the driver, `lspci -k -s 00:02.0`.'
-  - '`lsusb | grep -i keyboard | grep -o "ID [^ ]*" | cut -d" " -f2`.'
+  - '`lspci -nn | grep -i ethernet | grep -o "[0-9a-f]\{4\}:[0-9a-f]\{4\}"`. For the driver, `lspci -k -s 00:07.0`.'
+  - '`lsusb | grep -v "root hub" | grep -o "ID [^ ]*" | cut -d" " -f2`.'
 checks:
   - name: there are five lines
     run: |
@@ -550,7 +571,7 @@ checks:
     expect: |
       1
       1
-  - name: the keyboard
+  - name: the USB device
     run: |
       vm run 'sed -n 5p /home/learner/inventory.txt'
     expect: "0627:0001"
@@ -559,7 +580,7 @@ solution: |
   vm run 'cd /home/learner; awk "/MemTotal/ {print \$2}" /proc/meminfo >> inventory.txt'
   vm run 'cd /home/learner; lspci -nn | grep -i ethernet | grep -o "[0-9a-f]\{4\}:[0-9a-f]\{4\}" >> inventory.txt'
   vm run 'cd /home/learner; lspci -k | grep -A 3 -i ethernet | sed -n "s/.*driver in use: //p" >> inventory.txt'
-  vm run 'cd /home/learner; lsusb | grep -i keyboard | grep -o "ID [^ ]*" | cut -d" " -f2 >> inventory.txt'
+  vm run 'cd /home/learner; lsusb | grep -v "root hub" | grep -o "ID [^ ]*" | cut -d" " -f2 >> inventory.txt'
 ```
 
 ```task
@@ -569,7 +590,7 @@ goal: |
   In the virtual machine, use only sysfs to do the following, in this order:
 
   1. On the USB bus `usb1`, make sure anything plugged in from now on is not authorised by default.
-  2. De-authorise the keyboard, at device `1-1`, so that `lsusb` does not name it.
+  2. De-authorise the keyboard, at device `1-1`, so that the kernel takes away its interface, `1-1:1.0`.
   3. Authorise the keyboard again, by writing to the same file. It stays allowed even though the default stays at no.
 setup: |
   vm stop
@@ -585,7 +606,7 @@ checks:
     timeout: 300
   - name: the keyboard is allowed, and working
     run: |
-      vm run 'cat /sys/bus/usb/devices/1-1/authorized; for i in 1 2 3 4 5 6 7 8 9 10; do lsusb | grep -q Keyboard && break; sleep 1; done; lsusb | grep -c Keyboard'
+      vm run 'cat /sys/bus/usb/devices/1-1/authorized; for i in 1 2 3 4 5 6 7 8 9 10; do [ -e /sys/bus/usb/devices/1-1:1.0 ] && break; sleep 1; done; ls /sys/bus/usb/devices/ | grep -c "^1-1:1.0$"'
     expect: |
       1
       1
@@ -616,8 +637,10 @@ checks:
     timeout: 300
   - name: the system's name
     run: |
-      vm run 'sed -n 2p /home/learner/bus.txt | cut -d" " -f1-3'
-    expect: 's "Ubuntu 26.04'
+      vm run '[ "$(sed -n 2p /home/learner/bus.txt)" = "$(busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 OperatingSystemPrettyName)" ] && echo same; sed -n 2p /home/learner/bus.txt | cut -d" " -f1-2'
+    expect: |
+      same
+      s "Ubuntu
 solution: |
   vm run 'cd /home/learner; busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 Hostname > bus.txt'
   vm run 'cd /home/learner; busctl get-property org.freedesktop.hostname1 /org/freedesktop/hostname1 org.freedesktop.hostname1 OperatingSystemPrettyName >> bus.txt'

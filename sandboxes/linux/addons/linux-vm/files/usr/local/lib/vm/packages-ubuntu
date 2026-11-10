@@ -55,6 +55,7 @@ iproute2
 gcc
 make
 libc6-dev
+dkms
 fio
 iotop-c
 jq

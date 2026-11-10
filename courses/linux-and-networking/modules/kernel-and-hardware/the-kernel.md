@@ -50,13 +50,13 @@ $ vm
 
 ```console runnable
 $ uname -a
-Linux vm 7.0.0-38-generic #38-Ubuntu SMP PREEMPT_DYNAMIC Wed Oct  7 14:21:09 UTC 2026 x86_64 GNU/Linux
+Linux vm 7.0.0-43-generic #43-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:25:25 UTC 2026 x86_64 GNU/Linux
 
 $ uname -s; uname -n; uname -r; uname -v; uname -m; arch
 Linux
 vm
-7.0.0-38-generic
-#38-Ubuntu SMP PREEMPT_DYNAMIC Wed Oct  7 14:21:09 UTC 2026
+7.0.0-43-generic
+#43-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:25:25 UTC 2026
 x86_64
 x86_64
 ```
@@ -65,14 +65,14 @@ x86_64
 | --- | --- | --- |
 | `-s` | Kernel name | `Linux` |
 | `-n` | Node, the hostname | `vm` |
-| `-r` | Release: the version | `7.0.0-38-generic` |
-| `-v` | The build: a counter, options and date | `#38-Ubuntu SMP …` |
+| `-r` | Release: the version | `7.0.0-43-generic` |
+| `-v` | The build: a counter, options and date | `#43-Ubuntu SMP …` |
 | `-m` | Machine: the architecture | `x86_64` |
 
 `arch` is `uname -m` under another name. `uname -r` is the one to know, as so many paths have it in them, and read it from left to right:
 
 - `7.0.0` is the **upstream version**, from kernel.org. `7` is the major number and `0` the minor, and the last digit is a stable release number. Ubuntu's stays at 0, since its fixes are numbered next.
-- `38` is **Ubuntu's own** number. It rises with every set of fixes, and modules are built for one number only.
+- `43` is **Ubuntu's own** number. It rises with every set of fixes, and modules are built for one number only.
 - `generic` is the **flavour**, as one source tree is built in several ways.
 
 Those words in `-v` are real settings: `SMP` means it can use more than one CPU, and `PREEMPT_DYNAMIC` means how readily it interrupts itself for a waiting task, which can be chosen at boot.
@@ -81,15 +81,16 @@ Everything a kernel knows about itself is also in `/proc`, which is not a set of
 
 ```console runnable
 $ cat /proc/version | cut -c1-58
-Linux version 7.0.0-38-generic (buildd@lcy02-amd64-041) (
+Linux version 7.0.0-43-generic (buildd@lcy02-amd64-080) (x
 
 $ cat /proc/sys/kernel/osrelease
+7.0.0-43-generic
 
 $ cat /proc/cmdline
-BOOT_IMAGE=/vmlinuz-7.0.0-38-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+BOOT_IMAGE=/vmlinuz-7.0.0-43-generic root=UUID=a9c87573-c170-44a0-8c14-09fcc03a56a9 ro console=tty1 console=ttyS0 crashkernel=2G-4G:320M,4G-32G:512M,32G-64G:1024M,64G-128G:2048M,128G-:4096M
 ```
 
-`/proc/cmdline` is the words the bootloader passed, and that is how you check what a machine really booted with, regardless of what GRUB's files say now.
+`/proc/cmdline` is the words the bootloader passed, and that is how you check what a machine really booted with, regardless of what GRUB's files say now. GRUB names the root by its filesystem's UUID, which stays the same whatever the disk is called. The long `crashkernel=` word is Ubuntu's, from its kdump package: how much memory to set aside for a crash kernel, by the size of the machine, from 320 MB on one of 2 to 4 GB. This one has 1 GiB, below the first range, so nothing is set aside, and the troubleshooting lesson of this module gives it a value of its own.
 
 ## How it was built
 
@@ -97,29 +98,29 @@ A kernel is built from about 20,000 yes-or-no questions, and the answers are sav
 
 ```console runnable
 $ ls -l /boot/config-$(uname -r)
--rw-r--r-- 1 root root 306213 Oct  7 14:21 /boot/config-7.0.0-38-generic
+-rw-r--r-- 1 root root 308652 Oct 23 11:56 /boot/config-7.0.0-43-generic
 
 $ grep -c '^CONFIG_' /boot/config-$(uname -r)
-8312
+10293
 
 $ grep -E '^CONFIG_(EXT4_FS|XFS_FS|VIRTIO_BLK|DUMMY|HZ)=' /boot/config-$(uname -r)
 CONFIG_HZ=1000
-CONFIG_EXT4_FS=y
-CONFIG_VIRTIO_BLK=m
-CONFIG_XFS_FS=m
+CONFIG_VIRTIO_BLK=y
 CONFIG_DUMMY=m
+CONFIG_EXT4_FS=y
+CONFIG_XFS_FS=m
 
 $ grep -E 'CONFIG_(NTFS_FS|REISERFS_FS)\b' /boot/config-$(uname -r)
-# CONFIG_NTFS_FS is not set
+CONFIG_NTFS_FS=m
 ```
 
-Each line is one setting, and there are three kinds of answer:
+NTFS is a module, and ReiserFS has no line at all: it was taken out of the kernel in 6.13, so nothing is left to ask about it. Each line is one setting, and there are three kinds of answer:
 
 | Line | Meaning |
 | --- | --- |
 | `CONFIG_EXT4_FS=y` | Built in: part of the kernel file, always there |
 | `CONFIG_XFS_FS=m` | Built as a module: a separate file, loaded when needed |
-| `# CONFIG_NTFS_FS is not set` | Not built at all |
+| `# CONFIG_NAME is not set` | Asked, and answered no: not built at all |
 | `CONFIG_HZ=1000` | Some take a value: this one is the timer's rate |
 
 So before you hunt for a module, that file answers whether there can be one. "Why is there no `dummy.ko`?" is answered by the line for it. `/proc/config.gz` is the same data, stored in the kernel itself, on kernels built with `CONFIG_IKCONFIG_PROC`, and read with `zcat`. Ubuntu's are not.
@@ -129,19 +130,25 @@ So before you hunt for a module, that file answers whether there can be one. "Wh
 Look in `/boot`:
 
 ```console runnable
-$ ls -l /boot | cut -d" " -f5-
-306213 Oct  7 14:21 config-7.0.0-38-generic
-4096 Nov  7 09:12 efi
-4096 Nov  7 09:14 grub
-58 Nov  7 09:13 initrd.img -> initrd.img-7.0.0-38-generic
-71245118 Nov  7 09:13 initrd.img-7.0.0-38-generic
-16384 Oct 16 10:02 lost+found
-9823471 Oct  7 14:21 System.map-7.0.0-38-generic
-25 Nov  7 09:13 vmlinuz -> vmlinuz-7.0.0-38-generic
-16216456 Oct  7 14:21 vmlinuz-7.0.0-38-generic
+$ ls -l /boot | tail -n +2 | tr -s " " | cut -d" " -f5-
+11028836 Sep 4 07:31 System.map-7.0.0-38-generic
+10891106 Oct 23 11:56 System.map-7.0.0-43-generic
+308501 Sep 4 07:31 config-7.0.0-38-generic
+308652 Oct 23 11:56 config-7.0.0-43-generic
+512 Jan 1 1970 efi
+4096 Nov 10 11:16 grub
+27 Nov 10 11:04 initrd.img -> initrd.img-7.0.0-43-generic
+64378987 Nov 10 11:08 initrd.img-7.0.0-38-generic
+64441560 Nov 10 11:13 initrd.img-7.0.0-43-generic
+27 Oct 16 16:30 initrd.img.old -> initrd.img-7.0.0-38-generic
+16384 Oct 16 16:31 lost+found
+24 Nov 10 11:04 vmlinuz -> vmlinuz-7.0.0-43-generic
+17320328 Sep 4 07:54 vmlinuz-7.0.0-38-generic
+17349000 Oct 23 12:03 vmlinuz-7.0.0-43-generic
+24 Oct 16 16:30 vmlinuz.old -> vmlinuz-7.0.0-38-generic
 
 $ sudo file /boot/vmlinuz-$(uname -r) | cut -c1-110
-/boot/vmlinuz-7.0.0-38-generic: Linux kernel x86 boot executable bzImage, version 7.0.0-38-generic (buildd@lcy
+/boot/vmlinuz-7.0.0-43-generic: Linux kernel x86 boot executable, bzImage, version 7.0.0-43-generic (buildd@lc
 ```
 
 | File | What it is |
@@ -151,6 +158,9 @@ $ sudo file /boot/vmlinuz-$(uname -r) | cut -c1-110
 | `config-VERSION` | The build's answers |
 | `System.map-VERSION` | Every kernel symbol and its address, for reading crash reports |
 | `vmlinuz`, `initrd.img` | Links to the newest, for tools that want a fixed name |
+| `vmlinuz.old`, `initrd.img.old` | Links to the one before, to fall back on |
+
+There are two kernels here: `-38`, which the cloud image came with, and `-43`, which an update of the course's packages brought in when the machine was made. An update installs the new kernel next to the old one and moves the links, and the old one stays on GRUB's menu, under "Advanced options", until it is removed. `efi` is where the ESP is mounted, and its date of 1970 is the FAT root folder's, which has none.
 
 Several names are used for a kernel file, and they refer to the steps of its build:
 
@@ -166,10 +176,10 @@ $ grep -E '^CONFIG_KERNEL_[A-Z0-9]+=y' /boot/config-$(uname -r)
 CONFIG_KERNEL_ZSTD=y
 
 $ sudo LC_ALL=C grep -acP '\x28\xB5\x2F\xFD' /boot/vmlinuz-$(uname -r)
-1
+2
 ```
 
-`28 b5 2f fd` is the first four bytes of any zstd file, a *magic number*, and `grep` finds it inside the kernel file. That is how the kernel's own `scripts/extract-vmlinux` finds the part to unpack.
+`28 b5 2f fd` is the first four bytes of any zstd file, a *magic number*, and `grep` finds it inside the kernel file. `-c` counts the "lines" with a match, and in a binary file a line is whatever lies between two newline bytes, so the number says it is there, and not how many times. That is how the kernel's own `scripts/extract-vmlinux` finds the part to unpack.
 
 ## The source
 
@@ -177,20 +187,20 @@ Kernel source is a big tar file from `kernel.org`, or a package from your distri
 
 ```console runnable
 $ ls /usr/src
-linux-headers-7.0.0-38  linux-headers-7.0.0-38-generic
+linux-headers-7.0.0-38  linux-headers-7.0.0-38-generic  linux-headers-7.0.0-43  linux-headers-7.0.0-43-generic
 
 $ ls /usr/src/linux-headers-$(uname -r) | head -n 8
+Documentation
+Kbuild
+Kconfig
+Makefile
+Module.symvers
 arch
 block
 certs
-crypto
-Documentation
-drivers
-fs
-include
 
 $ ls -l /lib/modules/$(uname -r)/build | cut -d" " -f9-
-/lib/modules/7.0.0-38-generic/build -> /usr/src/linux-headers-7.0.0-38-generic
+/lib/modules/7.0.0-43-generic/build -> /usr/src/linux-headers-7.0.0-43-generic
 ```
 
 That is the **headers**, enough to build a module for this kernel, with no driver code in it. The `build` link is how a module's build finds them. On Ubuntu, `apt install linux-source` gets the whole of it, as a tar file at `/usr/src/linux-source-VERSION.tar.bz2`. A later lesson builds one from `kernel.org`.
@@ -209,6 +219,7 @@ A full tree has this layout at the top:
 
 ```console runnable
 $ exit
+logout
 ```
 
 ```quiz
@@ -240,23 +251,23 @@ id: kn-vmlinux
 question: "Which of these does GRUB load on this machine?"
 options:
   - "`vmlinux`"
-  - text: "`vmlinuz-7.0.0-38-generic`, a compressed bzImage"
+  - text: "`vmlinuz-7.0.0-43-generic`, a compressed bzImage"
     correct: true
-  - "`System.map-7.0.0-38-generic`"
+  - "`System.map-7.0.0-43-generic`"
   - "`/proc/config.gz`"
 explain: "vmlinux is the uncompressed ELF file, which debuggers read. System.map lists symbols for reading crash reports."
 ```
 
 ```quiz
 id: kn-version
-question: "In `7.0.0-38-generic`, what does the `38` change?"
+question: "In `7.0.0-43-generic`, what does the `43` change?"
 options:
   - "The upstream version, from kernel.org"
   - text: "Ubuntu's own build number, and modules are built for one number exactly"
     correct: true
   - "The CPU family"
   - "How much memory it supports"
-explain: "7.0.0 is upstream, 38 is Ubuntu's set of fixes, and generic is the flavour. A module for -38 does not load in -39, which is why dkms exists."
+explain: "7.0.0 is upstream, 43 is Ubuntu's set of fixes, and generic is the flavour. A module for -43 does not load in -44, which is why dkms exists."
 ```
 
 ## The commands
@@ -302,15 +313,13 @@ hints:
 checks:
   - name: the release and architecture
     run: |
-      vm run 'head -n 2 /home/learner/kernel.txt | tr "\n" " "; echo; uname -r -m'
-    expect: |
-      7.0.0-38-generic x86_64 
-      7.0.0-38-generic x86_64
+      vm run '[ "$(head -n 2 /home/learner/kernel.txt | tr "\n" " ")" = "$(uname -r) $(uname -m) " ] && echo same'
+    expect: same
     timeout: 300
   - name: the root
     run: |
-      vm run 'sed -n 3p /home/learner/kernel.txt'
-    expect: LABEL=cloudimg-rootfs
+      vm run '[ "$(sed -n 3p /home/learner/kernel.txt)" = "$(tr " " "\n" < /proc/cmdline | sed -n "s/^root=//p")" ] && echo same'
+    expect: same
   - name: the build option
     run: |
       vm run 'sed -n 4p /home/learner/kernel.txt'
