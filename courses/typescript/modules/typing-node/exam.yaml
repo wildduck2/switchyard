@@ -1,0 +1,349 @@
+id: typing-node-exam
+title: "Exam: [[typing-node]]"
+intro: |
+  Six lessons on writing TypeScript for Node. Why TypeScript 7 does not pull
+  in `@types/node` on its own — the `types` field defaults to empty, so you
+  install the package and add `node` to `types` — and the difference between
+  Node stripping types to run a file and `tsc` actually checking it, which is
+  why a bare `enum` run directly by Node fails. How Node decides a file's
+  module system: `.mts` is always ES modules and `.cts` always CommonJS, while
+  a plain `.ts` defers to the nearest `package.json` `type`; the `node:` prefix
+  that marks a built-in; and `import.meta.url` with `fileURLToPath` as the ESM
+  stand-in for `__dirname`. The honest types on the outside world: `process.argv`
+  as a `string[]` you `slice(2)`, every `process.env` value as `string | undefined`
+  that you default or narrow, and environment values always being strings you
+  convert with `Number()`. Reading files with `node:fs/promises`, where
+  `readFile` returns a `Buffer` of bytes without an encoding and a `string`
+  with one, and `node:path` for building and taking apart paths. `Buffer` as a
+  subclass of the web-standard `Uint8Array`, the `BufferEncoding` union that
+  catches a mistyped encoding, and consuming a `Readable` with `for await`.
+  And isomorphic code: `window` typed by the DOM lib, `process` by `@types/node`,
+  a `typeof` guard for a possibly-absent global, and the shared standards like
+  `fetch` and `TextDecoder` that run in both places.
+
+  The questions check that you can predict a value's type, pick the right file
+  extension for a module, and read a program's output before running it. The
+  practical gives you a sandbox where you build a small Node CLI that reads an
+  argument and an environment variable, and a file-processing script that
+  writes, reads and encodes data — both type-checked against the Node types and
+  run for their exact output.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tn-types-field
+    question: "You installed `@types/node`, but `process` is still `TS2591` under TypeScript 7. Why?"
+    options:
+      - text: "TypeScript 7 defaults the `types` field to empty, so an installed `@types/*` package is only in scope once you add it — `node` to `types`, or `--types node`"
+        correct: true
+      - "`@types/node` must be a normal dependency, not a dev dependency"
+      - "You have to import `process` explicitly from `node:process`"
+      - "`@types/node` does not support TypeScript 7 yet"
+    explain: "In TypeScript 7 the `types` compiler option defaults to `[]`, so no `@types/*` package is auto-included. Installing `@types/node` is necessary but not sufficient — you add `node` to `types` (or pass `--types node`) to bring its globals like `process` into scope."
+  - id: e-tn-strip-not-check
+    question: "What does `node app.ts` do with the types in the file?"
+    options:
+      - text: "It strips the type annotations and runs the JavaScript; it does not type-check — you run `tsc` for that"
+        correct: true
+      - "It type-checks the file and refuses to run on any error"
+      - "It compiles the file to a `.js` on disk, then runs it"
+      - "It ignores the file because Node cannot read TypeScript"
+    explain: "Modern Node runs `.ts` by erasing the types and executing the result. It never checks them, so a type error runs anyway. Catching type errors is `tsc --noEmit`'s job; running is Node's."
+  - id: e-tn-enum-unsupported
+    question: "A `.ts` file with a bare `enum` runs fine under `tsc` but Node throws `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`. Why?"
+    options:
+      - text: "Node only *erases* types; an `enum` is not a type annotation but emits real runtime code, which type-stripping cannot handle"
+        correct: true
+      - "`enum` is invalid TypeScript"
+      - "Node needs `@types/node` installed to run an `enum`"
+      - "The file must be renamed `.mts` for `enum` to work"
+    explain: "Node's TypeScript support strips annotations, which vanish at runtime. An `enum` is different: it compiles to an object that exists at runtime, so there is nothing to simply erase. Node rejects it rather than emit code. `const enum` or a plain object union avoids it."
+  - id: e-tn-node-prefix
+    question: "Why import Node built-ins as `node:fs` rather than just `fs`?"
+    options:
+      - text: "The `node:` prefix names a built-in unambiguously, so it can never be shadowed by an npm package called `fs` and the resolver skips the lookup"
+        correct: true
+      - "`fs` without the prefix is deprecated and no longer works"
+      - "The prefix makes the import run faster at runtime"
+      - "Only prefixed imports are typed by `@types/node`"
+    explain: "`node:` marks a core module explicitly. It removes any ambiguity with a same-named package in `node_modules` and signals intent. Both forms are typed, but the prefix is the modern, unambiguous choice."
+  - id: e-tn-mts-esm
+    question: "What module system does a `.mts` file use?"
+    options:
+      - text: "Always ES modules, regardless of any `package.json` `type` field"
+        correct: true
+      - "Always CommonJS"
+      - "Whatever the nearest `package.json` `type` says"
+      - "It depends on whether the file uses `import` or `require`"
+    explain: "`.mts` is unambiguously an ES module and `.cts` is unambiguously CommonJS, each independent of `package.json`. Only a plain `.ts` (or `.js`) defers to the nearest `package.json` `type`."
+  - id: e-tn-plain-ts-defers
+    question: "A plain `.ts` file uses `import`/`export`. What decides whether Node treats it as ESM or CommonJS?"
+    options:
+      - text: "The nearest `package.json` `type` field — `\"module\"` means ESM, absent or `\"commonjs\"` means CommonJS"
+        correct: true
+      - "The presence of `import` always makes it ESM"
+      - "A plain `.ts` is always CommonJS"
+      - "Node guesses from the file's contents each run"
+    explain: "A plain `.ts`/`.js` extension is ambiguous, so Node looks to the nearest `package.json`. `\"type\": \"module\"` makes it ESM; its absence or `\"commonjs\"` makes it CommonJS. When the field is missing and the file uses ESM syntax, Node also warns about the ambiguity."
+  - id: e-tn-import-meta
+    question: "In an ES module, what replaces CommonJS's `__dirname` and `__filename`?"
+    options:
+      - text: "`import.meta.url`, a `file:` URL for the current module, which you convert to a path with `fileURLToPath`"
+        correct: true
+      - "`process.cwd()`, which is always the module's directory"
+      - "`__dirname` works unchanged in ES modules too"
+      - "`globalThis.dirname`"
+    explain: "ES modules have no `__dirname`/`__filename`. `import.meta.url` gives the module's location as a `file:` URL; `fileURLToPath` from `node:url` turns it into a filesystem path, and `path.dirname` gives its directory."
+  - id: e-tn-argv-slice
+    question: "You run `node app.ts build --watch`. What is `process.argv.slice(2)`?"
+    options:
+      - text: "`[\"build\", \"--watch\"]`"
+        correct: true
+      - "`[\"app.ts\", \"build\", \"--watch\"]`"
+      - "`[\"node\", \"app.ts\"]`"
+      - "`[\"--watch\"]`"
+    explain: "`process.argv[0]` is the path to `node` and `[1]` is the script path. The user's arguments start at index 2, so `slice(2)` yields `[\"build\", \"--watch\"]`."
+  - id: e-tn-env-undefined
+    question: "What is the type of `process.env.API_TOKEN`?"
+    options:
+      - text: "`string | undefined` — the variable may not be set, so the compiler includes `undefined`"
+        correct: true
+      - "`string` — environment variables are always present"
+      - "`any`"
+      - "`string | null`"
+    explain: "Every `process.env` value is typed `string | undefined`. The program cannot know at compile time whether a variable was set, so the type forces you to handle the missing case with a default or a narrowing check."
+  - id: e-tn-env-string
+    question: "`process.env.PORT` is `\"8080\"`. What does `process.env.PORT + 1` produce?"
+    options:
+      - text: "`\"80801\"` — the value is a string, so `+` concatenates; convert with `Number()` first"
+        correct: true
+      - "`8081` — Node coerces numeric strings automatically"
+      - "A type error at runtime"
+      - "`NaN`"
+    explain: "Environment values are always strings. `\"8080\" + 1` is string concatenation, `\"80801\"`. To do arithmetic, convert at the boundary with `Number(process.env.PORT)` (or `parseInt`)."
+  - id: e-tn-nullish-vs-or
+    question: "An environment variable `FLAG` is set to an empty string `\"\"`. Which default expression preserves that empty string instead of replacing it?"
+    options:
+      - text: "`process.env.FLAG ?? \"on\"` — `??` substitutes only for `null` or `undefined`, so an empty string is kept"
+        correct: true
+      - "`process.env.FLAG || \"on\"` — `||` keeps any value that was set"
+      - "Both keep the empty string"
+      - "Neither keeps the empty string"
+    explain: "`||` replaces every falsy value, and `\"\"` is falsy, so `\"\" || \"on\"` becomes `\"on\"`. `??` substitutes only for `null`/`undefined`, so `\"\" ?? \"on\"` stays `\"\"`. When an empty value is meaningful, `??` is the correct default operator."
+  - id: e-tn-readfile-overload
+    question: "What does `await readFile(\"data.txt\")` return, with no encoding argument?"
+    options:
+      - text: "A `Buffer` of raw bytes; passing `\"utf8\"` instead returns a `string`"
+        correct: true
+      - "A `string`, decoded as UTF-8 by default"
+      - "A parsed object"
+      - "`any`"
+    explain: "`readFile` is overloaded: no encoding returns `Promise<Buffer>`, an encoding like `\"utf8\"` returns `Promise<string>`. The compiler tracks which overload you called, so assigning a no-encoding read to a `string` is a `TS2322` error."
+  - id: e-tn-path-join
+    question: "Why build a path with `path.join(\"src\", \"lib\")` instead of `\"src\" + \"/\" + \"lib\"`?"
+    options:
+      - text: "`path.join` inserts the correct separator and normalises the result, so the path is right on any platform and never doubles or drops a slash"
+        correct: true
+      - "`path.join` returns a `Buffer`, which is safer"
+      - "String concatenation is a type error"
+      - "`path.join` runs faster"
+    explain: "`path.join` uses the platform separator and normalises segments, avoiding the doubled or missing slashes hand-concatenation causes. It takes and returns strings, so it composes cleanly with the rest of your code."
+  - id: e-tn-extname-dot
+    question: "What does `path.extname(\"report.md\")` return?"
+    options:
+      - text: "`\".md\"` — the extension including the leading dot"
+        correct: true
+      - "`\"md\"` — the extension without the dot"
+      - "`\"report\"`"
+      - "`\".report.md\"`"
+    explain: "`extname` returns the final extension with its dot, so `\"report.md\"` gives `\".md\"`. Compare against `\".md\"`, or slice the dot off if you need the bare extension."
+  - id: e-tn-tla-mts
+    question: "You want top-level `await` in a Node file. Which extension lets it type-check and run cleanly?"
+    options:
+      - text: "`.mts` — an unambiguous ES module, where top-level `await` is allowed"
+        correct: true
+      - "`.cts` — CommonJS supports top-level `await`"
+      - "A plain `.ts`, which always allows top-level `await`"
+      - "Any extension; top-level `await` is unrestricted"
+    explain: "Top-level `await` is an ES-module feature. In a plain `.ts` the compiler treats the file as CommonJS and rejects it (`TS1309`). `.mts` is unambiguously ESM, so top-level `await` type-checks and Node runs it."
+  - id: e-tn-buffer-uint8
+    question: "`buf instanceof Uint8Array` is `true` for a `Buffer`. What does that let you do?"
+    options:
+      - text: "Pass a `Buffer` anywhere a `Uint8Array` is expected, including web-standard byte APIs — `Buffer` is a subclass of `Uint8Array`"
+        correct: true
+      - "Treat a `Buffer` and a `string` as the same type"
+      - "Use a `Buffer` only in the browser"
+      - "Index a `Buffer` to get characters instead of bytes"
+    explain: "Node's `Buffer` extends the web-standard `Uint8Array`, so it satisfies any parameter typed `Uint8Array` — which is how Node byte data flows into APIs like `TextDecoder` or `crypto`."
+  - id: e-tn-bufferencoding
+    question: "`buf.toString(\"utf-99\")` is a compile error. Why?"
+    options:
+      - text: "The encoding parameter is typed `BufferEncoding`, a union of the valid names, and `\"utf-99\"` is not one of them"
+        correct: true
+      - "`toString` takes no arguments"
+      - "The file is missing `@types/node`"
+      - "`toString` returns a `Buffer`, not a `string`"
+    explain: "The encoding is a `BufferEncoding` union of the names Node supports (`\"utf8\"`, `\"hex\"`, `\"base64\"`, …). A name outside that set is `TS2345` at compile time instead of an `ERR_UNKNOWN_ENCODING` at runtime."
+  - id: e-tn-stream-forawait
+    question: "How do you consume every chunk of a Node `Readable` stream?"
+    options:
+      - text: "A `for await (const chunk of stream)` loop — a `Readable` is an async iterable"
+        correct: true
+      - "A plain `for (const chunk of stream)` loop"
+      - "Index it like an array: `stream[0]`"
+      - "Call `stream.readAll()`"
+    explain: "A `Readable` implements the async-iterator protocol, so `for await ... of` awaits each chunk as it arrives. A plain `for...of` does not await, and streams have no indexed access. The loop needs `.mts` because it uses top-level `await`."
+  - id: e-tn-type-homes
+    question: "A file references both `window` and `process`. What must be in scope for it to type-check?"
+    options:
+      - text: "The DOM library (for `window`, included by the default `lib`) and `@types/node` with `node` in `types` (for `process`)"
+        correct: true
+      - "Only `@types/node`"
+      - "Only the DOM library"
+      - "Nothing extra — both are always available"
+    explain: "Browser globals like `window` come from the DOM lib, part of the default `lib`. Node globals like `process` come from `@types/node`, in scope only when `node` is in `types`. A file using both needs both type sources."
+  - id: e-tn-typeof-guard
+    question: "Why check a global with `typeof window !== \"undefined\"` rather than `if (window)`?"
+    options:
+      - text: "Reading an undeclared global throws a `ReferenceError`; `typeof` on a missing name is safe and returns `\"undefined\"`"
+        correct: true
+      - "`if (window)` is a type error"
+      - "`typeof` is faster"
+      - "They behave identically, so it is only style"
+    explain: "In Node there is no `window` binding, so evaluating `if (window)` throws `ReferenceError`. `typeof window` never throws — it returns `\"undefined\"` for an unknown name — so it is the safe way to feature-detect a global."
+  - id: e-tn-shared-globals
+    question: "For code that must run in both the browser and Node, why prefer `TextDecoder` over `Buffer` to turn bytes into text?"
+    options:
+      - text: "`TextDecoder` is a web standard present in both runtimes; `Buffer` is Node-only, so `Buffer` code will not run in a browser"
+        correct: true
+      - "`Buffer` cannot decode UTF-8"
+      - "`TextDecoder` is always faster"
+      - "`Buffer` is not typed by `@types/node`"
+    explain: "`TextDecoder`, like `fetch`, `URL` and `TextEncoder`, is a web-standard global in browsers and modern Node, typed by the DOM lib. `Buffer` exists only in Node, so portable code reaches for the shared standard."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from nothing. You install `@types/node` in the task folder, then
+    write two files. The first is a small Node CLI that reads a command-line
+    argument and an environment variable, converting the environment value to
+    a number. The second writes a file, reads it back, and encodes its bytes.
+    Both must type-check against the Node types and produce exact output when
+    run.
+  tasks:
+    - id: p-tn-cli
+      title: A small Node CLI
+      goal: |
+        Work in `~/lab/exam-typing-node`. Write `greet.ts` that:
+
+        - reads the first command-line argument as a name, defaulting to
+          `world` when none is given,
+        - reads `process.env.TIMES`, defaulting to `"1"`, and converts it to a
+          number with `Number()`,
+        - prints `Hello, <name>!` that many times, one per line.
+
+        Do not name the argument variable `name` — that collides with a DOM
+        global under type-check; use another name. The file must type-check
+        with `tsc --noEmit --types node greet.ts`.
+
+        So `TIMES=2 node greet.ts Ada` prints:
+
+        ```
+        Hello, Ada!
+        Hello, Ada!
+        ```
+
+        and `node greet.ts` with nothing set prints:
+
+        ```
+        Hello, world!
+        ```
+      folder: /home/learner/lab/exam-typing-node
+      setup: |
+        mkdir -p /home/learner/lab/exam-typing-node
+        cd /home/learner/lab/exam-typing-node
+        npm install --save-dev --no-fund --no-audit @types/node >/dev/null 2>&1
+      hints:
+        - 'The first user argument is `process.argv[2]`; default it with `?? "world"`.'
+        - 'Convert the count with `Number(process.env.TIMES ?? "1")`.'
+        - 'Loop with `for (let i = 0; i < times; i++)` and print a template literal.'
+      checks:
+        - name: It type-checks against the Node types
+          run: cd /home/learner/lab/exam-typing-node && tsc --noEmit --types node greet.ts && echo ok
+          expect: ok
+        - name: It repeats the greeting from the environment count
+          run: cd /home/learner/lab/exam-typing-node && TIMES=2 node greet.ts Ada
+          expect: |
+            Hello, Ada!
+            Hello, Ada!
+        - name: It defaults the name and count
+          run: cd /home/learner/lab/exam-typing-node && node greet.ts
+          expect: 'Hello, world!'
+      solution: |
+        mkdir -p ~/lab/exam-typing-node
+        cd ~/lab/exam-typing-node
+        npm install --save-dev @types/node
+        cat > greet.ts <<'EOF'
+        const who = process.argv[2] ?? "world"
+        const times = Number(process.env.TIMES ?? "1")
+        for (let i = 0; i < times; i++) {
+          console.log(`Hello, ${who}!`)
+        }
+        EOF
+        tsc --noEmit --types node greet.ts && echo ok
+        TIMES=2 node greet.ts Ada
+        node greet.ts
+    - id: p-tn-fileproc
+      title: Write, read and encode a file
+      goal: |
+        Still in `~/lab/exam-typing-node`, write `digest.mts` (an `.mts` file,
+        so top-level `await` works) that:
+
+        - writes the text `node` to a file `word.txt` with `writeFile` from
+          `node:fs/promises`,
+        - reads it back as text with the `"utf8"` encoding,
+        - prints the text, its base64 encoding (built with `Buffer`), and the
+          file's extension from `node:path`.
+
+        Run it with `node digest.mts`. The output must be exactly:
+
+        ```
+        word: node
+        base64: bm9kZQ==
+        ext: .txt
+        ```
+
+        The file must also type-check with
+        `tsc --noEmit --types node --module nodenext digest.mts`.
+      folder: /home/learner/lab/exam-typing-node
+      setup: |
+        mkdir -p /home/learner/lab/exam-typing-node
+        cd /home/learner/lab/exam-typing-node
+        npm install --save-dev --no-fund --no-audit @types/node >/dev/null 2>&1
+      hints:
+        - 'Import `writeFile`, `readFile` from `node:fs/promises` and `extname` from `node:path`.'
+        - 'Encode with `Buffer.from(text, "utf8").toString("base64")`.'
+        - 'Read back with `readFile("word.txt", "utf8")` to get a string.'
+      checks:
+        - name: It type-checks against the Node types
+          run: cd /home/learner/lab/exam-typing-node && tsc --noEmit --types node --module nodenext digest.mts && echo ok
+          expect: ok
+        - name: Running it prints the three expected lines
+          run: cd /home/learner/lab/exam-typing-node && node digest.mts
+          expect: |
+            word: node
+            base64: bm9kZQ==
+            ext: .txt
+      solution: |
+        cd ~/lab/exam-typing-node
+        cat > digest.mts <<'EOF'
+        import { writeFile, readFile } from "node:fs/promises"
+        import { extname } from "node:path"
+
+        await writeFile("word.txt", "node")
+        const text = await readFile("word.txt", "utf8")
+        console.log("word:", text)
+        console.log("base64:", Buffer.from(text, "utf8").toString("base64"))
+        console.log("ext:", extname("word.txt"))
+        EOF
+        tsc --noEmit --types node --module nodenext digest.mts && echo ok
+        node digest.mts
