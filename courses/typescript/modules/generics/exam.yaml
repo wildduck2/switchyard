@@ -1,0 +1,311 @@
+id: generics-exam
+title: "Exam: [[generics]]"
+intro: |
+  Six lessons on writing code that works over any type while keeping every
+  type checked. A type parameter is a variable that stands for a type: you
+  declare it with `<T>`, the compiler infers it from the values at each call,
+  and it is erased before the code runs, so you can never use it as a value.
+  The same parameter goes on interfaces and aliases — a `Box<T>`, a
+  `Pair<A, B>`, a generic `Result<T>` union an interface could not name — and
+  on classes, where it is in scope for the whole body but forbidden on a
+  static member. Inference reads a type parameter from the arguments; a
+  parameter used only in the return has no source and falls back to
+  `unknown`, which an explicit type argument fixes, and a single parameter
+  shared by two arguments means they must agree. A default supplies a
+  fallback for an omitted argument, as long as defaulted parameters come
+  last. And the reason to prefer a generic over `any`: a generic keeps the
+  link between input and output that `any` throws away, so a misuse `any`
+  would ship as a runtime crash is caught at compile time.
+
+  The questions check that you can predict an inferred type, read the error
+  a missing or conflicting argument gives, and say what a generic buys over
+  `any`. The practical gives you a sandbox: build a small typed toolkit from
+  a generic class and a generic query function.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-gen-type-parameter
+    question: "What is a type parameter like `T` in `function identity<T>(x: T): T`?"
+    options:
+      - text: "A variable that stands for a type the caller supplies, inferred from the argument at each call"
+        correct: true
+      - "A runtime value you can read inside the function"
+      - "A fixed alias for `any`"
+      - "A special keyword that only works on arrays"
+    explain: "A type parameter is a placeholder for a type, filled in per call — usually by inference from the argument. It exists only in the type system and keeps the link between input and output."
+  - id: e-gen-infer-wide
+    question: "Given `function identity<T>(x: T): T` and `const xs = [1, 2, 3]`, what type does `const r = identity(xs)` get?"
+    options:
+      - text: "`number[]` — `T` is inferred from `xs`"
+        correct: true
+      - "`unknown[]`"
+      - "`any[]`"
+      - "`T[]`"
+    explain: "The compiler infers `T` from the argument. `xs` is `number[]`, so `T` is `number[]` and the return is `number[]`. No angle brackets are written at the call."
+  - id: e-gen-as-value
+    question: "Why does `function size<T>(x: T) { return T.length }` fail with TS2693?"
+    options:
+      - text: "`T` is a type, erased at runtime; it is not a value and has no `.length`"
+        correct: true
+      - "`T` must be spelled in lowercase"
+      - "`length` is private on type parameters"
+      - "You must call `T()` first"
+    explain: "A type parameter lives only in the type system and is erased before the code runs. Use it where a type is expected, never as a value. Read `.length` off the real parameter `x`."
+  - id: e-gen-naming
+    question: "What do the conventional names `K` and `V` usually stand for in a generic signature?"
+    options:
+      - text: "A key type and a value type"
+        correct: true
+      - "A class type and a value type"
+      - "Two unrelated numbers"
+      - "Keywords the compiler requires"
+    explain: "`T` is a general type, `K` a key, `V` a value, `E` an element. They are conventions with no special meaning to the compiler; a descriptive name works identically."
+  - id: e-gen-interface-arg
+    question: "`const b: Box = { value: 1 }` where `interface Box<T>` gives TS2314. Why?"
+    options:
+      - text: "A generic type needs its type argument when used; `Box<number>` is required"
+        correct: true
+      - "`Box` cannot hold a number"
+      - "Interfaces cannot be generic"
+      - "`value` must be named `data`"
+    explain: "Using a generic type means supplying its argument, unless the parameter has a default. `Box` alone is incomplete — TS2314 — and `Box<number>` fixes it."
+  - id: e-gen-alias-union
+    question: "Why must `type Result<T> = { ok: true; data: T } | { ok: false; error: string }` be an alias, not an interface?"
+    options:
+      - text: "It names a union, and an interface can only describe an object shape"
+        correct: true
+      - "Interfaces cannot take a type parameter"
+      - "Aliases compile faster"
+      - "A union cannot contain objects"
+    explain: "Interfaces describe object shapes. A union of two object types is not itself an object shape, so it has to be a type alias. Both can be generic."
+  - id: e-gen-class-scope
+    question: "In `class Stack<T>`, where is the type parameter `T` usable?"
+    options:
+      - text: "Throughout the instance body — field types, method parameters and returns — but not on a static member"
+        correct: true
+      - "Only in the constructor"
+      - "Only on static members"
+      - "Only in return types"
+    explain: "A class type parameter is in scope for the whole instance body. A static member belongs to the class, not an instance, so it cannot reference `T` — that is TS2302."
+  - id: e-gen-static-param
+    question: "What does `static empty: T` inside `class Box<T>` produce?"
+    options:
+      - text: "A TS2302 error — a static member cannot reference the class type parameter"
+        correct: true
+      - "A shared value of type `T`"
+      - "Nothing; it compiles fine"
+      - "A runtime error only"
+    explain: "A static member is shared across all instances, but `T` differs per instance, so there is no single type it could be. TS2302 forbids it."
+  - id: e-gen-constructor-infer
+    question: "For `class Wrapper<T> { constructor(value: T) {...} }`, what is `new Wrapper(42)`?"
+    options:
+      - text: "`Wrapper<number>` — `T` is inferred from the constructor argument"
+        correct: true
+      - "`Wrapper<unknown>` — classes never infer"
+      - "A TS2314 error for the missing argument"
+      - "`Wrapper<any>`"
+    explain: "When the constructor takes an argument typed `T`, the compiler infers the type parameter from it, just like a function call. `new Wrapper(42)` is `Wrapper<number>`."
+  - id: e-gen-method-param
+    question: "In `class Wrapper<T> { map<U>(fn: (x: T) => U): Wrapper<U> }`, how do `T` and `U` relate?"
+    options:
+      - text: "`T` is fixed when the instance is built; `U` is chosen fresh at each `map` call"
+        correct: true
+      - "`U` must equal `T`"
+      - "Both are fixed at construction"
+      - "`U` is a typo for `T`"
+    explain: "A class type parameter is per-instance; a method type parameter is per-call. They are independent scopes, so `map` can return a `Wrapper` of a different type."
+  - id: e-gen-return-only
+    question: "`const r = make()` where `function make<T>(): T[]` gives `r` what type?"
+    options:
+      - text: "`unknown[]` — `T` appears only in the return, so there is nothing to infer it from"
+        correct: true
+      - "`any[]`"
+      - "`never[]`"
+      - "A TS2314 error"
+    explain: "Inference reads a type parameter from the arguments. `make` has none and uses `T` only in the return, so `T` falls back to `unknown`. Supply it: `make<string>()`."
+  - id: e-gen-shared-mismatch
+    question: "Why does `collect(1, \"x\")` with `function collect<T>(a: T, b: T)` error instead of inferring a union?"
+    options:
+      - text: "Both parameters share `T`; it is inferred as `number` from the first, and `\"x\"` does not fit"
+        correct: true
+      - "Generic functions take only one argument"
+      - "Strings cannot be arguments"
+      - "`collect` returns the wrong type"
+    explain: "A shared type parameter means the arguments must be the same type. `T` is `number` from the first argument, so `\"x\"` is a TS2345 mismatch. Widen `T` explicitly or use two parameters."
+  - id: e-gen-explicit-widen
+    question: "How do you make `collect<T>(a: T, b: T)` accept both `1` and `\"x\"` in one call?"
+    options:
+      - text: "Supply the type argument explicitly: `collect<string | number>(1, \"x\")`"
+        correct: true
+      - "Add `as any` to one argument"
+      - "Remove the type parameter"
+      - "It is impossible"
+    explain: "An explicit type argument overrides inference. Naming `T` as `string | number` widens the parameter so both values fit, and the result is `(string | number)[]`."
+  - id: e-gen-default-fallback
+    question: "With `interface Container<T = string>`, what is `value` in `const a: Container = { value: \"x\" }`?"
+    options:
+      - text: "`string` — the omitted argument falls back to the default"
+        correct: true
+      - "`unknown`"
+      - "`any`"
+      - "A TS2314 error"
+    explain: "A default supplies the type when the argument is omitted. `Container` with no argument uses `T = string`. Without the default this would be the TS2314 'requires 1 type argument' error."
+  - id: e-gen-default-order
+    question: "Why does `function f<T = string, U>(a: T, b: U)` fail with TS2706?"
+    options:
+      - text: "A required type parameter (`U`) follows a defaulted one (`T`); defaulted parameters must come last"
+        correct: true
+      - "A function cannot have two type parameters"
+      - "`void` return types forbid generics"
+      - "`U` needs a constraint"
+    explain: "A defaulted parameter is optional, and an optional parameter may not be followed by a required one. Reorder so required parameters come first: `<U, T = string>`."
+  - id: e-gen-default-vs-constraint
+    question: "What does `<T = string>` do, and what does it NOT do?"
+    options:
+      - text: "It sets a fallback when the argument is omitted; it does not restrict what `T` can be"
+        correct: true
+      - "It restricts `T` to `string` only"
+      - "It makes `T` equal to `any`"
+      - "It forbids omitting the argument"
+    explain: "A default is a fallback, not a constraint. It does not limit `T` — you can still pass `Container<number>`. Restricting `T` is `extends`, covered in the next part."
+  - id: e-gen-any-meaning
+    question: "What does typing a value `any` actually do?"
+    options:
+      - text: "Disables type checking for that value, so any operation is allowed"
+        correct: true
+      - "Makes it a union of every built-in type"
+      - "Restricts it to primitives"
+      - "Checks it more strictly"
+    explain: "`any` is an escape hatch that turns off checking, not a type standing for every possibility. Mistakes on an `any` compile and surface at runtime. Its safe counterpart is `unknown`."
+  - id: e-gen-generic-link
+    question: "Why does `first([1, 2, 3]).toUpperCase()` fail with `function first<T>(xs: T[]): T | undefined` but compile with an `any`-typed version?"
+    options:
+      - text: "The generic infers the result as `number | undefined` and checks `toUpperCase`; `any` turns the check off"
+        correct: true
+      - "The generic version has a syntax error"
+      - "`any` converts numbers to strings"
+      - "Arrays of numbers are forbidden with generics"
+    explain: "A generic keeps the link between argument and result, so the compiler knows the element is a number and rejects `toUpperCase`. `any` discards that link and lets the misuse through to a runtime crash."
+  - id: e-gen-any-vs-unknown
+    question: "When you genuinely do not know a value's type, what should you prefer over `any`?"
+    options:
+      - text: "`unknown` — it accepts any value but forces a check before use"
+        correct: true
+      - "`any`, because it is simpler"
+      - "`never`"
+      - "A type assertion to the expected type"
+    explain: "`unknown` is the safe counterpart to `any`: it accepts anything but allows nothing until you narrow it. `any` allows every operation with no check."
+  - id: e-gen-erasure
+    question: "What do `Stack<number>` and `Stack<string>` compile to?"
+    options:
+      - text: "The same class — the type argument is erased, and you cannot ask an instance which `T` it used"
+        correct: true
+      - "Two separate classes in the output"
+      - "A single class plus a runtime tag for `T`"
+      - "Nothing; generic classes are not emitted"
+    explain: "Generics are a compile-time overlay. Both instantiations share one emitted class; the `<number>` and `<string>` exist only during checking and leave no runtime trace."
+  - id: e-gen-prefer-generic
+    question: "When should a function that works across many types use a type parameter rather than `any`?"
+    options:
+      - text: "Almost always — a type parameter keeps every type checked while `any` abandons checking"
+        correct: true
+      - "Never; `any` is always clearer"
+      - "Only inside classes"
+      - "Only when there is exactly one argument"
+    explain: "A generic makes code general and keeps it checked; `any` makes it general by not checking. For your own code that varies by type, reach for a type parameter."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write a small typed toolkit that combines the
+    module's pieces: a generic class that stores values of one type, and a
+    generic function that searches a list and infers its element type from
+    the argument. The grader checks that it type-checks under strict and
+    prints the expected lines.
+  tasks:
+    - id: p-gen-typed-toolkit
+      title: A generic store and a generic query
+      goal: |
+        Work in `~/lab/exam-generics`. Write `toolkit.ts` with:
+
+        - a generic class `Store<T>` backed by a private `T[]`, with
+          `add(item: T): void`, `all(): T[]`, and a `get size(): number`,
+        - a generic function
+          `firstWhere<T>(items: T[], pred: (x: T) => boolean): T | undefined`
+          that returns the first element the predicate accepts, or
+          `undefined`,
+        - an `interface User { id: number; name: string }`.
+
+        Build a `new Store<User>()`, add `{ id: 1, name: "Ada" }` and
+        `{ id: 2, name: "Linus" }`, find the user whose `id` is `2` with
+        `firstWhere`, and print that user's name and the store size:
+
+        ```
+        console.log(found?.name)
+        console.log(users.size)
+        ```
+
+        The file must type-check under `strict`, and the output must be
+        exactly:
+
+        ```
+        Linus
+        2
+        ```
+      folder: /home/learner/lab/exam-generics
+      setup: |
+        mkdir -p /home/learner/lab/exam-generics
+      hints:
+        - 'Back the store with `private items: T[] = []`.'
+        - '`firstWhere` loops and returns the first match, else `undefined`.'
+        - 'Reach the name safely with `found?.name`, since the result may be `undefined`.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-generics && tsc --noEmit --strict toolkit.ts && echo clean
+          expect: clean
+        - name: It defines a generic class and a generic function
+          run: cd /home/learner/lab/exam-generics && grep -q 'class Store<T>' toolkit.ts && grep -q 'firstWhere<T>' toolkit.ts && echo ok
+          expect: ok
+        - name: Running it prints the found name and the size
+          run: cd /home/learner/lab/exam-generics && node toolkit.ts
+          expect: |
+            Linus
+            2
+      solution: |
+        mkdir -p ~/lab/exam-generics
+        cd ~/lab/exam-generics
+        cat > toolkit.ts <<'EOF'
+        class Store<T> {
+          private items: T[] = []
+          add(item: T): void {
+            this.items.push(item)
+          }
+          all(): T[] {
+            return this.items
+          }
+          get size(): number {
+            return this.items.length
+          }
+        }
+
+        function firstWhere<T>(items: T[], pred: (x: T) => boolean): T | undefined {
+          for (const item of items) {
+            if (pred(item)) return item
+          }
+          return undefined
+        }
+
+        interface User {
+          id: number
+          name: string
+        }
+
+        const users = new Store<User>()
+        users.add({ id: 1, name: "Ada" })
+        users.add({ id: 2, name: "Linus" })
+
+        const found = firstWhere(users.all(), (u) => u.id === 2)
+        console.log(found?.name)
+        console.log(users.size)
+        EOF
+        node toolkit.ts
