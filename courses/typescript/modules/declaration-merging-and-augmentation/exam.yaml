@@ -1,0 +1,328 @@
+id: declaration-merging-and-augmentation-exam
+title: "Exam: [[declaration-merging-and-augmentation]]"
+intro: |
+  Six lessons on extending types that already exist rather than writing new
+  ones. Interface merging — two interface declarations of the same name
+  combine into one type with every member, the mechanism the standard library
+  uses to assemble `Window` and `Array`, and the reason a public type you want
+  others to extend should be an `interface` and not a closed `type` alias.
+  Namespace and value merging — a namespace joined to a function, class, or
+  enum of the same name, so its exported members hang off the value, with the
+  catch that a namespace emits runtime code and so needs `tsx` rather than
+  Node's bare type-stripping. Module augmentation — `declare module "./path"`
+  reopening another module's types, the two halves it takes (the type and the
+  matching `prototype` assignment), and the side-effect import that loads them.
+  Global augmentation — `declare global` reaching the global scope to add a
+  method to a built-in or a typed variable to `globalThis`, inside a module or
+  else `TS2669`. The pitfalls — the silent accidental merge, the conflicting
+  `TS2717`, the interface-versus-alias `TS2300`. And the judgement for when to
+  augment at all: extend a type you do not own, keep the change optional, and
+  prefer a wrapper or an upstream fix when those fit better.
+
+  The questions check that you can predict what merges and what collides, read
+  the error each misuse produces, and choose augmentation only where it is the
+  right tool. The practical gives you a sandbox: combine an interface merge
+  with a module augmentation in one working file.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-dm-merge-basic
+    question: "You declare `interface Box { width: number }` and, elsewhere in the same compilation, `interface Box { height: number }`. What is the type `Box`?"
+    options:
+      - text: "One interface with both `width` and `height` — the declarations merge"
+        correct: true
+      - "An error; an interface cannot be declared twice"
+      - "`{ width: number }`; the first declaration wins"
+      - "Two separate types that happen to share a name"
+    explain: "Same-name interface declarations merge into a single type holding every member of both. This is the core mechanism of the whole module."
+  - id: e-dm-alias-collide
+    question: "What happens if you declare `type Box` twice in the same scope?"
+    options:
+      - text: "`TS2300: Duplicate identifier` — a type alias is closed and cannot merge"
+        correct: true
+      - "They merge, just like interfaces"
+      - "The second silently replaces the first"
+      - "Nothing; aliases are always independent"
+    explain: "Only interfaces merge. A type alias binds a name to one definition, so a repeat is a duplicate identifier, not a merge."
+  - id: e-dm-stdlib
+    question: "Why does interface merging matter to the standard library?"
+    options:
+      - text: "It lets `Window`, `Array`, and other built-ins be assembled from many separate `interface` blocks that combine into one type"
+        correct: true
+      - "It makes the library compile faster"
+      - "It lets the library hide members from users"
+      - "It is only used internally and never affects your code"
+    explain: "`lib.dom.d.ts` declares `Window` and `Array` across many interface blocks that merge. That same openness is what lets your code augment them."
+  - id: e-dm-missing-member
+    question: "After `interface Point { x: number }` and `interface Point { y: number }` merge, what does `const p: Point = { x: 1 }` produce?"
+    options:
+      - text: "`TS2741` — `y` is required by the merged type and is missing"
+        correct: true
+      - "Nothing; `y` is optional"
+      - "`TS2322` — type mismatch"
+      - "`y` defaults to `undefined`"
+    explain: "Both declarations contribute required members. An object missing one of them fails with `TS2741`, which proves the merge is real."
+  - id: e-dm-why-interface-public
+    question: "You are designing a public type you want consumers to be able to extend. Should it be an `interface` or a `type` alias?"
+    options:
+      - text: "An `interface` — only an interface can be reopened and merged into"
+        correct: true
+      - "A `type` alias — aliases are more flexible"
+      - "Either; they behave identically"
+      - "Neither; use a class"
+    explain: "An interface is open to merging and augmentation; a type alias is closed. Switching a public type to an interface later is a breaking change, so choose the interface up front."
+  - id: e-dm-ns-attach
+    question: "A `namespace Point` is declared beside a `class Point`. What do the namespace's `export`ed members become?"
+    options:
+      - text: "Static-style members on the class value, like `Point.origin`"
+        correct: true
+      - "Instance members available as `p.origin`"
+      - "A separate object unrelated to the class"
+      - "Private helpers invisible outside the file"
+    explain: "A namespace merges with a class of the same name, and its exported members attach to the class value. Instance members come from the class body."
+  - id: e-dm-ns-node
+    question: "Why does `node file.ts` fail with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX` when the file contains a namespace?"
+    options:
+      - text: "A namespace emits real runtime code, and Node only strips type syntax rather than compiling it"
+        correct: true
+      - "Node cannot read `.ts` files"
+      - "Namespaces are a syntax error"
+      - "The file is missing an export"
+    explain: "Node's type-stripping removes annotations but emits nothing. A namespace compiles to a runtime object, which stripping cannot produce, so it is unsupported. Use `tsx` or compile first."
+  - id: e-dm-ns-exported
+    question: "Inside a namespace merged onto a function, which members appear as properties on the function value?"
+    options:
+      - text: "Only the members marked `export`"
+        correct: true
+      - "Every member, exported or not"
+      - "Only functions, never constants"
+      - "None; namespaces never attach members"
+    explain: "Only exported namespace members merge onto the value. Anything unexported stays private to the namespace."
+  - id: e-dm-ns-which-merge
+    question: "Which of these can a namespace merge with?"
+    options:
+      - text: "A function, a class, or an enum of the same name"
+        correct: true
+      - "Only another namespace"
+      - "Only an interface"
+      - "A type alias"
+    explain: "Namespaces merge with functions, classes, and enums — all values — to add members to them. They do not merge with a type alias."
+  - id: e-dm-aug-reopen
+    question: "What does `declare module \"./emitter\"` let you do?"
+    options:
+      - text: "Reopen another module's declarations from outside and merge new members into them"
+        correct: true
+      - "Import the module without a path"
+      - "Create a brand-new module from scratch"
+      - "Delete members from the module's types"
+    explain: "Module augmentation reaches across to a module you import and merges additions into its interfaces — for example, adding a method to a class it exports."
+  - id: e-dm-aug-halves
+    question: "To add a working method to an imported class, what two halves must you write?"
+    options:
+      - text: "A `declare module` block (the type) and a `prototype` assignment (the runtime implementation)"
+        correct: true
+      - "Two `declare module` blocks"
+      - "Only the `prototype` assignment; types follow automatically"
+      - "Only the `declare module` block; the runtime follows automatically"
+    explain: "The augmentation tells the compiler the method exists; the prototype assignment makes it exist at runtime. Omit either and the method is broken in one dimension."
+  - id: e-dm-aug-ts2339
+    question: "You assign `Emitter.prototype.fire = ...` but write no `declare module` block, then call `e.fire()`. What does the compiler report?"
+    options:
+      - text: "`TS2339: Property 'fire' does not exist on type 'Emitter'`"
+        correct: true
+      - "Nothing; the prototype assignment updates the type"
+      - "`TS2717: conflicting declarations`"
+      - "`TS2669: global augmentation error`"
+    explain: "A prototype assignment changes runtime behavior, not the static type. Without the augmentation, the call is `TS2339`."
+  - id: e-dm-aug-side-effect
+    question: "Why does the app import the augmenting module with a side-effect import like `import \"./fire\"`?"
+    options:
+      - text: "So the augmentation and its `prototype` assignment load; otherwise the method type-checks but is undefined at runtime"
+        correct: true
+      - "To re-export the method to other files"
+      - "Because `declare module` requires a default import"
+      - "It is optional and changes nothing"
+    explain: "The augmenting module's top level runs `prototype.fire = ...`. If nothing imports it, that code never runs, so the method is missing at runtime even though the types claim it."
+  - id: e-dm-global-reach
+    question: "Inside `declare global`, you write `interface Array<T> { last(): T | undefined }`. What happens to the built-in `Array`?"
+    options:
+      - text: "Your member merges into the existing global `Array` interface, so `.last()` is available on every array"
+        correct: true
+      - "It replaces `Array`, dropping its other methods"
+      - "It shadows `Array` with a new local type"
+      - "Nothing; built-ins cannot be augmented"
+    explain: "The built-in `Array` is an open interface. A same-name interface in `declare global` merges into it, adding your member alongside the existing ones."
+  - id: e-dm-global-module
+    question: "A file contains only a `declare global { ... }` block and no import or export. What does the compiler say?"
+    options:
+      - text: "`TS2669` — a global augmentation must sit inside a module; add `export {}` to fix it"
+        correct: true
+      - "Nothing; the augmentation applies"
+      - "`TS2300` — duplicate identifier"
+      - "`TS2741` — missing property"
+    explain: "`declare global` is only legal inside a module. A file with no import or export is a script, so the block is `TS2669`. Adding `export {}` makes it a module."
+  - id: e-dm-global-var
+    question: "Which keyword declares a global variable inside `declare global` so it attaches to `globalThis`?"
+    options:
+      - text: "`var`"
+        correct: true
+      - "`let`"
+      - "`const`"
+      - "`global`"
+    explain: "Global variable declarations use `var`, which attaches to `globalThis`. `let` and `const` inside `declare global` do not merge onto the global object the same way."
+  - id: e-dm-pitfall-accidental
+    question: "An interface in your project suddenly requires a member you never added where you defined it. What is the likely cause?"
+    options:
+      - text: "Another declaration of the same interface name merged in a required member"
+        correct: true
+      - "A compiler bug"
+      - "`strict` mode added it"
+      - "The member was always there but hidden"
+    explain: "Same-name interfaces merge silently. A declaration elsewhere can add a required member, and the error surfaces at a use site. Distinctive names are the defence."
+  - id: e-dm-pitfall-2717
+    question: "Two merged `interface Box` declarations give the property `size` the types `number` and `string`. What results?"
+    options:
+      - text: "`TS2717` — a shared non-function member must have the same type across declarations"
+        correct: true
+      - "They merge into `number | string`"
+      - "The second type wins"
+      - "`TS2300` — duplicate identifier"
+    explain: "Merging combines members but will not reconcile disagreeing types for the same property. `TS2717` demands one type everywhere. (Methods are the exception — they form an overload set.)"
+  - id: e-dm-pitfall-kind
+    question: "Why do `interface Config` and `type Config` in the same scope produce `TS2300`?"
+    options:
+      - text: "Merging requires matching declaration kinds, and an interface and a type alias are different kinds"
+        correct: true
+      - "`Config` is a reserved word"
+      - "A type alias cannot describe an object"
+      - "They would merge under `strict`"
+    explain: "Only same-kind declarations merge. An interface and a type alias are different kinds, so a shared name is a duplicate identifier."
+  - id: e-dm-when-augment
+    question: "Which situation is the clearest case for module augmentation?"
+    options:
+      - text: "A dependency's exported type is missing a member your code needs, and you cannot edit the dependency without forking it"
+        correct: true
+      - "Renaming a function in your own module"
+      - "Two of your own interfaces should share members"
+      - "Defining a brand-new type nothing else declares"
+    explain: "Augmentation shines when you must extend a type you do not own. For your own code, a normal edit or a distinct type is clearer."
+  - id: e-dm-when-upstream
+    question: "A library is missing a member that would help everyone who uses it, not just you. What is usually the best response?"
+    options:
+      - text: "Contribute the member upstream, so every user gets it and you carry no local patch"
+        correct: true
+      - "Augment it locally and keep the patch forever"
+      - "Fork the library and maintain a copy"
+      - "Turn off type-checking for that import"
+    explain: "A general gap is best fixed upstream. Augmentation is for needs specific to your project; forking and disabling checks are worse on every axis."
+  - id: e-dm-when-optional
+    question: "Why add an augmented member as optional (`priority?: number`) rather than required?"
+    options:
+      - text: "An optional member keeps existing uses of the type valid, so the augmentation breaks nothing"
+        correct: true
+      - "Optional members run faster"
+      - "Required members are not allowed in augmentations"
+      - "It makes the member private"
+    explain: "A required member would break every existing object of that type that lacks it. An optional member is additive and non-breaking."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    files from nothing. You will combine two of the module's techniques in one
+    working program: an interface merged across two declarations, and a class
+    extended through module augmentation with a matching prototype method. The
+    grader checks that it type-checks under strict and prints the expected
+    lines.
+  tasks:
+    - id: p-dm-merge-and-augment
+      title: Merge an interface and augment an imported class
+      goal: |
+        Work in `~/lab/exam-declaration-merging-and-augmentation`. Create two files.
+
+        `core.ts` exports a class:
+
+        ```
+        export class Session {
+          events: string[] = []
+          add(e: string): void {
+            this.events.push(e)
+          }
+        }
+        ```
+
+        `app.ts` must:
+
+        - augment `./core` with a `count(): number` method via `declare module`,
+          and assign `Session.prototype.count` to return `this.events.length`,
+        - declare a local interface `Meta` **twice** — once with `id: number`,
+          once with `tag: string` — so the two merge,
+        - build `const m: Meta = { id: 1, tag: "run" }` and a `Session` with two
+          events added, then print `` `${m.id}:${m.tag}` `` and `s.count()`.
+
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        1:run
+        2
+        ```
+      folder: /home/learner/lab/exam-declaration-merging-and-augmentation
+      setup: |
+        mkdir -p /home/learner/lab/exam-declaration-merging-and-augmentation
+      hints:
+        - 'In `app.ts`: `declare module "./core" { interface Session { count(): number } }`, then `Session.prototype.count = function (this: Session) { return this.events.length }`.'
+        - 'Declare `interface Meta { id: number }` and separately `interface Meta { tag: string }` so they merge.'
+        - 'Run with `tsx app.ts`; a bare `node app.ts` would reject the class and augmentation.'
+      checks:
+        - name: The program type-checks under strict
+          run: cd /home/learner/lab/exam-declaration-merging-and-augmentation && tsc --noEmit --strict app.ts && echo clean
+          expect: clean
+        - name: It augments core with a module augmentation
+          run: cd /home/learner/lab/exam-declaration-merging-and-augmentation && grep -q 'declare module "./core"' app.ts && echo ok
+          expect: ok
+        - name: Meta is declared as two merged interfaces
+          run: cd /home/learner/lab/exam-declaration-merging-and-augmentation && grep -c 'interface Meta' app.ts
+          expect: '2'
+        - name: Running it prints the merged fields and the augmented count
+          run: cd /home/learner/lab/exam-declaration-merging-and-augmentation && tsx app.ts
+          expect: |
+            1:run
+            2
+      solution: |
+        mkdir -p ~/lab/exam-declaration-merging-and-augmentation
+        cd ~/lab/exam-declaration-merging-and-augmentation
+        cat > core.ts <<'EOF'
+        export class Session {
+          events: string[] = []
+          add(e: string): void {
+            this.events.push(e)
+          }
+        }
+        EOF
+        cat > app.ts <<'EOF'
+        import { Session } from "./core"
+
+        declare module "./core" {
+          interface Session {
+            count(): number
+          }
+        }
+
+        Session.prototype.count = function (this: Session): number {
+          return this.events.length
+        }
+
+        interface Meta {
+          id: number
+        }
+        interface Meta {
+          tag: string
+        }
+
+        const m: Meta = { id: 1, tag: "run" }
+        const s = new Session()
+        s.add("start")
+        s.add("stop")
+        console.log(`${m.id}:${m.tag}`)
+        console.log(s.count())
+        EOF
+        tsx app.ts
