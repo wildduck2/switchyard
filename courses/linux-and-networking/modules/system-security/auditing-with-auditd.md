@@ -49,7 +49,7 @@ active
 $ sudo auditctl -s
 enabled 1
 failure 1
-pid 642
+pid 481
 rate_limit 0
 backlog_limit 8192
 lost 0
@@ -70,23 +70,23 @@ loginuid_immutable 0 unlocked
 
 ```console runnable
 $ sudo ls -l /var/log/audit
-total 64
--rw-r----- 1 root adm 61327 Nov  8 09:12 audit.log
+total 232
+-rw-r----- 1 root adm 232241 Nov 10 21:14 audit.log
 
 $ sudo tail -n 1 /var/log/audit/audit.log
-type=USER_END msg=audit(1794129147.215:268): pid=1187 uid=0 auid=1000 ses=4 subj=unconfined msg='op=PAM:session_close grantors=pam_limits,pam_env,pam_env,pam_permit,pam_unix acct="root" exe="/usr/bin/sudo" hostname=? addr=? terminal=/dev/pts/0 res=success'UID="root" AUID="learner"
+type=USER_START msg=audit(1794345299.852:288): pid=1297 uid=1000 auid=1000 ses=4 subj=unconfined msg='op=PAM:session_open grantors=pam_limits,pam_env,pam_env,pam_permit,pam_umask,pam_unix acct="root" exe="/usr/lib/cargo/bin/sudo" hostname=vm addr=? terminal=/dev/pts/0 res=success'UID="learner" AUID="learner"
 ```
 
-Every line is one **record**: its `type`, then `msg=audit(TIME:SERIAL)`, the time in seconds since 1970 and a serial number, then `name=value` fields. One **event** is several records with the same time and serial. This one is `sudo` closing the PAM session of the last command. Two fields matter in nearly every record:
+Every line is one **record**: its `type`, then `msg=audit(TIME:SERIAL)`, the time in seconds since 1970 and a serial number, then `name=value` fields. One **event** is several records with the same time and serial. This one is `sudo` opening a PAM session for the `tail` itself, the last thing written before `tail` read the file. Ubuntu's `sudo` is **sudo-rs**, a rewrite in Rust, installed as `/usr/lib/cargo/bin/sudo`. Two fields matter in nearly every record:
 
-- **`uid`**: who the process is now, root here.
+- **`uid`**: who the process is running as. It's still `learner` here: `sudo` runs as root through setuid, but its real user stays the caller's until it starts the command.
 - **`auid`**: the **audit user ID**, or **login UID**: who logged in to start the session. It is set at login, by `pam_loginuid`, and `sudo`, `su` and `setuid` programs don't change it. That's the point of it: a root process still says which person it came from. `ses` is the login session's number. A process started by the system, not a login, has `auid` unset, 4294967295.
 
 The fields after `res=success` are the same IDs as names, which `auditd` adds when it writes the line, since a later reader may not have the same accounts. Reading raw lines is slow; **`ausearch`** finds events, and `-i` interprets them, turning numbers into names and times into dates:
 
 ```console runnable
 $ sudo ausearch -m USER_LOGIN -i | tail -n 1
-type=USER_LOGIN msg=audit(11/08/2026 09:12:20.904:251) : pid=1159 uid=root auid=learner ses=4 subj=unconfined msg='op=login id=learner exe=/usr/sbin/sshd-session hostname=10.0.2.2 addr=10.0.2.2 terminal=/dev/pts/0 res=success'
+type=USER_LOGIN msg=audit(11/10/26 21:14:56.781:277) : pid=1170 uid=root auid=learner ses=4 subj=unconfined msg='op=login id=learner exe=/usr/lib/openssh/sshd-session hostname=10.0.2.2 addr=10.0.2.2 terminal=/dev/pts/0 res=success'
 ```
 
 `-m` picks a record type. `vm` logs in over SSH, from 10.0.2.2, which is the node as QEMU's network shows it to the machine. The most used `ausearch` options:
@@ -100,6 +100,9 @@ type=USER_LOGIN msg=audit(11/08/2026 09:12:20.904:251) : pid=1159 uid=root auid=
 | `--success no` | Events that failed |
 | `-p PID`, `-x PROGRAM`, `-f FILE` | Events for a process, an executable, a file name |
 | `-i` | Interprets fields: names for numbers, dates for times |
+| `--input-logs` | Reads the log files even when standard input is a pipe |
+
+The last one matters in scripts. When its standard input is a pipe, `ausearch` searches what comes down the pipe instead of the log, and `aureport` does the same. Under `vm run`, or from `cron`, that pipe is empty, and both quietly find nothing.
 
 ## Watching a file
 
@@ -114,6 +117,7 @@ A **watch** records every access of a kind to a file or a directory tree. Watch 
 
 ```console runnable
 $ sudo auditctl -w /etc/hosts -p wa -k hosts-file
+Old style watch rules are slower
 
 $ sudo auditctl -l
 -w /etc/hosts -p wa -k hosts-file
@@ -123,6 +127,8 @@ $ sudo auditctl -l
 - **`-p`**: which accesses: `r` read, `w` write, `x` execute, `a` attribute change, such as `chmod` or `chown`.
 - **`-k KEY`**: a word stored with every event the rule records, to find them by. Keys are how a rule set stays searchable.
 
+`Old style watch rules are slower` is `auditctl` warning about the cost of a watch: the kernel checks it on every system call the machine makes. The system call rules further down can name the calls to check, which costs less.
+
 Change the file, then search by its key:
 
 ```console runnable
@@ -131,47 +137,52 @@ $ echo '10.0.2.50 db' | sudo tee -a /etc/hosts
 
 $ sudo ausearch -k hosts-file -i
 ----
-type=CONFIG_CHANGE msg=audit(11/08/2026 09:14:02.118:279) : auid=learner ses=4 subj=unconfined op=add_rule key=hosts-file list=exit res=yes
+type=PROCTITLE msg=audit(11/10/26 21:15:01.383:301) : proctitle=auditctl -w /etc/hosts -p wa -k hosts-file
+type=SYSCALL msg=audit(11/10/26 21:15:01.383:301) : arch=x86_64 syscall=sendto success=yes exit=1076 a0=0x4 a1=0x7fff28ffcef0 a2=0x434 a3=0x0 items=0 ppid=1340 pid=1341 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=4 comm=auditctl exe=/usr/sbin/auditctl subj=unconfined key=(null)
+type=CONFIG_CHANGE msg=audit(11/10/26 21:15:01.383:301) : auid=learner ses=4 subj=unconfined op=add_rule key=hosts-file list=exit res=yes
 ----
-type=PROCTITLE msg=audit(11/08/2026 09:14:20.560:285) : proctitle=tee -a /etc/hosts
-type=PATH msg=audit(11/08/2026 09:14:20.560:285) : item=1 name=/etc/hosts inode=2017 dev=fc:01 mode=file,644 ouid=root ogid=root rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
-type=PATH msg=audit(11/08/2026 09:14:20.560:285) : item=0 name=/etc/ inode=1793 dev=fc:01 mode=dir,755 ouid=root ogid=root rdev=00:00 nametype=PARENT cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
-type=CWD msg=audit(11/08/2026 09:14:20.560:285) : cwd=/home/learner
-type=SYSCALL msg=audit(11/08/2026 09:14:20.560:285) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x7ffe3c5a2f61 a2=O_WRONLY|O_CREAT|O_APPEND a3=0x1b6 items=2 ppid=1301 pid=1303 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts0 ses=4 comm=tee exe=/usr/bin/tee subj=unconfined key=hosts-file
+type=PROCTITLE msg=audit(11/10/26 21:15:02.285:310) : proctitle=tee -a /etc/hosts
+type=PATH msg=audit(11/10/26 21:15:02.285:310) : item=0 name=/etc/hosts inode=110 dev=fd:01 mode=file,644 ouid=root ogid=root rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(11/10/26 21:15:02.285:310) : cwd=/home/learner
+type=SYSCALL msg=audit(11/10/26 21:15:02.285:310) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x7fff498bfac0 a2=O_WRONLY|O_CREAT|O_APPEND|O_CLOEXEC a3=0x1b6 items=1 ppid=1369 pid=1370 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=4 comm=tee exe=/usr/lib/cargo/bin/coreutils/tee subj=unconfined key=hosts-file
 ```
 
-Two events. The first is the rule being added: changes to the rules are audited too. The second is the write, as five records, which read from the bottom up:
+Two events. The first is the rule being added, `auditctl` sending it to the kernel, and the `CONFIG_CHANGE` record says so: changes to the rules are audited too. The second is the write, as four records, which read from the bottom up:
 
-- **`SYSCALL`**: the system call, `openat` with `O_WRONLY|O_APPEND`, which worked (`success=yes`, and `exit=3` is the file descriptor). Who: `uid=root`, but `auid=learner`, from session 4 on `pts0`. What: `comm` is the command's name, `exe` its program.
+- **`SYSCALL`**: the system call, `openat` with `O_WRONLY|O_CREAT|O_APPEND`, which worked (`success=yes`, and `exit=3` is the file descriptor). Who: `uid=root`, but `auid=learner`, from session 4. The terminal is `pts1`, not the session's `pts0`, because `sudo` runs its command in a new pseudo-terminal of its own; the `cat` further down, run without `sudo`, is on `pts0`. What: `comm` is the command's name, `exe` its program, which is in `/usr/lib/cargo/bin/coreutils` because Ubuntu's `tee`, like most of its basic commands, comes from the Rust rewrite of coreutils.
 - **`CWD`**: the directory it ran in.
-- **`PATH`**: one record per path the call touched, the directory and the file, with each one's inode, mode and owner.
+- **`PATH`**: one record per path the call touched, here the file, with its inode, mode and owner. A call that makes a new file has a second, for the directory it goes in.
 - **`PROCTITLE`**: the whole command line.
 
 Watches record failures as well, and an attempt is often what you want to know about. Watch `/etc/shadow` for reads, and try to read it without `sudo`:
 
 ```console runnable
 $ sudo auditctl -w /etc/shadow -p r -k shadow-read
+Old style watch rules are slower
 
 $ cat /etc/shadow
 cat: /etc/shadow: Permission denied
 
 $ sudo ausearch -k shadow-read --success no -i | grep SYSCALL
-type=SYSCALL msg=audit(11/08/2026 09:15:11.031:297) : arch=x86_64 syscall=openat success=no exit=EACCES(Permission denied) a0=AT_FDCWD a1=0x7ffc61b2ef4e a2=O_RDONLY a3=0x0 items=1 ppid=1159 pid=1322 auid=learner uid=learner gid=learner euid=learner suid=learner fsuid=learner egid=learner sgid=learner fsgid=learner tty=pts0 ses=4 comm=cat exe=/usr/bin/cat subj=unconfined key=shadow-read
+type=SYSCALL msg=audit(11/10/26 21:15:03.477:321) : arch=x86_64 syscall=openat success=no exit=EACCES(Permission denied) a0=AT_FDCWD a1=0x7fff07f7cbb0 a2=O_RDONLY|O_CLOEXEC a3=0x0 items=1 ppid=1227 pid=1407 auid=learner uid=learner gid=learner euid=learner suid=learner fsuid=learner egid=learner sgid=learner fsgid=learner tty=pts0 ses=4 comm=cat exe=/usr/lib/cargo/bin/coreutils/cat subj=unconfined key=shadow-read
 ```
 
 `--format text` turns events into sentences, which is the quickest way to read many of them:
 
 ```console runnable
 $ sudo ausearch -k hosts-file --format text
-At 09:14:02 11/08/2026 learner successfully added-audit-rule key=hosts-file
-At 09:14:20 11/08/2026 learner, acting as root, successfully opened-file /etc/hosts using /usr/bin/tee
+At 21:15:01 11/10/26 learner, acting as root, successfully add_rule hosts-file using /usr/sbin/auditctl
+At 21:15:02 11/10/26 learner, acting as root, successfully opened-file /etc/hosts using /usr/lib/cargo/bin/coreutils/tee
 
 $ sudo ausearch -k shadow-read --format text
-At 09:15:01 11/08/2026 learner successfully added-audit-rule key=shadow-read
-At 09:15:11 11/08/2026 learner failed-to open-file /etc/shadow using /usr/bin/cat
+At 21:15:03 11/10/26 learner, acting as root, successfully add_rule shadow-read using /usr/sbin/auditctl
+At 21:15:03 11/10/26 learner unsuccessfully opened-file /etc/shadow using /usr/lib/cargo/bin/coreutils/cat
+At 21:15:03 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
+At 21:15:04 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
+At 21:15:04 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
 ```
 
-"learner, acting as root" is the `auid` and the `uid` together.
+"learner, acting as root" is the `auid` and the `uid` together. The `unix_chkpwd` lines are `sudo`'s: before each command, PAM's `pam_unix` checks that the account hasn't expired, and the small program it runs to do that reads `/etc/shadow`. Every `sudo` since the watch went in is there.
 
 ## Watching system calls
 
@@ -182,9 +193,11 @@ $ sudo auditctl -a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat,re
 
 $ touch notes.txt; rm notes.txt
 
-$ sudo ausearch -k delete -i --format text | tail -n 1
-At 09:16:40 11/08/2026 learner successfully deleted /home/learner/notes.txt using /usr/bin/rm
+$ sudo ausearch -k delete --format text | tail -n 1
+At 21:15:05 11/10/26 learner successfully deleted /home/learner/notes.txt using /usr/bin/gnurm
 ```
+
+The program can turn out to be `gnurm`. `rm` is one of the few basic commands this Ubuntu still takes from GNU's coreutils, and `/usr/bin/rm` is a link to it; audit names the file that really ran.
 
 - **`-a always,exit`**: add the rule to the **`exit`** list, checked as each system call returns, when its result is known, and `always` record a match (`never` is for exceptions, which go first). The other lists are `user` and `exclude`, for filtering messages from programs and dropping record types.
 - **`-F arch=b64`**: system call numbers differ between 64-bit and 32-bit calls, and a 64-bit machine runs both. A complete rule set has each rule twice, for `b64` and `b32`, or a 32-bit program gets past it.
@@ -209,22 +222,21 @@ $ sudo aureport --summary | head -n 18
 
 Summary Report
 ======================
-Range of time in logs: 11/08/2026 09:04:31.112 - 11/08/2026 09:17:02.380
-Selected time for report: 11/08/2026 09:04:31 - 11/08/2026 09:17:02.380
-Number of changes in configuration: 6
-Number of changes to accounts, groups, or roles: 0
-Number of logins: 3
+Range of time in logs: 11/10/26 11:01:41.113 - 11/10/26 21:15:07.188
+Selected time for report: 11/10/26 11:01:41 - 11/10/26 21:15:07.188
+Number of changes in configuration: 13
+Number of changes to accounts, groups, or roles: 3
+Number of logins: 1
 Number of failed logins: 0
 Number of authentications: 0
 Number of failed authentications: 0
-Number of users: 2
-Number of terminals: 6
-Number of host names: 2
-Number of executables: 9
-Number of commands: 8
-Number of files: 6
-Number of AVC's: 0
-Number of MAC events: 0
+Number of users: 3
+Number of terminals: 8
+Number of host names: 3
+Number of executables: 17
+Number of commands: 13
+Number of files: 8
+Number of AVC's: 173
 
 $ sudo aureport -k
 
@@ -232,25 +244,35 @@ Key Report
 ===============================================
 # date time key success exe auid event
 ===============================================
-1. 11/08/2026 09:14:02 hosts-file yes ? learner 279
-2. 11/08/2026 09:14:20 hosts-file yes /usr/bin/tee learner 285
-3. 11/08/2026 09:15:01 shadow-read yes ? learner 291
-4. 11/08/2026 09:15:11 shadow-read no /usr/bin/cat learner 297
-5. 11/08/2026 09:16:12 delete yes ? learner 303
-6. 11/08/2026 09:16:40 delete yes /usr/bin/rm learner 309
+1. 11/10/26 21:15:01 hosts-file yes /usr/sbin/auditctl 1000 301
+2. 11/10/26 21:15:02 hosts-file yes /usr/lib/cargo/bin/coreutils/tee 1000 310
+3. 11/10/26 21:15:03 shadow-read yes /usr/sbin/auditctl 1000 319
+4. 11/10/26 21:15:03 shadow-read no /usr/lib/cargo/bin/coreutils/cat 1000 321
+5. 11/10/26 21:15:03 shadow-read yes /usr/sbin/unix_chkpwd 1000 324
+6. 11/10/26 21:15:04 shadow-read yes /usr/sbin/unix_chkpwd 1000 329
+7. 11/10/26 21:15:04 shadow-read yes /usr/sbin/unix_chkpwd 1000 334
+8. 11/10/26 21:15:05 shadow-read yes /usr/sbin/unix_chkpwd 1000 339
+9. 11/10/26 21:15:05 delete yes /usr/sbin/auditctl 1000 343
+10. 11/10/26 21:15:05 delete yes /usr/bin/python3.14 1000 345
+11. 11/10/26 21:15:05 delete yes /usr/bin/gnurm 1000 346
+12. 11/10/26 21:15:06 shadow-read yes /usr/sbin/unix_chkpwd 1000 347
+13. 11/10/26 21:15:06 shadow-read yes /usr/sbin/unix_chkpwd 1000 352
+14. 11/10/26 21:15:06 hosts-file yes /usr/sbin/auditctl 1000 356
+15. 11/10/26 21:15:06 shadow-read yes /usr/sbin/auditctl 1000 357
+16. 11/10/26 21:15:06 delete yes /usr/sbin/auditctl 1000 358
 ```
 
-"No authentications" because `vm` logs in with a key and the learner's `sudo` needs no password, so no password was ever checked. Each report has a letter: `-l` logins, `-au` authentications, `-m` account changes, `-x` executables, `-f` files, `-u` users, `-k` keys; `--failed` and `--success` filter them, `-ts` and `-te` take a time range like `ausearch`, and `-i` interprets. The last column is the event's serial, for `ausearch -a SERIAL -i` to show it whole.
+The range starts before this boot: the log came with the machine's image, from when it was built. The `AVC`s are AppArmor's, which has a lesson of its own: it logs each profile it loads at boot as an `AVC` record with `apparmor="STATUS"`, and each refusal with `apparmor="DENIED"`. "No authentications" because `vm` logs in with a key and the learner's `sudo` needs no password, so no password was ever checked. Each report has a letter: `-l` logins, `-au` authentications, `-m` account changes, `-x` executables, `-f` files, `-u` users, `-k` keys; `--failed` and `--success` filter them, `-ts` and `-te` take a time range like `ausearch`, and `-i` interprets. The `auid` column is a number, as nothing interpreted it, and the last column is the event's serial, for `ausearch -a SERIAL -i` to show it whole. Entry 10 is nobody's typing: at the SSH login, the message of the day started Ubuntu's check for a new release in the background, `check-new-release`, a Python program. It runs as root, and as the login started it, with `learner`'s `auid`; it replaces APT's cache files by renaming a new copy over each, which the rule records.
 
 ## Rules that survive a reboot
 
-`auditctl` changes the running kernel only, and the rules are gone at the next boot. Permanent ones go in files in **`/etc/audit/rules.d`**, one rule per line, in `auditctl`'s words:
+`auditctl` changes the running kernel only, and the rules are gone at the next boot. Permanent ones go in files in **`/etc/audit/rules.d`**, one rule per line, in `auditctl`'s words. `/etc/audit` is root's alone, mode 750, so even listing it takes `sudo`:
 
 ```console runnable
-$ ls /etc/audit/rules.d
+$ sudo ls /etc/audit/rules.d
 audit.rules
 
-$ grep -v '^#' /etc/audit/rules.d/audit.rules | grep .
+$ sudo grep -v '^#' /etc/audit/rules.d/audit.rules | grep .
 -D
 -b 8192
 --backlog_wait_time 60000
@@ -271,21 +293,39 @@ $ sudo augenrules --load
 No rules
 enabled 1
 failure 1
-pid 642
+pid 481
 rate_limit 0
 backlog_limit 8192
 lost 0
 backlog 0
 backlog_wait_time 60000
 backlog_wait_time_actual 0
-loginuid_immutable 0 unlocked
+enabled 1
+failure 1
+pid 481
+rate_limit 0
+backlog_limit 8192
+lost 0
+backlog 4
+backlog_wait_time 60000
+backlog_wait_time_actual 0
+Old style watch rules are slower
+enabled 1
+failure 1
+pid 481
+rate_limit 0
+backlog_limit 8192
+lost 0
+backlog 0
+backlog_wait_time 60000
+backlog_wait_time_actual 0
 
 $ sudo auditctl -l
 -w /etc/hosts -p wa -k hosts-file
 -w /etc/shadow -p r -k shadow-read
 ```
 
-**`augenrules`** joins every `.rules` file in `rules.d`, in the order of their names, into **`/etc/audit/audit.rules`**, and `--load` loads that with `auditctl -R`; "No rules" is the `-D` at the top, printed before the new rules go in. At boot, `augenrules --load` runs as `auditd` starts, which is how the rules come back. Numbering the files orders them: `10-` for settings, `50-` for rules, `99-` for what must come last. Don't edit `audit.rules` itself, as the next `augenrules` overwrites it. Some systems load `audit.rules` directly with `auditctl -R`, and then that's the file to edit.
+**`augenrules`** joins every `.rules` file in `rules.d`, in the order of their names, into **`/etc/audit/audit.rules`**, and `--load` loads that with `auditctl -R`; "No rules" is the `-D` at the top, each status after it is `auditctl` answering one of the three settings, `-b`, `--backlog_wait_time` and `-f`, and the warning is the watches again. At boot, `augenrules --load` runs as `auditd` starts, which is how the rules come back. Numbering the files orders them: `10-` for settings, `50-` for rules, `99-` for what must come last. Don't edit `audit.rules` itself, as the next `augenrules` overwrites it. Some systems load `audit.rules` directly with `auditctl -R`, and then that's the file to edit.
 
 ## Locking the rules
 
@@ -296,6 +336,7 @@ $ echo '-e 2' | sudo tee /etc/audit/rules.d/99-finalize.rules
 -e 2
 
 $ sudo augenrules --load > /dev/null
+Old style watch rules are slower
 
 $ sudo auditctl -s | head -n 1
 enabled 2
@@ -312,7 +353,7 @@ Changing the rules now needs a reboot. That is the trade: the rules can't be tak
 `auditd`'s own settings are in **`/etc/audit/auditd.conf`**:
 
 ```console runnable
-$ grep -E '^(log_file|log_group|log_format|max_log_file|num_logs|max_log_file_action|space_left|space_left_action|admin_space_left|admin_space_left_action|disk_full_action) ' /etc/audit/auditd.conf
+$ sudo grep -E '^(log_file|log_group|log_format|max_log_file|num_logs|max_log_file_action|space_left|space_left_action|admin_space_left|admin_space_left_action|disk_full_action) ' /etc/audit/auditd.conf
 log_file = /var/log/audit/audit.log
 log_group = adm
 log_format = ENRICHED
@@ -331,20 +372,32 @@ disk_full_action = SUSPEND
 - **`max_log_file`** and **`max_log_file_action`**: at 8 MB, `ROTATE` renames `audit.log` to `audit.log.1` and so on, keeping **`num_logs`** files. `KEEP_LOGS` rotates without ever deleting, and `IGNORE`, `SYSLOG`, `SUSPEND` and `HALT` are the other choices.
 - **`space_left`** and **`admin_space_left`**: free megabytes on the log's filesystem at which `auditd` acts, first with a warning to syslog, then by suspending: it stops writing, and events are lost. **`disk_full_action`** is for no space at all. A system that must not run unaudited sets these to `SINGLE` or `HALT`.
 
-`logrotate` isn't used for this log: `auditd` rotates it itself. `auditd` also refuses to be stopped by `systemctl`, since a stopped `auditd` is the first thing an intruder wants:
+`logrotate` isn't used for this log: `auditd` rotates it itself.
+
+A stopped `auditd` is the first thing an intruder wants. So the unit that comes with the audit package, which Red Hat's systems use, sets `RefuseManualStop=yes`, and there `systemctl stop auditd` is refused. Ubuntu's unit leaves that out, and the stop works, even with the rules locked:
 
 ```console runnable
+$ systemctl show -p RefuseManualStop auditd
+RefuseManualStop=no
+
 $ sudo systemctl stop auditd
-Failed to stop auditd.service: Operation refused, unit auditd.service may be requested by dependency only (it is configured to refuse manual start/stop).
-See system logs and 'systemctl status auditd.service' for details.
+
+$ sudo auditctl -s | grep -E '^(enabled|pid)'
+enabled 2
+pid 0
+
+$ sudo systemctl start auditd
 ```
 
-`auditctl --signal` sends it what it understands: `reload` to read `auditd.conf` again, `rotate` to start a new log now, `stop` to stop, which it records as it goes. `service auditd restart` does the same through its old script.
+`enabled` is still 2, so the kernel goes on auditing. But `pid 0` means no daemon is taking the records, so they go to the kernel's own log, at a limited rate, and the audit log gets none of them. `-e 2` locks the rules, not the daemon, so on a machine like this one it's worth checking that `auditd` is running.
+
+Where the unit refuses, `auditctl --signal` sends `auditd` what it understands: `reload` to read `auditd.conf` again, `rotate` to start a new log now, `stop` to stop, which it records as it goes. `service auditd restart` does the same through its old script.
 
 Leave the virtual machine:
 
 ```console runnable
 $ exit
+logout
 ```
 
 ```quiz
@@ -479,7 +532,7 @@ explain: "Keys keep a big rule set searchable."
 - **Rules only in `auditctl`.** They're gone at the next boot; put them in `rules.d`.
 - **Editing `audit.rules`.** `augenrules` overwrites it.
 - **`-e 2` before the rules are right.** Only a reboot undoes a mistake.
-- **Stopping auditd with `systemctl`.** It refuses; use `auditctl --signal` or `service auditd`.
+- **Trusting `-e 2` to keep auditd running.** It locks the rules, not the daemon. On Ubuntu `systemctl stop auditd` works, and the log goes quiet.
 ```
 
 ## Practice
@@ -501,12 +554,12 @@ hints:
 checks:
   - name: after a reboot, a chmod of /etc/sudoers is recorded under the key
     run: |
-      vm reboot && vm run 'chmod 0440 /etc/sudoers; ausearch -k sudoers -m SYSCALL -i 2>/dev/null | grep -m1 -c "comm=chmod"'
+      vm reboot && vm run 'chmod 0440 /etc/sudoers; ausearch --input-logs -k sudoers -m SYSCALL -i 2>/dev/null | grep -m1 -c "comm=chmod"'
     expect: "1"
     timeout: 300
   - name: so is a new file in /etc/sudoers.d
     run: |
-      vm run 'touch /etc/sudoers.d/zz-test; rm /etc/sudoers.d/zz-test; ausearch -k sudoers -m SYSCALL -i 2>/dev/null | grep -m1 -c "comm=touch"'
+      vm run 'touch /etc/sudoers.d/zz-test; rm /etc/sudoers.d/zz-test; ausearch --input-logs -k sudoers -m SYSCALL -i 2>/dev/null | grep -m1 -c "comm=touch"'
     expect: "1"
     timeout: 300
 solution: |
@@ -529,7 +582,7 @@ hints:
 checks:
   - name: after a reboot, learner's deletion is recorded and a service's isn't
     run: |
-      vm reboot && vm run 'su learner -c "touch /tmp/from-learner && rm /tmp/from-learner"; systemd-run -q --wait sh -c "touch /tmp/from-service && rm /tmp/from-service"; for f in from-learner from-service; do ausearch -k delete -i 2>/dev/null | grep -m1 -c "name=/tmp/$f "; done'
+      vm reboot && vm run 'su learner -c "touch /tmp/from-learner && rm /tmp/from-learner"; systemd-run -q --wait sh -c "touch /tmp/from-service && rm /tmp/from-service"; for f in from-learner from-service; do ausearch --input-logs -k delete -i 2>/dev/null | grep -m1 -c "name=/tmp/$f "; done'
     expect: |
       1
       0

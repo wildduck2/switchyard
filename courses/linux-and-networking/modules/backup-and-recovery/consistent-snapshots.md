@@ -91,9 +91,9 @@ The writer starts in the background, in a subshell so the shell doesn't print a 
 $ ( python3 writer.py & ); until [ -s writer.pid ]; do sleep 0.1; done
 
 $ ls -l app.db*
--rw-r--r-- 1 learner learner  4096 Nov  7 23:59 app.db
--rw-r--r-- 1 learner learner 32768 Nov  7 23:59 app.db-shm
--rw-r--r-- 1 learner learner 37112 Nov  7 23:59 app.db-wal
+-rw-r--r-- 1 learner learner  4096 Nov 10 20:55 app.db
+-rw-r--r-- 1 learner learner 32768 Nov 10 20:55 app.db-shm
+-rw-r--r-- 1 learner learner 37112 Nov 10 20:55 app.db-wal
 ```
 
 The main file is one page, 4096 bytes: the header, which says the database is in WAL mode. The table and its thousand rows are in `app.db-wal`. `app.db-shm` is the **shared-memory index** of the log, which every connection maps to find pages in it; it's rebuilt from the log if it's missing, so it's never needed in a backup.
@@ -121,9 +121,9 @@ $ python3 -c 'import sqlite3; sqlite3.connect("app.db").execute("VACUUM INTO ?",
 $ python3 -c 'import sqlite3; s = sqlite3.connect("app.db"); d = sqlite3.connect("backup-api.db"); s.backup(d); d.close()'
 
 $ ls -l backup-*.db* copy-both.db*
--rw-r--r-- 1 learner learner 28672 Nov  7 23:59 backup-api.db
--rw-r--r-- 1 learner learner 28672 Nov  7 23:59 backup-vacuum.db
--rw-r--r-- 1 learner learner 28672 Nov  7 23:59 copy-both.db
+-rw-r--r-- 1 learner learner 28672 Nov 10 20:55 backup-api.db
+-rw-r--r-- 1 learner learner 28672 Nov 10 20:55 backup-vacuum.db
+-rw-r--r-- 1 learner learner 28672 Nov 10 20:55 copy-both.db
 
 $ python3 count.py backup-vacuum.db backup-api.db
 backup-vacuum.db: (1000, 4003)
@@ -138,15 +138,15 @@ Killing the writer is the crash:
 $ kill "$(cat writer.pid)"
 
 $ ls -l app.db*
--rw-r--r-- 1 learner learner  4096 Nov  7 23:59 app.db
--rw-r--r-- 1 learner learner 32768 Nov  7 23:59 app.db-shm
--rw-r--r-- 1 learner learner 37112 Nov  7 23:59 app.db-wal
+-rw-r--r-- 1 learner learner  4096 Nov 10 20:55 app.db
+-rw-r--r-- 1 learner learner 32768 Nov 10 20:55 app.db-shm
+-rw-r--r-- 1 learner learner 37112 Nov 10 20:55 app.db-wal
 
 $ python3 count.py app.db
 app.db: (1000, 4003)
 
 $ ls -l app.db*
--rw-r--r-- 1 learner learner 28672 Nov  7 23:59 app.db
+-rw-r--r-- 1 learner learner 28672 Nov 10 20:55 app.db
 ```
 
 `kill` sends `SIGTERM`, which ends Python without closing the database, so nothing checkpointed: the log and the index are still there. The next connection replays the log, and closing it checkpoints, so `app.db` is now a whole database in one file. No committed row was lost, because the log is what makes SQLite crash-safe. What a backup must not do is separate the log from the database.
@@ -236,16 +236,16 @@ during
 
 The read answered at once with the old contents. The write waited two seconds, until the thaw, and only then printed `written`. A process waiting on a frozen filesystem sleeps in state `D`, uninterruptible, and not even `kill -9` ends it before the thaw. That's the danger of freezing: freeze `/`, or the filesystem the shell's own history or log is on, and the shell that would type `fsfreeze -u` waits too. Freeze only a data filesystem, from a script that thaws it whatever happens, and keep the freeze short.
 
-The use of a freeze is a copy in between. An image taken while it's frozen is a clean filesystem, with nothing for the journal to replay:
+The use of a freeze is a copy in between. An image taken while it's frozen has everything written in its place:
 
 ```console runnable
 $ vm run 'fsfreeze -f /srv/data; dd if=/dev/vdb of=/root/data.img bs=4M status=none; fsfreeze -u /srv/data'
 
-$ vm run 'mount -o ro,loop,nouuid /root/data.img /mnt && cat /mnt/note.txt && umount /mnt'
+$ vm run 'mount -o ro,norecovery,loop,nouuid /root/data.img /mnt && cat /mnt/note.txt && umount /mnt'
 during
 ```
 
-`;` rather than `&&` before `fsfreeze -u`, so a failed copy still thaws. **`nouuid`** lets XFS mount the image although the original, with the same UUID, is mounted; and `ro` on a loop device makes the device read-only too, which XFS refuses for a filesystem whose log needs replaying. The image mounted, so the log was clean. `xfs_freeze` is the same thing under XFS's name, kept for old scripts.
+`;` rather than `&&` before `fsfreeze -u`, so a failed copy still thaws. **`nouuid`** lets XFS mount the image although the original, with the same UUID, is mounted. **`norecovery`** is needed too. A freeze writes everything out to its place, but it doesn't mark the log clean the way an unmount does, so the copy asks for its log to be replayed. XFS can't replay a log on a read-only device, so without `norecovery` this mount fails with `cannot mount /dev/loop0 read-only`. Skipping the replay is safe here, because the freeze had already written out everything the log holds. A copy taken without a freeze makes no such promise. `xfs_freeze` is the same thing under XFS's name, kept for old scripts.
 
 A freeze makes the filesystem consistent, not the programs using it: a database that has half a transaction in its own memory has half a transaction on the disk, frozen. That's still crash-consistent, which a database recovers from. Hypervisors freeze guests the same way before a snapshot: the QEMU guest agent's `guest-fsfreeze-freeze` freezes every filesystem in the guest, and runs the scripts in `/etc/qemu/fsfreeze-hook.d` first, which is where a database is told to flush.
 
@@ -255,18 +255,25 @@ A freeze holds writes up for as long as the copy takes, which for a big filesyst
 
 ```console runnable
 $ vm run 'pvcreate -q /dev/vdc && vgcreate -q data /dev/vdc && lvcreate -q -n web -L 256M data && mkfs.ext4 -q /dev/data/web && mkdir -p /srv/web && mount /dev/data/web /srv/web && echo v1 > /srv/web/index.html'
+  Physical volume "/dev/vdc" successfully created.
+  Volume group "data" successfully created
+  Logical volume "web" created.
 
 $ vm run 'lvcreate -q -s -n web-snap -L 64M data/web && mkdir -p /mnt/snap && mount -o ro /dev/data/web-snap /mnt/snap'
+  Logical volume "web-snap" created.
 
 $ vm run 'echo v2 > /srv/web/index.html; cat /srv/web/index.html /mnt/snap/index.html'
 v2
 v1
 
 $ vm run 'tar -czf /root/web.tar.gz -C /mnt/snap . && umount /mnt/snap && lvremove -q -y data/web-snap && tar -xzOf /root/web.tar.gz ./index.html'
+  Logical volume "web-snap" successfully removed.
 v1
 ```
 
-There's no `fsfreeze` in it, because `lvcreate -s` does it: it suspends the origin volume in the device mapper, and a suspend freezes the filesystem on it first. The snapshot's 64 MiB is room for the blocks the origin changes while the backup runs; if they outgrow it the snapshot becomes invalid, and the backup reads errors, which is why the snapshot is removed as soon as the copy is done. An XFS snapshot mounts with `-o ro,nouuid`, as the image did.
+Even with `-q`, each LVM command prints a line saying what it made or removed.
+
+There's no `fsfreeze` in it, because `lvcreate -s` does it: it suspends the origin volume in the device mapper, and a suspend freezes the filesystem on it first. The snapshot's 64 MiB is room for the blocks the origin changes while the backup runs; if they outgrow it the snapshot becomes invalid, and the backup reads errors, which is why the snapshot is removed as soon as the copy is done. An XFS snapshot mounts with `-o ro,norecovery,nouuid`, as the image did.
 
 ## Btrfs: snapshots sent as streams
 
@@ -304,19 +311,18 @@ At subvol /srv/pool/docs@2
 ```console runnable
 $ vm run "btrfs receive --dump -f /root/docs-2.stream | awk '{print \$1, \$2}'"
 snapshot ./docs@2
-utimes ./docs@2/
-mkfile ./docs@2/o259-9-0
-rename ./docs@2/o259-9-0
-utimes ./docs@2/
-truncate ./docs@2/plan.txt
 write ./docs@2/plan.txt
 utimes ./docs@2/plan.txt
+mkfile ./docs@2/o259-11-0
+rename ./docs@2/o259-11-0
 write ./docs@2/todo.txt
+chown ./docs@2/todo.txt
+chmod ./docs@2/todo.txt
 utimes ./docs@2/todo.txt
-end ./docs@2
+utimes ./docs@2/
 ```
 
-An incremental stream starts with `snapshot`, which tells `receive` to begin from its copy of the parent; a full one starts with `subvol`. A new file is made under a temporary name, `o` and its inode number, and renamed into place; the changed file gets only its new bytes.
+An incremental stream starts with `snapshot`, which tells `receive` to begin from its copy of the parent; a full one starts with `subvol`. The changed file gets only its new bytes, a `write` over the old ones; a file that got shorter would get a `truncate` too. A new file is made under a temporary name, `o` followed by its inode number and generation, renamed into place, and then given its owner, mode and times. The last line sets the times of the directory itself, which changed when `todo.txt` was added to it.
 
 The fourth disk stands for the backup server. Receiving the full stream and then the incremental one rebuilds both snapshots there:
 
@@ -418,7 +424,7 @@ explain: "A failed backup otherwise leaves the service stopped, or a snapshot th
 | `VACUUM INTO 'F'`, `.backup F` | A consistent copy of a live SQLite database |
 | `pg_dump`, `mysqldump --single-transaction` | A consistent dump of a live database server |
 | `fsfreeze -f MNT`, `fsfreeze -u MNT` | Freezes and thaws a mounted filesystem |
-| `mount -o ro,nouuid` | Mounts an XFS copy beside its original |
+| `mount -o ro,norecovery,nouuid` | Mounts a frozen XFS copy beside its original |
 | `lvcreate -s -n SNAP -L SIZE VG/LV` | A snapshot, freezing the filesystem for the instant |
 | `btrfs subvolume snapshot -r SRC DST` | A read-only Btrfs snapshot |
 | `btrfs send [-p PARENT] [-f FILE] SNAP` | A full or incremental stream of a snapshot |
@@ -477,7 +483,7 @@ hints:
 checks:
   - name: the image mounts read-only, with its file
     run: |
-      vm run 'mkdir -p /mnt/check && mount -o ro,loop,nouuid /root/data.img /mnt/check && cat /mnt/check/ledger.txt; umount /mnt/check 2> /dev/null'
+      vm run 'mkdir -p /mnt/check && mount -o ro,norecovery,loop,nouuid /root/data.img /mnt/check && cat /mnt/check/ledger.txt; umount /mnt/check 2> /dev/null'
     expect: ledger
     timeout: 300
   - name: /srv/data is thawed

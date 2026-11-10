@@ -84,10 +84,10 @@ $ sudo modprobe tcp_bbr
 
 $ sysctl net.ipv4.tcp_available_congestion_control net.ipv4.tcp_allowed_congestion_control
 net.ipv4.tcp_available_congestion_control = reno cubic bbr
-net.ipv4.tcp_allowed_congestion_control = reno cubic
+net.ipv4.tcp_allowed_congestion_control = reno cubic bbr
 ```
 
-BBR is available now, and still not allowed: loading an algorithm doesn't let ordinary users use it. Most of the others are for particular links: `hybla` for satellite delays, `westwood` for lossy wireless, `lp` for background transfers that give way to everything else.
+BBR is available now, and allowed as well: its module marks it as one any program may choose, as Reno and CUBIC are. Most of the others are for particular links: `hybla` for satellite delays, `westwood` for lossy wireless, `lp` for background transfers that give way to everything else.
 
 ## A link to race on
 
@@ -107,38 +107,40 @@ $ sudo tc -n sender qdisc add dev eth0 root netem delay 20ms rate 50mbit
 $ sudo tc -n receiver qdisc add dev eth0 root netem delay 20ms
 
 $ sudo ip netns exec sender ping -c 2 -q 10.120.0.1 | tail -n 1
-rtt min/avg/max/mdev = 40.211/40.268/40.325/0.057 ms
+rtt min/avg/max/mdev = 41.295/64.950/88.606/23.655 ms
 
 $ sudo ip netns exec receiver iperf3 -s -D
 ```
+
+The `max` is the first ping's: before it, the sender had to find the receiver's address with ARP, a request and a reply that went through the same two delays.
 
 `iperf3 -s -D` serves tests in the background until it's stopped. **`-C`**, on the client, chooses the congestion control for the test's connection; it's root here, through `sudo`, so it may choose any algorithm that's loaded. Both, on a clean link:
 
 ```console runnable
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -f m -C cubic | grep -E 'sender|receiver'
-[  5]   0.00-10.00  sec  57.0 MBytes  47.8 Mbits/sec    0            sender
-[  5]   0.00-10.04  sec  56.1 MBytes  46.9 Mbits/sec                  receiver
+[  5]   0.00-10.01  sec  59.1 MBytes  49.5 Mbits/sec    0            sender
+[  5]   0.00-10.58  sec  59.1 MBytes  46.9 Mbits/sec                  receiver
 
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -f m -C bbr | grep -E 'sender|receiver'
-[  5]   0.00-10.00  sec  57.2 MBytes  48.0 Mbits/sec    0            sender
-[  5]   0.00-10.04  sec  56.4 MBytes  47.1 Mbits/sec                  receiver
+[  5]   0.00-10.01  sec  59.2 MBytes  49.6 Mbits/sec    2            sender
+[  5]   0.00-10.05  sec  55.6 MBytes  46.4 Mbits/sec                  receiver
 ```
 
-Both fill the link. Now lose one packet in a hundred on the way, noise rather than crowding, and run them again:
+Both fill the link. BBR's two resent segments, the `Retr` column, are from its start, when it sends nearly three times faster than it has measured, to find out how fast the path is, and overflows netem's queue. Now lose one packet in a hundred on the way, noise rather than crowding, and run them again:
 
 ```console runnable
 $ sudo tc -n sender qdisc change dev eth0 root netem delay 20ms rate 50mbit loss 1%
 
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -f m -C cubic | grep -E 'sender|receiver'
-[  5]   0.00-10.00  sec  7.25 MBytes  6.08 Mbits/sec  132            sender
-[  5]   0.00-10.04  sec  6.88 MBytes  5.75 Mbits/sec                  receiver
+[  5]   0.00-10.01  sec  7.00 MBytes  5.86 Mbits/sec   48            sender
+[  5]   0.00-10.06  sec  6.38 MBytes  5.32 Mbits/sec                  receiver
 
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -f m -C bbr | grep -E 'sender|receiver'
-[  5]   0.00-10.00  sec  55.1 MBytes  46.2 Mbits/sec  415            sender
-[  5]   0.00-10.04  sec  54.3 MBytes  45.4 Mbits/sec                  receiver
+[  5]   0.00-10.01  sec  58.4 MBytes  48.9 Mbits/sec  403            sender
+[  5]   0.00-10.06  sec  55.5 MBytes  46.3 Mbits/sec                  receiver
 ```
 
-CUBIC lost seven-eighths of its speed: every loss cut its window to 70%, and at a 40 ms round trip it never grew back before the next one. BBR barely noticed, and sent three times as many segments again, the `Retr` column, because it kept sending at the rate it had measured, and the same 1% of a lot more is more. That's the trade: on a long, lossy path, a satellite link, a mobile network, a transfer across an ocean, BBR is far faster; it also takes no hint from a loss that really is congestion.
+CUBIC lost nearly nine-tenths of its speed: every loss cut its window to 70%, and at a 40 ms round trip it never grew back before the next one. BBR barely noticed, and resent eight times as many segments, because it kept sending at the rate it had measured, and the same 1% of a lot more is more. That's the trade: on a long, lossy path, a satellite link, a mobile network, a transfer across an ocean, BBR is far faster; it also takes no hint from a loss that really is congestion.
 
 ## Inside each one: ss -ti
 
@@ -146,13 +148,13 @@ CUBIC lost seven-eighths of its speed: every loss cut its window to 70%, and at 
 
 ```console runnable
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 8 -f m -C bbr --cport 6000 > bbr.log &
-[1] 4711
+[1] 1474
 
 $ sleep 4; sudo ip netns exec sender ss -tni sport = :6000 | grep -oE '\b(bbr|cubic) wscale|bbr:\([^)]*\)|\bcwnd:[0-9]+|pacing_rate [0-9.]+[KMG]?bps'
 bbr wscale
-bbr:(bw:48.6Mbps,mrtt:40.08,pacing_gain:1,cwnd_gain:2)
-cwnd:342
-pacing_rate 48.1Mbps
+cwnd:378
+bbr:(bw:49222216bps,mrtt:40.527,pacing_gain:1,cwnd_gain:2)
+pacing_rate 48729992bps
 
 $ wait
 [1]+  Done                       sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 8 -f m -C bbr --cport 6000 > bbr.log
@@ -160,48 +162,48 @@ $ wait
 
 The first word of `ss`'s second line is the algorithm. BBR's own part is its model:
 
-- **`bw`**: the bottleneck bandwidth, the most it's seen delivered over the last few round trips: the 50 Mbit/s netem allows, less the headers.
+- **`bw`**: the bottleneck bandwidth, the most it's seen delivered over the last few round trips, in bits a second: the 50 Mbit/s netem allows, less the headers.
 - **`mrtt`**: the least round trip it's seen, the path with no queue: netem's 40 ms.
-- **`pacing_gain`**: how fast it sends against `bw`. It cycles, a round trip at 1.25 to probe for more, one at 0.75 to drain the queue that made, then six at 1. 2.89, in the **startup** phase, is how it finds the bandwidth at the start.
+- **`pacing_gain`**: how fast it sends against `bw`. It cycles, a round trip at 1.25 to probe for more, one at 0.75 to drain the queue that made, then six at 1; this reading caught one of the six. 2.89, in the **startup** phase, is how it finds the bandwidth at the start.
 - **`cwnd_gain`**: the window is twice bandwidth × round trip, room for acknowledgements that come late.
 
-**`pacing_rate`** is the rate it spaces packets out at: BBR doesn't send a window's worth at once and wait, it sends one packet every so many microseconds. Every ten seconds it also drops to four packets in flight for a moment, **PROBE_RTT**, to measure the round trip with the queue empty again. The same reading for CUBIC:
+**`pacing_rate`** is the rate it spaces packets out at: `bw` times the gain, less 1%, a margin Linux keeps so that a queue can drain, so here 49222216 × 0.99. And `cwnd`, 378 segments, is the twice bandwidth × round trip of `cwnd_gain`, with a few more for acknowledgements that come in bunches. BBR's rate is what limits it, not the window: BBR doesn't send a window's worth at once and wait, it sends one packet every so many microseconds. Every ten seconds it also drops to four packets in flight for a moment, **PROBE_RTT**, to measure the round trip with the queue empty again. The same reading for CUBIC:
 
 ```console runnable
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 8 -f m -C cubic --cport 6001 > cubic.log &
-[1] 4733
+[1] 1517
 
 $ sleep 4; sudo ip netns exec sender ss -tni sport = :6001 | grep -oE '\b(bbr|cubic) wscale|\bcwnd:[0-9]+|\bssthresh:[0-9]+|pacing_rate [0-9.]+[KMG]?bps'
 cubic wscale
-cwnd:14
-ssthresh:13
-pacing_rate 7.92Mbps
+cwnd:9
+ssthresh:9
+pacing_rate 2965760bps
 
 $ wait
 [1]+  Done                       sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 8 -f m -C cubic --cport 6001 > cubic.log
 ```
 
-Fourteen segments in flight against BBR's 342, and `ssthresh`, where it last cut the window, just below. CUBIC has a `pacing_rate` too, which Linux computes for every connection, but sends in bursts unless a qdisc paces it.
+Nine segments in flight against BBR's 378, and `ssthresh`, where it last cut the window, the same: a loss cut it a moment before. CUBIC has a `pacing_rate` too, which Linux computes for every connection, but sends in bursts unless a qdisc paces it.
 
 ## Taking the loss away
 
-Turn the loss off and leave the bottleneck. BBR and CUBIC differ in a way the clean race above hid: what they do to the queue in front of the bottleneck. netem's queue holds 1000 packets, which at 50 Mbit/s is 230 ms; see how full each leaves it, by pinging alongside a transfer:
+Turn the loss off and leave the bottleneck. BBR and CUBIC differ in a way the clean race above hid: what they do to the queue in front of the bottleneck. netem's queue holds 1000 packets, which at 50 Mbit/s take a quarter of a second or more to drain; see how full each leaves it, by pinging alongside a transfer:
 
 ```console runnable
 $ sudo tc -n sender qdisc change dev eth0 root netem delay 20ms rate 50mbit
 
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -C cubic > /dev/null & sleep 6; sudo ip netns exec sender ping -c 3 -q 10.120.0.1 | tail -n 1; wait
-[1] 4752
-rtt min/avg/max/mdev = 268.390/270.112/271.904/1.437 ms
+[1] 1574
+rtt min/avg/max/mdev = 341.346/391.011/440.558/40.503 ms
 [1]+  Done                       sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -C cubic > /dev/null
 
 $ sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -C bbr > /dev/null & sleep 6; sudo ip netns exec sender ping -c 3 -q 10.120.0.1 | tail -n 1; wait
-[1] 4771
-rtt min/avg/max/mdev = 40.902/46.533/52.861/4.877 ms
+[1] 1595
+rtt min/avg/max/mdev = 41.833/42.397/42.925/0.446 ms
 [1]+  Done                       sudo ip netns exec sender iperf3 -c 10.120.0.1 -t 10 -C bbr > /dev/null
 ```
 
-CUBIC grows until something is lost, and with nothing lost on the way that something is the queue, full: every packet behind it, a ping, a call, a keystroke over SSH, waits a quarter of a second. That's **bufferbloat**. BBR sends at the rate the bottleneck drains, and the queue stays nearly empty. *Traffic shaping* fixes the same problem from the other side, with a qdisc such as `fq_codel` that keeps queues short whatever the sender does.
+CUBIC grows until something is lost, and with nothing lost on the way that something is the queue, full: every packet behind it, a ping, a call, a keystroke over SSH, waits a third of a second here. That's **bufferbloat**. BBR sends at the rate the bottleneck drains, and the queue stays nearly empty. *Traffic shaping* fixes the same problem from the other side, with a qdisc such as `fq_codel` that keeps queues short whatever the sender does.
 
 BBR's model is also its weakness. Two BBR connections share a link fairly; a BBR and a CUBIC connection don't: in a short queue BBR takes most of the link, since CUBIC backs off at every loss BBR causes, and in a very long one CUBIC can fill the queue and win. Linux's BBR is the first version; Google runs a third, which reacts to loss and ECN too, and isn't in the kernel yet.
 
@@ -217,7 +219,7 @@ $ sysctl net.ipv4.tcp_allowed_congestion_control
 net.ipv4.tcp_allowed_congestion_control = reno cubic bbr
 ```
 
-Making it the default also allowed it. Writing a name that isn't loaded loads its module, if it's root that writes. To keep it, the setting goes in `/etc/sysctl.d`, with the module in `/etc/modules-load.d` so it's there before the setting is read; the practice does that. Put it back:
+The default is always allowed too, whatever its module says. Writing a name that isn't loaded loads its module, if it's root that writes. To keep it, the setting goes in `/etc/sysctl.d`, with the module in `/etc/modules-load.d` so it's there before the setting is read; the practice does that. Put it back:
 
 ```console runnable
 $ sudo sysctl -w net.ipv4.tcp_congestion_control=cubic
@@ -242,7 +244,7 @@ No `-C` this time: the namespace's default chose. **For a route**: `congctl` on 
 ```console runnable
 $ sudo ip -n sender route replace 10.120.0.0/24 dev eth0 congctl cubic
 
-$ ip -n sender route
+$ sudo ip -n sender route
 10.120.0.0/24 dev eth0 scope link congctl cubic
 ```
 
@@ -257,6 +259,8 @@ net.ipv4.tcp_allowed_congestion_control = reno cubic
 $ python3 -c 'import socket; s = socket.socket(); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, b"bbr"); print(s.getsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, 16))'
 Traceback (most recent call last):
   File "<string>", line 1, in <module>
+    import socket; s = socket.socket(); s.setsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, b"bbr"); print(s.getsockopt(socket.IPPROTO_TCP, socket.TCP_CONGESTION, 16))
+                                        ~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 PermissionError: [Errno 1] Operation not permitted
 
 $ sudo sysctl -w net.ipv4.tcp_allowed_congestion_control='reno cubic bbr'
@@ -278,8 +282,8 @@ net.core.default_qdisc = fq_codel
 
 $ sudo tc -n sender qdisc replace dev eth0 root fq
 
-$ tc -n sender qdisc show dev eth0
-qdisc fq 8003: root refcnt 2 limit 10000p flow_limit 100p buckets 1024 orphan_mask 1023 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1 weights 589824 196608 65536 quantum 3028b initial_quantum 15140b low_rate_threshold 550Kbit refill_delay 40ms timer_slack 10us horizon 10s horizon_drop
+$ sudo tc -n sender qdisc show dev eth0
+qdisc fq 8003: root refcnt 3 limit 10000p flow_limit 100p buckets 1024 orphan_mask 1023 bands 3 priomap 1 2 2 2 1 2 0 0 1 1 1 1 1 1 1 1 weights 589824 196608 65536 quantum 3028b initial_quantum 15140b low_rate_threshold 550Kbit refill_delay 40ms timer_slack 10us horizon 10s horizon_drop offload_horizon 0us
 ```
 
 The sender's netem, the pretend bottleneck, is gone, and `fq` is what a real sender's card would have. **`net.core.default_qdisc`** is what a card gets when it comes up with no qdisc chosen; Ubuntu's is `fq_codel`, which keeps queues short but doesn't pace. A machine that sends with BBR sets it to `fq`. It takes effect for cards that come up after it's set, so the usual place is `/etc/sysctl.d`, read at boot; virtual links such as veth and dummy have no queue unless they're given one. `flow_limit 100p` is the most fq holds for one connection, and `horizon 10s` how far ahead a program may schedule a packet.
@@ -303,6 +307,7 @@ $ sudo ip netns pids receiver | sudo xargs kill
 $ sudo ip -all netns delete
 
 $ exit
+logout
 
 $ vm stop
 ```

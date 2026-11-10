@@ -99,7 +99,7 @@ A filesystem in a partition is normally made by naming the partition's device, `
 $ mkfs.ext4 -q -L data -d content -E offset=$((43008*512)) disk.img 43008k
 
 $ ls -ls disk.img
-4400 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 disk.img
+4400 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 disk.img
 
 $ du -h --apparent-size disk.img; du -h disk.img
 64M	disk.img
@@ -149,8 +149,8 @@ $ cmp data.img data2.img && echo same
 same
 
 $ ls -l data.img data2.img
--rw-r--r-- 1 learner learner 44040192 Nov  7 23:52 data.img
--rw-r--r-- 1 learner learner 44040192 Nov  7 23:52 data2.img
+-rw-r--r-- 1 learner learner 44040192 Nov 10 17:48 data.img
+-rw-r--r-- 1 learner learner 44040192 Nov 10 17:48 data2.img
 
 $ rm data2.img
 ```
@@ -177,9 +177,9 @@ data: 13/10752 files (7.7% non-contiguous), 1744/10752 blocks
 
 $ debugfs -R 'ls -l /' data.img | cat
 debugfs 1.47.2 (1-Jan-2025)
-      2   40755 (2)      0      0    4096  7-Nov-2026 23:52 .
-      2   40755 (2)      0      0    4096  7-Nov-2026 23:52 ..
-     11   40700 (2)      0      0   16384  7-Nov-2026 23:52 lost+found
+      2   40755 (2)      0      0    4096 10-Nov-2026 17:48 .
+      2   40755 (2)      0      0    4096 10-Nov-2026 17:48 ..
+     11   40700 (2)      0      0   16384 10-Nov-2026 17:48 lost+found
      13  100644 (1)   1000   1000      19  1-Nov-2026 12:00 hello.txt
 
 $ debugfs -R 'cat /hello.txt' data.img
@@ -209,11 +209,11 @@ $ cp disk.img copy.img; cat disk.img > cat.img; dd if=disk.img of=dd.img bs=1M s
 $ dd if=disk.img of=sparse.img bs=1M conv=sparse status=none
 
 $ ls -ls disk.img copy.img cat.img dd.img sparse.img
-65536 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 cat.img
- 4400 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 copy.img
-65536 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 dd.img
- 4400 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 disk.img
- 5120 -rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 sparse.img
+65536 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 cat.img
+ 4400 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 copy.img
+65536 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 dd.img
+ 4400 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 disk.img
+ 5120 -rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 sparse.img
 
 $ rm copy.img cat.img dd.img sparse.img
 ```
@@ -228,10 +228,10 @@ A copy is checked by comparing it with the source, and a hash is the way to comp
 
 ```console runnable
 $ sha256sum data.img
-12dd424199d09e67863511e91794a32e5c7c08900fc5d5742c491c59065948d2  data.img
+2f54952d5495e2a8d6be1b86f4b14daa542149da39329b348d123cf78f67d335  data.img
 
 $ dd if=disk.img bs=512 skip=43008 count=86016 status=none | sha256sum
-12dd424199d09e67863511e91794a32e5c7c08900fc5d5742c491c59065948d2  -
+2f54952d5495e2a8d6be1b86f4b14daa542149da39329b348d123cf78f67d335  -
 ```
 
 `dd` without `of=` writes to its standard output, so the pipe hashes the bytes as they're read, and nothing is stored. With `-` as the file name, `sha256sum` says it read standard input. The two hashes are the same, so the copy is the partition, every byte.
@@ -256,8 +256,8 @@ Writing it back into `copy.img`, the obvious command:
 $ dd if=data.img of=copy.img bs=512 seek=43008 status=none
 
 $ ls -l disk.img copy.img
--rw-r--r-- 1 learner learner 66060288 Nov  7 23:52 copy.img
--rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 disk.img
+-rw-r--r-- 1 learner learner 66060288 Nov 10 17:48 copy.img
+-rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 disk.img
 
 $ sfdisk -l copy.img
 GPT PMBR size mismatch (131071 != 129023) will be corrected by write.
@@ -280,7 +280,7 @@ copy.img1           1 129023  129023  63M ee GPT
 $ dd if=data.img of=disk.img bs=512 seek=43008 conv=notrunc status=none
 
 $ ls -l disk.img
--rw-r--r-- 1 learner learner 67108864 Nov  7 23:52 disk.img
+-rw-r--r-- 1 learner learner 67108864 Nov 10 17:48 disk.img
 
 $ sfdisk --verify disk.img
 disk.img:
@@ -327,10 +327,10 @@ $ e2image -ra data.img full.raw
 e2image 1.47.2 (1-Jan-2025)
 
 $ ls -ls data.img meta.raw meta.qcow2 full.raw
-43008 -rw-r--r-- 1 learner learner 44040192 Nov  7 23:52 data.img
-  184 -rw------- 1 learner learner 44040192 Nov  7 23:52 full.raw
-  204 -rw------- 1 learner learner   217088 Nov  7 23:52 meta.qcow2
-  176 -rw------- 1 learner learner 44040192 Nov  7 23:52 meta.raw
+43008 -rw-r--r-- 1 learner learner 44040192 Nov 10 17:48 data.img
+  184 -rw------- 1 learner learner 44040192 Nov 10 17:49 full.raw
+  204 -rw------- 1 learner learner   217088 Nov 10 17:48 meta.qcow2
+  176 -rw------- 1 learner learner 44040192 Nov 10 17:48 meta.raw
 
 $ file meta.qcow2
 meta.qcow2: QEMU QCOW Image (v2), 44040192 bytes (v2), 44040192 bytes
@@ -367,10 +367,12 @@ Plain ISO 9660 is strict about names: upper-case letters, digits and underscores
 | **Rock Ridge** | Unix names, owners, permissions, links, device files | Linux, the BSDs, macOS |
 | **Joliet** | Long Unicode names, up to 64 characters | Windows |
 
-The tool that made ISO images for decades was `mkisofs`, from cdrtools, and its fork `genisoimage`. Neither is installed here; **`xorrisofs`** is, and takes the same options. It's one of three names for the `xorriso` program: run as `xorrisofs` it behaves like `mkisofs`, as `osirrox` it extracts files, and as `xorriso` it has commands of its own.
+The tool that made ISO images for decades was `mkisofs`, from cdrtools, and its fork `genisoimage`. Both names are here, because `cloud-image-utils`, which builds the VM's seed disks, needs `genisoimage`, and `mkisofs` is a link to it. `genisoimage` has had no release in years, so this lesson uses **`xorrisofs`**, which takes the same options. It's one of three names for the `xorriso` program: run as `xorrisofs` it behaves like `mkisofs`, as `osirrox` it extracts files, and as `xorriso` it has commands of its own.
 
 ```console runnable
 $ command -v mkisofs genisoimage xorrisofs xorriso osirrox
+/usr/bin/mkisofs
+/usr/bin/genisoimage
 /usr/bin/xorrisofs
 /usr/bin/xorriso
 /usr/bin/osirrox
@@ -521,7 +523,7 @@ The images Linux distributions ship are **hybrid**: they also carry an MBR and a
 ```console runnable
 $ xorriso -indev boot.iso -report_el_torito as_mkisofs 2>/dev/null
 -V 'BOOTABLE'
---modification-date='2026110723521300'
+--modification-date='2026111017490300'
 -c '/boot.catalog'
 -b '/boot/stand-in.img'
 -no-emul-boot
@@ -547,8 +549,8 @@ ISO session  :   2 ,        64 ,        26s , ISOIMAGE
 
 $ xorriso -indev backup.iso -lsl /site -- 2>/dev/null
 total 2
--rw-r--r--    1 1000     1000            4 Nov  7 23:52 'b.txt'
--rw-r--r--    1 1000     1000            6 Nov  7 23:52 'c.txt'
+-rw-r--r--    1 1000     1000            4 Nov 10 17:49 'b.txt'
+-rw-r--r--    1 1000     1000            6 Nov 10 17:49 'c.txt'
 ```
 
 Two sessions, each 26 blocks: the second holds only the changed and new files, and a directory tree in which `a.txt` is gone. Reading the image gives the last session. **`-load session N`** reads an older one, and `osirrox` takes it too:
@@ -590,10 +592,10 @@ $ vm stop
 $ vm boot --disk a:256M --disk b:512M --disk c:512M
 
 $ vm run 'lsblk -o NAME,SIZE,TYPE /dev/vdb /dev/vdc /dev/vdd'
-NAME SIZE TYPE
-vdb  256M disk
-vdc  512M disk
-vdd  512M disk
+NAME  SIZE TYPE
+vdb   256M disk
+vdc   512M disk
+vdd   512M disk
 ```
 
 `vm run 'COMMAND'` runs a command as root in the machine, and `vm stop` throws every change away. The first disk gets a GPT with two partitions, and a filesystem with a file on the second. In an `sfdisk` script a partition can leave out its start, which then follows the last one, and its size, which then runs to the end:
@@ -604,10 +606,10 @@ $ vm run "printf 'label: gpt\nsize=64M, name=boot\nname=data\n' | sfdisk -q /dev
 $ vm run 'mkfs.ext4 -q -L data /dev/vdb2 && mount /dev/vdb2 /mnt && echo "on the real disk" > /mnt/hello.txt && umount /mnt'
 
 $ vm run 'lsblk -o NAME,SIZE,FSTYPE,LABEL /dev/vdb'
-NAME   SIZE FSTYPE LABEL
-vdb    256M
-├─vdb1  64M
-└─vdb2 191M ext4   data
+NAME    SIZE FSTYPE LABEL
+vdb     256M
+├─vdb1   64M
+└─vdb2  190M ext4   data
 ```
 
 Imaging the whole disk is `dd` with the device as `if=`. The filesystem is unmounted, so nothing changes while it's read:
@@ -625,10 +627,10 @@ $ vm run 'losetup -P --show -f /root/vdb.img'
 /dev/loop0
 
 $ vm run 'lsblk -o NAME,SIZE,FSTYPE,LABEL /dev/loop0'
-NAME      SIZE FSTYPE LABEL
-loop0     256M
-├─loop0p1  64M
-└─loop0p2 191M ext4   data
+NAME       SIZE FSTYPE LABEL
+loop0      256M
+├─loop0p1   64M
+└─loop0p2  190M ext4   data
 
 $ vm run 'mount -o ro /dev/loop0p2 /mnt && cat /mnt/hello.txt && umount /mnt'
 on the real disk
@@ -651,40 +653,41 @@ $ vm run 'sfdisk -l /dev/vdc'
 GPT PMBR size mismatch (524287 != 1048575) will be corrected by write.
 The backup GPT table is not on the end of the device.
 Disk /dev/vdc: 512 MiB, 536870912 bytes, 1048576 sectors
-Disk model: QEMU HARDDISK
 Units: sectors of 1 * 512 = 512 bytes
 Sector size (logical/physical): 512 bytes / 512 bytes
 I/O size (minimum/optimal): 512 bytes / 512 bytes
 Disklabel type: gpt
-Disk identifier: 4A6E3B1C-2D7F-4E8A-9B5C-0D1E2F3A4B5C
+Disk identifier: 2808C988-A6F0-4208-ACEA-DC389D416115
 
 Device      Start    End Sectors  Size Type
 /dev/vdc1    2048 133119  131072   64M Linux filesystem
-/dev/vdc2  133120 524254  391135  191M Linux filesystem
+/dev/vdc2  133120 522239  389120  190M Linux filesystem
 ```
 
 The disk is twice the size of the image, and the table still describes the small one: the protective MBR stops at the old end, and the backup GPT is in the middle of the disk, where the old end was. The kernel didn't re-read the table on its own; `dd` gave no sign it had written one. **`--relocate gpt-bak-std`** moves the backup to the end, and `-N 2` with the line `, +` grows partition 2 to fill the space after it:
 
 ```console runnable
 $ vm run 'sfdisk -q --relocate gpt-bak-std /dev/vdc'
+GPT PMBR size mismatch (524287 != 1048575) will be corrected by write.
+The backup GPT table is not on the end of the device. This problem will be corrected by write.
 
 $ vm run "echo ', +' | sfdisk -q -N 2 /dev/vdc"
 
 $ vm run 'partprobe /dev/vdc && lsblk -o NAME,SIZE,FSTYPE /dev/vdc'
-NAME   SIZE FSTYPE
-vdc    512M
-├─vdc1  64M
-└─vdc2 447M ext4
+NAME    SIZE FSTYPE
+vdc     512M
+├─vdc1   64M
+└─vdc2  447M ext4
 ```
 
-**`partprobe`**, from `parted`, asks the kernel to re-read the table, so the devices match it. The partition is bigger and the filesystem in it isn't: ext4 grows with `e2fsck -f` and then **`resize2fs`**, which with no size fills the partition:
+`-q` doesn't hide the two warnings from the first command, and they're what its write then fixes. **`partprobe`**, from `parted`, asks the kernel to re-read the table, so the devices match it. The partition is bigger and the filesystem in it isn't: ext4 grows with `e2fsck -f` and then **`resize2fs`**, which with no size fills the partition:
 
 ```console runnable
 $ vm run 'e2fsck -fp /dev/vdc2 && resize2fs /dev/vdc2'
-data: 12/48960 files (0.0% non-contiguous), 9245/195567 blocks
+data: 13/48640 files (0.0% non-contiguous), 7229/48640 blocks
 resize2fs 1.47.2 (1-Jan-2025)
-Resizing the filesystem on /dev/vdc2 to 457711 (1k) blocks.
-The filesystem on /dev/vdc2 is now 457711 (1k) blocks long.
+Resizing the filesystem on /dev/vdc2 to 114427 (4k) blocks.
+The filesystem on /dev/vdc2 is now 114427 (4k) blocks long.
 ```
 
 `-p` repairs whatever is safe to repair without asking, and on a clean filesystem only prints its summary. XFS grows while mounted, with `xfs_growfs`, and never shrinks.
@@ -728,7 +731,7 @@ $ vm run "xfsdump -I | grep -E 'session label|level:' | tr -s '\t' ' '"
 The inventory is on the machine being backed up, so it's lost with it; the dumps themselves are enough to restore from. `xfsrestore -t` lists what a dump holds:
 
 ```console runnable
-$ vm run 'xfsrestore -t -f /root/home.1 2>/dev/null'
+$ vm run 'xfsrestore -t -f /root/home.1 2>/dev/null | grep -v ^xfsrestore:'
 ana/plans.txt
 ben/todo.txt
 ```

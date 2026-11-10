@@ -34,11 +34,11 @@ The kernel keeps one number for the time: seconds since midnight on 1 January 19
 
 ```console runnable
 $ date +%s
-1794033929
+1794343864
 $ date
-Sat Nov  7 06:45:29 UTC 2026
+Tue Nov 10 20:51:04 UTC 2026
 $ date -u
-Sat Nov  7 06:45:29 UTC 2026
+Tue Nov 10 20:51:04 UTC 2026
 ```
 
 `-u` prints in UTC. The first line is the number the kernel holds, and the next two are the same moment printed two ways. On this node they look alike because the node's zone is UTC.
@@ -157,8 +157,8 @@ The last line is the trap. `Mars/Olympus` isn't a file, so the C library gives u
 
 ```console runnable
 $ zdump Asia/Tokyo Europe/London
-Asia/Tokyo     Sat Nov  7 15:45:33 2026 JST
-Europe/London  Sat Nov  7 06:45:33 2026 GMT
+Asia/Tokyo     Wed Nov 11 05:51:07 2026 JST
+Europe/London  Tue Nov 10 20:51:07 2026 GMT
 $ zdump -v -c 2026,2027 Europe/London | grep ' 2026 '
 Europe/London  Sun Mar 29 00:59:59 2026 UT = Sun Mar 29 00:59:59 2026 GMT isdst=0 gmtoff=0
 Europe/London  Sun Mar 29 01:00:00 2026 UT = Sun Mar 29 02:00:00 2026 BST isdst=1 gmtoff=3600
@@ -207,8 +207,8 @@ $ printf '%s\n' 1 14 1 | tzselect 2>/dev/null
 Africa/Cairo
 $ printf '%s\n' 1 14 1 | tzselect 2>&1 | grep -A 3 'will be used'
 TZ='Africa/Cairo' will be used.
-Selected time is now:	Sat Nov  7 08:45:35 EET 2026.
-Universal Time is now:	Sat Nov  7 06:45:35 UTC 2026.
+Selected time is now:	Tue Nov 10 22:51:08 EET 2026.
+Universal Time is now:	Tue Nov 10 20:51:08 UTC 2026.
 Is the above information OK?
 ```
 
@@ -224,8 +224,8 @@ When `TZ` isn't set, programs read `/etc/localtime`. It's a symbolic link to one
 $ lab
 Ubuntu 26.04 LTS
 $ timedatectl
-               Local time: Sat 2026-11-07 06:45:39 UTC
-           Universal time: Sat 2026-11-07 06:45:39 UTC
+               Local time: Tue 2026-11-10 20:51:12 UTC
+           Universal time: Tue 2026-11-10 20:51:12 UTC
                  RTC time: n/a
                 Time zone: Etc/UTC (UTC, +0000)
 System clock synchronized: no
@@ -242,7 +242,7 @@ Africa/Ceuta
 Africa/Conakry
 $ sudo timedatectl set-timezone Asia/Tokyo
 $ ls -l /etc/localtime
-lrwxrwxrwx 1 root root 32 Nov  7 15:45 /etc/localtime -> ../usr/share/zoneinfo/Asia/Tokyo
+lrwxrwxrwx 1 root root 32 Nov 11 05:51 /etc/localtime -> ../usr/share/zoneinfo/Asia/Tokyo
 $ date -d @1790000000 '+%H:%M %Z'
 23:13 JST
 $ timedatectl show -p Timezone --value
@@ -318,16 +318,16 @@ At boot the kernel reads the RTC once to set the system clock. After that the tw
 
 ```console runnable
 $ vm run 'ls -l /dev/rtc*; cat /sys/class/rtc/rtc0/name'
-lrwxrwxrwx 1 root root      4 Nov  7 06:30 /dev/rtc -> rtc0
-crw------- 1 root root 252, 0 Nov  7 06:30 /dev/rtc0
-rtc_cmos 00:01
+lrwxrwxrwx 1 root root       4 Nov 10 20:51 /dev/rtc -> rtc0
+crw-rw---- 1 root clock 247, 0 Nov 10 20:53 /dev/rtc0
+rtc_cmos PNP0B00:00
 $ vm run 'hwclock --show; date'
-2026-11-07 06:31:12.482016+00:00
-Sat Nov  7 06:31:12 UTC 2026
+2026-11-10 20:54:11.582658+00:00
+Tue Nov 10 20:54:11 UTC 2026
 $ vm run timedatectl
-               Local time: Sat 2026-11-07 06:31:14 UTC
-           Universal time: Sat 2026-11-07 06:31:14 UTC
-                 RTC time: Sat 2026-11-07 06:31:14
+               Local time: Tue 2026-11-10 20:54:21 UTC
+           Universal time: Tue 2026-11-10 20:54:21 UTC
+                 RTC time: Tue 2026-11-10 20:54:21
                 Time zone: Etc/UTC (UTC, +0000)
 System clock synchronized: no
               NTP service: active
@@ -339,17 +339,19 @@ The VM's RTC is QEMU's emulated `rtc_cmos` chip, and `RTC time` now has a value.
 Now pull the two clocks apart. `date -s` moves only the system clock:
 
 ```console runnable
-$ vm run "systemctl stop chrony; date -s '2030-01-01 12:00:00'; hwclock --show"
+$ vm run "systemctl stop chrony; date -s '2030-01-01 12:00:00'; date; hwclock --show"
 Tue Jan  1 12:00:00 UTC 2030
-2026-11-07 06:31:40.118002+00:00
+2026-11-10 20:54:27.817654+00:00
 $ vm run 'hwclock --hctosys; date'
-Sat Nov  7 06:31:44 UTC 2026
+Tue Nov 10 20:54:41 UTC 2026
 $ vm run 'hwclock --systohc; hwclock --show; cat /etc/adjtime'
-2026-11-07 06:31:47.210034+00:00
-0.000000 1794033107 0.000000
-1794033107
+2026-11-10 20:54:51.586191+00:00
+0.000000 1794344090 0.000000
+1794344090
 UTC
 ```
+
+`date -s` set the clock without a word, as this `date` is the Rust one from uutils; GNU's prints the time it has just set. The next `date` shows 2030, while the chip still says today. `--hctosys` copies the chip back into the system clock, and `--systohc` copies the system clock down to the chip.
 
 `hwclock` has two directions, and they're easy to mix up:
 

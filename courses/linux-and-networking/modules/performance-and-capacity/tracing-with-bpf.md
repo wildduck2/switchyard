@@ -43,10 +43,10 @@ resources:
 $ vm
 
 $ bpftrace --version
-bpftrace v0.24.2
+bpftrace v0.25.0
 
 $ sudo bpftrace -e 'BEGIN { printf("hello from the kernel\n"); exit(); }'
-Attaching 1 probe...
+Attached 1 probe
 hello from the kernel
 ```
 
@@ -58,12 +58,13 @@ There are thousands of places to attach, and `-l` lists them. A wildcard narrows
 
 ```console runnable
 $ sudo bpftrace -l | wc -l
-78412
+137021
 
 $ sudo bpftrace -l 'tracepoint:syscalls:sys_enter_open*'
 tracepoint:syscalls:sys_enter_open
 tracepoint:syscalls:sys_enter_open_by_handle_at
 tracepoint:syscalls:sys_enter_open_tree
+tracepoint:syscalls:sys_enter_open_tree_attr
 tracepoint:syscalls:sys_enter_openat
 tracepoint:syscalls:sys_enter_openat2
 ```
@@ -89,26 +90,38 @@ tracepoint:syscalls:sys_enter_openat
     const char * filename
     int flags
     umode_t mode
+    __data_loc char[] __filename_val
 ```
+
+`filename` is a pointer into the program's memory, not the name itself, which is why the next example needs `str()` to read it. Recent kernels add `__filename_val`, a copy of the name taken into the event.
 
 ## Who opens what
 
-Here's the first useful one. Every file opened by any program, while it runs. Ctrl-C ends it:
+Here's the first useful one: every file opened by any program, while it runs. `-c` gives it a command to start once the probes are in place, and the trace ends when that command does. Without `-c`, a trace runs until you press Ctrl-C:
 
 ```console runnable
-$ sudo timeout 3 bpftrace -e 'tracepoint:syscalls:sys_enter_openat { printf("%-14s %s\n", comm, str(args.filename)); }' & sleep 1; cat /etc/hostname > /dev/null; wait
-Attaching 1 probe...
-systemd-journal /proc/1422/cmdline
-systemd-journal /proc/1422/status
+$ sudo bpftrace -e 'tracepoint:syscalls:sys_enter_openat { printf("%-14s %s\n", comm, str(args.filename)); }' -c 'cat /etc/hostname'
+Attached 1 probe
 cat            /etc/ld.so.cache
-cat            /lib/x86_64-linux-gnu/libc.so.6
-cat            /usr/lib/locale/locale-archive
+cat            /usr/lib/x86_64-linux-gnu/libsystemd.so.0
+cat            /usr/lib/x86_64-linux-gnu/libselinux.so.1
+cat            /usr/lib/x86_64-linux-gnu/libgcc_s.so.1
+cat            /usr/lib/x86_64-linux-gnu/libm.so.6
+cat            /usr/lib/x86_64-linux-gnu/libc.so.6
+cat            /usr/lib/x86_64-linux-gnu/libpcre2-8.so.0
+cat            /proc/filesystems
+cat            /proc/self/maps
+cat            /usr/share/coreutils/locales/uucore/en-US.ftl
+cat            /usr/share/coreutils/locales/cat/en-US.ftl
 cat            /etc/hostname
+vm
 ```
 
-`comm` is the name of the current program, `args.filename` is the tracepoint's argument, and `str()` reads a string from the program's memory. `pid`, `tid`, `uid`, `cpu`, `nsecs` and `kstack` are available in the same way. You can see the `cat` from another shell, and it had no idea it was being traced.
+`comm` is the name of the current program, `args.filename` is the tracepoint's argument, and `str()` reads a string from the program's memory. The last line, `vm`, is what `cat` printed: the machine's name. Nothing else opened a file in that time, or it would be listed too.
 
-`timeout` is what stops each of these on its own in this lesson. Typing Ctrl-C does the same. A **filter**, between slashes, keeps only some events:
+This `cat` opens more than you might expect, as it's the Rust one from uutils: six libraries, two files of English messages for anything it might have to say, `/proc/filesystems`, where the SELinux library checks for its filesystem, and `/proc/self/maps`, where the C library looks up where the main thread's stack is. `pid`, `tid`, `uid`, `cpu`, `nsecs` and `kstack` are available in the same way. You can see the `cat` from another shell, and it had no idea it was being traced.
+
+`-c`, and `exit()` from a timer further on, are what stop each trace in this lesson on its own. A **filter**, between slashes, keeps only some events:
 
 ```console
 $ sudo bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "nginx"/ { printf("%s\n", str(args.filename)); }'
@@ -117,63 +130,71 @@ $ sudo bpftrace -e 'tracepoint:syscalls:sys_enter_openat /comm == "nginx"/ { pri
 Failed opens are a good one, as a program that keeps looking for a file that isn't there can be costly and is otherwise invisible. The result is only known on the way out of the call, in `sys_exit_openat`, as `args.ret`:
 
 ```console runnable
-$ sudo timeout 3 bpftrace -e 'tracepoint:syscalls:sys_exit_openat /args.ret < 0/ { printf("%s failed: %d\n", comm, args.ret); }' & sleep 1; cat /no/such/file 2> /dev/null; wait
-Attaching 1 probe...
+$ sudo bpftrace -e 'tracepoint:syscalls:sys_exit_openat /args.ret < 0/ { printf("%s failed: %d\n", comm, args.ret); }' -c 'cat /no/such/file'
+Attached 1 probe
 cat failed: -2
+cat: /no/such/file: No such file or directory
 ```
 
--2 is `ENOENT`, no such file. Knowing that it failed, you'd then want the name, which is only known on the way in. That's what's next.
+-2 is `ENOENT`, no such file, and the line after is `cat`'s own complaint, on its standard error. Knowing that it failed, you'd then want the name, which is only known on the way in. That's what's next.
 
 ## Counting
 
-`@` starts a **map**, a variable that lives in the kernel. `@[key] = count()` counts per key, and it prints when the trace ends. So this is every system call, per program, across the machine:
+`@` starts a **map**, a variable that lives in the kernel. `@[key] = count()` counts per key, and it prints when the trace ends. So this is every system call, per program, across the machine, for five seconds: `interval:s:5` fires once, five seconds after the probes are in place, and `exit()` ends the trace:
 
 ```console runnable
-$ sudo timeout 5 bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); }'
-Attaching 1 probe...
+$ sudo bpftrace -e 'tracepoint:raw_syscalls:sys_enter { @[comm] = count(); } interval:s:5 { exit(); }'
+Attached 2 probes
 
-@[systemd-timesyn]: 3
-@[sudo]: 62
-@[timeout]: 91
-@[systemd-journal]: 110
-@[sshd]: 240
-@[bpftrace]: 1120
+
+@[gmain]: 6
+@[sudo]: 8
+@[sshd-session]: 8
+@[auditd]: 17
+@[multipathd]: 29
+@[bpftrace]: 65
 ```
+
+`Attached 2 probes` counts the timer too. `bpftrace` itself is the busiest, reading its maps and checking its timer. `multipathd` and `auditd` are services that wake every so often, `sudo` is the one that started this, and `gmain` is the name of a thread rather than a program: the main loop that programs built on GLib start. `sshd-session` carries this terminal: since OpenSSH 9.8, each connection is handled by a process of that name, apart from the `sshd` that listens.
 
 Which system calls, for one program, in the same way:
 
 ```console runnable
-$ sudo timeout 4 bpftrace -e 'tracepoint:syscalls:sys_enter_* /comm == "sshd"/ { @[probe] = count(); }' | tail -n 4
-@[tracepoint:syscalls:sys_enter_close]: 12
-@[tracepoint:syscalls:sys_enter_write]: 38
-@[tracepoint:syscalls:sys_enter_read]: 41
-@[tracepoint:syscalls:sys_enter_ppoll]: 41
+$ sudo bpftrace -e 'tracepoint:syscalls:sys_enter_* /comm == "sshd-session"/ { @[probe] = count(); } interval:s:4 { exit(); }' | tail -n 4
+Attached 368 probes
+@[tracepoint:syscalls:sys_enter_getrandom]: 1
+@[tracepoint:syscalls:sys_enter_read]: 2
+@[tracepoint:syscalls:sys_enter_ppoll]: 3
+@[tracepoint:syscalls:sys_enter_rt_sigprocmask]: 6
 ```
+
+`sys_enter_*` matches one probe per system call, 368 of them, which takes a while to attach. Four seconds of an idle terminal aren't much: `ppoll` is `sshd-session` waiting for something to arrive.
 
 The whole work is done in the kernel. Those counts cost one small increment per event, and nothing's printed until the end. This is why it's so different from `strace -c`: the numbers are about the same, and the cost isn't, as the end of this lesson measures.
 
 ## Histograms
 
-Averages hide the interesting part. `hist()` puts values into power-of-two buckets, and draws them:
+Averages hide the interesting part. `hist()` puts values into power-of-two buckets, and draws them. `-c` takes one command, split at its spaces, with no quotes or `;` of its own, so two commands go into a small script for it to run:
 
 ```console runnable
-$ sudo timeout 4 bpftrace -e 'tracepoint:syscalls:sys_exit_read /args.ret > 0/ { @bytes = hist(args.ret); }' & sleep 1; dd if=/dev/zero of=/dev/null bs=4k count=100 status=none; dd if=/dev/zero of=/dev/null bs=64 count=200 status=none; wait
-Attaching 1 probe...
+$ printf '%s\n' 'dd if=/dev/zero of=/dev/null bs=4k count=100 status=none' 'dd if=/dev/zero of=/dev/null bs=64 count=200 status=none' > /tmp/two-dds.sh
+
+$ sudo bpftrace -e 'tracepoint:syscalls:sys_exit_read /args.ret > 0/ { @bytes = hist(args.ret); }' -c 'sh /tmp/two-dds.sh'
+Attached 1 probe
+
 
 @bytes:
-[1]                    2 |                                                    |
-[2, 4)                 0 |                                                    |
-[4, 8)                 4 |@                                                   |
-[8, 16)                6 |@                                                   |
-[16, 32)              10 |@@                                                  |
-[32, 64)              12 |@@@                                                 |
-[64, 128)            200 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
-[128, 256)            14 |@@@                                                 |
-[256, 512)             8 |@@                                                  |
-[512, 1K)              9 |@@                                                  |
-[1K, 2K)               6 |@                                                   |
-[2K, 4K)               1 |                                                    |
-[4K, 8K)             106 |@@@@@@@@@@@@@@@@@@@@@@@@@@@                         |
+[4, 8)                 1 |                                                    |
+[8, 16)                0 |                                                    |
+[16, 32)               2 |                                                    |
+[32, 64)               0 |                                                    |
+[64, 128)            201 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[128, 256)             0 |                                                    |
+[256, 512)             4 |@                                                   |
+[512, 1K)             13 |@@@                                                 |
+[1K, 2K)              10 |@@                                                  |
+[2K, 4K)               0 |                                                    |
+[4K, 8K)             104 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
 ```
 
 The two `dd` runs stand out at once, with everything else as background.
@@ -195,11 +216,6 @@ kretprobe:vfs_read
     delete(@start[tid]);
 }
 
-interval:s:5
-{
-    exit();
-}
-
 END
 {
     clear(@start);
@@ -210,20 +226,54 @@ EOD
 ```console runnable
 $ cd ~/lab/bpf
 
-$ sudo bpftrace readlat.bt & sleep 1; dd if=/etc/passwd of=/dev/null status=none; cat /etc/hostname /etc/os-release > /dev/null; wait
-Attaching 4 probes...
+$ printf '%s\n' 'dd if=/etc/passwd of=/dev/null status=none' 'cat /etc/hostname /etc/os-release > /dev/null' > reads.sh
+
+$ sudo bpftrace readlat.bt -c 'sh reads.sh'
+readlat.bt:10:5-24: WARNING: Return value discarded.
+    delete(@start[tid]);
+    ~~~~~~~~~~~~~~~~~~~
+Attached 3 probes
+
+
+@usecs[bpftrace]:
+[512, 1K)              1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+
+@usecs[sshd-session]:
+[32, 64)               1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+
+@usecs[sudo]:
+[32, 64)               1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[64, 128)              1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+
+@usecs[sh]:
+[8, 16)                1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[16, 32)               1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[32, 64)               1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[64, 128)              1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[128, 256)             0 |                                                    |
+[256, 512)             1 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
 
 @usecs[cat]:
-[1]                    2 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
-[2, 4)                 4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
-[4, 8)                 2 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[8, 16)                4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@           |
+[16, 32)               5 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[32, 64)               0 |                                                    |
+[64, 128)              5 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[128, 256)             3 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                     |
+[256, 512)             1 |@@@@@@@@@@                                          |
 
 @usecs[dd]:
-[2, 4)                 2 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
-[4, 8)                 1 |@@@@@@@@@@@@@@@@@@@@@@@@@@                          |
+[4, 8)                 2 |@@@@@@@@@@@@@@                                      |
+[8, 16)                7 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@|
+[16, 32)               4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[32, 64)               4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[64, 128)              4 |@@@@@@@@@@@@@@@@@@@@@@@@@@@@@                       |
+[128, 256)             3 |@@@@@@@@@@@@@@@@@@@@@@                              |
+[256, 512)             1 |@@@@@@@                                             |
 ```
 
-`interval:s:5` ends it after five seconds, so no Ctrl-C is needed, and the `/@start[tid]/` filter skips any read that started before tracing did. Those are microseconds: reads from memory. A latency histogram of a real disk often has two humps, a fast one for cache hits, and a slow one for those that went to the disk, and that's something no average could tell you.
+`-c` ends it when the script does, so no Ctrl-C is needed, and the `/@start[tid]/` filter skips any read that started before tracing did. `vfs_read` runs for every program, not only the script's, so `bpftrace`, `sudo` and `sshd-session` are there as well, each kept apart by `@usecs[comm]`. `sh` is reading `reads.sh`, and `dd` and `cat` count the reads their loader made of their libraries, as well as the files. Those are microseconds: reads from memory. A latency histogram of a real disk often has two humps, a fast one for cache hits, and a slow one for those that went to the disk, and that's something no average could tell you.
+
+The warning above the histograms is about `delete`: in this version it returns a value, whether there was anything to delete, and the script doesn't use it. That's harmless here.
 
 Because it uses a `kprobe`, that script depends on the kernel having a function named `vfs_read`, with this shape. It's a stable name, in practice, but others aren't. Prefer tracepoints when one exists.
 
@@ -232,50 +282,60 @@ Because it uses a `kprobe`, that script depends on the kernel having a function 
 `kstack` is the kernel's call stack at that moment, and `ustack` is the program's. Using them as a key shows what led to an event:
 
 ```console runnable
-$ sudo timeout 4 bpftrace -e 'kprobe:vfs_fsync_range { @[comm, kstack(3)] = count(); }' & sleep 1; sync /etc/hostname; python3 -c 'import os; f=open("/tmp/x","w"); f.write("a"); f.flush(); os.fsync(f)'; wait
-Attaching 1 probe...
+$ printf '%s\n' 'gnusync /etc/hostname' 'gnusync -d /etc/hostname' > /tmp/syncs.sh
 
-@[python3,
-    vfs_fsync_range+1
-    __x64_sys_fsync+52
-    do_syscall_64+126
+$ sudo bpftrace -e 'kprobe:ext4_sync_file { @[comm, kstack(3)] = count(); }' -c 'sh /tmp/syncs.sh'
+Attached 1 probe
+
+
+@[gnusync,
+        ext4_sync_file+1
+        __x64_sys_fsync+19
+        x64_sys_call+4686
 ]: 1
-@[sync,
-    vfs_fsync_range+1
-    __x64_sys_fsync+52
-    do_syscall_64+126
+@[gnusync,
+        ext4_sync_file+1
+        __x64_sys_fdatasync+22
+        x64_sys_call+8087
 ]: 1
 ```
+
+`kstack(3)` keeps three frames, the newest first: the probed function, where `+1` is how many bytes in, as the probe sits at its start; the system call it came from; and `x64_sys_call`, which picks the kernel's function for each system call number. `ext4_sync_file` is ext4's own code for writing a file out, and `/etc` is on ext4. GNU's `sync FILE` calls `fsync` on the file, and `sync -d` calls `fdatasync`, which may skip writing the file's times; both end up there, and the stack says which way each came in. It's GNU's, `gnusync`, because this Ubuntu's own `sync`, the uutils one, calls `sync()` for the whole machine even when it's given a file.
 
 ## How much it costs
 
 Run the same work bare, under `strace`, and under `bpftrace` counting the same thing. `dd` with a one-byte block is about as hard on a tracer as anything can be:
 
 ```console runnable
-$ time dd if=/dev/zero of=/dev/null bs=1 count=200000 status=none
+$ time dd if=/dev/zero of=/dev/null bs=1 count=20000 status=none
 
-real	0m0.412s
-user	0m0.118s
-sys	0m0.292s
+real	0m0.264s
+user	0m0.096s
+sys	0m0.146s
 
-$ time strace -c -o /dev/null dd if=/dev/zero of=/dev/null bs=1 count=200000 status=none
+$ time strace -c -o /dev/null dd if=/dev/zero of=/dev/null bs=1 count=20000 status=none
 
-real	0m29.140s
-user	0m7.201s
-sys	0m20.122s
+real	0m20.110s
+user	0m1.468s
+sys	0m11.811s
 
-$ sudo timeout 20 bpftrace -e 'tracepoint:raw_syscalls:sys_enter /comm == "dd"/ { @ = count(); } interval:s:6 { exit(); }' > /dev/null & sleep 2; time dd if=/dev/zero of=/dev/null bs=1 count=200000 status=none; wait
+$ printf '%s\n' 'time dd if=/dev/zero of=/dev/null bs=1 count=20000 status=none' > /tmp/time-dd.sh
 
-real	0m0.611s
-user	0m0.122s
-sys	0m0.488s
+$ sudo bpftrace -e 'tracepoint:raw_syscalls:sys_enter /comm == "dd"/ { @ = count(); }' -c 'bash /tmp/time-dd.sh' > /dev/null
+Attached 1 probe
+
+real	0m0.521s
+user	0m0.107s
+sys	0m0.396s
 ```
+
+The last one runs `time` from a script under `bash`, as `sh` has no `time` of its own and the other two used `bash`'s. `> /dev/null` hides the count, and `time` writes to standard error, so it still shows, after `bpftrace`'s own line about the probe.
 
 | Run | Time |
 | --- | --- |
-| Bare | 0.4 s |
-| `strace -c` | 29 s, or 70 times slower |
-| `bpftrace` | 0.6 s, or 1.5 times slower |
+| Bare | 0.26 s |
+| `strace -c` | 20 s, or 76 times slower |
+| `bpftrace` | 0.52 s, or twice as slow |
 
 Your numbers will differ, and the shape won't. `strace` stops the program at every call and switches to another process and back, and on a machine in production that alone can be an outage. BPF handles the event right there, in the kernel. That's the reason to reach for it on anything that matters. `strace` is still easier for one program on a machine you can afford to slow down.
 
@@ -303,6 +363,7 @@ There's more ready-made than `bpftrace` here. The `bpfcc-tools` and `bpftrace` p
 | `@ = hist(VALUE)` | A histogram |
 | `/comm == "NAME"/` | A filter |
 | `@start[tid] = nsecs` | Remembers the time for each thread |
+| `-c 'CMD ARGS'` | Starts a command once the probes are in, and stops when it ends |
 | `interval:s:5 { exit(); }` | Stops after 5 seconds |
 | `kstack`, `ustack` | The call stack, in the kernel or in the program |
 
@@ -393,15 +454,16 @@ hints:
 checks:
   - name: it counts a program that opens files
     run: |
-      vm run 'bpftrace /home/learner/opens.bt > /tmp/opens.out 2>&1 & sleep 1.5; cat /etc/hostname > /dev/null; wait; grep -c "^@\[cat\]:" /tmp/opens.out'
+      vm run 'bpftrace /home/learner/opens.bt > /tmp/opens.out 2>&1 & p=$!; while kill -0 $p 2> /dev/null; do cat /etc/hostname > /dev/null; sleep 0.5; done; grep -c "^@\[cat\]:" /tmp/opens.out'
     expect: |
       1
     timeout: 300
   - name: it stops by itself
     run: |
-      vm run 'timeout 12 bpftrace /home/learner/opens.bt > /dev/null 2>&1; echo $?'
+      vm run 'timeout 120 bpftrace /home/learner/opens.bt > /dev/null 2>&1; echo $?'
     expect: |
       0
+    timeout: 300
 solution: |
   vm run 'printf "%s\n" "tracepoint:syscalls:sys_enter_openat { @[comm] = count(); }" "interval:s:3 { exit(); }" > /home/learner/opens.bt'
 ```
@@ -421,15 +483,16 @@ hints:
 checks:
   - name: it counts a failed open
     run: |
-      vm run 'bpftrace /home/learner/missing.bt > /tmp/m.out 2>&1 & sleep 1.5; cat /no/such/file 2> /dev/null; wait; grep -c "^@\[cat\]:" /tmp/m.out'
+      vm run 'bpftrace /home/learner/missing.bt > /tmp/m.out 2>&1 & p=$!; while kill -0 $p 2> /dev/null; do cat /no/such/file 2> /dev/null; sleep 0.5; done; grep -c "^@\[cat\]:" /tmp/m.out'
     expect: |
       1
     timeout: 300
   - name: it ignores a successful open
     run: |
-      vm run 'bpftrace /home/learner/missing.bt > /tmp/m2.out 2>&1 & sleep 1.5; true; wait; grep -c "^@\[tail\]:" /tmp/m2.out'
+      vm run 'cp /usr/bin/dash /tmp/opener; bpftrace /home/learner/missing.bt > /tmp/m2.out 2>&1 & p=$!; while kill -0 $p 2> /dev/null; do /tmp/opener -c "read -r x < /etc/hostname"; sleep 0.5; done; grep -c "^@\[opener\]:" /tmp/m2.out'
     expect: |
       0
+    timeout: 300
   - name: it filters on the result
     run: |
       vm run 'grep -c "sys_exit_openat" /home/learner/missing.bt'

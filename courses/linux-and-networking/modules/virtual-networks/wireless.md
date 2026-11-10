@@ -57,6 +57,8 @@ $ vm
 
 $ sudo modprobe mac80211_hwsim radios=3
 
+$ until [ "$(nmcli -g TYPE,STATE device | grep -c '^wifi:disconnected')" = 3 ]; do sleep 1; done
+
 $ ip -br link | grep -E 'wlan|hwsim'
 wlan0            DOWN           02:00:00:00:00:00 <NO-CARRIER,BROADCAST,MULTICAST,UP>
 wlan1            DOWN           02:00:00:00:01:00 <NO-CARRIER,BROADCAST,MULTICAST,UP>
@@ -64,7 +66,7 @@ wlan2            DOWN           02:00:00:00:02:00 <NO-CARRIER,BROADCAST,MULTICAS
 hwsim0           DOWN           12:00:00:00:00:00 <BROADCAST,MULTICAST>
 ```
 
-`radios=3` asked for three radios, and each came with an interface. The addresses are `hwsim`'s own, the radio's number in the fifth byte. **`hwsim0`** is not a radio: it's a monitor that sees every frame any of the radios sends, which a later section uses.
+The `until` line waits for NetworkManager, which takes a few seconds to take on new cards; it's explained below. `radios=3` asked for three radios, and each came with an interface. The addresses are `hwsim`'s own, the radio's number in the fifth byte. **`hwsim0`** is not a radio: it's a monitor that sees every frame any of the radios sends, which a later section uses.
 
 The three are already `UP`, and nobody here said so. NetworkManager did: it's installed in this machine, and Ubuntu's package has it manage Wi-Fi cards and nothing else, as *NetworkManager* found:
 
@@ -74,12 +76,12 @@ DEVICE         TYPE      STATE         CONNECTION
 wlan0          wifi      disconnected  --
 wlan1          wifi      disconnected  --
 wlan2          wifi      disconnected  --
-p2p-dev-wlan0  wifi-p2p  disconnected  --
-p2p-dev-wlan1  wifi-p2p  disconnected  --
-p2p-dev-wlan2  wifi-p2p  disconnected  --
+p2p-dev-wlan0  wifi-p2p  unmanaged     --
+p2p-dev-wlan1  wifi-p2p  unmanaged     --
+p2p-dev-wlan2  wifi-p2p  unmanaged     --
 ```
 
-`disconnected` means managed, and free to join a network. The `p2p-dev-` entries are Wi-Fi Direct, which these radios support, as many cards do. Two programs configuring one card undo each other's work, so the first half of this lesson moves two of the radios where NetworkManager can't see them.
+`disconnected` means managed, and free to join a network. Right after the `modprobe`, the cards are `unmanaged` for a second, then `unavailable` while NetworkManager brings them up, and then `disconnected`, which is what the `until` line waited for. The `p2p-dev-` entries are Wi-Fi Direct, which these radios support, as many cards do. Wi-Fi Direct devices are a type of their own, `wifi-p2p`, and Ubuntu's setting, `unmanaged-devices=*,except:type:wifi,...`, doesn't list that type, so they stay unmanaged. Two programs configuring one card undo each other's work, so the first half of this lesson moves two of the radios where NetworkManager can't see them.
 
 ## Reading a radio with iw
 
@@ -94,6 +96,7 @@ phy#1
 	Interface wlan1
 		type managed
 phy#0
+		type P2P-device
 	Interface wlan0
 		type managed
 
@@ -110,12 +113,12 @@ Interface wlan1
 		0	0	0	0	0	0	0	0		0
 ```
 
-`wiphy 1` is the card, `phy1`. `txpower` is the transmit power in dBm: 20 dBm is 100 milliwatts, the most most countries allow on 2.4 GHz. The `TXQ` table is the interface's transmit queue.
+Under `phy#0` is an interface with no name, of type `P2P-device`: the Wi-Fi Direct device that `wpa_supplicant`, which NetworkManager runs, adds to a card. It has no network interface of its own, and it's what `nmcli` called `p2p-dev-wlan0`. `wiphy 1` is the card, `phy1`. `txpower` is the transmit power in dBm: 20 dBm is 100 milliwatts, the most most countries allow on 2.4 GHz. The `TXQ` table is the interface's transmit queue.
 
 A card's abilities are under **`iw phy`**, or `iw list`, the same thing; it's long, so take parts of it:
 
 ```console runnable
-$ iw phy phy1 info | grep -A 11 'Supported interface modes'
+$ iw phy phy1 info | grep -A 10 'Supported interface modes'
 	Supported interface modes:
 		 * IBSS
 		 * managed
@@ -127,7 +130,6 @@ $ iw phy phy1 info | grep -A 11 'Supported interface modes'
 		 * P2P-GO
 		 * P2P-device
 		 * outside context of a BSS
-		 * NAN
 
 $ iw phy phy1 info | grep -E '\* 24[0-9.]+ MHz'
 			* 2412.0 MHz [1] (20.0 dBm)
@@ -146,7 +148,7 @@ $ iw phy phy1 info | grep -E '\* 24[0-9.]+ MHz'
 			* 2484.0 MHz [14] (20.0 dBm) (no IR)
 ```
 
-The modes are what an interface on this card can be: a station (`managed`), an access point (`AP`), a monitor, a node of an ad-hoc network (`IBSS`) or a mesh, and the roles of Wi-Fi Direct. The second list is the 2.4 GHz band's channels, numbered in brackets, 5 MHz apart, with the most power each may use. Channels 12 to 14 say **`no IR`**: no initiating radiation. The card may listen there and answer, but not speak first: no beacons, so no access point, and no probing for networks.
+The modes are what an interface on this card can be: a station (`managed`), an access point (`AP`), a monitor, a node of an ad-hoc network (`IBSS`) or a mesh, the roles of Wi-Fi Direct, and `outside context of a BSS`, 802.11p, which cars use to talk to each other and to the roadside without joining a network. The second list is the 2.4 GHz band's channels, numbered in brackets, 5 MHz apart, with the most power each may use. Channels 12 to 14 say **`no IR`**: no initiating radiation. The card may listen there and answer, but not speak first: no beacons, so no access point, and no probing for networks.
 
 ## The regulatory domain
 
@@ -156,6 +158,7 @@ Which channels a radio may use, and how loudly, is the law of the country it's i
 $ iw reg get
 global
 country 00: DFS-UNSET
+	(755 - 928 @ 2), (N/A, 20), (N/A), PASSIVE-SCAN
 	(2402 - 2472 @ 40), (N/A, 20), (N/A)
 	(2457 - 2482 @ 20), (N/A, 20), (N/A), AUTO-BW, PASSIVE-SCAN
 	(2474 - 2494 @ 20), (N/A, 20), (N/A), NO-OFDM, PASSIVE-SCAN
@@ -166,7 +169,7 @@ country 00: DFS-UNSET
 	(57240 - 63720 @ 2160), (N/A, 0), (N/A)
 ```
 
-Country **`00`** is the **world domain**, what a machine that doesn't know where it is may do anywhere: only what every country allows. Each rule is a frequency range in MHz with the widest channel allowed in it, then the antenna gain and the power in dBm, then the time a radar check takes. `PASSIVE-SCAN` is the `no IR` above. `DFS` is **dynamic frequency selection**: those 5 GHz channels are shared with weather and military radar, and a radio must listen for radar before using one and leave when it hears it.
+Country **`00`** is the **world domain**, what a machine that doesn't know where it is may do anywhere: only what every country allows. Each rule is a frequency range in MHz with the widest channel allowed in it, then the antenna gain and the power in dBm, then the time a radar check takes. The first range, below 1 GHz, is for 802.11ah, a slow Wi-Fi with a long reach that's made for sensors, and the last, near 60 GHz, for 802.11ad, fast across a room and no further. `PASSIVE-SCAN` is the `no IR` above. `DFS` is **dynamic frequency selection**: those 5 GHz channels are shared with weather and military radar, and a radio must listen for radar before using one and leave when it hears it.
 
 The rules for every country come from the **wireless-regdb** package, as `/lib/firmware/regulatory.db`, signed so the kernel can trust it. Set a country:
 
@@ -179,7 +182,7 @@ country DE: DFS-ETSI
 	(2400 - 2483 @ 40), (N/A, 20), (N/A)
 	(5150 - 5250 @ 80), (N/A, 23), (N/A), NO-OUTDOOR, AUTO-BW
 
-$ iw phy phy1 info | grep -E '\[1[234]\]'
+$ iw phy phy1 info | grep -E '24[0-9.]+ MHz \[1[234]\]'
 			* 2467.0 MHz [12] (20.0 dBm)
 			* 2472.0 MHz [13] (20.0 dBm)
 			* 2484.0 MHz [14] (disabled)
@@ -201,7 +204,7 @@ $ sudo ip netns add ap
 $ sudo ip netns add sta
 
 $ sudo ip link set wlan0 netns ap
-RTNETLINK answers: Invalid argument
+Error: The interface netns is immutable.
 ```
 
 Its interfaces belong to the card, so the card moves, with **`iw phy NAME set netns`**, and takes its interfaces with it:
@@ -222,7 +225,7 @@ phy#2
 $ nmcli device | grep -E 'DEVICE|wlan'
 DEVICE         TYPE      STATE         CONNECTION
 wlan2          wifi      disconnected  --
-p2p-dev-wlan2  wifi-p2p  disconnected  --
+p2p-dev-wlan2  wifi-p2p  unmanaged     --
 ```
 
 `iw dev` shows only the cards in the namespace it runs in, and NetworkManager, which runs in the first, has lost `wlan0` and `wlan1`. The radios still hear each other: a namespace divides the network stack, not the simulated air.
@@ -262,7 +265,6 @@ Start it in the access point's namespace, in the background with `-B`:
 
 ```console runnable
 $ sudo ip netns exec ap hostapd -B /etc/hostapd/lab.conf
-Configuration file: /etc/hostapd/lab.conf
 wlan0: interface state UNINITIALIZED->ENABLED
 wlan0: AP-ENABLED
 
@@ -292,6 +294,7 @@ BSS 02:00:00:00:00:00(on wlan1)
 		 * Group cipher: CCMP
 		 * Pairwise ciphers: CCMP
 		 * Authentication suites: PSK
+		 * SSID List
 ```
 
 **`iw dev wlan1 scan`** goes over the channels, listening for beacons and sending probes where it may, and prints every network it heard, here one:
@@ -330,7 +333,10 @@ $ sudo chmod 600 /etc/wpa_supplicant/lab.conf
 
 $ sudo ip netns exec sta wpa_supplicant -B -i wlan1 -c /etc/wpa_supplicant/lab.conf
 Successfully initialized wpa_supplicant
+rfkill: Cannot get wiphy information
 ```
+
+The `rfkill` line is `wpa_supplicant` looking for the card's radio switch, which it can't find from inside the namespace. Joining a network doesn't need it, so it does no harm.
 
 Joining takes a moment. **`wpa_cli`** talks to the running `wpa_supplicant` through the control socket; wait until it says `COMPLETED`, then read the link:
 
@@ -363,7 +369,7 @@ Connected to 02:00:00:00:00:00 (on wlan1)
 The access point sees it from the other end. **`iw dev wlan0 station dump`** lists the stations an access point has, and `hostapd_cli`, `hostapd`'s control program, lists them too:
 
 ```console runnable
-$ sudo ip netns exec ap iw dev wlan0 station dump | grep -E 'Station|authorized|authenticated|associated'
+$ sudo ip netns exec ap iw dev wlan0 station dump | grep -E 'Station|authorized|authenticated|associated:'
 Station 02:00:00:00:01:00 (on wlan0)
 	authorized:	yes
 	authenticated:	yes
@@ -386,14 +392,16 @@ $ sudo ip netns exec sta ip addr add 10.77.0.2/24 dev wlan1
 
 $ sudo ip netns exec sta ping -c 3 10.77.0.1
 PING 10.77.0.1 (10.77.0.1) 56(84) bytes of data.
-64 bytes from 10.77.0.1: icmp_seq=1 ttl=64 time=0.214 ms
-64 bytes from 10.77.0.1: icmp_seq=2 ttl=64 time=0.155 ms
-64 bytes from 10.77.0.1: icmp_seq=3 ttl=64 time=0.160 ms
+64 bytes from 10.77.0.1: icmp_seq=1 ttl=64 time=10.7 ms
+64 bytes from 10.77.0.1: icmp_seq=2 ttl=64 time=2.84 ms
+64 bytes from 10.77.0.1: icmp_seq=3 ttl=64 time=4.23 ms
 
 --- 10.77.0.1 ping statistics ---
-3 packets transmitted, 3 received, 0% packet loss, time 2042ms
-rtt min/avg/max/mdev = 0.155/0.176/0.214/0.026 ms
+3 packets transmitted, 3 received, 0% packet loss, time 2006ms
+rtt min/avg/max/mdev = 2.842/5.932/10.728/3.437 ms
 ```
+
+Milliseconds, between two radios in one machine, because the virtual machine's processor is emulated. The first is the slowest, as it also waits for ARP to find the access point's address.
 
 What went over the simulated air is on `hwsim0`, which hears every frame in **radiotap** form, the 802.11 frame with a header of how it was received. Bring it up and read two beacons:
 
@@ -401,21 +409,21 @@ What went over the simulated air is on `hwsim0`, which hears every frame in **ra
 $ sudo ip link set hwsim0 up
 
 $ sudo tcpdump -i hwsim0 -n -c 2 type mgt subtype beacon 2>/dev/null
-14:02:11.120431 1.0 Mb/s 2437 MHz 11g Beacon (lab-net) [1.0* 2.0* 5.5* 11.0* 6.0 9.0 12.0 18.0 Mbit] ESS CH: 6, PRIVACY
-14:02:11.222847 1.0 Mb/s 2437 MHz 11g Beacon (lab-net) [1.0* 2.0* 5.5* 11.0* 6.0 9.0 12.0 18.0 Mbit] ESS CH: 6, PRIVACY
+21:20:47.104516 1794345647104512us tsft 1.0 Mb/s 2437 MHz 11b Beacon (lab-net) [1.0* 2.0* 5.5* 11.0* 6.0 9.0 12.0 18.0 Mbit] ESS CH: 6, PRIVACY
+21:20:47.206687 1794345647206685us tsft 1.0 Mb/s 2437 MHz 11b Beacon (lab-net) [1.0* 2.0* 5.5* 11.0* 6.0 9.0 12.0 18.0 Mbit] ESS CH: 6, PRIVACY
 ```
 
-A tenth of a second apart, at the slowest rate so every card can hear it, with the name, the rates, the channel and `PRIVACY`. Now the ping's frames; the parentheses run a ping in the background while `tcpdump` listens:
+A tenth of a second apart, at the slowest rate, 1 Mb/s, in the oldest modulation, `11b`, so that every card can hear it, with the name, the rates, the channel and `PRIVACY`. **`tsft`** is the radio's clock, the timing synchronization function in microseconds, which radiotap carries with each frame and `hwsim` takes from the system clock. Now the ping's frames; the parentheses run a ping in the background while `tcpdump` listens:
 
 ```console runnable
 $ (sudo ip netns exec sta ping -c 4 -i 0.2 10.77.0.1 > /dev/null & sudo tcpdump -i hwsim0 -n -c 4 type data 2>/dev/null)
-14:02:15.401285 54.0 Mb/s 2437 MHz 11g Data IV:    5 Pad 20 KeyID 0
-14:02:15.401327 54.0 Mb/s 2437 MHz 11g Data IV:    5 Pad 20 KeyID 0
-14:02:15.601803 54.0 Mb/s 2437 MHz 11g Data IV:    6 Pad 20 KeyID 0
-14:02:15.601839 54.0 Mb/s 2437 MHz 11g Data IV:    6 Pad 20 KeyID 0
+21:20:48.172109 1794345648172099us tsft 54.0 Mb/s 2437 MHz 11g Data IV:  c Pad 20 KeyID 0
+21:20:48.172821 1794345648172820us tsft 54.0 Mb/s 2437 MHz 11g Data IV:  5 Pad 20 KeyID 0
+21:20:48.371864 1794345648371859us tsft 54.0 Mb/s 2437 MHz 11g Data IV:  d Pad 20 KeyID 0
+21:20:48.372630 1794345648372629us tsft 54.0 Mb/s 2437 MHz 11g Data IV:  6 Pad 20 KeyID 0
 ```
 
-No ICMP: each frame is **encrypted**, and all `tcpdump` can read is the CCMP header, `IV`, the packet number that keeps every frame's encryption different. Someone in radio range with the passphrase who saw the station's handshake could decrypt them, which is why WPA2-Personal is for homes, and offices use WPA-EAP, where each user's keys come from their own password. On `wlan0` or `wlan1`, after the radio has decrypted them, the same frames are ordinary pings.
+No ICMP: each frame is **encrypted**, and all `tcpdump` can read is the CCMP header, `IV`, the packet number that keeps every frame's encryption different. Each end counts its own, so the requests and the replies carry two different series. Someone in radio range with the passphrase who saw the station's handshake could decrypt them, which is why WPA2-Personal is for homes, and offices use WPA-EAP, where each user's keys come from their own password. On `wlan0` or `wlan1`, after the radio has decrypted them, the same frames are ordinary pings.
 
 ## Joining with NetworkManager
 
@@ -434,10 +442,10 @@ IN-USE  BSSID              SSID     MODE   CHAN  RATE       SIGNAL  BARS  SECURI
 
 ```console runnable
 $ sudo nmcli connection add type wifi ifname wlan2 con-name lab ssid lab-net wifi-sec.key-mgmt wpa-psk wifi-sec.psk correct-horse-42 ipv4.method manual ipv4.addresses 10.77.0.3/24 ipv6.method disabled
-Connection 'lab' (0b3e4c2a-6f1d-4c56-9a8e-2d7f5b1c9e40) successfully added.
+Connection 'lab' (adf0e31c-c4ea-4867-9170-b9c28896b86a) successfully added.
 
 $ sudo nmcli connection up lab
-Connection successfully activated (D-Bus active path: /org/freedesktop/NetworkManager/ActiveConnection/2)
+Connection successfully activated (D-Bus active path: /org/freedesktop/NetworkManager/ActiveConnection/1)
 
 $ nmcli -f GENERAL.STATE,GENERAL.CONNECTION,IP4.ADDRESS device show wlan2
 GENERAL.STATE:                          100 (connected)
@@ -452,31 +460,33 @@ IP4.ADDRESS[1]:                         10.77.0.3/24
 | `wifi-sec.psk` | The passphrase, or the 64 hex digits of the key |
 | `ipv4.method manual`, `ipv4.addresses` | A fixed address instead of DHCP |
 
-NetworkManager ran its own `wpa_supplicant` for this; it's the program that joins networks for NetworkManager too. The connection is a file, and comes back at every boot, joining whenever the network is in range:
+NetworkManager ran its own `wpa_supplicant` for this; it's the program that joins networks for NetworkManager too. The connection is saved, and comes back at every boot, joining whenever the network is in range. On this Ubuntu it's saved through **netplan**, not in a file of NetworkManager's own:
 
 ```console runnable
-$ sudo sed -n '/^\[wifi/,/^$/p' /etc/NetworkManager/system-connections/lab.nmconnection
-[wifi]
-mode=infrastructure
-ssid=lab-net
+$ nmcli -g NAME,FILENAME connection show | grep '^lab:'
+lab:/run/NetworkManager/system-connections/netplan-NM-adf0e31c-c4ea-4867-9170-b9c28896b86a-lab-net.nmconnection
 
-[wifi-security]
-key-mgmt=wpa-psk
-psk=correct-horse-42
+$ sudo ls /etc/NetworkManager/system-connections
 
+$ sudo grep -h -A 4 'access-points:' -r /etc/netplan
+      access-points:
+        "lab-net":
+          auth:
+            key-management: "psk"
+            password: "correct-horse-42"
 ```
 
-The passphrase is in it as typed, which is why the file is readable by root alone. Reach the station in the other namespace from here:
+NetworkManager wrote the connection as YAML, to a file in `/etc/netplan` named `90-NM-` and the connection's UUID, and `/etc/NetworkManager/system-connections`, where it would otherwise keep it, stays empty. At every boot netplan turns that YAML into the `.nmconnection` file in `/run` that NetworkManager reads. The passphrase is in the YAML as typed, which is why the file is readable by root alone. Reach the station in the other namespace from here:
 
 ```console runnable
 $ ping -c 2 10.77.0.2
 PING 10.77.0.2 (10.77.0.2) 56(84) bytes of data.
-64 bytes from 10.77.0.2: icmp_seq=1 ttl=64 time=0.311 ms
-64 bytes from 10.77.0.2: icmp_seq=2 ttl=64 time=0.254 ms
+64 bytes from 10.77.0.2: icmp_seq=1 ttl=64 time=16.3 ms
+64 bytes from 10.77.0.2: icmp_seq=2 ttl=64 time=4.05 ms
 
 --- 10.77.0.2 ping statistics ---
-2 packets transmitted, 2 received, 0% packet loss, time 1001ms
-rtt min/avg/max/mdev = 0.254/0.282/0.311/0.028 ms
+2 packets transmitted, 2 received, 0% packet loss, time 1003ms
+rtt min/avg/max/mdev = 4.046/10.149/16.253/6.103 ms
 ```
 
 Two stations never talk directly: `wlan2` sent the frame to the access point, which sent it on to `wlan1`, re-encrypted with `wlan1`'s key. `ap_isolate=1` in `hostapd`'s configuration stops that, as guest networks do, so that each station reaches only what's beyond the access point.
@@ -487,19 +497,21 @@ Every radio has a switch, **rfkill**, in the kernel: the airplane mode of a lapt
 
 ```console runnable
 $ rfkill
-ID TYPE DEVICE SOFT      HARD
- 0 wlan phy0   unblocked unblocked
- 1 wlan phy1   unblocked unblocked
+ID TYPE DEVICE      SOFT      HARD
+ 0             unblocked unblocked
+ 1             unblocked unblocked
  2 wlan phy2   unblocked unblocked
 ```
 
-`rfkill` sees every card, whatever namespace it's in: the switches aren't part of the network stack. A **soft** block is software's, and software can lift it. A **hard** block is a physical switch or the firmware's, and only that switch can lift it. Block `wlan2`'s card:
+`rfkill` sees every card's switch, whatever namespace the card is in: the switches aren't part of the network stack. It can't name the two whose cards are in other namespaces, so their `TYPE` and `DEVICE` are blank. A **soft** block is software's, and software can lift it. A **hard** block is a physical switch or the firmware's, and only that switch can lift it. Block `wlan2`'s card:
 
 ```console runnable
 $ sudo rfkill block 2
 
 $ rfkill | grep phy2
- 2 wlan phy2   blocked   unblocked
+ 2 wlan phy2     blocked unblocked
+
+$ until nmcli -g GENERAL.STATE device show wlan2 | grep -q '^20'; do sleep 1; done
 
 $ nmcli -g GENERAL.STATE device show wlan2
 20 (unavailable)
@@ -508,13 +520,13 @@ $ sudo ip link set wlan2 up
 RTNETLINK answers: Operation not possible due to RF-kill
 ```
 
-The radio is off: the interface is down and can't be brought up, and NetworkManager calls the device **unavailable**. `rfkill block wifi` blocks every Wi-Fi radio and `rfkill block all` every radio, Bluetooth too. `nmcli radio wifi off` is NetworkManager's own switch, for the cards it manages. systemd's `systemd-rfkill` saves the soft blocks when the machine shuts down and puts them back at boot. Unblock it, and bring the connection back:
+The radio is off: the interface is down and can't be brought up, and NetworkManager, a second or so later, calls the device **unavailable**. `rfkill block wifi` blocks every Wi-Fi radio and `rfkill block all` every radio, Bluetooth too. `nmcli radio wifi off` is NetworkManager's own switch, for the cards it manages. systemd's `systemd-rfkill` saves the soft blocks when the machine shuts down and puts them back at boot. Unblock it, and bring the connection back:
 
 ```console runnable
 $ sudo rfkill unblock 2
 
 $ sudo nmcli connection up lab
-Connection successfully activated (D-Bus active path: /org/freedesktop/NetworkManager/ActiveConnection/3)
+Connection successfully activated (D-Bus active path: /org/freedesktop/NetworkManager/ActiveConnection/2)
 ```
 
 ## Keeping NetworkManager off an access point
@@ -571,8 +583,10 @@ CONFIG_CFG80211_WEXT=y
 $ cat /proc/net/wireless
 Inter-| sta-|   Quality        |   Discarded packets               | Missed | WE
  face | tus | link level noise |  nwid  crypt   frag  retry   misc | beacon | 22
- wlan2: 0000   70.  -30.  -256        0      0      0      0      0        0
+ wlan2: 0000   70.  -30.  -256        0      0      0      0      5        0
 ```
+
+One line per Wi-Fi interface in this namespace: the link quality, 70 out of 70, the signal in dBm, and a noise level the card doesn't report, -256. The counters are frames thrown away: `misc` is received frames dropped for reasons with no column of their own, and `beacon` is beacons missed.
 
 | Old | `iw` |
 | --- | --- |
@@ -596,7 +610,7 @@ $ sudo ip netns pids ap | sudo xargs kill
 $ sudo ip netns pids sta | sudo xargs kill
 
 $ sudo nmcli connection delete lab
-Connection 'lab' (0b3e4c2a-6f1d-4c56-9a8e-2d7f5b1c9e40) successfully deleted.
+Connection 'lab' (adf0e31c-c4ea-4867-9170-b9c28896b86a) successfully deleted.
 
 $ sudo ip netns del ap
 
@@ -608,6 +622,7 @@ $ iw dev | grep -c Interface
 0
 
 $ exit
+logout
 
 $ vm stop
 ```
