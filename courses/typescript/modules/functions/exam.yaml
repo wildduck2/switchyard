@@ -1,0 +1,298 @@
+id: functions-exam
+title: "Exam: [[functions]]"
+intro: |
+  Six lessons on functions. The three ways to write one — a declaration, a
+  function expression, an arrow — and the one annotation rule that holds
+  across all of them: annotate every parameter, because the compiler has
+  nothing to read a parameter's type from, and let it infer the return.
+  Optional parameters with `?`, which are really `T | undefined`; default
+  parameters with `=`, which are never undefined inside the body; rest
+  parameters with `...`, the typed replacement for `arguments`; and the
+  ordering rule the compiler enforces. Function types written on their own
+  with `(params) => return`, contextual typing that frees a callback from
+  annotations, and the higher-order functions every array method is built
+  from. The two empty return types: `void`, which means "ignore my result,"
+  and `never`, which means "I never return" — with the surprise that an
+  unannotated throwing function infers `void`, not `never`. The `this`
+  parameter, a compile-time fiction that pins down what `this` must be. And
+  `call`, `apply` and `bind`, the three ways to set `this` by hand.
+
+  The questions check that you can predict a parameter's type, a call's
+  result, and an error before you run anything. The practical gives you a
+  sandbox: write a function type, a higher-order function with a rest
+  parameter, and a function with a default parameter, and make them run.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-fn-why-annotate-params
+    question: "Why must you annotate a function's parameters but rarely its return type?"
+    options:
+      - text: "A parameter has no value to infer a type from; the return type is read off what the body returns"
+        correct: true
+      - "The return type is always `void`"
+      - "Parameters run before the return type"
+      - "TypeScript cannot infer any type at all"
+    explain: "The compiler has nothing to read a parameter's type from, so it must be annotated — or it is a TS7006 error under strict. It can see what the body returns, so it infers the return type on its own."
+  - id: e-fn-implicit-any
+    question: "Under `strict`, what happens to a function parameter with no type annotation?"
+    options:
+      - text: "A TS7006 error — the compiler refuses to let it silently become `any`"
+        correct: true
+      - "It is inferred from the first call"
+      - "It silently becomes `any`"
+      - "It defaults to `unknown`"
+    explain: "An unannotated parameter would become `any` and disable checking, so under strict the compiler stops you with TS7006. The fix is to say what the parameter is."
+  - id: e-fn-arrow-object
+    question: "Why does the arrow `() => { x: 1 }` not return the object `{ x: 1 }`?"
+    options:
+      - text: "The `{` is parsed as a function body, not an object; wrap it as `() => ({ x: 1 })`"
+        correct: true
+      - "Arrow functions cannot return objects"
+      - "`x` must be quoted"
+      - "It does return the object"
+    explain: "After an arrow, `{` begins a block. To return an object literal you parenthesise it: `() => ({ x: 1 })`. Otherwise the body runs as statements and returns `undefined`."
+  - id: e-fn-arrow-implicit-return
+    question: "What does the single-expression arrow `(a, b) => a + b` return?"
+    options:
+      - text: "`a + b` — a single-expression arrow returns its expression with no `return` keyword"
+        correct: true
+      - "`undefined`"
+      - "Nothing; it is a syntax error without `return`"
+      - "A function"
+    explain: "An arrow with an expression body (no braces) returns that expression automatically. Add braces and you need an explicit `return`."
+  - id: e-fn-optional-type
+    question: "Inside the body, what is the type of a parameter declared `title?: string`?"
+    options:
+      - text: "`string | undefined` — an optional parameter may be absent, so you must handle the undefined case"
+        correct: true
+      - "`string`"
+      - "`undefined`"
+      - "`any`"
+    explain: "The `?` makes the parameter optional, so inside the function its type includes `undefined`. The compiler forces you to check it before using it as a plain string."
+  - id: e-fn-default-type
+    question: "A parameter declared `mark: string = \"!\"` has what type inside the body?"
+    options:
+      - text: "`string` — a default fills in for a missing argument, so it is never undefined"
+        correct: true
+      - "`string | undefined`"
+      - "`\"!\"`"
+      - "`undefined` when the argument is omitted"
+    explain: "A default parameter is substituted when the argument is missing, so inside the body it is always a `string` — no fallback needed. That is the difference from an optional parameter."
+  - id: e-fn-default-infer
+    question: "In `function pow(base: number, exp = 2)`, what type is `exp`?"
+    options:
+      - text: "`number` — inferred from the default value `2`"
+        correct: true
+      - "`any`, because it has no annotation"
+      - "`2`, the literal type"
+      - "A TS7006 error"
+    explain: "A default value lets the compiler infer the parameter's type, so `exp = 2` is a `number` with no explicit annotation. This is one place a parameter needs no annotation of its own."
+  - id: e-fn-rest-type
+    question: "What is the type of `nums` in `function sum(...nums: number[])`?"
+    options:
+      - text: "`number[]` — a rest parameter is a real array of the element type"
+        correct: true
+      - "`arguments`, an array-like object"
+      - "`number`"
+      - "A tuple of fixed length"
+    explain: "A rest parameter gathers the trailing arguments into a genuine array with a real element type — here `number[]`. It is the typed replacement for the old `arguments` object."
+  - id: e-fn-required-after-optional
+    question: "Why does `function bad(a?: number, b: number)` fail to compile?"
+    options:
+      - text: "A required parameter cannot follow an optional one — TS1016"
+        correct: true
+      - "A function may have only one parameter"
+      - "`a` and `b` cannot share a type"
+      - "It compiles fine"
+    explain: "There would be no way to supply `b` while skipping `a`, so the order is illegal — TS1016. Required parameters come first, then optional or default ones, then at most one rest parameter."
+  - id: e-fn-rest-last
+    question: "How many rest parameters can a function have, and where?"
+    options:
+      - text: "At most one, and it must be last"
+        correct: true
+      - "Any number, anywhere"
+      - "Exactly one, and it must be first"
+      - "Up to two, both at the end"
+    explain: "A rest parameter gathers everything remaining, so there can be only one and it must come last. Nothing could follow it."
+  - id: e-fn-function-type-syntax
+    question: "What does the type `(a: number, b: number) => number` describe?"
+    options:
+      - text: "A function taking two numbers and returning a number — a type, not a value"
+        correct: true
+      - "A function being called with two numbers"
+      - "An object with numeric keys"
+      - "An arrow function whose body is `number`"
+    explain: "This is a function *type* — a parameter list, an arrow, and the return type. Any function of that shape can be assigned to it. It has no body; a body belongs to a value."
+  - id: e-fn-contextual-typing
+    question: "In `const add: BinOp = (a, b) => a + b` where `BinOp` is `(a: number, b: number) => number`, why do `a` and `b` need no annotation?"
+    options:
+      - text: "Contextual typing — the expected type `BinOp` already names the parameter types, so the compiler infers them"
+        correct: true
+      - "Because `a + b` is always a number"
+      - "Because arrow parameters are never annotated"
+      - "They default to `any`"
+    explain: "When a function sits in a position with a known function type, the compiler reads the parameter types from that type. This is why callbacks passed to typed higher-order functions are so terse."
+  - id: e-fn-higher-order
+    question: "What makes `applyTwice(fn: (n: number) => number, x: number)` a higher-order function?"
+    options:
+      - text: "It takes a function as a parameter"
+        correct: true
+      - "It returns two values"
+      - "It is called twice"
+      - "It uses a rest parameter"
+    explain: "A higher-order function takes or returns a function. `map`, `filter` and `reduce` are all higher-order, typed exactly like this, which is why their callbacks need no parameter annotations."
+  - id: e-fn-shape-mismatch
+    question: "Assigning `(a: string, b: string) => string` to a variable typed `(a: number, b: number) => number` gives what?"
+    options:
+      - text: "A TS2322 error — the parameter and return types do not match"
+        correct: true
+      - "A silent coercion to numbers"
+      - "A TS7006 implicit-any error"
+      - "No error; functions are assignable to each other"
+    explain: "A function type is a real contract. A function whose parameters or return do not line up is not assignable — TS2322 — with the compiler drilling into exactly which parameter disagrees."
+  - id: e-fn-void-meaning
+    question: "What does the return type `void` mean?"
+    options:
+      - text: "The function returns no useful value; its result is meant to be ignored"
+        correct: true
+      - "The function always throws"
+      - "The function returns `null`"
+      - "The function never finishes"
+    explain: "`void` is the return type of a function called for its effect, not its result. At runtime the value is `undefined`, but the type also signals the caller not to use what comes back."
+  - id: e-fn-throw-infers-void
+    question: "A function always `throw`s and has no return-type annotation. What return type is inferred?"
+    options:
+      - text: "`void` — you must write `: never` explicitly to get `never`"
+        correct: true
+      - "`never`, automatically"
+      - "`undefined`"
+      - "`any`"
+    explain: "The compiler does not infer `never` for an ordinary throwing function — it infers `void`. To declare a function that never returns normally, annotate the return type `: never`."
+  - id: e-fn-never-meaning
+    question: "When does a function return `never`?"
+    options:
+      - text: "When it can never finish normally — it always throws or loops forever"
+        correct: true
+      - "When it returns `undefined`"
+      - "When it has no parameters"
+      - "When its result is ignored"
+    explain: "`never` is the type with no values. A function is `never` when control never reaches the end — it always throws or never leaves a loop — so there is no return value at all, not even `undefined`."
+  - id: e-fn-void-return-quirk
+    question: "Why does a variable typed `(n: number) => void` accept `n => arr.push(n)`, even though `push` returns a number?"
+    options:
+      - text: "A `void` return type means the caller ignores the result, so returning a value is harmless"
+        correct: true
+      - "`push` secretly returns `undefined`"
+      - "It is a bug in the compiler"
+      - "The number is converted to `void`"
+    explain: "A `void`-returning function type says the result will not be used, so a function that does return something still fits. This is exactly what lets `arr.push` serve as a `forEach` callback."
+  - id: e-fn-this-parameter
+    question: "What does a `this` parameter — `function f(this: Counter)` — do?"
+    options:
+      - text: "Declares the type `this` must have, for the compiler to check; it is not a real argument and is erased at runtime"
+        correct: true
+      - "Adds a required first argument the caller passes"
+      - "Binds `this` to a Counter permanently at runtime"
+      - "Does the same thing an arrow function does"
+    explain: "A `this` parameter is a compile-time annotation. It tells the compiler what `this` should be so a mis-call is caught, but the caller never passes it and it emits no runtime code."
+  - id: e-fn-this-unbound
+    question: "With `function increment(this: Counter)`, calling `increment()` bare gives what?"
+    options:
+      - text: "A TS2684 error — the `this` context would be unbound, not a Counter"
+        correct: true
+      - "No error; `this` defaults to an empty object"
+      - "A TS7006 error"
+      - "A runtime value of `0`"
+    explain: "Calling it bare would leave `this` undefined, so `this.count` would throw. The declared `this: Counter` lets the compiler catch it first — TS2684 — reporting that the actual `this` is not a Counter."
+  - id: e-fn-call-vs-bind
+    question: "What is the difference between `fn.call` and `fn.bind`?"
+    options:
+      - text: "`call` invokes the function now with the given `this`; `bind` returns a new function with `this` locked in, to call later"
+        correct: true
+      - "They are identical"
+      - "`call` takes an argument array; `bind` takes them individually"
+      - "`bind` invokes now; `call` returns a new function"
+    explain: "`call` and `apply` invoke the function immediately. `bind` does not — it returns a new function with `this` fixed, which you call whenever you want. `apply` is the array-argument sibling of `call`."
+  - id: e-fn-apply-vs-spread
+    question: "What is the modern replacement for `Math.max.apply(null, nums)`?"
+    options:
+      - text: "`Math.max(...nums)` — spread the array into separate arguments"
+        correct: true
+      - "`Math.max(nums)`"
+      - "`Math.max.call(nums)`"
+      - "`nums.max()`"
+    explain: "The spread operator `...` expands an array into separate arguments, so `Math.max(...nums)` is clearer than `apply` and needs no dummy `this`. `apply` still fits when forwarding both an unknown `this` and an unknown argument array."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write a function type, a higher-order
+    function that takes it plus a rest parameter, and a second function with
+    a default parameter — the core of this module in one file — then run it.
+    The grader checks that it type-checks under strict and prints the
+    expected lines.
+  tasks:
+    - id: p-fn-transforms
+      title: A function type, a higher-order function, and a default parameter
+      goal: |
+        Work in `~/lab/exam-functions`. Write `transforms.ts` with:
+
+        - a function type `Transform = (n: number) => number`,
+        - a function `applyAll(fn: Transform, ...xs: number[]): number[]`
+          that returns `xs.map(fn)`,
+        - a function `describe(label: string, value: number, unit: string = "px"): string`
+          that returns `` `${label}: ${value}${unit}` ``.
+
+        Then call them and print the results:
+
+        ```
+        const doubled = applyAll(n => n * 2, 1, 2, 3)
+        console.log(doubled)
+        console.log(describe("width", 40))
+        console.log(describe("angle", 90, "deg"))
+        ```
+
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        [ 2, 4, 6 ]
+        width: 40px
+        angle: 90deg
+        ```
+      folder: /home/learner/lab/exam-functions
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions
+      hints:
+        - 'The callback `n => n * 2` needs no annotation — its type comes from `Transform`.'
+        - 'The rest parameter gathers the numbers: `applyAll(fn, ...xs)` collects `1, 2, 3` into `xs`.'
+        - 'The default `unit = "px"` applies when `describe` is called with two arguments.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-functions && tsc --noEmit --strict transforms.ts && echo clean
+          expect: clean
+        - name: It declares a function type, a rest parameter, and a default parameter
+          run: cd /home/learner/lab/exam-functions && grep -qF 'type Transform' transforms.ts && grep -qF '...xs' transforms.ts && grep -qF '= "px"' transforms.ts && echo ok
+          expect: ok
+        - name: Running it prints the mapped array and the two descriptions
+          run: cd /home/learner/lab/exam-functions && node transforms.ts
+          expect: |
+            [ 2, 4, 6 ]
+            width: 40px
+            angle: 90deg
+      solution: |
+        mkdir -p ~/lab/exam-functions
+        cd ~/lab/exam-functions
+        cat > transforms.ts <<'EOF'
+        type Transform = (n: number) => number
+        function applyAll(fn: Transform, ...xs: number[]): number[] {
+          return xs.map(fn)
+        }
+        function describe(label: string, value: number, unit: string = "px"): string {
+          return `${label}: ${value}${unit}`
+        }
+        const doubled = applyAll(n => n * 2, 1, 2, 3)
+        console.log(doubled)
+        console.log(describe("width", 40))
+        console.log(describe("angle", 90, "deg"))
+        EOF
+        node transforms.ts
