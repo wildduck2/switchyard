@@ -1,0 +1,399 @@
+id: a-typed-state-machine-exam
+title: "Exam: [[a-typed-state-machine]]"
+intro: |
+  Six lessons that build one document-review machine and make the type system
+  enforce its rules. States as a union of string literals and events as a
+  discriminated union, each event carrying only its own payload. The behaviour
+  as a pure `transition` function — a switch over the state with a `never`
+  default that turns a forgotten state into a compile error. The transition
+  table encoded as a type, read by a generic `send<S, E>` whose constraints
+  make an event a state does not accept, or any event to a terminal state, fail
+  to type-check, and whose return type is the exact next state. Context as the
+  machine's extended state, with typed guards that gate a transition and typed
+  actions that compute the next context. Compound states that carry their own
+  sub-state, and parallel regions held as a record. And two kinds of test:
+  Vitest for behaviour, and `@ts-expect-error` over the typed table for the
+  promise that illegal transitions do not compile.
+
+  The questions check that you can predict what the compiler accepts, rejects,
+  and infers. The practical gives you a sandbox: build a vending machine whose
+  switch is exhaustive, and a door whose transition table rejects an illegal
+  move at compile time.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-sm-states-literals
+    question: "Why model the states as a union of string literals `\"draft\" | \"inReview\" | ...` rather than as `string`?"
+    options:
+      - text: "A literal union is a closed set — only those exact names are assignable, so a typo like `\"draftt\"` is a compile error (often with a \"did you mean\" fix-it); `string` accepts every string, typos included"
+        correct: true
+      - "A literal union compares faster at runtime than a `string`"
+      - "`string` cannot be used in a `switch` statement"
+      - "A literal union lets you add new states without editing the type"
+    explain: "The point of naming the states as literals is that the set is closed: assigning anything outside it is TS2820. `string` would accept a misspelled or nonexistent state and let the mistake reach runtime."
+  - id: e-sm-events-discriminated
+    question: "The events are a discriminated union like `{ type: \"approve\"; by: string } | { type: \"reject\"; reason: string }`. What does the shared `type` field give you?"
+    options:
+      - text: "A discriminant: testing `event.type` narrows the event to one arm, so its payload — `by` on `approve`, `reason` on `reject` — is reachable only after you have checked which event it is"
+        correct: true
+      - "A way to store every event in the same array, which a union cannot otherwise do"
+      - "Faster property access at runtime"
+      - "Automatic conversion between event kinds"
+    explain: "The `type` field is the discriminant. Checking it narrows the union to a single arm, which is what makes each event's payload available exactly where it belongs and nowhere else."
+  - id: e-sm-payload-narrow
+    question: "You write `function who(e: MachineEvent) { return e.by }`. What does the compiler say?"
+    options:
+      - text: "TS2339 — `by` does not exist on every arm of `MachineEvent` (the `submit` arm has no `by`), so it is unreachable until you narrow on `e.type`"
+        correct: true
+      - "Nothing — `by` is optional, so it reads as `undefined`"
+      - "TS2322 — `by` is the wrong type"
+      - "It compiles, returning `string | undefined`"
+    explain: "`by` exists only on the `approve` arm. On the bare union it is a type error (TS2339) to read it, because not every event has it. Check `e.type === \"approve\"` first, then read `e.by`."
+  - id: e-sm-enum-strip
+    question: "Why does the module prefer a string-literal union over an `enum` for the states, given how `.ts` files run?"
+    options:
+      - text: "An `enum` compiles to real runtime code, so Node's strip-only mode rejects it (`ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`); a literal union is pure type information, erased before the code runs"
+        correct: true
+      - "Enums are slower to compare than strings"
+      - "Enums cannot have string values"
+      - "An enum would make the states mutable"
+    explain: "`node file.ts` strips types and runs the JavaScript underneath, but an enum is not only types — it emits a runtime object — so strip-only mode refuses it. A literal union erases completely and its values are ordinary strings."
+  - id: e-sm-switch-on-state
+    question: "The `transition` function is written as `switch (state) { ... }`, checking the event inside each case. Why switch on the state rather than on the event?"
+    options:
+      - text: "The state is the thing the machine *is*; switching on it keeps each state's rules together, and lets the `never` default prove every state is handled"
+        correct: true
+      - "Switching on the event is a syntax error"
+      - "The event has no discriminant to switch on"
+      - "Switching on the state runs faster"
+    explain: "Switching on the state groups each state's transitions in one place and sets up the exhaustiveness check. Switching on the event scatters a single state's rules across every event arm."
+  - id: e-sm-never-default
+    question: "What is the purpose of `default: { const _exhaustive: never = state; return _exhaustive }` at the end of the switch?"
+    options:
+      - text: "An exhaustiveness check: when every state is handled, `state` is narrowed to `never` in `default` and the assignment compiles; if a state is unhandled, that state reaches `default` and fails to assign to `never`, turning a missing case into a compile error"
+        correct: true
+      - "It handles events that arrive at runtime with an unknown type"
+      - "It is required syntax for a TypeScript switch"
+      - "It makes the switch exit early"
+    explain: "An exhaustive switch leaves `never` in `default`, which assigns fine. A non-exhaustive one leaves a real state there, which cannot assign to `never`, so the build fails and names the state you forgot."
+  - id: e-sm-missing-case
+    question: "You add a sixth state `\"archived\"` to the union but forget to add a `case` for it. What happens?"
+    options:
+      - text: "TS2322 at the `default` branch — `\"archived\"` is not assignable to `never`, and the message names the state you missed"
+        correct: true
+      - "Nothing at compile time; `transition` returns `undefined` for an archived document"
+      - "A runtime crash the first time an archived document is seen"
+      - "The compiler adds a case for it automatically"
+    explain: "With no `case \"archived\"`, that state is still present when control reaches `default`, where `state` must be `never`. The assignment fails with TS2322, pointing at the exact line and naming `\"archived\"`."
+  - id: e-sm-return-state-noop
+    question: "In `transition`, `case \"published\": return state`. What does returning the state unchanged express?"
+    options:
+      - text: "`published` is terminal — no event moves it, so every event leaves the document published"
+        correct: true
+      - "The function could not handle the event and is giving up"
+      - "`published` is about to be removed from the union"
+      - "It is a placeholder to be filled in later"
+    explain: "Returning the current state for an event a state does not act on is a no-op. For `published` that is every event, which is what makes it a terminal state."
+  - id: e-sm-generic-send
+    question: "The typed table is read by `send<S extends keyof Graph, E extends keyof Graph[S]>(state: S, event: E): Graph[S][E]`. What does `S extends keyof Graph` constrain?"
+    options:
+      - text: "`S` can only be inferred as one of the state names — the keys of `Graph` — so passing a value that is not a state cannot resolve `S`"
+        correct: true
+      - "`S` must be a subclass of `Graph`"
+      - "`S` is the return type of `send`"
+      - "`S` must be a string of any value"
+    explain: "`keyof Graph` is the union of the table's top-level keys, which are the state names. Constraining `S` to it means `send` accepts only real states as its first argument."
+  - id: e-sm-keyof-per-state
+    question: "Why is the event parameter constrained to `E extends keyof Graph[S]` rather than a fixed union of all event names?"
+    options:
+      - text: "`Graph[S]` is the entry for the specific inferred state, so `keyof Graph[S]` is exactly the events that state accepts; a fixed union would allow any event in any state"
+        correct: true
+      - "`keyof Graph[S]` is faster to compute"
+      - "A fixed union of event names is not legal TypeScript"
+      - "It makes the state parameter optional"
+    explain: "The indexed access `Graph[S]` picks out one state's transitions, and its `keyof` is that state's legal events. Tying `E` to it is what makes `send(\"draft\", \"publish\")` an error while `send(\"draft\", \"submit\")` is fine."
+  - id: e-sm-empty-terminal
+    question: "A terminal state is written `published: {}` in the `Graph` type. What does that make `send(\"published\", \"submit\")` do?"
+    options:
+      - text: "It fails to compile — `keyof {}` is `never`, so the event parameter's type is `never` and no event is assignable to it"
+        correct: true
+      - "It returns `\"published\"` unchanged"
+      - "It returns `undefined`"
+      - "It compiles but throws at runtime"
+    explain: "The empty object type has no keys, so `keyof Graph[\"published\"]` is `never`. A parameter typed `never` accepts no argument, which is exactly how a terminal state rejects every event at compile time."
+  - id: e-sm-return-indexed
+    question: "`send`'s return type is `Graph[S][E]`. For `send(\"draft\", \"submit\")`, what type does the result have?"
+    options:
+      - text: "The exact literal `\"inReview\"` — the next state, read out of the table by indexing twice"
+        correct: true
+      - "`MachineState`, the whole union"
+      - "`string`"
+      - "`Graph`"
+    explain: "`Graph[\"draft\"][\"submit\"]` is the literal `\"inReview\"`. Because the return type is this precise literal, the compiler knows statically where each transition leads, and a wrong annotation on the result is caught."
+  - id: e-sm-table-limits
+    question: "When does the generic `send` over the typed table NOT reject an illegal transition?"
+    options:
+      - text: "When the state and event are not literals — e.g. a `state: MachineState` and `event.type` from a live event loop — because then `keyof Graph[MachineState]` collapses to the events common to all states, which is `never`"
+        correct: true
+      - "When strict mode is off"
+      - "Never — it always rejects illegal transitions"
+      - "When the table has more than five states"
+    explain: "The table checks transitions only at call sites where the state and event are known literals. For dynamically-typed events arriving at runtime, use the `transition` switch, which narrows on the actual state at runtime."
+  - id: e-sm-context
+    question: "What is the machine's `Context` (its `{ title; revisions; approvedBy }`)?"
+    options:
+      - text: "Its extended state — the data it carries alongside the one discrete state, which guards read and actions update"
+        correct: true
+      - "The list of all possible states"
+      - "The event currently being processed"
+      - "A cache of previous states for undo"
+    explain: "Two documents can both be `inReview` yet differ in context. Context is the quantitative data the machine holds besides its discrete state; guards depend on it and actions produce the next one."
+  - id: e-sm-guard-type
+    question: "A guard is typed `(ctx: Context, event: MachineEvent) => boolean`. What does `send` do when a guard returns `false`?"
+    options:
+      - text: "Returns the machine unchanged — same state, same context — so a blocked transition is a no-op"
+        correct: true
+      - "Moves to an `error` state"
+      - "Throws an exception"
+      - "Runs the action anyway, then stays put"
+    explain: "`if (rule.guard && !rule.guard(ctx, event)) return machine` returns the machine untouched. A guard gates a transition; failing it means the event is ignored, and the action never runs."
+  - id: e-sm-action-pure
+    question: "The revise action is `(ctx) => ({ ...ctx, revisions: ctx.revisions + 1 })`. Why return a new object instead of writing `ctx.revisions += 1`?"
+    options:
+      - text: "An action is typed `(ctx, event) => Context` — it computes and returns the next context, and `send` builds the new machine from that result, leaving the previous context intact"
+        correct: true
+      - "`+=` is not allowed on a number under strict mode"
+      - "Returning a new object is required for the code to compile"
+      - "Mutating would change the event rather than the context"
+    explain: "Actions are pure: they take the current context and return the next one. `send` uses the returned value. Mutating in place would make transitions depend on hidden shared state; returning a fresh context keeps the flow one-way."
+  - id: e-sm-config-mapped
+    question: "The table is typed `type Config = { [S in MachineState]?: { [E in MachineEvent[\"type\"]]?: Rule } }`. Why the `?` on both mapped keys?"
+    options:
+      - text: "Most state/event pairs have no rule, so both levels are optional — without the `?`, every state would be required to list a rule for every event and the table would not type-check"
+        correct: true
+      - "The `?` makes the lookups faster"
+      - "The `?` turns the values into `Rule | null`"
+      - "Mapped types always require a `?`"
+    explain: "`[S in MachineState]?` makes one optional entry per state and `[E in MachineEvent[\"type\"]]?` one optional entry per event tag. The optionality lets the common case — no transition for this pair — simply be absent."
+  - id: e-sm-action-narrow
+    question: "Inside the `approve` action you want to read `event.by`. Why must you first check `event.type === \"approve\"`?"
+    options:
+      - text: "The action's parameter is the whole `MachineEvent` union, so `by` is not available until the event is narrowed to the `approve` arm — the same discipline as anywhere else"
+        correct: true
+      - "`by` is a reserved word that needs escaping"
+      - "Actions run before the event is created"
+      - "`event.by` is always `undefined` inside an action"
+    explain: "An action receives `MachineEvent`, not a single arm, so reading `by` directly is TS2339. Narrowing on `event.type` makes the `approve` payload reachable, which is why the action is written with that check."
+  - id: e-sm-compound-arm
+    question: "To give `inReview` its own sub-state (a legal and an editorial check), the document state becomes a union of objects with a `kind` discriminant, and the `inReview` arm is `{ kind: \"inReview\"; review: Review }`. Why carry `review` inside that arm rather than as a top-level optional field?"
+    options:
+      - text: "It ties the sub-state to exactly the state that has one; narrowing on `kind` makes `review` reachable only in `inReview`, whereas a top-level `review?` would sit on every state, meaningless and mistakenly readable on `draft` or `approved`"
+        correct: true
+      - "A union of objects runs faster than a union of literals"
+      - "Optional fields are forbidden under strict mode"
+      - "A literal union cannot be used with a switch"
+    explain: "A discriminated union gives each state exactly its own data. Only `inReview` carries a `review`, and narrowing guards access. A flat optional field loses that tie and burdens every other state with a field it does not use."
+  - id: e-sm-parallel-record
+    question: "The two parallel checks are held as `type Review = { legal: Region; editorial: Region }`. Why a record of independent regions rather than separate states like `legalCleared`, `editorialCleared`, `bothCleared`?"
+    options:
+      - text: "The regions vary independently, so a record holds their combined state compactly; enumerating every combination multiplies the states and grows unmanageably as regions are added"
+        correct: true
+      - "Records are the only shape a switch can read"
+      - "State names cannot contain capital letters"
+      - "The regions must share one value to stay in sync"
+    explain: "Two regions of two values already make four combinations; a third makes eight. A record of independent regions represents the same information without the blow-up, and each region advances on its own event. \"Done\" is a predicate over the regions."
+  - id: e-sm-expect-error
+    question: "A type-level test file has `// @ts-expect-error` above an illegal transition like `go(\"draft\", \"publish\")`. What does that assert, and what happens if you later make that transition legal?"
+    options:
+      - text: "It asserts the next line must be a type error; if the transition becomes legal, the directive has nothing to catch and `tsc` reports TS2578 'Unused @ts-expect-error directive' — so the test fails"
+        correct: true
+      - "It suppresses the error permanently, so making the transition legal changes nothing"
+      - "It asserts the line must compile, failing if it does not"
+      - "It only affects runtime, not `tsc`"
+    explain: "`@ts-expect-error` requires an error on the following line. While the transition is illegal, the directive is satisfied. Make it legal and the directive is unused (TS2578), which is what makes the comment a real test of the type-level invariant."
+  - id: e-sm-two-commands
+    question: "Why does a finished machine's test suite run both `vitest run` and `tsc --noEmit`?"
+    options:
+      - text: "`vitest run` checks runtime behaviour — events moving the machine, guards blocking, actions updating — while `tsc --noEmit` checks the type-level invariant that illegal transitions do not compile, which a runtime test cannot verify"
+        correct: true
+      - "They are the same check, run twice for safety"
+      - "`vitest` cannot import `.ts` files without compiling first"
+      - "`tsc --noEmit` runs the unit tests faster than Vitest"
+    explain: "Code that fails to compile never runs, so only the compiler can test the promise that illegal transitions are rejected. Vitest covers the behaviour of the code that does run. The machine is fully tested only when both are green."
+  - id: e-sm-ignore-vs-expect
+    question: "Why use `@ts-expect-error` rather than `@ts-ignore` for a type-level test?"
+    options:
+      - text: "`@ts-expect-error` fails (TS2578) when the expected error disappears, so it works as a test; `@ts-ignore` silently suppresses an error if present and says nothing if absent, so it never fails"
+        correct: true
+      - "`@ts-ignore` was removed in TypeScript 7"
+      - "They behave identically; `@ts-expect-error` is just newer"
+      - "`@ts-ignore` only works in `.js` files"
+    explain: "A test must be able to fail. `@ts-expect-error` does when the line it guards stops being an error. `@ts-ignore` tolerates both an error and its absence, so it can never signal that an illegal transition became legal."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from nothing. You will build two small machines: a vending machine
+    whose transition switch is exhaustive, and a door whose transitions are
+    encoded in a type so an illegal move fails to compile. The grader checks
+    the types, the output you leave behind, and that the illegal transition is
+    genuinely rejected.
+  tasks:
+    - id: p-sm-vending
+      title: An exhaustive vending machine
+      goal: |
+        Work in `~/lab/exam-state-machine-vending`. In `vending.ts`:
+
+        - `type Vend = "idle" | "paid" | "dispensing"` and
+          `type VendEvent = { type: "coin"; cents: number } | { type: "select" } | { type: "done" }`.
+        - `function transition(state: Vend, event: VendEvent): Vend` as a
+          `switch` over `state`: from `idle`, a `coin` goes to `paid`; from
+          `paid`, a `select` goes to `dispensing`; from `dispensing`, a `done`
+          goes back to `idle`; any other event leaves the state unchanged. Add
+          a `default` branch that assigns `state` to `const _exhaustive: never`
+          and returns it.
+
+        Drive from `"idle"` through the events `coin` (any `cents`), `select`,
+        `done`, printing `` `${event.type} -> ${state}` `` after each step, then
+        a final line `` `final: ${state}` ``. The output must be exactly:
+
+        ```
+        coin -> paid
+        select -> dispensing
+        done -> idle
+        final: idle
+        ```
+      folder: /home/learner/lab/exam-state-machine-vending
+      setup: |
+        mkdir -p /home/learner/lab/exam-state-machine-vending
+      hints:
+        - 'Switch on `state`; inside each case check `event.type`.'
+        - 'The `default` is `const _exhaustive: never = state; return _exhaustive`, reached only if a state is unhandled.'
+        - 'The `coin` event carries `cents`, but the transition does not need to read it.'
+      checks:
+        - name: It type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-state-machine-vending && tsc --noEmit --strict vending.ts && echo clean
+          expect: clean
+        - name: The switch has a never exhaustiveness guard
+          run: cd /home/learner/lab/exam-state-machine-vending && grep -q "never" vending.ts && echo ok
+          expect: ok
+        - name: Driving the events prints the right transitions
+          run: cd /home/learner/lab/exam-state-machine-vending && tsx vending.ts
+          expect: |
+            coin -> paid
+            select -> dispensing
+            done -> idle
+            final: idle
+      solution: |
+        mkdir -p ~/lab/exam-state-machine-vending
+        cd ~/lab/exam-state-machine-vending
+        cat > vending.ts <<'EOF'
+        type Vend = "idle" | "paid" | "dispensing"
+        type VendEvent =
+          | { type: "coin"; cents: number }
+          | { type: "select" }
+          | { type: "done" }
+
+        function transition(state: Vend, event: VendEvent): Vend {
+          switch (state) {
+            case "idle":
+              return event.type === "coin" ? "paid" : state
+            case "paid":
+              return event.type === "select" ? "dispensing" : state
+            case "dispensing":
+              return event.type === "done" ? "idle" : state
+            default: {
+              const _exhaustive: never = state
+              return _exhaustive
+            }
+          }
+        }
+
+        const events: VendEvent[] = [
+          { type: "coin", cents: 100 },
+          { type: "select" },
+          { type: "done" },
+        ]
+        let state: Vend = "idle"
+        for (const event of events) {
+          state = transition(state, event)
+          console.log(`${event.type} -> ${state}`)
+        }
+        console.log(`final: ${state}`)
+        EOF
+        tsx vending.ts
+    - id: p-sm-door
+      title: A door whose illegal transition fails to compile
+      goal: |
+        Work in `~/lab/exam-state-machine-door`. Encode a door's transitions in
+        a type and prove an illegal move is rejected.
+
+        In `door.ts`, export a `type Graph` and a matching `const graph: Graph`
+        where: `locked` accepts `unlock` -> `"closed"`; `closed` accepts
+        `lock` -> `"locked"` and `open` -> `"open"`; `open` accepts
+        `close` -> `"closed"`. Export a generic
+        `go<S extends keyof Graph, E extends keyof Graph[S]>(state: S, event: E): Graph[S][E]`.
+        Finish `door.ts` by logging `go("locked", "unlock")` then
+        `go("closed", "open")` — which prints:
+
+        ```
+        closed
+        open
+        ```
+
+        Then, in `illegal.ts`, import `go` and put a `// @ts-expect-error`
+        directly above the line `go("locked", "open")` — a locked door cannot be
+        opened directly, so that transition must not compile.
+      folder: /home/learner/lab/exam-state-machine-door
+      setup: |
+        mkdir -p /home/learner/lab/exam-state-machine-door
+      hints:
+        - 'The `Graph` is a nested object type: each state maps its events to the next-state literal. A state that accepts two events lists both.'
+        - 'The generic signature is `<S extends keyof Graph, E extends keyof Graph[S]>` returning `Graph[S][E]`.'
+        - 'The type-level test passes only if `go("locked", "open")` is genuinely a type error for the `@ts-expect-error` to catch.'
+      checks:
+        - name: The door drives through its legal transitions
+          run: cd /home/learner/lab/exam-state-machine-door && tsx door.ts
+          expect: |
+            closed
+            open
+        - name: The illegal transition is rejected, so the type-level test passes
+          run: cd /home/learner/lab/exam-state-machine-door && tsc --noEmit --strict --allowImportingTsExtensions door.ts illegal.ts 2>&1 | grep -qE "error TS" && echo errors || echo clean
+          expect: clean
+        - name: The type-level test uses an @ts-expect-error assertion
+          run: cd /home/learner/lab/exam-state-machine-door && grep -q "@ts-expect-error" illegal.ts && echo ok
+          expect: ok
+      solution: |
+        mkdir -p ~/lab/exam-state-machine-door
+        cd ~/lab/exam-state-machine-door
+        cat > door.ts <<'EOF'
+        export type Graph = {
+          locked: { unlock: "closed" }
+          closed: { lock: "locked"; open: "open" }
+          open: { close: "closed" }
+        }
+
+        export const graph: Graph = {
+          locked: { unlock: "closed" },
+          closed: { lock: "locked", open: "open" },
+          open: { close: "closed" },
+        }
+
+        export function go<S extends keyof Graph, E extends keyof Graph[S]>(
+          state: S,
+          event: E,
+        ): Graph[S][E] {
+          return graph[state][event]
+        }
+
+        console.log(go("locked", "unlock"))
+        console.log(go("closed", "open"))
+        EOF
+        cat > illegal.ts <<'EOF'
+        import { go } from "./door.ts"
+
+        // @ts-expect-error a locked door cannot be opened directly — unlock it first
+        go("locked", "open")
+        EOF
+        tsx door.ts
+        tsc --noEmit --strict --allowImportingTsExtensions door.ts illegal.ts
