@@ -1,0 +1,307 @@
+id: typing-an-untyped-library-exam
+title: "Exam: [[typing-an-untyped-library]]"
+intro: |
+  Six lessons on giving types to JavaScript that ships none. The `@types`
+  packages and DefinitelyTyped — why an untyped import is `TS7016`, where the
+  community declarations come from, and the one-line `npm i -D @types/<name>`
+  that resolves them with no further configuration. Writing a declaration by
+  hand — a `.d.ts` is types with the code removed, a colocated file matched to
+  its module by base name, or a `declare module "name"` block for a dependency
+  you import by package name, with `TS2307` for a module that resolves to
+  nothing and `TS7016` for one whose code resolves but has no types. Module
+  versus global declarations — the single rule that a top-level `import` or
+  `export` makes a `.d.ts` a module and its absence makes it a script whose
+  `declare` statements are globals, proved by watching one `export {}` turn a
+  working global into `TS2304`. Typing a CommonJS module — `export =` mirrors
+  `module.exports =`, a default import resolves it because the native compiler
+  made interop always on, the legacy `import x = require()` is `TS1202` against
+  the ES-module target, and `esModuleInterop=false` is removed (`TS5108`).
+  Shipping types upstream — generating the `.d.ts` from source with
+  `--declaration`, pointing `package.json`'s `types` field at it, and the
+  DefinitelyTyped contribution for a package you do not own. And the judgement
+  of when a blanket `any` is the right call rather than a reflex, against a
+  five-line precise declaration that catches the typo `any` would ship.
+
+  The questions check that you can read each error, pick the declaration form
+  that fits how a library is loaded, and choose precision or `any` on purpose.
+  The practical gives you a sandbox: type a real untyped CommonJS module with
+  `export =` and consume it with a default import under strict.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tu-ts7016
+    question: "You import a plain-JavaScript package that ships no declarations and get `TS7016`. What does it mean?"
+    options:
+      - text: "The compiler found the module's code but no `.d.ts`, so under `noImplicitAny` it refuses the would-be `any` import"
+        correct: true
+      - "The package failed to install"
+      - "The module's JavaScript has a syntax error"
+      - "The import path is misspelled"
+    explain: "`TS7016` is the untyped-dependency error: resolution found the `.js` but no declaration beside it, and `noImplicitAny` turns the implicit `any` into a hard error. The fix is to supply types."
+  - id: e-tu-definitelytyped
+    question: "Where do `@types/*` packages come from?"
+    options:
+      - text: "DefinitelyTyped — a community GitHub repo of hand-written declarations, published to npm under the `@types` scope"
+        correct: true
+      - "They are generated automatically by npm for every package"
+      - "Each library's author publishes them from the library's own repo"
+      - "They ship inside the TypeScript compiler"
+    explain: "DefinitelyTyped is one large repository of maintained `.d.ts` files. A bot publishes each to npm as `@types/<name>`, which is why the install just works and the compiler finds it with no configuration."
+  - id: e-tu-types-dev-dep
+    question: "Should a `@types/<name>` package go in `dependencies` or `devDependencies`?"
+    options:
+      - text: "`devDependencies` — declarations are compile-time only and are erased from your build output"
+        correct: true
+      - "`dependencies` — consumers need the types at runtime"
+      - "`peerDependencies` — the library provides them"
+      - "It does not matter; npm treats them identically"
+    explain: "Types are erased at build time and never run, so they belong in `devDependencies` (`-D`). In `dependencies` they would bloat what consumers install for no runtime benefit."
+  - id: e-tu-dont-install-types
+    question: "A package already ships its own declarations. What happens if you also install `@types/<that-package>`?"
+    options:
+      - text: "You get two competing declarations and confusing errors; do not install `@types` for a package that bundles types"
+        correct: true
+      - "The `@types` version always wins and is safer"
+      - "Nothing; the extra package is ignored"
+      - "It upgrades the bundled types to the latest"
+    explain: "Installing `@types` for a package that bundles its own types gives the compiler two declarations to reconcile. Check for a `types` field or that the import already type-checks before installing anything."
+  - id: e-tu-colocated-name
+    question: "To type a local module `money.js` with a colocated declaration, what must the file be called?"
+    options:
+      - text: "`money.d.ts`, same base name, in the same folder"
+        correct: true
+      - "`types.d.ts` in the same folder"
+      - "`money.types.ts` beside it"
+      - "Any `.d.ts` name; the compiler scans the folder"
+    explain: "A colocated declaration is matched by base name: `money.d.ts` beside `money.js` is its declaration. A differently named file is not picked up as `money`'s types."
+  - id: e-tu-no-bodies
+    question: "What does a `.d.ts` file contain?"
+    options:
+      - text: "Only type information — `declare` statements, interfaces, and signatures with no function bodies; it emits nothing"
+        correct: true
+      - "The library's full implementation with stricter types"
+      - "The library's JavaScript with inline annotations"
+      - "Re-export statements pointing at the library"
+    explain: "A declaration file describes shapes and has no runnable code; the implementation lives in the library's `.js`. A function in a `.d.ts` is a signature with no body."
+  - id: e-tu-2307-vs-7016
+    question: "You import a bare package name and get `TS2307: Cannot find module`, not `TS7016`. What is the difference?"
+    options:
+      - text: "`TS2307` means the specifier resolved to no file at all; `TS7016` means its code resolved but has no declaration"
+        correct: true
+      - "They are the same error under two codes"
+      - "`TS2307` is for relative paths, `TS7016` for bare names"
+      - "`TS2307` means the types are wrong, `TS7016` that they are missing"
+    explain: "`TS7016` is raised when the `.js` is found but no `.d.ts`. `TS2307` is raised earlier, when the specifier resolves to nothing — common for a bare name with no `node_modules` entry and no ambient declaration in scope."
+  - id: e-tu-declare-module-bare
+    question: "Which form types a dependency you import by its package name, `import x from \"widgets\"`, when there is no local file to colocate a `.d.ts` beside?"
+    options:
+      - text: "A `declare module \"widgets\"` block in any `.d.ts` the project includes"
+        correct: true
+      - "A colocated `widgets.d.ts` in your source folder"
+      - "A `declare global` block"
+      - "A `/// <reference>` to the package's source"
+    explain: "An ambient module declaration `declare module \"widgets\"` names the exact specifier and describes its exports. It can live in any `.d.ts` the project's `include` picks up."
+  - id: e-tu-scope-rule
+    question: "A `.d.ts` file has `declare const Analytics: {...}` and no top-level `import` or `export`. What scope is `Analytics` in?"
+    options:
+      - text: "Global — the file is a script, so its `declare` statements are global and usable with no import"
+        correct: true
+      - "Module-scoped — you must import it"
+      - "File-local to that `.d.ts`"
+      - "It is an error to declare a value with no export"
+    explain: "With no top-level `import`/`export`, a `.d.ts` is a script and its `declare` statements populate the global scope. That is the shape for a `<script>`-tag library that leaves a name on the global object."
+  - id: e-tu-export-breaks-global
+    question: "You meant a `.d.ts` as a globals file, but every use of its `declare const Config` now reports `TS2304: Cannot find name 'Config'`. Why?"
+    options:
+      - text: "The file has a top-level `import` or `export`, which makes it a module, so `Config` is module-scoped rather than global"
+        correct: true
+      - "`declare const` cannot create a global; use `var`"
+      - "The consuming files were not recompiled"
+      - "Global names must be uppercase"
+    explain: "Any top-level `import`/`export` turns the file into a module and pulls its `declare` statements out of global scope. Remove the stray export, or add the global from inside the module with `declare global`."
+  - id: e-tu-choose-scope
+    question: "A library loads via a `<script>` tag and leaves a global you call with no import. Which declaration shape fits?"
+    options:
+      - text: "A global declaration — a script-mode `.d.ts` with no top-level `export`"
+        correct: true
+      - "A module declaration you import from"
+      - "A colocated `.d.ts` next to your own source"
+      - "A `declare global` block in a script file"
+    explain: "Match the declaration to how the library loads. A `<script>`-tag library is present without importing, so a script-mode (global) declaration describes it; module declarations are for things you `import`."
+  - id: e-tu-export-equals
+    question: "A CommonJS library does `module.exports = { parse, stringify }`. Which declaration form describes it?"
+    options:
+      - text: "`export = ...` — it mirrors a direct `module.exports =` assignment"
+        correct: true
+      - "`export default { parse, stringify }`"
+      - "`export { parse, stringify }`"
+      - "`declare global { ... }`"
+    explain: "`export =` is TypeScript's syntax for a module whose whole value is one thing, which is what `module.exports = X` produces. `export default` describes a different runtime shape."
+  - id: e-tu-default-import-cjs
+    question: "Under the native compiler, how do you consume an `export =` CommonJS module?"
+    options:
+      - text: "A plain default import, `import x from \"pkg\"` — interop is always on, so it binds to `module.exports`"
+        correct: true
+      - "`import x = require(\"pkg\")`, the only supported form"
+      - "`import * as x from \"pkg\"` and then call `x.default`"
+      - "You must set `esModuleInterop: true` first"
+    explain: "The native compiler makes interop always on, so a default import of an `export =` module gives the `module.exports` value with no configuration."
+  - id: e-tu-ts1202
+    question: "You write `import numfmt = require(\"./numfmt\")` and get `TS1202`. Why?"
+    options:
+      - text: "`import = require()` cannot be used against the ES-module target the native compiler defaults to"
+        correct: true
+      - "`require` is undefined in TypeScript"
+      - "The module has no `export =`"
+      - "The path must omit the `./` prefix"
+    explain: "`import = require()` is a CommonJS-emit construct, and the default module target is an ES-module format, so it is `TS1202`. Use a default import instead."
+  - id: e-tu-ts5108
+    question: "What became of `esModuleInterop` under TypeScript 7?"
+    options:
+      - text: "Interop is always on; `esModuleInterop=false` is removed and reports `TS5108`"
+        correct: true
+      - "It now defaults to `false`, so default imports need it enabled"
+      - "It was renamed `commonjsInterop`"
+      - "It applies only to `.cjs` files"
+    explain: "The off switch is gone. Interop is non-optional, so a default import of a CommonJS module works without configuration, and setting `esModuleInterop=false` is `TS5108`."
+  - id: e-tu-emit-declaration
+    question: "You author a library in TypeScript and want to ship its declarations. What produces them?"
+    options:
+      - text: "The compiler, with `--declaration` — it emits a `.d.ts` from your source so the types cannot drift"
+        correct: true
+      - "You hand-write a `.d.ts` and keep it in sync manually"
+      - "You ship the `.ts` files and let consumers compile them"
+      - "You submit the package to DefinitelyTyped"
+    explain: "`--declaration` generates the `.d.ts` from the source, so the published types are exactly the source's public signatures. Hand-writing is for libraries whose implementation is plain JavaScript."
+  - id: e-tu-types-field
+    question: "Your package ships a correct `index.d.ts` but consumers still get `TS7016`. What is the likely cause?"
+    options:
+      - text: "`package.json` has no `types`/`typings` field (or `types` condition in `exports`) pointing at the declaration"
+        correct: true
+      - "The declaration must be named `types.d.ts`"
+      - "Consumers must also install `@types/<your-package>`"
+      - "Declaration files cannot be published to npm"
+    explain: "The compiler locates bundled types through the `types`/`typings` field, a `types` condition in `exports`, or a conventional top-level `index.d.ts`. Without one, the shipped `.d.ts` is invisible."
+  - id: e-tu-dt-tests
+    question: "In a DefinitelyTyped contribution, what is the `<name>-tests.ts` file for?"
+    options:
+      - text: "TypeScript that uses the declarations like a consumer would and must type-check, so reviewers can confirm the types are usable"
+        correct: true
+      - "A runtime test suite that executes the library"
+      - "A benchmark of compile speed"
+      - "A changelog of the type changes"
+    explain: "The tests file is not a runtime test; it exercises the declared types as a user would, and it must type-check. That is how a reviewer validates the declarations and catches regressions."
+  - id: e-tu-bundle-vs-dt
+    question: "When is contributing to DefinitelyTyped the right route rather than bundling types?"
+    options:
+      - text: "When the package is one you do not own and its author will not bundle types"
+        correct: true
+      - "Always; DefinitelyTyped is preferred over bundling"
+      - "When you author the package yourself"
+      - "When the package already ships types"
+    explain: "Bundle types when you author the package or can get a PR merged — they never go stale. DefinitelyTyped is for typing a dependency you do not control so everyone benefits."
+  - id: e-tu-blanket-any
+    question: "You add `declare module \"wildchart\";` with an empty body and the `TS7016` disappears. What did it do to the module's type?"
+    options:
+      - text: "Typed the whole module as `any`, so every use of it is unchecked"
+        correct: true
+      - "Inferred the real shape from the library's JavaScript"
+      - "Typed it as `unknown`, forcing you to narrow"
+      - "Suppressed only the error while keeping the module typed"
+    explain: "A shorthand ambient module types the module as `any`. The error goes away because you explicitly accepted `any`, but every access and call on the import is now unchecked."
+  - id: e-tu-precise-beats-any
+    question: "A library ships no types and you call three of its functions. What is usually the best move?"
+    options:
+      - text: "Write a small declaration typing just those three functions"
+        correct: true
+      - "Blanket `declare module \"lib\";` so the whole thing is `any`"
+      - "Cast each call to `any` individually"
+      - "Avoid the library until `@types` exists"
+    explain: "You only need types for the surface you touch. A minimal precise declaration of the members you use gives checking and autocomplete for a few lines, beating a blanket `any` in nearly every case."
+  - id: e-tu-unknown-for-data
+    question: "An untyped value is external data — a parsed payload — rather than a library API. What is the safer default than `any`?"
+    options:
+      - text: "`unknown`, then narrow it with real checks before use, so the untyped edge is contained"
+        correct: true
+      - "`any`, so the value flows freely through the code"
+      - "A type assertion to the shape you expect"
+      - "A blanket `declare module` for the data"
+    explain: "`unknown` accepts anything but forces a check before use, containing the untyped edge instead of letting it spread. `any` gives up checking entirely; `unknown` postpones the question until you can answer it safely."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    files from nothing. You will type a real untyped CommonJS module: write the
+    `.d.ts` with `export =`, consume it with a default import, and make it both
+    type-check under `strict` and run. The grader checks the declaration form,
+    the clean strict compile, and the exact output.
+  tasks:
+    - id: p-tu-type-cjs
+      title: Type an untyped CommonJS module
+      goal: |
+        Work in `~/lab/exam-typing-an-untyped-library`. Create three files.
+
+        `format.js`, a plain CommonJS module:
+
+        ```
+        module.exports = {
+          money: function (cents) {
+            return "$" + (cents / 100).toFixed(2)
+          }
+        }
+        ```
+
+        `format.d.ts` must type it with a `declare namespace` and `export =`, so
+        `money` takes a `number` and returns a `string`.
+
+        `app.ts` must default-import the module and print `format.money(2500)`.
+
+        The files must type-check under `strict`, and the output must be exactly:
+
+        ```
+        $25.00
+        ```
+      folder: /home/learner/lab/exam-typing-an-untyped-library
+      setup: |
+        mkdir -p /home/learner/lab/exam-typing-an-untyped-library
+      hints:
+        - 'The declaration is `declare namespace format { function money(cents: number): string }` then `export = format`.'
+        - 'Consume it with a default import: `import format from "./format"` — not `require`.'
+        - 'Run with `tsx app.ts`.'
+      checks:
+        - name: The files type-check under strict
+          run: cd /home/learner/lab/exam-typing-an-untyped-library && tsc --noEmit --strict app.ts && echo clean
+          expect: clean
+        - name: The declaration uses export =
+          run: cd /home/learner/lab/exam-typing-an-untyped-library && grep -q 'export = format' format.d.ts && echo ok
+          expect: ok
+        - name: The module is consumed with a default import
+          run: cd /home/learner/lab/exam-typing-an-untyped-library && grep -q 'import format from "./format"' app.ts && echo ok
+          expect: ok
+        - name: Running it prints the formatted money
+          run: cd /home/learner/lab/exam-typing-an-untyped-library && tsx app.ts
+          expect: '$25.00'
+      solution: |
+        mkdir -p ~/lab/exam-typing-an-untyped-library
+        cd ~/lab/exam-typing-an-untyped-library
+        cat > format.js <<'EOF'
+        module.exports = {
+          money: function (cents) {
+            return "$" + (cents / 100).toFixed(2)
+          }
+        }
+        EOF
+        cat > format.d.ts <<'EOF'
+        declare namespace format {
+          function money(cents: number): string
+        }
+
+        export = format
+        EOF
+        cat > app.ts <<'EOF'
+        import format from "./format"
+
+        console.log(format.money(2500))
+        EOF
+        tsc --noEmit --strict app.ts
+        tsx app.ts
