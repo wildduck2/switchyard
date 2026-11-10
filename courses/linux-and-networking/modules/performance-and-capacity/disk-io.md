@@ -27,10 +27,10 @@ resources:
 
 ## This lesson's machine
 
-A load generator aimed at a disk would slow everything sharing that disk, so this lesson runs in the virtual machine, on an extra disk of its own. From the node, make the disk, then go inside and put a filesystem on it:
+A load generator aimed at a disk would slow everything sharing that disk, so this lesson runs in the virtual machine, on an extra disk of its own. A disk is given at boot, so from the node, stop the machine in case an earlier lesson left it running, boot it with the disk, then go inside and put a filesystem on it:
 
 ```console runnable
-$ vm boot --disk data:4G
+$ vm stop; vm boot --disk data:4G
 
 $ vm
 
@@ -53,35 +53,48 @@ This VM's disks are plain files on the node with no real hardware behind them, s
 
 ## The first look: vmstat
 
-`vmstat`, from the CPU lesson, has two columns for this. **Blocks in** (`bi`) is KiB read per second from disks, and **blocks out** (`bo`) is KiB written. `b` counts tasks blocked on I/O. Write 500 MiB and flush it while watching:
+`vmstat`, from the CPU lesson, has two columns for this. **Blocks in** (`bi`) is KiB read per second from disks, and **blocks out** (`bo`) is KiB written. `b` counts tasks blocked on I/O.
+
+The load here is `dd` writing zeros, with `oflag=direct`: **direct I/O**, which skips the page cache, so each write goes to the disk while `dd` waits, rather than into memory to be written out later. On this Ubuntu, `dd` is the rewrite in Rust from uutils, and its `oflag=direct` doesn't work yet. Direct I/O needs the program's memory buffer to start at a multiple of the disk's sector size, and `dd`'s doesn't, so every direct write fails, and it quietly writes that block through the page cache instead. `strace` shows it: a `write` that returns `EINVAL`, then `fcntl` turning `O_DIRECT` off, and the same `write` again. `gnudd` is GNU's `dd`, which Ubuntu keeps installed under that name, and it does direct I/O properly, so this lesson uses it.
+
+Write to the disk for six seconds while watching. `timeout 6` stops `gnudd` when the time is up, and `wait` holds the prompt until it has stopped, so the next test starts on a quiet disk. `Exit 124` is bash passing on `timeout`'s way of saying it stopped the command:
 
 ```console runnable
-$ (dd if=/dev/zero of=/mnt/data/f bs=1M count=500 conv=fsync status=none &)
+$ timeout 6 gnudd if=/dev/zero of=/mnt/data/f bs=1M oflag=direct status=none &
+[1] 1155
 
 $ vmstat 1 4
 procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------
  r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu
- 1  1      0 1402108   8344 301220    0    0    41   110  130  210  2  3 94  1  0  0
- 1  1      0 1148220   8344 548120    0    0     0 102400  820  640  1 38 41 20  0  0
- 1  1      0  998104   8348 696200    0    0     0 148224 1040  710  1 40 30 29  0  0
- 0  0      0  880140   8348 812030    0    0     4 104012  902  602  0 12 76 12  0  0
+ 2  0      0 578712  16376 207164    0    0  2072   593 1709    6 36 52 13  0  0  0
+ 1  0      0 578712  16376 207200    0    0     0 228352 1683  685  1 40 49 10  0  0
+ 1  1      0 578712  16376 207200    0    0     0 128000 1299  468  3 41 46 10  0  0
+ 1  0      0 578712  16376 207200    0    0     0 75776  996  240  1 36 50 13  0  0
+
+$ wait
+[1]+  Exit 124                   timeout 6 gnudd if=/dev/zero of=/mnt/data/f bs=1M oflag=direct status=none
 ```
 
-`bo` shows the writing, and `b` and `wa` show waiting. But `vmstat` can't say which disk, or how well it's coping. For that there's `iostat`.
+`bo` shows the writing, between 75 and 230 MB a second; the first line, as always, covers the time since boot. Two more columns show work waiting on a disk: `b`, the tasks blocked on it, and `wa`, time a CPU sat idle while something waited for a disk. `gnudd` waits for every write to finish before it starts the next, so `wa` is about a tenth here, and `b` caught it waiting once. On a real server, the two climbing together is a disk that can't keep up. `sy` is high as well, as reading `/dev/zero` is the kernel filling `gnudd`'s buffer with zeros, slow work for an emulated CPU. `vmstat` also can't say which disk, or how well it's coping. For that there's `iostat`.
 
 ## iostat
 
 `iostat -x` is extended statistics, and `iostat -xz` skips disks that did nothing. Give it an interval, and as with `vmstat`, the first report covers the time since boot. `-y` skips it. It starts with a line naming the kernel, which these commands drop:
 
 ```console runnable
-$ (dd if=/dev/zero of=/mnt/data/f bs=1M count=800 oflag=direct status=none &)
+$ timeout 4 gnudd if=/dev/zero of=/mnt/data/f bs=1M oflag=direct status=none &
+[1] 1185
 
 $ iostat -xyz vdb 2 1 | sed 1d
+
 avg-cpu:  %user   %nice %system %iowait  %steal   %idle
-           0.75    0.00   31.62   22.11    0.00   45.52
+           2.10    0.00   38.74   13.21    0.00   45.95
 
 Device            r/s     rkB/s   rrqm/s  %rrqm r_await rareq-sz     w/s     wkB/s   wrqm/s  %wrqm w_await wareq-sz     d/s     dkB/s   drqm/s  %drqm d_await dareq-sz     f/s f_await  aqu-sz  %util
-vdb              0.00      0.00     0.00   0.00    0.00     0.00  202.50  207360.00     0.00   0.00    4.61  1024.00    0.00      0.00     0.00   0.00    0.00     0.00    0.00    0.00    0.93  88.40
+vdb              0.00      0.00     0.00   0.00    0.00     0.00  161.19  82531.34     0.00   0.00    4.44   512.00    0.00      0.00     0.00   0.00    0.00     0.00    0.00    0.00    0.71  36.12
+
+$ wait
+[1]+  Exit 124                   timeout 4 gnudd if=/dev/zero of=/mnt/data/f bs=1M oflag=direct status=none
 ```
 
 That's wide, and only a few columns matter:
@@ -96,7 +109,7 @@ That's wide, and only a few columns matter:
 | `%util` | Share of time the device had at least one request | Busy, on simple disks |
 | `rrqm/s`, `wrqm/s` | Requests merged with neighbours | Sequential work merges well |
 
-Throughput equals IOPS times request size, which is why a disk can be overloaded at a very low kB/s: 200 small random reads per second is all a spinning disk has.
+Throughput equals IOPS times request size, which is why a disk can be overloaded at a very low kB/s: 200 small random reads per second is all a spinning disk has. Above, it's 161 writes a second of 512 KiB each: `gnudd` writes 1 MiB at a time, and the kernel split each one in two, as requests have size limits that the device sets.
 
 How to read the result:
 
@@ -120,14 +133,23 @@ What counts as slow depends on the device. As a rough guide:
 
 ## Which process
 
-`iostat` says which disk. To find which program, use `pidstat -d`. It needs root to see other users' programs, and it reads per-process counters:
+`iostat` says which disk. To find which program, use `pidstat -d`. It needs root to see other users' programs, and it reads per-process counters.
+
+Its `iodelay` column, and the `IO` column of `iotop` below, need the kernel's per-task **delay accounting**, which kernels from 5.14 on keep off unless `kernel.task_delayacct` is on. Without it, both read zero, so turn it on first. It costs a little bookkeeping for every task and a clock reading each time one waits, which is why it's off by default, and it's nothing to worry about on a machine like this:
 
 ```console runnable
-$ (dd if=/dev/zero of=/mnt/data/f bs=4k count=200000 oflag=direct status=none &)
+$ sudo sysctl -q kernel.task_delayacct=1
+
+$ timeout 4 gnudd if=/dev/zero of=/mnt/data/f bs=4k oflag=direct status=none &
+[1] 1234
 
 $ sudo pidstat -d 2 1 | sed 1d | grep -v Average
-10:42:18      UID       PID   kB_rd/s   kB_wr/s kB_ccwr/s iodelay  Command
-10:42:20     1000      1644      0.00  12288.00      0.00     181  dd
+
+22:27:44      UID       PID   kB_rd/s   kB_wr/s kB_ccwr/s iodelay  Command
+22:27:46     1000      1239      0.00   5576.36      0.00      69  gnudd
+
+$ wait
+[1]+  Exit 124                   timeout 4 gnudd if=/dev/zero of=/mnt/data/f bs=4k oflag=direct status=none
 ```
 
 | Column | Means |
@@ -137,63 +159,95 @@ $ sudo pidstat -d 2 1 | sed 1d | grep -v Average
 | `kB_ccwr/s` | Writes it cancelled, usually by deleting a file before it got flushed |
 | `iodelay` | How long it was blocked, in clock ticks. **High here means it's suffering** |
 
+A clock tick is a hundredth of a second, so `gnudd` spent 69 of the 200 in those two seconds, about a third of its time, waiting for its writes.
+
 A program can write a lot and not appear to here, since writes usually land in the page cache and reach the disk later, from the kernel's own flusher threads. So `kworker` or `jbd2` may be what you see doing the writing, on the program's behalf. Direct I/O, as above, or a program that keeps calling `fsync`, shows up under its own name.
 
-`iotop` gives the same as a live list. On Ubuntu, there are two: `iotop` is the older Python program, and `iotop-c` is a rewrite in C, faster and kept up to date. Both need root. `-o` shows only programs doing I/O now, `-b` makes it batch mode for pipes, `-n` is how many times, and `-P` groups threads into processes:
+`iotop` gives the same as a live list. On Ubuntu, there are two: `iotop` is the older Python program, and `iotop-c` is a rewrite in C, faster and kept up to date. Both need root. `-o` shows only programs doing I/O now, `-b` makes it batch mode for pipes, `-n` is how many times, and `-P` groups threads into processes.
+
+Without delay accounting, `iotop-c` warns and leaves its `IO` column at zero, and it's still on from above:
 
 ```console runnable
-$ (dd if=/dev/zero of=/mnt/data/f bs=4k count=200000 oflag=direct status=none &)
+$ timeout 6 gnudd if=/dev/zero of=/mnt/data/f bs=4k oflag=direct status=none &
+[1] 1269
 
 $ sudo iotop-c -b -o -P -n 2 -d 2 | tail -n 3 | cut -c 1-90
-Total DISK READ:         0.00 B/s | Total DISK WRITE:        12.04 M/s
-Current DISK READ:       0.00 B/s | Current DISK WRITE:      12.20 M/s
-   1702 be/4 learner     0.00 B/s   12.04 M/s  0.00 %  84.11 % dd if=/dev/zero of=/mnt/data/f bs=4k count=200000 oflag=direct
+  1274 be/4 learner       0.00 B/s    5.76 M/s 0.00 % 33.28 % gnudd
+   240 be/3 root          0.00 B/s   10.89 K/s 0.00 % 0.00 % <unknown>
+   487 be/3 root          0.00 B/s   61.73 K/s 0.00 % 0.00 % auditd
+
+$ wait
+[1]+  Exit 124                   timeout 6 gnudd if=/dev/zero of=/mnt/data/f bs=4k oflag=direct status=none
 ```
 
-`IO>`, the second percentage, is how much of its time it spent waiting for I/O. Run plainly, it's full-screen and refreshes; `q` leaves, `o` shows only the active, and arrow keys change the sort.
-
-Kernel 5.14 and later hide the counters that `iotop` needs unless `kernel.task_delayacct` is on. It warns about this and shows `unavailable` in that column, and `sudo sysctl kernel.task_delayacct=1` turns them on.
+`IO`, the second percentage, is how much of its time it spent waiting for I/O: a third, for `gnudd`, as `pidstat` found. The other two lines are the system's own small writes, among them `auditd` writing its log. Run plainly, it's full-screen and refreshes; `q` leaves, `o` shows only the active, and arrow keys change the sort.
 
 `ionice` changes a program's place in the disk queue, in the same way as `nice` for CPU. `ionice -c 3 CMD` runs it only when nothing else wants the disk, and it's good for backups. It relies on a scheduler that honours it, such as BFQ; for a hard limit, use a cgroup's `IOWriteBandwidthMax=`.
 
 ## Blocked on I/O
 
-**Processes blocked on I/O** sit in the `D` state, uninterruptible sleep. The kernel is doing something on their behalf that can't safely be stopped halfway. Those are what the first lesson said raise the load average with idle CPUs. Find them with a filter on the state, and `wchan` says what kernel function each is waiting in:
+**Processes blocked on I/O** sit in the `D` state, uninterruptible sleep. The kernel is doing something on their behalf that can't safely be stopped halfway. Those are what the first lesson said raise the load average with idle CPUs. A busy disk puts a writer in `D` for an instant at a time, as `vmstat`'s `b` caught `gnudd` once, too short to look at, so make one that stays there. `fsfreeze -f` stops every write to a filesystem until it's thawed, as the backup module uses it for snapshots, and anything that writes to it meanwhile has to wait. First, the kernel's watch for tasks stuck like that waits 120 seconds before it says anything, so shorten it to 10 for this machine:
 
 ```console runnable
-$ (dd if=/dev/zero of=/mnt/data/f bs=1M count=800 conv=fsync status=none &)
+$ sudo sysctl -q kernel.hung_task_timeout_secs=10
 
-$ sleep 3
+$ sudo fsfreeze -f /mnt/data
 
-$ ps -eo state,pid,wchan:22,comm | awk '$1 == "D"'
-D    1788 balance_dirty_pages    dd
-D     204 rq_qos_wait            jbd2/vdb-8
+$ dd if=/dev/zero of=/mnt/data/g bs=1M count=10 status=none &
+[1] 1330
+
+$ sleep 2
+
+$ ps -o state,pid,wchan:22,comm -p $!
+S     PID WCHAN                  COMMAND
+D    1330 percpu_rwsem_wait      dd
 ```
 
-A process being in `D` for an instant is routine: that's what doing a read looks like. It's a problem if the same PIDs stay there.
+`S` is the state, and `wchan` says what kernel function it's waiting in: `percpu_rwsem_wait` is waiting for a lock, the one a frozen filesystem holds against anything that writes. On a real machine, find every one with a filter on the state, `ps -eo state,pid,wchan:22,comm | awk '$1 == "D"'`. Here there's just the one, and `-p $!` picks the `dd` started last.
 
-The awkward part is that `D` can't be killed. Not even `kill -9` works, as the signal waits until the kernel call returns. If the call is stuck on a dead NFS server or a failing disk, then the process is stuck too, until the device comes back or the machine restarts. The kernel notices this itself, and after 120 seconds it writes a warning:
+The awkward part is that `D` can't be killed. Not even `kill -9` works, as the signal waits until the kernel call returns:
 
-```console
-INFO: task dd:1788 blocked for more than 120 seconds.
-      Not tainted 7.0.0-38-generic #38-Ubuntu
+```console runnable
+$ kill -9 $!
+
+$ ps -o state,pid,wchan:22,comm -p $!
+S     PID WCHAN                  COMMAND
+D    1330 percpu_rwsem_wait      dd
+```
+
+If the call is stuck on a dead NFS server or a failing disk, then the process is stuck too, until the device comes back or the machine restarts. The kernel notices this itself, and once a task has been in `D` for the timeout, it writes a warning to its log. Wait for it, then read it:
+
+```console runnable
+$ until sudo dmesg | grep -q 'blocked for more than'; do sleep 1; done
+
+$ sudo dmesg | grep -A 2 'blocked for more than' | cut -c 16-
+INFO: task dd:1330 blocked for more than 10 seconds.
+      Not tainted 7.0.0-43-generic #43-Ubuntu
 "echo 0 > /proc/sys/kernel/hung_task_timeout_secs" disables this message.
 ```
 
-That's a sign to look at the storage underneath, not the program: check `journalctl -k` for `I/O error`, `smartctl -a /dev/sda` on real disks, and NFS servers.
+Thaw the filesystem, and the `dd` gets its signal at last:
+
+```console runnable
+$ sudo fsfreeze -u /mnt/data
+[1]+  Killed                     dd if=/dev/zero of=/mnt/data/g bs=1M count=10 status=none
+
+$ wait
+```
+
+A process being in `D` for an instant is routine: that's what doing a read looks like. It's a problem if the same PIDs stay there, and a sign to look at the storage underneath, not the program: check `journalctl -k` for `I/O error`, `smartctl -a /dev/sda` on real disks, and NFS servers.
 
 ## Generating a load with fio
 
 To measure a disk, you need a load you can repeat. `dd` only does sequential work, which isn't what most programs do, so **`fio`** is the standard tool. You describe a job and it reports what happened:
 
 ```console runnable
-$ fio --name=randread --filename=/mnt/data/fio --size=256M --rw=randread --bs=4k --direct=1 --ioengine=libaio --iodepth=16 --runtime=10 --time_based --output-format=normal | grep -E 'IOPS|clat \(|lat \(|99.00th|util=' | cut -c 1-88
-  read: IOPS=3241, BW=12.7MiB/s (13.3MB/s)(127MiB/10002msec)
-    slat (usec): min=4, max=1209, avg=31.20, stdev=21.04
-    clat (usec): min=102, max=18120, avg=4890.11, stdev=2104.77
-     lat (usec): min=112, max=18140, avg=4921.40, stdev=2105.30
-     | 99.00th=[10814], 99.50th=[12125], 99.90th=[15008], 99.95th=[16188],
-  vdb: ios=32290/4, merge=0/1, ticks=156120/20, in_queue=156140, util=98.91%
+$ fio --name=randread --filename=/mnt/data/fio --size=256M --rw=randread --bs=4k --direct=1 --ioengine=libaio --iodepth=16 --runtime=10 --time_based --output-format=normal | grep -E 'IOPS|lat \([nmu]sec\): min|99.00th' | cut -c 1-88
+  read: IOPS=5891, BW=23.0MiB/s (24.1MB/s)(232MiB/10083msec)
+    slat (usec): min=20, max=29437, avg=104.22, stdev=191.93
+    clat (usec): min=54, max=128362, avg=2583.23, stdev=3451.92
+     lat (usec): min=132, max=128560, avg=2687.45, stdev=3479.49
+     | 99.00th=[ 13042], 99.50th=[ 19530], 99.90th=[ 35914], 99.95th=[ 79168],
 ```
 
 | Option | Means |
@@ -219,13 +273,13 @@ Queue depth is the interesting thing to vary. Doubling it gets more IOPS until t
 
 ```console runnable
 $ for d in 1 4 16 64; do fio --name=t --filename=/mnt/data/fio --size=256M --rw=randread --bs=4k --direct=1 --ioengine=libaio --iodepth=$d --runtime=5 --time_based --output-format=json | jq -r --arg d "$d" '"depth=\($d) iops=\(.jobs[0].read.iops|floor) mean_ms=\(.jobs[0].read.lat_ns.mean/1000000*100|floor/100)"'; done
-depth=1 iops=1180 mean_ms=0.84
-depth=4 iops=2960 mean_ms=1.35
-depth=16 iops=3310 mean_ms=4.83
-depth=64 iops=3340 mean_ms=19.15
+depth=1 iops=2535 mean_ms=0.37
+depth=4 iops=6013 mean_ms=0.64
+depth=16 iops=7454 mean_ms=2.12
+depth=64 iops=7986 mean_ms=7.98
 ```
 
-From 16 to 64, IOPS is nearly flat while latency almost quadruples. The device is saturated at a depth of about 16, and everything beyond that is simply a queue. `--output-format=json` is what makes this easy to script.
+Going from 1 to 4 more than doubles the IOPS, from 2535 to 6013. From 4 to 64, IOPS grows by only a third, to 7986, while the latency grows more than twelvefold, from 0.64 ms to 7.98 ms. This device is nearly saturated at a depth of about 4, and beyond 16 the extra depth is simply a queue. `--output-format=json` is what makes this easy to script.
 
 A job file does the same for something you'll want to run again, and you can run it with `fio FILE`:
 
@@ -252,11 +306,12 @@ Never aim `fio` with a write mode at a device or file you care about, as `--file
 When you've finished:
 
 ```console runnable
-$ rm /mnt/data/f /mnt/data/fio
+$ rm -f /mnt/data/f /mnt/data/g /mnt/data/fio
 
 $ sudo umount /mnt/data
 
 $ exit
+logout
 ```
 
 ## The commands
@@ -268,6 +323,8 @@ $ exit
 | `sudo pidstat -d 2` | Each process's I/O |
 | `sudo iotop-c -o` | A live list of who is doing I/O |
 | `ps -eo state,pid,wchan:22,comm` | Find `D` state, and what each is waiting on |
+| `fsfreeze -f DIR`, `fsfreeze -u DIR` | Hold every write to a filesystem, then let them go |
+| `sysctl kernel.hung_task_timeout_secs` | How long a task can sit in `D` before the kernel warns |
 | `ionice -c 3 CMD` | Run a program when nothing else wants the disk |
 | `fio --name=... --rw=randread --bs=4k --iodepth=16 --direct=1 ...` | A repeatable load |
 

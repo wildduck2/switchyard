@@ -41,7 +41,7 @@ Filling memory on purpose would affect every program on a shared kernel, so this
 $ vm
 
 $ uname -r
-7.0.0-38-generic
+7.0.0-43-generic
 ```
 
 ## free
@@ -51,7 +51,7 @@ $ uname -r
 ```console runnable
 $ free -h
                total        used        free      shared  buff/cache   available
-Mem:           954Mi       212Mi       590Mi       1.0Mi       152Mi       700Mi
+Mem:           954Mi       322Mi       558Mi       1.0Mi       215Mi       632Mi
 Swap:             0B          0B          0B
 ```
 
@@ -75,7 +75,7 @@ $ cat /home/learner/big > /dev/null
 
 $ free -h | head -n 2
                total        used        free      shared  buff/cache   available
-Mem:           954Mi       218Mi       186Mi       1.0Mi       550Mi       698Mi
+Mem:           954Mi       318Mi       157Mi       1.0Mi       625Mi       636Mi
 ```
 
 Then ask the kernel to drop what it can, and see it come back. This is a test, not a fix; it just makes everything slower for a while as files get read again:
@@ -85,7 +85,7 @@ $ sync; echo 3 | sudo tee /proc/sys/vm/drop_caches > /dev/null
 
 $ free -h | head -n 2
                total        used        free      shared  buff/cache   available
-Mem:           954Mi       208Mi       686Mi       1.0Mi        60Mi       702Mi
+Mem:           954Mi       299Mi       685Mi       1.0Mi        87Mi       655Mi
 
 $ rm /home/learner/big
 ```
@@ -97,17 +97,17 @@ $ rm /home/learner/big
 ```console runnable
 $ sed -n 1,12p /proc/meminfo
 MemTotal:         977868 kB
-MemFree:          636124 kB
-MemAvailable:     762212 kB
-Buffers:            8120 kB
-Cached:           172040 kB
+MemFree:          700980 kB
+MemAvailable:     672696 kB
+Buffers:            2968 kB
+Cached:            79128 kB
 SwapCached:            0 kB
-Active:            88204 kB
-Inactive:         152120 kB
-Active(anon):      61480 kB
+Active:           124220 kB
+Inactive:           6568 kB
+Active(anon):      57184 kB
 Inactive(anon):        0 kB
-Active(file):      26724 kB
-Inactive(file):   152120 kB
+Active(file):      67036 kB
+Inactive(file):     6568 kB
 ```
 
 | Field | Means |
@@ -143,23 +143,23 @@ To find who holds the memory, sort by resident size, in KiB:
 ```console runnable
 $ ps -eo rss,comm --sort=-rss | head -n 5
   RSS COMMAND
-17904 systemd
-14220 systemd-journal
-11040 systemd
-10388 systemd-udevd
+30080 networkd-dispat
+20220 NetworkManager
+16408 systemd
+15948 systemd-journal
 ```
 
-`RSS` counts memory shared with other processes, so adding up a column overstates things. `pidstat -r 1` shows the same over time, with `majflt/s`, the page faults that had to go to the disk.
+`COMMAND` is the name the kernel keeps for a process, cut to 15 characters, so `networkd-dispat` is `networkd-dispatcher`, a Python program that runs scripts when a network link changes. `RSS` counts memory shared with other processes, so adding up a column overstates things. `pidstat -r 1` shows the same over time, with `majflt/s`, the page faults that had to go to the disk.
 
 ## The OOM killer
 
 Linux lets programs ask for more than exists, because most never use all they asked for. That is **overcommit**, and it mostly works. When it doesn't, and memory and swap have run out with something still asking, the kernel has no way to refuse: the page is already promised. So it picks a process and kills it. That's the **out-of-memory killer**.
 
-`tail` is the easy way to fill memory, as it buffers input while it looks for line ends and `/dev/zero` has none. The VM has 1 GiB and no swap, so it takes a few seconds:
+GNU's `tail` is the easy way to fill memory: it keeps what it reads while it looks for line ends, and `/dev/zero` has none. This Ubuntu's own `tail` is the Rust rewrite from uutils, which doesn't keep it, and prints the zeros instead, so use the GNU one, installed as `gnutail`. The VM has 1 GiB and no swap, so it doesn't take long:
 
 ```console runnable
-$ tail /dev/zero
-Killed
+$ gnutail /dev/zero
+Killed                     gnutail /dev/zero
 
 $ echo $?
 137
@@ -168,32 +168,32 @@ $ echo $?
 `Killed`, and 137 is 128 plus 9, the number of `SIGKILL`. Nothing in the program could catch that. All the explaining goes to the kernel's log:
 
 ```console runnable
-$ sudo dmesg | grep -E 'invoked oom-killer|^.*oom-kill:|Out of memory' | cut -c 1-110
-[  612.118204] tail invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_scor
-[  612.120955] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_me
-[  612.121340] Out of memory: Killed process 1422 (tail) total-vm:868480kB, anon-rss:812212kB, file-rss:1088kB
+$ sudo dmesg | grep -E 'invoked oom-killer|oom-kill:|Out of memory'
+[   98.103033] gnutail invoked oom-killer: gfp_mask=0x140cca(GFP_HIGHUSER_MOVABLE|__GFP_COMP), order=0, oom_score_adj=0
+[   98.123937] oom-kill:constraint=CONSTRAINT_NONE,nodemask=(null),cpuset=/,mems_allowed=0,global_oom,task_memcg=/user.slice/user-1000.slice/session-3.scope,task=gnutail,pid=1175,uid=1000
+[   98.125468] Out of memory: Killed process 1175 (gnutail) total-vm:773376kB, anon-rss:767316kB, file-rss:1708kB, shmem-rss:0kB, UID:1000 pgtables:1544kB oom_score_adj:0
 
-$ sudo dmesg | grep -A 8 'Tasks state' | cut -c 16-110 | head -n 7
+$ sudo dmesg | grep -A 8 'Tasks state' | cut -c 16- | head -n 7
 Tasks state (memory values in pages):
 [  pid  ]   uid  tgid total_vm      rss rss_anon rss_file rss_shmem pgtables_bytes swapents oom_score_adj name
-[    271]     0   271    12044     3555     1020     2535         0   102400        0          -250 systemd-journal
-[    305]     0   305     7160     2597      640     1957         0    81920        0         -1000 systemd-udevd
-[    612]   102   612     5288     1781      472     1309         0    77824        0             0 systemd-network
-[    880]   105   880     1660      902      190      712         0    53248        0          -900 dbus-daemon
-[   1422]  1000  1422   478120   448553   448281      272         0  3682304        0             0 tail
+[    303]     0   303    10615     1038      344      692         2   102400        0          -250 systemd-journal
+[    330]     0   330    69896     2435      550     1885         0    81920        0         -1000 multipathd
+[    346]     0   346     9995     2028     1256      772         0   106496        0         -1000 systemd-udevd
+[    347]   989   347     5640     1290      630      660         0    94208        0             0 systemd-resolve
+[    483]     0   483     3175      489       64      425         0    57344        0         -1000 auditd
 ```
 
-The log has who asked (`tail`, this time; it's usually whichever program happens to need a page next, not necessarily the guilty one), a table of everything that was running, and the victim. `constraint=CONSTRAINT_NONE` means the whole machine was short. `CONSTRAINT_MEMCG` would mean one cgroup hit its own limit, while the machine had plenty.
+The log has who asked (`gnutail`, this time; it's usually whichever program happens to need a page next, not necessarily the guilty one), a table of everything that was running, and the victim. `constraint=CONSTRAINT_NONE` means the whole machine was short. `CONSTRAINT_MEMCG` would mean one cgroup hit its own limit, while the machine had plenty.
 
 To decide, the kernel gives each process a score: roughly the share of memory it uses, as a number out of 1000, plus an adjustment it can be given. The highest score dies. `choom` reads and changes both:
 
 ```console runnable
 $ choom -p $$
-pid 1388's current OOM score: 666
-pid 1388's current OOM score adjust value: 0
+pid 1033's current OOM score: 670
+pid 1033's current OOM score adjust value: 0
 
 $ cat /proc/$$/oom_score
-666
+670
 
 $ cat /proc/$$/oom_score_adj
 0
@@ -203,12 +203,13 @@ The adjustment runs from -1000 to 1000. -1000 means never choose this; 1000 mean
 
 ```console runnable
 $ choom -n 500 -- sleep 100 &
-[1] 1502
+[1] 1263
 
 $ cat /proc/$!/oom_score_adj
 500
 
 $ kill %1
+[1]+  Terminated                 choom -n 500 -- sleep 100
 ```
 
 For a service, `OOMScoreAdjust=` in the unit does the same, and `systemd-udevd` above runs at -1000 for that reason. Protecting a database from being the victim is common and reasonable. Protecting everything just moves the kill somewhere else, and a machine where nothing can be chosen panics.
@@ -226,13 +227,13 @@ $ sudo chmod 600 /swapfile
 
 $ sudo mkswap /swapfile
 Setting up swapspace version 1, size = 1024 MiB (1073737728 bytes)
-no label, UUID=6f4d2a18-2b3e-4f4e-9a71-3f6c1c0f7f52
+no label, UUID=36d2dac2-fe06-4f9a-bf1e-4c6ef2492f76
 
 $ sudo swapon /swapfile
 
 $ swapon --show
-NAME      TYPE SIZE USED PRIO
-/swapfile file   1G   0B   -2
+NAME      TYPE  SIZE USED PRIO
+/swapfile file 1024M   0B   -1
 
 $ free -h | tail -n 1
 Swap:          1.0Gi          0B       1.0Gi
@@ -246,22 +247,33 @@ To make it last, add a line to `/etc/fstab`, and to take it away again, `sudo sw
 
 A swap file has to be contiguous on some filesystems, which is what `fallocate` gives on ext4. On Btrfs it needs `btrfs filesystem mkswapfile`. A whole partition works too: the next module uses `mkswap` on one. `PRIO` decides which swap gets used first, when you have several, and equal priorities are shared in turn.
 
-Now the same `tail` takes longer, because the kernel uses the swap first:
+Now give `gnutail` more than the machine has, but not more than memory and swap together. `head` stops the zeros at 1200 MiB, so this time `gnutail` reaches the end and exits by itself. `vmstat 5` runs in the background meanwhile, writing a line every five seconds to a file:
 
 ```console runnable
-$ timeout 30 sh -c 'tail /dev/zero' &
-[1] 1544
+$ vmstat 5 > /home/learner/vmstat.txt &
+[1] 1365
 
-$ vmstat 2 4 | cut -c 1-60
-procs -----------memory---------- ---swap-- -----io----
- r  b   swpd   free   buff  cache   si   so    bi    bo
- 2  0      0 1612312   8120 190240    0    0    90   120
- 1  1 182044  61204    620  39120    0 90420   110 90500
- 2  1 604120  58120    480  31204    4 210844  140 210900
- 1  0 981120  59040    420  28880   20 188100  190 188200
+$ head -c 1200M /dev/zero | gnutail > /dev/null
+
+$ kill %1
+[1]+  Terminated                 vmstat 5 > /home/learner/vmstat.txt
+
+$ awk 'NR <= 2 || $7 > 0 || $8 > 0' /home/learner/vmstat.txt | cut -c 1-60 | head -n 8
+procs -----------memory---------- ---swap-- -----io---- -sys
+ r  b   swpd   free   buff  cache   si   so    bi    bo   in
+ 2  0  25744  73304   1668  54332   30 2790    75  3083 4207
+ 1  0 115332  70980   1668  52036    7 8921    12  8921 6693
+ 1  0 188052  68196   1668  52400    0 7245    74  7244 5313
+ 1  0 274492  68492   1808  52464    0 8610    38  8628 6406
+ 2  0 364092  60364   1808  52464    0 8924     0  8924 6488
+ 2  0 438140  69556   1944  53344    0 7378   203  7378 5736
+
+$ swapon --show
+NAME      TYPE  SIZE USED PRIO
+/swapfile file 1024M 1.9M   -1
 ```
 
-`so` climbing is memory on its way to disk. `si` is near zero, as `tail` never goes back to what it read. A real program would, and that's when both columns run and everything slows.
+The `awk` keeps the two header lines and every line where `si` or `so`, the seventh and eighth columns, is above 0. `so` is KiB a second written out to swap, around 8 MiB a second here, and `swpd`, the total in swap, climbs with it, to over 400 MiB by the sixth line. `free` stays near 70,000 KiB the whole time: the kernel keeps a little memory free and moves the rest of `gnutail`'s pages out. `bo` matches `so`, as the swap file is on the disk. `si` stays near 0, as nothing wanted those pages back, so this is swap doing its job, not thrashing. Once `gnutail` exits, its memory is freed, the part in swap with it, and `USED` is back to almost nothing.
 
 ## swappiness
 
@@ -299,10 +311,10 @@ $ sudo swapon --priority 100 /dev/zram0
 
 $ zramctl
 NAME       ALGORITHM DISKSIZE DATA COMPR TOTAL STREAMS MOUNTPOINT
-/dev/zram0 zstd          512M   0B    0B    0B       2 [SWAP]
+/dev/zram0 zstd          512M   4K   64B   20K         [SWAP]
 ```
 
-`DATA` is what's been stored, `COMPR` is its compressed size and `TOTAL` is what it's really using. The priority of 100 makes it fill before the slower swap file. Clean up with:
+`DATA` is what's been stored, `COMPR` is its compressed size and `TOTAL` is what it's really using, the compressed data and zram's own bookkeeping. One page has gone to it already, which shows that bookkeeping: 20K of memory to hold 4K. With hundreds of megabytes in it, the bookkeeping is lost in the saving. `STREAMS` is blank: `zramctl` reads it from a file that this kernel no longer has, as zram now runs a compression stream for each CPU by itself. The priority of 100 makes it fill before the slower swap file. Clean up with:
 
 ```console runnable
 $ sudo swapoff /dev/zram0
@@ -320,19 +332,21 @@ The kernel's own structures take memory too: an entry for each file it has looke
 
 ```console runnable
 $ sudo slabtop -o -s c | head -n 12 | cut -c 1-78
- Active / Total Objects (% used)    : 241031 / 248812 (96.9%)
- Active / Total Slabs (% used)      : 7904 / 7904 (100.0%)
- Active / Total Caches (% used)     : 118 / 164 (72.0%)
- Active / Total Size (% used)       : 56120.40K / 59480.21K (94.4%)
- Minimum / Average / Maximum Object : 0.01K / 0.23K / 16.00K
+ Active / Total Objects (% used)    : 160148 / 195873 (81.8%)
+ Active / Total Slabs (% used)      : 6483 / 6483 (100.0%)
+ Active / Total Caches (% used)     : 335 / 423 (79.2%)
+ Active / Total Size (% used)       : 43133.13K / 50353.36K (85.7%)
+ Minimum / Average / Maximum Object : 0.01K / 0.26K / 12.50K
 
   OBJS ACTIVE  USE OBJ SIZE  SLABS OBJ/SLAB CACHE SIZE NAME
- 45612  44108  96%    0.19K   2172       21      8688K dentry
-  9344   9001  96%    0.62K    730       16      7300K inode_cache
-  4128   4050  98%    1.15K    148       28      4736K ext4_inode_cache
+ 34200  34200 100%    0.13K   1140       30      4560K kernfs_node_cache
+  5408   3976  73%    0.60K    416       13      3328K inode_cache
+   204    204 100%   12.50K    102        2      3264K task_struct
+ 16044   7380  45%    0.19K    764       21      3056K dentry
+  1610    672  41%    1.10K    115       14      1840K ext4_inode_cache
 ```
 
-A huge `dentry` line, of many gigabytes, usually means a program looking up huge numbers of files, often files that don't exist. Most of it can be reclaimed, and `SReclaimable` in `/proc/meminfo` says how much.
+Here the top is `kernfs_node_cache`, the entries behind `/sys` and the cgroup files, which is normal for a small machine. A huge `dentry` line, of many gigabytes, usually means a program looking up huge numbers of files, often files that don't exist. Most of it can be reclaimed, and `SReclaimable` in `/proc/meminfo` says how much.
 
 ## The commands
 
