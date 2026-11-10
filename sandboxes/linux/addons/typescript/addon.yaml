@@ -83,7 +83,11 @@ remove: |
   rm -rf /usr/local/lib/typescript6
   rm -rf /home/learner/.npm-global /home/learner/.npmrc /home/learner/node_modules /var/cache/sy-ts
   packages remove nodejs npm
-ready: { run: "runuser -u learner -- tsc --version", timeout: 120 }
+# The ready probe runs with the node's working directory, /root, which the learner cannot stat,
+# and the TypeScript 7 native tsc calls getcwd() at startup — so it must run from a directory the
+# learner owns or it aborts with "stat .: permission denied". Lessons are unaffected: they run with
+# the learner's own home as the working directory.
+ready: { run: "runuser -u learner -- sh -c 'cd /home/learner && tsc --version'", timeout: 120 }
 reset: |
   # whatever a lesson installed into the learner's own global prefix; the system install stays
   find /home/learner/.npm-global/lib/node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
