@@ -47,19 +47,23 @@ install: |
   # "zod"` would not resolve against a global-only install. Symlink the top-level packages into
   # /home/learner/node_modules; any file under /home/learner then resolves them, and each package's
   # own dependencies resolve via its realpath in the global prefix (Node follows the symlink's real
-  # path). typescript-eslint is NOT among them: it is pinned to typescript@6 and installed locally by
-  # the linting lessons (see above), so a global symlink resolved against typescript@7 would only
-  # hard-error. These are runtime libraries, NOT @types: library type packages stay uninstalled on
-  # purpose — typing-node and typing-react teach installing @types/node and @types/react, and
-  # the-event-loop relies on @types/node being absent.
+  # path). `typescript6` is among them so the compiler-API lessons can `import ts from "typescript6"`:
+  # TypeScript 7's `typescript` package is a thin shim over the native Go compiler and does NOT expose
+  # the JS compiler API (createProgram/transform/createLanguageService are undefined on it), so that
+  # API — and the-compiler-api module that teaches it — runs against the 6.x package. typescript-eslint
+  # is NOT among them: it is pinned to typescript@6 and installed locally by the linting lessons (see
+  # above), so a global symlink resolved against typescript@7 would only hard-error. These are runtime
+  # libraries, NOT @types: library type packages stay uninstalled on purpose — typing-node and
+  # typing-react teach installing @types/node and @types/react, and the-event-loop relies on
+  # @types/node being absent.
   gr="$(npm root -g)"
   install -d -o learner -g learner /home/learner/node_modules /home/learner/node_modules/@biomejs
-  for pkg in typescript tsx vitest eslint zod; do
+  for pkg in typescript typescript6 tsx vitest eslint zod; do
     ln -sfn "$gr/$pkg" "/home/learner/node_modules/$pkg"
   done
   ln -sfn "$gr/@biomejs/biome" /home/learner/node_modules/@biomejs/biome
-  chown -h learner:learner /home/learner/node_modules/typescript /home/learner/node_modules/tsx \
-    /home/learner/node_modules/vitest /home/learner/node_modules/eslint \
+  chown -h learner:learner /home/learner/node_modules/typescript /home/learner/node_modules/typescript6 \
+    /home/learner/node_modules/tsx /home/learner/node_modules/vitest /home/learner/node_modules/eslint \
     /home/learner/node_modules/zod \
     /home/learner/node_modules/@biomejs/biome 2>/dev/null || true
   # the course's own scratch folder for a lesson's throwaway project
