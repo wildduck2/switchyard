@@ -88,23 +88,14 @@ install: |
     /home/learner/node_modules/@biomejs/biome 2>/dev/null || true
   # the course's own scratch folder for a lesson's throwaway project
   install -d -o learner -g learner /var/cache/sy-ts
-  # Give the learner's lab tree its own package.json. Without one, an `npm install <pkg>` run from a
-  # lesson folder walks UP looking for a project root, finds no package.json until /home/learner —
-  # which has the symlink farm above (node_modules but no package.json) — and treats THAT as the
-  # root, rebuilding /home/learner/node_modules from scratch and destroying every symlink. With a
-  # package.json at /home/learner/lab, such an install anchors there instead (writing to
-  # lab/node_modules) and the farm survives. No "type" field, so ~/lab stays CommonJS by default and
-  # a lesson that compiles to a .js file and runs it with `node` keeps working.
-  install -d -o learner -g learner /home/learner/lab
-  printf '{}\n' > /home/learner/lab/package.json
-  # The a-cli-tool module runs `node file.ts` with ES-module syntax throughout, so mark its folder as
-  # a module. Node then runs those files as ES modules without the MODULE_TYPELESS_PACKAGE_JSON
-  # warning that would otherwise land in the lessons that capture stderr, and `import.meta.main`
-  # resolves. The packaging and shipping lessons build in their own pkg/ and ship/ subfolders, each
-  # with its own package.json, so they are unaffected by this marker.
-  install -d -o learner -g learner /home/learner/lab/a-cli-tool
-  printf '{\n  "type": "module"\n}\n' > /home/learner/lab/a-cli-tool/package.json
-  chown learner:learner /home/learner/lab/package.json /home/learner/lab/a-cli-tool/package.json
+  # Guard the learner's lab so a lesson's `npm install` can never rebuild and destroy the import farm
+  # at /home/learner/node_modules. The guard is an empty package.json at ~/lab (and a module marker at
+  # ~/lab/a-cli-tool) — see start.d/typescript-lab for the full reasoning. It cannot simply be baked
+  # in, because sandbox-reset empties ~/lab on every reset; instead start.d/typescript-lab recreates
+  # it, and sandbox-reset and the entrypoint run start.d AFTER the lab sweep, on every reset and every
+  # boot. Run it once here so the built image already carries the guard before the first reset. The
+  # script is copied in from the add-on's files/ tree (see `files:` below) before this install runs.
+  /usr/local/lib/sandbox/start.d/typescript-lab
 remove: |
   # the system-wide global packages and their bins, then the standalone TypeScript 6 and tsc6
   npm uninstall -g typescript tsx vitest eslint @biomejs/biome esbuild zod 2>/dev/null || true
@@ -112,9 +103,15 @@ remove: |
   rm -rf /usr/local/lib/typescript6
   rm -rf /home/learner/.npm-global /home/learner/.npmrc /home/learner/node_modules /var/cache/sy-ts
   rm -f /home/learner/lab/package.json /home/learner/lab/a-cli-tool/package.json
+  # the runner has already deleted the add-on's own files (start.d/typescript-lab among them); drop
+  # the start.d directory too if nothing else is using it
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
   # the official Node.js install under /usr/local (extracted from the tarball, not a package)
   rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
   rm -rf /usr/local/lib/node_modules /usr/local/include/node
+# the start.d hook that restores the lab guard on every reset and boot; copied to
+# /usr/local/lib/sandbox/start.d/typescript-lab before install runs
+files: files/
 # The ready probe runs with the node's working directory, /root, which the learner cannot stat,
 # and the TypeScript 7 native tsc calls getcwd() at startup — so it must run from a directory the
 # learner owns or it aborts with "stat .: permission denied". Lessons are unaffected: they run with
