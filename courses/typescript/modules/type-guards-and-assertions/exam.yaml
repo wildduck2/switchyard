@@ -1,0 +1,314 @@
+id: type-guards-and-assertions-exam
+title: "Exam: [[type-guards-and-assertions]]"
+intro: |
+  Six lessons on narrowing a value yourself and on telling the compiler a
+  fact it cannot prove. User-defined type guards — a function whose return
+  type is a predicate `x is T`, which narrows where a plain `boolean` helper
+  narrows nothing, and which the compiler trusts without checking the body.
+  Assertion functions — an `asserts` signature that throws on failure and
+  narrows the straight line of code after the call, with the `TS2775` rule
+  that it must be reached through an explicitly typed name. The non-null
+  assertion `!`, which drops `null` and `undefined` with no runtime check and
+  invites a `TypeError` when the value really is absent. Const assertions,
+  `as const`, which freeze a literal into readonly, literal-typed form and
+  are the one assertion that cannot lie. The line between an assertion, a
+  compile-time claim that inspects nothing, and validation, a runtime check
+  that does — and the rule that boundary data is validated, never asserted.
+  And predicates in arrays, where modern inference narrows a simple `filter`
+  for you but a named `boolean` helper or `filter(Boolean)` does not.
+
+  The questions check that you can predict whether a value is narrowed, what
+  a wrong assertion does at runtime, and which tool fits where. The practical
+  gives you a sandbox: build a validated event parser from a frozen list of
+  kinds and a pair of guards.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tga-predicate
+    question: "What makes a function a user-defined type guard?"
+    options:
+      - text: "Its return type is a type predicate, `x is T`, naming a parameter and the type it narrows to"
+        correct: true
+      - "It is named with an `is` prefix"
+      - "It returns `boolean` and is called inside an `if`"
+      - "It is marked with the `guard` keyword"
+    explain: "The predicate return type `x is T` is what tells the compiler to narrow the argument where the function returns true. The name is a convention; the return type is the mechanism."
+  - id: e-tga-boolean-helper
+    question: "A helper `(x: unknown): boolean` with body `return typeof x === \"string\"` is used in `if (helper(v))`. What is `v` inside the branch?"
+    options:
+      - text: "Still `unknown` — a `boolean` return narrows nothing"
+        correct: true
+      - "`string` — the body narrows it"
+      - "`never`"
+      - "A compile error"
+    explain: "Only a type predicate narrows. A plain `boolean` return value is discarded for narrowing, so `v` keeps its original type. Change the return type to `v is string` to narrow."
+  - id: e-tga-trust-guard
+    question: "Does the compiler check that a guard's body actually proves its `x is T` predicate?"
+    options:
+      - text: "No — it trusts the predicate; a guard that checks the wrong thing still compiles"
+        correct: true
+      - "Yes — a mismatched body is a compile error"
+      - "Only under `strict`"
+      - "Only for object types"
+    explain: "A predicate is a promise, like an assertion. A guard whose body tests for the wrong type compiles cleanly and misleads every caller, crashing at runtime where the narrowing was trusted."
+  - id: e-tga-predicate-dts
+    question: "A guard `isNumber(x: unknown): x is number` is exported. What does its `.d.ts` entry show?"
+    options:
+      - text: "`x is number` — the predicate is part of the public type"
+        correct: true
+      - "`boolean` — predicates are internal only"
+      - "`number`"
+      - "Nothing; guards are not emitted"
+    explain: "A type predicate is part of a function's signature, so it survives into the declaration file. Consumers of a library get the narrowing, not just a yes/no answer."
+  - id: e-tga-asserts-vs-guard
+    question: "How is an assertion function used differently from a type guard?"
+    options:
+      - text: "A guard returns a boolean you branch on; an assertion throws on failure, so code after the call assumes the type with no branch"
+        correct: true
+      - "An assertion returns the narrowed value; a guard mutates it"
+      - "A guard works at runtime, an assertion only at compile time"
+      - "They are the same feature"
+    explain: "A guard's `x is T` feeds an `if`. An assertion's `asserts x is T` narrows the straight-line code after the call, because reaching that code means it did not throw."
+  - id: e-tga-asserts-throws
+    question: "An `asserts x is string` function is called on a number. What happens at runtime?"
+    options:
+      - text: "It throws — the body raises an error, and the code after the call never runs"
+        correct: true
+      - "It returns `false` and execution continues"
+      - "It silently coerces the number to a string"
+      - "Nothing; the assertion is erased"
+    explain: "The narrowing after an assertion is sound only because failure is a throw, not a silent continue. An assertion either proves the type or ends the program."
+  - id: e-tga-ts2775
+    question: "Why does `const assert = (c: unknown): asserts c => {...}` fail with TS2775 when called?"
+    options:
+      - text: "An assertion is honoured only through a name with an explicit type annotation; the un-annotated `const` arrow has none"
+        correct: true
+      - "Arrow functions cannot throw"
+      - "`asserts` requires a generic parameter"
+      - "The parameter must be named `x`"
+    explain: "The call target needs an explicitly annotated type. A `function` declaration provides it; an un-annotated `const` arrow does not, so annotate the variable with a named signature type or use a function declaration."
+  - id: e-tga-asserts-signature
+    question: "Which signature narrows the straight-line code after a call that does not throw?"
+    options:
+      - text: "`function assert(cond: unknown): asserts cond`"
+        correct: true
+      - "`function assert(cond: unknown): boolean`"
+      - "`function assert(cond: unknown): void`"
+      - "`function assert(cond: unknown): cond`"
+    explain: "The `asserts` keyword is what gives the narrowing. A plain `boolean`, `void`, or bare type return does not tell the compiler that reaching the next line means the condition held."
+  - id: e-tga-nonnull-erased
+    question: "What does the `!` in `s!.length` do at runtime?"
+    options:
+      - text: "Nothing — it is erased; it only removes `null` and `undefined` from the compile-time type"
+        correct: true
+      - "Throws if `s` is null"
+      - "Replaces null with a default"
+      - "Converts `s` to a string"
+    explain: "The non-null assertion is compile-time only. It emits no code and performs no check. If the value is actually null, the next operation crashes."
+  - id: e-tga-nonnull-ts18047
+    question: "Reading `s.length` where `s` is `string | null` gives which error, that `s!.length` silences?"
+    options:
+      - text: "`TS18047` — `s` is possibly null"
+        correct: true
+      - "`TS2352` — conversion may be a mistake"
+      - "`TS2775` — explicit annotation required"
+      - "No error; it is allowed"
+    explain: "Under `strictNullChecks`, reading a member off a possibly-null value is `TS18047`. The `!` removes the null from the type and suppresses the error — along with the protection."
+  - id: e-tga-nonnull-crash
+    question: "`const len = (s: string | null) => s!.length`. What does `len(null)` do?"
+    options:
+      - text: "Throws a `TypeError` at runtime — the `!` promised non-null and there was no check"
+        correct: true
+      - "Returns `0`"
+      - "Returns `undefined`"
+      - "Fails to compile"
+    explain: "The `!` removed the null from the type but not from the value. Reading `.length` off `null` throws `Cannot read properties of null` — the crash the compiler had been preventing."
+  - id: e-tga-nonnull-prefer
+    question: "A value is `number | undefined` and might genuinely be absent. What is usually safer than `value!`?"
+    options:
+      - text: "A `?? default` or a narrowing check, which actually handle the absent case"
+        correct: true
+      - "`value as number`"
+      - "A second `!`"
+      - "Disabling `strictNullChecks`"
+    explain: "`!` silences the compiler but does nothing at runtime, so a truly-absent value still crashes. `??` supplies a fallback and a narrowing check branches on the absence."
+  - id: e-tga-asconst-tuple
+    question: "What type does `const r = [\"a\", \"b\"] as const` give `r`?"
+    options:
+      - text: "`readonly [\"a\", \"b\"]` — a readonly tuple of literal types"
+        correct: true
+      - "`string[]`"
+      - "`[\"a\", \"b\"]` — a mutable tuple"
+      - "`readonly string[]`"
+    explain: "`as const` stops widening and makes the array a readonly tuple whose every slot is its exact literal type, not `string`."
+  - id: e-tga-asconst-union
+    question: "`const r = [\"a\", \"b\"] as const`. What is `typeof r[number]`?"
+    options:
+      - text: "`\"a\" | \"b\"` — the union of the tuple's member types"
+        correct: true
+      - "`string`"
+      - "`readonly [\"a\", \"b\"]`"
+      - "`number`"
+    explain: "Indexing a tuple type by `number` yields the union of its element types. Because `as const` kept them literal, the union is precise."
+  - id: e-tga-asconst-readonly
+    question: "`const r = [\"a\", \"b\"] as const; r.push(\"c\")` produces what?"
+    options:
+      - text: "`TS2339` — `push` does not exist on a readonly tuple"
+        correct: true
+      - "A runtime error only"
+      - "Nothing; it appends `\"c\"`"
+      - "`TS2345` — wrong argument type"
+    explain: "A readonly tuple has no mutating methods in its type. `push` is simply absent, so the call is a compile error."
+  - id: e-tga-asconst-safe
+    question: "Why can `as const` not cause a runtime crash the way `value as number` can?"
+    options:
+      - text: "It only narrows a value to a more specific version of what it already is, so the claim is always true"
+        correct: true
+      - "It inserts a runtime check"
+      - "It calls `Object.freeze`"
+      - "It works only on types, not values"
+    explain: "Other assertions can claim a value is a type it is not. `as const` only makes a literal's type narrower than the widened default — always accurate — so there is nothing to break."
+  - id: e-tga-assert-vs-validate
+    question: "What is the core difference between `value as User` and a guard `isUser(value)`?"
+    options:
+      - text: "`as` is a compile-time claim that inspects nothing; the guard runs a real runtime check"
+        correct: true
+      - "`as` runs a check and is slower"
+      - "They are identical"
+      - "`as` only works on `unknown`"
+    explain: "An assertion changes the compile-time type and emits no code. A guard executes at runtime, inspects the value, and narrows based on what it finds."
+  - id: e-tga-json-parse
+    question: "Why is `JSON.parse(raw) as User` risky, while `const v: unknown = JSON.parse(raw)` then validating is safe?"
+    options:
+      - text: "`as User` promises a shape nothing checked, so bad data crashes later; `unknown` forces a runtime check before use"
+        correct: true
+      - "`JSON.parse` already returns `User`"
+      - "`unknown` parses faster"
+      - "There is no difference"
+    explain: "`JSON.parse` returns `any`, which an assertion shapes into anything with no check. Assigning to `unknown` removes that freedom, so malformed input is caught at the boundary."
+  - id: e-tga-boundary
+    question: "Where does validation belong, versus an assertion?"
+    options:
+      - text: "Validate data crossing into the program (network, file, user, parse); assert only inside, where the type is already proven"
+        correct: true
+      - "Validate everywhere, including internal values"
+      - "Assert at the boundary to save a check"
+      - "They are interchangeable anywhere"
+    explain: "Boundary data has a guessed-at type; a wrong guess there is a crash, so validate it. Once a value is inside and checked, asserting what you have proven is reasonable."
+  - id: e-tga-filter-helper
+    question: "`arr.filter(isPresent)` where `isPresent(x: number | null): boolean`. What type is the result?"
+    options:
+      - text: "`(number | null)[]` — a named `boolean` helper does not narrow the filter"
+        correct: true
+      - "`number[]`"
+      - "`boolean[]`"
+      - "`unknown[]`"
+    explain: "Inferred type predicates apply to simple inline callbacks, not to a named function that declares a `boolean` return. To narrow through such a helper, give it a `x is T` predicate."
+  - id: e-tga-filter-predicate
+    question: "What reliably narrows `(number | null)[]` to `number[]` through `filter`?"
+    options:
+      - text: "A callback or helper whose return type is an explicit predicate, like `(x): x is number => x !== null`"
+        correct: true
+      - "`filter(Boolean)`"
+      - "A helper typed `(x): boolean`"
+      - "`arr.filter(...) as number[]`"
+    explain: "An explicit `x is T` return type carries the narrowing through `filter` every time. `filter(Boolean)` and a `boolean` helper do not narrow, and a cast is an unchecked promise."
+  - id: e-tga-filter-boolean
+    question: "Does `const kept = words.filter(Boolean)` narrow `(string | null)[]` to `string[]`?"
+    options:
+      - text: "No — `Boolean`'s type is not a predicate over the element, so `kept` stays `(string | null)[]`"
+        correct: true
+      - "Yes — `Boolean` is a built-in type guard"
+      - "Yes, but only under `strict`"
+      - "It makes `kept` `boolean[]`"
+    explain: "`filter(Boolean)` removes falsy values at runtime but gives nothing at the type level, because `Boolean` does not carry a predicate over the array element. Use an explicit predicate when you want the narrow type."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write a validated event parser that combines
+    the module's tools: a frozen `as const` list of allowed kinds, a union
+    derived from it, a guard, and validation of parsed `unknown` data at the
+    boundary. The grader checks that it type-checks under strict and prints
+    the expected lines.
+  tasks:
+    - id: p-tga-event-parser
+      title: A validated event parser from a frozen kind list
+      goal: |
+        Work in `~/lab/exam-type-guards-and-assertions`. Write `event.ts` with:
+
+        - `const KINDS = ["click", "view", "purchase"] as const` and a type
+          `Kind = typeof KINDS[number]`,
+        - a guard `isKind(x: unknown): x is Kind` that is true when `x` is a
+          string in `KINDS`,
+        - a guard `isEvent(v: unknown): v is { kind: Kind; count: number }`
+          that checks `v` is a non-null object whose `kind` passes `isKind`
+          and whose `count` is a number,
+        - a function `summarize(raw: string): string` that parses `raw` into
+          an `unknown`, returns `kind + ":" + count` when `isEvent` accepts
+          it, and returns `"invalid"` otherwise.
+
+        Call it three times and print each result:
+
+        ```
+        console.log(summarize('{"kind": "click", "count": 3}'))
+        console.log(summarize('{"kind": "scroll", "count": 3}'))
+        console.log(summarize('{"kind": "view"}'))
+        ```
+
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        click:3
+        invalid
+        invalid
+        ```
+      folder: /home/learner/lab/exam-type-guards-and-assertions
+      setup: |
+        mkdir -p /home/learner/lab/exam-type-guards-and-assertions
+      hints:
+        - 'Derive the union with `type Kind = typeof KINDS[number]`.'
+        - 'In `isKind`, compare against the list with `(KINDS as readonly string[]).includes(x)` after a `typeof x === "string"` check.'
+        - 'Parse into `const parsed: unknown = JSON.parse(raw)` so the compiler forces the guard before use.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-type-guards-and-assertions && tsc --noEmit --strict event.ts && echo clean
+          expect: clean
+        - name: It freezes the kind list and derives the union
+          run: cd /home/learner/lab/exam-type-guards-and-assertions && grep -qF 'as const' event.ts && grep -qF 'typeof KINDS[number]' event.ts && echo ok
+          expect: ok
+        - name: It validates parsed unknown data with guards
+          run: cd /home/learner/lab/exam-type-guards-and-assertions && grep -q 'x is Kind' event.ts && grep -qE 'parsed.*unknown' event.ts && echo ok
+          expect: ok
+        - name: Running it prints the three summaries
+          run: cd /home/learner/lab/exam-type-guards-and-assertions && node event.ts
+          expect: |
+            click:3
+            invalid
+            invalid
+      solution: |
+        mkdir -p ~/lab/exam-type-guards-and-assertions
+        cd ~/lab/exam-type-guards-and-assertions
+        cat > event.ts <<'EOF'
+        const KINDS = ["click", "view", "purchase"] as const
+        type Kind = typeof KINDS[number]
+        function isKind(x: unknown): x is Kind {
+          return typeof x === "string" && (KINDS as readonly string[]).includes(x)
+        }
+        function isEvent(v: unknown): v is { kind: Kind; count: number } {
+          return typeof v === "object" && v !== null &&
+            "kind" in v && isKind((v as { kind: unknown }).kind) &&
+            "count" in v && typeof (v as { count: unknown }).count === "number"
+        }
+        function summarize(raw: string): string {
+          const parsed: unknown = JSON.parse(raw)
+          if (isEvent(parsed)) {
+            return parsed.kind + ":" + parsed.count
+          }
+          return "invalid"
+        }
+        console.log(summarize('{"kind": "click", "count": 3}'))
+        console.log(summarize('{"kind": "scroll", "count": 3}'))
+        console.log(summarize('{"kind": "view"}'))
+        EOF
+        node event.ts
