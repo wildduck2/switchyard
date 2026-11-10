@@ -15,10 +15,6 @@ with the capture tools, then `bun run verify`.
 
 ## The list
 
-- performance-and-capacity/memory-and-swap
-- performance-and-capacity/disk-io
-- performance-and-capacity/profiling-with-perf
-- performance-and-capacity/tracing-with-bpf
 - time-locales-and-desktops/time-and-time-zones
 - backup-and-recovery/disk-images-and-dumps
 - backup-and-recovery/consistent-snapshots
