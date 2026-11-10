@@ -349,7 +349,10 @@ practical:
           run: cd /home/learner/lab/exam-compiler-api-codemod && grep -q 'factory.createIdentifier' mod.ts && echo ok
           expect: ok
         - name: Running it rewrites the file and reports the count
-          run: cd /home/learner/lab/exam-compiler-api-codemod && tsx mod.ts
+          run: |
+            cd /home/learner/lab/exam-compiler-api-codemod
+            printf 'export function toCelsius(f: number) { return (f - 32) / 1.8 }\nexport const c = toCelsius(212)\n' > src/temp.ts
+            tsx mod.ts
           expect: |
             rewrote src/temp.ts
             changed: 1

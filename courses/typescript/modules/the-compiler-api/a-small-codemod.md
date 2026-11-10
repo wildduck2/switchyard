@@ -185,7 +185,11 @@ checks:
     run: cd /home/learner/lab/the-compiler-api/codemod && grep -q 'factory.createIdentifier' mod.ts && echo ok
     expect: ok
   - name: Running it rewrites both files and reports the count
-    run: cd /home/learner/lab/the-compiler-api/codemod && tsx mod.ts
+    run: |
+      cd /home/learner/lab/the-compiler-api/codemod
+      printf 'export function fetchUser(id: number) {\n  return { id }\n}\n' > src/api.ts
+      printf 'import { fetchUser } from "./api.ts"\nexport const u = fetchUser(1)\n' > src/page.ts
+      tsx mod.ts
     expect: |
       rewrote src/api.ts
       rewrote src/page.ts
