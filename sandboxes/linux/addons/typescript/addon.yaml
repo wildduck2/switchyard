@@ -2,11 +2,12 @@ name: typescript
 title: TypeScript
 description: >-
   What the TypeScript course runs on: Node.js and npm from Ubuntu's snapshot, the TypeScript 7
-  native compiler (tsc), the tsx runner, the Vitest test runner, ESLint with typescript-eslint,
-  Biome and Zod, all installed globally so every lesson can type-check, run and test a file without
-  a per-lesson install. TypeScript 6 is kept beside 7 under an npm alias for the few tools that
-  still need the old compiler API. The learner has a home-directory npm prefix of their own, so
-  `npm install -g` in a lesson lands in their account. About 700 MB on disk.
+  native compiler (tsc), the tsx runner, the Vitest test runner, ESLint, Biome and Zod, all
+  installed globally so every lesson can type-check, run and test a file without a per-lesson
+  install. TypeScript 6 is kept beside 7 under an npm alias for the tools that still need the old
+  compiler API; the published typescript-eslint is one of them, so the linting lessons install it
+  with TypeScript 6 locally rather than globally. The learner has a home-directory npm prefix of
+  their own, so `npm install -g` in a lesson lands in their account. About 700 MB on disk.
 #
 # NOTE (verification pending): the exact Node and package versions below, and the lesson outputs
 # that quote `tsc --version` and friends, are pinned and captured on a sandbox node in the course's
@@ -26,44 +27,46 @@ install: |
   install -d -o learner -g learner "$h/.npm-global"
   as_learner npm config set prefix "$h/.npm-global"
   # the toolchain, global and shared: the TypeScript 7 native compiler, the tsx runner for running a
-  # .ts file directly, Vitest for the testing module, ESLint with typescript-eslint for the linting
-  # module, Biome as the formatter/alternative linter, and Zod for the runtime-validation lessons.
+  # .ts file directly, Vitest for the testing module, ESLint for the linting module, Biome as the
+  # formatter/alternative linter, and Zod for the runtime-validation lessons.
   echo "Installing the TypeScript 7 toolchain, the test runner, the linter and a validator"
-  # --legacy-peer-deps because typescript-eslint's published peer range still caps TypeScript below
-  # 6.1 and so refuses to resolve against typescript@7, even though it parses and runs against 7 at
-  # runtime (it prints a "not officially supported" warning, which the linting lessons show as-is).
-  # Without this flag the whole global install aborts with ERESOLVE.
-  npm install -g --no-fund --no-audit --legacy-peer-deps \
-    typescript@7 tsx vitest eslint typescript-eslint @biomejs/biome zod
+  # typescript-eslint is deliberately NOT installed globally. Its published version (8.x) does not
+  # support the TypeScript 7 compiler: pointed at typescript@7 it aborts with "typescript-eslint
+  # does not support TS 7.0" rather than lint. So the linting lessons install typescript-eslint
+  # together with typescript@6 into their own lab folder (see the eslint-and-typescript-eslint
+  # lesson), and the global install stays on typescript@7 and resolves cleanly with no peer overrides.
+  npm install -g --no-fund --no-audit \
+    typescript@7 tsx vitest eslint @biomejs/biome zod
   # TypeScript 6 beside 7 under the name `typescript6`, for the tools and the compiler-api lesson
   # that still want the 6.x API. `tsc6` resolves to it.
   npm install -g --no-fund --no-audit typescript6@npm:typescript@6
   ln -sf "$(npm root -g)/typescript6/bin/tsc" /usr/local/bin/tsc6
   # Make the IMPORTABLE library packages resolvable from the learner's ~/lab with no per-lesson
-  # install. tsc/tsx/vitest/eslint/biome are on PATH as bins, but ESM `import` and the tools' own
-  # flat configs resolve modules from node_modules, never the global prefix — so `import { test }
-  # from "vitest"`, `import { z } from "zod"`, or an eslint config's `import tseslint from
-  # "typescript-eslint"` would not resolve against a global-only install. Symlink the top-level
-  # packages into /home/learner/node_modules; any file under /home/learner then resolves them, and
-  # each package's own dependencies resolve via its realpath in the global prefix (Node follows the
-  # symlink's real path). These are runtime libraries, NOT @types: library type packages stay
-  # uninstalled on purpose — typing-node and typing-react teach installing @types/node and
-  # @types/react, and the-event-loop relies on @types/node being absent.
+  # install. tsc/tsx/vitest/eslint/biome are on PATH as bins, but ESM `import` resolves modules from
+  # node_modules, never the global prefix — so `import { test } from "vitest"` or `import { z } from
+  # "zod"` would not resolve against a global-only install. Symlink the top-level packages into
+  # /home/learner/node_modules; any file under /home/learner then resolves them, and each package's
+  # own dependencies resolve via its realpath in the global prefix (Node follows the symlink's real
+  # path). typescript-eslint is NOT among them: it is pinned to typescript@6 and installed locally by
+  # the linting lessons (see above), so a global symlink resolved against typescript@7 would only
+  # hard-error. These are runtime libraries, NOT @types: library type packages stay uninstalled on
+  # purpose — typing-node and typing-react teach installing @types/node and @types/react, and
+  # the-event-loop relies on @types/node being absent.
   gr="$(npm root -g)"
   install -d -o learner -g learner /home/learner/node_modules /home/learner/node_modules/@biomejs
-  for pkg in typescript tsx vitest eslint typescript-eslint zod; do
+  for pkg in typescript tsx vitest eslint zod; do
     ln -sfn "$gr/$pkg" "/home/learner/node_modules/$pkg"
   done
   ln -sfn "$gr/@biomejs/biome" /home/learner/node_modules/@biomejs/biome
   chown -h learner:learner /home/learner/node_modules/typescript /home/learner/node_modules/tsx \
     /home/learner/node_modules/vitest /home/learner/node_modules/eslint \
-    /home/learner/node_modules/typescript-eslint /home/learner/node_modules/zod \
+    /home/learner/node_modules/zod \
     /home/learner/node_modules/@biomejs/biome 2>/dev/null || true
   # the course's own scratch folder for a lesson's throwaway project
   install -d -o learner -g learner /var/cache/sy-ts
 remove: |
   # the system-wide global packages and their bins, then the two language packages
-  npm uninstall -g typescript tsx vitest eslint typescript-eslint @biomejs/biome zod typescript6 2>/dev/null || true
+  npm uninstall -g typescript tsx vitest eslint @biomejs/biome zod typescript6 2>/dev/null || true
   rm -f /usr/local/bin/tsc6
   rm -rf /home/learner/.npm-global /home/learner/.npmrc /home/learner/node_modules /var/cache/sy-ts
   packages remove nodejs npm
