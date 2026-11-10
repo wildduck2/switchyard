@@ -255,12 +255,12 @@ solution: |
 id: ms-dedupe-task
 title: Dedupe with a Set
 goal: |
-  Still in `~/lab/the-standard-library/collections`, write `unique.ts` that takes `[3, 1, 4, 1, 5, 9, 2, 6, 5, 3]`, removes duplicates with a `Set`, and prints the result as an array in first-seen order.
+  Still in `~/lab/the-standard-library/collections`, write `unique.ts` that takes `[3, 1, 4, 1, 5, 9, 2, 5, 3]`, removes duplicates with a `Set`, and prints the result as an array in first-seen order.
 
   The output must be exactly:
 
   ```
-  [ 3, 1, 4, 5, 9, 2, 6 ]
+  [ 3, 1, 4, 5, 9, 2 ]
   ```
 setup: |
   mkdir -p /home/learner/lab/the-standard-library/collections
@@ -271,14 +271,14 @@ hints:
 checks:
   - name: It prints the deduped array in first-seen order
     run: cd /home/learner/lab/the-standard-library/collections && node unique.ts
-    expect: "[ 3, 1, 4, 5, 9, 2, 6 ]"
+    expect: "[ 3, 1, 4, 5, 9, 2 ]"
   - name: It uses a Set
     run: cd /home/learner/lab/the-standard-library/collections && grep -q 'new Set' unique.ts && echo ok
     expect: ok
 solution: |
   cd ~/lab/the-standard-library/collections
   cat > unique.ts <<'EOF'
-  const nums = [3, 1, 4, 1, 5, 9, 2, 6, 5, 3]
+  const nums = [3, 1, 4, 1, 5, 9, 2, 5, 3]
   console.log([...new Set(nums)])
   EOF
   node unique.ts

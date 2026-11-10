@@ -187,9 +187,9 @@ goal: |
   Still in `~/lab/running-typescript/playground`, write `shapes.ts` containing, with NO type annotations on the variables:
 
   - a `const` named `tags` assigned an array of strings
-  - a `const` named `origin` assigned an object with numeric `x` and `y` properties
+  - a `const` named `anchor` assigned an object with numeric `x` and `y` properties
 
-  Emit a declaration file and confirm the compiler inferred `tags: string[]` and an `origin` whose `x` and `y` are `number`.
+  Emit a declaration file and confirm the compiler inferred `tags: string[]` and an `anchor` whose `x` and `y` are `number`.
 setup: |
   mkdir -p /home/learner/lab/running-typescript/playground
 hints:
@@ -207,7 +207,7 @@ solution: |
   cd ~/lab/running-typescript/playground
   cat > shapes.ts <<'EOF'
   const tags = ["new", "sale", "featured"]
-  const origin = { x: 0, y: 0 }
+  const anchor = { x: 0, y: 0 }
   EOF
   tsc --declaration --emitDeclarationOnly shapes.ts
   cat shapes.d.ts

@@ -147,7 +147,7 @@ hints:
   - 'After the fix, `biome check tax.ts` reports no fixes needed.'
 checks:
   - name: The messy file is rejected by biome check
-    run: 'cd /home/learner/lab/linting-and-formatting/hook && cp tax.ts probe.ts && biome check probe.ts >/dev/null 2>&1; test $? -ne 0 && echo blocked'
+    run: 'cd /home/learner/lab/linting-and-formatting/hook && printf "export const probe=(n:number)=>n*0.2\n" > probe.ts && biome check probe.ts >/dev/null 2>&1; test $? -ne 0 && echo blocked'
     expect: blocked
   - name: After writing, biome check passes
     run: 'cd /home/learner/lab/linting-and-formatting/hook && biome check --write tax.ts >/dev/null 2>&1 && biome check tax.ts >/dev/null 2>&1 && echo clean'

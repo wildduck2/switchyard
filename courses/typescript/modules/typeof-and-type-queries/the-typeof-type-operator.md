@@ -133,28 +133,28 @@ member.ts(3,7): error TS2322: Type 'number' is not assignable to type 'string[]'
 id: tt-derive-type
 title: Derive a type from a value
 goal: |
-  Work in `~/lab/typeof-and-type-queries`. Write `point.ts` with a `const origin = { x: 0, y: 0 }`, a `type Origin = typeof origin`, and a second value `const other: Origin = { x: 3, y: 4 }`.
+  Work in `~/lab/typeof-and-type-queries`. Write `point.ts` with a `const anchor = { x: 0, y: 0 }`, a `type Anchor = typeof anchor`, and a second value `const other: Anchor = { x: 3, y: 4 }`.
 
-  Emit a declaration file and confirm the compiler inferred `origin`'s type as `{ x: number; y: number }` — the type `typeof origin` stands for.
+  Emit a declaration file and confirm the compiler inferred `anchor`'s type as `{ x: number; y: number }` — the type `typeof anchor` stands for.
 setup: |
   mkdir -p /home/learner/lab/typeof-and-type-queries
 hints:
-  - 'Let the compiler infer `origin` — do not annotate it.'
+  - 'Let the compiler infer `anchor` — do not annotate it.'
   - 'Emit with `tsc --declaration --emitDeclarationOnly point.ts` and read `point.d.ts`.'
-  - 'The declaration shows `declare const origin: { x: number; y: number; }`.'
+  - 'The declaration shows `declare const anchor: { x: number; y: number; }`.'
 checks:
   - name: The file type-checks cleanly
     run: cd /home/learner/lab/typeof-and-type-queries && tsc --noEmit point.ts && echo clean
     expect: clean
   - name: The declaration shows the inferred shape typeof reads
-    run: cd /home/learner/lab/typeof-and-type-queries && tsc --declaration --emitDeclarationOnly point.ts && grep -Eq 'x.*number' point.d.ts && grep -q 'typeof origin' point.d.ts && echo ok
+    run: cd /home/learner/lab/typeof-and-type-queries && tsc --declaration --emitDeclarationOnly point.ts && grep -Eq 'x.*number' point.d.ts && grep -q 'typeof anchor' point.d.ts && echo ok
     expect: ok
 solution: |
   cd ~/lab/typeof-and-type-queries
   cat > point.ts <<'EOF'
-  const origin = { x: 0, y: 0 }
-  type Origin = typeof origin
-  const other: Origin = { x: 3, y: 4 }
+  const anchor = { x: 0, y: 0 }
+  type Anchor = typeof anchor
+  const other: Anchor = { x: 3, y: 4 }
   EOF
   tsc --noEmit point.ts
   tsc --declaration --emitDeclarationOnly point.ts

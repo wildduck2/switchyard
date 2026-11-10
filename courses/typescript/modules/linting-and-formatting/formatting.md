@@ -171,7 +171,7 @@ hints:
   - 'Biome uses tabs, double quotes, and semicolons by default.'
 checks:
   - name: After writing, the file is already formatted
-    run: 'cd /home/learner/lab/linting-and-formatting/fmt && biome format --write rate.ts >/dev/null 2>&1 && biome format rate.ts 2>/dev/null | grep -q "No fixes applied" && echo clean'
+    run: 'cd /home/learner/lab/linting-and-formatting/fmt && biome format --write rate.ts >/dev/null 2>&1 && biome format rate.ts 2>&1 | grep -q "No fixes applied" && echo clean'
     expect: clean
   - name: The formatted file uses double quotes and a semicolon
     run: 'cd /home/learner/lab/linting-and-formatting/fmt && grep -q "console.log(rate(100));" rate.ts && echo ok'

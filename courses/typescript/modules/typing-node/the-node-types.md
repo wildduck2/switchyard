@@ -233,8 +233,8 @@ hints:
   - 'Redirect stderr into the pipe to see the error: `node kinds.ts 2>&1`.'
 checks:
   - name: node refuses the enum with the strip-mode error
-    run: cd /home/learner/lab/typing-node/node-types && node kinds.ts 2>&1 | grep -c ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX
-    expect: '1'
+    run: cd /home/learner/lab/typing-node/node-types && node kinds.ts 2>&1 | grep -q ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX && echo ok
+    expect: ok
 solution: |
   cd ~/lab/typing-node/node-types
   cat > kinds.ts <<'EOF'

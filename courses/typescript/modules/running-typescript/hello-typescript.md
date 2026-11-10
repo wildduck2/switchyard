@@ -220,12 +220,12 @@ title: Make the compiler object
 goal: |
   Still in `~/lab/running-typescript/hello-typescript`, write a file `wrong.ts` that declares a `const total` annotated as a `number` but assigns it a string value, so that compiling it reports error `TS2322`.
 
-  Capture the compiler's message into a file `error.txt` by redirecting `tsc`'s output, so that `error.txt` contains the `TS2322` line. (Hint: `tsc wrong.ts 2> error.txt` sends the error stream to the file.)
+  Capture the compiler's message into a file `error.txt` by redirecting `tsc`'s output, so that `error.txt` contains the `TS2322` line. (Hint: `tsc wrong.ts > error.txt` sends tsc's report to the file.)
 setup: |
   mkdir -p /home/learner/lab/running-typescript/hello-typescript
 hints:
   - 'A string assigned to a number-typed const is enough: `const total: number = "lots"`.'
-  - 'tsc prints errors on standard error, so redirect with `2>`: `tsc wrong.ts 2> error.txt`.'
+  - 'tsc prints its diagnostics on standard output, so redirect with `>`: `tsc wrong.ts > error.txt`.'
   - 'You only need the error recorded; whether a wrong.js was written does not matter.'
 checks:
   - name: wrong.ts declares total as a number
@@ -243,6 +243,6 @@ solution: |
   const total: number = "lots"
   console.log(total)
   EOF
-  tsc wrong.ts 2> error.txt
+  tsc wrong.ts > error.txt
   cat error.txt
 ```

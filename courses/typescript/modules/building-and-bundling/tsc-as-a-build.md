@@ -261,10 +261,10 @@ hints:
   - 'Delete `broken.js`, then run `tsc --noEmitOnError broken.ts`; it emits nothing.'
 checks:
   - name: The default emit writes the JS despite the error
-    run: cd /home/learner/lab/building-and-bundling/stop && rm -f broken.js; tsc broken.ts; test -f broken.js && echo emitted-anyway
+    run: cd /home/learner/lab/building-and-bundling/stop && rm -f broken.js; tsc broken.ts >/dev/null 2>&1; test -f broken.js && echo emitted-anyway
     expect: emitted-anyway
   - name: noEmitOnError writes nothing on a failed check
-    run: cd /home/learner/lab/building-and-bundling/stop && rm -f broken.js; tsc --noEmitOnError broken.ts; test ! -f broken.js && echo no-emit-on-error
+    run: cd /home/learner/lab/building-and-bundling/stop && rm -f broken.js; tsc --noEmitOnError broken.ts >/dev/null 2>&1; test ! -f broken.js && echo no-emit-on-error
     expect: no-emit-on-error
 solution: |
   mkdir -p ~/lab/building-and-bundling/stop

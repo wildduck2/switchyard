@@ -189,6 +189,7 @@ goal: |
   ```
 setup: |
   mkdir -p /home/learner/lab/modules/ondemand
+  printf '{"type":"module"}\n' > /home/learner/lab/modules/ondemand/package.json
 hints:
   - 'Uppercase with `s.toUpperCase()` and add `"!"`.'
   - 'Guard the dynamic import: `if (loud) { const m = await import("./shout"); ... }`.'
@@ -231,6 +232,7 @@ goal: |
   ```
 setup: |
   mkdir -p /home/learner/lab/modules/dyndefault
+  printf '{"type":"module"}\n' > /home/learner/lab/modules/dyndefault/package.json
 hints:
   - 'Mark it `export default function stamp(...)`.'
   - 'After `const mod = await import("./stamp")`, the function is `mod.default`.'

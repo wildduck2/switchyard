@@ -207,6 +207,7 @@ goal: |
   ```
 setup: |
   mkdir -p /home/learner/lab/modules/await
+  printf '{"type":"module"}\n' > /home/learner/lab/modules/await/package.json
 hints:
   - 'Write `const status = await Promise.resolve("ready")` at the top level.'
   - 'Add `export {}` to turn the file into a module.'
