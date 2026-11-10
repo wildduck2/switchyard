@@ -49,7 +49,7 @@ active
 $ sudo auditctl -s
 enabled 1
 failure 1
-pid 481
+pid 473
 rate_limit 0
 backlog_limit 8192
 lost 0
@@ -70,11 +70,11 @@ loginuid_immutable 0 unlocked
 
 ```console runnable
 $ sudo ls -l /var/log/audit
-total 232
--rw-r----- 1 root adm 232241 Nov 10 21:14 audit.log
+total 228
+-rw-r----- 1 root adm 225640 Nov 10 22:46 audit.log
 
 $ sudo tail -n 1 /var/log/audit/audit.log
-type=USER_START msg=audit(1794345299.852:288): pid=1297 uid=1000 auid=1000 ses=4 subj=unconfined msg='op=PAM:session_open grantors=pam_limits,pam_env,pam_env,pam_permit,pam_umask,pam_unix acct="root" exe="/usr/lib/cargo/bin/sudo" hostname=vm addr=? terminal=/dev/pts/0 res=success'UID="learner" AUID="learner"
+type=USER_START msg=audit(1794350773.698:280): pid=1093 uid=1000 auid=1000 ses=3 subj=unconfined msg='op=PAM:session_open grantors=pam_limits,pam_env,pam_env,pam_permit,pam_umask,pam_unix acct="root" exe="/usr/lib/cargo/bin/sudo" hostname=vm addr=? terminal=/dev/pts/0 res=success'UID="learner" AUID="learner"
 ```
 
 Every line is one **record**: its `type`, then `msg=audit(TIME:SERIAL)`, the time in seconds since 1970 and a serial number, then `name=value` fields. One **event** is several records with the same time and serial. This one is `sudo` opening a PAM session for the `tail` itself, the last thing written before `tail` read the file. Ubuntu's `sudo` is **sudo-rs**, a rewrite in Rust, installed as `/usr/lib/cargo/bin/sudo`. Two fields matter in nearly every record:
@@ -86,7 +86,7 @@ The fields after `res=success` are the same IDs as names, which `auditd` adds wh
 
 ```console runnable
 $ sudo ausearch -m USER_LOGIN -i | tail -n 1
-type=USER_LOGIN msg=audit(11/10/26 21:14:56.781:277) : pid=1170 uid=root auid=learner ses=4 subj=unconfined msg='op=login id=learner exe=/usr/lib/openssh/sshd-session hostname=10.0.2.2 addr=10.0.2.2 terminal=/dev/pts/0 res=success'
+type=USER_LOGIN msg=audit(11/10/26 22:46:10.166:269) : pid=1007 uid=root auid=learner ses=3 subj=unconfined msg='op=login id=learner exe=/usr/lib/openssh/sshd-session hostname=10.0.2.2 addr=10.0.2.2 terminal=/dev/pts/0 res=success'
 ```
 
 `-m` picks a record type. `vm` logs in over SSH, from 10.0.2.2, which is the node as QEMU's network shows it to the machine. The most used `ausearch` options:
@@ -137,19 +137,19 @@ $ echo '10.0.2.50 db' | sudo tee -a /etc/hosts
 
 $ sudo ausearch -k hosts-file -i
 ----
-type=PROCTITLE msg=audit(11/10/26 21:15:01.383:301) : proctitle=auditctl -w /etc/hosts -p wa -k hosts-file
-type=SYSCALL msg=audit(11/10/26 21:15:01.383:301) : arch=x86_64 syscall=sendto success=yes exit=1076 a0=0x4 a1=0x7fff28ffcef0 a2=0x434 a3=0x0 items=0 ppid=1340 pid=1341 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=4 comm=auditctl exe=/usr/sbin/auditctl subj=unconfined key=(null)
-type=CONFIG_CHANGE msg=audit(11/10/26 21:15:01.383:301) : auid=learner ses=4 subj=unconfined op=add_rule key=hosts-file list=exit res=yes
+type=PROCTITLE msg=audit(11/10/26 22:46:15.059:293) : proctitle=auditctl -w /etc/hosts -p wa -k hosts-file
+type=SYSCALL msg=audit(11/10/26 22:46:15.059:293) : arch=x86_64 syscall=sendto success=yes exit=1076 a0=0x4 a1=0x7ffe7b6a56d0 a2=0x434 a3=0x0 items=0 ppid=1136 pid=1137 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=3 comm=auditctl exe=/usr/sbin/auditctl subj=unconfined key=(null)
+type=CONFIG_CHANGE msg=audit(11/10/26 22:46:15.059:293) : auid=learner ses=3 subj=unconfined op=add_rule key=hosts-file list=exit res=yes
 ----
-type=PROCTITLE msg=audit(11/10/26 21:15:02.285:310) : proctitle=tee -a /etc/hosts
-type=PATH msg=audit(11/10/26 21:15:02.285:310) : item=0 name=/etc/hosts inode=110 dev=fd:01 mode=file,644 ouid=root ogid=root rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
-type=CWD msg=audit(11/10/26 21:15:02.285:310) : cwd=/home/learner
-type=SYSCALL msg=audit(11/10/26 21:15:02.285:310) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x7fff498bfac0 a2=O_WRONLY|O_CREAT|O_APPEND|O_CLOEXEC a3=0x1b6 items=1 ppid=1369 pid=1370 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=4 comm=tee exe=/usr/lib/cargo/bin/coreutils/tee subj=unconfined key=hosts-file
+type=PROCTITLE msg=audit(11/10/26 22:46:16.027:302) : proctitle=tee -a /etc/hosts
+type=PATH msg=audit(11/10/26 22:46:16.027:302) : item=0 name=/etc/hosts inode=110 dev=fd:01 mode=file,644 ouid=root ogid=root rdev=00:00 nametype=NORMAL cap_fp=none cap_fi=none cap_fe=0 cap_fver=0 cap_frootid=0
+type=CWD msg=audit(11/10/26 22:46:16.027:302) : cwd=/home/learner
+type=SYSCALL msg=audit(11/10/26 22:46:16.027:302) : arch=x86_64 syscall=openat success=yes exit=3 a0=AT_FDCWD a1=0x7ffd52ae1ce0 a2=O_WRONLY|O_CREAT|O_APPEND|O_CLOEXEC a3=0x1b6 items=1 ppid=1165 pid=1166 auid=learner uid=root gid=root euid=root suid=root fsuid=root egid=root sgid=root fsgid=root tty=pts1 ses=3 comm=tee exe=/usr/lib/cargo/bin/coreutils/tee subj=unconfined key=hosts-file
 ```
 
 Two events. The first is the rule being added, `auditctl` sending it to the kernel, and the `CONFIG_CHANGE` record says so: changes to the rules are audited too. The second is the write, as four records, which read from the bottom up:
 
-- **`SYSCALL`**: the system call, `openat` with `O_WRONLY|O_CREAT|O_APPEND`, which worked (`success=yes`, and `exit=3` is the file descriptor). Who: `uid=root`, but `auid=learner`, from session 4. The terminal is `pts1`, not the session's `pts0`, because `sudo` runs its command in a new pseudo-terminal of its own; the `cat` further down, run without `sudo`, is on `pts0`. What: `comm` is the command's name, `exe` its program, which is in `/usr/lib/cargo/bin/coreutils` because Ubuntu's `tee`, like most of its basic commands, comes from the Rust rewrite of coreutils.
+- **`SYSCALL`**: the system call, `openat` with `O_WRONLY|O_CREAT|O_APPEND`, which worked (`success=yes`, and `exit=3` is the file descriptor). Who: `uid=root`, but `auid=learner`, from session 3. The terminal is `pts1`, not the session's `pts0`, because `sudo` runs its command in a new pseudo-terminal of its own; the `cat` further down, run without `sudo`, is on `pts0`. What: `comm` is the command's name, `exe` its program, which is in `/usr/lib/cargo/bin/coreutils` because Ubuntu's `tee`, like most of its basic commands, comes from the Rust rewrite of coreutils.
 - **`CWD`**: the directory it ran in.
 - **`PATH`**: one record per path the call touched, here the file, with its inode, mode and owner. A call that makes a new file has a second, for the directory it goes in.
 - **`PROCTITLE`**: the whole command line.
@@ -164,22 +164,22 @@ $ cat /etc/shadow
 cat: /etc/shadow: Permission denied
 
 $ sudo ausearch -k shadow-read --success no -i | grep SYSCALL
-type=SYSCALL msg=audit(11/10/26 21:15:03.477:321) : arch=x86_64 syscall=openat success=no exit=EACCES(Permission denied) a0=AT_FDCWD a1=0x7fff07f7cbb0 a2=O_RDONLY|O_CLOEXEC a3=0x0 items=1 ppid=1227 pid=1407 auid=learner uid=learner gid=learner euid=learner suid=learner fsuid=learner egid=learner sgid=learner fsgid=learner tty=pts0 ses=4 comm=cat exe=/usr/lib/cargo/bin/coreutils/cat subj=unconfined key=shadow-read
+type=SYSCALL msg=audit(11/10/26 22:46:17.164:313) : arch=x86_64 syscall=openat success=no exit=EACCES(Permission denied) a0=AT_FDCWD a1=0x7ffd5985ebf0 a2=O_RDONLY|O_CLOEXEC a3=0x0 items=1 ppid=1023 pid=1203 auid=learner uid=learner gid=learner euid=learner suid=learner fsuid=learner egid=learner sgid=learner fsgid=learner tty=pts0 ses=3 comm=cat exe=/usr/lib/cargo/bin/coreutils/cat subj=unconfined key=shadow-read
 ```
 
 `--format text` turns events into sentences, which is the quickest way to read many of them:
 
 ```console runnable
 $ sudo ausearch -k hosts-file --format text
-At 21:15:01 11/10/26 learner, acting as root, successfully add_rule hosts-file using /usr/sbin/auditctl
-At 21:15:02 11/10/26 learner, acting as root, successfully opened-file /etc/hosts using /usr/lib/cargo/bin/coreutils/tee
+At 22:46:15 11/10/26 learner, acting as root, successfully add_rule hosts-file using /usr/sbin/auditctl
+At 22:46:16 11/10/26 learner, acting as root, successfully opened-file /etc/hosts using /usr/lib/cargo/bin/coreutils/tee
 
 $ sudo ausearch -k shadow-read --format text
-At 21:15:03 11/10/26 learner, acting as root, successfully add_rule shadow-read using /usr/sbin/auditctl
-At 21:15:03 11/10/26 learner unsuccessfully opened-file /etc/shadow using /usr/lib/cargo/bin/coreutils/cat
-At 21:15:03 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
-At 21:15:04 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
-At 21:15:04 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
+At 22:46:16 11/10/26 learner, acting as root, successfully add_rule shadow-read using /usr/sbin/auditctl
+At 22:46:17 11/10/26 learner unsuccessfully opened-file /etc/shadow using /usr/lib/cargo/bin/coreutils/cat
+At 22:46:17 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
+At 22:46:17 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
+At 22:46:18 11/10/26 learner, acting as root, successfully opened-file /etc/shadow using /usr/sbin/unix_chkpwd
 ```
 
 "learner, acting as root" is the `auid` and the `uid` together. The `unix_chkpwd` lines are `sudo`'s: before each command, PAM's `pam_unix` checks that the account hasn't expired, and the small program it runs to do that reads `/etc/shadow`. Every `sudo` since the watch went in is there.
@@ -194,7 +194,7 @@ $ sudo auditctl -a always,exit -F arch=b64 -S unlink,unlinkat,rename,renameat,re
 $ touch notes.txt; rm notes.txt
 
 $ sudo ausearch -k delete --format text | tail -n 1
-At 21:15:05 11/10/26 learner successfully deleted /home/learner/notes.txt using /usr/bin/gnurm
+At 22:46:19 11/10/26 learner successfully deleted /home/learner/notes.txt using /usr/bin/gnurm
 ```
 
 The program can turn out to be `gnurm`. `rm` is one of the few basic commands this Ubuntu still takes from GNU's coreutils, and `/usr/bin/rm` is a link to it; audit names the file that really ran.
@@ -222,8 +222,8 @@ $ sudo aureport --summary | head -n 18
 
 Summary Report
 ======================
-Range of time in logs: 11/10/26 11:01:41.113 - 11/10/26 21:15:07.188
-Selected time for report: 11/10/26 11:01:41 - 11/10/26 21:15:07.188
+Range of time in logs: 11/10/26 21:44:22.256 - 11/10/26 22:46:20.499
+Selected time for report: 11/10/26 21:44:22 - 11/10/26 22:46:20.499
 Number of changes in configuration: 13
 Number of changes to accounts, groups, or roles: 3
 Number of logins: 1
@@ -231,12 +231,12 @@ Number of failed logins: 0
 Number of authentications: 0
 Number of failed authentications: 0
 Number of users: 3
-Number of terminals: 8
+Number of terminals: 7
 Number of host names: 3
-Number of executables: 17
-Number of commands: 13
-Number of files: 8
-Number of AVC's: 173
+Number of executables: 15
+Number of commands: 11
+Number of files: 5
+Number of AVC's: 174
 
 $ sudo aureport -k
 
@@ -244,25 +244,24 @@ Key Report
 ===============================================
 # date time key success exe auid event
 ===============================================
-1. 11/10/26 21:15:01 hosts-file yes /usr/sbin/auditctl 1000 301
-2. 11/10/26 21:15:02 hosts-file yes /usr/lib/cargo/bin/coreutils/tee 1000 310
-3. 11/10/26 21:15:03 shadow-read yes /usr/sbin/auditctl 1000 319
-4. 11/10/26 21:15:03 shadow-read no /usr/lib/cargo/bin/coreutils/cat 1000 321
-5. 11/10/26 21:15:03 shadow-read yes /usr/sbin/unix_chkpwd 1000 324
-6. 11/10/26 21:15:04 shadow-read yes /usr/sbin/unix_chkpwd 1000 329
-7. 11/10/26 21:15:04 shadow-read yes /usr/sbin/unix_chkpwd 1000 334
-8. 11/10/26 21:15:05 shadow-read yes /usr/sbin/unix_chkpwd 1000 339
-9. 11/10/26 21:15:05 delete yes /usr/sbin/auditctl 1000 343
-10. 11/10/26 21:15:05 delete yes /usr/bin/python3.14 1000 345
-11. 11/10/26 21:15:05 delete yes /usr/bin/gnurm 1000 346
-12. 11/10/26 21:15:06 shadow-read yes /usr/sbin/unix_chkpwd 1000 347
-13. 11/10/26 21:15:06 shadow-read yes /usr/sbin/unix_chkpwd 1000 352
-14. 11/10/26 21:15:06 hosts-file yes /usr/sbin/auditctl 1000 356
-15. 11/10/26 21:15:06 shadow-read yes /usr/sbin/auditctl 1000 357
-16. 11/10/26 21:15:06 delete yes /usr/sbin/auditctl 1000 358
+1. 11/10/26 22:46:15 hosts-file yes /usr/sbin/auditctl 1000 293
+2. 11/10/26 22:46:16 hosts-file yes /usr/lib/cargo/bin/coreutils/tee 1000 302
+3. 11/10/26 22:46:16 shadow-read yes /usr/sbin/auditctl 1000 311
+4. 11/10/26 22:46:17 shadow-read no /usr/lib/cargo/bin/coreutils/cat 1000 313
+5. 11/10/26 22:46:17 shadow-read yes /usr/sbin/unix_chkpwd 1000 314
+6. 11/10/26 22:46:17 shadow-read yes /usr/sbin/unix_chkpwd 1000 319
+7. 11/10/26 22:46:18 shadow-read yes /usr/sbin/unix_chkpwd 1000 324
+8. 11/10/26 22:46:18 shadow-read yes /usr/sbin/unix_chkpwd 1000 329
+9. 11/10/26 22:46:18 delete yes /usr/sbin/auditctl 1000 333
+10. 11/10/26 22:46:19 delete yes /usr/bin/gnurm 1000 335
+11. 11/10/26 22:46:19 shadow-read yes /usr/sbin/unix_chkpwd 1000 336
+12. 11/10/26 22:46:20 shadow-read yes /usr/sbin/unix_chkpwd 1000 341
+13. 11/10/26 22:46:20 hosts-file yes /usr/sbin/auditctl 1000 345
+14. 11/10/26 22:46:20 shadow-read yes /usr/sbin/auditctl 1000 346
+15. 11/10/26 22:46:20 delete yes /usr/sbin/auditctl 1000 347
 ```
 
-The range starts before this boot: the log came with the machine's image, from when it was built. The `AVC`s are AppArmor's, which has a lesson of its own: it logs each profile it loads at boot as an `AVC` record with `apparmor="STATUS"`, and each refusal with `apparmor="DENIED"`. "No authentications" because `vm` logs in with a key and the learner's `sudo` needs no password, so no password was ever checked. Each report has a letter: `-l` logins, `-au` authentications, `-m` account changes, `-x` executables, `-f` files, `-u` users, `-k` keys; `--failed` and `--success` filter them, `-ts` and `-te` take a time range like `ausearch`, and `-i` interprets. The `auid` column is a number, as nothing interpreted it, and the last column is the event's serial, for `ausearch -a SERIAL -i` to show it whole. Entry 10 is nobody's typing: at the SSH login, the message of the day started Ubuntu's check for a new release in the background, `check-new-release`, a Python program. It runs as root, and as the login started it, with `learner`'s `auid`; it replaces APT's cache files by renaming a new copy over each, which the rule records.
+The range starts before this boot: the log came with the machine's image, from when it was built. The `AVC`s are AppArmor's, which has a lesson of its own: it logs each profile it loads at boot as an `AVC` record with `apparmor="STATUS"`, and each refusal with `apparmor="DENIED"`. "No authentications" because `vm` logs in with a key and the learner's `sudo` needs no password, so no password was ever checked. Each report has a letter: `-l` logins, `-au` authentications, `-m` account changes, `-x` executables, `-f` files, `-u` users, `-k` keys; `--failed` and `--success` filter them, `-ts` and `-te` take a time range like `ausearch`, and `-i` interprets. The `auid` column is a number, as nothing interpreted it, and the last column is the event's serial, for `ausearch -a SERIAL -i` to show it whole.
 
 ## Rules that survive a reboot
 
@@ -293,7 +292,7 @@ $ sudo augenrules --load
 No rules
 enabled 1
 failure 1
-pid 481
+pid 473
 rate_limit 0
 backlog_limit 8192
 lost 0
@@ -302,17 +301,17 @@ backlog_wait_time 60000
 backlog_wait_time_actual 0
 enabled 1
 failure 1
-pid 481
+pid 473
 rate_limit 0
 backlog_limit 8192
 lost 0
-backlog 4
+backlog 0
 backlog_wait_time 60000
 backlog_wait_time_actual 0
 Old style watch rules are slower
 enabled 1
 failure 1
-pid 481
+pid 473
 rate_limit 0
 backlog_limit 8192
 lost 0

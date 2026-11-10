@@ -585,7 +585,7 @@ checks:
       Enforcing
     timeout: 300
 solution: |
-  vm run 'curl -s localhost/~learner/ > /dev/null; ausearch -m AVC -ts recent | audit2why | grep -A 2 "Was caused by"'
+  vm run 'curl -s localhost/~learner/ > /dev/null; ausearch --input-logs -m AVC -ts recent | audit2why | grep -A 2 "Was caused by"'
   vm run 'setsebool -P httpd_enable_homedirs on'
 ```
 

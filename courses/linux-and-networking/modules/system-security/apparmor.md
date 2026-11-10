@@ -43,7 +43,7 @@ AppArmor is part of the kernel, which in a container would be the node's own, so
 $ vm
 
 $ cat /sys/kernel/security/lsm; echo
-lockdown,capability,landlock,yama,apparmor,ima,evm
+lockdown,capability,landlock,yama,apparmor,bpf,ima,evm
 
 $ cat /sys/module/apparmor/parameters/enabled
 Y
@@ -53,14 +53,14 @@ Y
 
 ```console runnable
 $ sudo aa-status | grep -E '^[0-9]+ '
-121 profiles are loaded.
-29 profiles are in enforce mode.
-6 profiles are in complain mode.
+199 profiles are loaded.
+123 profiles are in enforce mode.
+2 profiles are in complain mode.
 0 profiles are in prompt mode.
 0 profiles are in kill mode.
-86 profiles are in unconfined mode.
-1 processes have profiles defined.
-1 processes are in enforce mode.
+74 profiles are in unconfined mode.
+3 processes have profiles defined.
+3 processes are in enforce mode.
 0 processes are in complain mode.
 0 processes are in prompt mode.
 0 processes are in kill mode.
@@ -80,61 +80,76 @@ $ sudo aa-status | grep -E '^[0-9]+ '
 ```console runnable
 $ ps -eo label,pid,comm | grep -v '^unconfined'
 LABEL                               PID COMMAND
-/usr/sbin/chronyd (enforce)         702 chronyd
+/usr/sbin/chronyd (enforce)         808 chronyd
+/usr/sbin/chronyd (enforce)         812 chronyd
+rsyslogd (enforce)                  841 rsyslogd
 ```
 
-The time server is the one confined process here. `ps -Z` and `ls -Z` are the general forms, shared with SELinux.
+The time server, which runs as two processes, and the system log's `rsyslogd` are the confined ones here. `ps -Z` and `ls -Z` are the general forms, shared with SELinux.
 
 ## Reading a profile
 
-Profiles are files in **`/etc/apparmor.d`**, named after the program's path with the slashes turned into dots:
+Profiles are files in **`/etc/apparmor.d`**:
 
 ```console runnable
 $ ls /etc/apparmor.d | head -n 12
+1password
+Discord
+MongoDB_Compass
+QtWebEngineProcess
+Xorg
 abi
 abstractions
+alsamixer
 apache2.d
-disable
-force-complain
-local
-lsb_release
-nvidia_modprobe
-php-fpm
-tunables
-usr.bin.man
-usr.sbin.chronyd
+babeld
+balena-etcher
+bfdd
 
-$ grep -v '^ *#' /etc/apparmor.d/usr.sbin.chronyd | grep . | head -n 24
-abi <abi/4.0>,
-
+$ grep -v '^ *#' /etc/apparmor.d/Discord | grep .
+abi <abi/5.0>,
 include <tunables/global>
+profile Discord /usr/share/discord/Discord flags=(unconfined) {
+  userns,
+  @{exec_path} mr,
+  include if exists <local/Discord>
+}
+```
 
+The profiles named after applications, from `1password` on, are newer, and different. Since 24.04, Ubuntu stops a program that isn't root from making a user namespace, which some programs, browsers above all, use for their own sandboxes. Each of these profiles gives one such program that back and confines it in no other way: `flags=(unconfined)`, with `userns,` to allow the namespaces and `@{exec_path} mr,` to let the program map itself. `profile NAME PATH` gives the profile a name apart from the program it attaches to. The classic profiles are named after the program's path with the slashes turned into dots, such as `usr.sbin.chronyd`, the time server's:
+
+```console runnable
+$ grep -v -E '^ *#( |$)' /etc/apparmor.d/usr.sbin.chronyd | grep . | head -n 24
+abi <abi/3.0>,
+#include <tunables/global>
 /usr/sbin/chronyd flags=(attach_disconnected) {
-  include <abstractions/base>
-  include <abstractions/nameservice>
-  include <abstractions/openssl>
-
+  #include <abstractions/base>
+  #include <abstractions/nameservice>
   capability chown,
   capability dac_override,
   capability dac_read_search,
-  capability fowner,
-  capability fsetid,
+  capability net_admin,
   capability net_bind_service,
+  capability net_raw,
   capability setgid,
   capability setuid,
   capability sys_nice,
   capability sys_resource,
   capability sys_time,
-
+  /usr/sbin/chronyd mr,
   /etc/chrony/{,**} r,
   /var/lib/chrony/{,*} rw,
   /var/log/chrony/{,*} rw,
+  @{run}/chrony/{,**} rw,
+  @{run}/chrony-dhcp/{,*} r,
+  @{sys}/**/hwmon[0-9]*/temp[0-9]*_input r,
+  /etc/chrony.* r,
 ```
 
-- **`abi <abi/4.0>`**: which version of the rule language the profile is written to.
-- **`include <tunables/global>`**: variables such as `@{HOME}` and `@{PROC}`, set in `/etc/apparmor.d/tunables`.
+- **`abi <abi/3.0>`**: which version of the rule language the profile is written to. It's 3.0 here, an old one; the Discord profile is written to 5.0, and the one you'll write below to 4.0. The parser reads each the way it was meant.
+- **`#include <tunables/global>`**: variables such as `@{HOME}` and `@{PROC}`, set in `/etc/apparmor.d/tunables`. `#include` is the old spelling of `include`, and both work. It looks like a comment, which is why the `grep` removes only the lines where `#` is followed by a space or nothing.
 - **`/usr/sbin/chronyd ... {`**: the profile, attached to that program. `flags=` sets things such as `(complain)`.
-- **`include <abstractions/base>`**: a set of rules most programs need, the C library, locales, `/dev/null`. **Abstractions** in `/etc/apparmor.d/abstractions` keep profiles short: `nameservice` for looking up users and hosts, `openssl` for its files.
+- **`#include <abstractions/base>`**: a set of rules most programs need, the C library, locales, `/dev/null`. **Abstractions** in `/etc/apparmor.d/abstractions` keep profiles short: `nameservice` is for looking up users and hosts.
 - **`capability NAME`**: which of root's capabilities the program may use; `sys_time` is what lets it set the clock. A root process confined without a capability can't use it.
 - **File rules**: a path, with globs, and what may be done to it. `*` matches within a directory and `**` across directories; `{,**}` is the directory itself or anything under it.
 
@@ -154,10 +169,10 @@ Profiles are **allow lists**: anything not mentioned is refused. And **`/etc/app
 
 ## A profile of your own
 
-Copy `cat` to a new name, so that it's a program with no profile, and confine it to reading `/etc/hostname`:
+Copy a `cat` to a new name, so that it's a program with no profile, and confine it to reading `/etc/hostname`. The copy has to be GNU's, `gnucat`. This Ubuntu's own `cat` comes from the Rust rewrite of coreutils, which is a single program for every command: it decides what to do from the name it was run by, so a copy named `peek` only says `coreutils: unknown program 'peek'`. `gnucat` is a program of its own:
 
 ```console runnable
-$ sudo cp /usr/bin/cat /usr/local/bin/peek
+$ sudo cp /usr/bin/gnucat /usr/local/bin/peek
 
 $ printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '' '/usr/local/bin/peek {' '  include <abstractions/base>' '' '  /etc/hostname r,' '}' | sudo tee /etc/apparmor.d/usr.local.bin.peek
 abi <abi/4.0>,
@@ -171,21 +186,21 @@ include <tunables/global>
 
 $ sudo apparmor_parser -r /etc/apparmor.d/usr.local.bin.peek
 
-$ grep peek /sys/kernel/security/apparmor/profiles
+$ sudo grep peek /sys/kernel/security/apparmor/profiles
 /usr/local/bin/peek (enforce)
 ```
 
-**`apparmor_parser`** compiles a profile and loads it into the kernel: `-a` adds, `-r` replaces, adding if it's new, and `-R` removes. `/sys/kernel/security/apparmor/profiles` lists what's loaded. At boot, `apparmor.service` loads every profile in the directory. Now use it:
+**`apparmor_parser`** compiles a profile and loads it into the kernel: `-a` adds, `-r` replaces, adding if it's new, and `-R` removes. `/sys/kernel/security/apparmor/profiles` lists what's loaded, for root only. At boot, `apparmor.service` loads every profile in the directory. Now use it:
 
 ```console runnable
 $ peek /etc/hostname
-ubuntu
+vm
 
 $ peek /etc/passwd
 peek: /etc/passwd: Permission denied
 
 $ ls -l /etc/passwd
--rw-r--r-- 1 root root 1407 Nov  8 09:02 /etc/passwd
+-rw-r--r-- 1 root root 1843 Nov 10 21:45 /etc/passwd
 ```
 
 Everyone may read `/etc/passwd`, and `peek` still can't: the permissions said yes, and AppArmor said no. The same is true for root: `sudo peek /etc/passwd` is refused too.
@@ -196,17 +211,20 @@ AppArmor sends each refusal to the kernel's audit system, so with `auditd` runni
 
 ```console runnable
 $ sudo ausearch -m AVC -i | grep 'apparmor=' | tail -n 1
-type=AVC msg=audit(11/08/2026 09:21:44.312:412) : apparmor=DENIED operation=open class=file profile=/usr/local/bin/peek name=/etc/passwd pid=1544 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=root
+type=AVC msg=audit(11/10/26 22:42:17.259:301) : apparmor=DENIED operation=open class="file" profile=/usr/local/bin/peek name=/etc/passwd pid=1225 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=root
 ```
 
 - **`apparmor=DENIED`**: refused; `ALLOWED` is a complain-mode entry, and `STATUS` a profile being loaded.
 - **`operation`**, **`name`**: what was tried, on which path.
 - **`profile`**: whose rules said no.
 - **`requested_mask`** and **`denied_mask`**: which letters were asked for and which weren't allowed.
+- **`fsuid`** and **`ouid`**: the user the program ran as, and the file's owner. Neither changed the answer, as AppArmor goes by the profile.
 
 Without `auditd`, the same lines go to the kernel log, where `journalctl -k -g apparmor` finds them.
 
 ## Complain mode
+
+Not every file is out of `peek`'s reach. `abstractions/base` has the rule `/{usr/,}lib{,32,64}/** r,`, read anything under `/usr/lib`, where the libraries are, so `peek /etc/os-release`, a link to `/usr/lib/os-release`, works even now. An include brings in more than its name suggests, and it's worth reading the abstractions a profile uses.
 
 Writing a profile from nothing means knowing every file a program touches, which nobody does. **Complain mode** lets the program run and logs what enforce mode would refuse, so the log becomes the list of what to add:
 
@@ -214,26 +232,28 @@ Writing a profile from nothing means knowing every file a program touches, which
 $ sudo aa-complain /usr/local/bin/peek
 Setting /usr/local/bin/peek to complain mode.
 
-$ peek /etc/os-release | head -n 1
-PRETTY_NAME="Ubuntu 26.04 LTS"
+$ peek /etc/resolv.conf | head -n 1
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
 
-$ sudo ausearch -m AVC -i | grep 'apparmor=ALLOWED' | tail -n 1
-type=AVC msg=audit(11/08/2026 09:22:30.884:420) : apparmor=ALLOWED operation=open class=file profile=/usr/local/bin/peek name=/usr/lib/os-release pid=1561 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=root
+$ sudo ausearch -m AVC -c peek -i | grep 'apparmor=ALLOWED'
+type=AVC msg=audit(11/10/26 22:42:41.660:311) : apparmor=ALLOWED operation=open class="file" profile=/usr/local/bin/peek name=/run/systemd/resolve/stub-resolv.conf pid=1280 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=systemd-resolve
+type=AVC msg=audit(11/10/26 22:42:41.663:312) : apparmor=ALLOWED operation=file_perm class="file" profile=/usr/local/bin/peek name=/run/systemd/resolve/stub-resolv.conf pid=1280 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=systemd-resolve
+type=AVC msg=audit(11/10/26 22:42:41.668:313) : apparmor=ALLOWED operation=file_perm class="file" profile=/usr/local/bin/peek name=/run/systemd/resolve/stub-resolv.conf pid=1280 comm=peek requested_mask=r denied_mask=r fsuid=learner ouid=systemd-resolve
 
 $ grep flags /etc/apparmor.d/usr.local.bin.peek
 /usr/local/bin/peek flags=(complain) {
 ```
 
-The log names `/usr/lib/os-release`, not `/etc/os-release`: the one in `/etc` is a link, and AppArmor checks the path the link leads to. `aa-complain` wrote `flags=(complain)` into the file and reloaded it, so the mode lasts across reboots. Add the rule, and go back to enforcing:
+`-c peek` keeps the events of commands named `peek`. The log names `/run/systemd/resolve/stub-resolv.conf`, not `/etc/resolv.conf`: the one in `/etc` is a link, as the file's first line says, and AppArmor checks the path the link leads to. The first record is the `open`; the two `file_perm` ones are `peek`'s reads after it, which AppArmor checks again, since nothing in the profile allows the file. `aa-complain` wrote `flags=(complain)` into the file and reloaded it, so the mode lasts across reboots. Add the rule, and go back to enforcing:
 
 ```console runnable
-$ sudo sed -i 's|^  /etc/hostname r,|&\n  /usr/lib/os-release r,|' /etc/apparmor.d/usr.local.bin.peek
+$ sudo sed -i 's|^  /etc/hostname r,|&\n  /run/systemd/resolve/stub-resolv.conf r,|' /etc/apparmor.d/usr.local.bin.peek
 
 $ sudo aa-enforce /usr/local/bin/peek
 Setting /usr/local/bin/peek to enforce mode.
 
-$ peek /etc/os-release | head -n 1
-PRETTY_NAME="Ubuntu 26.04 LTS"
+$ peek /etc/resolv.conf | head -n 1
+# This is /run/systemd/resolve/stub-resolv.conf managed by man:systemd-resolved(8).
 
 $ peek /etc/passwd
 peek: /etc/passwd: Permission denied
@@ -250,21 +270,22 @@ $ sudo aa-disable /usr/local/bin/peek
 Disabling /usr/local/bin/peek.
 
 $ ls -l /etc/apparmor.d/disable/ | grep peek
-lrwxrwxrwx 1 root root 34 Nov  8 09:23 usr.local.bin.peek -> /etc/apparmor.d/usr.local.bin.peek
+lrwxrwxrwx 1 root root 34 Nov 10 22:43 usr.local.bin.peek -> /etc/apparmor.d/usr.local.bin.peek
 
-$ grep -c peek /sys/kernel/security/apparmor/profiles
+$ sudo grep -c peek /sys/kernel/security/apparmor/profiles
 0
 
 $ peek /etc/passwd | head -n 1
 root:x:0:0:root:/root:/bin/bash
 ```
 
-`aa-disable` unloads the profile and puts a link to it in **`/etc/apparmor.d/disable/`**, which the boot-time load skips. The file stays, to be fixed and enabled again with `aa-enforce`. The `apparmor_parser` way is the same two steps: `apparmor_parser -R FILE` and the link. Switching AppArmor off altogether is the kernel parameter `apparmor=0`, which takes every profile away at once and is almost never the right fix.
+`aa-disable` unloads the profile and puts a link to it in **`/etc/apparmor.d/disable/`**, which the boot-time load skips; the first `aa-disable` makes the directory. The file stays, to be fixed and enabled again with `aa-enforce`. The `apparmor_parser` way is the same two steps: `apparmor_parser -R FILE` and the link. Switching AppArmor off altogether is the kernel parameter `apparmor=0`, which takes every profile away at once and is almost never the right fix.
 
 Leave the virtual machine:
 
 ```console runnable
 $ exit
+logout
 ```
 
 ```quiz
@@ -305,11 +326,11 @@ explain: "Both the permissions and the profile have to say yes."
 
 ```quiz
 id: aa-symlink
-question: "A confined program opens `/etc/os-release`, a link to `/usr/lib/os-release`. Which path does the profile need?"
+question: "A confined program opens `/etc/resolv.conf`, a link to `/run/systemd/resolve/stub-resolv.conf`. Which path does the profile need?"
 options:
-  - text: "/usr/lib/os-release, the path the link leads to"
+  - text: "/run/systemd/resolve/stub-resolv.conf, the path the link leads to"
     correct: true
-  - text: "/etc/os-release"
+  - text: "/etc/resolv.conf"
   - text: "Both"
   - text: "Neither: links are always allowed"
 explain: "AppArmor checks the resolved path; the log's name= shows it."
@@ -407,12 +428,12 @@ Run these in the virtual machine. Each setup stops it first, so that the first c
 id: aa-confine
 title: Confine a program
 goal: |
-  In the virtual machine, `/usr/local/bin/show` is a copy of `cat` with no profile. Write a profile for it in `/etc/apparmor.d/usr.local.bin.show`, in enforce mode, that lets it read `/etc/hostname` and `/etc/issue` and nothing else beyond what `abstractions/base` gives. Load it, and make sure it's loaded at every boot.
+  In the virtual machine, `/usr/local/bin/show` is a copy of GNU's `cat` with no profile. Write a profile for it in `/etc/apparmor.d/usr.local.bin.show`, in enforce mode, that lets it read `/etc/hostname` and `/etc/issue` and nothing else beyond what `abstractions/base` gives. Load it, and make sure it's loaded at every boot.
 
   The check reboots it.
 setup: |
   vm stop
-  vm run 'cp /usr/bin/cat /usr/local/bin/show'
+  vm run 'cp /usr/bin/gnucat /usr/local/bin/show'
 hints:
   - 'The profile for `peek` in the lesson is the pattern.'
   - '`apparmor_parser -r` loads it now; a file in `/etc/apparmor.d` is loaded at boot.'
@@ -443,8 +464,8 @@ goal: |
   The check reboots it.
 setup: |
   vm stop
-  vm run "printf '%s\n' '#!/bin/sh' 'echo \"host: \$(cat /etc/hostname)\"' 'echo \"release: \$(cat /etc/issue.net)\"' > /usr/local/bin/report && chmod 755 /usr/local/bin/report"
-  vm run "printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '/usr/local/bin/report flags=(complain) {' '  include <abstractions/base>' '  /usr/local/bin/report r,' '  /usr/bin/dash ix,' '  /usr/bin/cat ix,' '  /etc/hostname r,' '}' > /etc/apparmor.d/usr.local.bin.report && apparmor_parser -r /etc/apparmor.d/usr.local.bin.report"
+  vm run "printf '%s\n' '#!/bin/sh' 'read -r h < /etc/hostname; echo \"host: \$h\"' 'read -r r < /etc/issue.net; echo \"release: \$r\"' > /usr/local/bin/report && chmod 755 /usr/local/bin/report"
+  vm run "printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '/usr/local/bin/report flags=(complain) {' '  include <abstractions/base>' '  /usr/local/bin/report r,' '  /usr/bin/dash ix,' '  /etc/hostname r,' '}' > /etc/apparmor.d/usr.local.bin.report && apparmor_parser -r /etc/apparmor.d/usr.local.bin.report"
 hints:
   - 'Run `report`, then `ausearch -m AVC -i | grep apparmor=ALLOWED` lists what complain mode let through.'
   - 'Add a rule for that path, then `aa-enforce /usr/local/bin/report`.'
@@ -463,7 +484,7 @@ checks:
       refused
     timeout: 300
 solution: |
-  vm run 'su learner -c report; ausearch -m AVC -i | grep apparmor=ALLOWED'
+  vm run 'su learner -c report; ausearch --input-logs -m AVC -i | grep apparmor=ALLOWED'
   vm run 'sed -i "s|^  /etc/hostname r,|&\n  /etc/issue.net r,|" /etc/apparmor.d/usr.local.bin.report && aa-enforce /usr/local/bin/report'
 ```
 
@@ -476,7 +497,7 @@ goal: |
   The check reboots it.
 setup: |
   vm stop
-  vm run "cp /usr/bin/ls /usr/local/bin/backup-list && printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '/usr/local/bin/backup-list {' '  include <abstractions/base>' '}' > /etc/apparmor.d/usr.local.bin.backup-list && apparmor_parser -r /etc/apparmor.d/usr.local.bin.backup-list"
+  vm run "cp /usr/bin/gnuls /usr/local/bin/backup-list && printf '%s\n' 'abi <abi/4.0>,' 'include <tunables/global>' '/usr/local/bin/backup-list {' '  include <abstractions/base>' '}' > /etc/apparmor.d/usr.local.bin.backup-list && apparmor_parser -r /etc/apparmor.d/usr.local.bin.backup-list"
 hints:
   - '`aa-disable` does both halves.'
   - 'By hand: `apparmor_parser -R` and a link in `/etc/apparmor.d/disable/`.'
