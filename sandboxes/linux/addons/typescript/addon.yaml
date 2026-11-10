@@ -35,13 +35,33 @@ install: |
   # that still want the 6.x API. `tsc6` resolves to it.
   npm install -g --no-fund --no-audit typescript6@npm:typescript@6
   ln -sf "$(npm root -g)/typescript6/bin/tsc" /usr/local/bin/tsc6
+  # Make the IMPORTABLE library packages resolvable from the learner's ~/lab with no per-lesson
+  # install. tsc/tsx/vitest/eslint/biome are on PATH as bins, but ESM `import` and the tools' own
+  # flat configs resolve modules from node_modules, never the global prefix — so `import { test }
+  # from "vitest"`, `import { z } from "zod"`, or an eslint config's `import tseslint from
+  # "typescript-eslint"` would not resolve against a global-only install. Symlink the top-level
+  # packages into /home/learner/node_modules; any file under /home/learner then resolves them, and
+  # each package's own dependencies resolve via its realpath in the global prefix (Node follows the
+  # symlink's real path). These are runtime libraries, NOT @types: library type packages stay
+  # uninstalled on purpose — typing-node and typing-react teach installing @types/node and
+  # @types/react, and the-event-loop relies on @types/node being absent.
+  gr="$(npm root -g)"
+  install -d -o learner -g learner /home/learner/node_modules /home/learner/node_modules/@biomejs
+  for pkg in typescript tsx vitest eslint typescript-eslint zod; do
+    ln -sfn "$gr/$pkg" "/home/learner/node_modules/$pkg"
+  done
+  ln -sfn "$gr/@biomejs/biome" /home/learner/node_modules/@biomejs/biome
+  chown -h learner:learner /home/learner/node_modules/typescript /home/learner/node_modules/tsx \
+    /home/learner/node_modules/vitest /home/learner/node_modules/eslint \
+    /home/learner/node_modules/typescript-eslint /home/learner/node_modules/zod \
+    /home/learner/node_modules/@biomejs/biome 2>/dev/null || true
   # the course's own scratch folder for a lesson's throwaway project
   install -d -o learner -g learner /var/cache/sy-ts
 remove: |
   # the system-wide global packages and their bins, then the two language packages
   npm uninstall -g typescript tsx vitest eslint typescript-eslint @biomejs/biome zod typescript6 2>/dev/null || true
   rm -f /usr/local/bin/tsc6
-  rm -rf /home/learner/.npm-global /home/learner/.npmrc /var/cache/sy-ts
+  rm -rf /home/learner/.npm-global /home/learner/.npmrc /home/learner/node_modules /var/cache/sy-ts
   packages remove nodejs npm
 ready: { run: "runuser -u learner -- tsc --version", timeout: 120 }
 reset: |
