@@ -18,6 +18,11 @@ runcmd:
   # kernel, which the packages may have just installed and which GRUB boots next
   - [sh, -c, 'k=$(ls /boot | sed -n "s/^vmlinuz-//p" | sort -V | tail -n 1); command -v kdump-config >/dev/null && kdump-config symlinks "$k" && cp /etc/kdump/sysctl.conf "/var/lib/kdump/latest_sysctls-$k" || true']
   - [sh, -c, 'apt-get clean 2>/dev/null; dnf clean all 2>/dev/null; true']
+  # the message of the day's scripts run as root at every login, .hushlogin or not, and one of them
+  # starts Ubuntu's check for a new release in the background: a Python program that reads all of
+  # APT's lists, a minute of an emulated CPU at the start of every lesson, in its vmstat, pidstat
+  # and perf, and in the audit log under the learner's login. Nothing here reads what they print
+  - [sh, -c, 'chmod -x /etc/update-motd.d/* 2>/dev/null; true']
   # a login says nothing, so that what a lesson shows is what it ran
   - [touch, /home/learner/.hushlogin]
   - [chown, 'learner:learner', /home/learner/.hushlogin]
