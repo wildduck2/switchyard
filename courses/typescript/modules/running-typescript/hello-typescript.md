@@ -35,10 +35,10 @@ This sandbox already has the whole toolchain. Confirm it, because every later le
 
 ```console runnable
 $ node --version
-v22.20.0
+v24.22.2
 
 $ npm --version
-10.9.3
+11.19.1
 
 $ tsc --version
 Version 7.0.2
@@ -46,7 +46,7 @@ Version 7.0.2
 
 `node` is the runtime: a JavaScript engine (V8, the same one in Chrome) wrapped in a standard library for files, networking and processes. `npm` is the package manager that came with it, and it is how `tsc` was installed. `tsc` is the TypeScript compiler itself, and `Version 7.0.2` is the one this course is built on — the first release of TypeScript 7, whose compiler was rewritten in Go and is several times faster than the 5.x line, though the language it checks is the same.
 
-The version strings are worth reading once. **`v22.20.0`** is Node's, in the usual `major.minor.patch` shape: major 22 is an even number, which is how Node marks a long-term-support line. **`10.9.3`** is npm's, versioned on its own schedule. **`Version 7.0.2`** is the compiler's. If any of these fails with *command not found*, the sandbox has not finished installing its tools; wait a moment and try again.
+The version strings are worth reading once. **`v24.22.2`** is Node's, in the usual `major.minor.patch` shape: major 24 is an even number, which is how Node marks a long-term-support line. **`11.19.1`** is npm's, versioned on its own schedule. **`Version 7.0.2`** is the compiler's. If any of these fails with *command not found*, the sandbox has not finished installing its tools; wait a moment and try again.
 
 ## A program with a type on it
 

@@ -33,7 +33,7 @@ Type `node` with no file and you get a **REPL** — a Read-Eval-Print Loop. It r
 
 ```console
 $ node
-Welcome to Node.js v22.20.0.
+Welcome to Node.js v24.22.2.
 Type ".help" for more information.
 > 2 + 2
 4
