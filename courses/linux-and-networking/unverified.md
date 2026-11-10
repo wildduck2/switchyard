@@ -15,7 +15,6 @@ with the capture tools, then `bun run verify`.
 
 ## The list
 
-- time-locales-and-desktops/time-and-time-zones
 - backup-and-recovery/disk-images-and-dumps
 - backup-and-recovery/consistent-snapshots
 - system-security/auditing-with-auditd
