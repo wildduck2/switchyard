@@ -33,11 +33,8 @@ Everything so far in this course ran on a kernel shared with other containers, s
 $ vm boot
 
 $ vm run 'uname -sr; systemd-detect-virt'
-Linux 7.0.0-38-generic
+Linux 7.0.0-43-generic
 qemu
-
-$ uname -sr
-Linux 6.12.76-linuxkit
 ```
 
 - `vm boot` powers it on and returns once it answers on SSH. It takes a minute or two, because this PC is emulated instruction by instruction: there is no hardware acceleration in a container. That is also why it looks the same on every host. It is an x86_64 PC even when your own machine is an Arm Mac.
@@ -51,47 +48,29 @@ Linux 6.12.76-linuxkit
 Every Linux machine gets from power to login through the same five stages. Each one's job is to find the next one, load it into memory, and hand over control.
 
 ```figure boot-chain
-A left-to-right chain of five boxes. Firmware, BIOS or UEFI, tests the hardware and finds a bootloader on a disk. The bootloader, GRUB, loads the kernel and the initramfs into memory and gives the kernel its command line. The kernel starts, finds the hardware, and runs /init from the initramfs. The initramfs loads the modules the disk needs, mounts the real root filesystem and switches to it. systemd, as PID 1, starts the services and getty, which prints the login prompt. Under each box is where you read about it afterwards: nothing or vm log for the firmware and GRUB, dmesg for the kernel and the initramfs, journalctl for systemd.
+A left-to-right chain of five boxes. Firmware, BIOS or UEFI, tests the hardware and finds a bootloader on a disk. The bootloader, GRUB, loads the kernel and the initramfs into memory and gives the kernel its command line. The kernel starts, finds the hardware, and runs /init from the initramfs. The initramfs loads the modules the disk needs, mounts the real root filesystem and switches to it. systemd, as PID 1, starts the services and getty, which prints the login prompt. Under each box is where you read about it afterwards: only the screen for the firmware and GRUB, dmesg for the kernel and the initramfs, journalctl for systemd.
 ```
 
-The thing to hold on to is that each stage knows less than you would expect. The firmware knows nothing about Linux. The bootloader understands filesystems but not your hardware. The kernel has drivers but cannot read a disk whose driver is a module on that same disk, which is the whole reason the initramfs exists. Each stage does just enough to reach the next.
+The thing to hold on to is that each stage knows less than you would expect. The firmware knows nothing about Linux. The bootloader understands filesystems but not your hardware. The kernel has drivers, but it cannot load one that is a file on the disk it is trying to reach, and it cannot find a filesystem by its UUID. Both are jobs for the initramfs. Each stage does just enough to reach the next.
 
 ## Reading a boot as it happened
 
-The firmware and the bootloader run before anything is logging. The only record of them is what they print on the screen. This machine sends that to its serial console, and `vm log` prints everything the console has said since power-on. It is long, so look at the start:
+The firmware and the bootloader run before anything is logging. The only record of them is what they print on the screen. This machine has a screen, which nobody is looking at, and a serial port, which QEMU writes to a file. `vm log` prints that file: everything the serial console has said since power-on. It is long, so look at the start:
 
 ```console runnable
-$ vm log | head -n 12
-SeaBIOS (version 1.16.3-debian-1.16.3-2)
-
-
-iPXE (https://ipxe.org) 00:03.0 CA00 PCI2.10 PnP PMM+7EFC7AD0+7EF07AD0 CA00
-
-
-
-Booting from Hard Disk...
-GRUB loading.
-Welcome to GRUB!
-
+$ vm log | head -n 2
+[    0.000000] Linux version 7.0.0-43-generic (buildd@lcy02-amd64-080) (x86_64-linux-gnu-gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #43-Ubuntu SMP PREEMPT_DYNAMIC Fri Oct 23 13:25:25 UTC 2026 (Ubuntu 7.0.0-43.43-generic 7.0.14)
+[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-7.0.0-43-generic root=UUID=a9c87573-c170-44a0-8c14-09fcc03a56a9 ro console=tty1 console=ttyS0 crashkernel=2G-4G:320M,4G-32G:512M,32G-64G:1024M,64G-128G:2048M,128G-:4096M
 ```
 
-Three programs have already spoken before the kernel has started:
+The first line is already the kernel's. The firmware and GRUB both ran before it, and both printed, but only on the screen: nothing told them about the serial port. The kernel was told, by `console=ttyS0` in the second line, so from its first message on, everything it says is in the log. On a real server you ask for the same with a setting in the firmware, often called *console redirection*, and with `GRUB_TERMINAL=serial` in GRUB's settings, so that a machine you cannot see can still be watched from power-on.
 
-- **SeaBIOS** is the firmware of this machine: an open-source **BIOS**. A real PC's BIOS lives in a flash chip on the motherboard. It runs first, because the CPU starts executing at a fixed address that the chip is wired to. It tests the hardware (the *power-on self test*, or POST), then goes through its list of devices.
-- **iPXE** is the network card's boot ROM, offering to boot over the network. It has nothing to boot here, so the firmware moves on.
-- `Booting from Hard Disk...` is the firmware reading the first sector of the disk into memory and jumping to it. It knows nothing about partitions or files, only that sector. `GRUB loading.` is that sector's code running.
+What ran before that first line, unseen:
 
-A BIOS finds its bootloader by reading the first sector, and a UEFI firmware reads a file from a special partition instead, which is the next lesson. Either way, the result is the same: a **bootloader** is running.
+- **SeaBIOS** is the firmware of this machine: an open-source **BIOS**. A real PC's BIOS lives in a flash chip on the motherboard. It runs first, because the CPU starts executing at a fixed address that the chip is wired to. It tests the hardware (the *power-on self test*, or POST), then goes through its list of devices to boot from.
+- From the first disk on the list, it reads the first sector into memory and jumps to it. It knows nothing about partitions or files, only that sector, and the code in that sector is the start of GRUB.
 
-GRUB's menu is hidden on this image, so it goes straight to loading the kernel. Find where the kernel takes over:
-
-```console runnable
-$ vm log | grep -n -m1 'Linux version'
-21:[    0.000000] Linux version 7.0.0-38-generic (buildd@lcy02-amd64-012) (x86_64-linux-gnu-gcc-15 (Ubuntu 15.2.0-16ubuntu1) 15.2.0, GNU ld (GNU Binutils for Ubuntu) 2.46) #38-Ubuntu SMP PREEMPT_DYNAMIC Thu Oct  8 11:02:14 UTC 2026 (Ubuntu 7.0.0-38.38-generic 7.0.0)
-
-$ vm log | sed -n '22p'
-[    0.000000] Command line: BOOT_IMAGE=/vmlinuz-7.0.0-38-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
-```
+A BIOS finds its bootloader by reading the first sector, and a UEFI firmware reads a file from a special partition instead, which is the next lesson. Either way, the result is the same: a **bootloader** is running, and it loads the kernel.
 
 The number in brackets is seconds since the kernel started: the kernel keeps its own clock from the moment it runs, which is why the first line reads `0.000000` however long the firmware took. The second line is what GRUB handed it.
 
@@ -101,13 +80,17 @@ GRUB does three things. It loads the kernel file into memory. It loads the initr
 
 ```console runnable
 $ vm run 'cat /proc/cmdline'
-BOOT_IMAGE=/vmlinuz-7.0.0-38-generic root=LABEL=cloudimg-rootfs ro console=tty1 console=ttyS0
+BOOT_IMAGE=/vmlinuz-7.0.0-43-generic root=UUID=a9c87573-c170-44a0-8c14-09fcc03a56a9 ro console=tty1 console=ttyS0 crashkernel=2G-4G:320M,4G-32G:512M,32G-64G:1024M,64G-128G:2048M,128G-:4096M
 
 $ vm run 'ls -l /boot | grep -E "vmlinuz|initrd"'
-lrwxrwxrwx 1 root root       27 Oct 16 09:48 initrd.img -> initrd.img-7.0.0-38-generic
--rw-r--r-- 1 root root 74168320 Nov  7 09:12 initrd.img-7.0.0-38-generic
-lrwxrwxrwx 1 root root       24 Oct 16 09:48 vmlinuz -> vmlinuz-7.0.0-38-generic
--rw------- 1 root root 15851912 Oct  8 11:40 vmlinuz-7.0.0-38-generic
+lrwxrwxrwx 1 root root       27 Nov  9 19:56 initrd.img -> initrd.img-7.0.0-43-generic
+-rw-r--r-- 1 root root 64397043 Nov  9 20:02 initrd.img-7.0.0-38-generic
+-rw-r--r-- 1 root root 64457237 Nov  9 20:07 initrd.img-7.0.0-43-generic
+lrwxrwxrwx 1 root root       27 Oct 16 16:30 initrd.img.old -> initrd.img-7.0.0-38-generic
+lrwxrwxrwx 1 root root       24 Nov  9 19:56 vmlinuz -> vmlinuz-7.0.0-43-generic
+-rw------- 1 root root 17320328 Sep  4 07:54 vmlinuz-7.0.0-38-generic
+-rw------- 1 root root 17349000 Oct 23 12:03 vmlinuz-7.0.0-43-generic
+lrwxrwxrwx 1 root root       24 Oct 16 16:30 vmlinuz.old -> vmlinuz-7.0.0-38-generic
 ```
 
 Field by field, the line says:
@@ -115,43 +98,54 @@ Field by field, the line says:
 | Word | What reads it | What it means |
 | --- | --- | --- |
 | `BOOT_IMAGE=/vmlinuz-…` | GRUB adds it, and nothing needs it | Which kernel file GRUB loaded |
-| `root=LABEL=cloudimg-rootfs` | The initramfs | Where the real root filesystem is |
+| `root=UUID=a9c8…` | The initramfs | Where the real root filesystem is: the one whose UUID is this |
 | `ro` | The initramfs and the kernel | Mount root read-only at first, so `fsck` can check it |
 | `console=tty1 console=ttyS0` | The kernel | Print messages on the screen and on the first serial port |
+| `crashkernel=2G-4G:320M,…` | The kernel | Memory to set aside for a second kernel that takes over after a crash: 320 MiB on a machine with 2 to 4 GiB, and so on. This one has 1 GiB, under the first range, so nothing is set aside. A later lesson uses it |
 
-`vmlinuz` is the compressed kernel and `initrd.img` the initramfs: two ordinary files in `/boot`, which is why a bootloader has to understand filesystems. The kernel lesson returns to the names.
+`vmlinuz` is the compressed kernel and `initrd.img` the initramfs: ordinary files in `/boot`, which is why a bootloader has to understand filesystems. There are two of each. The image came with `7.0.0-38`, and the update when this machine was prepared for the course installed `7.0.0-43`. Old kernels are kept, so that a bad new one leaves something to boot. `vmlinuz` and `initrd.img` are links to the newest, and the `.old` links to the one before, for bootloaders that load a fixed file name. GRUB lists every version it finds instead, and the kernel lesson returns to the names.
 
 ## The kernel
 
 From the first line of the log, the kernel is on its own. It has one job at this stage: work out what hardware there is, and start one process. It records everything in a ring buffer in memory, which `dmesg` prints. Since nothing has been written to disk yet at this point, this buffer is the only place these lines exist, until the system's logger reads them later:
 
 ```console runnable
-$ vm run 'dmesg | grep -E "DMI:|CPU0: |Memory: |Unpack|Freeing initrd|Run /init|virtio_blk.*vda|EXT4-fs \(vda1\): mounted"'
-[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.16.3-debian-1.16.3-2 04/01/2014
-[    0.180214] Memory: 892104K/1048052K available (22528K kernel code, 4464K rwdata, 15708K rodata, 5124K init, 5672K bss, 155948K reserved, 0K cma-reserved)
-[    1.284931] CPU0: QEMU TCG CPU version 2.5+ (family: 0xf, model: 0x6b, stepping: 0x1)
-[    5.611845] Trying to unpack rootfs image as initramfs...
-[    9.230117] Freeing initrd memory: 72428K
-[   11.402211] Run /init as init process
-[   14.872093] virtio_blk virtio2: [vda] 33554432 512-byte logical blocks (17.2 GB/16.0 GiB)
-[   22.905812] EXT4-fs (vda1): mounted filesystem 0b4a7e9c-4f70-4a52-9f0e-7c0d7a5e6c11 ro with ordered data mode. Quota mode: none.
+$ vm run 'dmesg | grep -E "DMI: QEMU|CPU0: |Memory: |unpack|Freeing initrd|Run /init|virtio_blk.*vda|EXT4-fs \(vda1\): mounted"'
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 1.17.0-debian-1.17.0-1ubuntu1 04/01/2014
+[    0.631240] smpboot: CPU0: AMD QEMU TCG CPU version 2.5+ (family: 0x6, model: 0x6, stepping: 0x3)
+[    0.802959] Memory: 333856K/1048040K available (23912K kernel code, 4961K rwdata, 16720K rodata, 5316K init, 5824K bss, 708084K reserved, 0K cma-reserved)
+[    1.784283] Trying to unpack rootfs image as initramfs...
+[    2.252592] virtio_blk virtio0: [vda] 33554432 512-byte logical blocks (17.2 GB/16.0 GiB)
+[    5.466440] Freeing initrd memory: 62948K
+[    6.706608] Run /init as init process
+[   16.664849] EXT4-fs (vda1): mounted filesystem a9c87573-c170-44a0-8c14-09fcc03a56a9 ro with ordered data mode. Quota mode: none.
 ```
 
 Read from the top, that is the whole story of the kernel's part:
 
-- `DMI:` is what the firmware says this machine is. Under a real PC this names your motherboard, and here it names QEMU.
-- `Memory:` is how much it found, out of the 1 GB this machine was given.
+- `DMI:` is what the firmware says this machine is. Under a real PC this names your motherboard, and here it names QEMU, and the SeaBIOS version.
 - `CPU0:` shows the emulated processor. `QEMU TCG` means no real CPU's features are behind it.
+- `Memory:` has the RAM it found as its second number, `1048040K`: the 1 GiB this machine was given.
 - `Trying to unpack rootfs image as initramfs...` is the kernel unpacking the file GRUB loaded into a filesystem in memory.
+- `virtio_blk` finding `vda` is the disk's driver, at 2.5 seconds. The kernel found the disk by itself.
 - `Freeing initrd memory` means the compressed copy is done with.
 - `Run /init as init process` is the moment it stops being only the kernel. It starts one user-space program, the `/init` it just unpacked, and that program is PID 1 from then on.
-- `virtio_blk` finding `vda` and `EXT4-fs` mounting it happened *after* `/init` started, and that is the point of the next stage.
+- `EXT4-fs (vda1): mounted` came ten seconds *after* `/init` started. The kernel had the disk, and still did not mount the root itself. That is the point of the next stage.
 
 ## The initramfs
 
-The kernel needs to mount the root filesystem. But on this machine the driver for the disk (`virtio_blk`) and the one for the filesystem (`ext4`) are modules, and modules are files, and the files are on the disk it cannot yet read.
+```console runnable
+$ vm run 'grep -E "^CONFIG_(VIRTIO_BLK|EXT4_FS)=" /boot/config-$(uname -r); ls /usr/share/initramfs-tools > /dev/null && echo "initramfs-tools"'
+CONFIG_VIRTIO_BLK=y
+CONFIG_EXT4_FS=y
+initramfs-tools
+```
 
-So GRUB gave it a small filesystem as well. The kernel unpacks that **initramfs** into memory and runs `/init` from it, which is a shell script here. The script loads whatever modules this machine's disk needs, finds the device from the `root=` word (here by waiting for a filesystem labelled `cloudimg-rootfs`), and mounts it. Then it switches to it: it makes the real filesystem `/`, frees the memory, and replaces itself with the real init, which keeps PID 1. A lesson of its own opens this file up later in this module.
+The kernel needs to mount the root filesystem. `=y` in its build configuration means built in: on this machine the driver for the disk (`virtio_blk`) and the one for the filesystem (`ext4`) are part of the kernel itself. Many kernels have them only as modules, `=m`, and modules are files, on the disk the kernel cannot yet read.
+
+Even with both built in, there is the `root=` word to understand. The kernel can find a partition by its name, such as `/dev/vda1`, or by its number in the partition table, but not a filesystem by the UUID inside it. That means opening every disk and reading its superblock, which is a program's job.
+
+So GRUB gave it a small filesystem as well. The kernel unpacks that **initramfs** into memory and runs `/init` from it, which here is a shell script from `initramfs-tools`, Debian's and Ubuntu's builder. The script loads whatever modules this machine's disk needs, waits for the device from the `root=` word to appear (here, a filesystem with that UUID), and mounts it, at 17 seconds above. Then it switches to it: it makes the real filesystem `/`, frees the memory, and replaces itself with the real init, which keeps PID 1. The same small filesystem is where a root on LVM, RAID or an encrypted disk gets put together before it can be mounted. A lesson of its own opens this file up later in this module.
 
 ## init: PID 1
 
@@ -163,7 +157,7 @@ $ vm run 'ps -p 1 -o pid,ppid,comm,args'
       1       0 systemd         /sbin/init
 
 $ vm run 'ls -l /sbin/init'
-lrwxrwxrwx 1 root root 22 Oct  8 11:40 /sbin/init -> ../lib/systemd/systemd
+lrwxrwxrwx 1 root root 22 Jul 27 20:44 /sbin/init -> ../lib/systemd/systemd
 ```
 
 Its parent is 0, because the kernel started it and no process did. The kernel looks for a program called `init` and runs the first it finds: `/sbin/init`, `/etc/init`, `/bin/init`, `/bin/sh`. On this machine that is a symbolic link to systemd, and on an older system, or a small one such as Alpine, it is another program, SysV init or BusyBox's. That is why the program is called **init** in every book whichever one a machine runs: it is the job's name. If it ever exits, the kernel panics, because every other process has lost the thing that stood behind them.
@@ -175,13 +169,18 @@ $ vm run 'systemctl get-default'
 graphical.target
 
 $ vm run 'systemctl list-dependencies --no-pager --plain multi-user.target | grep -E "ssh|getty|cron|systemd-logind"'
-cron.service
-getty.target
-ssh.service
-systemd-logind.service
+  cron.service
+  systemd-logind.service
+  ssh.socket
+  sshd-unix-local.socket
+  systemd-logind-varlink.socket
+  getty.target
+  getty-static.service
+  getty@tty1.service
+  serial-getty@ttyS0.service
 ```
 
-The default target is the destination, and its dependencies are what has to happen on the way. The lesson on targets returns to these. For the login prompt, the one to look at is `getty.target`.
+The default target is the destination, and its dependencies are what has to happen on the way. The lesson on targets returns to these. Two things in the list are worth a look now. SSH is there as `ssh.socket`, not as a service: systemd itself listens on port 22, and starts the SSH server only when the first connection comes in, which is a faster boot for something most boots never use. And for the login prompt, the one to look at is `getty.target`, with a getty under it for each terminal.
 
 ## getty and login
 
@@ -189,26 +188,24 @@ A *getty* is the program that puts a login prompt on a terminal. It opens the te
 
 ```console runnable
 $ vm run 'systemctl list-units --no-pager --plain --no-legend "*getty*.service"'
-getty@tty1.service        loaded active running Getty on tty1
+getty@tty1.service         loaded active running Getty on tty1
 serial-getty@ttyS0.service loaded active running Serial Getty on ttyS0
 
 $ vm run 'ps -C agetty -o pid,tty,args'
     PID TT       COMMAND
-    812 tty1     /sbin/agetty -o -- \u --noreset --noclear - linux
-    806 ttyS0    /sbin/agetty -o -- \u --noreset --noclear --keep-baud 115200,57600,38400,9600 - vt220
+    902 ttyS0    /usr/sbin/agetty --noreset --noclear --issue-file=/etc/issue:/etc/issue.d:/run/issue.d:/usr/lib/issue.d --keep-baud 115200,57600,38400,9600 - vt220
+    907 tty1     /usr/sbin/agetty --noreset --noclear --issue-file=/etc/issue:/etc/issue.d:/run/issue.d:/usr/lib/issue.d - linux
 ```
 
-`agetty` is the Linux program, and `getty` is the old name for the same job. There is one on the first screen and one on the serial port, and the last lines the console said are the second one's:
+`agetty` is the Linux program, and `getty` is the old name for the same job. There is one on the first screen, `tty1`, and one on the serial port, `ttyS0`, whose `--keep-baud` list is the line speeds it tries. `--issue-file` names what it prints above the prompt: `/etc/issue`, then any files in those folders. The serial one's words are in the log:
 
 ```console runnable
-$ vm log | tail -n 3
-
-Ubuntu 26.04 LTS vm ttyS0
-
+$ vm log | grep -o -E "Ubuntu [0-9.]+ LTS vm ttyS0|vm login:"
+Ubuntu 26.04.1 LTS vm ttyS0
 vm login:
 ```
 
-That is the end of the chain. Power on to `login:`, and every step recorded somewhere.
+The first line is `/etc/issue`, with the system's name, the machine's name and the terminal filled in, and the second is the prompt. That is the end of the chain. Power on to `login:`, and every step from the kernel on recorded somewhere.
 
 ## Reading a boot afterwards
 
@@ -216,11 +213,11 @@ That is the end of the chain. Power on to `login:`, and every step recorded some
 
 ```console runnable
 $ vm run 'dmesg -T | head -n 1 | cut -c1-70'
-[Sat Nov  7 09:31:04 2026] Linux version 7.0.0-38-generic (buildd@lcy02-
+[Mon Nov  9 21:45:54 2026] Linux version 7.0.0-43-generic (buildd@lcy0
 
 $ vm run 'who -b; uptime -s'
-         system boot  2026-11-07 09:31
-2026-11-07 09:31:04
+         system boot  2026-11-09 21:46
+2026-11-09 21:45:54
 ```
 
 The journal keeps the same kernel lines and everything from systemd and the services after them, on disk, across boots:
@@ -228,16 +225,19 @@ The journal keeps the same kernel lines and everything from systemd and the serv
 ```console runnable
 $ vm run 'journalctl --list-boots --no-pager'
 IDX BOOT ID                          FIRST ENTRY                 LAST ENTRY
-  0 8f1d2c0a7b6e4f3e9c1a5d2b7e904c31 Sat 2026-11-07 09:31:04 UTC Sat 2026-11-07 09:33:40 UTC
+ -1 e0253fb01fa346c7810323f4acf60fcc Mon 2026-11-09 19:40:46 UTC Mon 2026-11-09 20:11:42 UTC
+  0 c3d2398138534590b3ac0d1aafc312d1 Mon 2026-11-09 21:46:22 UTC Mon 2026-11-09 21:48:14 UTC
 
-$ vm run 'journalctl -b --no-pager -o short-monotonic | grep -E "Linux version|Run /init|Reached target (Basic System|Multi-User System)" | cut -c1-74'
-[    0.000000] vm kernel: Linux version 7.0.0-38-generic (buildd@lcy02-am
-[   11.402211] vm kernel: Run /init as init process
-[   41.774033] vm systemd[1]: Reached target Basic System.
-[   73.109456] vm systemd[1]: Reached target Multi-User System.
+$ vm run 'journalctl -b --no-pager -o short-monotonic | grep -E "kernel: (Linux version|Run /init)|systemd\[1\]: Reached target (basic|multi-user)" | cut -c1-74'
+[   27.433423] vm kernel: Linux version 7.0.0-43-generic (buildd@lcy02-amd
+[   30.580142] vm kernel: Run /init as init process
+[   51.072070] vm systemd[1]: Reached target basic.target - Basic System.
+[   69.505924] vm systemd[1]: Reached target multi-user.target - Multi-Use
 ```
 
-`-b` means this boot, and `-b -1` would be the one before it. `-o short-monotonic` prints seconds since the kernel started, so those four lines are the same stopwatch from the kernel to the end. The numbers are large because this machine is emulated. A real one does all of it in seconds.
+There are two boots. `-1` is this machine's first, when its image was prepared for the course, and `0` is this one: every `vm boot` starts again from the disk as it was after that first boot.
+
+`-b` means this boot, and `-b -1` would be the one before it. `-o short-monotonic` prints seconds since the kernel started, and the two `systemd[1]` lines are when PID 1 reached each target. Compare the kernel's two lines with `dmesg` above, though: there they were at `0.000000` and about `6.7`. The journal stamps an entry with the time it *received* it, and the journal's own service, `systemd-journald`, starts only after systemd does, outside the initramfs. It then reads the kernel's whole buffer at once. So for the kernel's own timing, `dmesg` is the clock to read, and the journal is for everything after. The numbers are large because this machine is emulated. A real one does all of it in seconds.
 
 A problem from the last boot, before a crash, is exactly what `journalctl -b -1` is for, as long as the journal is kept on disk. The lesson on the journal showed how.
 
@@ -247,45 +247,47 @@ systemd measures its own boot. `systemd-analyze` prints the totals:
 
 ```console runnable
 $ vm run 'systemd-analyze'
-Startup finished in 6.102s (kernel) + 31.884s (initrd) + 35.123s (userspace) = 1min 13.110s
-graphical.target reached after 34.870s in userspace.
+Startup finished in 17.770s (kernel) + 51.744s (userspace) = 1min 9.514s
+graphical.target reached after 51.738s in userspace.
 ```
 
-- `kernel`: from the kernel starting to `/init` starting. The firmware and GRUB are not in it on a BIOS machine, since nothing measured them. On a UEFI machine it adds `firmware` and `loader` terms.
-- `initrd`: the initramfs's work, up to switching to the real root.
+- `kernel`: from the kernel starting to systemd starting. Here that includes the initramfs, from `/init` at 6.7 seconds to the root mounted at 16.7. Ubuntu's initramfs is a shell script, and systemd cannot see into it. A distribution whose initramfs runs systemd too, as Fedora's and Red Hat's do, gets a third term, `initrd`, between the two.
 - `userspace`: systemd's work, up to its default target.
+- The firmware and GRUB are not in it, since nothing measured them. A bootloader that records its times for systemd, such as `systemd-boot`, adds `firmware` and `loader` terms in front.
 
 `blame` lists the units by how long each took to start, slowest first:
 
 ```console runnable
 $ vm run 'systemd-analyze blame --no-pager | head -n 6'
-12.481s cloud-init-local.service
- 8.209s dev-vda1.device
- 6.117s systemd-networkd-wait-online.service
- 4.802s apparmor.service
- 3.910s systemd-udev-trigger.service
- 2.504s ssh.service
+15.191s dev-vda1.device
+14.532s networkd-dispatcher.service
+10.400s apparmor.service
+ 9.205s systemd-udev-trigger.service
+ 9.139s rsyslog.service
+ 8.466s udisks2.service
 ```
 
-`blame` is the first place to look, and also a trap: units start in parallel, so a unit can take twelve seconds without delaying anything, while another of two seconds holds up everything behind it. `critical-chain` prints the sequence that really set the finishing time, each unit waiting on the one below:
+The top line is not a program: `dev-vda1.device` is a *device unit*, and its time is how long systemd waited for udev to report the root's partition as ready. The rest are services.
+
+`blame` is the first place to look, and also a trap: units start in parallel, so a unit can take many seconds without delaying anything, while a shorter one holds up everything behind it. `critical-chain` prints the sequence that really set the finishing time, each unit waiting on the one below:
 
 ```console runnable
 $ vm run 'systemd-analyze critical-chain --no-pager | head -n 8'
 The time when unit became active or started is printed after the "@" character.
 The time the unit took to start is printed after the "+" character.
 
-graphical.target @34.870s
-└─multi-user.target @34.866s
-  └─ssh.service @32.361s +2.504s
-    └─network.target @32.309s
-      └─systemd-networkd.service @30.841s +1.455s
+graphical.target @51.738s
+└─multi-user.target @51.735s
+  └─apport.service @45.676s +6.048s
+    └─remote-fs.target @45.644s
+      └─remote-fs-pre.target @45.639s
 ```
 
-Read upwards. `+2.504s` is how long `ssh.service` itself took, and `@32.361s` when it started. To speed the boot up, you have to shorten something on this chain.
+Read upwards. `+6.048s` is how long `apport.service`, Ubuntu's crash reporter, itself took, and `@45.676s` when it started. The two targets under it took no time of their own: a target is only a point to wait for. And `networkd-dispatcher.service`, the slowest service in `blame`, is not on the chain at all: the boot did not wait for it. To speed the boot up, you have to shorten something on this chain.
 
 ```console runnable
 $ vm run 'systemd-analyze plot > /home/learner/boot.svg; ls -l /home/learner/boot.svg | cut -d" " -f5-'
-152304 Nov  7 09:34 /home/learner/boot.svg
+220709 Nov  9 21:49 /home/learner/boot.svg
 ```
 
 `plot` draws the whole boot as an SVG, one bar a unit, which is the clearest picture when the chain alone does not explain it.
@@ -316,7 +318,7 @@ explain: "The stamps are seconds since the kernel's own start. Firmware and boot
 
 ```quiz
 id: pl-blame
-question: "`systemd-analyze blame` puts `cloud-init-local.service` first at 12 seconds. Will the boot be 12 seconds shorter without it?"
+question: "`systemd-analyze blame` lists `networkd-dispatcher.service` at 14.5 seconds. Will the boot be 14.5 seconds shorter without it?"
 options:
   - "Yes, its time is simply added to the total"
   - text: "Not necessarily: units run in parallel, so only time on the critical chain sets the finish"

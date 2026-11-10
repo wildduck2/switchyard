@@ -41,19 +41,19 @@ $ vm
 
 $ systemctl list-units --no-pager --type=target --no-legend | awk '{print $1}' | head -n 14
 basic.target
-cloud-config.target
-cloud-final.target
+boot-complete.target
+cryptsetup.target
 getty.target
 graphical.target
+imports.target
+integritysetup.target
+local-fs-pre.target
 local-fs.target
 multi-user.target
 network-online.target
 network-pre.target
 network.target
-paths.target
-remote-fs.target
-slices.target
-sockets.target
+nss-lookup.target
 
 $ systemctl get-default
 graphical.target
@@ -68,22 +68,23 @@ Most of those are milestones on the way. The ones you choose between are these, 
 | `multi-user.target` | All services, and text logins | A server |
 | `graphical.target` | The same, and a display manager | A desktop |
 
-They are nested. `graphical.target` requires `multi-user.target`, so a machine with no desktop installed reaches `graphical.target` with nothing added, and that is why a server image can have this default:
+They are nested. A target lists what it needs, and `graphical.target` needs `multi-user.target`, and wants a display manager:
 
 ```console runnable
-$ systemctl list-dependencies --no-pager --plain graphical.target | sed -n 1,4p
-graphical.target
+$ systemctl show -p Requires graphical.target; systemctl list-dependencies --no-pager --plain graphical.target | grep -m 1 display-manager; systemctl status display-manager.service 2>&1 | head -n 1
+Requires=multi-user.target
   display-manager.service
-  multi-user.target
-  dbus.service
+Unit display-manager.service could not be found.
 
 $ systemctl show -p Requires -p Wants -p Conflicts rescue.target
 Requires=sysinit.target rescue.service
-Wants=
+Wants=grub-initrd-fallback.service
 Conflicts=shutdown.target
 ```
 
-Those two lines show why rescue mode is so empty: a target only pulls in what it lists, and `rescue.target` lists only the basics and `rescue.service`, the root shell.
+`Requires=` must be there, and a unit it names that fails stops the target. A unit named by `Wants=` is started if it exists, and a missing one is no error. This machine has no display manager, so it reaches `graphical.target` with nothing added, and that is why a server image can have this default.
+
+The `rescue.target` lines show why rescue mode is so empty: a target only pulls in what it lists, and `rescue.target` lists only the basics, `rescue.service`, the root shell, and one want that Ubuntu's GRUB package adds, `grub-initrd-fallback.service`.
 
 ## Moving between targets
 
@@ -91,28 +92,37 @@ Those two lines show why rescue mode is so empty: a target only pulls in what it
 
 ```console runnable
 $ exit
+logout
 
-$ vm type root
+$ until vm log | grep -q 'login: '; do sleep 2; done; vm type root
 
-$ vm type root
+$ until vm log | tail -n 1 | grep -q 'Password: '; do sleep 1; done; vm type root
 
-$ vm type 'systemctl isolate rescue.target'
+$ until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm type 'systemctl isolate rescue.target'
 
-$ until vm log | tail -n 3 | grep -q 'Give root password'; do sleep 2; done; vm log | tail -n 3 | cut -c1-60
-You are in rescue mode. After logging in, type "journalctl -xb" to view
+$ until vm log | grep -q 'root password for system maintenance'; do sleep 2; done; vm log | grep -v '^\[' | tail -n 5 | cut -c1-60; echo
+You are in rescue mode. After logging in, type "journalctl -
 system logs, "systemctl reboot" to reboot, or "exit"
 to continue bootup.
+Enter root password for system maintenance
+(or press Control-D to continue):
 
 $ vm type root
 
-$ vm type 'systemctl is-active ssh sshd multi-user.target rescue.target | tr "\n" " "; systemctl list-units --type=service --state=running --no-legend --plain | wc -l'
+$ until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm type 'echo ==; systemctl is-active ssh sshd multi-user.target rescue.target | xargs; systemctl list-units --type=service --state=running --no-legend --plain | cut -d" " -f1'
 
-$ sleep 3; vm log | tail -n 2
-inactive inactive inactive active 3
-root@vm:~# 
+$ sleep 2; until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm log | sed -n '/^==$/,$p' | sed 1d | grep -v -e '^$' -e '^root@' -e '^\['
+inactive inactive inactive active
+multipathd.service
+rescue.service
+systemd-journald.service
+systemd-resolved.service
+systemd-udevd.service
+user@0.service
+user@1000.service
 ```
 
-`vm type` is typing at the serial console. The first two lines log in as `root`, whose password here is `root`. Under `rescue.target` only three services run, the SSH service has stopped, and that is why you would do this from a console and not over SSH. Going back is the same command:
+`vm type` is typing at the serial console, and each line waits in `vm log` for the prompt it answers: the login name, then the password, which here is `root`, then the shell's `#`. Typed any sooner, the line is lost: `login` turns the echo off for the password with a flush that throws away whatever was typed ahead, so that a password is never read from keys pressed before the question, and it then waits a minute for one and gives up. The console also carries messages from the kernel and from services as they stop, each line starting with `[` and a time, such as `kdump-tools` saying it has unloaded its kernel, and both displays leave them out with `grep -v`. Under `rescue.target` only that short list runs. The `user@` services are the per-user managers, which an isolate leaves alone: root's, for this console, and UID 1000's, from the SSH session the lesson began with. The SSH service has stopped, and that is why you would do this from a console and not over SSH. Going back is the same command:
 
 ```console runnable
 $ vm type 'systemctl default'
@@ -121,7 +131,7 @@ $ vm boot; vm run 'systemctl is-active multi-user.target ssh | tr "\n" " "; echo
 active active
 ```
 
-`systemctl default` means isolate the default target, which is what you want after a repair. `systemctl rescue` and `systemctl emergency` are the short forms of the other two, and they also warn logged-in users first.
+`systemctl default` means isolate the default target, which is what you want after a repair. The one place not to type it is emergency mode, where it stops its own shell first, as the recovery lesson shows: there, `exit` does the same. `systemctl rescue` and `systemctl emergency` are the short forms of the other two, and they also warn logged-in users first.
 
 Only targets with `AllowIsolate=yes` can be isolated, since most targets are milestones and not states to live in.
 
@@ -203,10 +213,10 @@ The order of a shutdown is the boot's in reverse: units stop in reverse dependen
 
 ```console runnable
 $ vm run 'shutdown -h +30 "New disk going in. Save your work."'
-Shutdown scheduled for Sat 2026-11-07 11:12:00 UTC, use 'shutdown -c' to cancel.
+Shutdown scheduled for Tue 2026-11-10 01:01:11 UTC, use 'shutdown -c' to cancel.
 
 $ vm run 'cat /run/systemd/shutdown/scheduled | tr "\n" " "; echo'
-USEC=1793877120000000 WARN_WALL=1 MODE=poweroff UID=0 WALL_MESSAGE=New\x20disk\x20going\x20in.\x20Save\x20your\x20work. 
+USEC=1794272471282581 WARN_WALL=1 MODE=poweroff UID=0 WALL_MESSAGE=New\x20disk\x20going\x20in.\x20Save\x20your\x20work.
 
 $ vm run 'test -e /run/nologin && echo nologin exists || echo not yet'
 not yet
@@ -224,17 +234,21 @@ The forms of the time:
 
 `-h` powers off, as `-P` does, `-H` halts and `-r` reboots. With no time at all it means `+1`. `-c` cancels it. Five minutes before the time, `shutdown` creates `/run/nologin`, and PAM then refuses new logins except root's. Users are warned at intervals as the time gets closer. `shutdown --show` prints what is scheduled.
 
-That warning reaches people through **`wall`**, "write all", which prints a message on every logged-in user's terminal. You can use it on its own. It takes a file or standard input, and users who have run `mesg n` are skipped, unless root sent it. Have someone log in, then send one. This time, the logged-in user is the serial console, from before:
+That warning reaches people through **`wall`**, "write all", which prints a message on every logged-in user's terminal. You can use it on its own. It takes a file or standard input, and users who have run `mesg n` are skipped, unless root sent it. It goes only to terminals someone is logged in on, so log in at the serial console again, as before, and then send one:
 
 ```console runnable
-$ vm run 'echo "Backups run at noon. Disks will be slow." | wall'
+$ until vm log | tail -n 3 | grep -q 'login: '; do sleep 2; done; vm type root
 
-$ sleep 2; vm log | tail -n 5 | tr -d '\r' | grep -v '^$'
-Broadcast message from root@vm (somewhere) (Sat Nov  7 10:42:12 2026):
+$ until vm log | tail -n 1 | grep -q 'Password: '; do sleep 1; done; vm type root
+
+$ until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm run 'echo "Backups run at noon. Disks will be slow." | wall'
+
+$ sleep 2; vm log | grep -A 3 'Broadcast message' | sed 's/ *$//' | grep -v -e '^$' -e '^root@'
+Broadcast message from root@vm (somewhere) (Tue Nov 10 00:32:02 2026):
 Backups run at noon. Disks will be slow.
 ```
 
-The line says who sent it, from where, and when. `wall -n` leaves out the banner, and `wall -g GROUP` writes only to one group.
+The line says who sent it, from where, and when. `wall` pads its banner with spaces to 79 columns, one short of a terminal's 80, and rings the bell after it, twice. `vm log` drops the bells, and the `sed` takes off the spaces. `wall -n` leaves out the banner, and `wall -g GROUP` writes only to one group.
 
 ## Holding a shutdown off
 
@@ -243,8 +257,8 @@ Sometimes a program knows a shutdown would be bad right now: a disk being rewrit
 ```console runnable
 $ vm run 'systemd-inhibit --what=shutdown --who=lesson --why="rewriting the disk" --mode=block sleep 60 > /dev/null 2>&1 &'
 
-$ vm run 'systemd-inhibit --list --no-pager --no-legend | grep lesson | cut -c1-60'
-lesson 0 root 2011 systemd-inhibit shutdown rewriting the disk block
+$ vm run 'systemd-inhibit --list --no-pager --no-legend | grep lesson | tr -s " "'
+lesson 0 root 3768 systemd-inhibit shutdown rewriting the disk block
 
 $ vm run 'systemctl poweroff 2>&1 | head -n 4 | cut -c1-74'
 Call to PowerOff failed: Operation denied due to active block inhibitor
@@ -262,10 +276,10 @@ Press the button on a modern Linux machine, and the kernel reports a key event, 
 ```console runnable
 $ vm run 'systemd-analyze cat-config systemd/logind.conf --no-pager | grep -E "^#?Handle(Power|Reboot|Suspend|Lid)" | head -n 5'
 #HandlePowerKey=poweroff
+#HandlePowerKeyLongPress=ignore
 #HandleRebootKey=reboot
+#HandleRebootKeyLongPress=poweroff
 #HandleSuspendKey=suspend
-#HandleLidSwitch=suspend
-#HandleLidSwitchExternalPower=suspend
 ```
 
 Each is `ignore`, `poweroff`, `reboot`, `halt`, `suspend`, `hibernate` or `lock`. QEMU's monitor can press this machine's button for you, so try it:
@@ -275,7 +289,7 @@ $ vm run 'mkdir -p /etc/systemd/logind.conf.d; printf "[Login]\nHandlePowerKey=i
 
 $ vm monitor system_powerdown
 
-$ sleep 5; vm run 'journalctl -u systemd-logind --no-pager -n 2 -o cat'
+$ vm run 'timeout 90 sh -c "until journalctl -u systemd-logind -o cat | grep -q \"Power key pressed\"; do sleep 1; done"; journalctl -u systemd-logind --no-pager -o cat | grep -E "Watching system buttons.*Power Button|Power key" | tail -n 2'
 Watching system buttons on /dev/input/event0 (Power Button)
 Power key pressed short.
 
@@ -451,9 +465,9 @@ checks:
     timeout: 300
   - name: after a press of the button the machine is still up
     run: |
-      vm monitor system_powerdown; sleep 8; vm run 'journalctl -u systemd-logind --no-pager -o cat | grep -c "Power key pressed" | grep -vx 0 > /dev/null && echo pressed and still up'
+      vm monitor system_powerdown; vm run 'i=0; until journalctl -u systemd-logind --no-pager -o cat | grep -q "Power key pressed"; do i=$((i+1)); [ $i -gt 90 ] && { echo "no press reached logind"; exit 0; }; sleep 1; done; sleep 5; systemctl is-system-running | grep -qv stopping && echo pressed and still up'
     expect: pressed and still up
-    timeout: 60
+    timeout: 150
 solution: |
   vm run 'mkdir -p /etc/systemd/logind.conf.d; printf "[Login]\nHandlePowerKey=ignore\n" > /etc/systemd/logind.conf.d/power.conf; systemctl restart systemd-logind'
 ```

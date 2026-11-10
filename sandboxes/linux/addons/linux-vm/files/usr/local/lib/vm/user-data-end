@@ -1,8 +1,10 @@
 runcmd:
-  # for this kernel exactly, and not the newest in the archive: the module with mac80211_hwsim is in
-  # the extras, which a cloud image leaves out; perf refuses to run from another kernel's tools; a
-  # module of your own builds against these headers
-  - [sh, -c, 'command -v apt-get >/dev/null && apt-get install -y -q linux-modules-extra-$(uname -r) linux-tools-$(uname -r) linux-headers-$(uname -r) dkms || true']
+  # for the kernel that boots from now on exactly, the newest in /boot, and not this boot's: the
+  # packages above pull in a newer kernel than the image's, and $(uname -r) here left every later boot
+  # with no extras, no perf and no headers. The module with mac80211_hwsim is in the extras, which a
+  # cloud image leaves out; perf refuses to run from another kernel's tools; a module of your own
+  # builds against these headers
+  - [sh, -c, 'k=$(ls /boot | sed -n "s/^vmlinuz-//p" | sort -V | tail -n 1); command -v apt-get >/dev/null && apt-get install -y -q linux-modules-extra-$k linux-tools-$k linux-headers-$k dkms || true']
   # what makes a boot under TCG slow and a captured boot differ: snaps, and the timers that wake apt
   - [sh, -c, 'command -v apt-get >/dev/null && apt-get purge -y -q snapd || true']
   - [sh, -c, 'systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer motd-news.timer unattended-upgrades.service dnf-makecache.timer || true']

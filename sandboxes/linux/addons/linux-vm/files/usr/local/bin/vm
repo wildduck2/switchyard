@@ -322,8 +322,11 @@ case ${1:-} in
     exec $SSH -o BatchMode=yes learner@127.0.0.1 "sudo -n sh -c \"\$(echo $b | base64 -d)\""
     ;;
   log)
-    # the console's own carriage returns and the firmware's and GRUB's cursor movements read as noise
-    { cat $R/console.log 2>/dev/null || :; } | tr -d '\r' | sed 's/\x1b[[(][0-9;?]*[a-zA-Z]//g; s/\x1bc//g'
+    # the console's own carriage returns, wall's bells, and the escape sequences of the firmware, GRUB,
+    # systemd and getty read as noise: string ones first (OSC and DCS, ended by a bell or ESC \, or
+    # cut off at the end of the line), then cursor movements and colours, then any ESC left by two
+    # writers interleaving. An unended one would swallow a terminal's output until it ended
+    { cat $R/console.log 2>/dev/null || :; } | sed 's/\x1b[]P][^\x07\x1b]*\(\x07\|\x1b\\\|$\)//g; s/\x1b[[(][0-9;:?!>=]*[a-zA-Z]//g; s/\x1b[cM]//g; s/\x1b//g' | tr -d '\r\a'
     ;;
   console)
     qemu_pid >/dev/null || boot --no-wait

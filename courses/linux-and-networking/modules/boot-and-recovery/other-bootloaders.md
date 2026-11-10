@@ -48,16 +48,16 @@ $ vm
 
 $ ls /usr/lib/ISOLINUX /usr/lib/PXELINUX /usr/lib/SYSLINUX /usr/lib/syslinux/mbr
 /usr/lib/ISOLINUX:
-isohdpfx.bin  isohdpfx_c.bin  isohdpfx_f.bin  isohdppx.bin  isohdppx_c.bin  isohdppx_f.bin  isolinux.bin  isolinux-debug.bin
+extra  isohdpfx.bin  isohdppx.bin  isolinux.bin
 
 /usr/lib/PXELINUX:
-gpxelinux.0  lpxelinux.0  pxelinux.0
+lpxelinux.0  pxelinux.0
 
 /usr/lib/SYSLINUX:
-mbr.bin
+altmbr.bin  gptmbr.bin  mbr.bin
 
 /usr/lib/syslinux/mbr:
-altmbr.bin  altmbr_c.bin  altmbr_f.bin  gptmbr.bin  gptmbr_c.bin  gptmbr_f.bin  isohdpfx.bin  isohdppx.bin  mbr.bin  mbr_c.bin  mbr_f.bin
+altmbr.bin  diag  extra  gptmbr.bin  mbr.bin
 ```
 
 Every command below runs in the machine, until the next `exit`.
@@ -116,11 +116,11 @@ Then make the disc. `xorriso -as mkisofs` is the modern tool, and takes the opti
 $ cd ~/boot; xorriso -as mkisofs -quiet -o small.iso -b isolinux/isolinux.bin -c isolinux/boot.cat -no-emul-boot -boot-load-size 4 -boot-info-table iso 2>&1 | tail -n 1
 
 $ ls -l small.iso | cut -d" " -f5-
-33783808 Nov  7 10:12 small.iso
+19095552 Nov  9 23:33 small.iso
 
 $ xorriso -indev small.iso -report_el_torito plain 2>/dev/null | grep -E "^El Torito (boot img|img path|cat path)"
 El Torito cat path : /isolinux/boot.cat
-El Torito boot img :   1  BIOS  y   none  0x0000  0x00      4         51
+El Torito boot img :   1  BIOS  y   none  0x0000  0x00      4          34
 El Torito img path :   1  /isolinux/isolinux.bin
 ```
 
@@ -138,6 +138,7 @@ Now boot it. The disc is inside the machine, and the machine has to reboot from 
 
 ```console runnable
 $ exit
+logout
 
 $ mkdir -p ~/lab/boot; vm run 'cat /home/learner/boot/small.iso' > ~/lab/boot/small.iso
 
@@ -145,14 +146,13 @@ $ vm shutdown
 
 $ vm boot --no-wait --cdrom ~/lab/boot/small.iso
 
-$ until vm log | grep -q "small system"; do sleep 2; done; vm log | grep -E "^ISOLINUX|Booting from|small system|^kernel command"
-Booting from DVD/CD...
-ISOLINUX 6.04 EDD 6.04-pre1  Copyright (C) 1994-2015 H. Peter Anvin et al
+$ for i in $(seq 150); do vm log | grep -q "small system" && break; sleep 2; done; vm log | grep -E "^ISOLINUX|Booting from|small system|^kernel command"
+ISOLINUX 6.04 20251124  Copyright (C) 1994-2015 H. Peter Anvin et al
 the ISO's small system is running
-kernel command line: console=ttyS0 from=isolinux
+kernel command line: BOOT_IMAGE=vmlinuz console=ttyS0 from=isolinux initrd=small.img
 ```
 
-Every part of that went as you configured it. The firmware loaded `isolinux.bin`, that read `isolinux.cfg`, and the kernel got the `APPEND` words. The machine's own disk was never touched.
+Every part of that went as you configured it. The firmware loaded `isolinux.bin`, that read `isolinux.cfg`, and the kernel got the `APPEND` words, with two that ISOLINUX adds around them: `BOOT_IMAGE=`, the kernel file it loaded, as GRUB also writes, and `initrd=`, the file it loaded as the initramfs. The machine's own disk was never touched.
 
 ```console runnable
 $ vm shutdown; vm boot
@@ -189,11 +189,12 @@ $ vm run 'parted -s /dev/vdb mklabel msdos mkpart primary ext4 1MiB 100% set 1 b
 /mnt/e/extlinux is device /dev/vdb1
 
 $ vm run 'printf "%s\n" "DEFAULT linux" "LABEL linux" "  KERNEL /vmlinuz" "  INITRD /initrd.img" "  APPEND root=/dev/vda1 ro" > /mnt/e/extlinux/extlinux.conf; ls -A /mnt/e/extlinux'
-extlinux.conf  ldlinux.c32  ldlinux.sys
+extlinux.conf
+ldlinux.c32
+ldlinux.sys
 
-$ vm run 'dd if=/usr/lib/syslinux/mbr/mbr.bin of=/dev/vdb bs=440 count=1 conv=notrunc status=none; dd if=/dev/vdb bs=512 count=1 status=none | strings | head -n 3; umount /mnt/e'
+$ vm run 'dd if=/usr/lib/syslinux/mbr/mbr.bin of=/dev/vdb bs=440 count=1 conv=notrunc status=none; dd if=/dev/vdb bs=512 count=1 status=none | strings -n 8 | head -n 2; umount /mnt/e'
 Missing operating system.
-Operating system load error.
 Multiple active partitions.
 ```
 
@@ -204,7 +205,7 @@ Two parts make that bootable, and they are the two stages from the GRUB lesson:
 
 ## PXELINUX: booting over the network
 
-A machine with no disk at all can still boot, if its network card has a **PXE** ROM, as the iPXE line in the first lesson's log showed. The sequence is:
+A machine with no disk at all can still boot, if its network card has a **PXE** ROM, a boot program of its own, as most do. The sequence is:
 
 1. The firmware asks for an address by DHCP. The answer also carries a server and a file name.
 2. It fetches that file by **TFTP**, a very simple file transfer, and runs it.
@@ -224,28 +225,17 @@ printf '%s\n' 'SERIAL 0 115200' 'PROMPT 0' 'DEFAULT small' 'LABEL small' '  KERN
 ```console runnable
 $ vm shutdown; vm boot --no-wait --pxe ~/lab/boot/tftp
 
-$ until vm log | grep -q "small system"; do sleep 2; done; vm log | grep -E "^PXELINUX|^PXE entry|^!PXE|^My IP|^Trying to load|small system|^kernel command" | cut -c1-70
-PXELINUX 6.04 PXE 6.04-pre1  Copyright (C) 1994-2015 H. Peter Anvin et al
-My IP address seems to be 0A00020F 10.0.2.15
-ip=10.0.2.15:10.0.2.2:10.0.2.2:255.255.255.0
-BOOTIF=01-52-54-00-12-34-56
-SYSUUID=a0d7b4c0-1234-5678-9abc-def012345678
-Trying to load: pxelinux.cfg/a0d7b4c0-1234-5678-9abc-def012345678
-Trying to load: pxelinux.cfg/01-52-54-00-12-34-56
-Trying to load: pxelinux.cfg/0A00020F
-Trying to load: pxelinux.cfg/0A00020
-Trying to load: pxelinux.cfg/0A0002
-Trying to load: pxelinux.cfg/0A000
-Trying to load: pxelinux.cfg/0A00
-Trying to load: pxelinux.cfg/0A0
-Trying to load: pxelinux.cfg/0A
-Trying to load: pxelinux.cfg/0
-Trying to load: pxelinux.cfg/default
+$ for i in $(seq 150); do vm log | grep -q "small system" && break; sleep 2; done; vm log | grep -E '^PXELINUX|^Loading|small system|^kernel command' | cut -c1-90
+PXELINUX 6.04 PXE 20251124 Copyright (C) 1994-2015 H. Peter Anvin et al
+Loading vmlinuz... ok
+Loading small.img...ok
 the ISO's small system is running
-kernel command line: console=ttyS0 from=network BOOTIF=01-52-54-00-12-34-56
+kernel command line: BOOT_IMAGE=vmlinuz console=ttyS0 from=network initrd=small.img
 ```
 
-That list is the most useful thing in this lesson. **`pxelinux.cfg/`** is a folder with one file per machine or group of machines, and PXELINUX asks for names in this order, using the first it can fetch:
+PXELINUX found a file to use, loaded the kernel and the initramfs over TFTP, and the kernel got the `APPEND` words, with the same `BOOT_IMAGE=` and `initrd=` that ISOLINUX adds. The file was `default`, and before it PXELINUX asked the server for other names, which only a screen saw: the serial console starts with the `SERIAL` line, inside the file it found.
+
+The order of those names is the most useful thing in this lesson. **`pxelinux.cfg/`** is a folder with one file per machine or group of machines, and PXELINUX asks for names in this order, using the first it can fetch:
 
 1. Its UUID, from the firmware.
 2. `01-` and its MAC address in lower case with dashes, the `01` being Ethernet's hardware type.
@@ -291,9 +281,9 @@ Two more bootloaders are worth recognising:
   ```console
   # /boot/efi/loader/entries/ubuntu.conf
   title   Ubuntu
-  linux   /vmlinuz-7.0.0-38-generic
-  initrd  /initrd.img-7.0.0-38-generic
-  options root=LABEL=cloudimg-rootfs ro
+  linux   /vmlinuz-7.0.0-43-generic
+  initrd  /initrd.img-7.0.0-43-generic
+  options root=UUID=a9c87573-c170-44a0-8c14-09fcc03a56a9 ro
   ```
 
 - **U-Boot** is the bootloader of embedded boards: most Arm and RISC-V single-board machines with no BIOS or UEFI. It lives in flash or on an SD card's first sectors, runs its own command line from a serial console, and loads a kernel with commands such as `fatload` and `booti`. On those boards, it also does the firmware's job of setting up memory.

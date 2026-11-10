@@ -6,7 +6,7 @@ minutes: 50
 objectives:
   - Choose between `rescue.target`, `emergency.target` and `init=/bin/bash` for a broken machine
   - Say what `sulogin` guards, and how `getty` and `agetty` lead to a login
-  - Repair a bad `/etc/fstab` from emergency mode, with `mount -o remount,rw /` and `systemctl default`
+  - Repair a bad `/etc/fstab` from emergency mode, check it with `findmnt --verify`, and go on with `exit`
   - Reset a lost root password from a boot with `init=/bin/bash`
   - Check a filesystem with `fsck`, and say why it must not be mounted
   - Reinstall GRUB from a chroot, and say how a rescue USB starts the same repair
@@ -61,12 +61,11 @@ $ vm shutdown
 
 $ vm boot --no-wait --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 systemd.unit=rescue.target'
 
-$ until vm log | tail -n 3 | grep -q 'Give root password'; do sleep 2; done; vm log | tail -n 4 | cut -c1-70
-You are in rescue mode. After logging in, type "journalctl -xb" to view
+$ until vm log | tail -n 3 | grep -q 'root password for system maintenance'; do sleep 2; done; vm log | tail -n 4 | cut -c1-70
 system logs, "systemctl reboot" to reboot, or "exit"
 to continue bootup.
-Give root password for maintenance
-(or press Control-D to continue): 
+Enter root password for system maintenance
+(or press Control-D to continue):
 ```
 
 A shell needs a password even here. That is **`sulogin`**, the "single-user login", which rescue and emergency mode run in front of the shell. Anyone at the keyboard could otherwise reach a root shell by typing one word at GRUB. The password here is `root`, this guest's own, given for this course:
@@ -74,18 +73,16 @@ A shell needs a password even here. That is **`sulogin`**, the "single-user logi
 ```console runnable
 $ vm type root
 
-$ sleep 2; vm type 'systemctl is-system-running; mount | grep -c " / .*rw"; systemctl list-units --type=service --state=running --no-legend --plain | wc -l; ip -br link | wc -l'
+$ until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm type 'echo =a=; systemctl is-system-running; mount | grep -c " / .*rw"; systemctl list-units --type=service --state=running --no-legend --plain | wc -l; ip -br link | wc -l'
 
-$ sleep 3; vm log | tail -n 6 | tr -d '\r' | cut -c1-60
-root@vm:~# systemctl is-system-running; mount | grep -c " / .*rw"; systemctl list-units --type=service --state=running --no-legend --plain | wc -l; ip -br link | wc -l
+$ sleep 2; until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm log | sed -n '/^=a=$/,$p' | sed 1d | grep -v '^root@'
 maintenance
 1
-3
+5
 2
-root@vm:~# 
 ```
 
-The state is `maintenance`, the root is read-write, and only three services run. Now you can read the journal, and edit what is wrong. When you have finished, `systemctl default` goes on to the normal target, and `systemctl reboot` starts again.
+The state is `maintenance`, the root is read-write, and only five services run. Now you can read the journal, and edit what is wrong. When you have finished, `exit` goes on to the normal target, as the console said, and `systemctl reboot` starts again.
 
 If the root account has no password, or its password is locked, as on many cloud images, then `sulogin` refuses to give a shell at all: `Cannot open access to console, the root account is locked.` Ubuntu's installer leaves the root account locked. On those machines the next part of this lesson is how you get in, and `SYSTEMD_SULOGIN_FORCE=1` on the kernel's command line opens rescue mode without a password.
 
@@ -99,18 +96,20 @@ If the root account has no password, or its password is locked, as on many cloud
 4. `login` starts your shell, and when that exits, `systemd` starts a new `getty`.
 
 ```console runnable
-$ vm type 'systemctl default'
+$ vm type exit
 
-$ vm boot; vm run 'systemctl list-units --no-legend --plain "*getty*" | cut -d" " -f1; ps -C agetty -o args= | cut -c1-60; readlink /usr/sbin/getty'
-getty.target
+$ vm boot; vm run 'systemctl list-units --no-legend --plain "*getty*" | cut -d" " -f1; ps -C agetty -o args=; readlink /usr/sbin/getty'
 getty@tty1.service
 serial-getty@ttyS0.service
-/sbin/agetty -o -- \u --noreset --noclear - linux
-/sbin/agetty -o -- \u --noreset --noclear --keep-baud 115200,57600,38400,9600 - vt220
+system-getty.slice
+system-serial\x2dgetty.slice
+getty.target
+/usr/sbin/agetty --noreset --noclear --issue-file=/etc/issue:/etc/issue.d:/run/issue.d:/usr/lib/issue.d - linux
+/usr/sbin/agetty --noreset --noclear --issue-file=/etc/issue:/etc/issue.d:/run/issue.d:/usr/lib/issue.d --keep-baud 115200,57600,38400,9600 - vt220
 agetty
 ```
 
-Here `getty` is a link to `agetty`. The arguments say which terminal (`-` for the one it was given), and which type of terminal to expect, and that serial line lists the speeds to try. When a machine has no login prompt but is otherwise up, this is where you look, and a serial console with no `console=ttyS0` is the common case.
+Here `getty` is a link to `agetty`. `--issue-file` lists where the text above the prompt comes from, `/etc/issue` and three folders. The `-` means the terminal systemd opened for it, on its standard input, the last word is the type of terminal to expect, and the serial line's `--keep-baud` lists the speeds to try. The two slices are where systemd keeps the gettys of each template. When a machine has no login prompt but is otherwise up, this is where you look, and a serial console with no `console=ttyS0` is the common case.
 
 ## Emergency mode and a broken fstab
 
@@ -124,53 +123,55 @@ $ vm shutdown
 
 $ vm boot --no-wait
 
-$ until vm log | grep -q 'Give root password'; do sleep 5; done; vm log | grep -E 'dev-vdz1|Dependency failed|local-fs|emergency mode|root password' | tail -n 8 | cut -c1-74
+$ until vm log | grep -q 'root password for system maintenance'; do sleep 5; done; vm log | grep -E 'TIME|DEPEND|emergency mode|root password' | tail -n 6 | cut -c1-74
 [ TIME ] Timed out waiting for device dev-vdz1.device - /dev/vdz1.
+[DEPEND] Dependency failed for systemd-fsck…e - File System Check on /de
 [DEPEND] Dependency failed for data.mount - /data.
 [DEPEND] Dependency failed for local-fs.target - Local File Systems.
 You are in emergency mode. After logging in, type "journalctl -xb" to view
-Give root password for maintenance
+Enter root password for system maintenance
 ```
 
-That took a minute and a half, since systemd will wait 90 seconds for the device, as a disk might still be coming up. Then the `local-fs.target` dependency fails, and the boot lands in emergency mode. It says everything: `/dev/vdz1` was never found, and `/data` depends on it. Go in, and look around:
+That took a minute and a half, since systemd will wait 90 seconds for the device, as a disk might still be coming up. Then the `local-fs.target` dependency fails, and the boot lands in emergency mode. It says everything: `/dev/vdz1` was never found, and `/data` depends on it, and so does its check, a `systemd-fsck@` unit whose long name systemd cut short with `…` to fit the console. Go in, and look around:
 
 ```console runnable
 $ vm type root
 
-$ sleep 2; vm type 'mount | grep " / " | cut -d" " -f5-; touch /x; findmnt -n -o OPTIONS / | cut -d, -f1'
+$ until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm type 'echo =b=; systemctl is-system-running --wait; findmnt -n -o OPTIONS / | cut -d, -f1; systemctl is-active systemd-remount-fs'
 
-$ sleep 3; vm log | tail -n 5 | tr -d '\r' | cut -c1-72
-root@vm:~# mount | grep " / " | cut -d" " -f5-; touch /x; findmnt -n -o OPTIONS / | cut -d, -f1
-ext4 (ro,relatime,discard,errors=remount-ro)
-touch: cannot touch '/x': Read-only file system
-ro
-root@vm:~# 
+$ sleep 2; until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm log | sed -n '/^=b=$/,$p' | sed 1d | grep -v '^root@' | cut -c1-72
+maintenance
+rw
+active
 ```
 
-In emergency mode, the root is mounted read-only. So first make it writable, and then fix the file. The `-o remount` option changes a mounted filesystem's options:
+The state is `maintenance`, as in rescue mode. The root is read-write here, and the last line is why: `systemd-remount-fs.service`, which remounts the root with the options in `/etc/fstab`, ran before the `/data` mount failed. How far the boot got decides it. With `systemd.unit=emergency.target` on the command line, or when it is the root's own check that fails, nothing has remounted it, and the root is still read-only, as the kernel's `ro` word mounted it. Then `mount -o remount,rw /` makes it writable. The `-o remount` option changes a mounted filesystem's options, and on a root that is already writable it changes nothing, so it is a safe first step. Then fix the file:
 
 ```console runnable
 $ vm type 'mount -o remount,rw /'
 
-$ sleep 1; vm type 'sed -i "/^\/dev\/vdz1/d" /etc/fstab; grep -c vdz1 /etc/fstab; findmnt --verify 2>&1 | tail -n 1'
+$ sleep 1; vm type 'echo =c=; sed -i "/^\/dev\/vdz1/d" /etc/fstab; grep -c vdz1 /etc/fstab; systemctl daemon-reload; findmnt --verify 2>&1 | tail -n 1'
 
-$ sleep 3; vm log | tail -n 3 | tr -d '\r' | cut -c1-60
+$ sleep 2; until vm log | tail -n 1 | grep -q '# $'; do sleep 1; done; vm log | sed -n '/^=c=$/,$p' | sed 1d | grep -v '^root@' | cut -c1-60
 0
 Success, no errors or warnings detected
-root@vm:~# 
 
-$ vm type 'systemctl daemon-reload; systemctl default'
+$ vm type exit
 
-$ vm boot; vm run 'systemctl is-active local-fs.target; systemctl get-default'
+$ vm boot; vm log | grep -E '^(Reloading system manager|Starting default)' | tail -n 2; vm run 'systemctl is-active local-fs.target; systemctl get-default'
+Reloading system manager configuration.
+Starting default.target
 active
 graphical.target
 ```
 
 Three things to notice:
 
-- `findmnt --verify` reads `/etc/fstab`, and reports what is wrong with it. Run it after every edit of that file, before you reboot.
-- `systemctl daemon-reload` is needed since systemd generated `data.mount` from the line, and still has it.
-- `systemctl default` goes on with the boot, with no reboot.
+- `findmnt --verify` reads `/etc/fstab`, and reports what is wrong with it. Run it after every edit of that file, before you reboot. It also notices when systemd is behind the file: run before the reload, its last line is `use 'systemctl daemon-reload' to reload`.
+- `systemctl daemon-reload` is needed since systemd generated `data.mount` from the line, and still has it. The program that ran the shell, `systemd-sulogin-shell`, reloads on its way out as well, and that is the first line it printed.
+- `exit` goes on with the boot, with no reboot. When the shell exits, `systemd-sulogin-shell` asks systemd for `default.target`, the second line.
+
+Do not type `systemctl default` here, though it is the usual way to reach the normal target. In emergency mode, `systemctl` first talks to `systemd-logind`, which is not running yet, so systemd starts it. That pulls in `sysinit.target`, which conflicts with `emergency.service`, so systemd stops the emergency shell, and the `systemctl` that asked dies with it, before it has asked for the default target. The machine is left with no `getty` and no SSH, and only a power cut gets it back.
 
 The mount options that would have prevented it are `nofail`, which means do not hold up the boot for this one, and `x-systemd.device-timeout=10s`, which shortens the wait. Any filesystem the machine can run without should have `nofail`.
 
@@ -181,18 +182,23 @@ When a machine stops at a filesystem error, not a missing device, the tool is **
 ```console runnable
 $ vm run 'truncate -s 64M /tmp/disk.img; mkfs.ext4 -q /tmp/disk.img; fsck.ext4 -n /tmp/disk.img; echo "fsck says $?"'
 e2fsck 1.47.2 (1-Jan-2025)
-Checking /tmp/disk.img: clean, 11/4096 files, 1865/16384 blocks
+/tmp/disk.img: clean, 12/16384 files, 2097/16384 blocks
 fsck says 0
 
-$ vm run 'debugfs -w -R "clri /lost+found" /tmp/disk.img 2>&1 | tail -n 1; e2fsck -fy /tmp/disk.img | sed -n 2,6p; echo "fsck says ${PIPESTATUS[0]:-}"'
+$ vm run 'debugfs -w -R "clri /lost+found" /tmp/disk.img 2> /dev/null; e2fsck -fy /tmp/disk.img > /tmp/fsck.out 2>&1; echo "fsck says $?"; grep -E "^(Pass|Entry|/lost)" /tmp/fsck.out'
+fsck says 1
 Pass 1: Checking inodes, blocks, and sizes
 Pass 2: Checking directory structure
-Entry '..' in <11>/<2> (11) has deleted/unused inode 2.  Clear? yes
+Entry 'lost+found' in / (2) has deleted/unused inode 11.  Clear? yes
 Pass 3: Checking directory connectivity
-Pass 3A: Optimizing directories
+/lost+found not found.  Create? yes
+Pass 4: Checking reference counts
+Pass 5: Checking group summary information
 
 $ vm run 'rm /tmp/disk.img'
 ```
+
+`debugfs -w` edits a filesystem directly, and `clri` cleared the inode of `lost+found`, so the root directory now names an inode that is not in use. `-f` checks even a filesystem marked clean, and `-y` answers yes to every question: `e2fsck` removes the entry, and makes a new `lost+found`, as it needs one for any file it finds with no directory. Its status, 1, says that errors were found and fixed.
 
 The rules for using it, on the root disk as much as any:
 
@@ -217,21 +223,19 @@ $ vm shutdown
 $ vm boot --no-wait --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 init=/bin/bash'
 
 $ until vm log | tail -n 1 | grep -q 'root@(none)'; do sleep 2; done; vm log | tail -n 2 | cut -c1-70
-bash: cannot set terminal process group (-1): Inappropriate ioctl for device
-root@(none):/# 
+bash: no job control in this shell
+root@(none):/#
 ```
 
-The `root@(none)` shows that it has no hostname, since nothing has set one yet. There is no job control either, as a process needs a real terminal for that. Now change the password. As before, the root is read-only, and that has to change first:
+The `root@(none)` shows that it has no hostname, since nothing has set one yet. There is no job control either, as a process needs a real terminal for that. Now change the password. Here nothing has remounted the root, so it is read-only, as the kernel's `ro` word mounted it, and that has to change first:
 
 ```console runnable
 $ vm type 'mount -o remount,rw /'
 
 $ sleep 1; vm type 'echo root:rescued | chpasswd; echo "said $?"; sync'
 
-$ sleep 3; vm log | tail -n 3 | tr -d '\r' | cut -c1-40
-root@(none):/# echo root:rescued | chpasswd; echo "said $?"; sync
+$ sleep 3; vm log | tail -n 3 | grep -v '^root@'
 said 0
-root@(none):/# 
 ```
 
 There is one thing about this shell to respect: since it is PID 1, when it exits, the kernel panics. You cannot `systemctl reboot` either, as systemd is not running to be asked. The clean ways out are to run `exec /sbin/init` to continue the boot, or to `sync`, as you did, and cut the power. Do that. `vm shutdown` tries to shut the machine down over SSH, and when there is no SSH, it pulls the plug.
@@ -256,7 +260,7 @@ From there, the repair is a **chroot**. You mount the broken system's root somew
 ```console
 # From a live USB: the disk is /dev/vda here, but check with lsblk
 $ sudo mount /dev/vda1 /mnt
-$ sudo mount /dev/vda16 /mnt/boot
+$ sudo mount /dev/vda13 /mnt/boot
 $ sudo mount /dev/vda15 /mnt/boot/efi
 $ for d in dev proc sys; do sudo mount --rbind /$d /mnt/$d; done
 $ sudo chroot /mnt
@@ -280,7 +284,7 @@ id: rs-which
 question: "A machine stops with `Dependency failed for local-fs.target`, after a disk was removed. Which is the best place to start the repair?"
 options:
   - "`init=/bin/bash`"
-  - text: "The emergency mode it has already dropped into: remount the root read-write, and fix /etc/fstab"
+  - text: "The emergency mode it has already dropped into: fix /etc/fstab there, and exit to go on"
     correct: true
   - "A live USB"
   - "`break=mount`"
@@ -296,7 +300,7 @@ options:
     correct: true
   - "`systemctl rescue`"
   - "Boot from a USB, as the disk has failed"
-explain: "Emergency mode mounts root read-only on purpose, so that a damaged filesystem is not written to. Remounting changes the option on the mount you have."
+explain: "Whether the root is still read-only depends on how far the boot got. If `systemd-remount-fs` did not run, it is as the kernel mounted it, read-only, so that a damaged filesystem is not written to. Remounting changes the option on the mount you have."
 ```
 
 ```quiz
@@ -331,7 +335,7 @@ explain: "A chroot changes only what / means. Without those mounts, the tools in
 | `getty`, `agetty` | Open a terminal and print the login prompt |
 | `mount -o remount,rw /` | Makes a read-only root writable |
 | `findmnt --verify` | Checks `/etc/fstab` |
-| `systemctl default` | Goes on from a maintenance shell to the normal target |
+| `exit`, in rescue or emergency mode | Leaves the shell, and `systemd-sulogin-shell` starts the normal target |
 | `fsck DEVICE`, `fsck -n` | Checks an unmounted filesystem, and repairs it, or only reads |
 | `chpasswd` | Sets passwords from `USER:PASSWORD` lines, with no prompts |
 | `exec /sbin/init` | Starts the real init from an `init=/bin/bash` shell |
@@ -342,7 +346,8 @@ explain: "A chroot changes only what / means. Without those mounts, the tools in
 - **Rebooting before checking your fstab edit.** `findmnt --verify` takes a moment, and a bad line takes a console visit.
 - **`fsck` on a mounted root.** It can corrupt what it was meant to repair. Boot from somewhere else, or use `fsck.mode=force`.
 - **`exit` from an `init=/bin/bash` shell.** That is a kernel panic. `sync` first, and `exec /sbin/init` or cut the power.
-- **Forgetting to remount before an edit.** Both emergency mode and `init=` give you a read-only root.
+- **Assuming the root is writable.** `init=/bin/bash` and `systemd.unit=emergency.target` leave it read-only. Check with `findmnt -n -o OPTIONS /`, and remount.
+- **`systemctl default` in emergency mode.** It stops its own shell before it asks for anything, and leaves no login and no SSH. Type `exit`.
 - **Forgetting `sync` in that same shell.** Nothing flushes it for you, and a power cut then loses the change you made.
 - **`chroot` without `/dev`, `/proc` and `/sys`.** Many tools fail inside it, with messages that do not say why. Bind-mount them.
 - **A forgotten `.autorelabel` under SELinux.** A changed `/etc/shadow` with the wrong label means nobody logs in. See the SELinux lesson.
@@ -367,13 +372,13 @@ setup: |
   vm shutdown
   vm boot --no-wait
 hints:
-  - 'Wait with `until vm log | grep -q "Give root password"; do sleep 5; done`, and it takes about 90 seconds.'
-  - '`vm type root`, then `vm type "mount -o remount,rw /"`, and give each a second.'
-  - 'Remove it with `sed -i "/vdz1/d" /etc/fstab`, then `systemctl daemon-reload; systemctl default`.'
+  - 'Wait with `until vm log | grep -q "root password for system maintenance"; do sleep 5; done`, and it takes about 90 seconds.'
+  - '`vm type root`, then `vm type "mount -o remount,rw /"` in case the root is read-only, and give each a second.'
+  - 'Remove it with `sed -i "/vdz1/d" /etc/fstab`, then `systemctl daemon-reload`, and `exit` to go on. Not `systemctl default`, which here stops the shell and goes nowhere.'
 checks:
   - name: the machine finished its boot, with no reboot since the bad line
     run: |
-      vm run 'journalctl -b --no-pager -o cat | grep -c "Timed out waiting for device dev-vdz1"; systemctl is-active local-fs.target'
+      vm run 'journalctl -b --no-pager -o cat _PID=1 | grep -c "Timed out waiting for device dev-vdz1"; systemctl is-active local-fs.target'
     expect: |
       1
       active
@@ -389,15 +394,17 @@ checks:
       vm run 'findmnt --verify 2>&1 | grep -c vdz1'
     expect: "0"
 solution: |
-  until vm log | grep -q "Give root password"; do sleep 5; done
+  until vm log | grep -q "root password for system maintenance"; do sleep 5; done
   sleep 1
   vm type root
-  sleep 2
+  until vm log | tail -n 1 | grep -q "# $"; do sleep 1; done
   vm type 'mount -o remount,rw /'
   sleep 2
   vm type 'sed -i "/vdz1/d" /etc/fstab'
   sleep 2
-  vm type 'systemctl daemon-reload; systemctl default'
+  vm type 'systemctl daemon-reload'
+  sleep 2
+  vm type exit
 ```
 
 ```task
@@ -412,7 +419,7 @@ setup: |
   vm run 'echo "root:$(head -c 32 /dev/urandom | base64)" | chpasswd'
   vm shutdown
 hints:
-  - 'Wait for the prompt with `until vm log | tail -n 1 | grep -q "root@(none)"; do sleep 2; done`.'
+  - '`vm boot` does nothing to a machine that is already running, so `vm shutdown` it first, which keeps its disk. Then wait for the prompt with `until vm log | tail -n 1 | grep -q "root@(none)"; do sleep 2; done`.'
   - 'The root is read-only first: `vm type "mount -o remount,rw /"`.'
   - '`vm type "echo root:rescued | chpasswd; sync"`, then `vm shutdown`, and `vm boot`.'
 checks:
@@ -428,6 +435,7 @@ checks:
       systemd
       0
 solution: |
+  vm shutdown
   vm boot --no-wait --append 'root=LABEL=cloudimg-rootfs ro console=ttyS0 init=/bin/bash'
   until vm log | tail -n 1 | grep -q "root@(none)"; do sleep 2; done
   vm type 'mount -o remount,rw /'
@@ -444,7 +452,7 @@ title: GRUB, from a chroot
 goal: |
   A real repair starts from a USB. This practises the same steps from inside the machine, as the chroot's bind mounts and commands are the same.
 
-  In the virtual machine, as root: mount `/dev/vda1` at `/mnt`, with `/dev/vda16` at `/mnt/boot`, bind `/dev`, `/proc` and `/sys`, and in a chroot of `/mnt`, run `grub-install /dev/vda`, for the BIOS, and `grub-mkconfig`, to write `/boot/grub/grub.cfg`.
+  In the virtual machine, as root: mount `/dev/vda1` at `/mnt`, with `/dev/vda13` at `/mnt/boot`, bind `/dev`, `/proc` and `/sys`, and in a chroot of `/mnt`, run `grub-install /dev/vda`, for the BIOS, and `grub-mkconfig`, to write `/boot/grub/grub.cfg`.
 
   Then unmount it all.
 setup: |
@@ -469,7 +477,7 @@ checks:
       vm run 'grep -c " /mnt" /proc/mounts'
     expect: "0"
 solution: |
-  vm run 'mount /dev/vda1 /mnt; mount /dev/vda16 /mnt/boot; for d in dev proc sys; do mount --bind /$d /mnt/$d; done'
+  vm run 'mount /dev/vda1 /mnt; mount /dev/vda13 /mnt/boot; for d in dev proc sys; do mount --bind /$d /mnt/$d; done'
   vm run 'chroot /mnt grub-install /dev/vda'
   vm run 'chroot /mnt grub-mkconfig -o /boot/grub/grub.cfg 2> /dev/null'
   vm run 'umount -R /mnt'
