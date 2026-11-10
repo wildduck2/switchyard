@@ -86,19 +86,19 @@ $ sudo ip netns exec far in.tftpd --listen --secure /srv/tftp
 ```console runnable
 $ (sudo timeout 8 tcpdump -i lab0 -n -t -q -c 2 udp > dump.txt 2>/dev/null &); sleep 1; curl -s -m 5 tftp://10.140.0.2/hello.txt; echo "exit $?"; cut -d: -f1 dump.txt
 exit 28
-IP 10.140.0.1.46012 > 10.140.0.2.69
-IP 10.140.0.2.50112 > 10.140.0.1.46012
+IP 10.140.0.1.56120 > 10.140.0.2.69
+IP 10.140.0.2.33637 > 10.140.0.1.56120
 ```
 
-28 is `curl`'s *operation timed out*. Yet the request reached port 69, from port 46012, and an answer came back to 46012: **from port 50112**, not 69. TFTP's RFC has the server answer each request from a new port of its own, the transfer's *identifier*, and keep port 69 for requests. Read the table:
+28 is `curl`'s *operation timed out*. Yet the request reached port 69, from port 56120, and an answer came back to 56120: **from port 33637**, not 69. TFTP's RFC has the server answer each request from a new port of its own, the transfer's *identifier*, and keep port 69 for requests. Read the table:
 
 ```console runnable
 $ sudo conntrack -L -p udp -d 10.140.0.2
-udp      17 22 src=10.140.0.1 dst=10.140.0.2 sport=46012 dport=69 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=69 dport=46012 mark=0 use=1
+udp      17 28 src=10.140.0.1 dst=10.140.0.2 sport=56120 dport=69 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=69 dport=56120 mark=0 use=1
 conntrack v1.4.9 (conntrack-tools): 1 flow entries have been shown.
 ```
 
-Conntrack expects the reply **from port 69**: that's the reply direction, the original turned around. A packet from 50112 matches no entry, so it is `new`, and the input chain's policy drops it; **`[UNREPLIED]`** says nothing has matched the reply direction yet. The same happens to FTP's data connections, to the voice streams of a SIP call, and to every protocol that says in its packets where its next connection will be. A rule can't read that; a helper can.
+Conntrack expects the reply **from port 69**: that's the reply direction, the original turned around. A packet from 33637 matches no entry, so it is `new`, and the input chain's policy drops it; **`[UNREPLIED]`** says nothing has matched the reply direction yet. The same happens to FTP's data connections, to the voice streams of a SIP call, and to every protocol that says in its packets where its next connection will be. A rule can't read that; a helper can.
 
 ## Helpers
 
@@ -180,11 +180,12 @@ And the table of connections holds two entries for the download, where the faile
 
 ```console runnable
 $ sudo conntrack -L -p udp 2>/dev/null | grep 10.140
-udp      17 26 src=10.140.0.1 dst=10.140.0.2 sport=39881 dport=69 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=69 dport=39881 mark=0 helper=tftp use=1
-udp      17 26 src=10.140.0.2 dst=10.140.0.1 sport=50113 dport=39881 src=10.140.0.1 dst=10.140.0.2 sport=39881 dport=50113 mark=0 use=1
+udp      17 28 src=10.140.0.2 dst=10.140.0.1 sport=50396 dport=36481 src=10.140.0.1 dst=10.140.0.2 sport=36481 dport=50396 mark=0 use=1
+udp      17 25 src=10.140.0.1 dst=10.140.0.2 sport=56120 dport=69 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=69 dport=56120 mark=0 use=1
+udp      17 28 src=10.140.0.1 dst=10.140.0.2 sport=36481 dport=69 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=69 dport=36481 mark=0 helper=tftp use=2
 ```
 
-The request's entry carries **`helper=tftp`**, and is still `[UNREPLIED]`: nothing ever answers from port 69. The second entry is the transfer, a flow of its own. Its original direction starts at the server, from port 50113, because the server's packet was its first; that packet was `related`, and the first rule accepted it. Its later packets, both ways, are `established`.
+Three lines, as the failed request's entry hasn't timed out yet: it's the one from port 56120, with no helper. The download's request, from port 36481, carries **`helper=tftp`**, and is still `[UNREPLIED]`: nothing ever answers from port 69. The other entry is the transfer, a flow of its own. Its original direction starts at the server, from port 50396, because the server's packet was its first; that packet was `related`, and the first rule accepted it. Its later packets, both ways, are `established`. The request's **`use=2`** counts what holds on to the entry: the table, and the transfer, which keeps a pointer to the request it was expected by, its *master*.
 
 ## Expectations
 
@@ -194,10 +195,10 @@ What the helper made between the two is an **expectation**: an entry in a second
 $ (sudo timeout 3 conntrack -E expect > expect.txt 2>&1 &); sleep 0.5; curl -s -o /dev/null tftp://10.140.0.2/hello.txt; sleep 3
 
 $ head -n 1 expect.txt
-    [NEW] 300 proto=17 src=10.140.0.2 dst=10.140.0.1 sport=0 dport=41730 mask-src=255.255.255.255 mask-dst=255.255.255.255 sport=0 dport=65535 master-src=10.140.0.1 master-dst=10.140.0.2 sport=41730 dport=69 class=0 helper=tftp
+    [NEW] 300 proto=17 src=10.140.0.2 dst=10.140.0.1 sport=0 dport=32788 mask-src=255.255.255.255 mask-dst=255.255.255.255 sport=0 dport=65535 master-src=10.140.0.1 master-dst=10.140.0.2 sport=32788 dport=69 class=0 helper=tftp
 ```
 
-Read it as the expected connection's first packet: UDP, **`proto=17`**, from `10.140.0.2` to `10.140.0.1` port 41730, for the next **300** seconds. The **`mask-`** fields say which parts must match: every bit of both addresses, every bit of the destination port, `65535`, and none of the source port, `0`, because that's the port the server is about to pick. The **`master-`** fields are the connection it came from, the request to port 69. The first packet that fits starts the related flow and uses the expectation up; the file's next line is its `[DESTROY]`. **`conntrack -L expect`** lists the ones still waiting, which on a quiet machine is none.
+Read it as the expected connection's first packet: UDP, **`proto=17`**, from `10.140.0.2` to `10.140.0.1` port 32788, for the next **300** seconds. The **`mask-`** fields say which parts must match: every bit of both addresses, every bit of the destination port, `65535`, and none of the source port, `0`, because that's the port the server is about to pick. The **`master-`** fields are the connection it came from, the request to port 69. The first packet that fits starts the related flow and uses the expectation up; the file's next line is its `[DESTROY]`. **`conntrack -L expect`** lists the ones still waiting, which on a quiet machine is none.
 
 ## Helpers, narrowly
 
@@ -235,7 +236,7 @@ $ sudo sysctl -w net.netfilter.nf_conntrack_udp_timeout=10
 net.netfilter.nf_conntrack_udp_timeout = 10
 
 $ echo x > /dev/udp/10.140.0.2/54; sudo conntrack -L -p udp --dport 54 2>/dev/null
-udp      17 9 src=10.140.0.1 dst=10.140.0.2 sport=52104 dport=54 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=54 dport=52104 mark=0 use=1
+udp      17 9 src=10.140.0.1 dst=10.140.0.2 sport=46937 dport=54 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=54 dport=46937 mark=0 use=1
 ```
 
 Bash's **`/dev/udp/HOST/PORT`** sends a datagram without any program; `far` answers with an ICMP *port unreachable*, which is `related`, not a reply, so the flow stays `[UNREPLIED]`, with **9** seconds to go. Put the timeout back:
@@ -253,11 +254,12 @@ $ sudo nft add ct timeout ip lab dns-quick '{ protocol udp; policy = { unreplied
 $ sudo nft add rule ip lab output udp dport 53 ct timeout set dns-quick
 
 $ echo x > /dev/udp/10.140.0.2/53; echo x > /dev/udp/10.140.0.2/54; sudo conntrack -L -p udp --dport 53 2>/dev/null; sudo conntrack -L -p udp --dport 54 2>/dev/null
-udp      17 4 src=10.140.0.1 dst=10.140.0.2 sport=41377 dport=53 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=53 dport=41377 mark=0 use=1
-udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=36019 dport=54 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=54 dport=36019 mark=0 use=1
+udp      17 4 src=10.140.0.1 dst=10.140.0.2 sport=46081 dport=53 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=53 dport=46081 mark=0 use=1
+udp      17 8 src=10.140.0.1 dst=10.140.0.2 sport=46937 dport=54 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=54 dport=46937 mark=0 use=1
+udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=52385 dport=54 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=54 dport=52385 mark=0 use=1
 ```
 
-The flow to port 53 has five seconds, and the flow to 54 the sysctl's 30. The object is the machine's to choose by any match a rule can make: a port, an address, an interface.
+The flow to port 53 has five seconds, and the new flow to 54 the sysctl's 30. The other flow to 54 is the one sent before, with seconds left of the 10 it was given: putting the sysctl back changed nothing for it, as it has had no packet since. The object is the machine's to choose by any match a rule can make: a port, an address, an interface.
 
 ## Not tracking at all
 
@@ -266,11 +268,13 @@ Shorter is not the cheapest. A **`notrack`** rule tells conntrack to leave a pac
 ```console runnable
 $ (sudo ip netns exec far python3 -c 'import socket; s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM); s.bind(("10.140.0.2", 53)); [s.sendto(*s.recvfrom(512)) for _ in iter(int, 1)]' &)
 
+$ until sudo ip netns exec far ss -Hlun | grep -q ':53 '; do sleep 0.2; done
+
 $ echo ping | nc -u -w 1 10.140.0.2 53
 ping
 ```
 
-The answer is `established`, and gets in. Now leave both directions untracked, questions going out and answers coming in:
+The **`until`** loop waits for **`ss`** to show the server's socket: Python takes a moment to start, and a question sent before it has bound port 53 gets a *port unreachable* instead of an answer. The answer is `established`, and gets in. Now leave both directions untracked, questions going out and answers coming in:
 
 ```console runnable
 $ sudo nft add chain ip lab raw-out '{ type filter hook output priority raw; }'
@@ -305,33 +309,38 @@ The table's size, its hash table's and how full it is:
 
 ```console runnable
 $ sysctl net.netfilter.nf_conntrack_max net.netfilter.nf_conntrack_buckets net.netfilter.nf_conntrack_count
-net.netfilter.nf_conntrack_max = 65536
-net.netfilter.nf_conntrack_buckets = 65536
-net.netfilter.nf_conntrack_count = 4
+net.netfilter.nf_conntrack_max = 7680
+net.netfilter.nf_conntrack_buckets = 7680
+net.netfilter.nf_conntrack_count = 18
 ```
 
-**`nf_conntrack_buckets`** is the size of the hash table the entries are found by, chosen from the machine's memory at boot, never under 1024 and by default never over 262144. **`nf_conntrack_max`** is how many entries there may be, the bucket count by default; each entry is in the hash twice, once by each direction, so a full table has two in a bucket on average. **`nf_conntrack_count`** is how many there are, as `conntrack -C` says. The buckets can only be changed in the machine's first namespace, and the maximum is for all of them.
+**`nf_conntrack_buckets`** is the size of the hash table the entries are found by, chosen from the machine's memory at boot: a bucket for every 128 KiB on a machine of up to 1 GiB, as this one is, 65536 on a bigger one and 262144 over 4 GiB, and never under 1024. **`nf_conntrack_max`** is how many entries there may be, the bucket count by default; each entry is in the hash twice, once by each direction, so a full table has two in a bucket on average. **`nf_conntrack_count`** is how many there are now, as `conntrack -C` says: the SSH connection you're typing in, and this lesson's flows that haven't timed out yet. The buckets can only be changed in the machine's first namespace, and the maximum is for all of them.
 
-Make the table small and fill it, first with UDP flows nobody answers, two hundred datagrams to two hundred ports:
+Make the table small and fill it, first with UDP flows nobody answers: two hundred datagrams to two hundred ports, counting the ones that fail:
 
 ```console runnable
 $ sudo sysctl -w net.netfilter.nf_conntrack_max=64
 net.netfilter.nf_conntrack_max = 64
 
-$ for p in $(seq 3000 3199); do echo x > /dev/udp/10.140.0.2/$p; done; sudo conntrack -C
-64
-
-$ ctstat -f nf_conntrack -k entries,drop,early_drop -c 1
-nf_connt|nf_connt|nf_connt|
- entries|    drop|early_dr|
-        |        |      op|
-      64|       0|     140|
+$ n=0; for p in $(seq 3000 3199); do echo x 2> /dev/null > /dev/udp/10.140.0.2/$p || n=$((n + 1)); done; echo "$n refused"; sudo conntrack -C
+138 refused
+65
 ```
 
-Every datagram went: the table held 64, and **`early_drop`** counts 140 old entries thrown out to make room. A full table first evicts an entry it can lose: one not yet **`[ASSURED]`**, which *Stateful filtering* saw a TCP connection become once established and a UDP flow becomes once it's a stream, or a TCP connection already closing. Nothing notices. Now fill it with connections that matter. A web server in `far`, and a script that opens 80 connections to it, waits a third of a second for each, says how many it got, and keeps them open for a minute:
+The table filled, and 138 of the 200 datagrams never left. A packet the firewall drops on its way out fails the program's send with *Operation not permitted*, `EPERM`, which `echo` would have printed 138 times without **`2> /dev/null`**; `n` counts them instead. The table held 18 entries when it was read, which left room for 46. After that, a new flow needed an old one thrown out, and a full table evicts only an entry it can lose: one not yet **`[ASSURED]`**, which *Stateful filtering* saw a TCP connection become once established and a UDP flow become once it's a stream, or a TCP connection already closing. Every unanswered flow here can be lost, and still most packets were dropped: the kernel looks for one only in eight buckets, the new entry's and the seven after it, and with 64 entries in 7680 buckets it seldom finds one there. `conntrack -C` says the table is full, give or take one: the count also takes in an entry being made for a packet on its way, before the kernel has decided whether there's room for it. **`conntrack -S`** gives the counters, a line for each of the machine's two CPUs:
+
+```console runnable
+$ sudo conntrack -S
+cpu=0   	found=0 invalid=0 insert=0 insert_failed=0 drop=138 early_drop=16 error=0 search_restart=0 clash_resolve=0 chaintoolong=0
+cpu=1   	found=0 invalid=0 insert=0 insert_failed=0 drop=0 early_drop=0 error=0 search_restart=0 clash_resolve=0 chaintoolong=0
+```
+
+**`drop`** counts the packets refused for want of room, the 138, and **`early_drop`** the entries thrown out to make some, 16: with the 46 that fitted, the 62 datagrams that went. The loop ran on the first CPU, and the second counted nothing. Now fill the table with connections that matter. A web server in `far`, a wait for its socket as for the DNS server's, and a script that opens 80 connections to it, waits a third of a second for each, says how many it got, and keeps them open for a minute:
 
 ```console runnable
 $ (sudo ip netns exec far python3 -m http.server -b 10.140.0.2 8080 > /dev/null 2>&1 &)
+
+$ until sudo ip netns exec far ss -Hltn | grep -q ':8080 '; do sleep 0.2; done
 
 $ tee hold.py > /dev/null <<'EOF'
 > import os, socket, time
@@ -347,27 +356,25 @@ $ tee hold.py > /dev/null <<'EOF'
 > EOF
 
 $ python3 hold.py
-60 connected, 20 timed out
+6 connected, 74 timed out
 ```
 
-**`os.fork()`** leaves a child holding the connections while the prompt comes back. Sixty connections took the unanswered UDP flows' places; then every entry was an established TCP connection, which is never evicted, and the next connections' first packets were dropped. The kernel says so:
+**`os.fork()`** leaves a child holding the connections while the prompt comes back. A connection got in only when its first packet, the SYN, found an unanswered UDP flow to evict in those eight buckets; the others' SYNs were dropped, and a SYN is sent again only after a second, by when the script had given up. The kernel says so:
 
 ```console runnable
 $ sudo dmesg --notime | grep -m 1 'table full'
 nf_conntrack: nf_conntrack: table full, dropping packet
 
-$ ctstat -f nf_conntrack -k entries,drop,early_drop -c 1
-nf_connt|nf_connt|nf_connt|
- entries|    drop|early_dr|
-        |        |      op|
-      64|      20|     200|
+$ sudo conntrack -S
+cpu=0   	found=0 invalid=0 insert=0 insert_failed=0 drop=159 early_drop=17 error=0 search_restart=0 clash_resolve=0 chaintoolong=0
+cpu=1   	found=0 invalid=0 insert=0 insert_failed=0 drop=55 early_drop=5 error=0 search_restart=0 clash_resolve=0 chaintoolong=0
 ```
 
-**`drop`** counts the packets refused, one SYN for each connection that timed out. The message is printed a few times a second at most, however many are dropped, so the counter is the measure, and `conntrack -S` gives it for each CPU. What helps depends on what filled the table. Normal load wants a larger `nf_conntrack_max`, at a few hundred bytes of memory an entry, with the buckets raised to match. A flood of short flows wants shorter timeouts for them, or `notrack`. Put the size back:
+Added up over the two CPUs, **`drop`** is 214, 76 more than before: a SYN for each of the 74 connections that timed out, and two packets something else on the machine sent while the table was full. `early_drop` is 22, six more, one for each connection that got in. The message is printed a few times a second at most, however many are dropped, so the counter is the measure. Once the established connections fill the table, nothing in it can be evicted, and every new connection is refused. What helps depends on what filled the table. Normal load wants a larger `nf_conntrack_max`, at a few hundred bytes of memory an entry, with the buckets raised to match. A flood of short flows wants shorter timeouts for them, or `notrack`. Put the size back to its default, the bucket count:
 
 ```console runnable
-$ sudo sysctl -w net.netfilter.nf_conntrack_max=65536
-net.netfilter.nf_conntrack_max = 65536
+$ sudo sysctl -w net.netfilter.nf_conntrack_max=$(sysctl -n net.netfilter.nf_conntrack_buckets)
+net.netfilter.nf_conntrack_max = 7680
 ```
 
 ## Sizing it at boot
@@ -398,9 +405,9 @@ $ sudo nft add rule ip lab nat-out udp dport 9999 dnat to 10.140.0.2:7001
 $ (bash -c 'exec 3> /dev/udp/10.140.0.2/9999; for i in $(seq 300); do echo tick >&3; sleep 1; done' &)
 
 $ sleep 3; wc -l got-7001.txt got-7002.txt
- 3 got-7001.txt
+ 4 got-7001.txt
  0 got-7002.txt
- 3 total
+ 4 total
 ```
 
 Move the target to 7002, as an administrator would when the old collector goes away:
@@ -409,16 +416,16 @@ Move the target to 7002, as an administrator would when the old collector goes a
 $ sudo nft flush chain ip lab nat-out; sudo nft add rule ip lab nat-out udp dport 9999 dnat to 10.140.0.2:7002
 
 $ sleep 3; wc -l got-7001.txt got-7002.txt
- 9 got-7001.txt
+ 7 got-7001.txt
  0 got-7002.txt
- 9 total
+ 7 total
 ```
 
 The rule says 7002, and the lines still go to 7001. The entry says why:
 
 ```console runnable
 $ sudo conntrack -L -p udp --dport 9999
-udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=58321 dport=9999 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=7001 dport=58321 mark=0 use=1
+udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=33384 dport=9999 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=7001 dport=33384 mark=0 use=1
 conntrack v1.4.9 (conntrack-tools): 1 flow entries have been shown.
 ```
 
@@ -426,13 +433,13 @@ The reply direction expects answers **from 7001**: the translation was made on t
 
 ```console runnable
 $ sudo conntrack -D -p udp --reply-port-src 7001
-udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=58321 dport=9999 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=7001 dport=58321 mark=0 use=1
+udp      17 29 src=10.140.0.1 dst=10.140.0.2 sport=33384 dport=9999 [UNREPLIED] src=10.140.0.2 dst=10.140.0.1 sport=7001 dport=33384 mark=0 use=1
 conntrack v1.4.9 (conntrack-tools): 1 flow entries have been deleted.
 
 $ sleep 3; wc -l got-7001.txt got-7002.txt
- 10 got-7001.txt
-  3 got-7002.txt
- 13 total
+ 8 got-7001.txt
+ 3 got-7002.txt
+11 total
 ```
 
 The next line was a first packet again, met the new rule, and went to 7002. `--dport 9999`, the long name **`--orig-port-dst`**, would have picked the flow by where it was sent instead. `conntrack -F` would have worked too, and on a NAT router taken every open connection's translation with it.
@@ -440,16 +447,19 @@ The next line was a first packet again, met the new rule, and went to 7002. `--d
 ## Cleaning up
 
 ```console runnable
+$ pkill -f 'udp/10.140.0.2/9999'
+
 $ sudo ip netns pids far | sudo xargs kill
 
 $ sudo ip netns del far
 
 $ exit
+logout
 
 $ vm stop
 ```
 
-Killing `far`'s processes stops the TFTP, DNS, web and listening servers, and deleting it takes its end of the veth pair, and so the pair. `vm stop` throws away the rest: the table `lab`, the modules and the settings.
+**`pkill -f`** stops the sender first, matching the text of its command line: it's yours, and it would go on for its five minutes, printing `Network is unreachable` each second once `far` is gone. Killing `far`'s processes stops the TFTP, DNS, web and listening servers, and deleting it takes its end of the veth pair, and so the pair. `vm stop` throws away the rest: the table `lab`, the modules and the settings.
 
 ## Check yourself
 
@@ -568,7 +578,7 @@ explain: "`--reply-port-src` or `--reply-src` picks the flows translated to the 
 | `conntrack -L -p udp --dport N`, `-d ADDR` | Lists the flows that match |
 | `conntrack -L expect`, `conntrack -E expect` | Lists the expectations, or prints them as they come and go |
 | `conntrack -D -p udp --reply-port-src N` | Deletes the flows translated to port N |
-| `conntrack -C`, `ctstat -f nf_conntrack`, `conntrack -S` | Counts the entries; the counters, such as `drop` and `early_drop` |
+| `conntrack -C`, `conntrack -S` | Counts the entries; the counters for each CPU, such as `drop` and `early_drop` |
 | `nft add ct helper T NAME '{ type "tftp" protocol udp; }'` | A helper object; `ct helper set NAME` in a rule gives it to a flow |
 | `nft add ct timeout T NAME '{ protocol udp; policy = { ... }; }'` | A timeout policy; `ct timeout set NAME` gives it to a flow |
 | `notrack`, in a chain at priority `raw` | Leaves a packet untracked; `ct state untracked` matches it |
