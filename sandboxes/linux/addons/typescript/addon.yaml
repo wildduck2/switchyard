@@ -1,0 +1,51 @@
+name: typescript
+title: TypeScript
+description: >-
+  What the TypeScript course runs on: Node.js and npm from Ubuntu's snapshot, the TypeScript 7
+  native compiler (tsc), the tsx runner, the Vitest test runner, ESLint with typescript-eslint,
+  Biome and Zod, all installed globally so every lesson can type-check, run and test a file without
+  a per-lesson install. TypeScript 6 is kept beside 7 under an npm alias for the few tools that
+  still need the old compiler API. The learner has a home-directory npm prefix of their own, so
+  `npm install -g` in a lesson lands in their account. About 700 MB on disk.
+#
+# NOTE (verification pending): the exact Node and package versions below, and the lesson outputs
+# that quote `tsc --version` and friends, are pinned and captured on a sandbox node in the course's
+# verification pass, the same way the rust and sql add-ons were. Until then this installs the
+# snapshot's Node and the current 7.x toolchain. The offline stash optimisation (see the rust
+# add-on) is added once the version set is frozen.
+install: |
+  echo "Installing Node.js and npm from Ubuntu's snapshot"
+  # nodejs and npm from the 26.04 snapshot archive, so the version is fixed for every node and every
+  # rebuild. The snapshot's Node is recent enough for the TypeScript 7 native compiler and Vitest.
+  packages install nodejs npm
+  # the learner's own global prefix, so `npm install -g` in a lesson writes to their home rather
+  # than needing root, and its bin is on their PATH. Set for the learner, root installs below go to
+  # the system prefix and are shared by everyone.
+  h=/home/learner
+  as_learner() { runuser -u learner -- "$@"; }
+  install -d -o learner -g learner "$h/.npm-global"
+  as_learner npm config set prefix "$h/.npm-global"
+  # the toolchain, global and shared: the TypeScript 7 native compiler, the tsx runner for running a
+  # .ts file directly, Vitest for the testing module, ESLint with typescript-eslint for the linting
+  # module, Biome as the formatter/alternative linter, and Zod for the runtime-validation lessons.
+  echo "Installing the TypeScript 7 toolchain, the test runner, the linter and a validator"
+  npm install -g --no-fund --no-audit \
+    typescript@7 tsx vitest eslint typescript-eslint @biomejs/biome zod
+  # TypeScript 6 beside 7 under the name `typescript6`, for the tools and the compiler-api lesson
+  # that still want the 6.x API. `tsc6` resolves to it.
+  npm install -g --no-fund --no-audit typescript6@npm:typescript@6
+  ln -sf "$(npm root -g)/typescript6/bin/tsc" /usr/local/bin/tsc6
+  # the course's own scratch folder for a lesson's throwaway project
+  install -d -o learner -g learner /var/cache/sy-ts
+remove: |
+  # the system-wide global packages and their bins, then the two language packages
+  npm uninstall -g typescript tsx vitest eslint typescript-eslint @biomejs/biome zod typescript6 2>/dev/null || true
+  rm -f /usr/local/bin/tsc6
+  rm -rf /home/learner/.npm-global /home/learner/.npmrc /var/cache/sy-ts
+  packages remove nodejs npm
+ready: { run: "runuser -u learner -- tsc --version", timeout: 120 }
+reset: |
+  # whatever a lesson installed into the learner's own global prefix; the system install stays
+  find /home/learner/.npm-global/lib/node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  find /var/cache/sy-ts -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+memory: 3072

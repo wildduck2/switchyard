@@ -1,0 +1,1696 @@
+id: typescript
+title: TypeScript
+icon: typescript
+# draft while it is built; flip to published when every module and exam is done and verified
+status: draft
+# catalog position, after rust-in-production
+order: 8
+tagline: From your first typed value to a parser, a state machine and your own SDK.
+level: Beginner to advanced
+# two or three words each, the topics the catalog card shows under the thumbnail
+tags: ["Types", "Generics", "Tooling"]
+description: >-
+  TypeScript from nothing to the hard things, built on the official documentation end to end: the
+  language and the JavaScript runtime under it, then the type system in the depth that makes
+  TypeScript worth using — generics, conditional and mapped types, inference, template-literal types
+  and type-level programming. It covers the whole surface through TypeScript 7, the native compiler:
+  the language and its type system, the runtime (closures, prototypes, iterators, promises, the
+  event loop, resource management), interop with JavaScript and declaration files, typing the DOM,
+  JSX, React and Node, and the engineering around a real project — tsconfig, module resolution,
+  building, testing, linting, runtime validation and publishing a typed package. It ends by building
+  the hard things with everything learned: a lexer, a recursive-descent SQL parser and a tiny query
+  engine, a typed state machine, a typed SDK client, a code generator, a pass over the compiler API,
+  and a command-line tool. Every lesson explains one idea, shows it with the compiler's and the
+  runtime's real output, then checks that you can do it yourself. Each module ends with an exam, a
+  timed theory part and a practical part graded in the sandbox.
+
+# Node, the TypeScript 7 toolchain, the test runner, the linter and a validator, on the Linux image.
+sandbox: { profile: linux, addons: [typescript], nodes: 1 }
+
+resources:
+  - title: "The TypeScript Handbook"
+    url: https://www.typescriptlang.org/docs/handbook/intro.html
+    kind: docs
+    note: "The manual this course is built on: the language, the type system and the compiler."
+  - title: "TypeScript release notes"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/overview.html
+    kind: docs
+    note: "What each version added, through TypeScript 7. The source for every version-specific claim here."
+  - title: "The tsconfig reference"
+    url: https://www.typescriptlang.org/tsconfig/
+    kind: reference
+    note: "Every compiler option, one page: the reference for the configuration modules."
+  - title: "typescript-go"
+    url: https://github.com/microsoft/typescript-go
+    kind: reference
+    note: "The native compiler's source: what TypeScript 7 is, and where its behaviour is decided."
+  - title: "MDN JavaScript reference"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript
+    kind: docs
+    note: "The runtime TypeScript compiles to: every built-in object, operator and web API."
+
+modules:
+  # ---------------------------------------------------------------------------- Part 1: First steps
+  - id: running-typescript
+    part: "First steps"
+    title: "Running TypeScript"
+    outcome: "Install the toolchain, run a TypeScript file three ways, and read the first error the compiler gives you."
+    lessons:
+      - id: hello-typescript
+        title: "Hello, TypeScript"
+        objective: "Install Node and the TypeScript compiler, write a `.ts` file, compile it with `tsc` and run the result with `node`."
+      - id: the-compiler-and-the-runtime
+        title: "The compiler and the runtime"
+        objective: "Separate what `tsc` does — type-check and emit JavaScript — from what the runtime does, and read the emitted `.js`."
+      - id: running-without-a-build
+        title: "Running without a build"
+        objective: "Run a `.ts` file directly with `node --experimental-strip-types` and `tsx`, and say what each strips and checks."
+      - id: the-repl-and-the-playground
+        title: "The REPL and the Playground"
+        objective: "Explore values in the Node REPL and the TypeScript Playground, and read the type the Playground infers."
+      - id: your-first-type-error
+        title: "Your first type error"
+        objective: "Trigger a type error on purpose, read its code and message, and fix it."
+      - id: the-shape-of-a-project
+        title: "The shape of a project"
+        objective: "Make a `package.json` and a `tsconfig.json`, and run `tsc` against the whole project at once."
+  - id: values-and-primitive-types
+    part: "First steps"
+    title: "Values and primitive types"
+    outcome: "Name and annotate every primitive type, and know how each one behaves."
+    lessons:
+      - id: the-primitive-types
+        title: "The primitive types"
+        objective: "List the seven primitive types, write a literal of each, and ask the compiler for a value's type."
+      - id: number-and-bigint
+        title: "Number and bigint"
+        objective: "Use `number` for every numeric value, reach for `bigint` past the safe-integer limit, and see why they do not mix."
+      - id: strings-and-template-literals
+        title: "Strings and template literals"
+        objective: "Build strings with template literals, escapes and multiline text, and read the `string` type."
+      - id: boolean-and-truthiness
+        title: "Boolean and truthiness"
+        objective: "Write `boolean` values, and predict which values are truthy and which are falsy when coerced."
+      - id: null-and-undefined
+        title: "Null, undefined and void"
+        objective: "Tell `null` from `undefined`, and see what `strictNullChecks` changes about both."
+      - id: annotations-and-inference
+        title: "Annotations and inference"
+        objective: "Annotate a variable, let the compiler infer when the annotation adds nothing, and read what it inferred."
+  - id: variables-and-operators
+    part: "First steps"
+    title: "Variables and operators"
+    outcome: "Declare variables with the right keyword, and use the operators — including the nullish and optional ones — with their types in mind."
+    lessons:
+      - id: let-const-and-var
+        title: "let, const and var"
+        objective: "Choose `const` by default and `let` when you must reassign, and say why `var` is avoided."
+      - id: arithmetic-and-comparison
+        title: "Arithmetic and comparison"
+        objective: "Use the arithmetic and comparison operators, and know why `===` is preferred over `==`."
+      - id: logical-and-nullish
+        title: "Logical and nullish operators"
+        objective: "Combine conditions with `&&`, `||` and `??`, and tell `??` from `||` on falsy values."
+      - id: optional-chaining
+        title: "Optional chaining"
+        objective: "Reach into possibly-absent values with `?.`, and read how it narrows the result type."
+      - id: assignment-operators
+        title: "Assignment operators"
+        objective: "Use compound assignment and the logical-assignment operators `??=`, `||=` and `&&=`."
+      - id: type-assertions
+        title: "Type assertions"
+        objective: "Use `as` and the angle-bracket form, know `as const` and `as unknown as`, and why an assertion is a promise, not a check."
+  - id: functions
+    part: "First steps"
+    title: "Functions"
+    outcome: "Type a function's parameters and return, handle optional and rest parameters, and tell a function type from a value."
+    lessons:
+      - id: declaring-functions
+        title: "Declaring functions"
+        objective: "Write function declarations, expressions and arrow functions, and annotate parameters and return types."
+      - id: optional-default-and-rest
+        title: "Optional, default and rest parameters"
+        objective: "Mark a parameter optional with `?`, give it a default, and gather the rest with `...`."
+      - id: function-types
+        title: "Function types"
+        objective: "Write a function *type* for a callback, and assign a function value to it."
+      - id: void-and-never-returns
+        title: "void and never returns"
+        objective: "Type a function that returns nothing with `void`, and one that never returns with `never`."
+      - id: the-this-parameter
+        title: "The this parameter"
+        objective: "Read the legacy `arguments` object, and declare a typed `this` parameter on a function."
+      - id: call-apply-and-bind
+        title: "call, apply and bind"
+        objective: "Call a function with a chosen `this` using `call`, `apply` and `bind`, and read their types."
+  - id: control-flow
+    part: "First steps"
+    title: "Control flow"
+    outcome: "Steer a program with conditionals and loops, and understand how each form narrows types."
+    lessons:
+      - id: if-else-and-blocks
+        title: "if, else and blocks"
+        objective: "Branch with `if`/`else` and block scope, and see a condition narrow a union inside its branch."
+      - id: switch
+        title: "switch"
+        objective: "Match a value with `switch`, fall through deliberately, and cover every case."
+      - id: loops
+        title: "Loops"
+        objective: "Iterate with `for`, `while`, `for...of` and `for...in`, and say which gives values and which gives keys."
+      - id: break-continue-and-labels
+        title: "break, continue and labels"
+        objective: "Leave a loop early with `break`, skip with `continue`, and target an outer loop with a label."
+      - id: ternary-and-short-circuits
+        title: "The ternary and short-circuits"
+        objective: "Choose a value with `?:`, and lean on `&&` and `||` short-circuiting for control flow."
+      - id: exhaustiveness-with-never
+        title: "Exhaustiveness with never"
+        objective: "Make the compiler prove a `switch` covers every case by assigning the fallthrough to `never`."
+  - id: arrays-and-tuples
+    part: "First steps"
+    title: "Arrays and tuples"
+    outcome: "Type arrays and tuples, read and change them immutably, and pull values out with destructuring."
+    lessons:
+      - id: array-types
+        title: "Array types"
+        objective: "Write an array type two ways — `T[]` and `Array<T>` — and build and index one."
+      - id: array-methods
+        title: "Array methods"
+        objective: "Transform arrays with `map`, `filter`, `reduce` and `find`, and read the type each returns."
+      - id: tuples
+        title: "Tuples"
+        objective: "Declare a fixed-length tuple with a type per position, and read `[string, number]`."
+      - id: readonly-arrays-and-tuples
+        title: "readonly arrays and tuples"
+        objective: "Make an array or tuple `readonly`, and see which methods disappear."
+      - id: destructuring-and-spread
+        title: "Destructuring and spread"
+        objective: "Pull elements out by position, gather the rest, and copy or merge with `...`."
+      - id: iterating-arrays
+        title: "Iterating arrays"
+        objective: "Walk an array with `for...of`, `entries()` and `forEach`, and know when each is right."
+  - id: objects-and-interfaces
+    part: "First steps"
+    title: "Objects and interfaces"
+    outcome: "Describe the shape of an object with an interface or a type, and control optionality, readonly and extra keys."
+    lessons:
+      - id: object-types
+        title: "Object types"
+        objective: "Annotate an object literal's shape inline, and read excess-property checks on literals."
+      - id: interfaces
+        title: "Interfaces"
+        objective: "Declare an `interface`, implement it, and extend one from another."
+      - id: optional-and-readonly-members
+        title: "Optional and readonly members"
+        objective: "Mark members optional with `?` and immutable with `readonly`, and see what each forbids."
+      - id: index-signatures
+        title: "Index signatures"
+        objective: "Describe an object with arbitrary string or number keys with an index signature."
+      - id: nested-and-recursive-shapes
+        title: "Nested and recursive shapes"
+        objective: "Compose object types from other object types, and describe a recursive shape like a tree."
+      - id: methods-and-call-signatures
+        title: "Methods and call signatures"
+        objective: "Add methods to an interface, and give it a call or construct signature."
+  - id: the-standard-library
+    part: "First steps"
+    title: "The standard library"
+    outcome: "Reach for the built-in objects — collections, JSON, dates, numbers, text — with their TypeScript types."
+    lessons:
+      - id: map-and-set
+        title: "Map and Set"
+        objective: "Use `Map` and `Set` for keyed and unique collections, and read their generic types."
+      - id: weakmap-and-weakref
+        title: "WeakMap and WeakRef"
+        objective: "Hold keys weakly with `WeakMap` and `WeakSet`, and meet `WeakRef` and `FinalizationRegistry`."
+      - id: json
+        title: "JSON"
+        objective: "Parse and stringify with `JSON`, and know why the result is `any` until you check it."
+      - id: dates-and-intl
+        title: "Dates and Intl"
+        objective: "Work with `Date`, and format numbers, dates and lists for a locale with `Intl`."
+      - id: numbers-and-math
+        title: "Numbers and Math"
+        objective: "Handle floating-point limits, the `Number` helpers and the `Math` functions."
+      - id: strings-and-regexp
+        title: "Strings and RegExp"
+        objective: "Search and transform text with string methods and `RegExp`, and read a typed match."
+      - id: structured-data
+        title: "Structured data"
+        objective: "Copy values deeply with `structuredClone`, and meet typed arrays and `ArrayBuffer`."
+  # ------------------------------------------------------------------------- Part 2: Shaping types
+  - id: unions-and-literals
+    part: "Shaping types"
+    title: "Unions and literals"
+    outcome: "Combine types with unions and intersections, and pin values with literal types."
+    lessons:
+      - id: union-types
+        title: "Union types"
+        objective: "Describe one-of-several with a union, and use only the members all of them share."
+      - id: literal-types
+        title: "Literal types"
+        objective: "Narrow a type to exact values with string, number and boolean literals."
+      - id: intersection-types
+        title: "Intersection types"
+        objective: "Combine object types with `&`, and know what conflicting members produce."
+      - id: literal-inference-and-widening
+        title: "Literal inference and widening"
+        objective: "See when a literal widens to its primitive, and stop it where you need the narrow type."
+      - id: discriminated-unions
+        title: "Discriminated unions"
+        objective: "Tag each member of a union with a common literal field, and switch on the tag."
+      - id: never-in-unions
+        title: "never in unions"
+        objective: "Understand why `never` disappears from a union, and use it to model impossible states."
+  - id: narrowing
+    part: "Shaping types"
+    title: "Narrowing"
+    outcome: "Let the compiler shrink a union to one member along each branch of your code."
+    lessons:
+      - id: typeof-narrowing
+        title: "typeof narrowing"
+        objective: "Split a union by `typeof`, and read the narrowed type in each branch."
+      - id: truthiness-and-equality-narrowing
+        title: "Truthiness and equality narrowing"
+        objective: "Narrow with a truthiness check and with `===` and `!==` against a literal."
+      - id: the-in-operator
+        title: "The in operator"
+        objective: "Narrow an object union by testing for a property with `in`."
+      - id: instanceof-narrowing
+        title: "instanceof narrowing"
+        objective: "Narrow a class union with `instanceof`."
+      - id: control-flow-analysis
+        title: "Control-flow analysis"
+        objective: "Follow how the compiler tracks a variable's type across assignments and branches."
+      - id: discriminant-narrowing
+        title: "Discriminant narrowing"
+        objective: "Narrow a discriminated union by its tag, and keep the switch exhaustive."
+  - id: type-guards-and-assertions
+    part: "Shaping types"
+    title: "Type guards and assertions"
+    outcome: "Write your own narrowing functions, and tell the compiler a fact it cannot prove."
+    lessons:
+      - id: user-defined-type-guards
+        title: "User-defined type guards"
+        objective: "Write a function returning `x is T` and use it to narrow a value."
+      - id: assertion-functions
+        title: "Assertion functions"
+        objective: "Write a function with an `asserts` signature that throws or proves a type."
+      - id: the-non-null-assertion
+        title: "The non-null assertion"
+        objective: "Use `!` to drop `null` and `undefined`, and know the risk you take."
+      - id: const-assertions
+        title: "const assertions"
+        objective: "Freeze a literal's type with `as const`, and read the deeply-readonly result."
+      - id: assertion-vs-validation
+        title: "Assertion versus validation"
+        objective: "Tell a compile-time assertion from a runtime check, and when each is safe."
+      - id: predicates-in-arrays
+        title: "Predicates in arrays"
+        objective: "Keep the narrowed type through `filter` with a typed predicate."
+  - id: enums-and-const
+    part: "Shaping types"
+    title: "Enums and const"
+    outcome: "Model a fixed set of named values, and choose between an enum, a union of literals and `as const`."
+    lessons:
+      - id: numeric-and-string-enums
+        title: "Numeric and string enums"
+        objective: "Declare numeric and string enums, and read the reverse mapping a numeric enum emits."
+      - id: const-enums
+        title: "const enums"
+        objective: "Use a `const enum` that inlines its values, and know why it is sometimes banned."
+      - id: enums-vs-union-literals
+        title: "Enums versus union literals"
+        objective: "Compare an enum with a union of string literals, and pick per situation."
+      - id: as-const-objects
+        title: "as const objects"
+        objective: "Build a frozen object of constants with `as const`, and derive a union from its values."
+      - id: the-satisfies-operator
+        title: "The satisfies operator"
+        objective: "Check a value against a type with `satisfies` while keeping its narrow inferred type."
+      - id: modeling-closed-sets
+        title: "Modeling closed sets"
+        objective: "Choose the right tool to model a closed set, and keep it exhaustive."
+  - id: type-aliases-vs-interfaces
+    part: "Shaping types"
+    title: "Type aliases and interfaces"
+    outcome: "Name a type, and choose an interface or an alias knowing exactly how they differ."
+    lessons:
+      - id: type-aliases
+        title: "Type aliases"
+        objective: "Name any type with `type`, including unions, tuples and primitives an interface cannot."
+      - id: interfaces-in-depth
+        title: "Interfaces in depth"
+        objective: "Declare and extend interfaces, and `implements` one on a class."
+      - id: declaration-merging-intro
+        title: "Declaration merging"
+        objective: "See two interfaces of the same name merge, and why aliases do not."
+      - id: extends-vs-intersection
+        title: "extends versus intersection"
+        objective: "Extend an interface versus intersecting aliases, and compare the errors."
+      - id: when-to-use-which
+        title: "When to use which"
+        objective: "Apply the rule of thumb: interfaces for object shapes and public API, aliases for the rest."
+      - id: recursive-and-generic-aliases
+        title: "Recursive and generic aliases"
+        objective: "Write a recursive alias and a generic one, and name the limits."
+  - id: functions-as-types
+    part: "Shaping types"
+    title: "Functions as types"
+    outcome: "Type every shape a function can take — overloads, `this`, construct signatures and generic calls."
+    lessons:
+      - id: call-signatures
+        title: "Call signatures"
+        objective: "Describe a callable with a call signature in an object type."
+      - id: overloads
+        title: "Overloads"
+        objective: "Give a function several overload signatures and one implementation signature."
+      - id: this-parameters
+        title: "this parameters"
+        objective: "Type `this` in a method or callback, and catch a lost `this`."
+      - id: construct-signatures
+        title: "Construct signatures"
+        objective: "Type a constructor with `new (...)`, and a class as a value."
+      - id: generic-functions-intro
+        title: "Generic functions"
+        objective: "Make a function generic over its argument types, and let inference fill them in."
+      - id: higher-order-functions
+        title: "Higher-order functions"
+        objective: "Type functions that take and return functions."
+  - id: classes
+    part: "Shaping types"
+    title: "Classes"
+    outcome: "Write classes with typed fields, access modifiers, inheritance and the features TypeScript adds."
+    lessons:
+      - id: fields-and-constructors
+        title: "Fields and constructors"
+        objective: "Declare typed fields, initialise them, and use parameter properties in the constructor."
+      - id: access-modifiers
+        title: "Access modifiers"
+        objective: "Control visibility with `public`, `private`, `protected` and `#private` fields."
+      - id: readonly-and-static
+        title: "readonly and static"
+        objective: "Mark fields `readonly`, and put shared state and helpers on `static` members."
+      - id: accessors
+        title: "Accessors"
+        objective: "Expose computed members with getters and setters, and type an auto-accessor."
+      - id: inheritance-and-abstract
+        title: "Inheritance and abstract"
+        objective: "Extend a class, call `super`, and declare an `abstract` base."
+      - id: implementing-interfaces
+        title: "Implementing interfaces"
+        objective: "Make a class satisfy one or more interfaces, and know why `implements` adds no runtime code."
+  - id: modules
+    part: "Shaping types"
+    title: "Modules"
+    outcome: "Split code across files with ES modules, control what each exports, and load one at runtime."
+    lessons:
+      - id: import-and-export
+        title: "import and export"
+        objective: "Export named bindings and a default, and import them in another file."
+      - id: re-exports-and-barrels
+        title: "Re-exports and barrels"
+        objective: "Re-export from an index file, and know the cost of a barrel."
+      - id: type-only-imports
+        title: "Type-only imports"
+        objective: "Import and export types with `import type`, and why `verbatimModuleSyntax` wants it."
+      - id: dynamic-import
+        title: "Dynamic import"
+        objective: "Load a module on demand with `import()`, and read its promised namespace type."
+      - id: module-vs-script
+        title: "Module versus script"
+        objective: "Tell a module from a global script, and what `export {}` does to a file."
+      - id: default-vs-named
+        title: "Default versus named exports"
+        objective: "Weigh default against named exports, and keep import names stable."
+  - id: generics
+    part: "Shaping types"
+    title: "Generics"
+    outcome: "Write types and functions that work over any type, with a type parameter you name."
+    lessons:
+      - id: type-parameters
+        title: "Type parameters"
+        objective: "Introduce a type parameter `<T>` on a function, and let a call infer it."
+      - id: generic-interfaces-and-aliases
+        title: "Generic interfaces and aliases"
+        objective: "Make an interface or alias generic, like a `Box<T>` or a `Pair<A, B>`."
+      - id: generic-classes
+        title: "Generic classes"
+        objective: "Parameterise a class over a type, like a typed stack."
+      - id: inference-and-explicit-arguments
+        title: "Inference and explicit arguments"
+        objective: "Rely on inference, and pass explicit type arguments when it cannot see them."
+      - id: default-type-parameters
+        title: "Default type parameters"
+        objective: "Give a type parameter a default so callers can omit it."
+      - id: generics-vs-any
+        title: "Generics versus any"
+        objective: "See why a generic keeps the link between input and output that `any` throws away."
+  # ------------------------------------------------------------- Part 3: The type system in depth
+  - id: generic-constraints-and-defaults
+    part: "The type system in depth"
+    title: "Generic constraints"
+    outcome: "Constrain a type parameter so you can use it, give it a default, and lock inference with const."
+    lessons:
+      - id: the-extends-constraint
+        title: "The extends constraint"
+        objective: "Bound a type parameter with `extends` so you can touch its members."
+      - id: constraints-that-reference-each-other
+        title: "Constraints that reference each other"
+        objective: "Constrain one parameter by another, as in `K extends keyof T`."
+      - id: constraints-with-defaults
+        title: "Constraints with defaults"
+        objective: "Combine defaults with constraints, and order parameters so defaults work."
+      - id: const-type-parameters
+        title: "const type parameters"
+        objective: "Add `const` to a type parameter to infer the narrowest literal types from a call."
+      - id: the-noinfer-utility
+        title: "The NoInfer utility"
+        objective: "Block inference from one position with `NoInfer` so another wins."
+      - id: constraining-real-helpers
+        title: "Constraining real helpers"
+        objective: "Apply constraints to real helpers and read the improved errors."
+  - id: keyof-and-indexed-access
+    part: "The type system in depth"
+    title: "keyof and indexed access"
+    outcome: "Name the keys of a type, and look up the type of a member by its key."
+    lessons:
+      - id: the-keyof-operator
+        title: "The keyof operator"
+        objective: "Get the union of a type's keys with `keyof`."
+      - id: indexed-access-types
+        title: "Indexed access types"
+        objective: "Read a member's type with `T[K]`, including `T[number]` for arrays."
+      - id: keyof-with-index-signatures
+        title: "keyof with index signatures"
+        objective: "See what `keyof` gives for string and number index signatures."
+      - id: looking-up-nested-types
+        title: "Looking up nested types"
+        objective: "Chain indexed access to reach a deep member's type."
+      - id: building-helpers-with-keyof
+        title: "Building helpers with keyof"
+        objective: "Write a typed `get(obj, key)` using `keyof` and indexed access."
+      - id: keyof-and-unions
+        title: "keyof and unions"
+        objective: "Reason about `keyof` on a union and on an intersection."
+  - id: typeof-and-type-queries
+    part: "The type system in depth"
+    title: "typeof and type queries"
+    outcome: "Derive a type from a value, and query the type of a property or a function."
+    lessons:
+      - id: the-typeof-type-operator
+        title: "The typeof type operator"
+        objective: "Turn a value into its type with the type-level `typeof`."
+      - id: typeof-vs-runtime-typeof
+        title: "typeof at type level and at runtime"
+        objective: "Tell the type operator apart from the JavaScript `typeof` expression."
+      - id: querying-function-types
+        title: "Querying function types"
+        objective: "Read a function's type, and its return type, from the value."
+      - id: deriving-types-from-constants
+        title: "Deriving types from constants"
+        objective: "Derive a type from an `as const` object or array."
+      - id: typeof-import
+        title: "typeof import"
+        objective: "Get the type of an imported module or binding with `typeof import(...)`."
+      - id: single-source-of-truth
+        title: "A single source of truth"
+        objective: "Keep a type and a value in sync by deriving one from the other."
+  - id: mapped-types
+    part: "The type system in depth"
+    title: "Mapped types"
+    outcome: "Build a new object type by transforming each key of an existing one."
+    lessons:
+      - id: the-mapped-type-syntax
+        title: "The mapped-type syntax"
+        objective: "Map over `keyof T` to produce a member per key."
+      - id: adding-and-removing-modifiers
+        title: "Adding and removing modifiers"
+        objective: "Add or strip `readonly` and `?` with the `+` and `-` modifiers."
+      - id: key-remapping-with-as
+        title: "Key remapping with as"
+        objective: "Rename or filter keys in a mapped type with an `as` clause."
+      - id: mapping-value-types
+        title: "Mapping value types"
+        objective: "Transform each member's value type while mapping."
+      - id: mapped-types-over-unions
+        title: "Mapped types over unions"
+        objective: "Distribute a mapped type and handle union keys."
+      - id: rebuilding-the-utility-types
+        title: "Rebuilding the utility types"
+        objective: "Rebuild `Partial`, `Readonly` and `Pick` from scratch."
+  - id: conditional-types
+    part: "The type system in depth"
+    title: "Conditional types"
+    outcome: "Choose one type or another based on a type-level condition."
+    lessons:
+      - id: the-conditional-type-syntax
+        title: "The conditional-type syntax"
+        objective: "Write `T extends U ? X : Y` and read which branch is taken."
+      - id: distributive-conditionals
+        title: "Distributive conditionals"
+        objective: "See a conditional distribute over a union, and switch it off with a tuple."
+      - id: nested-conditionals
+        title: "Nested conditionals"
+        objective: "Chain conditions to build a small type-level decision tree."
+      - id: conditionals-with-generics
+        title: "Conditionals with generics"
+        objective: "Use conditionals inside generic helpers to vary the result type."
+      - id: the-built-in-conditionals
+        title: "The built-in conditionals"
+        objective: "Read how `Exclude`, `Extract`, `NonNullable` and `ReturnType` are built."
+      - id: avoiding-conditional-soup
+        title: "Avoiding conditional soup"
+        objective: "Keep conditional types readable and know when to stop."
+  - id: infer-and-inference
+    part: "The type system in depth"
+    title: "infer and inference"
+    outcome: "Capture a piece of a type with `infer`, and understand how the compiler infers types."
+    lessons:
+      - id: the-infer-keyword
+        title: "The infer keyword"
+        objective: "Extract a type from within another using `infer` in a conditional."
+      - id: inferring-from-tuples
+        title: "Inferring from tuples"
+        objective: "Pull the element or the first and rest types out of a tuple."
+      - id: inferring-function-parts
+        title: "Inferring function parts"
+        objective: "Recover a function's parameters and return type with `infer`."
+      - id: multiple-and-recursive-infer
+        title: "Multiple and recursive infer"
+        objective: "Use several `infer` positions, and recurse to walk a type."
+      - id: inference-sites-and-priority
+        title: "Inference sites and priority"
+        objective: "Understand where inference happens and which site wins."
+      - id: steering-inference
+        title: "Steering inference"
+        objective: "Steer inference deliberately with `NoInfer` and explicit arguments."
+  - id: template-literal-types
+    part: "The type system in depth"
+    title: "Template literal types"
+    outcome: "Build and parse string types with template literal types and the intrinsic string helpers."
+    lessons:
+      - id: template-literal-type-syntax
+        title: "The syntax"
+        objective: "Compose a string type from literals and unions, and see the cross product."
+      - id: intrinsic-string-helpers
+        title: "Intrinsic string helpers"
+        objective: "Transform case with `Uppercase`, `Lowercase`, `Capitalize` and `Uncapitalize`."
+      - id: pattern-matching-strings
+        title: "Pattern-matching strings"
+        objective: "Match and split string types with `infer` inside a template literal."
+      - id: typed-names-and-paths
+        title: "Typed names and paths"
+        objective: "Type event names and object paths from a template literal."
+      - id: building-key-names
+        title: "Building key names"
+        objective: "Generate key names for mapped types with template literals."
+      - id: the-limits-of-string-types
+        title: "The limits of string types"
+        objective: "Know where string-type computation gets expensive or stops."
+  - id: recursive-and-variadic-types
+    part: "The type system in depth"
+    title: "Recursive and variadic types"
+    outcome: "Write types that recurse, and tuples whose length and labels vary."
+    lessons:
+      - id: recursive-type-aliases
+        title: "Recursive type aliases"
+        objective: "Model JSON and trees with a type that references itself."
+      - id: recursion-limits
+        title: "Recursion limits"
+        objective: "Hit and avoid the recursion-depth limit, and shape types to recurse further."
+      - id: variadic-tuple-types
+        title: "Variadic tuple types"
+        objective: "Spread one tuple type into another to build and concatenate tuples."
+      - id: labeled-tuple-elements
+        title: "Labeled tuple elements"
+        objective: "Label tuple positions, and type rest parameters as a tuple."
+      - id: tuples-as-arguments
+        title: "Tuples as arguments"
+        objective: "Type a function's whole parameter list as a tuple and spread it."
+      - id: building-a-typed-pipe
+        title: "Building a typed pipe"
+        objective: "Combine variadic tuples and inference to type a `pipe` or `compose`."
+  - id: utility-types
+    part: "The type system in depth"
+    title: "Utility types"
+    outcome: "Use the built-in utility types fluently, and build the ones you need yourself."
+    lessons:
+      - id: partial-required-readonly
+        title: "Partial, Required and Readonly"
+        objective: "Loosen, tighten and freeze a type with `Partial`, `Required` and `Readonly`."
+      - id: pick-omit-and-record
+        title: "Pick, Omit and Record"
+        objective: "Select, drop and build object types with `Pick`, `Omit` and `Record`."
+      - id: union-helpers
+        title: "Union helpers"
+        objective: "Filter unions with `Exclude`, `Extract` and `NonNullable`."
+      - id: function-helpers
+        title: "Function helpers"
+        objective: "Read a function's shape with `Parameters`, `ReturnType`, `ConstructorParameters` and `InstanceType`."
+      - id: awaited-and-promises
+        title: "Awaited and promises"
+        objective: "Unwrap a promise's type with `Awaited`."
+      - id: writing-your-own-utilities
+        title: "Writing your own utilities"
+        objective: "Compose mapped and conditional types into your own reusable utilities."
+  - id: assignability-and-variance
+    part: "The type system in depth"
+    title: "Assignability and variance"
+    outcome: "Predict when one type is assignable to another, and reason about variance and soundness."
+    lessons:
+      - id: structural-typing
+        title: "Structural typing"
+        objective: "Accept a value because its shape fits, not because it was named."
+      - id: assignability-rules
+        title: "Assignability rules"
+        objective: "Apply the rules for objects, functions, unions and literals."
+      - id: variance-of-functions
+        title: "Variance of functions"
+        objective: "Reason about parameter and return variance, and `strictFunctionTypes`."
+      - id: variance-annotations
+        title: "Variance annotations"
+        objective: "Annotate a type parameter with `in` and `out` when it helps."
+      - id: fresh-object-literals
+        title: "Fresh object literals"
+        objective: "Explain excess-property checks on fresh literals."
+      - id: the-soundness-gaps
+        title: "The soundness gaps"
+        objective: "Name the deliberate holes: `any`, assertions, bivariant methods and index signatures."
+  - id: branded-and-nominal-types
+    part: "The type system in depth"
+    title: "Branded and nominal types"
+    outcome: "Make structurally-equal types distinct when you need nominal guarantees."
+    lessons:
+      - id: why-nominal-typing
+        title: "Why nominal typing"
+        objective: "See where structural typing lets a wrong value through."
+      - id: branding-with-intersections
+        title: "Branding with intersections"
+        objective: "Brand a primitive with a unique tag to make `UserId` differ from `string`."
+      - id: unique-symbol-brands
+        title: "unique symbol brands"
+        objective: "Use a `unique symbol` for a brand that cannot be forged by accident."
+      - id: smart-constructors
+        title: "Smart constructors"
+        objective: "Pair a brand with a validating constructor so only checked values carry it."
+      - id: opaque-types
+        title: "Opaque types"
+        objective: "Hide a type's structure behind an opaque alias."
+      - id: costs-and-trade-offs
+        title: "Costs and trade-offs"
+        objective: "Weigh branding against the friction it adds."
+  - id: declaration-merging-and-augmentation
+    part: "The type system in depth"
+    title: "Declaration merging and augmentation"
+    outcome: "Extend existing types and the global scope with declaration merging."
+    lessons:
+      - id: interface-merging
+        title: "Interface merging"
+        objective: "Merge two interface declarations of the same name."
+      - id: namespace-and-value-merging
+        title: "Namespace and value merging"
+        objective: "Merge a namespace with a function, class or enum."
+      - id: module-augmentation
+        title: "Module augmentation"
+        objective: "Add members to another module's types with `declare module`."
+      - id: augmenting-global-types
+        title: "Augmenting global types"
+        objective: "Extend `globalThis`, `Window` or `Array` with a global augmentation."
+      - id: merging-pitfalls
+        title: "Merging pitfalls"
+        objective: "Avoid the surprises merging causes, and keep it local."
+      - id: when-to-augment
+        title: "When to augment"
+        objective: "Choose augmentation over a fork, and document it."
+  - id: the-top-and-bottom
+    part: "The type system in depth"
+    title: "unknown, any and never"
+    outcome: "Use `unknown`, `any` and `never` correctly, and make the compiler prove exhaustiveness."
+    lessons:
+      - id: any-and-its-blast-radius
+        title: "any and its blast radius"
+        objective: "See how `any` disables checking, and contain it."
+      - id: unknown-the-safe-top
+        title: "unknown, the safe top"
+        objective: "Accept anything with `unknown`, then narrow before use."
+      - id: never-the-bottom
+        title: "never, the bottom"
+        objective: "Read `never` as no value, and see where it shows up."
+      - id: exhaustiveness-checks
+        title: "Exhaustiveness checks"
+        objective: "Assign the fallthrough to `never` to force every case to be handled."
+      - id: void-vs-undefined
+        title: "void versus undefined"
+        objective: "Tell `void` from `undefined`, especially in callback return types."
+      - id: empty-and-object-types
+        title: "The empty and object types"
+        objective: "Distinguish `{}`, `object` and `Object`, and avoid the first two."
+  - id: type-level-programming
+    part: "The type system in depth"
+    title: "Type-level programming"
+    outcome: "Compose the type operators into small programs that compute types."
+    lessons:
+      - id: types-as-a-language
+        title: "Types as a language"
+        objective: "See conditional, mapped, recursive and template types as a computation."
+      - id: type-level-arithmetic
+        title: "Type-level arithmetic"
+        objective: "Count and add at the type level with tuple length."
+      - id: parsing-at-the-type-level
+        title: "Parsing at the type level"
+        objective: "Parse a string type into structured types."
+      - id: state-machines-in-types
+        title: "State machines in types"
+        objective: "Encode allowed transitions so wrong ones fail to type-check."
+      - id: testing-types
+        title: "Testing types"
+        objective: "Assert type equality and expected errors with helper types."
+      - id: keeping-it-maintainable
+        title: "Keeping it maintainable"
+        objective: "Know when type-level cleverness costs more than it saves."
+  # ----------------------------------------------------- Part 4: The runtime under the types
+  - id: closures-and-scope
+    part: "The runtime under the types"
+    title: "Closures and scope"
+    outcome: "Reason about scope, hoisting and closures, and the bugs they cause."
+    lessons:
+      - id: lexical-scope
+        title: "Lexical scope"
+        objective: "Trace variable lookup through nested scopes."
+      - id: hoisting-and-the-tdz
+        title: "Hoisting and the TDZ"
+        objective: "Explain hoisting, and the temporal dead zone for `let` and `const`."
+      - id: closures
+        title: "Closures"
+        objective: "Capture variables in a closure, and keep private state with one."
+      - id: the-loop-variable-trap
+        title: "The loop-variable trap"
+        objective: "Fix the classic `var`-in-a-loop closure bug with `let`."
+      - id: iife-and-module-scope
+        title: "IIFE and module scope"
+        objective: "Isolate code with an IIFE and with module scope."
+      - id: closures-in-typescript
+        title: "Closures in TypeScript"
+        objective: "Type a closure and a factory that returns one."
+  - id: this-prototypes-and-mixins
+    part: "The runtime under the types"
+    title: "this, prototypes and mixins"
+    outcome: "Master `this`, the prototype chain, and building types by mixing."
+    lessons:
+      - id: how-this-is-bound
+        title: "How this is bound"
+        objective: "Determine `this` from the call site across the four binding rules."
+      - id: arrow-functions-and-this
+        title: "Arrow functions and this"
+        objective: "Capture the surrounding `this` with an arrow function."
+      - id: the-prototype-chain
+        title: "The prototype chain"
+        objective: "Follow property lookup up the prototype chain."
+      - id: classes-over-prototypes
+        title: "Classes over prototypes"
+        objective: "Map class syntax onto its prototype reality."
+      - id: mixins
+        title: "Mixins"
+        objective: "Compose behaviour into a class with a mixin pattern, and type it."
+      - id: polymorphic-this
+        title: "Polymorphic this"
+        objective: "Return `this` from a method for fluent, subclass-aware chaining."
+  - id: iterators-and-generators
+    part: "The runtime under the types"
+    title: "Iterators and generators"
+    outcome: "Produce and consume sequences with the iteration protocols and generators."
+    lessons:
+      - id: the-iterable-protocol
+        title: "The iterable protocol"
+        objective: "Implement `Symbol.iterator` to make a value iterable."
+      - id: the-iterator-protocol
+        title: "The iterator protocol"
+        objective: "Write an iterator with `next()`, and read `IteratorResult`."
+      - id: generator-functions
+        title: "Generator functions"
+        objective: "Produce values lazily with `function*` and `yield`."
+      - id: delegating-and-returning
+        title: "Delegating and returning"
+        objective: "Delegate with `yield*` and end a generator with a return value."
+      - id: consuming-iterables
+        title: "Consuming iterables"
+        objective: "Drive iterables with `for...of`, spread and destructuring."
+      - id: typing-generators
+        title: "Typing generators"
+        objective: "Read the `Generator<Y, R, N>` type parameters."
+  - id: symbols-and-well-known-symbols
+    part: "The runtime under the types"
+    title: "Symbols"
+    outcome: "Use symbols as unique keys, and hook into language behaviour with the well-known symbols."
+    lessons:
+      - id: creating-symbols
+        title: "Creating symbols"
+        objective: "Make unique symbols, and share them through `Symbol.for`."
+      - id: symbols-as-keys
+        title: "Symbols as keys"
+        objective: "Use a symbol as a non-colliding property key."
+      - id: unique-symbol-types
+        title: "unique symbol types"
+        objective: "Read the `unique symbol` type and where it is required."
+      - id: well-known-symbols
+        title: "Well-known symbols"
+        objective: "Customise behaviour with `Symbol.iterator`, `Symbol.asyncIterator` and `Symbol.hasInstance`."
+      - id: toprimitive-and-tostringtag
+        title: "toPrimitive and toStringTag"
+        objective: "Control coercion and tags with `Symbol.toPrimitive` and `Symbol.toStringTag`."
+      - id: proxy-and-reflect
+        title: "Proxy and Reflect"
+        objective: "Intercept operations with `Proxy`, and perform them with `Reflect`."
+  - id: errors-and-result-types
+    part: "The runtime under the types"
+    title: "Errors and result types"
+    outcome: "Throw, catch and model errors, and represent failure in the type system."
+    lessons:
+      - id: throwing-and-catching
+        title: "Throwing and catching"
+        objective: "Throw values, catch them, and clean up with `finally`."
+      - id: the-error-type-in-catch
+        title: "The error type in catch"
+        objective: "Handle `unknown` in `catch`, and narrow to `Error`."
+      - id: custom-error-classes
+        title: "Custom error classes"
+        objective: "Subclass `Error`, set `name`, and keep the prototype right."
+      - id: error-cause-and-aggregate
+        title: "Error cause and AggregateError"
+        objective: "Chain errors with `cause`, and collect many with `AggregateError`."
+      - id: result-and-option-types
+        title: "Result and option types"
+        objective: "Model failure as a value with a `Result` or `Either` type."
+      - id: errors-vs-results
+        title: "Errors versus results"
+        objective: "Choose between throwing and returning a result, by situation."
+  - id: promises
+    part: "The runtime under the types"
+    title: "Promises"
+    outcome: "Create, chain and combine promises, and read their types."
+    lessons:
+      - id: what-a-promise-is
+        title: "What a promise is"
+        objective: "Explain the three promise states and the microtask that settles them."
+      - id: creating-and-consuming
+        title: "Creating and consuming"
+        objective: "Build a promise with the executor, and consume it with `then`, `catch` and `finally`."
+      - id: chaining-and-flattening
+        title: "Chaining and flattening"
+        objective: "Return from `then` to chain, and avoid the nesting trap."
+      - id: promise-combinators
+        title: "Promise combinators"
+        objective: "Combine with `all`, `allSettled`, `race` and `any`, and read their types."
+      - id: promisifying-callbacks
+        title: "Promisifying callbacks"
+        objective: "Wrap a callback API in a promise."
+      - id: typing-promises
+        title: "Typing promises"
+        objective: "Read `Promise<T>` and avoid `Promise<any>`."
+  - id: async-await-and-concurrency
+    part: "The runtime under the types"
+    title: "async, await and concurrency"
+    outcome: "Write asynchronous code with async/await, run work concurrently, and cancel it."
+    lessons:
+      - id: async-and-await
+        title: "async and await"
+        objective: "Rewrite a promise chain with `async`/`await`, and read the inferred `Promise` return."
+      - id: error-handling-in-async
+        title: "Error handling in async code"
+        objective: "Catch async errors with `try`/`catch`, and the pitfalls of a forgotten `await`."
+      - id: sequential-vs-concurrent
+        title: "Sequential versus concurrent"
+        objective: "Choose between awaiting in sequence and starting work together."
+      - id: cancellation-with-abortcontroller
+        title: "Cancellation with AbortController"
+        objective: "Cancel async work with `AbortController` and an `AbortSignal`."
+      - id: async-patterns
+        title: "Async patterns"
+        objective: "Apply common patterns: timeout, retry and limited concurrency."
+      - id: top-level-await
+        title: "Top-level await"
+        objective: "Use `await` at module top level, and know the module conditions it needs."
+  - id: the-event-loop
+    part: "The runtime under the types"
+    title: "The event loop"
+    outcome: "Explain how the single-threaded runtime schedules callbacks, microtasks and timers."
+    lessons:
+      - id: the-call-stack
+        title: "The call stack"
+        objective: "Trace synchronous execution on the call stack."
+      - id: the-task-queue
+        title: "The task queue"
+        objective: "See how timers and I/O queue macrotasks."
+      - id: microtasks-and-promises
+        title: "Microtasks and promises"
+        objective: "Order promise callbacks ahead of timers via the microtask queue."
+      - id: timers-and-ordering
+        title: "Timers and ordering"
+        objective: "Predict the output of interleaved `setTimeout` and promises."
+      - id: blocking-the-loop
+        title: "Blocking the loop"
+        objective: "Recognise and avoid blocking the event loop."
+      - id: node-vs-browser-loops
+        title: "Node versus browser loops"
+        objective: "Note how Node's phases, `queueMicrotask` and `process.nextTick` differ from the browser."
+  - id: async-iterators-and-streams
+    part: "The runtime under the types"
+    title: "Async iterators and streams"
+    outcome: "Consume and produce asynchronous sequences, and work with streams."
+    lessons:
+      - id: the-async-iterable-protocol
+        title: "The async iterable protocol"
+        objective: "Implement `Symbol.asyncIterator` and read `AsyncIterator`."
+      - id: async-generators
+        title: "Async generators"
+        objective: "Produce values over time with `async function*`."
+      - id: for-await-of
+        title: "for await...of"
+        objective: "Consume an async iterable with `for await...of`."
+      - id: web-streams
+        title: "Web streams"
+        objective: "Read and write data with the WHATWG `ReadableStream` and `WritableStream`."
+      - id: node-streams
+        title: "Node streams"
+        objective: "Work with Node's stream types and `pipeline`."
+      - id: backpressure
+        title: "Backpressure"
+        objective: "Explain backpressure and why streaming beats buffering."
+  - id: resource-management
+    part: "The runtime under the types"
+    title: "Resource management"
+    outcome: "Manage resources deterministically with the explicit resource-management feature."
+    lessons:
+      - id: the-disposable-interface
+        title: "The Disposable interface"
+        objective: "Implement `Symbol.dispose` to clean up a resource."
+      - id: using-declarations
+        title: "using declarations"
+        objective: "Scope a resource to a block with `using`, disposed at block end."
+      - id: async-disposal
+        title: "Async disposal"
+        objective: "Clean up asynchronously with `await using` and `Symbol.asyncDispose`."
+      - id: disposablestack
+        title: "DisposableStack"
+        objective: "Group and move disposals with `DisposableStack` and `AsyncDisposableStack`."
+      - id: ordering-and-errors
+        title: "Ordering and errors"
+        objective: "Reason about disposal order and `SuppressedError`."
+      - id: when-to-reach-for-using
+        title: "When to reach for using"
+        objective: "Decide where `using` beats `try`/`finally`."
+  # ------------------------------------------------- Part 5: TypeScript meets JavaScript
+  - id: declaration-files
+    part: "TypeScript meets JavaScript"
+    title: "Declaration files"
+    outcome: "Read and write `.d.ts` declaration files that describe JavaScript to the type system."
+    lessons:
+      - id: what-a-declaration-file-is
+        title: "What a declaration file is"
+        objective: "Explain how a `.d.ts` carries types with no runtime code."
+      - id: reading-a-dts
+        title: "Reading a .d.ts"
+        objective: "Read a real library's `.d.ts` and map it to its API."
+      - id: the-declare-keyword
+        title: "The declare keyword"
+        objective: "Describe existing values with `declare` without emitting them."
+      - id: ambient-modules
+        title: "Ambient modules"
+        objective: "Declare a module's shape with `declare module 'name'`."
+      - id: emitting-declarations
+        title: "Emitting declarations"
+        objective: "Emit `.d.ts` for your own code with `declaration`."
+      - id: declaration-maps
+        title: "Declaration maps"
+        objective: "Ship `declarationMap` so consumers can jump to your source."
+  - id: typing-an-untyped-library
+    part: "TypeScript meets JavaScript"
+    title: "Typing an untyped library"
+    outcome: "Add types to a JavaScript dependency that ships none."
+    lessons:
+      - id: the-types-packages
+        title: "The @types packages"
+        objective: "Install community types from `@types`, and know DefinitelyTyped."
+      - id: writing-a-local-dts
+        title: "Writing a local .d.ts"
+        objective: "Write a local `.d.ts` for an untyped dependency."
+      - id: module-vs-global-declarations
+        title: "Module versus global declarations"
+        objective: "Decide between an ambient module and a global declaration."
+      - id: typing-a-commonjs-module
+        title: "Typing a CommonJS module"
+        objective: "Type a CommonJS export with `export =` and `esModuleInterop`."
+      - id: shipping-types-upstream
+        title: "Shipping types upstream"
+        objective: "Contribute types to DefinitelyTyped or the package itself."
+      - id: when-to-just-use-any
+        title: "When to just use any"
+        objective: "Draw the line where a precise type is not worth it."
+  - id: ambient-and-global-types
+    part: "TypeScript meets JavaScript"
+    title: "Ambient and global types"
+    outcome: "Declare globals, configure the ambient library, and use triple-slash directives."
+    lessons:
+      - id: global-declarations
+        title: "Global declarations"
+        objective: "Add a global value or type with `declare global`."
+      - id: the-lib-option
+        title: "The lib option"
+        objective: "Choose the ambient library with `lib`, and what `target` implies."
+      - id: triple-slash-directives
+        title: "Triple-slash directives"
+        objective: "Reference types and libs with a `/// <reference>` directive."
+      - id: types-and-typeroots
+        title: "types and typeRoots"
+        objective: "Control which ambient type packages load with `types` and `typeRoots`."
+      - id: augmenting-built-ins
+        title: "Augmenting built-ins"
+        objective: "Augment `globalThis`, `ProcessEnv` or `Array` safely."
+      - id: ambient-pitfalls
+        title: "Ambient pitfalls"
+        objective: "Avoid leaking globals and clashing declarations."
+  - id: namespaces
+    part: "TypeScript meets JavaScript"
+    title: "Namespaces"
+    outcome: "Read and, rarely, write the legacy namespace module system."
+    lessons:
+      - id: what-namespaces-are
+        title: "What namespaces are"
+        objective: "Explain internal modules and why ES modules replaced them."
+      - id: declaring-and-nesting
+        title: "Declaring and nesting"
+        objective: "Declare and nest namespaces, and alias with `import =`."
+      - id: namespaces-in-dts
+        title: "Namespaces in .d.ts"
+        objective: "Recognise namespaces in declaration files you must read."
+      - id: merging-with-namespaces
+        title: "Merging with namespaces"
+        objective: "Merge a namespace onto a class or function for statics."
+      - id: migrating-off-namespaces
+        title: "Migrating off namespaces"
+        objective: "Convert a namespace to ES modules."
+      - id: when-you-still-meet-them
+        title: "When you still meet them"
+        objective: "Know the places namespaces survive and how to handle them."
+  - id: migrating-js-to-ts
+    part: "TypeScript meets JavaScript"
+    title: "Migrating JavaScript to TypeScript"
+    outcome: "Move a JavaScript codebase onto TypeScript incrementally and safely."
+    lessons:
+      - id: allowjs-and-checkjs
+        title: "allowJs and checkJs"
+        objective: "Type-check JavaScript in place with `allowJs` and `checkJs`."
+      - id: jsdoc-types
+        title: "JSDoc types"
+        objective: "Add types in JSDoc comments without changing the syntax."
+      - id: renaming-files
+        title: "Renaming files"
+        objective: "Rename `.js` to `.ts` one file at a time and fix the fallout."
+      - id: tightening-strictness
+        title: "Tightening strictness"
+        objective: "Ratchet up the strictness flags as the port progresses."
+      - id: handling-any-and-ts-ignore
+        title: "Handling any and @ts-expect-error"
+        objective: "Contain `any` and use `@ts-expect-error` over `@ts-ignore`."
+      - id: a-migration-plan
+        title: "A migration plan"
+        objective: "Sequence a real migration from loosest to strictest."
+  - id: decorators-and-metadata
+    part: "TypeScript meets JavaScript"
+    title: "Decorators and metadata"
+    outcome: "Use the current ECMAScript decorators to wrap classes and members, with metadata."
+    lessons:
+      - id: what-decorators-are
+        title: "What decorators are"
+        objective: "Explain the Stage-3 decorator model TypeScript 5 and later implement."
+      - id: class-decorators
+        title: "Class decorators"
+        objective: "Wrap or replace a class with a class decorator."
+      - id: method-and-field-decorators
+        title: "Method and field decorators"
+        objective: "Decorate methods, accessors and fields, and read the context."
+      - id: decorator-factories
+        title: "Decorator factories"
+        objective: "Parameterise a decorator with a factory."
+      - id: decorator-metadata
+        title: "Decorator metadata"
+        objective: "Attach and read metadata with `Symbol.metadata`."
+      - id: legacy-vs-standard-decorators
+        title: "Legacy versus standard decorators"
+        objective: "Tell experimental decorators from the standard ones, and migrate."
+  # --------------------------------------------- Part 6: In the browser and frameworks
+  - id: the-dom-types
+    part: "In the browser and frameworks"
+    title: "The DOM types"
+    outcome: "Work with the typed DOM — elements, events and queries — from TypeScript."
+    lessons:
+      - id: the-dom-lib
+        title: "The DOM lib"
+        objective: "Turn on the DOM types with `lib: dom`, and know they are browser-only."
+      - id: selecting-elements
+        title: "Selecting elements"
+        objective: "Query elements with the right return types, and narrow a generic `Element`."
+      - id: element-types-and-casts
+        title: "Element types and casts"
+        objective: "Reach a specific element type when the DOM API returns a general one."
+      - id: events-and-listeners
+        title: "Events and listeners"
+        objective: "Add typed event listeners and read the event's type."
+      - id: creating-and-mutating-nodes
+        title: "Creating and mutating nodes"
+        objective: "Create, append and change nodes with typed APIs."
+      - id: fetch-and-web-apis
+        title: "fetch and the web APIs"
+        objective: "Call `fetch` and read its typed `Response`, and meet other web APIs."
+  - id: jsx-and-tsx
+    part: "In the browser and frameworks"
+    title: "JSX and TSX"
+    outcome: "Understand how TypeScript type-checks JSX, independent of any framework."
+    lessons:
+      - id: enabling-jsx
+        title: "Enabling JSX"
+        objective: "Configure `jsx` and `.tsx`, and the emit modes."
+      - id: how-jsx-is-typed
+        title: "How JSX is typed"
+        objective: "Explain the `JSX` namespace and `JSX.Element`."
+      - id: intrinsic-vs-component-elements
+        title: "Intrinsic versus component elements"
+        objective: "Separate intrinsic tags from component elements in the type system."
+      - id: typing-props-and-children
+        title: "Typing props and children"
+        objective: "Type an element's attributes and its children."
+      - id: the-jsx-factory
+        title: "The JSX factory"
+        objective: "Point JSX at a factory and runtime with `jsxImportSource`."
+      - id: jsx-without-react
+        title: "JSX without React"
+        objective: "Type-check JSX for a non-React library."
+  - id: typing-react
+    part: "In the browser and frameworks"
+    title: "Typing React"
+    outcome: "Type React components, props, state, hooks and events idiomatically."
+    lessons:
+      - id: function-components-and-props
+        title: "Function components and props"
+        objective: "Type a component's props, and read why `FC` is often skipped."
+      - id: children-and-composition
+        title: "Children and composition"
+        objective: "Type `children` and composition patterns."
+      - id: the-core-hooks
+        title: "The core hooks"
+        objective: "Type `useState`, `useRef`, `useEffect` and `useReducer`."
+      - id: custom-and-context-hooks
+        title: "Custom and context hooks"
+        objective: "Type a custom hook and a typed `useContext`."
+      - id: generic-components
+        title: "Generic components"
+        objective: "Write a component generic over its data, like a typed list."
+      - id: events-and-forms-in-react
+        title: "Events and forms in React"
+        objective: "Type React's synthetic events and form handlers."
+  - id: typed-forms-and-events
+    part: "In the browser and frameworks"
+    title: "Typed forms and events"
+    outcome: "Handle events and forms with precise types, in the DOM and in a framework."
+    lessons:
+      - id: the-event-model
+        title: "The event model"
+        objective: "Explain capture, target and bubble, and the typed `Event`."
+      - id: typed-handlers
+        title: "Typed handlers"
+        objective: "Write handlers whose event and `currentTarget` are correctly typed."
+      - id: form-data-and-inputs
+        title: "Form data and inputs"
+        objective: "Read form values with typed inputs and `FormData`."
+      - id: validation-at-the-edge
+        title: "Validation at the edge"
+        objective: "Validate user input and narrow `unknown` form data."
+      - id: custom-events
+        title: "Custom events"
+        objective: "Define and dispatch typed `CustomEvent`s."
+      - id: delegation-and-cleanup
+        title: "Delegation and cleanup"
+        objective: "Delegate events and remove listeners to avoid leaks."
+  - id: typing-node
+    part: "In the browser and frameworks"
+    title: "Typing Node"
+    outcome: "Write typed Node.js code, and code that targets both Node and the browser."
+    lessons:
+      - id: the-node-types
+        title: "The Node types"
+        objective: "Install `@types/node`, and set `lib` and `module` for Node."
+      - id: modules-in-node
+        title: "Modules in Node"
+        objective: "Use ESM and CommonJS in Node, and the `node:` protocol."
+      - id: process-and-env
+        title: "process and env"
+        objective: "Read `process.argv` and a typed `process.env`."
+      - id: files-and-paths
+        title: "Files and paths"
+        objective: "Work with `fs`, `fs/promises` and `path` with their types."
+      - id: buffers-and-streams
+        title: "Buffers and streams"
+        objective: "Handle `Buffer` and Node streams in typed code."
+      - id: dual-browser-and-node
+        title: "Dual browser and Node"
+        objective: "Write code that runs in both, guarding environment-specific APIs."
+  # --------------------------------------------------- Part 7: Engineering a real project
+  - id: the-project-layout
+    part: "Engineering a real project"
+    title: "The project layout"
+    outcome: "Lay out a package the way the ecosystem expects, with a correct package.json."
+    lessons:
+      - id: package-json-essentials
+        title: "package.json essentials"
+        objective: "Set `name`, `version`, `type` and the entry points."
+      - id: the-exports-field
+        title: "The exports field"
+        objective: "Define entry points and conditions with the `exports` map."
+      - id: types-in-package-json
+        title: "types in package.json"
+        objective: "Point tools at your types with `types` and `typesVersions`."
+      - id: src-and-dist
+        title: "src and dist"
+        objective: "Separate source from built output, and decide what to publish."
+      - id: scripts-and-tooling
+        title: "Scripts and tooling"
+        objective: "Wire up `scripts` for build, test, lint and typecheck."
+      - id: workspaces-intro
+        title: "Workspaces"
+        objective: "Lay out a workspace for more than one package."
+  - id: tsconfig-in-depth
+    part: "Engineering a real project"
+    title: "tsconfig in depth"
+    outcome: "Configure the compiler deliberately, flag by flag, for the project you are building."
+    lessons:
+      - id: the-tsconfig-shape
+        title: "The tsconfig shape"
+        objective: "Structure `tsconfig.json` with `compilerOptions`, `include` and `extends`."
+      - id: target-and-lib
+        title: "target and lib"
+        objective: "Choose `target` and `lib`, and what each enables and down-levels."
+      - id: the-strict-family
+        title: "The strict family"
+        objective: "Turn on `strict`, and understand each flag it bundles."
+      - id: extra-safety-flags
+        title: "Extra safety flags"
+        objective: "Add `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` and friends."
+      - id: emit-and-isolation
+        title: "Emit and isolation"
+        objective: "Control emit with `noEmit`, `isolatedModules` and `erasableSyntaxOnly`."
+      - id: paths-and-baseurl
+        title: "paths and baseUrl"
+        objective: "Map import paths with `paths`, and the trade-offs."
+  - id: module-resolution
+    part: "Engineering a real project"
+    title: "Module resolution"
+    outcome: "Understand how TypeScript and the runtime find modules, and configure it right."
+    lessons:
+      - id: resolution-strategies
+        title: "Resolution strategies"
+        objective: "Compare `node16`, `nodenext`, `bundler` and classic resolution."
+      - id: extensions-and-specifiers
+        title: "Extensions and specifiers"
+        objective: "Write import specifiers that satisfy ESM and the resolver."
+      - id: conditions-and-exports
+        title: "Conditions and exports"
+        objective: "Resolve through `exports` conditions like `import`, `require` and `types`."
+      - id: esm-and-commonjs-interop
+        title: "ESM and CommonJS interop"
+        objective: "Bridge ESM and CommonJS, and what `esModuleInterop` does."
+      - id: paths-vs-real-resolution
+        title: "paths versus real resolution"
+        objective: "Know why `paths` needs a bundler or runtime loader to match."
+      - id: debugging-resolution
+        title: "Debugging resolution"
+        objective: "Diagnose a resolution failure with `--traceResolution`."
+  - id: building-and-bundling
+    part: "Engineering a real project"
+    title: "Building and bundling"
+    outcome: "Produce JavaScript and declarations with the right tool, including dual ESM and CJS."
+    lessons:
+      - id: tsc-as-a-build
+        title: "tsc as a build"
+        objective: "Build with `tsc`, and the native `tsc` in TypeScript 7."
+      - id: bundlers
+        title: "Bundlers"
+        objective: "Bundle with esbuild, tsup or Rollup, and when a bundler beats `tsc`."
+      - id: dual-esm-and-cjs
+        title: "Dual ESM and CJS"
+        objective: "Ship both module formats from one source."
+      - id: emitting-types
+        title: "Emitting types"
+        objective: "Emit and bundle `.d.ts` for consumers."
+      - id: source-maps
+        title: "Source maps"
+        objective: "Generate source maps and ship them responsibly."
+      - id: build-performance
+        title: "Build performance"
+        objective: "Speed up builds with incremental builds and the native compiler."
+  - id: project-references-and-monorepos
+    part: "Engineering a real project"
+    title: "Project references and monorepos"
+    outcome: "Split a large codebase into referenced projects and manage it as a monorepo."
+    lessons:
+      - id: composite-projects
+        title: "Composite projects"
+        objective: "Turn on `composite` and reference one project from another."
+      - id: build-mode
+        title: "Build mode"
+        objective: "Build a graph of projects with `tsc --build`."
+      - id: layering-references
+        title: "Layering references"
+        objective: "Design project boundaries that keep builds fast."
+      - id: workspaces-and-package-managers
+        title: "Workspaces and package managers"
+        objective: "Wire references to npm, pnpm or bun workspaces."
+      - id: shared-config
+        title: "Shared config"
+        objective: "Share `tsconfig` bases across packages with `extends`."
+      - id: monorepo-pitfalls
+        title: "Monorepo pitfalls"
+        objective: "Avoid circular references and stale build info."
+  - id: testing
+    part: "Engineering a real project"
+    title: "Testing"
+    outcome: "Test TypeScript code and its types, and keep tests fast and typed."
+    lessons:
+      - id: a-test-runner
+        title: "A test runner"
+        objective: "Run typed tests with Vitest."
+      - id: writing-typed-tests
+        title: "Writing typed tests"
+        objective: "Write tests with typed fixtures and assertions."
+      - id: mocking-and-spies
+        title: "Mocking and spies"
+        objective: "Type mocks and spies without losing safety."
+      - id: testing-async-code
+        title: "Testing async code"
+        objective: "Test promises, timers and async iterators."
+      - id: testing-the-types
+        title: "Testing the types"
+        objective: "Assert type-level behaviour with `expectTypeOf` or `tsd`."
+      - id: coverage-and-ci
+        title: "Coverage and CI"
+        objective: "Measure coverage and run the suite in CI."
+  - id: linting-and-formatting
+    part: "Engineering a real project"
+    title: "Linting and formatting"
+    outcome: "Keep a codebase consistent and safe with a type-aware linter and a formatter."
+    lessons:
+      - id: eslint-and-typescript-eslint
+        title: "ESLint and typescript-eslint"
+        objective: "Set up ESLint with `typescript-eslint`."
+      - id: type-aware-rules
+        title: "Type-aware rules"
+        objective: "Enable type-checked rules and pay their cost knowingly."
+      - id: recommended-rule-sets
+        title: "Recommended rule sets"
+        objective: "Adopt and tune the recommended configs."
+      - id: formatting
+        title: "Formatting"
+        objective: "Format with Prettier or Biome, and separate formatting from linting."
+      - id: custom-rules-and-overrides
+        title: "Custom rules and overrides"
+        objective: "Override rules per path and write a simple custom rule."
+      - id: editor-integration
+        title: "Editor integration"
+        objective: "Wire lint and format into the editor and a pre-commit hook."
+  - id: runtime-validation
+    part: "Engineering a real project"
+    title: "Runtime validation"
+    outcome: "Validate data crossing your program's boundary, and connect it to static types."
+    lessons:
+      - id: why-types-are-not-enough
+        title: "Why types are not enough"
+        objective: "See why static types cannot check `JSON.parse` or a network response."
+      - id: parse-dont-validate
+        title: "Parse, don't validate"
+        objective: "Adopt parse-don't-validate to narrow `unknown` at the edge."
+      - id: using-a-schema-library
+        title: "Using a schema library"
+        objective: "Validate with Zod, and infer static types from a schema."
+      - id: building-a-validator
+        title: "Building a validator"
+        objective: "Build a small typed validator from scratch."
+      - id: error-reporting
+        title: "Error reporting"
+        objective: "Report validation failures usefully."
+      - id: validating-config-and-env
+        title: "Validating config and env"
+        objective: "Validate configuration and the environment at startup."
+  - id: design-and-composition
+    part: "Engineering a real project"
+    title: "Design and composition"
+    outcome: "Structure code well with TypeScript's mix of functional and object-oriented tools."
+    lessons:
+      - id: composition-over-inheritance
+        title: "Composition over inheritance"
+        objective: "Favour composing behaviour over deep class trees."
+      - id: dependency-injection
+        title: "Dependency injection"
+        objective: "Invert dependencies with constructor or function injection, typed."
+      - id: functional-patterns
+        title: "Functional patterns"
+        objective: "Apply immutability, pure functions and `Result` types."
+      - id: modeling-with-types
+        title: "Modeling with types"
+        objective: "Make illegal states unrepresentable with the type system."
+      - id: interfaces-and-boundaries
+        title: "Interfaces and boundaries"
+        objective: "Define clean module boundaries and public types."
+      - id: avoiding-over-abstraction
+        title: "Avoiding over-abstraction"
+        objective: "Keep abstraction proportional to the problem."
+  - id: publishing-a-package
+    part: "Engineering a real project"
+    title: "Publishing a package"
+    outcome: "Publish a typed package to npm that consumers can install and trust."
+    lessons:
+      - id: preparing-to-publish
+        title: "Preparing to publish"
+        objective: "Set `files`, `exports`, `types` and the entry points for release."
+      - id: shipping-types-correctly
+        title: "Shipping types correctly"
+        objective: "Ship types that resolve under every consumer's configuration."
+      - id: versioning-and-semver
+        title: "Versioning and semver"
+        objective: "Version with semver, and what a types change means for it."
+      - id: publishing-and-provenance
+        title: "Publishing and provenance"
+        objective: "Publish with `npm publish`, `--provenance` and 2FA."
+      - id: changelogs-and-releases
+        title: "Changelogs and releases"
+        objective: "Automate versioning and changelogs with Changesets."
+      - id: supporting-consumers
+        title: "Supporting consumers"
+        objective: "Test your published types against real consumer setups."
+  - id: the-native-compiler-and-migration
+    part: "Engineering a real project"
+    title: "The native compiler and migration"
+    outcome: "Understand TypeScript 7's native compiler and move a project from 5.x to 7."
+    lessons:
+      - id: why-a-native-compiler
+        title: "Why a native compiler"
+        objective: "Explain the Go rewrite and the speed it buys."
+      - id: tsc-and-tsgo
+        title: "tsc and tsgo"
+        objective: "Run the native `tsc`, and where the old binary name went."
+      - id: the-6-0-bridge
+        title: "The 6.0 bridge"
+        objective: "Use 6.0 as the migration bridge, where the breaking changes sit."
+      - id: default-and-config-changes
+        title: "Default and config changes"
+        objective: "Handle the `rootDir`, `types` and strictness default changes."
+      - id: running-6-alongside-7
+        title: "Running 6 alongside 7"
+        objective: "Keep TypeScript 6 for tools that need the old compiler API."
+      - id: planning-the-upgrade
+        title: "Planning the upgrade"
+        objective: "Sequence a real 5.x to 7 upgrade."
+  # ----------------------------------------------------------- Part 8: The hard builds
+  - id: a-lexer
+    part: "The hard builds"
+    title: "A lexer"
+    outcome: "Turn source text into a stream of typed tokens by hand."
+    lessons:
+      - id: what-a-lexer-does
+        title: "What a lexer does"
+        objective: "Explain tokenisation and where it sits in a language pipeline."
+      - id: designing-the-token-types
+        title: "Designing the token types"
+        objective: "Model tokens as a discriminated union."
+      - id: scanning-characters
+        title: "Scanning characters"
+        objective: "Walk the input with a cursor, peeking and consuming."
+      - id: recognising-tokens
+        title: "Recognising tokens"
+        objective: "Match numbers, identifiers, strings, operators and whitespace."
+      - id: positions-and-errors
+        title: "Positions and errors"
+        objective: "Track line and column, and report a lexing error."
+      - id: testing-the-lexer
+        title: "Testing the lexer"
+        objective: "Test the tokeniser against known inputs."
+  - id: a-parser
+    part: "The hard builds"
+    title: "A parser"
+    outcome: "Build a recursive-descent parser that turns tokens into a typed AST for a SQL subset."
+    lessons:
+      - id: grammar-and-ast
+        title: "Grammar and AST"
+        objective: "Define a small SQL grammar and model its AST as types."
+      - id: recursive-descent
+        title: "Recursive descent"
+        objective: "Parse by one function per grammar rule."
+      - id: expressions-and-precedence
+        title: "Expressions and precedence"
+        objective: "Parse expressions with correct operator precedence."
+      - id: statements-and-clauses
+        title: "Statements and clauses"
+        objective: "Parse `SELECT` with its clauses into the AST."
+      - id: parse-errors
+        title: "Parse errors"
+        objective: "Produce helpful errors and recover where sensible."
+      - id: testing-the-parser
+        title: "Testing the parser"
+        objective: "Test the parser by asserting on the AST."
+  - id: evaluating-the-ast
+    part: "The hard builds"
+    title: "Evaluating the AST"
+    outcome: "Walk the AST to execute it — a tiny typed query engine over in-memory data."
+    lessons:
+      - id: the-visitor-pattern
+        title: "The visitor pattern"
+        objective: "Walk a typed AST with an exhaustive visitor."
+      - id: evaluating-expressions
+        title: "Evaluating expressions"
+        objective: "Evaluate expressions against a row, with types."
+      - id: executing-a-select
+        title: "Executing a SELECT"
+        objective: "Run `WHERE`, projection and `ORDER BY` over rows."
+      - id: types-through-the-engine
+        title: "Types through the engine"
+        objective: "Keep types sound from AST to result."
+      - id: errors-at-runtime
+        title: "Errors at runtime"
+        objective: "Handle evaluation errors as values."
+      - id: extending-the-engine
+        title: "Extending the engine"
+        objective: "Add a feature end to end, from lexer to result."
+  - id: a-typed-state-machine
+    part: "The hard builds"
+    title: "A typed state machine"
+    outcome: "Build a state machine whose illegal transitions fail to type-check."
+    lessons:
+      - id: states-and-events-as-types
+        title: "States and events as types"
+        objective: "Model states and events as discriminated unions."
+      - id: the-transition-function
+        title: "The transition function"
+        objective: "Write a transition function the compiler checks for exhaustiveness."
+      - id: encoding-allowed-transitions
+        title: "Encoding allowed transitions"
+        objective: "Encode the transition table in types so wrong ones are errors."
+      - id: guards-and-actions
+        title: "Guards and actions"
+        objective: "Add typed guards and side-effecting actions."
+      - id: hierarchical-and-parallel
+        title: "Hierarchical and parallel states"
+        objective: "Extend to nested and parallel states."
+      - id: testing-the-machine
+        title: "Testing the machine"
+        objective: "Test transitions and prove illegal ones do not compile."
+  - id: a-typed-sdk-client
+    part: "The hard builds"
+    title: "A typed SDK client"
+    outcome: "Build a typed HTTP SDK — endpoints as types, runtime validation, ergonomic calls."
+    lessons:
+      - id: designing-the-surface
+        title: "Designing the surface"
+        objective: "Design a typed client surface from an API's endpoints."
+      - id: a-typed-fetch-wrapper
+        title: "A typed fetch wrapper"
+        objective: "Wrap `fetch` so method, path, body and response are typed."
+      - id: endpoints-as-types
+        title: "Endpoints as types"
+        objective: "Describe endpoints as types and derive the call signatures."
+      - id: runtime-validation-of-responses
+        title: "Runtime validation of responses"
+        objective: "Validate responses at runtime and narrow to the typed result."
+      - id: errors-auth-and-retries
+        title: "Errors, auth and retries"
+        objective: "Model HTTP errors, auth and retries in the types."
+      - id: publishing-the-sdk
+        title: "Publishing the SDK"
+        objective: "Package and publish the SDK with correct types."
+  - id: codegen
+    part: "The hard builds"
+    title: "Code generation"
+    outcome: "Generate types and a client from a schema, instead of writing them by hand."
+    lessons:
+      - id: why-generate
+        title: "Why generate"
+        objective: "See where codegen beats hand-written types."
+      - id: reading-a-schema
+        title: "Reading a schema"
+        objective: "Parse an OpenAPI or JSON-Schema source into a model."
+      - id: emitting-types
+        title: "Emitting types"
+        objective: "Generate `.ts` types from the model."
+      - id: emitting-a-client
+        title: "Emitting a client"
+        objective: "Generate typed client functions from the endpoints."
+      - id: keeping-it-in-sync
+        title: "Keeping it in sync"
+        objective: "Wire codegen into the build so types never drift."
+      - id: generated-vs-handwritten
+        title: "Generated versus hand-written"
+        objective: "Blend generated code with hand-written ergonomics."
+  - id: the-compiler-api
+    part: "The hard builds"
+    title: "The compiler API"
+    outcome: "Use the TypeScript compiler API to read, check and transform code programmatically."
+    lessons:
+      - id: the-compiler-api-surface
+        title: "The compiler API surface"
+        objective: "Load the API, including the 7.1 split entry points, and create a `Program`."
+      - id: walking-the-ast
+        title: "Walking the AST"
+        objective: "Visit the compiler's AST and read node kinds."
+      - id: the-type-checker
+        title: "The type checker"
+        objective: "Ask the `TypeChecker` about symbols and types."
+      - id: transformers
+        title: "Transformers"
+        objective: "Write a transformer that rewrites the AST on emit."
+      - id: the-language-service
+        title: "The language service"
+        objective: "Drive editor features through the language-service API."
+      - id: a-small-codemod
+        title: "A small codemod"
+        objective: "Build a working codemod over a codebase."
+  - id: a-cli-tool
+    part: "The hard builds"
+    title: "A CLI tool"
+    outcome: "Tie it together: a typed, tested, published command-line tool."
+    lessons:
+      - id: argv-and-parsing
+        title: "argv and parsing"
+        objective: "Parse arguments with `util.parseArgs` into a typed config."
+      - id: typed-configuration
+        title: "Typed configuration"
+        objective: "Load and validate config files and the environment."
+      - id: the-command-structure
+        title: "The command structure"
+        objective: "Structure subcommands with typed handlers."
+      - id: output-and-errors
+        title: "Output and errors"
+        objective: "Print typed output and exit codes, and handle errors."
+      - id: packaging-a-bin
+        title: "Packaging a bin"
+        objective: "Expose a `bin`, and make it runnable with a shebang."
+      - id: shipping-the-cli
+        title: "Shipping the CLI"
+        objective: "Build, test and publish the CLI."
