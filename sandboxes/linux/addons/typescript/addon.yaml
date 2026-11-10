@@ -29,7 +29,11 @@ install: |
   # .ts file directly, Vitest for the testing module, ESLint with typescript-eslint for the linting
   # module, Biome as the formatter/alternative linter, and Zod for the runtime-validation lessons.
   echo "Installing the TypeScript 7 toolchain, the test runner, the linter and a validator"
-  npm install -g --no-fund --no-audit \
+  # --legacy-peer-deps because typescript-eslint's published peer range still caps TypeScript below
+  # 6.1 and so refuses to resolve against typescript@7, even though it parses and runs against 7 at
+  # runtime (it prints a "not officially supported" warning, which the linting lessons show as-is).
+  # Without this flag the whole global install aborts with ERESOLVE.
+  npm install -g --no-fund --no-audit --legacy-peer-deps \
     typescript@7 tsx vitest eslint typescript-eslint @biomejs/biome zod
   # TypeScript 6 beside 7 under the name `typescript6`, for the tools and the compiler-api lesson
   # that still want the 6.x API. `tsc6` resolves to it.
