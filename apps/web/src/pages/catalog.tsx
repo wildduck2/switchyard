@@ -190,10 +190,10 @@ function CourseCard({ course }: { course: Course }) {
   )
 }
 
-function Grid({ title, list }: { title: string; list: Course[] }) {
+function Grid({ title, list }: { title?: string; list: Course[] }) {
   return (
     <section className="flex flex-col gap-4">
-      <h2 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{title}</h2>
+      {title && <h3 className="text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{title}</h3>}
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
         {list.map((c) => (
           <CourseCard key={c.id} course={c} />
@@ -208,27 +208,27 @@ const WHY: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: TerminalIcon,
     title: "A real terminal",
-    body: "A full shell in a private sandbox with the actual tools installed — not a canned console that only takes the expected keystrokes.",
+    body: "A full shell in a private sandbox, with the real tools already installed.",
   },
   {
     icon: CircleCheckIcon,
     title: "Graded on what you ran",
-    body: "Exams read the state you left behind: the container you built, the table you migrated. No multiple choice.",
+    body: "The exam reads the state you left: the container you built, the table you migrated.",
   },
   {
     icon: FlaskConicalIcon,
     title: "Short lessons, real labs",
-    body: "A few minutes of reading, then a task you run yourself. You learn each tool by using it, start to finish.",
+    body: "A few minutes of reading, then a task you run yourself.",
   },
   {
     icon: ServerIcon,
-    title: "On your own machine",
-    body: "The sandbox is yours and private. Break things, reset, and try again — nothing you do here leaves your laptop.",
+    title: "Yours and private",
+    body: "The sandbox lives on your machine. Break it, reset, and try again.",
   },
   {
     icon: LibraryBigIcon,
     title: "Courses that go deep",
-    body: "Docker, Rust, Git, SQL, TypeScript, Linux — each a full track from the first command to real fluency.",
+    body: "Each one is a full course, not a crash course, from first command to fluent.",
   },
 ]
 
@@ -241,8 +241,7 @@ function WhySection() {
           <div className="flex flex-col justify-center gap-4 md:pr-6">
             <h2 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Why learn here</h2>
             <p className="leading-7 text-muted-foreground">
-              Most courses have you read about a tool. Here you open a real terminal and use it, then an exam checks what you actually did. The reading is
-              short; the doing is the point.
+              Most courses have you read about a tool. Here you open a terminal and use it, and the exam grades what you actually did.
             </p>
           </div>
           {WHY.map((f) => (
@@ -275,7 +274,7 @@ export function CatalogPage() {
             <Marker>Dive in and run it.</Marker>
           </h1>
           <p className="max-w-xl text-base leading-7 text-muted-foreground md:text-lg">
-            Short lessons, a real terminal in a private sandbox on your own machine, and exams that grade what you actually ran.
+            Short lessons, a real terminal in a private sandbox, and exams that grade what you actually ran.
           </p>
           <p className="text-sm text-muted-foreground tabular-nums">
             {courses.length} courses · {lessons.toLocaleString()} lessons · graded on a real machine
@@ -296,9 +295,15 @@ export function CatalogPage() {
       <WhySection />
 
       <section id="courses" className="scroll-mt-20 border-t bg-background">
-        <div className={cn(PAGE, "flex flex-col gap-12 py-14 md:py-16")}>
+        <div className={cn(PAGE, "flex flex-col gap-10 py-16 md:py-20")}>
+          <div className="flex flex-col gap-3">
+            <h2 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Pick a course</h2>
+            <p className="max-w-xl leading-7 text-muted-foreground">
+              Each runs in the sandbox and ends with a graded exam. Enroll to keep your place, or dive straight in.
+            </p>
+          </div>
           {mine.length > 0 && <Grid title="Your courses" list={mine} />}
-          {rest.length > 0 && <Grid title={mine.length > 0 ? "More courses" : "Courses"} list={rest} />}
+          {rest.length > 0 && <Grid title={mine.length > 0 ? "More courses" : undefined} list={rest} />}
         </div>
       </section>
     </div>

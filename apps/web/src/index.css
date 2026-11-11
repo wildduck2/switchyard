@@ -321,12 +321,15 @@ main [data-card] {
 .landing {
   --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
   --marker: #f7e14b;
-  --hill: #18181b;
-  --contour: #73737c;
+  /* light: deep ink hills on white, with a mid-grey ridge line */
+  --hill: #1c1c24;
+  --contour: #6d6d7a;
 }
 .dark .landing {
-  --hill: #0b0b0e;
-  --contour: #52525b;
+  /* dark: a dusk slate that sits ABOVE the near-black background so the hills still read,
+     with a lighter ridge line on top */
+  --hill: #2a2a35;
+  --contour: #64647a;
 }
 .landing :is(h1, h2, h3),
 .landing .font-display {
