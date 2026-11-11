@@ -15,4 +15,4 @@ with the capture tools, then `bun run verify`.
 
 ## The list
 
-- system-security/selinux
+Nothing is left: every lesson has been run in the virtual machine and its tasks have passed.

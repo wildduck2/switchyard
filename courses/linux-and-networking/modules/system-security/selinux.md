@@ -97,36 +97,39 @@ $ id -Z
 unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023
 
 $ ls -Z /etc/passwd /etc/shadow
-system_u:object_r:passwd_file_t:s0 /etc/passwd
-     system_u:object_r:shadow_t:s0 /etc/shadow
+system_u:object_r:passwd_file_t:s0 /etc/passwd       system_u:object_r:shadow_t:s0 /etc/shadow
 
 $ ps -eZ | grep -E 'sshd|chronyd' | head -n 3
-system_u:system_r:sshd_t:s0-s0:c0.c1023 1043 ?   00:00:00 sshd
-system_u:system_r:chronyd_t:s0      803 ?        00:00:00 chronyd
-unconfined_u:unconfined_r:unconfined_t:s0-s0:c0.c1023 1311 ? 00:00:00 sshd-session
+system_u:system_r:chronyd_t:s0      827 ?        00:00:00 chronyd
+system_u:system_r:sshd_t:s0-s0:c0.c1023 867 ?    00:00:00 sshd
+system_u:system_r:sshd_session_t:s0-s0:c0.c1023 1539 ? 00:00:00 sshd-session
 ```
 
 A context has four fields, `user:role:type:level`:
 
 - **user**: an SELinux user, not a Linux one; `semanage login -l` shows which Linux users map to which. `system_u` is for system processes and files, `unconfined_u` for people.
 - **role**: which types the user may run as. Files have `object_r`.
-- **type**: what the targeted policy's rules are written about. A process's type is also called its **domain**; `sshd_t` and `chronyd_t` are confined, `unconfined_t` isn't.
+- **type**: what the targeted policy's rules are written about. A process's type is also called its **domain**; `sshd_t`, `sshd_session_t` and `chronyd_t` are confined, and your shell's `unconfined_t` isn't.
 - **level**: `s0` with categories such as `c0.c1023`. Most rules ignore it; virtual machines and containers get a category each, so that one can't touch another's files even though both are the same type.
 
 A process's domain comes from the file it runs: the policy says that `init_t` running a file labelled `sshd_exec_t` becomes `sshd_t`. This is a **domain transition**, and it's why a daemon started by `systemd` is confined and the same program started from your shell isn't. To see the rules, `sesearch` from setools reads the loaded policy:
 
 ```console runnable
 $ sesearch -A -s httpd_t -t httpd_sys_content_t -c file
-allow httpd_t httpd_sys_content_t:file { getattr ioctl lock map open read };
+allow domain file_type:file map; [ domain_can_mmap_files ]:True
 allow httpd_t httpd_content_type:file { getattr ioctl lock map open read };
+allow httpd_t httpdcontent:file { append create getattr ioctl link lock open read rename setattr unlink watch watch_reads write }; [ ( httpd_builtin_scripting && httpd_unified && httpd_enable_cgi ) ]:True
+allow httpd_t httpdcontent:file { execute getattr ioctl map open read }; [ ( httpd_builtin_scripting && httpd_unified && httpd_enable_cgi ) ]:True
 
 $ seinfo | grep -E 'Types:|Allow:|Booleans:'
-   Types:             5145    Attributes:          261
-   Allow:           65847    Neverallow:            0
-   Booleans:          359    Default Cast:          0
+  Types:              4669    Attributes:          245
+  Booleans:            314    Cond. Expr.:         339
+  Allow:             57536    Neverallow:            0
 ```
 
-Five thousand types, and tens of thousands of rules. Nobody writes this; the policy comes with the distribution, and an administrator's job is to put the right labels on things and switch on the parts it has switched off.
+None of the four names `httpd_sys_content_t` itself. Rules are mostly written for **attributes**, named groups of types: `httpd_content_type` is every kind of web content, `domain` every process type and `file_type` every file type, and `seinfo -a httpd_content_type -x` lists an attribute's members. A rule followed by brackets is **conditional**: it applies only while the expression in them is true, and the names in it are booleans, which come later in this lesson. `domain_can_mmap_files` and `httpd_unified` are off, so the second line is the one that lets the web server read its pages.
+
+Nearly five thousand types, and tens of thousands of rules. Nobody writes this; the policy comes with the distribution, and an administrator's job is to put the right labels on things and switch on the parts it has switched off.
 
 ## A web server
 
@@ -143,7 +146,7 @@ $ curl -s localhost
 hello
 
 $ ps -eZ | grep -m1 httpd
-system_u:system_r:httpd_t:s0     1502 ?        00:00:00 httpd
+system_u:system_r:httpd_t:s0       1954 ?        00:00:01 httpd
 
 $ ls -Z /var/www/html/index.html
 unconfined_u:object_r:httpd_sys_content_t:s0 /var/www/html/index.html
@@ -157,7 +160,7 @@ $ echo 'about us' > about.html
 $ sudo mv about.html /var/www/html/
 
 $ ls -lZ /var/www/html/about.html
--rw-r--r--. 1 learner learner unconfined_u:object_r:user_home_t:s0 9 Nov  8 10:14 /var/www/html/about.html
+-rw-r--r--. 1 learner learner unconfined_u:object_r:user_home_t:s0 9 Nov 11 03:31 /var/www/html/about.html
 
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost/about.html
 403
@@ -171,7 +174,7 @@ SELinux's refusals are `AVC` records in the audit log, as AppArmor's were, named
 
 ```console runnable
 $ sudo ausearch -m AVC -ts recent -i | grep 'avc:' | tail -n 1
-type=AVC msg=audit(11/08/2026 10:14:31.208:342) : avc:  denied  { read } for  pid=1505 comm=httpd name=about.html dev="vda4" ino=8913061 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
+type=AVC msg=audit(11/11/2026 03:31:15.805:223) : avc:  denied  { read } for  pid=1956 comm=httpd name=about.html dev="vda4" ino=8803211 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
 ```
 
 - **`denied { read }`**: the permission refused.
@@ -181,16 +184,19 @@ type=AVC msg=audit(11/08/2026 10:14:31.208:342) : avc:  denied  { read } for  pi
 `-ts recent` is the last ten minutes. **`audit2why`** reads a denial and says why the policy refused it:
 
 ```console runnable
-$ sudo ausearch -m AVC -ts recent | audit2why | head -n 8
-type=AVC msg=audit(1794132871.208:342): avc:  denied  { read } for  pid=1505 comm="httpd" name="about.html" dev="vda4" ino=8913061 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
+$ sudo ausearch -m AVC -ts recent | audit2why | head -n 9
+type=AVC msg=audit(1794367875.805:223): avc:  denied  { read } for  pid=1956 comm="httpd" name="about.html" dev="vda4" ino=8803211 scontext=system_u:system_r:httpd_t:s0 tcontext=unconfined_u:object_r:user_home_t:s0 tclass=file permissive=0
 
 	Was caused by:
-		Missing type enforcement (TE) allow rule.
+	The boolean httpd_read_user_content was set incorrectly.
+	Description:
+	Allow httpd to read user content
 
-		You can use audit2allow to generate a loadable module to allow this access.
+	Allow access by executing:
+	# setsebool -P httpd_read_user_content 1
 ```
 
-That suggestion is the wrong fix here, and why comes after the right one. Red Hat also has **`sealert`**, from the `setroubleshoot` packages, which reads the same denials and suggests a fix for each, more usefully.
+It names a **boolean**, a switch in the policy, that would allow the read: `httpd_read_user_content`. That would serve the page, and let the web server read every file in every home, to fix one file with the wrong label. A denial with no boolean says *Missing type enforcement (TE) allow rule* instead, and suggests `audit2allow`, which is the wrong fix more often still; why comes at the end of the lesson. Red Hat also has **`sealert`**, from the `setroubleshoot` packages, which reads the same denials and suggests a fix for each, more usefully.
 
 Before fixing anything, permissive mode answers whether SELinux is the cause at all:
 
@@ -282,7 +288,7 @@ Some rules are switched off by default and switched on by name, with **booleans*
 
 ```console runnable
 $ getsebool -a | wc -l
-359
+314
 
 $ getsebool -a | grep -E '^httpd_(enable_homedirs|can_network_connect|can_sendmail) '
 httpd_can_network_connect --> off
@@ -308,14 +314,21 @@ unconfined_u:object_r:httpd_user_content_t:s0 /home/learner/public_html
 $ curl -s -o /dev/null -w '%{http_code}\n' localhost/~learner/
 403
 
-$ sudo ausearch -m AVC -ts recent | audit2why | grep -B 1 -A 2 'The boolean' | head -n 4
-	Was caused by:
-	The boolean httpd_enable_homedirs was set incorrectly.
+$ sudo ausearch -m AVC -ts recent | audit2why | grep -A 10 'One of the following' | tail -n 11
+	One of the following booleans was set incorrectly.
 	Description:
 	Allow httpd to enable homedirs
+
+	Allow access by executing:
+	# setsebool -P httpd_enable_homedirs 1
+	Description:
+	Allow httpd to unified
+
+	Allow access by executing:
+	# setsebool -P httpd_unified 1
 ```
 
-The label is already right: the policy names `public_html`, and gives a directory of that name in a home `httpd_user_content_t` when it's made. What's missing is the rule, and `audit2why` names the boolean that has it:
+The label is already right: the policy names `public_html`, and gives a directory of that name in a home `httpd_user_content_t` when it's made. What's missing is the rule. `-ts recent` still has the denial for `about.html` from before, so `grep` picks out this one's advice; the web server's `getattr` was refused twice, and `tail` keeps the advice for the second. Either boolean would serve the page. `httpd_enable_homedirs` lets the web server read what's in `public_html`; `httpd_unified` lets it read, write and run all of its content types alike, the pages and the scripts and the data they write, which the policy keeps apart for good reason. The narrow one:
 
 ```console runnable
 $ sudo setsebool -P httpd_enable_homedirs on
@@ -323,12 +336,12 @@ $ sudo setsebool -P httpd_enable_homedirs on
 $ curl -s localhost/~learner/
 my page
 
-$ sesearch -A -b httpd_enable_homedirs -c dir | head -n 2
-allow httpd_t home_root_t:dir { getattr ioctl lock open read search };
-allow httpd_t user_home_dir_t:dir { getattr ioctl lock open read search };
+$ sesearch -A -s httpd_t -t httpd_user_content_t -b httpd_enable_homedirs -c file
+allow httpd_t httpd_user_content_type:file map; [ httpd_enable_homedirs ]:True
+allow httpd_t httpd_user_content_type:file { getattr ioctl lock open read }; [ httpd_enable_homedirs ]:True
 ```
 
-**`setsebool`** without `-P` changes the boolean until the next boot; with it, in the policy store for good. `sesearch -b` shows the rules a boolean switches on.
+**`setsebool`** without `-P` changes the boolean until the next boot; with it, in the policy store for good. `sesearch -b` shows the rules a boolean switches on, here the ones for the files in `public_html`; without `-t` the list goes on to homes on NFS and Samba, which other booleans have to allow as well.
 
 ## Ports
 
@@ -337,6 +350,7 @@ Ports have labels too, and a confined daemon may only listen on the ones its pol
 ```console runnable
 $ sudo semanage port -l | grep -E '^(http|ssh)_port_t '
 http_port_t                    tcp      80, 81, 443, 488, 8008, 8009, 8443, 9000
+http_port_t                    udp      80, 443
 ssh_port_t                     tcp      22
 
 $ sudo semanage port -l | grep -c -w 8090
@@ -353,10 +367,10 @@ $ sudo journalctl -u httpd -o cat --no-pager | grep -m1 8090
 (13)Permission denied: AH00072: make_sock: could not bind to address [::]:8090
 
 $ sudo ausearch -m AVC -ts recent -i | grep 'avc:' | tail -n 1
-type=AVC msg=audit(11/08/2026 10:21:07.540:389) : avc:  denied  { name_bind } for  pid=1688 comm=httpd src=8090 scontext=system_u:system_r:httpd_t:s0 tcontext=system_u:object_r:unreserved_port_t:s0 tclass=tcp_socket permissive=0
+type=AVC msg=audit(11/11/2026 03:32:41.094:387) : avc:  denied  { name_bind } for  pid=2695 comm=httpd src=8090 scontext=system_u:system_r:httpd_t:s0 tcontext=system_u:object_r:unreserved_port_t:s0 tclass=tcp_socket permissive=0
 ```
 
-Root started it, and *Permission denied* for a port above 1024 is SELinux: 8090 has no type of its own, so it's an `unreserved_port_t`, and `httpd_t` may bind only `http_port_t`. Label it:
+Root started the server, and *Permission denied* for a port above 1024 is SELinux: 8090 has no type of its own, so it's an `unreserved_port_t`, and `httpd_t` may bind only `http_port_t`, whose TCP ports are in the first line; the `udp` line is for HTTP/3, which runs over UDP. Label it:
 
 ```console runnable
 $ sudo semanage port -a -t http_port_t -p tcp 8090
@@ -375,22 +389,22 @@ hello
 
 ```console runnable
 $ sudo ausearch -m AVC -ts today | audit2allow | grep -v -e '^$' -e '^#='
-#!!!! This avc can be allowed using the boolean 'httpd_enable_homedirs'
-allow httpd_t user_home_dir_t:dir search;
-#!!!! This avc can be allowed using one of the these booleans:
-#     httpd_read_user_content, httpd_enable_homedirs
-allow httpd_t user_home_t:file read;
+#!!!! This avc is allowed in the current policy
+allow httpd_t httpd_user_content_t:file getattr;
 #!!!! This avc can be allowed using the boolean 'nis_enabled'
 allow httpd_t unreserved_port_t:tcp_socket name_bind;
-allow httpd_t var_t:file { getattr open read };
+#!!!! This avc can be allowed using the boolean 'httpd_read_user_content'
+allow httpd_t user_home_t:file { map open read };
+allow httpd_t var_t:file getattr;
 ```
 
-`-ts today` is everything since midnight, so that's every denial in this lesson, and every rule is wider than the problem it came from. The web server could read every file in every home, everything labelled `var_t`, and listen on any of tens of thousands of ports; the booleans it suggests are as wide, since `nis_enabled` lets every confined service bind any unreserved port. Each denial was SELinux working, and each had a narrow fix: a label, a boolean, a port. `audit2allow -M NAME` writes such rules as a policy module, and `semodule -i NAME.pp` loads it, and that is right only for software the policy has never heard of, after reading every line of the `NAME.te` it writes. `semodule -l` lists the modules loaded.
+`-ts today` is everything since midnight, so that's every denial in this lesson. The first is the home page's, which the boolean now allows. Each of the others is wider than the problem it came from: the web server could read every file in every home, look up every file labelled `var_t`, and listen on any of tens of thousands of ports; the booleans it suggests are as wide, since `nis_enabled` lets every confined service bind any unreserved port. Each denial was SELinux working, and each had a narrow fix: a label, a boolean, a port. `audit2allow -M NAME` writes such rules as a policy module, and `semodule -i NAME.pp` loads it, and that is right only for software the policy has never heard of, after reading every line of the `NAME.te` it writes. `semodule -l` lists the modules loaded.
 
 Leave the machine, and stop it: `vm stop` throws away everything this lesson changed, and the next `vm` boots Ubuntu again.
 
 ```console runnable
 $ exit
+logout
 
 $ vm stop
 ```
@@ -565,7 +579,7 @@ solution: |
 id: se-homedirs
 title: Home pages
 goal: |
-  In the Rocky Linux machine, `httpd` has UserDir switched on, and `learner` has a page in `~/public_html`, but `http://localhost/~learner/` answers 403. Find the denial, and make the page served with SELinux enforcing, across reboots, without loading a policy module.
+  In the Rocky Linux machine, `httpd` has UserDir switched on, and `learner` has a page in `~/public_html`, but `http://localhost/~learner/` answers 403. Find the denial, and make the page served with SELinux enforcing, across reboots, without loading a policy module, and with the narrower of the two booleans `audit2why` offers.
 
   The check reboots it.
 setup: |
