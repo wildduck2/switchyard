@@ -1,8 +1,9 @@
-import { DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
+import { ChevronDownIcon, DownloadIcon, Trash2Icon, UploadIcon } from "lucide-react"
 import { useRef, useState } from "react"
 
 import { useScrollable } from "@/lib/use-scrollable"
 import { Button } from "@/ui/button"
+import { Collapse } from "@/ui/collapse"
 import { examKey, lessonKey } from "@/content"
 import { bestAttempt, progress, useProgress } from "@/progress/store"
 import type { Course } from "@switchyard/kit/types"
@@ -46,64 +47,75 @@ function CourseStats({ course }: { course: Course }) {
       }),
   )
   const scroll = useScrollable<HTMLDivElement>("Progress by module", rows)
+  // collapsed by default: a course's module table is long, so the shelf reads as a list of courses
+  // with their progress, and a course opens to its module-by-module breakdown
+  const [open, setOpen] = useState(false)
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border bg-card p-6">
-      <div className="flex flex-col gap-3">
+    <section className="overflow-hidden rounded-2xl border bg-card">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="flex w-full flex-col gap-3 p-6 text-start transition-colors hover:bg-muted/30"
+      >
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
           <h2 className="flex items-center gap-2 text-lg font-semibold tracking-tight">
             <CourseIcon icon={course.icon} brand className="size-5" />
             {course.title}
           </h2>
-          <span className="text-sm text-muted-foreground tabular-nums">
+          <span className="flex items-center gap-2 text-sm text-muted-foreground tabular-nums">
             {p.done} of {p.ready} lessons done
+            <ChevronDownIcon className={cn("size-4 transition-transform duration-200", open && "rotate-180")} />
           </span>
         </div>
         <ProgressBar value={p.ready ? p.done / p.ready : 0} label={`${course.title} progress`} />
-      </div>
-      <div
-        {...scroll}
-        className="overflow-x-auto rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
-      >
-        <table className="w-full text-sm">
-          <thead className="bg-muted/50 text-start text-xs text-muted-foreground">
-            <tr>
-              <th className="px-3 py-2 text-start font-medium">Module</th>
-              <th className="px-3 py-2 text-end font-medium">Lessons</th>
-              <th className="px-3 py-2 text-end font-medium">Answers right</th>
-              <th className="px-3 py-2 text-end font-medium">Exam theory</th>
-              <th className="px-3 py-2 text-end font-medium">Exam practical</th>
-            </tr>
-          </thead>
-          <tbody className="tabular-nums">
-            {rows.map((r) => (
-              <tr key={r.id} className="border-t">
-                <td className="px-3 py-2">
-                  <a href={`#/learn/${course.id}/${r.id}`} className="hover:underline">
-                    {r.title}
-                  </a>
-                </td>
-                <td className="px-3 py-2 text-end">
-                  {r.done}/{r.ready}
-                </td>
-                <td className="px-3 py-2 text-end">
-                  {r.items}
-                  {r.assisted > 0 && <span className="text-muted-foreground"> ({r.assisted} with help)</span>}
-                </td>
-                <td className="px-3 py-2 text-end">
-                  {r.theory === null ? (
-                    "–"
-                  ) : (
-                    <>
-                      {r.theory}%<span className="text-muted-foreground">{` · ${r.attempts} ${r.attempts === 1 ? "try" : "tries"}`}</span>
-                    </>
-                  )}
-                </td>
-                <td className="px-3 py-2 text-end">{r.practicalPassed ? "Passed" : r.practical ? `${r.practical} done` : "–"}</td>
+      </button>
+      <Collapse open={open}>
+        <div
+          {...scroll}
+          className="mx-6 mb-6 overflow-x-auto rounded-lg border focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:outline-none"
+        >
+          <table className="w-full text-sm">
+            <thead className="bg-muted/50 text-start text-xs text-muted-foreground">
+              <tr>
+                <th className="px-3 py-2 text-start font-medium">Module</th>
+                <th className="px-3 py-2 text-end font-medium">Lessons</th>
+                <th className="px-3 py-2 text-end font-medium">Answers right</th>
+                <th className="px-3 py-2 text-end font-medium">Exam theory</th>
+                <th className="px-3 py-2 text-end font-medium">Exam practical</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody className="tabular-nums">
+              {rows.map((r) => (
+                <tr key={r.id} className="border-t">
+                  <td className="px-3 py-2">
+                    <a href={`#/learn/${course.id}/${r.id}`} className="hover:underline">
+                      {r.title}
+                    </a>
+                  </td>
+                  <td className="px-3 py-2 text-end">
+                    {r.done}/{r.ready}
+                  </td>
+                  <td className="px-3 py-2 text-end">
+                    {r.items}
+                    {r.assisted > 0 && <span className="text-muted-foreground"> ({r.assisted} with help)</span>}
+                  </td>
+                  <td className="px-3 py-2 text-end">
+                    {r.theory === null ? (
+                      "–"
+                    ) : (
+                      <>
+                        {r.theory}%<span className="text-muted-foreground">{` · ${r.attempts} ${r.attempts === 1 ? "try" : "tries"}`}</span>
+                      </>
+                    )}
+                  </td>
+                  <td className="px-3 py-2 text-end">{r.practicalPassed ? "Passed" : r.practical ? `${r.practical} done` : "–"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Collapse>
     </section>
   )
 }
