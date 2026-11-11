@@ -5,16 +5,19 @@
  * terminal to it: every line typed ahead while it runs, or waiting to be read when it starts, goes
  * to a command that reads none of them, and the shell never sees them. A slow `sudo systemctl
  * enable --now` lost the line after it that way, `< /dev/null` or not. The Linux course's `lab`
- * runs itself again through sudo, so `lab run`, `lab boot` and `lab stop` do the same: a first
- * `lab run` that boots the lab machine lost the `useradd` lines after it. A bare `lab` is a shell
- * in the machine, and that shell reads the lines.
+ * and `vm` run themselves again through sudo, so their subcommands do the same: a first `lab run`
+ * that boots the lab machine lost the `useradd` lines after it, and a `vm run` the next two `vm
+ * run`s. A bare `lab` or `vm` is a shell in the machine, and that shell reads the lines.
  */
 
+/** vm's subcommands, every one of which runs again through sudo */
+const VM = "boot|run|log|console|type|reboot|shutdown|stop|disk|unplug|monitor|prepare"
+
 /**
- * sudo, or lab's subcommands, as a command: at the start of the line or after a space, ;, &, |, (
- * or `, and before a space (lab's at the end of the line too)
+ * sudo, or lab's or vm's subcommands, as a command: at the start of the line or after a space, ;,
+ * &, |, ( or `, and before a space (lab's and vm's at the end of the line too)
  */
-const sudo = /(^|[\s;&|(`])(sudo\s|lab\s+(run|boot|stop)(\s|$))/
+const sudo = new RegExp(`(^|[\\s;&|(\`])(sudo\\s|lab\\s+(run|boot|stop)(\\s|$)|vm\\s+(${VM})(\\s|$))`)
 
 /** a heredoc's start, << or <<- and its delimiter, quoted or not; <<< is a here-string, which has no lines */
 const heredoc = /(?<!<)<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g

@@ -259,8 +259,9 @@ async function type(node: number, shell: string | undefined, script: string, tim
     // an interactive container may pull an image first; wait for its prompt before typing on
     if (interactive.test(l)) await settle(term, 90_000)
     // sudo would read the next lines into its command's terminal and lose them (typing.ts): wait
-    // until it is done, however long it stays quiet
-    else if (runsSudo[i]) await atPrompt(term, 90_000)
+    // until it is done, however long it stays quiet, for as long as the solution has: a vm reboot
+    // takes two minutes, and a line typed before its prompt is lost
+    else if (runsSudo[i]) await atPrompt(term, timeoutMs)
     else await sleep(250)
   }
   // a command that reads the terminal while it runs, as the dev container CLI does, would swallow

@@ -52,3 +52,25 @@ it("waits after lab run, boot and stop, which run again through sudo, but not af
   // a heredoc lab run opens runs at its delimiter, as sudo's does
   expect(settleAfter(["lab run 'cat > /etc/x' <<'EOF'", "a", "EOF", "ls"])).toEqual([false, false, true, false])
 })
+
+it("waits after vm's commands, which run again through sudo, but not after a bare vm, whose shell reads the lines", () => {
+  expect(
+    settleAfter([
+      "vm run 'systemctl get-default > /home/learner/default-target.txt'",
+      "vm boot --uefi",
+      "vm boot --disk data:1G:virtio",
+      "vm reboot",
+      "vm stop",
+      "vm shutdown",
+      "vm log | tail -n 5",
+      "vm type 'root'",
+      "vm disk extra 1G",
+      "vm unplug extra",
+      "vm monitor 'info block'",
+      "cd ~/lab && vm run 'ls'",
+      "vm",
+      "ls -l vm.img",
+      "lvm run x",
+    ]),
+  ).toEqual([true, true, true, true, true, true, true, true, true, true, true, true, false, false, false])
+})
