@@ -386,27 +386,56 @@ main [data-card] {
   }
 }
 
-/* the logo's two end nodes pulse like the signal lamps on a rail switch: slow, and staggered so one
-   leads the other, which reads as a signal running down the track rather than a blinking warning.
-   Only where the mark is given `live` (the top bar and the footer), and still for reduced motion. */
+/* the live mark gathers itself: every rail and node flies in from the offset it carries (--tx/--ty,
+   with a little --rot) and scales up as it lands, until the scattered parts have formed the switch; it
+   holds assembled, then the parts scatter back out and gather again. A few sparks drift around it the
+   whole time. Only where the mark is given `live` (the top bar and the footer), and only with motion
+   allowed; otherwise every part rests in place as the plain solid switch and no sparks show, so the
+   sidebar and reduced-motion both get the plain logo. */
+.mark-part {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mark-dot {
+  opacity: 0;
+}
 @media (prefers-reduced-motion: no-preference) {
-  .mark-live .mark-node {
+  .mark-live .mark-part {
+    animation: mark-gather 4.4s ease-in-out infinite;
+  }
+  .mark-live .mark-dot {
     transform-box: fill-box;
     transform-origin: center;
-    animation: mark-pulse 2.8s ease-in-out infinite;
-  }
-  .mark-live .mark-node:last-of-type {
-    animation-delay: 1.4s;
+    fill: var(--marker, currentColor);
+    animation: mark-twinkle 3s ease-in-out infinite;
   }
 }
-@keyframes mark-pulse {
+@keyframes mark-gather {
+  0% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.4) rotate(var(--rot, 0deg));
+  }
+  12% {
+    opacity: 1;
+  }
+  30%,
+  72% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.4) rotate(var(--rot, 0deg));
+  }
+}
+@keyframes mark-twinkle {
   0%,
   100% {
-    opacity: 1;
-    transform: scale(1);
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
   }
   50% {
-    opacity: 0.4;
-    transform: scale(0.68);
+    opacity: 0.85;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(1);
   }
 }
