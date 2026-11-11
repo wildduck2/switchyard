@@ -190,6 +190,7 @@ function Machine() {
   const { nodes, editor } = sb.sandbox
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   // what the heading, the add-ons' list and the editor's button do not already say
+  const tint = "bg-muted text-foreground"
   const specs: Spec[] = [
     {
       icon: ServerIcon,
@@ -199,7 +200,7 @@ function Machine() {
           {sb.version} <span className="font-normal text-muted-foreground">on {shownHost(sb.url)}</span>
         </>
       ),
-      tint: "bg-sky-500/10 text-sky-600 dark:text-sky-400",
+      tint,
     },
     ...(sb.sandbox.memory
       ? [
@@ -211,7 +212,7 @@ function Machine() {
                 {sb.sandbox.memory} MiB <span className="font-normal text-muted-foreground">per node</span>
               </>
             ),
-            tint: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400",
+            tint,
           },
         ]
       : []),
@@ -223,7 +224,7 @@ function Machine() {
       ) : (
         <span className="font-normal text-muted-foreground">None published</span>
       ),
-      tint: "bg-rose-500/10 text-rose-600 dark:text-rose-400",
+      tint,
     },
   ]
   // the heading names the profile, so the line under it starts at the nodes
@@ -232,7 +233,7 @@ function Machine() {
   // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
   return (
-    <section className="flex flex-col gap-5 rounded-2xl border bg-card p-5">
+    <section className="flex flex-col gap-5 rounded-2xl border bg-card p-6">
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-semibold">{sb.profile ? `${sb.profile.title} sandbox` : "Sandbox"}</h2>
@@ -322,9 +323,9 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
     <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
-        <div className="flex flex-col gap-2">
-          <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
-          <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+        <div className="flex flex-col gap-3">
+          <h1 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Sandbox</h1>
+          <p className="max-w-2xl leading-7 text-muted-foreground">
             A private Linux machine on your own computer. Start the runner, pair this browser, and the terminal and editor open right here.
           </p>
         </div>
