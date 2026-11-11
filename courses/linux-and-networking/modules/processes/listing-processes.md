@@ -228,6 +228,8 @@ $ ps -e -o pid,%cpu,rss,comm --sort=-rss | head -n 4
   23207  0.0  3372 worker.sh
 ```
 
+In your own sandbox the biggest of all is likely `node`: the server behind the editor in your browser is a program too, and it runs as you, in node 1.
+
 **`ps -ef --forest`**, or **`ps axf`**, draws the tree in the `CMD` column, as `pstree` did:
 
 ```console runnable
@@ -656,49 +658,53 @@ solution: |
 id: lp-biggest
 title: The biggest process
 goal: |
-  Some of your processes use far more memory than others. Write `~/lab/processes/listing-processes/biggest.sh`, a Bash script that prints the PID and the name of the process of yours, user `learner`, that has the most memory resident, as `PID NAME` on one line.
+  Some processes use far more memory than others. The lab's batch jobs run as the account `analytics`, not as you. Write `~/lab/processes/listing-processes/biggest.sh`, a Bash script that prints the PID and the name of the process of user `analytics` that has the most memory resident, as `PID NAME` on one line.
 setup: |
   mkdir -p /home/learner/lab/processes/listing-processes
   cd /home/learner/lab/processes/listing-processes
-  pkill -u learner -x indexer.sh; pkill -u learner -x cache-warm.sh; rm -f biggest.sh
-  printf '%s\n' '#!/bin/bash' '# indexer.sh: holds 60 MB' 'x=$(head -c 60000000 /dev/zero | tr "\0" a)' 'while :; do sleep 1; done' > indexer.sh
-  printf '%s\n' '#!/bin/bash' '# cache-warm.sh: holds 8 MB' 'x=$(head -c 8000000 /dev/zero | tr "\0" a)' 'while :; do sleep 1; done' > cache-warm.sh
-  chmod 755 indexer.sh cache-warm.sh
-  setsid -f ./indexer.sh < /dev/null > /dev/null 2>&1
-  setsid -f ./cache-warm.sh < /dev/null > /dev/null 2>&1
+  rm -f biggest.sh
+  id analytics > /dev/null 2>&1 || sudo useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin analytics
+  sudo pkill -u analytics -x indexer.sh; sudo pkill -u analytics -x cache-warm.sh
+  sudo install -d -m 755 /opt/analytics
+  printf '%s\n' '#!/bin/bash' '# indexer.sh: holds 60 MB' 'x=$(head -c 60000000 /dev/zero | tr "\0" a)' 'while :; do sleep 1; done' | sudo tee /opt/analytics/indexer.sh > /dev/null
+  printf '%s\n' '#!/bin/bash' '# cache-warm.sh: holds 8 MB' 'x=$(head -c 8000000 /dev/zero | tr "\0" a)' 'while :; do sleep 1; done' | sudo tee /opt/analytics/cache-warm.sh > /dev/null
+  sudo chmod 755 /opt/analytics/indexer.sh /opt/analytics/cache-warm.sh
+  sudo -u analytics setsid -f /opt/analytics/indexer.sh < /dev/null > /dev/null 2>&1
+  sudo -u analytics setsid -f /opt/analytics/cache-warm.sh < /dev/null > /dev/null 2>&1
   # wait until each is one process holding its memory
   for i in $(seq 100); do
-    n=$(ps -u learner -o rss=,comm= | awk '$2 == "indexer.sh" { a++; if ($1 > 55000) A++ } $2 == "cache-warm.sh" { b++; if ($1 > 7000) B++ } END { print a + 0, A + 0, b + 0, B + 0 }')
+    n=$(ps -u analytics -o rss=,comm= | awk '$2 == "indexer.sh" { a++; if ($1 > 55000) A++ } $2 == "cache-warm.sh" { b++; if ($1 > 7000) B++ } END { print a + 0, A + 0, b + 0, B + 0 }')
     [ "$n" = "1 1 1 1" ] && break; sleep 0.1
   done
 hints:
-  - '`ps -u learner -o pid=,comm= --sort=-rss` lists your processes, the biggest first.'
+  - '`-u` takes any user: `ps -u analytics -o pid=,comm= --sort=-rss` lists that account''s processes, the biggest first.'
   - '`head -n 1` keeps the first line.'
 checks:
   - name: it names indexer.sh
     run: |
       cd /home/learner/lab/processes/listing-processes
       for i in $(seq 100); do
-        n=$(ps -u learner -o rss=,comm= | awk '$2 == "indexer.sh" { a++; if ($1 > 55000) A++ } $2 == "cache-warm.sh" { b++; if ($1 > 7000) B++ } END { print a + 0, A + 0, b + 0, B + 0 }')
+        n=$(ps -u analytics -o rss=,comm= | awk '$2 == "indexer.sh" { a++; if ($1 > 55000) A++ } $2 == "cache-warm.sh" { b++; if ($1 > 7000) B++ } END { print a + 0, A + 0, b + 0, B + 0 }')
         [ "$n" = "1 1 1 1" ] && break; sleep 0.1
       done
       set -- $(bash biggest.sh 2>&1)
-      echo "$# words, $2, PID $([ "$1" = "$(pgrep -u learner -x indexer.sh)" ] && echo right || echo "$1 wrong")"
-      [ "$2" = indexer.sh ] || ps -u learner -o rss=,comm= --sort=-rss | head -n 3
+      echo "$# words, $2, PID $([ "$1" = "$(pgrep -u analytics -x indexer.sh)" ] && echo right || echo "$1 wrong")"
+      [ "$2" = indexer.sh ] || ps -u analytics -o rss=,comm= --sort=-rss | head -n 3
     expect: 2 words, indexer.sh, PID right
   - name: with indexer.sh stopped, it names cache-warm.sh
     run: |
       cd /home/learner/lab/processes/listing-processes
-      pkill -u learner -x indexer.sh; sleep 0.5
+      sudo pkill -u analytics -x indexer.sh
+      for i in $(seq 50); do pgrep -u analytics -x indexer.sh > /dev/null || break; sleep 0.1; done
       bash biggest.sh 2>&1 | awk '{ print $2 }'
-      setsid -f ./indexer.sh < /dev/null > /dev/null 2>&1
+      sudo -u analytics setsid -f /opt/analytics/indexer.sh < /dev/null > /dev/null 2>&1
     expect: cache-warm.sh
 solution: |
   cd ~/lab/processes/listing-processes
   cat > biggest.sh <<'EOF'
   #!/bin/bash
-  # biggest.sh: the PID and the name of learner's process with the most memory resident
-  ps -u learner -o pid=,comm= --sort=-rss | head -n 1 | awk '{ print $1, $2 }'
+  # biggest.sh: the PID and the name of the analytics account's process with the most memory resident
+  ps -u analytics -o pid=,comm= --sort=-rss | head -n 1 | awk '{ print $1, $2 }'
   EOF
   chmod +x biggest.sh
   ./biggest.sh
