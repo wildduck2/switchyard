@@ -18,5 +18,4 @@ with the capture tools, then `bun run verify`.
 - system-security/auditing-with-auditd
 - system-security/apparmor
 - system-security/selinux
-- virtual-networks/wireless
 - tcp-and-traffic/congestion-control
