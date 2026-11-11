@@ -321,15 +321,13 @@ main [data-card] {
 .landing {
   --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
   --marker: #f7e14b;
-  /* light: deep ink hills on white, with a mid-grey ridge line */
-  --hill: #1c1c24;
-  --contour: #6d6d7a;
+  /* the hills invert with the theme, like the text does: near-black on the white page, near-white
+     on the dark page, so they always read. The mid-grey ridge line shows on either fill. */
+  --hill: #18181b;
+  --contour: #73737c;
 }
 .dark .landing {
-  /* dark: a dusk slate that sits ABOVE the near-black background so the hills still read,
-     with a lighter ridge line on top */
-  --hill: #2a2a35;
-  --contour: #64647a;
+  --hill: #ededf1;
 }
 .landing :is(h1, h2, h3),
 .landing .font-display {
