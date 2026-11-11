@@ -172,10 +172,10 @@ hints:
   - "Name the file `lexer.test.ts` so Vitest discovers it, and use `vitest run`, not plain `vitest`."
 checks:
   - name: The Vitest suite runs and every test passes
-    run: 'cd /home/learner/lab/a-lexer/test && vitest run 2>&1 | grep -qE "Tests +[0-9]+ passed" && echo ok'
+    run: 'cd /home/learner/lab/a-lexer/test && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +[0-9]+ passed" && echo ok'
     expect: ok
   - name: No test failed
-    run: 'cd /home/learner/lab/a-lexer/test && vitest run 2>&1 | grep -q "failed" && echo bad || echo ok'
+    run: 'cd /home/learner/lab/a-lexer/test && NO_COLOR=1 vitest run 2>&1 | grep -q "failed" && echo bad || echo ok'
     expect: ok
 solution: |
   cd ~/lab/a-lexer/test

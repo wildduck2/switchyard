@@ -327,7 +327,7 @@ hints:
   - 'With a tsconfig present, run the type-level test as a bare `tsc --noEmit`, which checks every file including `illegal.ts`.'
 checks:
   - name: The runtime tests pass under Vitest
-    run: 'cd /home/learner/lab/state-machine/app-lamp && vitest run 2>&1 | grep -q "2 passed" && echo pass || echo fail'
+    run: 'cd /home/learner/lab/state-machine/app-lamp && NO_COLOR=1 vitest run 2>&1 | grep -q "2 passed" && echo pass || echo fail'
     expect: pass
   - name: The illegal transition does not compile, so the type-level test passes
     run: 'cd /home/learner/lab/state-machine/app-lamp && tsc --noEmit 2>&1 | grep -qE "error TS" && echo errors || echo clean'

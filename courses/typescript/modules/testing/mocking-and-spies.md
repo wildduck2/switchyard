@@ -257,7 +257,7 @@ hints:
   - 'Build the event string in `withdraw` as `"withdraw:" + amount`.'
 checks:
   - name: The mock test passes
-    run: 'cd /home/learner/lab/testing/mock && vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/mock && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
     expect: ok
   - name: The test asserts on the recorded call
     run: 'cd /home/learner/lab/testing/mock && grep -qF "toHaveBeenCalledWith" audit.test.ts && echo ok'
@@ -306,7 +306,7 @@ hints:
   - 'Restore in a hook: `afterEach(() => vi.restoreAllMocks())`.'
 checks:
   - name: The spy test passes
-    run: 'cd /home/learner/lab/testing/spy && vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/spy && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
     expect: ok
   - name: The test restores its spies
     run: 'cd /home/learner/lab/testing/spy && grep -qE "restoreAllMocks|mockRestore" counter.test.ts && echo ok'

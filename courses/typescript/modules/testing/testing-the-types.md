@@ -240,7 +240,7 @@ hints:
   - 'Run `vitest run --typecheck`; the pass line to look for is `Type Errors  no errors`.'
 checks:
   - name: The type test passes with no type errors
-    run: 'cd /home/learner/lab/testing/typecheck && vitest run --typecheck 2>&1 | grep -qE "Type Errors +no errors" && echo ok'
+    run: 'cd /home/learner/lab/testing/typecheck && NO_COLOR=1 vitest run --typecheck 2>&1 | grep -qE "Type Errors +no errors" && echo ok'
     expect: ok
 solution: |
   cd ~/lab/testing/typecheck
@@ -288,7 +288,7 @@ hints:
   - 'A passing type run prints `Type Errors  no errors`.'
 checks:
   - name: The ids type test passes
-    run: 'cd /home/learner/lab/testing/typecheck && vitest run --typecheck ids.test-d.ts 2>&1 | grep -qE "Type Errors +no errors" && echo ok'
+    run: 'cd /home/learner/lab/testing/typecheck && NO_COLOR=1 vitest run --typecheck ids.test-d.ts 2>&1 | grep -qE "Type Errors +no errors" && echo ok'
     expect: ok
 solution: |
   cd ~/lab/testing/typecheck

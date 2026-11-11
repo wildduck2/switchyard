@@ -236,7 +236,7 @@ hints:
   - 'Put `expect.assertions(1)` as the first line of the rejection test.'
 checks:
   - name: Both async tests pass
-    run: 'cd /home/learner/lab/testing/settle && vitest run 2>&1 | grep -qE "Tests +2 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/settle && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +2 passed" && echo ok'
     expect: ok
   - name: The suite uses the rejects matcher
     run: 'cd /home/learner/lab/testing/settle && grep -qF "rejects" account.test.ts && echo ok'
@@ -282,7 +282,7 @@ hints:
   - 'Restore with `afterEach(() => vi.useRealTimers())` so later tests are unaffected.'
 checks:
   - name: The fake-timer test passes
-    run: 'cd /home/learner/lab/testing/timers && vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/timers && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
     expect: ok
   - name: The test drives the fake clock
     run: 'cd /home/learner/lab/testing/timers && grep -qE "advanceTimersByTime|runAllTimers" delay.test.ts && echo ok'

@@ -281,7 +281,7 @@ hints:
   - 'Pass a thunk to `toThrow`: `expect(() => makeUser(1, "")).toThrow("empty name")`.'
 checks:
   - name: All three tests pass
-    run: 'cd /home/learner/lab/testing/matchers && vitest run 2>&1 | grep -qE "Tests +3 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/matchers && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +3 passed" && echo ok'
     expect: ok
   - name: The empty-name guard really throws
     run: 'cd /home/learner/lab/testing/matchers && printf ''import { makeUser } from "./users.ts"\ntry { makeUser(1, "") } catch (e) { console.log((e as Error).message) }\n'' > _probe.ts && tsx _probe.ts'
@@ -330,7 +330,7 @@ hints:
   - 'Name the cases with `%i` and `%s`: `test.each(cases)("fizzbuzz(%i) is %s", ...)`.'
 checks:
   - name: The table-driven suite passes with four or more cases
-    run: 'cd /home/learner/lab/testing/each && vitest run 2>&1 | grep -qE "Tests +([4-9]|[1-9][0-9]) passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/each && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +([4-9]|[1-9][0-9]) passed" && echo ok'
     expect: ok
   - name: fizzbuzz(15) is FizzBuzz
     run: 'cd /home/learner/lab/testing/each && printf ''import { fizzbuzz } from "./fizzbuzz.ts"\nconsole.log(fizzbuzz(15))\n'' > _probe.ts && tsx _probe.ts'

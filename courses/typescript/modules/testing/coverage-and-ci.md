@@ -221,7 +221,7 @@ hints:
   - 'Check the suite with `vitest run`.'
 checks:
   - name: The suite runs and at least three tests pass
-    run: 'cd /home/learner/lab/testing/cov && vitest run 2>&1 | grep -qE "Tests +([3-9]|[0-9]{2,}) passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/cov && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +([3-9]|[0-9]{2,}) passed" && echo ok'
     expect: ok
   - name: zero is handled
     run: 'cd /home/learner/lab/testing/cov && printf ''import { sign } from "./sign.ts"\nconsole.log(sign(0))\n'' > _probe.ts && tsx _probe.ts'

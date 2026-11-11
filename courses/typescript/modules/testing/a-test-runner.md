@@ -184,7 +184,7 @@ hints:
   - 'Upper-case with `s.toUpperCase()`, then add the `"!"`.'
 checks:
   - name: The suite runs and one test passes
-    run: 'cd /home/learner/lab/testing/first && vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
+    run: 'cd /home/learner/lab/testing/first && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +1 passed" && echo ok'
     expect: ok
   - name: shout upper-cases and appends the bang
     run: 'cd /home/learner/lab/testing/first && printf ''import { shout } from "./strings.ts"\nconsole.log(shout("hi"))\n'' > _probe.ts && tsx _probe.ts'
@@ -222,7 +222,7 @@ hints:
   - 'A failing run also prints `Tests  1 failed (1)`.'
 checks:
   - name: The run fails with the 5-versus-6 assertion error
-    run: 'cd /home/learner/lab/testing/fail && vitest run 2>&1 | grep -qF "expected 5 to be 6" && echo ok'
+    run: 'cd /home/learner/lab/testing/fail && NO_COLOR=1 vitest run 2>&1 | grep -qF "expected 5 to be 6" && echo ok'
     expect: ok
 solution: |
   cd ~/lab/testing/fail

@@ -310,7 +310,7 @@ hints:
   - 'For the throwing test, wrap the call in a function: `expect(() => parse(lex("SELECT FROM users"))).toThrow(ParseError)`.'
 checks:
   - name: The suite runs and reports two passing tests
-    run: 'cd /home/learner/lab/a-parser && vitest run 2>&1 | grep -qE "Tests +2 passed" && echo ok'
+    run: 'cd /home/learner/lab/a-parser && NO_COLOR=1 vitest run 2>&1 | grep -qE "Tests +2 passed" && echo ok'
     expect: ok
 solution: |
   cd ~/lab/a-parser
