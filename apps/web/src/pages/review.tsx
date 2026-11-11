@@ -6,6 +6,7 @@ import { examsToLoad, lessonsToLoad, missedInExam, missedInLesson, type ReviewIt
 import { type ItemState, progress } from "@/progress/store"
 import { CommandBlock, QuizBlock } from "@/blocks/quiz"
 import { PAGE } from "@/blocks/page"
+import { Marker } from "@/blocks/marker"
 import { cn } from "@/lib/utils"
 
 /** course, module and lesson position of a key, so the list reads in course order */
@@ -73,10 +74,12 @@ export function ReviewPage() {
 
   let lastModule: string | undefined
   return (
-    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
+    <div className={cn(PAGE, "landing flex flex-col gap-6 py-10")}>
       <header className="flex flex-col gap-3">
-        <h1 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Review</h1>
-        <p className="max-w-2xl leading-7 text-muted-foreground">
+        <h1 className="text-4xl font-extrabold tracking-tight text-balance md:text-5xl">
+          Your <Marker>review</Marker>
+        </h1>
+        <p className="max-w-2xl text-lg leading-7 text-muted-foreground">
           Questions you missed in lessons and exams. Answer one right here and it leaves the list; your lesson and exam results do not change.
         </p>
       </header>

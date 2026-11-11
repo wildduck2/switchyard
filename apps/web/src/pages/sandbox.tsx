@@ -30,6 +30,7 @@ import { backHref, sandboxReqFromQuery, setupView } from "@/sandbox/setup"
 import { SetupProgress } from "@/sandbox/setup-progress"
 import { SetupItem } from "@/sandbox/setup-steps"
 import { PAGE } from "@/blocks/page"
+import { Marker } from "@/blocks/marker"
 import { cn } from "@/lib/utils"
 
 /** 8080,8081,…,8089,9090 → "8080-8089, 9090" */
@@ -320,12 +321,14 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
   if (sb.ready && !seen) setSeen(true)
   const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
   return (
-    <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
+    <div className={cn(PAGE, "landing flex flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
         <div className="flex flex-col gap-3">
-          <h1 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Sandbox</h1>
-          <p className="max-w-2xl leading-7 text-muted-foreground">
+          <h1 className="text-4xl font-extrabold tracking-tight text-balance md:text-5xl">
+            Your <Marker>sandbox</Marker>
+          </h1>
+          <p className="max-w-2xl text-lg leading-7 text-muted-foreground">
             A private Linux machine on your own computer. Start the runner, pair this browser, and the terminal and editor open right here.
           </p>
         </div>
@@ -335,11 +338,15 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
         <SandboxGate req={req} quiet>
           {!answered ? (
-            <p className="text-sm text-muted-foreground">Looking for the runner on {shownHost(sb.url)}…</p>
+            <div className="max-w-2xl rounded-2xl border bg-card p-6 md:p-8">
+              <p className="text-sm text-muted-foreground">Looking for the runner on {shownHost(sb.url)}…</p>
+            </div>
           ) : machine ? (
             <Machine />
           ) : (
-            <Steps req={req} />
+            <div className="max-w-2xl rounded-2xl border bg-card p-6 md:p-8">
+              <Steps req={req} />
+            </div>
           )}
         </SandboxGate>
       </div>
