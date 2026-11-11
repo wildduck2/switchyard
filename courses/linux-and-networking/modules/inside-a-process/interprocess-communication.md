@@ -396,10 +396,13 @@ goal: |
 setup: |
   mkdir -p /home/learner/lab/inside/ipc
   cd /home/learner/lab/inside/ipc
-  pkill -u learner -f sock-server
+  # the server's name goes through a variable: pkill -f reads every command line, this setup's own
+  # sh -c too, and a name written out here would match it and stop the setup
+  srv=sock-server
+  pkill -u learner -f "python3 $srv"
   rm -f answer.txt time.sock
-  printf '%s\n' 'import os, socket' 's = socket.socket(socket.AF_UNIX)' 's.bind("time.sock")' 's.listen()' 'while True:' '    c, _ = s.accept()' '    w = c.recv(100).strip()' '    c.send(b"server 4.2\n" if w == b"version" else b"unknown\n")' '    c.close()' > sock-server.py
-  setsid -f python3 sock-server.py < /dev/null > /dev/null 2>&1
+  printf '%s\n' 'import os, socket' 's = socket.socket(socket.AF_UNIX)' 's.bind("time.sock")' 's.listen()' 'while True:' '    c, _ = s.accept()' '    w = c.recv(100).strip()' '    c.send(b"server 4.2\n" if w == b"version" else b"unknown\n")' '    c.close()' > "$srv.py"
+  setsid -f python3 "$srv.py" < /dev/null > /dev/null 2>&1
   for i in $(seq 50); do [ -S time.sock ] && break; sleep 0.1; done
 hints:
   - '`nc -U PATH` connects to a Unix socket.'
