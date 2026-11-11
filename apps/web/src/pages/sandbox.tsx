@@ -336,13 +336,13 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
         <SandboxGate req={req} quiet>
           {!answered ? (
-            <div className="max-w-2xl rounded-2xl border bg-card p-6 md:p-8">
+            <div className="rounded-2xl border bg-card p-6 md:p-8">
               <p className="text-sm text-muted-foreground">Looking for the runner on {shownHost(sb.url)}…</p>
             </div>
           ) : machine ? (
             <Machine />
           ) : (
-            <div className="max-w-2xl rounded-2xl border bg-card p-6 md:p-8">
+            <div className="rounded-2xl border bg-card p-6 md:p-8">
               <Steps req={req} />
             </div>
           )}
