@@ -18,6 +18,11 @@ chpasswd:
     - { name: learner, password: learner, type: text }
     - { name: root, password: root, type: text }
 ssh_pwauth: false
+# dnf's mirror list names plain-HTTP mirrors too, and a network that redirects plain HTTP, as a
+# captive portal or a provider's quota page does, failed every one of them; protocol=https lists
+# only the others. Before the packages, and only for a system with dnf's repo files
+bootcmd:
+  - [sh, -c, 'for f in /etc/yum.repos.d/*.repo; do [ -e "$f" ] && sed -i "/^mirrorlist=/{/protocol=https/!s/\$/\&protocol=https/}" "$f"; done; true']
 package_update: true
 package_upgrade: false
 packages:

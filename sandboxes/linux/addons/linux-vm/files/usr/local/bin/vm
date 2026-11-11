@@ -135,7 +135,11 @@ start() {
   # 2048 MiB. Four empty PCIe ports are what vm disk plugs into. restrict=on gives the guest no way
   # out but the forwarded SSH port, and prepare is the only boot that has the network. The root disk
   # has a boot index, or the firmware tries an empty SATA or NVMe disk first and stops there; a CD
-  # or a network boot gets index 0 ahead of it
+  # or a network boot gets index 0 ahead of it. Rocky's GRUB writes to the screen through the BIOS,
+  # and with no VGA card it never gets as far as the kernel; Ubuntu's writes to the serial port, and
+  # its lessons show the hardware as it is without one
+  vga=none
+  [ "$img" = rocky ] && vga=std
   # shellcheck disable=SC2086
   qemu-system-x86_64 -name vm -machine q35 -accel tcg,tb-size=256 -cpu max -m "$mem" -smp "$cpus" \
     $fw \
@@ -148,7 +152,7 @@ start() {
     -netdev "user,id=n0,restrict=${NETWORK:-on},hostfwd=tcp:127.0.0.1:$PORT-:22${PXE:+,tftp=$PXE,bootfile=pxelinux.0}" \
     -device "virtio-net-pci,netdev=n0${PXE:+,bootindex=0}" \
     -device qemu-xhci,id=usb -device usb-kbd,bus=usb.0 \
-    -display none -vga none \
+    -display none -vga "$vga" \
     -chardev "socket,id=ser0,path=$R/serial.sock,server=on,wait=off,logfile=$R/console.log" -serial chardev:ser0 \
     -monitor "unix:$R/monitor.sock,server=on,wait=off" \
     -pidfile $R/qemu.pid -daemonize \
