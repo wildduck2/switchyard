@@ -327,7 +327,10 @@ main [data-card] {
   --contour: #73737c;
 }
 .dark .landing {
-  --hill: #ededf1;
+  /* a soft dusk slate that sits well above the near-black page — clearly visible without going
+     stark white — with a lighter ridge line on top */
+  --hill: #3a3a48;
+  --contour: #74748a;
 }
 .landing :is(h1, h2, h3),
 .landing .font-display {
