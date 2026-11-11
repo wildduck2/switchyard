@@ -77,7 +77,7 @@ export function useContinue(course: Course) {
  *  lifts, so the fill stays solid to the bottom edge. */
 function Hills() {
   return (
-    <div aria-hidden className="pointer-events-none mt-8 w-full overflow-hidden md:mt-12">
+    <div aria-hidden className="pointer-events-none mt-auto w-full overflow-hidden">
       <svg aria-hidden className="block h-[34vh] min-h-44 w-full md:h-[40vh]" viewBox="0 0 1922 521" preserveAspectRatio="none" fill="none">
         {/* the layers are drawn a touch wider than the viewBox so they can drift sideways without
             baring an edge; the viewBox clips the overflow, so the svg itself never exceeds its box
@@ -303,7 +303,9 @@ export function CatalogPage() {
 
   return (
     <div className="landing flex flex-col">
-      <section className="relative overflow-hidden">
+      {/* the hero fills the first screen (minus the sticky nav) so the hills always land flush at the
+          foot of the viewport; mt-auto below pushes them down whatever the screen height */}
+      <section className="relative flex min-h-[calc(100svh-4rem)] flex-col overflow-hidden">
         <div className={cn(PAGE, "flex flex-col items-center gap-6 pt-16 pb-4 text-center md:pt-24")}>
           <h1 className="max-w-5xl text-5xl font-extrabold leading-[1.03] tracking-tight text-balance sm:text-6xl md:text-7xl">
             Don't duck the terminal.
