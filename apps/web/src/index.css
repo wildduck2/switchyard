@@ -332,3 +332,49 @@ main [data-card] {
 .landing .font-display {
   font-family: var(--font-display);
 }
+
+/* the hills roll like slow water: each layer drifts sideways and bobs at its own pace, so the
+   ridges pass each other. The SVG is cut wider than the screen, so the sideways drift never shows
+   an edge; the back layer only sinks, never lifts, so the fill stays solid to the bottom. Still for
+   anyone who asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing .hill {
+    will-change: transform;
+  }
+  .landing .hill-back {
+    animation: hill-wave-back 21s ease-in-out infinite;
+  }
+  .landing .hill-mid {
+    animation: hill-wave-mid 15s ease-in-out -5s infinite;
+  }
+  .landing .hill-front {
+    animation: hill-wave-front 11s ease-in-out -2s infinite;
+  }
+}
+@keyframes hill-wave-back {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-24px, 6px);
+  }
+}
+@keyframes hill-wave-mid {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(32px, -12px);
+  }
+}
+@keyframes hill-wave-front {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-42px, 15px);
+  }
+}

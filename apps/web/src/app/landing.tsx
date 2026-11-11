@@ -41,7 +41,7 @@ function Wordmark({ className }: { className?: string }) {
 
 function NavLink({ icon: Icon, children, href, onClick }: { icon: LucideIcon; children: React.ReactNode; href?: string; onClick?: () => void }) {
   const cls =
-    "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
   return href ? (
     <a href={href} className={cls}>
       <Icon className="size-4" />
