@@ -1,0 +1,237 @@
+---
+id: tuples
+title: Tuples
+summary: "A tuple is an array with a fixed length and a type for each position — `[string, number]` is a pair whose first element is always a string and second always a number. This lesson declares tuples, reads each element at its own type, watches the compiler reject the wrong length or the wrong order, and uses the two places tuples shine: returning several typed values from a function, and labeling positions so the meaning is clear."
+minutes: 25
+objectives:
+  - "Declare a tuple with a type per position, like `[string, number]`"
+  - "Read each element at its own position type"
+  - "See the compiler reject a wrong length, order or out-of-range index"
+  - "Label tuple positions for readability"
+  - "Return several typed values from a function with a tuple"
+sources:
+  - title: "TypeScript Handbook: Tuple types"
+    url: https://www.typescriptlang.org/docs/handbook/2/objects.html#tuple-types
+  - title: "TypeScript 4.0: Labeled tuple elements"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-4-0.html#labeled-tuple-elements
+  - title: "TypeScript 3.0: Optional elements in tuple types"
+    url: https://www.typescriptlang.org/docs/handbook/release-notes/typescript-3-0.html#optional-elements-in-tuple-types
+resources:
+  - title: "TypeScript Handbook: Object types"
+    url: https://www.typescriptlang.org/docs/handbook/2/objects.html
+    kind: docs
+    note: "The chapter that houses tuple types among object and array types. The reference for the full tuple syntax — optional, rest and readonly elements."
+  - title: "MDN: Destructuring assignment"
+    url: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Destructuring_assignment
+    kind: docs
+    note: "How to pull a tuple's positions into named variables at runtime, which is the usual way a tuple's values are consumed."
+---
+
+## A type for each position
+
+An array has one element type for every slot. A **tuple** is different: it has a fixed number of elements, and each position has its own type. `[string, number]` is a pair — first a string, then a number — and the compiler knows which is which:
+
+```console runnable
+$ mkdir -p ~/lab/arrays-and-tuples/tuples
+
+$ cd ~/lab/arrays-and-tuples/tuples
+
+$ cat > pair.ts <<'EOF'
+const entry: [string, number] = ["age", 30]
+console.log(entry[0])
+console.log(entry[1])
+EOF
+
+$ node pair.ts
+age
+30
+```
+
+`entry[0]` is typed `string` and `entry[1]` is typed `number` — the types come from the position, not from one shared element type. Note how different this is from `(string | number)[]`: that array could hold a string or a number at *any* index, in any number; this tuple is exactly two elements, in a known order.
+
+## The length and the order are enforced
+
+Because the shape is fixed, the compiler holds you to it. Give a tuple the wrong number of elements and it complains:
+
+```console runnable
+$ cat > short.ts <<'EOF'
+const entry: [string, number] = ["age"]
+EOF
+
+$ tsc --noEmit short.ts
+short.ts(1,7): error TS2322: Type '[string]' is not assignable to type '[string, number]'.
+  Source has 1 element(s) but target requires 2.
+```
+
+The message is precise: the source has one element, the target requires two. Put the right number in the wrong order and each mismatched position is its own error:
+
+```console runnable
+$ cat > order.ts <<'EOF'
+const entry: [string, number] = [30, "age"]
+EOF
+
+$ tsc --noEmit order.ts
+order.ts(1,34): error TS2322: Type 'number' is not assignable to type 'string'.
+order.ts(1,38): error TS2322: Type 'string' is not assignable to type 'number'.
+```
+
+And reaching past the end is caught too — there is no element at index `2` in a two-tuple:
+
+```console runnable
+$ cat > past.ts <<'EOF'
+const entry: [string, number] = ["age", 30]
+console.log(entry[2])
+EOF
+
+$ tsc --noEmit past.ts
+past.ts(2,19): error TS2493: Tuple type '[string, number]' of length '2' has no element at index '2'.
+```
+
+`TS2493` is a tuple-only error — a plain array would have let `entry[2]` through as the element type. The fixed length is exactly what the tuple buys you.
+
+```quiz
+id: tup-vs-array
+question: "How does `[string, number]` differ from `(string | number)[]`?"
+options:
+  - text: "The tuple is exactly two elements — a string then a number; the array is any number of elements, each a string or a number"
+    correct: true
+  - "They are the same type written two ways"
+  - "The tuple can grow; the array cannot"
+  - "The tuple allows only numbers"
+explain: "A tuple fixes the length and the type at each position. `(string | number)[]` is an ordinary array of any length whose elements are each a string or a number, in any order."
+```
+
+## Destructuring a tuple
+
+You rarely read a tuple by numeric index in real code — you destructure it into named variables by position, which is where tuples read best:
+
+```console runnable
+$ cat > destr.ts <<'EOF'
+const entry: [string, number] = ["age", 30]
+const [key, value] = entry
+console.log(key)
+console.log(value + 1)
+EOF
+
+$ node destr.ts
+age
+31
+```
+
+`key` picks up the `string` and `value` the `number`, each with the right type — so `value + 1` is valid arithmetic and prints `31`. Destructuring is covered fully in the next lesson; here it shows why a tuple's fixed order matters.
+
+## Labels and the function-return use
+
+A bare `[string, number]` does not say what the two values *mean*. Since TypeScript 4.0 you can label the positions — the labels are documentation only, they change nothing at runtime, but they make the type readable:
+
+```console runnable
+$ cat > rgb.ts <<'EOF'
+const rgb: [red: number, green: number, blue: number] = [255, 128, 0]
+EOF
+
+$ tsc --declaration --emitDeclarationOnly rgb.ts
+
+$ cat rgb.d.ts
+declare const rgb: [red: number, green: number, blue: number];
+```
+
+The single most common reason to reach for a tuple is to return several typed values from a function without inventing an object for them — exactly what React's `useState` returns, for instance:
+
+```console runnable
+$ cat > swap.ts <<'EOF'
+function swap(pair: [string, number]): [number, string] {
+  return [pair[1], pair[0]]
+}
+console.log(swap(["id", 7]))
+EOF
+
+$ node swap.ts
+[ 7, 'id' ]
+```
+
+`swap` takes a `[string, number]` and returns a `[number, string]` — the type records that the positions flipped. The caller can destructure the result and get both values, each correctly typed.
+
+```quiz
+id: tup-labels
+question: "What do labels add to a tuple type, as in `[x: number, y: number]`?"
+options:
+  - text: "Readability only — they document each position and change nothing at runtime"
+    correct: true
+  - "They make the elements optional"
+  - "They enforce the values at runtime"
+  - "They turn the tuple into an object"
+explain: "Labeled tuple elements are a documentation feature. They name each position in the type for clarity but produce no runtime code and impose no new checks."
+```
+
+```mistakes
+- **Using a tuple where an object is clearer.** Two or three positional values are fine; more than that, name them with an object. `[string, number, boolean, number]` is a puzzle at the call site.
+- **Expecting a tuple to stop `push`.** TypeScript's tuples still allow `push` at runtime, which can slip past the length guarantee. Make it `readonly` (next lesson) to lock the length down.
+- **Confusing `[string, number]` with `(string | number)[]`.** The first is a fixed pair; the second is an array of any length. They are not interchangeable.
+- **Reading a tuple by index everywhere.** Destructure it into named variables — `const [key, value] = entry` — so the code says what each position means.
+```
+
+## Practice
+
+```task
+id: tup-return
+title: Return a labeled pair from a function
+goal: |
+  Work in `~/lab/arrays-and-tuples/tuples`. Write `minmax.ts` with a function `minMax(nums: number[])` whose return type is the labeled tuple `[min: number, max: number]`, returning the smallest and largest with `Math.min(...nums)` and `Math.max(...nums)`. Call it with `[4, 9, 1, 7]`, destructure the result into `low` and `high`, and print each on its own line.
+
+  The output must be exactly:
+
+  ```
+  1
+  9
+  ```
+setup: |
+  mkdir -p /home/learner/lab/arrays-and-tuples/tuples
+hints:
+  - 'The return annotation is `[min: number, max: number]`.'
+  - '`Math.min(...nums)` and `Math.max(...nums)` spread the array in.'
+  - 'Destructure the call: `const [low, high] = minMax([4, 9, 1, 7])`.'
+checks:
+  - name: The min and the max print in order
+    run: cd /home/learner/lab/arrays-and-tuples/tuples && node minmax.ts
+    expect: |
+      1
+      9
+  - name: The return type is an annotated tuple
+    run: cd /home/learner/lab/arrays-and-tuples/tuples && grep -Eq 'min.*number.*max.*number' minmax.ts && echo ok
+    expect: ok
+solution: |
+  cd ~/lab/arrays-and-tuples/tuples
+  cat > minmax.ts <<'EOF'
+  function minMax(nums: number[]): [min: number, max: number] {
+    return [Math.min(...nums), Math.max(...nums)]
+  }
+  const [low, high] = minMax([4, 9, 1, 7])
+  console.log(low)
+  console.log(high)
+  EOF
+  node minmax.ts
+```
+
+```task
+id: tup-length-caught
+title: Let the compiler catch a wrong-length tuple
+goal: |
+  Still in `~/lab/arrays-and-tuples/tuples`, write `coord.ts` that declares `const point: [number, number]` but assigns it a three-element array `[1, 2, 3]`. Run `tsc --noEmit coord.ts`, capture the output into `err.txt`, and confirm it reported `TS2322` — the tuple length being enforced.
+setup: |
+  mkdir -p /home/learner/lab/arrays-and-tuples/tuples
+hints:
+  - 'Declare `const point: [number, number] = [1, 2, 3]`.'
+  - 'Capture both streams: `tsc --noEmit coord.ts > err.txt 2>&1`.'
+  - 'Add `|| true` since tsc exits non-zero on the error.'
+checks:
+  - name: The wrong tuple length was caught
+    run: cd /home/learner/lab/arrays-and-tuples/tuples && grep -q 'TS2322' err.txt && echo ok
+    expect: ok
+solution: |
+  cd ~/lab/arrays-and-tuples/tuples
+  cat > coord.ts <<'EOF'
+  const point: [number, number] = [1, 2, 3]
+  EOF
+  tsc --noEmit coord.ts > err.txt 2>&1 || true
+  cat err.txt
+```

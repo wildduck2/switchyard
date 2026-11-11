@@ -1,0 +1,124 @@
+name: typescript
+title: TypeScript
+description: >-
+  What the TypeScript course runs on: the official Node.js build (v24.22.2, whose built-in type
+  stripping runs a .ts file with `node file.ts`) and npm, the TypeScript 7 native compiler (tsc),
+  the tsx runner, the Vitest test runner, ESLint, Biome, the esbuild bundler and Zod, all
+  installed globally so every lesson can type-check, run and test a file without a per-lesson
+  install. TypeScript 6 is kept beside 7 in its own directory for the tools that still need the old
+  compiler API; the published typescript-eslint is one of them, so the linting lessons install it
+  with TypeScript 6 locally rather than globally. The learner has a home-directory npm prefix of
+  their own, so `npm install -g` in a lesson lands in their account. About 700 MB on disk.
+#
+# NOTE: Node is the official v24.22.2 build. Ubuntu's nodejs package is built without the amaro
+# type stripping that `node file.ts` needs (it fails with ERR_NO_TYPESCRIPT), so the course cannot
+# use it. The npm toolchain below is pinned to the exact versions the course captured its lesson
+# output against. The offline stash optimisation (see the rust add-on) can be added later; for now
+# the Node tarball and the npm packages are fetched at build time.
+install: |
+  echo "Installing Node.js from the official distribution"
+  # Ubuntu's nodejs package is built WITHOUT amaro, so native type stripping (`node file.ts`) throws
+  # ERR_NO_TYPESCRIPT. The official build bundles amaro (type stripping) and npm, and v24.22.2 is the
+  # even-major LTS line the course captured its output against. Pinned, so the version is fixed for
+  # every node and every rebuild. `get` verifies the download against its SHA-256 and caches it.
+  nver=v24.22.2
+  case "$(uname -m)" in
+    aarch64|arm64) narch=arm64 nsha=eb187837a2230d4047161ac0be008584e16b46f726e9c9490ee35dc6b17d9ba8 ;;
+    x86_64|amd64)  narch=x64   nsha=48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75 ;;
+    *) echo "the TypeScript add-on has no Node build for $(uname -m)" >&2; exit 1 ;;
+  esac
+  nf=$(get "https://nodejs.org/dist/$nver/node-$nver-linux-$narch.tar.xz" "$nsha")
+  tar -xf "$nf" -C /usr/local --strip-components=1
+  echo "Installed Node.js $(node --version) with npm $(npm --version)"
+  # the learner's own global prefix, so `npm install -g` in a lesson writes to their home rather
+  # than needing root, and its bin is on their PATH. Set for the learner, root installs below go to
+  # the system prefix and are shared by everyone.
+  h=/home/learner
+  as_learner() { runuser -u learner -- "$@"; }
+  install -d -o learner -g learner "$h/.npm-global"
+  as_learner npm config set prefix "$h/.npm-global"
+  # the toolchain, global and shared: the TypeScript 7 native compiler, the tsx runner for running a
+  # .ts file directly, Vitest for the testing module, ESLint for the linting module, Biome as the
+  # formatter/alternative linter, esbuild for the building-and-bundling lessons, and Zod for the
+  # runtime-validation lessons.
+  echo "Installing the TypeScript 7 toolchain, the test runner, the linter, the bundler and a validator"
+  # typescript-eslint is deliberately NOT installed globally. Its published version (8.x) does not
+  # support the TypeScript 7 compiler: pointed at typescript@7 it aborts with "typescript-eslint
+  # does not support TS 7.0" rather than lint. So the linting lessons install typescript-eslint
+  # together with typescript@6 into their own lab folder (see the eslint-and-typescript-eslint
+  # lesson), and the global install stays on typescript@7 and resolves cleanly with no peer overrides.
+  npm install -g --no-fund --no-audit \
+    typescript@7.0.2 tsx@4.23.15 vitest@4.1.12 eslint@10.14.0 @biomejs/biome@2.6.6 esbuild@0.28.2 zod@4.6.7
+  # TypeScript 6 beside 7, for the tools and the compiler-api lesson that still want the 6.x API.
+  # It is NOT installed globally: the 6.x `typescript` package ships a `tsc` bin, and a global
+  # install would try to link `tsc` over the one typescript@7 already put there and abort with
+  # EEXIST. So 6.x goes into its own directory and is reached two ways: as the `tsc6` command, and
+  # as the importable module `typescript6` (symlinked into ~/lab below).
+  ts6dir=/usr/local/lib/typescript6
+  install -d "$ts6dir"
+  ( cd "$ts6dir" && npm init -y >/dev/null && npm install --no-fund --no-audit typescript@6.0.3 )
+  ln -sf "$ts6dir/node_modules/typescript/bin/tsc" /usr/local/bin/tsc6
+  # Make the IMPORTABLE library packages resolvable from the learner's ~/lab with no per-lesson
+  # install. tsc/tsx/vitest/eslint/biome are on PATH as bins, but ESM `import` resolves modules from
+  # node_modules, never the global prefix — so `import { test } from "vitest"` or `import { z } from
+  # "zod"` would not resolve against a global-only install. Symlink the top-level packages into
+  # /home/learner/node_modules; any file under /home/learner then resolves them, and each package's
+  # own dependencies resolve via its realpath in the global prefix (Node follows the symlink's real
+  # path). `typescript6` is symlinked here too (from its standalone directory, not the global prefix)
+  # so the compiler-API lessons can `import ts from "typescript6"`: TypeScript 7's `typescript` package
+  # is a thin shim over the native Go compiler and does NOT expose the JS compiler API
+  # (createProgram/transform/createLanguageService are undefined on it), so that API — and
+  # the-compiler-api module that teaches it — runs against the 6.x package. typescript-eslint
+  # is NOT among them: it is pinned to typescript@6 and installed locally by the linting lessons (see
+  # above), so a global symlink resolved against typescript@7 would only hard-error. These are runtime
+  # libraries, NOT @types: library type packages stay uninstalled on purpose — typing-node and
+  # typing-react teach installing @types/node and @types/react, and the-event-loop relies on
+  # @types/node being absent.
+  gr="$(npm root -g)"
+  install -d -o learner -g learner /home/learner/node_modules /home/learner/node_modules/@biomejs
+  for pkg in typescript tsx vitest eslint zod; do
+    ln -sfn "$gr/$pkg" "/home/learner/node_modules/$pkg"
+  done
+  # typescript6 is the standalone 6.x install above, not a global package
+  ln -sfn "$ts6dir/node_modules/typescript" /home/learner/node_modules/typescript6
+  ln -sfn "$gr/@biomejs/biome" /home/learner/node_modules/@biomejs/biome
+  chown -h learner:learner /home/learner/node_modules/typescript /home/learner/node_modules/typescript6 \
+    /home/learner/node_modules/tsx /home/learner/node_modules/vitest /home/learner/node_modules/eslint \
+    /home/learner/node_modules/zod \
+    /home/learner/node_modules/@biomejs/biome 2>/dev/null || true
+  # the course's own scratch folder for a lesson's throwaway project
+  install -d -o learner -g learner /var/cache/sy-ts
+  # Guard the learner's lab so a lesson's `npm install` can never rebuild and destroy the import farm
+  # at /home/learner/node_modules. The guard is an empty package.json at ~/lab (and a module marker at
+  # ~/lab/a-cli-tool) — see start.d/typescript-lab for the full reasoning. It cannot simply be baked
+  # in, because sandbox-reset empties ~/lab on every reset; instead start.d/typescript-lab recreates
+  # it, and sandbox-reset and the entrypoint run start.d AFTER the lab sweep, on every reset and every
+  # boot. Run it once here so the built image already carries the guard before the first reset. The
+  # script is copied in from the add-on's files/ tree (see `files:` below) before this install runs.
+  /usr/local/lib/sandbox/start.d/typescript-lab
+remove: |
+  # the system-wide global packages and their bins, then the standalone TypeScript 6 and tsc6
+  npm uninstall -g typescript tsx vitest eslint @biomejs/biome esbuild zod 2>/dev/null || true
+  rm -f /usr/local/bin/tsc6
+  rm -rf /usr/local/lib/typescript6
+  rm -rf /home/learner/.npm-global /home/learner/.npmrc /home/learner/node_modules /var/cache/sy-ts
+  rm -f /home/learner/lab/package.json /home/learner/lab/a-cli-tool/package.json
+  # the runner has already deleted the add-on's own files (start.d/typescript-lab among them); drop
+  # the start.d directory too if nothing else is using it
+  rmdir /usr/local/lib/sandbox/start.d 2>/dev/null || true
+  # the official Node.js install under /usr/local (extracted from the tarball, not a package)
+  rm -f /usr/local/bin/node /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
+  rm -rf /usr/local/lib/node_modules /usr/local/include/node
+# the start.d hook that restores the lab guard on every reset and boot; copied to
+# /usr/local/lib/sandbox/start.d/typescript-lab before install runs
+files: files/
+# The ready probe runs with the node's working directory, /root, which the learner cannot stat,
+# and the TypeScript 7 native tsc calls getcwd() at startup — so it must run from a directory the
+# learner owns or it aborts with "stat .: permission denied". Lessons are unaffected: they run with
+# the learner's own home as the working directory.
+ready: { run: "runuser -u learner -- sh -c 'cd /home/learner && tsc --version'", timeout: 120 }
+reset: |
+  # whatever a lesson installed into the learner's own global prefix; the system install stays
+  find /home/learner/.npm-global/lib/node_modules -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+  find /var/cache/sy-ts -mindepth 1 -maxdepth 1 -exec rm -rf {} + 2>/dev/null
+memory: 3072

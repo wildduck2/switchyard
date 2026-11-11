@@ -1,0 +1,337 @@
+id: the-project-layout-exam
+title: "Exam: [[the-project-layout]]"
+intro: |
+  This exam covers the shape of a real package: the `package.json` manifest and its entry-point fields, the `exports` map and its conditions, how a package points the compiler at its types, the `src`/`dist` split and what the `files` field ships, the `scripts` that drive the project, and npm workspaces. Answer the written questions, then build a small multi-package project from scratch and wire it together.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: ex-type-field
+    question: "In a `package.json`, what does `\"type\": \"module\"` do?"
+    options:
+      - text: "Makes Node treat the package's `.js` files as ES modules (so `import`/`export` work), rather than CommonJS"
+        correct: true
+      - "Declares the package is written in TypeScript"
+      - "Sets the module resolution strategy for the compiler"
+      - "Marks the package as a type-only package with no runtime code"
+    explain: "`\"type\": \"module\"` sets the module system for the package's `.js` files: `module` means ESM, the default (`commonjs`) means CommonJS. A `.mjs` is always ESM and a `.cjs` always CommonJS regardless. It is a runtime setting, not a TypeScript or resolution one."
+
+  - id: ex-main-vs-exports
+    question: "What can `exports` do that `main` cannot?"
+    options:
+      - text: "Encapsulate the package (unlisted files are not importable) and resolve one subpath to different files by condition"
+        correct: true
+      - "Name the package's entry point"
+      - "Set the package version"
+      - "Point the compiler at the declarations"
+    explain: "`main` only names one entry and leaves every other file importable by path. `exports` is an exclusive map: unlisted paths are refused (`ERR_PACKAGE_PATH_NOT_EXPORTED`), and a subpath can carry conditions (`import`/`require`/`types`) that resolve to different files. Both can name the entry; only `exports` encapsulates and conditions."
+
+  - id: ex-exports-encapsulation
+    question: "A package has an `exports` map listing `.` and `./api`. A consumer writes `import \"pkg/internal.js\"`, and `internal.js` exists in the package. What happens?"
+    options:
+      - text: "`ERR_PACKAGE_PATH_NOT_EXPORTED` — a path not in the `exports` map is not importable, even though the file exists"
+        correct: true
+      - "It resolves, because the file is present on disk"
+      - "It resolves with a deprecation warning"
+      - "It resolves only if `internal.js` has a default export"
+    explain: "When `exports` is present it is the complete, exclusive list of importable paths. A file that exists but is not listed is encapsulated and refused with `ERR_PACKAGE_PATH_NOT_EXPORTED`. That privacy is the main reason to prefer `exports` over `main`."
+
+  - id: ex-types-condition-order
+    question: "In a conditional `exports` entry, where must the `types` condition be listed, and why?"
+    options:
+      - text: "First — `exports` is first-match-wins, so `types` must precede runtime conditions like `import`/`require` or the compiler resolves a runtime file instead of the `.d.ts`"
+        correct: true
+      - "Last, as the fallback when no runtime condition matches"
+      - "Anywhere; the compiler always finds `types`"
+      - "In a separate map from the runtime conditions"
+    explain: "Conditional `exports` resolves to the first matching condition. The compiler would also match `import`/`require`, so `types` has to come before them to win. `default`, the catch-all, goes last."
+
+  - id: ex-types-resolution-order
+    question: "In what order does the compiler look for a package's declarations?"
+    options:
+      - text: "A `types` condition in `exports`, then the top-level `types`/`typings` field, then a conventional `index.d.ts`"
+        correct: true
+      - "A conventional `index.d.ts` first, ignoring the manifest"
+      - "The `main` field only — types sit beside the runtime entry"
+      - "An installed `@types/<name>` package always wins"
+    explain: "The compiler checks `exports` for a `types` condition, then the top-level `types`/`typings` field, then a conventional `index.d.ts` beside the entry. First match wins; missing all three gives `TS7016`."
+
+  - id: ex-ts7016
+    question: "A package ships a correct `index.d.ts`, but consumers get `TS7016`. Its manifest has `main` but no `types` field and no `exports`. What is wrong?"
+    options:
+      - text: "Nothing points the compiler at the `.d.ts` — add a `types` field (or name the file `index.d.ts` beside the entry so the convention finds it)"
+        correct: true
+      - "The `.d.ts` must be listed in `main`"
+      - "Consumers must also install `@types/the-package`"
+      - "Declaration files cannot be resolved from `node_modules`"
+    explain: "A shipped declaration the manifest never points at is invisible to the compiler. Add a `types` field (or a `types` condition in `exports`), or place the file as the conventional `index.d.ts` next to the entry."
+
+  - id: ex-rootdir-outdir
+    question: "What do `rootDir` and `outDir` do together?"
+    options:
+      - text: "`rootDir` names the source root and `outDir` the output root; the compiler mirrors the source structure from one into the other"
+        correct: true
+      - "`rootDir` is the published folder, `outDir` the source folder"
+      - "They control which files are type-checked, not where output goes"
+      - "They are aliases; setting either is enough"
+    explain: "`rootDir` is where the source lives, `outDir` where the compiler writes. It reproduces the source's folder structure under `outDir`, emitting a `.js` (and with `declaration`, a `.d.ts`) per input. Pointing them at `src` and `dist` is the standard layout."
+
+  - id: ex-files-field
+    question: "Your package has `src` and `dist` folders, and consumers' installs balloon with your `.ts` source. What fixes it?"
+    options:
+      - text: "A `files` allow-list naming only `dist` (or an `.npmignore` excluding the rest), so only the built output ships"
+        correct: true
+      - "Deleting `src` before every publish"
+      - "Setting `\"private\": true`"
+      - "Moving the source into `dist`"
+    explain: "`files` is an allow-list for the published tarball — `\"files\": [\"dist\"]` ships only the build output. Without it (or an `.npmignore`) npm publishes almost the whole folder. `\"private\": true` would block publishing entirely."
+
+  - id: ex-npm-pack
+    question: "What does `npm pack --dry-run` do?"
+    options:
+      - text: "Lists exactly which files a publish would include, without creating a tarball or uploading anything"
+        correct: true
+      - "Publishes the package to the registry"
+      - "Installs the package's dependencies"
+      - "Deletes files not listed in `files`"
+    explain: "`npm pack --dry-run` builds the publish tarball in memory and prints its contents, so you can verify the `files` allow-list before publishing. It creates nothing and uploads nothing."
+
+  - id: ex-entry-points-dist
+    question: "Where should `main` and `types` point in a built package?"
+    options:
+      - text: "At files in `dist` (the compiled output) — never at `src`, which consumers never receive"
+        correct: true
+      - "At files in `src`, so consumers get the original source"
+      - "`main` at `dist`, `types` at `src`"
+      - "At the `tsconfig.json`"
+    explain: "Consumers install the built package, not your source; `src` is not there. `main` names a `dist/*.js` and `types` a `dist/*.d.ts`. The build produces `dist`, the manifest advertises `dist`, and `files` ships `dist` — keep the three in agreement."
+
+  - id: ex-typecheck-vs-build
+    question: "Why keep a `typecheck` script (`tsc --noEmit`) separate from a `build` that runs `tsc`?"
+    options:
+      - text: "`typecheck` reports type errors without emitting files — faster and output-free, right for a CI gate — while `build` actually produces `dist`"
+        correct: true
+      - "`typecheck` checks types and `build` skips checking"
+      - "`--noEmit` makes the check stricter"
+      - "They are identical; two names is just convention"
+    explain: "`tsc` always type-checks; the difference is emit. `typecheck` with `--noEmit` writes nothing, so it is fast and leaves no files to clean up. `build` emits `dist`. A plain `tsc` does not skip checking."
+
+  - id: ex-lifecycle-names
+    question: "`npm test` works without `run`, but `npm typecheck` errors. Why?"
+    options:
+      - text: "`test` is a lifecycle name npm runs without `run`; `typecheck` is a custom name and needs `npm run typecheck`"
+        correct: true
+      - "`typecheck` must be spelled `type-check`"
+      - "Custom scripts need a plugin to run"
+      - "`npm test` is the only script command; the rest use `npx`"
+    explain: "npm recognizes a fixed set of lifecycle names — `test`, `start`, `stop`, `restart` — that run without `run`. Every custom name needs `npm run <name>`. `npm typecheck` is read as an unknown npm subcommand."
+
+  - id: ex-pre-hook
+    question: "A `package.json` has scripts `prebuild`, `build`, and `test`. What runs when you execute `npm run build`?"
+    options:
+      - text: "`prebuild` first, then `build` — npm runs a matching `pre<name>` automatically before the script"
+        correct: true
+      - "Only `build`; `prebuild` must be invoked separately"
+      - "`build` then `prebuild`, in that order"
+      - "All three scripts in alphabetical order"
+    explain: "npm runs a `pre<name>` before and a `post<name>` after any script. `npm run build` therefore runs `prebuild` then `build`. This is how a `prebuild` can clean `dist` before the build writes to it."
+
+  - id: ex-script-compose
+    question: "A `check` script is `\"npm run typecheck && npm run test\"`. What does `npm run check` do?"
+    options:
+      - text: "Runs `typecheck`, and only if it passes runs `test` — stopping at the first failure because of `&&`"
+        correct: true
+      - "Runs both regardless of whether `typecheck` fails"
+      - "Runs them in parallel"
+      - "Runs only `typecheck`; a script cannot call another script"
+    explain: "A script can call another with `npm run <name>`, and `&&` chains them so the second runs only if the first succeeds. An umbrella `check` composed this way gives a full verdict and stops at the first failing step."
+
+  - id: ex-workspaces-field
+    question: "What does the `workspaces` field in a root `package.json` declare?"
+    options:
+      - text: "The folders (or globs) that each hold a package, so one root `npm install` manages them all together"
+        correct: true
+      - "A list of npm registries to install from"
+      - "The dependencies shared across the project"
+      - "The CI jobs to run on each package"
+    explain: "`workspaces` is an array of package folders or globs, like `[\"packages/*\"]`. A single root `npm install` finds every listed package, installs externals once, and links the local packages so they resolve by name."
+
+  - id: ex-workspace-symlink
+    question: "After a root `npm install` in a workspace, how does one package import a sibling package?"
+    options:
+      - text: "npm symlinks the sibling into `node_modules` under its name, so an `import \"@scope/sibling\"` resolves to the live source — no publish, no copy"
+        correct: true
+      - "npm downloads the sibling from the registry"
+      - "Each package needs its own `npm install`"
+      - "The importer must use a relative path to the sibling's folder"
+    explain: "A workspace install links local packages: `node_modules/@scope/sibling` is a symlink to the sibling's source folder, not a download or a copy. The import uses the package name and resolves to the live source, so edits are seen immediately."
+
+  - id: ex-workspace-root-private
+    question: "Why is a workspace root `package.json` usually marked `\"private\": true`?"
+    options:
+      - text: "The root is a container that ties the packages together, not something you publish; `private` prevents an accidental publish of it"
+        correct: true
+      - "It makes the member packages private too"
+      - "It is required for `npm install` to find the workspaces"
+      - "It hides the repository from other developers"
+    explain: "The root exists to group the real packages, each of which has its own name and version and publishes on its own. Marking the root `\"private\": true` stops it being published by mistake. It does not affect the members' visibility or the install."
+
+  - id: ex-subpath-specifier
+    question: "A package's `exports` maps `\"./math\"` to `\"./src/math-impl.js\"`. How does a consumer import it?"
+    options:
+      - text: "`import \"pkg/math\"` — the specifier uses the public key, not the real filename"
+        correct: true
+      - "`import \"pkg/src/math-impl.js\"` — the real path"
+      - "`import \"pkg/math.js\"` — the key plus extension"
+      - "Either the key or the real path works"
+    explain: "The `exports` key is the public name; the value is the private file it maps to. `import \"pkg/math\"` matches the `\"./math\"` key, and the map translates it to `math-impl.js`. The real filename and the `.js` extension stay out of the specifier, so you can rename the file freely."
+
+  - id: ex-bin-field
+    question: "What does the `bin` field in a `package.json` do?"
+    options:
+      - text: "Maps a command name to an executable script, so installing the package puts that command on the PATH"
+        correct: true
+      - "Lists the binary files to exclude from the tarball"
+      - "Names the compiled output directory"
+      - "Points the compiler at the declarations"
+    explain: "`bin` maps a CLI command to a script file. When the package is installed, npm links that command so it can be run from the terminal (globally, or via the local `node_modules/.bin`). It is how a package ships a command-line tool."
+
+  - id: ex-typesversions
+    question: "What problem does the `typesVersions` field solve?"
+    options:
+      - text: "Serving different declaration files to different TypeScript compiler versions, for a package whose modern types older compilers cannot understand"
+        correct: true
+      - "Pinning the TypeScript version the package was built with"
+      - "Listing which `@types` packages to install"
+      - "Versioning the package's runtime API"
+    explain: "`typesVersions` maps a TypeScript version range to a set of declaration paths, so a package can ship modern `.d.ts` to new compilers and simpler ones to old. It is a niche field; a single modern `.d.ts` is enough for almost every package."
+
+practical:
+  intro: |
+    Build a two-package npm workspace from scratch and wire it together, then prove the pieces of a real package: an `exports` map that encapsulates, a types pointer the compiler resolves, and a `src`/`dist` build whose published tarball ships only `dist`.
+  tasks:
+    - id: ex-build-workspace
+      title: A linked two-package workspace
+      goal: |
+        In `/home/learner/lab/exam-project-layout/shop`, build an npm workspace. The root `package.json` is private and declares `workspaces: ["packages/*"]`. Under `packages`, make `@shop/money` (exports a `format(n)` that returns `"$" + n`) and `@shop/cart` (type module, depends on `@shop/money`, imports `format`, and prints `format(5)`).
+
+        Run `npm install` at the root, then `node packages/cart/index.js`. It must print:
+
+        ```
+        $5
+        ```
+      folder: /home/learner/lab/exam-project-layout/shop
+      setup: |
+        mkdir -p /home/learner/lab/exam-project-layout/shop/packages/money /home/learner/lab/exam-project-layout/shop/packages/cart
+      hints:
+        - 'The root manifest has `"private": true` and `"workspaces": ["packages/*"]`, no version.'
+        - "`@shop/cart`'s `dependencies` name `@shop/money` at its declared version; import by the name `@shop/money`."
+        - 'Run `npm install` once at the root so the symlinks are created.'
+      checks:
+        - name: The root declares the workspace privately
+          run: cd /home/learner/lab/exam-project-layout/shop && node -e "const p=require('./package.json'); console.log((p.private===true)&&Array.isArray(p.workspaces))"
+          expect: 'true'
+        - name: The install linked the sibling as a symlink
+          run: cd /home/learner/lab/exam-project-layout/shop && npm install >/dev/null 2>&1 && test -L node_modules/@shop/money && echo linked
+          expect: linked
+        - name: The dependent package runs and resolves its sibling
+          run: cd /home/learner/lab/exam-project-layout/shop && node packages/cart/index.js
+          expect: $5
+      solution: |
+        mkdir -p ~/lab/exam-project-layout/shop/packages/money ~/lab/exam-project-layout/shop/packages/cart
+        cd ~/lab/exam-project-layout/shop
+        cat > package.json <<'EOF'
+        {
+          "name": "shop",
+          "private": true,
+          "workspaces": ["packages/*"]
+        }
+        EOF
+        cat > packages/money/package.json <<'EOF'
+        {
+          "name": "@shop/money",
+          "version": "1.0.0",
+          "main": "index.js",
+          "exports": "./index.js"
+        }
+        EOF
+        cat > packages/money/index.js <<'EOF'
+        export function format(n) {
+          return "$" + n
+        }
+        EOF
+        cat > packages/cart/package.json <<'EOF'
+        {
+          "name": "@shop/cart",
+          "version": "1.0.0",
+          "type": "module",
+          "dependencies": {
+            "@shop/money": "1.0.0"
+          }
+        }
+        EOF
+        cat > packages/cart/index.js <<'EOF'
+        import { format } from "@shop/money"
+
+        console.log(format(5))
+        EOF
+        npm install
+        node packages/cart/index.js
+
+    - id: ex-build-and-pack
+      title: Build src into dist and ship only dist
+      goal: |
+        In `/home/learner/lab/exam-project-layout/lib`, build a package from source. Put `src/index.ts` exporting `kebab(s: string): string` (lowercase, spaces to `-`). Write a `tsconfig.json` with `rootDir` `src`, `outDir` `dist`, and `declaration` on. Write a `package.json` named `kebabkit` with `main` and `types` pointing into `dist` and `files` allow-listing only `dist`.
+
+        Build with `tsc -p .`. Afterwards `dist` has both `index.js` and `index.d.ts`, and `npm pack --dry-run` ships `dist` but no `src`.
+      folder: /home/learner/lab/exam-project-layout/lib
+      setup: |
+        mkdir -p /home/learner/lab/exam-project-layout/lib/src
+      hints:
+        - 'Set `"rootDir": "src"`, `"outDir": "dist"`, `"declaration": true` in `compilerOptions`.'
+        - 'Build with `tsc -p .` (no file arguments) so the config applies.'
+        - 'Point `main`/`types` at `dist/index.js`/`dist/index.d.ts` and set `"files": ["dist"]`.'
+      checks:
+        - name: The build emits runtime and declaration
+          run: cd /home/learner/lab/exam-project-layout/lib && tsc -p . && test -f dist/index.js && test -f dist/index.d.ts && echo built
+          expect: built
+        - name: The declaration carries the signature
+          run: cd /home/learner/lab/exam-project-layout/lib && grep -q 'function kebab' dist/index.d.ts && echo ok
+          expect: ok
+        - name: The manifest points into dist and allow-lists dist
+          run: cd /home/learner/lab/exam-project-layout/lib && node -e "const p=require('./package.json'); console.log(p.main.startsWith('dist/')&&p.types.startsWith('dist/')&&p.files.join(',')==='dist')"
+          expect: 'true'
+        - name: The tarball ships dist and not src
+          run: cd /home/learner/lab/exam-project-layout/lib && npm pack --dry-run --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const f=JSON.parse(s)[0].files.map(x=>x.path);console.log(f.includes('dist/index.js')&&!f.some(p=>p.startsWith('src/'))?'ships-dist-only':'wrong')})"
+          expect: ships-dist-only
+      solution: |
+        mkdir -p ~/lab/exam-project-layout/lib/src
+        cd ~/lab/exam-project-layout/lib
+        cat > src/index.ts <<'EOF'
+        export function kebab(s: string): string {
+          return s.toLowerCase().replace(/\s+/g, "-")
+        }
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "compilerOptions": {
+            "rootDir": "src",
+            "outDir": "dist",
+            "declaration": true,
+            "module": "nodenext"
+          },
+          "include": ["src"]
+        }
+        EOF
+        cat > package.json <<'EOF'
+        {
+          "name": "kebabkit",
+          "version": "1.0.0",
+          "type": "module",
+          "main": "dist/index.js",
+          "types": "dist/index.d.ts",
+          "files": ["dist"]
+        }
+        EOF
+        tsc -p .
+        npm pack --dry-run

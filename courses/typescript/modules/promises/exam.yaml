@@ -1,0 +1,320 @@
+id: promises-exam
+title: "Exam: [[promises]]"
+intro: |
+  Six lessons on promises, from the object itself to its types. What a
+  promise is — the three states `pending`, `fulfilled` and `rejected`, the
+  one-way settle that freezes the last two, and the microtask queue that
+  runs a `.then` callback ahead of any `setTimeout`. Creating and consuming
+  — the synchronous executor, `resolve` and `reject`, and the three
+  consumers `.then`, `.catch` and `.finally`. Chaining and flattening — how
+  each `.then` returns a new promise, how returning a promise flattens
+  instead of nesting, the forgotten-`return` bug, and how one rejection
+  falls through to the next `.catch`. The four combinators — `all`'s
+  fail-fast array, `allSettled`'s status objects that never reject, `race`'s
+  first-to-settle and `any`'s first-to-succeed with its `AggregateError`.
+  Promisifying an error-first callback by hand and with `util.promisify`.
+  And typing promises — `Promise<T>`, inferred return types, the value type
+  flowing into `.then`, and why `Promise<unknown>` beats `Promise<any>`.
+
+  The questions check that you can predict settle order, read each
+  combinator's result shape and type, and spot the small mistakes that lose
+  a value or swallow an error. The practical gives you a sandbox: promisify
+  a callback, fan several out with `Promise.all`, and tally a batch with
+  `Promise.allSettled`.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-pr-states
+    question: "How many times does a promise change state, and is the change reversible?"
+    options:
+      - text: "Once — from `pending` to `fulfilled` or `rejected` — and it is permanent"
+        correct: true
+      - "As many times as `resolve`/`reject` are called"
+      - "Twice: `pending` to `fulfilled` to `rejected`"
+      - "It can flip between `fulfilled` and `rejected` freely"
+    explain: "A promise settles exactly once and is then frozen. Later `resolve`/`reject` calls are ignored without error."
+  - id: e-pr-microtask-order
+    question: "What prints first: a `.then` callback on an already-resolved promise, or a `setTimeout(fn, 0)` queued at the same time?"
+    options:
+      - text: "The `.then` callback — microtasks drain before any timer runs"
+        correct: true
+      - "The `setTimeout` callback, because `0` means immediately"
+      - "Whichever was written first in the source"
+      - "They run at the same time"
+    explain: "Promise reactions go on the microtask queue, which the runtime empties between tasks, before it picks up a fired timer. A promise callback always beats `setTimeout(0)`."
+  - id: e-pr-executor-sync
+    question: "When does the executor passed to `new Promise((resolve, reject) => {...})` run?"
+    options:
+      - text: "Synchronously, during the `new Promise` call"
+        correct: true
+      - "As a microtask after the current code"
+      - "When the first `.then` is attached"
+      - "On the next timer tick"
+    explain: "The executor body runs immediately and synchronously. Only the `.then`/`.catch` callbacks are deferred."
+  - id: e-pr-log-pending
+    question: "A promise is created with a 10ms timer that resolves it, and logged immediately with `console.log(p)`. What appears?"
+    options:
+      - text: "`Promise { <pending> }`"
+        correct: true
+      - "`Promise { 'done' }`"
+      - "`undefined`"
+      - "The resolved value directly"
+    explain: "At the moment of logging, the timer has not fired, so the promise is still pending and prints `Promise { <pending> }`."
+  - id: e-pr-finally-arg
+    question: "What does the callback passed to `.finally(fn)` receive, and when does it run?"
+    options:
+      - text: "Nothing, and it runs whether the promise fulfilled or rejected"
+        correct: true
+      - "The fulfilled value, only on success"
+      - "The rejection reason, only on failure"
+      - "Both the value and the reason"
+    explain: "`.finally` is for cleanup on either path. It is passed no argument and cannot see the outcome."
+  - id: e-pr-catch-is-then
+    question: "`.catch(fn)` is equivalent to which call?"
+    options:
+      - text: "`.then(undefined, fn)`"
+        correct: true
+      - "`.then(fn, undefined)`"
+      - "`.finally(fn)`"
+      - "`.then(fn)`"
+    explain: "`.catch(fn)` is shorthand for `.then(undefined, fn)` — a rejection handler with no fulfilment handler."
+  - id: e-pr-return-chains
+    question: "In a chain, what becomes the value handed to the next `.then`?"
+    options:
+      - text: "Whatever the current `.then` callback returns"
+        correct: true
+      - "The original resolved value, unchanged through the chain"
+      - "Always `undefined` unless you call `resolve`"
+      - "The promise object itself"
+    explain: "Each `.then` returns a new promise fulfilled with its callback's return value, which flows to the next `.then`."
+  - id: e-pr-flatten
+    question: "A `.then` callback returns `Promise.resolve(5)`. What does the next `.then` receive?"
+    options:
+      - text: "`5` — the chain flattens the returned promise"
+        correct: true
+      - "`Promise { 5 }`"
+      - "`undefined`"
+      - "A nested `Promise<Promise<number>>`"
+    explain: "Returning a promise from a callback makes the chain wait for it and pass on its inner value — the flattening rule."
+  - id: e-pr-forgot-return
+    question: "`.then((n) => { n + 1 })` — a braced body with no `return`. What does the next `.then` get?"
+    options:
+      - text: "`undefined` — the callback returns nothing"
+        correct: true
+      - "`n + 1`, computed and passed on"
+      - "A compile error"
+      - "The original `n`"
+    explain: "A braced arrow body without `return` yields `undefined`, so the next step receives `undefined`. Dropping the braces returns the expression."
+  - id: e-pr-error-falls
+    question: "A `.then` callback throws. Where does control go?"
+    options:
+      - text: "It skips the following `.then` steps and runs the next `.catch`"
+        correct: true
+      - "It stops the program immediately"
+      - "The next `.then` runs with `undefined`"
+      - "The throw is ignored inside a promise"
+    explain: "A thrown error (or a rejection) travels down the chain past every `.then` to the next `.catch`."
+  - id: e-pr-all-reject
+    question: "`Promise.all([p1, p2, p3])` — `p2` rejects. What does the combined promise do?"
+    options:
+      - text: "Rejects immediately with `p2`'s reason, without waiting for the others"
+        correct: true
+      - "Fulfils with the two successful values"
+      - "Fulfils with `[v1, undefined, v3]`"
+      - "Waits, then rejects with an array of reasons"
+    explain: "`Promise.all` is fail-fast: the first rejection rejects the whole thing with that reason."
+  - id: e-pr-all-order
+    question: "`Promise.all` fulfils. In what order are the values in its result array?"
+    options:
+      - text: "Input order — the order the promises were listed"
+        correct: true
+      - "The order in which they settled"
+      - "Reverse input order"
+      - "Sorted by value"
+    explain: "`all` (and `allSettled`) return values in input order, not completion order."
+  - id: e-pr-allsettled-shape
+    question: "How does `Promise.allSettled` report a rejected input?"
+    options:
+      - text: "As a `{ status: \"rejected\", reason }` object in its fulfilled result array"
+        correct: true
+      - "By rejecting the combined promise"
+      - "By leaving it out of the array"
+      - "As `{ status: \"fulfilled\", value: undefined }`"
+    explain: "`allSettled` never rejects. Each input becomes a status object; rejected ones carry `reason`, fulfilled ones carry `value`."
+  - id: e-pr-race
+    question: "What settles `Promise.race([...])`?"
+    options:
+      - text: "The first input to settle — fulfilled or rejected"
+        correct: true
+      - "The first input to fulfil, ignoring rejections"
+      - "The last input to settle"
+      - "Only when every input settles"
+    explain: "`race` adopts the first settlement either way; a fast rejection wins the race. `any` is the one that skips rejections."
+  - id: e-pr-any-success
+    question: "What does `Promise.any([...])` fulfil with?"
+    options:
+      - text: "The value of the first input to fulfil, skipping any rejections"
+        correct: true
+      - "The first input to settle, even a rejection"
+      - "An array of all fulfilled values"
+      - "The last input to fulfil"
+    explain: "`any` ignores rejections and fulfils with the first success. It only rejects if every input rejects."
+  - id: e-pr-any-allfail
+    question: "Every input to `Promise.any` rejects. What is the rejection reason?"
+    options:
+      - text: "An `AggregateError` whose `.errors` array holds every reason"
+        correct: true
+      - "The reason of the last input to reject"
+      - "A plain `Error` with a combined message"
+      - "An array of the reasons"
+    explain: "When all inputs reject, `any` rejects with an `AggregateError`; the individual reasons are on its `.errors` property, in input order."
+  - id: e-pr-combinator-types
+    question: "From a tuple `[Promise<number>, Promise<string>]`, what type does `Promise.all` produce?"
+    options:
+      - text: "`Promise<[number, string]>` — each position's type is preserved"
+        correct: true
+      - "`Promise<(number | string)[]>`"
+      - "`Promise<unknown[]>`"
+      - "`Promise<any>`"
+    explain: "Given a tuple of promises, `Promise.all` returns a promise of the matching tuple of values, keeping each position's type."
+  - id: e-pr-race-type
+    question: "What type does `Promise.race([Promise<number>, Promise<string>])` have?"
+    options:
+      - text: "`Promise<string | number>`"
+        correct: true
+      - "`Promise<[number, string]>`"
+      - "`Promise<number>`"
+      - "`Promise<never>`"
+    explain: "`race` (and `any`) can settle with any one input, so the type is the union of the input value types."
+  - id: e-pr-error-first
+    question: "When promisifying an error-first callback `(err, value)`, where do the arguments go?"
+    options:
+      - text: "`err` to `reject`, `value` to `resolve`"
+        correct: true
+      - "`err` to `resolve`, `value` to `reject`"
+      - "Both to `resolve`"
+      - "`err` is ignored, `value` to `resolve`"
+    explain: "An error means failure (reject) and a value means success (resolve). Ignoring `err` would swallow failures."
+  - id: e-pr-util-promisify
+    question: "What does `util.promisify(fn)` return?"
+    options:
+      - text: "A new function that returns a promise, wrapping `fn`'s error-first callback"
+        correct: true
+      - "A promise already resolved with `fn`'s result"
+      - "The unchanged function `fn`"
+      - "A synchronous version of `fn`"
+    explain: "`util.promisify` returns a wrapper function; call it with the original arguments (minus the callback) to get a promise."
+  - id: e-pr-then-type
+    question: "Given `load(): Promise<number>`, what is the type of `n` in `load().then((n) => ...)`?"
+    options:
+      - text: "`number`"
+        correct: true
+      - "`any`"
+      - "`unknown`"
+      - "`Promise<number>`"
+    explain: "The `T` in `Promise<T>` flows into the `.then` callback, so `n` is `number` and misusing it is a compile error."
+  - id: e-pr-any-vs-unknown
+    question: "Why prefer `Promise<unknown>` over `Promise<any>` for a value of uncertain type?"
+    options:
+      - text: "`unknown` forces a narrowing check before use; `any` disables checking and lets mistakes reach runtime"
+        correct: true
+      - "`any` is slower at runtime"
+      - "`Promise<any>` is a syntax error under strict"
+      - "They behave identically"
+    explain: "`any` spreads unchecked access to every `.then` downstream. `unknown` keeps the value opaque until you prove its type."
+  - id: e-pr-reject-type
+    question: "What does `Promise<string>` say about the promise's rejection reason?"
+    options:
+      - text: "Nothing — only the success type is in `Promise<T>`; a caught reason is `unknown`"
+        correct: true
+      - "The reason is also a `string`"
+      - "The reason is always an `Error`"
+      - "The reason is `never`"
+    explain: "`Promise<T>` types only the fulfilled value. A promise may reject with anything, so the reason is untyped and arrives as `unknown`."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will combine three of the module's tools in one
+    pipeline: promisify an error-first callback, fan several calls out with
+    `Promise.all`, and tally a mixed batch with `Promise.allSettled`. The
+    grader checks that it type-checks under strict and prints the expected
+    lines.
+  tasks:
+    - id: p-pr-pipeline
+      title: Promisify, fan out, and tally
+      goal: |
+        Work in `~/lab/exam-promises`. Write `pipeline.ts` with:
+
+        - a callback function
+          `fetchName(id: number, cb: (err: Error | null, value?: string) => void)`
+          that uses `setTimeout` to call back with `new Error("bad id")`
+          when `id` is below `0`, and otherwise with `(null, "user-" + id)`,
+        - a promisified `fetchNameAsync(id: number): Promise<string>` that
+          wraps it, routing the error to `reject` and the value to `resolve`,
+        - a `Promise.all` over `[1, 2, 3].map(fetchNameAsync)` that logs the
+          resulting array as `names: ...`,
+        - a `Promise.allSettled` over `[fetchNameAsync(4), fetchNameAsync(-1)]`
+          that logs how many fulfilled and how many rejected, as
+          `fulfilled: X, rejected: Y`.
+
+        The file must type-check under `--strict`, and the output must be
+        exactly:
+
+        ```
+        names: [ 'user-1', 'user-2', 'user-3' ]
+        fulfilled: 1, rejected: 1
+        ```
+      folder: /home/learner/lab/exam-promises
+      setup: |
+        mkdir -p /home/learner/lab/exam-promises
+      hints:
+        - 'In `fetchNameAsync`, `return new Promise((resolve, reject) => fetchName(id, (err, value) => err ? reject(err) : resolve(value as string)))`.'
+        - 'Fan out with `Promise.all([1, 2, 3].map(fetchNameAsync))`.'
+        - 'Count with `results.filter((r) => r.status === "fulfilled").length` and the same for `"rejected"`.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-promises && tsc --noEmit --strict pipeline.ts && echo clean
+          expect: clean
+        - name: It promisifies a callback and uses all and allSettled
+          run: cd /home/learner/lab/exam-promises && grep -qE 'new Promise' pipeline.ts && grep -qE 'Promise\.all\(' pipeline.ts && grep -qE 'Promise\.allSettled\(' pipeline.ts && echo ok
+          expect: ok
+        - name: The pipeline prints the names and the tally
+          run: cd /home/learner/lab/exam-promises && node pipeline.ts
+          expect: |
+            names: [ 'user-1', 'user-2', 'user-3' ]
+            fulfilled: 1, rejected: 1
+      solution: |
+        cd ~/lab/exam-promises
+        cat > pipeline.ts <<'EOF'
+        function fetchName(
+          id: number,
+          cb: (err: Error | null, value?: string) => void,
+        ): void {
+          setTimeout(() => {
+            if (id < 0) cb(new Error("bad id"))
+            else cb(null, "user-" + id)
+          }, 5)
+        }
+
+        function fetchNameAsync(id: number): Promise<string> {
+          return new Promise((resolve, reject) => {
+            fetchName(id, (err, value) => {
+              if (err) reject(err)
+              else resolve(value as string)
+            })
+          })
+        }
+
+        Promise.all([1, 2, 3].map(fetchNameAsync)).then((names) => {
+          console.log("names:", names)
+        })
+
+        Promise.allSettled([fetchNameAsync(4), fetchNameAsync(-1)]).then((results) => {
+          const ok = results.filter((r) => r.status === "fulfilled").length
+          const bad = results.filter((r) => r.status === "rejected").length
+          console.log("fulfilled: " + ok + ", rejected: " + bad)
+        })
+        EOF
+        tsc --noEmit --strict pipeline.ts
+        node pipeline.ts

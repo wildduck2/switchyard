@@ -1,0 +1,340 @@
+id: declaration-files-exam
+title: "Exam: [[declaration-files]]"
+intro: |
+  Six lessons on the files that carry types and nothing else. What a `.d.ts`
+  is — the type half of a module, signatures with no bodies, emitting no
+  JavaScript of its own, which is how `--declaration` and `--emitDeclarationOnly`
+  reveal a compiler's inferred types and how a library describes its API without
+  shipping more code. Reading one — union types as the set of values an argument
+  accepts, the `?` that marks an optional, and the rule that a `type` or
+  `interface` carries no `declare` while a `function` or `class` does, because
+  only the second kind is a runtime value. The `declare` keyword — an ambient
+  declaration that gives a value a type and emits nothing, a promise some other
+  code must keep, with `TS2304` when a name has no declaration at all. Ambient
+  modules — `declare module "*.css"` for a whole class of assets and
+  `declare module "pkg"` for an untyped package, the `TS2307` and `TS7016` that
+  call for them, and the fact that they type an import without providing its
+  runtime. Emitting declarations — `--declaration --outDir` to build a typed
+  package, the `types` field that points consumers at the `.d.ts`, and
+  `--declarationDir` to put the types in their own folder. And declaration maps
+  — `--declarationMap` emits a `.d.ts.map` whose `sources` links the generated
+  declaration back to the `.ts`, so Go to Definition lands on your real source.
+
+  The questions check that you can predict what a `.d.ts` holds and emits, read
+  a signature and the error each missing type produces, and pick the right flag
+  for shipping types. The practical gives you a sandbox: build a typed library
+  with a declaration map, and type an untyped package with an ambient module.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-df-contents
+    question: "What does a declaration file (`.d.ts`) contain, and what JavaScript does it emit when compiled?"
+    options:
+      - text: "Only type information — signatures with no bodies — and it emits no JavaScript at all"
+        correct: true
+      - "The compiled runtime code, minified"
+      - "Both types and function bodies, like a normal `.ts`"
+      - "An empty `.js` with stubbed functions"
+    explain: "A `.d.ts` is the type half of a module: signatures and declarations with no implementations. Because there is nothing to run, compiling one produces no output. That is what lets it describe code without being part of it."
+  - id: e-df-declaration-flag
+    question: "You run `tsc --declaration money.ts`. What is emitted?"
+    options:
+      - text: "Both `money.js` (the runtime) and `money.d.ts` (the types)"
+        correct: true
+      - "Only `money.d.ts`"
+      - "Only `money.js`"
+      - "A single combined `money.ts.map`"
+    explain: "`--declaration` emits the declaration file *alongside* the usual JavaScript. You get the `.js` to run and the `.d.ts` to check against. Use `--emitDeclarationOnly` when you want the `.d.ts` without the `.js`."
+  - id: e-df-emit-declaration-only
+    question: "Which flag emits the `.d.ts` but skips the `.js`?"
+    options:
+      - text: "`--emitDeclarationOnly` (together with `--declaration`)"
+        correct: true
+      - "`--noEmit`"
+      - "`--declarationMap`"
+      - "`--outDir`"
+    explain: "`--emitDeclarationOnly` writes the declaration and suppresses the runtime. `--noEmit` writes nothing; it only type-checks."
+  - id: e-df-compile-dts
+    question: "You run `tsc` on a file named `shapes.d.ts` holding one `interface`. What happens?"
+    options:
+      - text: "No JavaScript is emitted — a declaration file has nothing to run"
+        correct: true
+      - "A `shapes.js` is created with the interface as an object"
+      - "An error, because `.d.ts` files cannot be compiled"
+      - "A `shapes.js` with an empty function body"
+    explain: "A declaration file is input only. It is pure type information, so compiling it produces no `.js`. This is exactly what lets a `.d.ts` sit beside a JavaScript library and teach its types without adding to what ships."
+  - id: e-df-union-read
+    question: "A `.d.ts` declares `export type Format = 'iife' | 'cjs' | 'esm'`. What does that tell a caller?"
+    options:
+      - text: "Anywhere the library wants a `Format`, those three strings are the only accepted values"
+        correct: true
+      - "`Format` can be any string"
+      - "The library has three separate functions"
+      - "`Format` is a runtime object with three methods"
+    explain: "A string-union type is the set of values an argument accepts, and the compiler enforces it. Reading the unions at the top of a `.d.ts` tells you the allowed inputs before you reach the functions."
+  - id: e-df-optional-param
+    question: "In `export declare function mix(a: Color, b: Color, weight?: number): Color;`, what does the `?` on `weight` mean?"
+    options:
+      - text: "`weight` is optional — you may call `mix(a, b)` with no third argument"
+        correct: true
+      - "`weight` might be `null` at runtime"
+      - "`weight` is a private parameter"
+      - "`mix` returns `undefined` when `weight` is omitted"
+    explain: "A `?` on a parameter marks it optional, so the caller can leave it off. The return type is unchanged; the function supplies its own default internally."
+  - id: e-df-declare-split
+    question: "In an emitted `.d.ts`, why does `interface Color` have no `declare` keyword while `function mix` does?"
+    options:
+      - text: "An interface has no runtime value, so there is nothing to `declare`; a function is a runtime value whose type `declare` describes"
+        correct: true
+      - "It is a formatting quirk of the compiler"
+      - "`declare` is only written on the first export in a file"
+      - "Interfaces are `declare` implicitly, so writing it is redundant"
+    explain: "`declare` introduces the type of a runtime value defined elsewhere. Functions and classes are runtime values and get `declare`; types and interfaces exist only at compile time, so there is nothing for `declare` to point at."
+  - id: e-df-no-bodies
+    question: "What will you never find in a `.d.ts`?"
+    options:
+      - text: "Function bodies and implementations — only signatures appear"
+        correct: true
+      - "Exported type aliases"
+      - "Optional members"
+      - "Class declarations"
+    explain: "A declaration file keeps the shape and discards the how. Signatures, interfaces, and class shapes appear; the bodies that implement them never do."
+  - id: e-df-declare-emits
+    question: "What does `declare const BUILD_ID: string` emit when compiled?"
+    options:
+      - text: "Nothing — an ambient declaration contributes a type and no runtime code"
+        correct: true
+      - "`const BUILD_ID = \"\"`"
+      - "`var BUILD_ID;`"
+      - "A getter that reads an environment variable"
+    explain: "`declare` introduces a value's type without defining it. The declaration emits no JavaScript; only your *uses* of `BUILD_ID` appear in the output. Something else must provide the real value at runtime."
+  - id: e-df-declare-promise
+    question: "You write `declare const API_URL: string` and use it, but nothing provides `API_URL` at runtime. What happens?"
+    options:
+      - text: "It compiles cleanly, then throws `API_URL is not defined` when it runs"
+        correct: true
+      - "The compiler errors because the value is never defined"
+      - "`API_URL` defaults to an empty string"
+      - "The program silently skips the line"
+    explain: "`declare` is a compile-time promise with no runtime effect. If nothing actually provides the value, the code type-checks and then crashes. Keeping the promise is your responsibility."
+  - id: e-df-ts2304
+    question: "You use a name the compiler has never seen — no declaration anywhere. What error do you get?"
+    options:
+      - text: "`TS2304: Cannot find name`"
+        correct: true
+      - "`TS2307: Cannot find module`"
+      - "`TS7016: Could not find a declaration file`"
+      - "`TS2322: Type mismatch`"
+    explain: "`TS2304` is the 'name does not exist' error. A `declare` line is what turns an unknown name into a known, typed one. `TS2307` and `TS7016` are about imports, not bare names."
+  - id: e-df-declare-body
+    question: "What is wrong with `declare function parse(s: string): object { return JSON.parse(s) }`?"
+    options:
+      - text: "An ambient declaration cannot have a body — `declare function` is a signature only"
+        correct: true
+      - "The return type should be `any`"
+      - "`declare` must come after `function`"
+      - "Nothing; it is valid"
+    explain: "Ambient declarations describe values defined elsewhere, so they carry signatures and never bodies. A body on a `declare function` is an error."
+  - id: e-df-wildcard-module
+    question: "What does a wildcard ambient module `declare module \"*.css\"` apply to?"
+    options:
+      - text: "Every import whose specifier ends in `.css` — one declaration covers them all"
+        correct: true
+      - "Only a file literally named `*.css`"
+      - "Only the first `.css` imported in the project"
+      - "Nothing; wildcards are not valid in `declare module`"
+    explain: "A `*` in an ambient module specifier is a wildcard, so `declare module \"*.css\"` types every import ending in `.css`. One declaration handles a whole class of assets."
+  - id: e-df-named-module-runtime
+    question: "You silence `TS7016` on an untyped package by writing `declare module \"the-pkg\" { export function run(): void }`. What have you actually changed?"
+    options:
+      - text: "The import now type-checks against the types you wrote; the runtime still comes from the package's own JavaScript"
+        correct: true
+      - "TypeScript now bundles the package's implementation"
+      - "The package's real functions are replaced by your declarations"
+      - "The package only works if you delete its `index.js`"
+    explain: "An ambient module supplies types only. It lets the compiler check your calls, but the real code still runs from the package. If your declared types do not match the real API, you have type-checked against a fiction."
+  - id: e-df-2307-vs-7016
+    question: "How do `TS2307` and `TS7016` differ?"
+    options:
+      - text: "`TS2307` means the specifier resolves to nothing; `TS7016` means it found JavaScript but no declaration file for it"
+        correct: true
+      - "They are the same error with two numbers"
+      - "`TS2307` is about missing bodies; `TS7016` is about missing types"
+      - "`TS7016` means the module does not exist; `TS2307` means it has no types"
+    explain: "`TS2307` is 'cannot find module or its type declarations' — nothing resolved, as with a `.css` import. `TS7016` is 'found the `.js`, but it implicitly has `any`' — the package exists but ships no types."
+  - id: e-df-types-first
+    question: "You import an untyped package. Before writing your own ambient `declare module`, what should you check?"
+    options:
+      - text: "Whether an `@types/<name>` package exists — a maintained one is more complete than a declaration you hand-write"
+        correct: true
+      - "Whether you can delete the package"
+      - "Whether `strict` is turned off"
+      - "Whether the package has a `.js.map`"
+    explain: "The `TS7016` message names `@types` first for a reason: a published, maintained declaration is usually better than one you write by hand. Reach for your own ambient module only when no `@types` exists."
+  - id: e-df-emit-outdir
+    question: "Which command builds a library so that both `dist/lib.js` and `dist/lib.d.ts` are produced?"
+    options:
+      - text: "`tsc --declaration --outDir dist lib.ts`"
+        correct: true
+      - "`tsc --emitDeclarationOnly --outDir dist lib.ts`"
+      - "`tsc --noEmit lib.ts`"
+      - "`tsc --declarationMap lib.ts`"
+    explain: "`--declaration` turns on `.d.ts` emission and `--outDir dist` sends the build to a folder. `--emitDeclarationOnly` would skip the `.js`; `--noEmit` writes nothing."
+  - id: e-df-types-field
+    question: "A package ships `dist/index.js` and `dist/index.d.ts`. What makes a consumer's compiler use the declaration automatically?"
+    options:
+      - text: "A `types` (or `typings`) field in `package.json` pointing at `dist/index.d.ts`"
+        correct: true
+      - "Nothing — the compiler always finds a `.d.ts` by guessing"
+      - "The consumer must copy the `.d.ts` into their own project"
+      - "The `.d.ts` only works if it sits in the project root"
+    explain: "`main` tells the compiler where the runtime entry is; `types` tells it where the declarations are. Without `types`, the bundled `.d.ts` is never found and the package is treated as untyped."
+  - id: e-df-declarationdir
+    question: "What does `tsc --declaration --emitDeclarationOnly --declarationDir types geometry.ts` produce?"
+    options:
+      - text: "Only `types/geometry.d.ts` — declarations, in the `types` folder, with no JavaScript"
+        correct: true
+      - "Both `geometry.js` and `geometry.d.ts` in `types/`"
+      - "A single `types.d.ts` combining every input"
+      - "Nothing, because the flags conflict"
+    explain: "`--emitDeclarationOnly` suppresses the `.js`, `--declaration` enables `.d.ts` emission, and `--declarationDir` redirects it to `types/`. The result is the declaration alone, in its own folder."
+  - id: e-df-declarationmap-emit
+    question: "What does `--declarationMap` add to a build?"
+    options:
+      - text: "A `.d.ts.map` beside each `.d.ts`, linking the declaration back to the `.ts` it came from"
+        correct: true
+      - "A minified copy of the `.d.ts`"
+      - "A `.js.map` for runtime debugging"
+      - "Nothing unless `--sourceMap` is also set"
+    explain: "`--declarationMap` emits a `.d.ts.map` next to each declaration. It is editor-time only — it lets Go to Definition trace a type in the `.d.ts` back to the original source."
+  - id: e-df-map-sources
+    question: "In a `.d.ts.map`, what does the `sources` field point at, and why does it matter?"
+    options:
+      - text: "The original `.ts` the declaration was generated from — the link that lets Go to Definition land on the real source"
+        correct: true
+      - "The compiled `.js`, for runtime debugging"
+      - "The `node_modules` folder the package installs into"
+      - "Every file that imports the declaration"
+    explain: "`sources` names the TypeScript the `.d.ts` came from. An editor reads it to turn a position in the stub into a position in your actual source, so navigating a type lands on the implementation rather than the generated declaration."
+  - id: e-df-map-vs-sourcemap
+    question: "How does a declaration map (`--declarationMap`) differ from a source map (`--sourceMap`)?"
+    options:
+      - text: "A declaration map links a `.d.ts` back to source for editor navigation; a source map links a `.js` back to source for runtime debugging"
+        correct: true
+      - "They are the same file with two names"
+      - "A declaration map is for runtime; a source map is for types"
+      - "A declaration map removes the need to emit a `.d.ts`"
+    explain: "Both map generated output back to the `.ts`, but at different levels: `--sourceMap` serves a debugger stepping through the compiled `.js`, and `--declarationMap` serves an editor navigating from a `.d.ts` into the source it came from."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from nothing except the setup it is given. The first task builds a
+    typed library and emits a declaration map; the second types an untyped
+    package with an ambient module and runs it. The grader checks the emitted
+    files, that the code type-checks, and that running it prints the expected
+    line.
+  tasks:
+    - id: p-df-emit-with-map
+      title: Build a typed library with a declaration map
+      goal: |
+        Work in `~/lab/exam-declaration-files-emit`. A `box.ts` library is
+        already present. Compile it so that `box.js`, `box.d.ts`, and
+        `box.d.ts.map` are all emitted beside the source — turn on declarations
+        and declaration maps.
+
+        A check that all three outputs landed should print:
+
+        ```
+        ok
+        ```
+      folder: /home/learner/lab/exam-declaration-files-emit
+      setup: |
+        mkdir -p /home/learner/lab/exam-declaration-files-emit
+        cat > /home/learner/lab/exam-declaration-files-emit/box.ts <<'EOF'
+        export interface Box {
+          label: string
+          items: number[]
+        }
+
+        export function total(b: Box): number {
+          return b.items.reduce((a, n) => a + n, 0)
+        }
+        EOF
+      hints:
+        - 'Turn on both flags: `--declaration --declarationMap`.'
+        - 'The command is `tsc --declaration --declarationMap box.ts`.'
+        - 'Afterwards `box.js`, `box.d.ts`, and `box.d.ts.map` all sit beside `box.ts`.'
+      checks:
+        - name: All three outputs are emitted
+          run: cd /home/learner/lab/exam-declaration-files-emit && tsc --declaration --declarationMap box.ts && test -f box.js && test -f box.d.ts && test -f box.d.ts.map && echo ok
+          expect: ok
+        - name: The declaration carries the total signature with no body
+          run: 'cd /home/learner/lab/exam-declaration-files-emit && grep -q ''export declare function total(b: Box): number;'' box.d.ts && echo found'
+          expect: found
+        - name: The map links back to the source
+          run: cd /home/learner/lab/exam-declaration-files-emit && grep -q '"sources":\["box.ts"\]' box.d.ts.map && echo linked
+          expect: linked
+      solution: |
+        cd ~/lab/exam-declaration-files-emit
+        tsc --declaration --declarationMap box.ts
+        ls
+        cat box.d.ts
+    - id: p-df-ambient-module
+      title: Type an untyped package with an ambient module
+      goal: |
+        Work in `~/lab/exam-declaration-files-ambient`. An untyped package
+        `mini-emit` is installed in `node_modules` — it exports a `join`
+        function but ships no types — and `main.ts` imports it with
+        `import { join } from "mini-emit"`. Write `mini-emit.d.ts` with a named
+        ambient module `declare module "mini-emit"` that declares
+        `join(parts: string[], sep: string): string`, so `main.ts` type-checks,
+        then run it.
+
+        The program must type-check, and running it with `tsx main.ts` must
+        print exactly:
+
+        ```
+        a-b-c
+        ```
+      folder: /home/learner/lab/exam-declaration-files-ambient
+      setup: |
+        mkdir -p /home/learner/lab/exam-declaration-files-ambient/node_modules/mini-emit
+        cat > /home/learner/lab/exam-declaration-files-ambient/node_modules/mini-emit/package.json <<'EOF'
+        { "name": "mini-emit", "version": "1.0.0", "main": "index.js" }
+        EOF
+        cat > /home/learner/lab/exam-declaration-files-ambient/node_modules/mini-emit/index.js <<'EOF'
+        function join(parts, sep) {
+          return parts.join(sep)
+        }
+        module.exports = { join }
+        EOF
+        cat > /home/learner/lab/exam-declaration-files-ambient/main.ts <<'EOF'
+        import { join } from "mini-emit"
+
+        const line = join(["a", "b", "c"], "-")
+        console.log(line)
+        EOF
+      hints:
+        - 'The specifier is the package name exactly: `declare module "mini-emit"`.'
+        - 'Inside, declare the export: `export function join(parts: string[], sep: string): string`.'
+        - 'Type-check with `tsc --noEmit main.ts mini-emit.d.ts`, then run with `tsx main.ts`.'
+      checks:
+        - name: The untyped import type-checks with the ambient module
+          run: cd /home/learner/lab/exam-declaration-files-ambient && tsc --noEmit main.ts mini-emit.d.ts && echo ok
+          expect: ok
+        - name: mini-emit.d.ts declares the named module
+          run: cd /home/learner/lab/exam-declaration-files-ambient && grep -q 'declare module "mini-emit"' mini-emit.d.ts && echo found
+          expect: found
+        - name: Running it prints the joined line
+          run: cd /home/learner/lab/exam-declaration-files-ambient && tsx main.ts
+          expect: a-b-c
+      solution: |
+        cd ~/lab/exam-declaration-files-ambient
+        cat > mini-emit.d.ts <<'EOF'
+        declare module "mini-emit" {
+          export function join(parts: string[], sep: string): string
+        }
+        EOF
+        tsc --noEmit main.ts mini-emit.d.ts
+        tsx main.ts

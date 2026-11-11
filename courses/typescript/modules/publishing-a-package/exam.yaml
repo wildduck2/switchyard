@@ -1,0 +1,337 @@
+id: publishing-a-package-exam
+title: "Exam: [[publishing-a-package]]"
+intro: |
+  This exam covers taking a typed package to the registry: verifying exactly what ships, making types resolve for every consumer, versioning honestly when a type changes, the publish ceremony and provenance, automating releases with Changesets, and testing the published artifact against real consumers. Answer the written questions, then prepare a scoped package for a correct release and smoke-test a packed tarball from a consumer's side.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: ex-pack-dry-run
+    question: "What does `npm pack --dry-run` give you before a publish?"
+    options:
+      - text: "The exact list of files the tarball would contain, after `files` and npm's always-include/always-exclude rules, without creating or uploading anything"
+        correct: true
+      - "A faster publish by caching the tarball"
+      - "A check that the version is free on the registry"
+      - "The package's dependency tree"
+    explain: "`npm pack --dry-run` assembles the real tarball in memory and prints its contents, so you see the net effect of `files` plus npm's built-in rules — the actual bytes consumers receive — with nothing created or uploaded."
+
+  - id: ex-always-included
+    question: "Your `package.json` has `\"files\": [\"dist\"]`. Which file still ships even though it is not under `dist`?"
+    options:
+      - text: "`package.json` (and the README and LICENSE) — npm always includes these regardless of `files`"
+        correct: true
+      - "`node_modules`, because dependencies must ship with the package"
+      - "`tsconfig.json`, so consumers can rebuild"
+      - "Nothing — `files` is an exact and complete list"
+    explain: "`files` decides most of the tarball, but npm always includes `package.json`, the README, the LICENSE and the `main` file, and always excludes `node_modules` and `.git`. So `dist` plus those always-included files ship; the rest is left out."
+
+  - id: ex-prepublishonly-vs-prepare
+    question: "Consumers sometimes install your package straight from a git URL. Where should the build step go so `dist` exists for them?"
+    options:
+      - text: "In `prepare`, which runs on install-from-git as well as on pack and publish — not in `prepublishOnly`, which runs only on publish"
+        correct: true
+      - "In `prepublishOnly`, which covers every install"
+      - "In `postinstall`, which the consumer runs"
+      - "In `prepack` only, which runs on a git install"
+    explain: "`prepublishOnly` runs only on `npm publish`, so a git install would get no `dist`. `prepare` runs on pack, publish, and a plain `npm install` (including from a git URL), so the build belongs there; keep release-only gates like a type-check in `prepublishOnly`."
+
+  - id: ex-scoped-private
+    question: "You run the first `npm publish` of `@acme/kit` and it fails (or publishes privately). Why?"
+    options:
+      - text: "A scoped package is restricted by default; the first publish needs `--access public` or `publishConfig.access: \"public\"`"
+        correct: true
+      - "Scoped names are reserved and cannot be published"
+      - "The scope must be registered as an organization first"
+      - "`npm publish` never publishes scoped packages without `--force`"
+    explain: "`@scope/name` publishes as restricted unless you say otherwise. Make the intent explicit with `--access public` on the command or `publishConfig.access: \"public\"` in the manifest, so the package goes to the open registry."
+
+  - id: ex-files-vs-npmignore
+    question: "Why is a `files` allow-list usually safer than an `.npmignore` deny-list?"
+    options:
+      - text: "With an allow-list, a file you forget is left out of the tarball; with a deny-list, a file you forget is leaked to the registry"
+        correct: true
+      - "`.npmignore` is ignored by modern npm"
+      - "An allow-list makes the tarball smaller automatically"
+      - "A deny-list cannot exclude `node_modules`"
+    explain: "The failure modes are opposite. Forget a file under `files` and consumers get a missing-file bug; forget to list a file in `.npmignore` and it ships — possibly a secret. A forgotten exclusion is worse than a forgotten inclusion, so the allow-list is the safer default."
+
+  - id: ex-matrix
+    question: "Why type-check a package against more than one `moduleResolution`?"
+    options:
+      - text: "Each consumer picks their own resolver, and `nodenext`, `node16` and `bundler` walk `package.json` differently — a package can serve types to one and fail another"
+        correct: true
+      - "Different resolvers change the package's runtime behaviour"
+      - "TypeScript requires packages to declare a supported resolver"
+      - "It is the only way to measure install size"
+    explain: "Resolution runs on the consumer's machine with the consumer's settings. The modes read `exports`, `types` and the file layout differently, so a package that resolves under your config can fail under theirs. Testing the matrix catches that first."
+
+  - id: ex-types-condition-first
+    question: "In a conditional `exports` entry, where does the `types` condition go?"
+    options:
+      - text: "First, before runtime conditions like `import`/`require` — `exports` is first-match-wins, so a runtime condition listed first would be matched instead of the `.d.ts`"
+        correct: true
+      - "Last, as the fallback"
+      - "Anywhere; the compiler always finds it"
+      - "Only in a separate top-level `types` field, never in `exports`"
+    explain: "Conditional `exports` resolves to the first matching condition. `import`/`require` would also match, so `types` has to come before them to win, or the compiler resolves a runtime file where it needed the declaration."
+
+  - id: ex-node10-removed
+    question: "A consumer upgrades to TypeScript 7 and gets `error TS5108: Option 'moduleResolution=node10' has been removed`. What changed?"
+    options:
+      - text: "TypeScript 7 removed the legacy `node10` (classic `node`) resolution; they should use `node16`, `nodenext` or `bundler`"
+        correct: true
+      - "`node10` was renamed to `node12`"
+      - "The package must add a `node10` condition to `exports`"
+      - "It is a warning only and can be ignored"
+    explain: "The old Node CommonJS algorithm that predated `exports` was removed in TypeScript 7. Modern resolvers — `node16`, `nodenext`, `bundler` — all understand `exports`, and are what packages and consumers target now."
+
+  - id: ex-ts7016
+    question: "A package ships a real `.d.ts`, but a consumer gets `TS7016: Could not find a declaration file`. What is wrong?"
+    options:
+      - text: "Nothing points the compiler at the declaration — add a `types` condition to `exports` (first), set the top-level `types` field, or place the `.d.ts` beside the `.js`"
+        correct: true
+      - "The consumer must install `@types` for the package"
+      - "The `.d.ts` must be listed in `main`"
+      - "Declaration files cannot be resolved from `node_modules`"
+    explain: "A declaration the manifest never points at is invisible. The compiler looks for a `types` condition in `exports`, then the top-level `types`/`typings`, then an `index.d.ts` beside the entry; satisfy one of those and `TS7016` goes away."
+
+  - id: ex-esm-only-attw
+    question: "`attw` reports your ESM-only package as 🟢 for ESM and bundler, but 💀 for `node10` and ⚠️ for CommonJS `require`. How should you read that?"
+    options:
+      - text: "Those are the honest limits of shipping ESM-only — a CommonJS caller cannot `require` it; ship a dual package only if you need those consumers"
+        correct: true
+      - "The types are broken and must be regenerated"
+      - "`attw` is wrong because the package compiles for you"
+      - "You must add a `node10` entry to `exports`"
+    explain: "An ESM-only package genuinely cannot be `require`d and does not resolve under the removed `node10` algorithm. `attw` surfaces that cost so you can decide knowingly; adding a CommonJS build with a `require` condition and its own `.d.cts` is the fix if you need it."
+
+  - id: ex-caret-break
+    question: "A consumer depends on `\"^1.4.0\"`. You publish a breaking change as `1.5.0`. What happens on their next install?"
+    options:
+      - text: "`^1.4.0` accepts any `1.x`, so they get `1.5.0` automatically and the break lands without them choosing to upgrade"
+        correct: true
+      - "`^` accepts only patch releases, so they stay on `1.4.x`"
+      - "npm refuses the install because the change is breaking"
+      - "They stay on `1.4.0` until they edit the range"
+    explain: "`^1.4.0` means `>=1.4.0 <2.0.0`, so any `1.x` matches and installs. That is why a breaking change must be a major bump — the major digit is where a caret range stops, protecting consumers from an unasked-for break."
+
+  - id: ex-type-tightening
+    question: "You change a function's return type from `string` to `string | undefined`. The runtime is unchanged. What bump is this?"
+    options:
+      - text: "Major — it is a breaking change, because consumer code that trusted the `string` (e.g. called `.toUpperCase()`) no longer type-checks"
+        correct: true
+      - "Patch — the runtime behaviour did not change"
+      - "Minor — it adds a case rather than removing one"
+      - "Not a version change at all; types are not part of the API"
+    explain: "The types are part of the public API. Widening a return type breaks consumers who relied on the narrower one, even with identical runtime behaviour. That is a breaking change and a major bump, with a changelog note."
+
+  - id: ex-safe-type-change
+    question: "Which type change is safe to ship as a minor (non-breaking)?"
+    options:
+      - text: "Widening a parameter type so it accepts more than before — existing callers still fit"
+        correct: true
+      - "Narrowing a parameter type so it accepts less"
+      - "Adding a new required parameter"
+      - "Removing an exported function"
+    explain: "Widening what you accept keeps every existing caller valid, so it is non-breaking. Narrowing a parameter, adding a required parameter, or removing an export all reject code that used to compile — those are major."
+
+  - id: ex-prerelease-range
+    question: "You publish `2.1.0-beta.0`. A consumer's range is `\"^2.0.0\"`. Do they get the beta?"
+    options:
+      - text: "No — a prerelease is excluded from normal ranges, so only someone asking for it explicitly (or installing the matching dist-tag) gets it"
+        correct: true
+      - "Yes, because `2.1.0-beta.0` is greater than `2.0.0`"
+      - "Yes, because `^` includes prereleases"
+      - "Only if they add `--force`"
+    explain: "A prerelease version is ordered below its release and is excluded from ranges like `^2.0.0`. That is what keeps a beta opt-in; pair it with a `next`/`beta` dist-tag so a normal `npm install` never selects it."
+
+  - id: ex-version-immutable
+    question: "You published `1.3.0`, then found a bug in the tarball. What is the correct recovery?"
+    options:
+      - text: "Publish `1.3.1` — a published version is immutable, so you release a new one rather than overwrite it"
+        correct: true
+      - "Re-run `npm publish` to overwrite `1.3.0`"
+      - "Unpublish `1.3.0` and republish the same number"
+      - "Edit the tarball on the registry website"
+    explain: "The registry rejects a second publish of an existing version. The normal fix is a new version. Unpublishing is limited to a narrow window and blocked once others depend on the version, so it is not a reliable recovery."
+
+  - id: ex-dist-tag-next
+    question: "You want testers to try a preview without it reaching everyone on `npm install pkg`. How?"
+    options:
+      - text: "Publish it with `--tag next` (a prerelease version), so `latest` is untouched and only `npm install pkg@next` gets it"
+        correct: true
+      - "Publish it normally; testers will know not to install it"
+      - "Publish it as `latest` and unpublish it afterwards"
+      - "Add the testers' usernames to the package"
+    explain: "A dist-tag is a named pointer. `--tag next` publishes behind `next` and leaves `latest` where it is, so a default install is unaffected and the preview is opt-in via `pkg@next`."
+
+  - id: ex-provenance
+    question: "What does publishing with `--provenance` require and provide?"
+    options:
+      - text: "It requires a supported CI (GitHub Actions / GitLab CI) with an OIDC token, and provides a verifiable attestation linking the tarball to the source commit and build"
+        correct: true
+      - "It works anywhere and encrypts the package contents"
+      - "It requires a paid npm plan and makes the package private"
+      - "It replaces 2FA for the publishing account"
+    explain: "Provenance is a signed, public attestation that a specific tarball was built by a specific CI workflow from a specific commit. It can only be generated where the runner has an OIDC identity token — a supported CI environment — not from a laptop."
+
+  - id: ex-deprecate
+    question: "A published version has a serious bug and you cannot unpublish it. What is the standard tool to warn installers?"
+    options:
+      - text: "`npm deprecate pkg@1.3.0 \"message\"`, which shows a warning on install, alongside releasing a fixed version"
+        correct: true
+      - "`npm unpublish --force`, which always works"
+      - "`npm publish --overwrite`"
+      - "Deleting the package's git tag"
+    explain: "`npm deprecate` attaches a warning shown when someone installs the version, without removing it. Combined with a fixed release, it is how you steer consumers off a bad version when unpublishing is not available."
+
+  - id: ex-changeset-intent
+    question: "What does Changesets change about cutting a release?"
+    options:
+      - text: "Each change declares its own bump and note in a small file at the time it is made; a release step adds them up into a version bump and a generated changelog"
+        correct: true
+      - "It publishes to npm without authentication"
+      - "It replaces semver with its own scheme"
+      - "It blocks breaking changes from being merged"
+    explain: "Changesets records intent per change — a file with the bump and the note travels with the PR. The release step aggregates those into the version bump and `CHANGELOG.md`, removing the manual, conflict-prone edit at release time. It still uses semver and still needs auth to publish."
+
+  - id: ex-changeset-aggregate
+    question: "Two pending changesets target the same package: one `patch`, one `minor`. What does `changeset version` do?"
+    options:
+      - text: "Bumps the package by the largest pending bump (minor), lists both notes in the changelog, and deletes the consumed changeset files"
+        correct: true
+      - "Applies both bumps in sequence, so patch then minor"
+      - "Refuses, because a package cannot have two changesets"
+      - "Picks the smaller bump to be safe"
+    explain: "`changeset version` takes the largest bump among the pending changesets for a package, writes every note into the changelog, bumps `package.json`, and removes the changeset files it consumed."
+
+  - id: ex-smoke-test
+    question: "Why can a package's green test suite still ship broken types to consumers?"
+    options:
+      - text: "The suite imports `src` under the package's own config; consumers import the emitted `.d.ts` through `exports` under their config — a surface the suite never touches"
+        correct: true
+      - "Test runners cannot type-check TypeScript"
+      - "Consumers always use a newer compiler"
+      - "The `.d.ts` files are generated only after tests run"
+    explain: "Your tests exercise source with your settings. Consumers resolve the emitted declarations via your `exports` map under their `moduleResolution`. A broken `exports` path or missing `types` condition passes your suite and fails on install — which a pack-and-install smoke test catches."
+
+  - id: ex-example-by-name
+    question: "You keep an example app in the repo to guard the package. Why import it by package name rather than a relative path into `src`?"
+    options:
+      - text: "A relative import resolves your source and skips `exports`/`types`; importing by name resolves the built package the way a consumer does, so it catches publish-config mistakes"
+        correct: true
+      - "Relative imports are slower to compile"
+      - "Package-name imports are required by npm workspaces"
+      - "It makes no difference; both resolve the same files"
+    explain: "Importing `@acme/kit` goes through the package's `exports` and `types` the way a consumer's install does, so a broken map or a missing declaration fails the example's build. A relative import into `src` bypasses all of that and proves nothing about the published package."
+
+practical:
+  intro: |
+    Two tasks on the real publish path. First prepare a scoped package so a release would ship exactly the right files, publicly and guarded by a type-check — verified entirely with `npm pack --dry-run`, never a real publish. Then take the consumer's side: pack a library, install the tarball, and type-check it the way a user would.
+  tasks:
+    - id: ex-prepare-release
+      title: Prepare a scoped package for a correct release
+      goal: |
+        In `/home/learner/lab/exam-publishing-a-package/release`, build and configure a scoped package `@exam/toolkit` for release. Put `src/index.ts` exporting `slugify(s: string): string` (lowercase, spaces to `-`), compiled to `dist` with declarations. The `package.json` must be `type: module`, have an `exports` map with a `types` condition first, a `files` allow-list of only `dist`, a `prepublishOnly` script running `tsc -p . --noEmit`, and `publishConfig.access` set to `public`.
+
+        Build it, then confirm with `npm pack --dry-run` that the tarball ships `dist/index.js` and `dist/index.d.ts` and nothing from `src`. Do not publish.
+      folder: /home/learner/lab/exam-publishing-a-package/release
+      setup: |
+        mkdir -p /home/learner/lab/exam-publishing-a-package/release/src
+      hints:
+        - 'The `exports` `.` entry lists `types` first, then `import`, both into `dist`.'
+        - 'Add `"publishConfig": { "access": "public" }` and `"files": ["dist"]`.'
+        - 'Guard the release with `"prepublishOnly": "tsc -p . --noEmit"`.'
+        - 'Verify with `npm pack --dry-run --json` and read the `files` array.'
+      checks:
+        - name: The build emits runtime and declaration
+          run: cd /home/learner/lab/exam-publishing-a-package/release && tsc -p . && test -f dist/index.js && test -f dist/index.d.ts && echo built
+          expect: built
+        - name: The manifest is public, dist-only, types-first, and guarded
+          run: cd /home/learner/lab/exam-publishing-a-package/release && node -e "const p=require('./package.json');const e=p.exports['.'];console.log(p.publishConfig&&p.publishConfig.access==='public'&&p.files.join(',')==='dist'&&Object.keys(e)[0]==='types'&&/noEmit/.test(p.scripts.prepublishOnly))"
+          expect: 'true'
+        - name: The tarball ships dist and excludes src
+          run: cd /home/learner/lab/exam-publishing-a-package/release && npm pack --dry-run --json | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const f=JSON.parse(s)[0].files.map(x=>x.path);console.log(f.includes('dist/index.js')&&f.includes('dist/index.d.ts')&&!f.some(p=>p.startsWith('src/'))?'ships-dist-only':'wrong')})"
+          expect: ships-dist-only
+      solution: |
+        mkdir -p ~/lab/exam-publishing-a-package/release/src
+        cd ~/lab/exam-publishing-a-package/release
+        cat > src/index.ts <<'EOF'
+        export function slugify(s: string): string {
+          return s.toLowerCase().replace(/\s+/g, "-")
+        }
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "compilerOptions": { "rootDir": "src", "outDir": "dist", "module": "nodenext", "moduleResolution": "nodenext", "declaration": true, "target": "es2023", "strict": true },
+          "include": ["src"]
+        }
+        EOF
+        cat > package.json <<'EOF'
+        {
+          "name": "@exam/toolkit",
+          "version": "1.0.0",
+          "type": "module",
+          "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+          "files": ["dist"],
+          "scripts": { "prepublishOnly": "tsc -p . --noEmit" },
+          "publishConfig": { "access": "public" },
+          "license": "MIT"
+        }
+        EOF
+        tsc -p .
+        npm pack --dry-run
+
+    - id: ex-consumer-smoke
+      title: Smoke-test a packed tarball from the consumer side
+      goal: |
+        In `/home/learner/lab/exam-publishing-a-package/smoke`, build a package `@exam/calc` in `kit/` (export `add(a: number, b: number): number`, compiled to `dist` with declarations, `type: module`, an `exports` map with a `types` condition, `files: ["dist"]`). Pack it. Then in `consumer/`, install the tarball and write `src/use.ts` importing `add` and assigning `add(2, 3)` to a `number`. The consumer must type-check clean against the installed package.
+      folder: /home/learner/lab/exam-publishing-a-package/smoke
+      setup: |
+        mkdir -p /home/learner/lab/exam-publishing-a-package/smoke/kit/src /home/learner/lab/exam-publishing-a-package/smoke/consumer/src
+        printf '{ "name": "consumer", "version": "1.0.0", "type": "module", "private": true }\n' > /home/learner/lab/exam-publishing-a-package/smoke/consumer/package.json
+      hints:
+        - 'Build the kit, then `npm pack` to produce `exam-calc-1.0.0.tgz`.'
+        - 'Install it with `npm install ../kit/exam-calc-1.0.0.tgz` from the consumer.'
+        - 'Import by name: `import { add } from "@exam/calc"`.'
+      checks:
+        - name: The kit builds and packs
+          run: cd /home/learner/lab/exam-publishing-a-package/smoke/kit && tsc -p . && npm pack >/dev/null 2>&1 && test -f exam-calc-1.0.0.tgz && echo packed
+          expect: packed
+        - name: The consumer type-checks against the installed tarball
+          run: cd /home/learner/lab/exam-publishing-a-package/smoke/consumer && npm install --no-fund --no-audit ../kit/exam-calc-1.0.0.tgz >/dev/null 2>&1 && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        mkdir -p ~/lab/exam-publishing-a-package/smoke/kit/src ~/lab/exam-publishing-a-package/smoke/consumer/src
+        cd ~/lab/exam-publishing-a-package/smoke/kit
+        cat > package.json <<'EOF'
+        {
+          "name": "@exam/calc",
+          "version": "1.0.0",
+          "type": "module",
+          "exports": { ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" } },
+          "files": ["dist"],
+          "license": "MIT"
+        }
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "compilerOptions": { "rootDir": "src", "outDir": "dist", "module": "nodenext", "moduleResolution": "nodenext", "declaration": true, "target": "es2023", "strict": true },
+          "include": ["src"]
+        }
+        EOF
+        printf 'export function add(a: number, b: number): number { return a + b }\n' > src/index.ts
+        tsc -p .
+        npm pack
+        cd ~/lab/exam-publishing-a-package/smoke/consumer
+        npm install --no-fund --no-audit ../kit/exam-calc-1.0.0.tgz
+        cat > tsconfig.json <<'EOF'
+        { "compilerOptions": { "module": "nodenext", "moduleResolution": "nodenext", "noEmit": true, "strict": true, "skipLibCheck": true }, "include": ["src"] }
+        EOF
+        cat > src/use.ts <<'EOF'
+        import { add } from "@exam/calc"
+        const n: number = add(2, 3)
+        console.log(n)
+        EOF
+        tsc -p . && echo ok

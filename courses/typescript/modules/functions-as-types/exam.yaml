@@ -1,0 +1,306 @@
+id: functions-as-types-exam
+title: "Exam: [[functions-as-types]]"
+intro: |
+  Six lessons on typing every shape a function can take. Call signatures,
+  which move a function type into an object type so a value can be callable
+  and carry properties at once, where the arrow form has room for only the
+  call. Overloads, several caller-visible signatures above one hidden
+  implementation signature, tying each input shape to its own return type,
+  with the rule that the implementation signature is never callable from
+  outside. The `this` parameter — a fake first parameter that types `this`
+  so a detached method is caught with `TS2684`, the polymorphic `this`
+  return type that chains, and `.bind` to reattach a lost `this`. Construct
+  signatures, `new (args) => T`, for passing a class as a value and building
+  instances, and the `TS7009` you get from `new` on a value that lacks one.
+  Generic functions, where a type parameter is inferred from the argument so
+  one function keeps the caller's exact type, and `TS2345` when an explicit
+  type argument conflicts with the value. And higher-order functions —
+  factories, generic composition, and the asymmetry that a callback may take
+  fewer parameters than its slot provides but never more.
+
+  The questions check that you can read the type a call produces, predict
+  which construct a situation needs, and name the error a mismatch raises.
+  The practical gives you a sandbox: assemble a small toolkit that uses a
+  call signature, overloads, a generic, and a higher-order function together.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-fat-callsig-purpose
+    question: "Why move a function type into an object type as a call signature, like `{ (msg: string): void; level: string }`?"
+    options:
+      - text: "So the value can be both callable and carry properties — the arrow form `(msg: string) => void` has no place for `level`"
+        correct: true
+      - "Object types compile faster"
+      - "Call signatures are required under `strict`"
+      - "The arrow form cannot express a `void` return"
+    explain: "A call signature inside an object type lets a value be callable and hold ordinary members at the same time. The arrow form expresses only the call, so attaching a property to an arrow-typed value is a TS2339 error."
+  - id: e-fat-callsig-arrow-prop
+    question: "A value is typed `(msg: string) => void` and you write `log.level = \"debug\"`. What happens?"
+    options:
+      - text: "`TS2339` — property `level` does not exist on that type"
+        correct: true
+      - "It compiles; functions can hold any property"
+      - "`TS2345` — wrong argument type"
+      - "It silently adds the property with type `any`"
+    explain: "The arrow form describes a value that is only callable. There is no `level` in the type, so assigning it is the property-does-not-exist error, TS2339. Use a call signature in an object type to declare the property alongside the call."
+  - id: e-fat-callsig-vs-method
+    question: "What distinguishes a call signature from a method inside an object type?"
+    options:
+      - text: "A call signature has no name, so the object itself is callable as `obj(...)`; a method has a name and is called as `obj.name(...)`"
+        correct: true
+      - "A method cannot have parameters"
+      - "A call signature must return `void`"
+      - "There is no difference"
+    explain: "The nameless `(args): ret` makes the object callable directly. Add a name and it becomes an ordinary method, invoked through that name."
+  - id: e-fat-overload-return
+    question: "What do overloads give you that a single signature `(x: string | number): string | number` cannot?"
+    options:
+      - text: "A per-call link between the argument type and the return type, so a string argument returns `string` and a number argument returns `number`"
+        correct: true
+      - "Faster dispatch at runtime"
+      - "The ability to omit the implementation"
+      - "Automatic argument validation"
+    explain: "Overloads tie each input shape to its matching return. The union signature returns the whole union for every call, forcing the caller to narrow. Overloads keep input and output shapes aligned."
+  - id: e-fat-overload-impl-hidden
+    question: "An overloaded function has signatures `(x: string): number` and `(x: unknown[]): number` above an implementation `(x: string | unknown[]): number`. Can a caller write `len(42)`?"
+    options:
+      - text: "No — `TS2769`; callers see only the two overloads, and the implementation signature is not callable from outside"
+        correct: true
+      - "Yes — `42` matches the implementation signature's union"
+      - "Yes — numbers are always allowed"
+      - "No — but the error is TS2345"
+    explain: "The implementation signature is invisible to callers. Only the overloads above it are callable, and `42` is neither a string nor an array, so no overload matches: TS2769."
+  - id: e-fat-overload-dts
+    question: "What does the declaration file show for a function with two overloads and one implementation signature?"
+    options:
+      - text: "The two overload signatures only; the implementation signature is omitted"
+        correct: true
+      - "All three signatures"
+      - "Only the implementation signature"
+      - "A single merged union signature"
+    explain: "The overloads are the public contract and survive into the `.d.ts`. The implementation signature is internal and is not emitted."
+  - id: e-fat-overload-order
+    question: "Why write overload signatures from most specific to least specific?"
+    options:
+      - text: "The compiler tries them top to bottom and picks the first match, so the tightest signature should be tried first"
+        correct: true
+      - "Alphabetical order is required"
+      - "The last overload is always ignored"
+      - "Ordering changes the runtime behaviour"
+    explain: "Overload resolution is first-match, top to bottom. Putting the most specific overload first ensures a call gets its tightest matching signature rather than a broader one."
+  - id: e-fat-this-lost
+    question: "A method `add(this: Box, item: string)` is copied with `const f = box.add` and called as `f(\"x\")`. Why is that `TS2684`?"
+    options:
+      - text: "Calling `f` bare leaves `this` unbound (`void`), which is not the `Box` the `this` parameter requires"
+        correct: true
+      - "`f` is a different function from `box.add`"
+      - "The argument `\"x\"` has the wrong type"
+      - "`this` parameters forbid copying a method"
+    explain: "Detaching a method loses its `this` binding. The declared `this: Box` lets the compiler see the bare call would run with no `this`, so it reports TS2684 before the runtime crash."
+  - id: e-fat-this-param-real
+    question: "Is a `this` parameter a real argument the caller passes?"
+    options:
+      - text: "No — it is a compile-time-only annotation, erased at runtime, and does not count toward the parameter list"
+        correct: true
+      - "Yes — it is always the first argument"
+      - "Yes, but only under `strict`"
+      - "No, but it emits a runtime check"
+    explain: "A `this` parameter types `this` for the compiler and disappears when types are erased. The caller never passes it, and it does not count as an ordinary parameter."
+  - id: e-fat-this-return
+    question: "A method is typed to return `this` rather than the interface name. What does that buy you?"
+    options:
+      - text: "Chaining that preserves the caller's exact type down a subtype chain, instead of flattening it back to the base type"
+        correct: true
+      - "A runtime performance gain"
+      - "Automatic binding of `this`"
+      - "Nothing; `this` and the interface name are identical here"
+    explain: "The polymorphic `this` return type means each call returns the same object with its own precise type. Returning the base interface name would flatten a subtype back to the base, losing its extra members."
+  - id: e-fat-this-fix
+    question: "You must pass a `this`-typed method to `setTimeout` as a standalone function. What restores its `this`?"
+    options:
+      - text: "`method.bind(obj)`, which returns a new function permanently bound to `obj`"
+        correct: true
+      - "Calling it twice"
+      - "Adding a second `this` parameter"
+      - "Casting it to `any`"
+    explain: "`.bind(obj)` produces a new function whose `this` is fixed to `obj`, satisfying the `this` requirement. An arrow that closes over the surrounding `this` is the other common fix."
+  - id: e-fat-construct-new
+    question: "What does `new` express in `type Ctor = new (n: number) => Widget`?"
+    options:
+      - text: "That the value is constructable — you call it with `new` to get a `Widget`"
+        correct: true
+      - "That the type is new to this TypeScript version"
+      - "That it returns a fresh object each call, like any factory"
+      - "Nothing; `new` is decorative"
+    explain: "A construct signature uses `new` to mark the value as something you invoke with `new`. Without `new` it is a call signature describing a plain function call."
+  - id: e-fat-construct-class-value
+    question: "In `build(Point, 2, 3)` where `build` takes `new (x: number, y: number) => Point`, what is `Point` in the argument position?"
+    options:
+      - text: "The constructor *value* — a class name in a value position is the constructor, which satisfies the construct signature"
+        correct: true
+      - "The instance type `{ x: number; y: number }`"
+      - "A string naming the class"
+      - "An instance created by `new Point()`"
+    explain: "A class name means the constructor in a value position and the instance type in a type position. Passed as an argument, `Point` is the constructor value that the construct signature accepts."
+  - id: e-fat-construct-ts7009
+    question: "You write `new make(1)` where `make` is typed `(n: number) => { n: number }`. What error, and why?"
+    options:
+      - text: "`TS7009` — the target of `new` lacks a construct signature, so the result would be `any`"
+        correct: true
+      - "`TS2769` — no overload matches"
+      - "`TS2345` — wrong argument type"
+      - "None; any function can be constructed"
+    explain: "`make` is a plain call signature with no `new`. Constructing it gives TS7009, because the type promises nothing about `new`. Type it `new (n: number) => ...` if you really mean to construct it."
+  - id: e-fat-construct-abstract
+    question: "Does an `abstract class` satisfy a construct signature `new (...) => T`?"
+    options:
+      - text: "No — an abstract class is not directly constructable, so it has no usable construct signature"
+        correct: true
+      - "Yes — all classes are constructable"
+      - "Yes, but only without arguments"
+      - "Only under `strict`"
+    explain: "You cannot `new` an abstract class, so it does not provide the construct signature a `new (...) => T` slot needs. Only concrete classes do."
+  - id: e-fat-generic-infer
+    question: "In `const n = first([10, 20, 30])` with `first<T>(xs: T[]): T | undefined`, how does `T` become `number`?"
+    options:
+      - text: "The compiler infers `T` from the argument — `[10, 20, 30]` is `number[]`, so `T` is `number`"
+        correct: true
+      - "`T` always defaults to `number`"
+      - "You must write `first<number>` or it fails"
+      - "`T` is `any` because it is not annotated"
+    explain: "A type parameter is inferred from the value passed. The array is `number[]`, so `T` is `number` and the return is `number | undefined`."
+  - id: e-fat-generic-why-not-unknown
+    question: "Why type the parameter `T[]` instead of `unknown[]` in a first-element function?"
+    options:
+      - text: "`T[]` carries the element type through to the return; `unknown[]` discards it, leaving the caller to narrow `unknown`"
+        correct: true
+      - "`unknown[]` is a syntax error"
+      - "`T[]` is faster at runtime"
+      - "They behave identically"
+    explain: "The point of the generic is to keep the element type. `unknown[]` throws it away, returning `unknown` the caller must narrow before use."
+  - id: e-fat-generic-explicit-conflict
+    question: "`identity<T>(x: T): T` is called as `identity<number>(\"duck\")`. What is the result?"
+    options:
+      - text: "`TS2345` — once `T` is fixed to `number`, the string argument does not fit"
+        correct: true
+      - "It compiles; the explicit type is just a hint"
+      - "`T` becomes `string` anyway"
+      - "`TS7009`"
+    explain: "An explicit type argument is a claim the value must satisfy, not a cast. Fixing `T` to `number` makes `\"duck\"` a mismatch: TS2345. Inference would have chosen `string` and accepted it."
+  - id: e-fat-hof-fewer-params
+    question: "Why does `[1, 2, 3].map(n => n + 1)` type-check even though `map` calls the callback with three arguments?"
+    options:
+      - text: "A callback may take fewer parameters than its slot provides; the extra arguments are ignored, which is always safe"
+        correct: true
+      - "`map` only passes one argument"
+      - "The extra arguments become `any`"
+      - "It only works for number arrays"
+    explain: "A function that uses fewer arguments than it is given is safe, so the compiler allows a callback with fewer parameters than the slot. Requiring more than the slot provides is the error."
+  - id: e-fat-hof-more-params
+    question: "A slot is `(value: number) => void` and you pass a callback `(value: number, index: number) => void`. What error?"
+    options:
+      - text: "`TS2345` — the callback requires more arguments than the slot provides (\"too few arguments\" in the message)"
+        correct: true
+      - "None; extra parameters are always fine"
+      - "`TS2769` — no overload matches"
+      - "`TS2339` — property does not exist"
+    explain: "The slot passes one argument; the callback demands two, so `index` would be undefined. The compiler rejects it with TS2345, reporting that the target signature provides too few arguments."
+  - id: e-fat-hof-compose-seam
+    question: "In `compose<A, B, C>(f: (b: B) => C, g: (a: A) => B): (a: A) => C`, what does sharing `B` enforce?"
+    options:
+      - text: "That `g`'s output type equals `f`'s input type, so the two functions actually connect"
+        correct: true
+      - "That `A` and `C` are the same type"
+      - "That the result is always `unknown`"
+      - "That `f` and `g` take no arguments"
+    explain: "`B` is the seam: `g` produces a `B` and `f` consumes a `B`. One shared type parameter forces them to agree, which is what makes the composition type-safe."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will assemble a small typed toolkit that brings
+    the module together: a callable object with a property, an overloaded
+    formatter, and a generic higher-order function. The grader checks that it
+    type-checks under strict and prints the expected lines.
+  tasks:
+    - id: p-fat-toolkit
+      title: A typed toolkit of function shapes
+      goal: |
+        Work in `~/lab/exam-functions-as-types`. Write `toolkit.ts` with:
+
+        - a type `Adder` that is an object with a call signature taking a
+          `number` and returning a `number`, plus a `total: number` property,
+          and a factory `makeAdder(): Adder` whose call adds the step to a
+          running `total` starting at `0`,
+        - an overloaded function `label` with signatures `(x: number): string`
+          and `(x: string): string` above one implementation, returning
+          `"n:" + x` for a number and `"s:" + x` for a string,
+        - a generic higher-order function
+          `mapAll<A, B>(xs: A[], fn: (a: A) => B): B[]` that returns `xs.map(fn)`.
+
+        Build an adder, add `3` then `4`, and print the total; then map
+        `[1, 2]` and `["a"]` through `label` (wrap each call in an arrow so the
+        generic infers cleanly) and print both arrays:
+
+        ```
+        console.log(add.total)
+        console.log(mapAll([1, 2], (n) => label(n)))
+        console.log(mapAll(["a"], (s) => label(s)))
+        ```
+
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        7
+        [ 'n:1', 'n:2' ]
+        [ 's:a' ]
+        ```
+      folder: /home/learner/lab/exam-functions-as-types
+      setup: |
+        mkdir -p /home/learner/lab/exam-functions-as-types
+      hints:
+        - 'The `Adder` call signature lives in an object type: `{ (n: number): number; total: number }`; attach `total` after creating the arrow with `as Adder`.'
+        - 'The two `label` overloads sit above an implementation `(x: number | string): string` that branches on `typeof x`.'
+        - 'Pass an arrow to `mapAll`, like `(n) => label(n)`, so the generic infers `A` and `B` from the array without tripping over the overloads.'
+      checks:
+        - name: The toolkit type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-functions-as-types && tsc --noEmit --strict toolkit.ts && echo clean
+          expect: clean
+        - name: It uses a call signature, overloads and a generic HOF
+          run: cd /home/learner/lab/exam-functions-as-types && grep -Eq '\(n.*number\).*number' toolkit.ts && grep -c 'function label' toolkit.ts | grep -q 3 && grep -q 'mapAll<A, B>' toolkit.ts && echo ok
+          expect: ok
+        - name: Running it prints the total and both mapped arrays
+          run: cd /home/learner/lab/exam-functions-as-types && node toolkit.ts
+          expect: |
+            7
+            [ 'n:1', 'n:2' ]
+            [ 's:a' ]
+      solution: |
+        mkdir -p ~/lab/exam-functions-as-types
+        cd ~/lab/exam-functions-as-types
+        cat > toolkit.ts <<'EOF'
+        type Adder = {
+          (n: number): number
+          total: number
+        }
+        function makeAdder(): Adder {
+          const a = ((n: number) => (a.total += n)) as Adder
+          a.total = 0
+          return a
+        }
+        function label(x: number): string
+        function label(x: string): string
+        function label(x: number | string): string {
+          return typeof x === "number" ? `n:${x}` : `s:${x}`
+        }
+        function mapAll<A, B>(xs: A[], fn: (a: A) => B): B[] {
+          return xs.map(fn)
+        }
+        const add = makeAdder()
+        add(3)
+        add(4)
+        console.log(add.total)
+        console.log(mapAll([1, 2], (n) => label(n)))
+        console.log(mapAll(["a"], (s) => label(s)))
+        EOF
+        node toolkit.ts

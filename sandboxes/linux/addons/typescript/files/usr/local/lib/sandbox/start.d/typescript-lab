@@ -1,0 +1,22 @@
+#!/bin/sh
+# Restore the ~/lab guards on every node boot and after every reset. sandbox-reset empties ~/lab on
+# each reset and runs start.d AFTER that sweep, so a guard baked into the image alone would not
+# survive the first lesson — it is recreated here instead.
+#
+# Why the guard matters: the course makes zod, vitest and typescript6 importable through a symlink
+# farm at /home/learner/node_modules (node_modules but no package.json). Without a package.json at
+# ~/lab, an `npm install <pkg>` run from a lesson folder walks UP for a project root, finds none
+# until /home/learner, treats the farm's directory as the root, and rebuilds
+# /home/learner/node_modules from scratch — destroying every symlink and breaking the imports in
+# every later lesson. An empty package.json at ~/lab makes such an install anchor in the lab
+# instead (writing to lab/node_modules), and the farm survives. No "type" field, so ~/lab stays
+# CommonJS by default and a lesson that compiles to a .js file and runs it with `node` keeps working.
+install -d -o learner -g learner /home/learner/lab /home/learner/lab/a-cli-tool
+printf '{}\n' > /home/learner/lab/package.json
+# The a-cli-tool module runs `node file.ts` with ES-module syntax throughout, so mark its folder a
+# module: Node then runs those files as ES modules without the MODULE_TYPELESS_PACKAGE_JSON warning
+# that would otherwise land in the lessons that capture stderr, and `import.meta.main` resolves. The
+# packaging and shipping lessons build in their own pkg/ and ship/ subfolders, each with its own
+# package.json, so they are unaffected by this marker.
+printf '{\n  "type": "module"\n}\n' > /home/learner/lab/a-cli-tool/package.json
+chown learner:learner /home/learner/lab/package.json /home/learner/lab/a-cli-tool/package.json

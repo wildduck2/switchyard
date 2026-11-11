@@ -1,0 +1,352 @@
+id: project-references-and-monorepos-exam
+title: "Exam: [[project-references-and-monorepos]]"
+intro: |
+  Six lessons about splitting one codebase into a graph of smaller
+  TypeScript projects and building them. A project reference points one
+  `tsconfig.json` at another, the referenced project opts in with
+  `composite`, and `tsc --build` becomes a build orchestrator that compiles
+  dependencies first, in order, and skips whatever its `.tsbuildinfo` says
+  is already current. A solution config at the root reaches the whole repo
+  with one command. The shape of the graph is a performance bet: a change
+  low in the layering re-checks everything above it, a change at the top
+  re-checks nothing. A base config plus `extends` keeps every package's
+  settings in step, while path options stay per-package. And a monorepo
+  splits the work between two tools — the package manager resolves a name to
+  a sibling and installs once, project references give the compiler the
+  build order and the cross-project checking.
+
+  The questions check that you can predict a build's order, what rebuilds
+  after an edit, and which error a broken graph produces. The practical
+  gives you a sandbox: wire a composite project graph with a root solution
+  config, build it, and break and fix a circular reference.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-pr-what-is-reference
+    question: "What is a project reference?"
+    options:
+      - text: "A way for one `tsconfig.json` to depend on another, so the compiler builds the codebase as a graph of smaller projects in dependency order"
+        correct: true
+      - "A shortcut that imports another file without writing the path"
+      - "A runtime link that loads another package when the program starts"
+      - "A way to merge two `tsconfig.json` files into one"
+    explain: "A reference makes one project depend on another: the compiler builds the dependency first and type-checks the dependent against the dependency's emitted declarations. It turns a monolith into a graph of projects with enforced boundaries."
+  - id: e-pr-composite-required
+    question: "A project is going to be referenced by another. What must it set?"
+    options:
+      - text: "`composite: true`"
+        correct: true
+      - "`declaration: false`"
+      - "`noEmit: true`"
+      - "`module: commonjs`"
+    explain: "A referenced project must opt in with `composite: true`. That makes it emit declarations, track its inputs in a `.tsbuildinfo`, and know all its input files up front — everything a referencing project and build mode need."
+  - id: e-pr-composite-emits
+    question: "What does `composite: true` force a project to do?"
+    options:
+      - text: "Emit a `.d.ts` beside each `.js` and write a `.tsbuildinfo`, so dependents can type-check against its declarations and build mode can tell when it is up to date"
+        correct: true
+      - "Bundle its output into a single file"
+      - "Skip type-checking to compile faster"
+      - "Allow it to import any other project without a reference"
+    explain: "`composite` makes a project referenceable: it emits declarations (the surface dependents check against) and a `.tsbuildinfo` (the record build mode uses to skip up-to-date work), and requires the inputs be known up front. It does not bundle or weaken checking."
+  - id: e-pr-ts6306
+    question: "You reference a project that does not set `composite`. What does `tsc --build` report?"
+    options:
+      - text: "`TS6306` — the referenced project must have `composite: true`"
+        correct: true
+      - "`TS2307` — cannot find module"
+      - "Nothing; it builds anyway"
+      - "`TS6202` — circular reference"
+    explain: "`TS6306` names the project that is missing the setting and points at the `references` entry for it. The fix is to add `composite: true` to the referenced project."
+  - id: e-pr-references-shape
+    question: "How is a dependency listed in a referencing project's config?"
+    options:
+      - text: "In a `references` array, each entry an object with a `path` to the referenced project's folder or tsconfig"
+        correct: true
+      - "In the `compilerOptions.paths` map"
+      - "In a `dependencies` field, like npm"
+      - "In an `extends` string"
+    explain: "`references` is a top-level array of `{ \"path\": \"../core\" }` objects. The `path` points at the referenced project's folder (or its `tsconfig.json`)."
+  - id: e-pr-import-output
+    question: "With a path-based reference, `app` imports from `core`. Which path does it use?"
+    options:
+      - text: "`core`'s compiled output, like `../../core/dist/index.js` — a referenced project is consumed through what it emits"
+        correct: true
+      - "`core`'s source, `../../core/src/index.ts`"
+      - "The bare name `core`, with no path"
+      - "The `tsconfig.json` of `core`"
+    explain: "A reference connects a project to another's declarations, which live beside the emitted output. The import names the `dist` path; the reference makes the compiler check it against `core`'s `.d.ts` and build `core` first."
+  - id: e-pr-build-vs-p
+    question: "Why build a referenced project with `tsc --build` instead of `tsc -p`?"
+    options:
+      - text: "`tsc --build` reads `references` and builds dependencies first in order; `tsc -p` ignores references and builds only the one project"
+        correct: true
+      - "`tsc -p` was removed in TypeScript 7"
+      - "They are identical; `--build` is just shorter"
+      - "`tsc -p` cannot read a `tsconfig.json`"
+    explain: "`tsc --build` (`-b`) is a build orchestrator: it walks the reference graph, builds each out-of-date dependency in order, then the target. `tsc -p` compiles a single project and never builds its dependencies."
+  - id: e-pr-build-order
+    question: "You run `tsc -b packages/app`, and `app` references `core`. What builds first?"
+    options:
+      - text: "`core` — build mode builds the dependency before the project that references it"
+        correct: true
+      - "`app`, because you named it"
+      - "Neither; `-b` only type-checks"
+      - "They build in parallel with no order"
+    explain: "Build mode sorts by the dependency graph, not by what you named. `core` is a dependency of `app`, so `core` builds first and `app` is checked against its fresh declarations."
+  - id: e-pr-tsbuildinfo-skip
+    question: "On a second `tsc -b` with no edits, how does the compiler decide to skip a project?"
+    options:
+      - text: "It reads the `.tsbuildinfo` and compares the inputs' timestamps against the outputs; if the outputs are newer, the project is up to date and skipped"
+        correct: true
+      - "It re-type-checks and skips emit when there are no errors"
+      - "It rebuilds every project listed in the solution config every time"
+      - "It skips any project whose `dist` folder exists"
+    explain: "Build mode is incremental through `.tsbuildinfo`, which `composite` makes the compiler write. A second build compares recorded inputs against emitted outputs by timestamp and skips a project when nothing is newer than its outputs."
+  - id: e-pr-solution-config
+    question: "What is a root \"solution\" `tsconfig.json` in a monorepo?"
+    options:
+      - text: "A config that compiles nothing itself (`\"files\": []`) and only lists references to every project, so one command builds the whole repo"
+        correct: true
+      - "A config that merges every package's options into one build"
+      - "The base config that every package extends"
+      - "A lockfile that records the build order"
+    explain: "A solution config sets `\"files\": []` and lists a reference to each project. It emits nothing of its own; it is an entry point so a single `tsc -b` at the root reaches every project."
+  - id: e-pr-verbose
+    question: "What does `tsc -b --verbose` add over a plain build?"
+    options:
+      - text: "It narrates the projects in the build, why each is out of date, and when each is built"
+        correct: true
+      - "It bundles the output into one file"
+      - "It makes the build run faster"
+      - "It emits source maps"
+    explain: "A clean build is silent. `--verbose` prints the build order and the up-to-date decisions, which is how you see what build mode actually did and why."
+  - id: e-pr-clean-force
+    question: "Which pair describes `--clean` and `--force` for build mode?"
+    options:
+      - text: "`--clean` deletes all outputs and `.tsbuildinfo` files; `--force` rebuilds every project ignoring the up-to-date check"
+        correct: true
+      - "`--clean` type-checks without emit; `--force` emits without checking"
+      - "`--clean` removes `node_modules`; `--force` reinstalls it"
+      - "They are aliases for the same thing"
+    explain: "`--clean` wipes the build outputs and the incremental state, leaving source untouched. `--force` rebuilds everything from scratch regardless of what the `.tsbuildinfo` says — the tool for a suspected stale state."
+  - id: e-pr-blast-radius
+    question: "In an `app` → `core` → `shared` graph, you edit only `core`. Which projects does `tsc -b` rebuild?"
+    options:
+      - text: "`core` and `app` — the edited project and everything that references it, through the chain"
+        correct: true
+      - "Only `core`"
+      - "All three"
+      - "`core` and `shared`"
+    explain: "A change rebuilds the edited project and every project above it that references it. `app` references `core`, so both rebuild; `shared` is below `core` and is unaffected. Dependencies are not rebuilt by their dependents."
+  - id: e-pr-layering-design
+    question: "Where should widely-depended-on code live in a layered project graph?"
+    options:
+      - text: "In a small, stable leaf project at the bottom, so the frequent edits elsewhere never re-check it"
+        correct: true
+      - "In the top project, so every change rebuilds it"
+      - "Spread across every package equally"
+      - "In the root solution config"
+    explain: "Code at the bottom is re-checked by everything above it, so it should be small and change rarely. Volatile code belongs near the top, where a change rebuilds only itself. The graph's shape keeps the blast radius of a typical edit small."
+  - id: e-pr-extends
+    question: "What problem does a base config plus `extends` solve in a monorepo?"
+    options:
+      - text: "It keeps shared compiler options in one place, so every package inherits the same `strict`, `module`, and `composite` instead of drifting apart"
+        correct: true
+      - "It merges every package's source into one build"
+      - "It replaces project references"
+      - "It installs dependencies for every package"
+    explain: "Copying the same options into every `tsconfig.json` is verbose and drifts. A base config holds the shared settings once; each package `extends` it and adds only what is its own, so a change to the base moves the whole repo together."
+  - id: e-pr-showconfig
+    question: "What does `tsc --showConfig -p packages/core` print?"
+    options:
+      - text: "The fully resolved config — inherited options, implied options, and matched files — without compiling anything"
+        correct: true
+      - "Only the options written literally in that package's config"
+      - "The compiled JavaScript output"
+      - "A list of type errors"
+    explain: "`--showConfig` resolves `extends`, fills in implied options (like `moduleResolution` from `module`), expands `include` to the files it matched, and prints the result without compiling. It is the way to see what inheritance actually produced."
+  - id: e-pr-paths-in-base
+    question: "Why should `outDir` and `rootDir` stay in each package, not the shared base?"
+    options:
+      - text: "A relative path in a config resolves relative to the file that wrote it, so a base-level `outDir` points every package at one folder near the base"
+        correct: true
+      - "The base cannot hold any `compilerOptions` at all"
+      - "Path options are ignored when inherited"
+      - "`extends` refuses to merge any path"
+    explain: "A path in the base is relative to the base's location, so `outDir: \"dist\"` in a repo-root base resolves to one shared `dist` at the root. Keep path options per package; keep only settings in the base."
+  - id: e-pr-two-jobs
+    question: "In a monorepo, what does a project reference do that a workspace does not?"
+    options:
+      - text: "It gives the compiler the build order and checks a package against its dependency's declarations; the workspace only resolves the name to a folder and installs"
+        correct: true
+      - "It installs the dependency from the registry"
+      - "It symlinks the sibling into `node_modules`"
+      - "It removes the need for a `dependencies` entry"
+    explain: "The workspace resolves a name like `@acme/core` to the sibling folder and links it — name resolution and install. The reference is TypeScript's: it orders the build and checks the dependent against the dependency's emitted `.d.ts`. A real monorepo needs both."
+  - id: e-pr-pm-swappable
+    question: "You switch a monorepo from npm to pnpm. What happens to the `references` in each tsconfig?"
+    options:
+      - text: "Nothing — references are a TypeScript concept; only the package manager's linking and the workspace-list location change"
+        correct: true
+      - "Every reference must be rewritten for pnpm"
+      - "References are replaced by `pnpm-workspace.yaml` entries"
+      - "References stop working until you reinstall"
+    explain: "`tsc --build` reads `references`, not the lockfile, so the same reference graph builds identically under npm, pnpm, or bun. What differs is how the sibling is linked and where the workspace list lives."
+  - id: e-pr-ts6202
+    question: "Two composite projects reference each other. What does the compiler do?"
+    options:
+      - text: "Refuses with `TS6202` — project references may not form a circular graph"
+        correct: true
+      - "Builds them in an arbitrary order"
+      - "Builds one and warns about the other"
+      - "Merges them into a single project"
+    explain: "A cycle means there is no order to build in, so the graph is invalid. `TS6202` lists the projects in the cycle, and there is no flag to allow it. Break the loop by pulling the shared code into a third project both depend on."
+  - id: e-pr-ts2307-missing-ref
+    question: "`tsc -b app` reports `TS2307: Cannot find module '../../core/dist/index.js'`, and `core`'s source is clearly present. What is the likely cause?"
+    options:
+      - text: "`app` does not list `core` in `references`, so build mode never built `core` and its `dist` does not exist"
+        correct: true
+      - "`core` has a syntax error that stopped it compiling"
+      - "The import must use a `.ts` extension"
+      - "`node_modules` needs reinstalling"
+    explain: "Build mode only builds what a reference names. Without a `references` entry for `core`, `tsc -b app` never builds it, so `core/dist` is never produced and the import fails with `TS2307`. Adding the reference fixes it."
+  - id: e-pr-stale-tsbuildinfo
+    question: "You delete a project's `dist/index.js` by hand, then run `tsc -b`, and it reports the project up to date and emits nothing. Why, and how do you recover?"
+    options:
+      - text: "The `.tsbuildinfo` records the build, not the disk, so it still thinks the output exists; `--force` (or `--clean` then build) rebuilds it"
+        correct: true
+      - "The source is broken; fix the code first"
+      - "`tsc -b` never emits JavaScript; that is normal"
+      - "The file is cached in `node_modules`; reinstall"
+    explain: "Incremental builds trust the `.tsbuildinfo` over the disk, so a hand-deleted output is not noticed and the project is skipped. `--force` rebuilds regardless of the incremental state; `--clean` wipes it entirely."
+  - id: e-pr-declarationmap
+    question: "Why turn on `declarationMap` in a composite project?"
+    options:
+      - text: "So cross-project \"go to definition\" lands in the real source instead of the generated `.d.ts`"
+        correct: true
+      - "So the project emits a smaller declaration file"
+      - "So the build runs incrementally"
+      - "So the package can be published to npm"
+    explain: "A project is consumed through its `.d.ts`, so navigation lands there by default. A declaration map (`.d.ts.map`) connects the declaration back to the source, so the jump reaches the real `.ts`. It costs a small file per module and is worth putting in the shared base."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    projects from nothing. You will wire a composite project graph with a root
+    solution config and build it with `tsc --build`, then diagnose and fix a
+    circular reference. The grader checks the emitted output and that the
+    builds succeed.
+  tasks:
+    - id: p-pr-composite-graph
+      title: Build a two-project graph through a solution config
+      goal: |
+        Work in `~/lab/exam-project-references-and-monorepos/repo`. Build two
+        composite projects wired with references, plus a root solution config:
+
+        - `packages/core` is composite (`composite: true`, `rootDir: "src"`,
+          `outDir: "dist"`, `module: "nodenext"`) and its `src/index.ts`
+          exports `greet(name: string): string` returning `` `hi, ${name}` ``.
+        - `packages/app` references `../core`, and its `src/index.ts` imports
+          `greet` from `../../core/dist/index.js` and prints `greet("refs")`.
+        - A root `tsconfig.json` is a solution config: `"files": []` and a
+          `references` array listing `./packages/core` and `./packages/app`.
+
+        Build the whole repo with a single `tsc --build` at the root, then run
+        `node packages/app/dist/index.js`. The output must be exactly:
+
+        ```
+        hi, refs
+        ```
+      folder: /home/learner/lab/exam-project-references-and-monorepos/repo
+      setup: |
+        mkdir -p /home/learner/lab/exam-project-references-and-monorepos/repo/packages/core/src /home/learner/lab/exam-project-references-and-monorepos/repo/packages/app/src
+      hints:
+        - 'Only `packages/core` needs `"composite": true` — it is the one being referenced.'
+        - '`packages/app` lists `{ "path": "../core" }` in a `references` array and imports from `../../core/dist/index.js`, the output path.'
+        - 'The root `tsconfig.json` has `"files": []` and references both packages; build with a plain `tsc --build` at the root.'
+      checks:
+        - name: The composite dependency emits a declaration
+          run: cd /home/learner/lab/exam-project-references-and-monorepos/repo && tsc --build && test -f packages/core/dist/index.d.ts && echo ok
+          expect: ok
+        - name: The root solution config references both projects
+          run: 'cd /home/learner/lab/exam-project-references-and-monorepos/repo && node -e "const c=require(''./tsconfig.json''); const p=c.references.map(r=>r.path).sort(); console.log(Array.isArray(c.files)&&c.files.length===0&&p.join('','')===''./packages/app,./packages/core'')"'
+          expect: 'true'
+        - name: The app builds in order and runs through its reference
+          run: cd /home/learner/lab/exam-project-references-and-monorepos/repo && node packages/app/dist/index.js
+          expect: 'hi, refs'
+      solution: |
+        mkdir -p ~/lab/exam-project-references-and-monorepos/repo/packages/core/src ~/lab/exam-project-references-and-monorepos/repo/packages/app/src
+        cd ~/lab/exam-project-references-and-monorepos/repo
+        cat > packages/core/tsconfig.json <<'EOF'
+        {
+          "compilerOptions": { "composite": true, "rootDir": "src", "outDir": "dist", "module": "nodenext" },
+          "include": ["src"]
+        }
+        EOF
+        cat > packages/core/src/index.ts <<'EOF'
+        export function greet(name: string): string {
+          return `hi, ${name}`
+        }
+        EOF
+        cat > packages/app/tsconfig.json <<'EOF'
+        {
+          "compilerOptions": { "rootDir": "src", "outDir": "dist", "module": "nodenext" },
+          "references": [{ "path": "../core" }],
+          "include": ["src"]
+        }
+        EOF
+        cat > packages/app/src/index.ts <<'EOF'
+        import { greet } from "../../core/dist/index.js"
+
+        console.log(greet("refs"))
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "files": [],
+          "references": [
+            { "path": "./packages/core" },
+            { "path": "./packages/app" }
+          ]
+        }
+        EOF
+        tsc --build
+        node packages/app/dist/index.js
+    - id: p-pr-break-cycle
+      title: Diagnose and break a circular reference
+      goal: |
+        Work in `~/lab/exam-project-references-and-monorepos/cycle`. The setup
+        has written two composite projects, `alpha` and `beta`, that reference
+        each other — a cycle. Running `tsc --build alpha` fails with `TS6202`.
+
+        Break the cycle so the build succeeds: `alpha` may keep its reference
+        to `beta`, but `beta` must no longer reference `alpha`. After your fix,
+        `tsc --build alpha` must build cleanly.
+      folder: /home/learner/lab/exam-project-references-and-monorepos/cycle
+      setup: |
+        mkdir -p /home/learner/lab/exam-project-references-and-monorepos/cycle/alpha/src /home/learner/lab/exam-project-references-and-monorepos/cycle/beta/src
+        cat > /home/learner/lab/exam-project-references-and-monorepos/cycle/alpha/tsconfig.json <<'EOF'
+        { "compilerOptions": { "composite": true, "rootDir": "src", "outDir": "dist", "module": "nodenext" }, "references": [{ "path": "../beta" }], "include": ["src"] }
+        EOF
+        cat > /home/learner/lab/exam-project-references-and-monorepos/cycle/beta/tsconfig.json <<'EOF'
+        { "compilerOptions": { "composite": true, "rootDir": "src", "outDir": "dist", "module": "nodenext" }, "references": [{ "path": "../alpha" }], "include": ["src"] }
+        EOF
+        echo 'export const alpha = 1' > /home/learner/lab/exam-project-references-and-monorepos/cycle/alpha/src/index.ts
+        echo 'export const beta = 2' > /home/learner/lab/exam-project-references-and-monorepos/cycle/beta/src/index.ts
+      hints:
+        - '`TS6202` is a cycle: `alpha` → `beta` → `alpha`. Remove `beta`''s reference to `alpha`.'
+        - 'Rewrite `beta/tsconfig.json` so its `references` is empty or absent.'
+        - 'Then `tsc --build alpha` builds `beta` first, then `alpha`.'
+      checks:
+        - name: beta no longer references alpha
+          run: 'cd /home/learner/lab/exam-project-references-and-monorepos/cycle && node -e "const r=(require(''./beta/tsconfig.json'').references)||[]; console.log(!r.some(x=>x.path===''../alpha''))"'
+          expect: 'true'
+        - name: The build succeeds with the cycle broken
+          run: cd /home/learner/lab/exam-project-references-and-monorepos/cycle && tsc --build alpha --force && echo ok
+          expect: ok
+      solution: |
+        cd ~/lab/exam-project-references-and-monorepos/cycle
+        cat > beta/tsconfig.json <<'EOF'
+        { "compilerOptions": { "composite": true, "rootDir": "src", "outDir": "dist", "module": "nodenext" }, "include": ["src"] }
+        EOF
+        tsc --build alpha --force
