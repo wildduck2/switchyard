@@ -108,10 +108,10 @@ function CourseCard({ course }: { course: Course }) {
   return (
     <article
       style={{ "--brand": courseColor(course.icon) } as React.CSSProperties}
-      className="group relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-[transform,box-shadow,border-color] duration-200 hover:-translate-y-1 hover:border-[color-mix(in_oklab,var(--brand)_40%,var(--border))] hover:shadow-[0_24px_44px_-30px_color-mix(in_oklab,var(--brand)_70%,transparent)] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
+      className="relative flex flex-col overflow-hidden rounded-2xl border bg-card transition-colors duration-200 hover:border-[color-mix(in_oklab,var(--brand)_35%,var(--border))] focus-within:border-[color-mix(in_oklab,var(--brand)_45%,var(--border))]"
     >
       <div className="relative flex h-36 items-center justify-center" style={{ backgroundColor: "color-mix(in oklab, var(--brand) 10%, var(--card))" }}>
-        <CourseIcon icon={course.icon} brand className="size-16 transition-transform duration-200 group-hover:scale-110" />
+        <CourseIcon icon={course.icon} brand className="size-16" />
       </div>
 
       <div className="flex flex-1 flex-col gap-3 p-5">
@@ -198,9 +198,9 @@ export function CatalogPage() {
       <section className="relative overflow-hidden">
         <div className={cn(PAGE, "flex flex-col items-center gap-6 pt-16 pb-4 text-center md:pt-24")}>
           <h1 className="max-w-3xl text-4xl font-extrabold tracking-tight text-balance md:text-6xl">
-            Learn the tool,
+            Read less.
             <br />
-            <Marker>not the tutorial.</Marker>
+            <Marker>Run more.</Marker>
           </h1>
           <p className="max-w-xl text-base leading-7 text-muted-foreground md:text-lg">
             Short lessons, a real terminal in a private sandbox on your own machine, and exams that grade what you actually ran.
