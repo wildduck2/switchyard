@@ -1,7 +1,6 @@
 import { ActivityIcon, GraduationCapIcon, HomeIcon, type LucideIcon, TerminalIcon } from "lucide-react"
 import { useState } from "react"
 
-import { Logo } from "@/app/logo"
 import { SearchButton, SearchPalette } from "@/app/search-palette"
 import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 import { ThemeToggle } from "@/app/theme-toggle"
@@ -39,9 +38,8 @@ function LandingNav({ onSearch }: { onSearch: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className={cn(PAGE, "flex h-16 items-center justify-between gap-4")}>
-        <a href="#/" className="flex items-center gap-2" aria-label="Switchyard home">
-          <Logo className="size-7" />
-          <Wordmark className="text-lg" />
+        <a href="#/" className="flex items-center" aria-label="Switchyard home">
+          <Wordmark className="text-xl" />
         </a>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
@@ -72,10 +70,7 @@ function LandingFooter() {
   return (
     <footer className="border-t">
       <div className={cn(PAGE, "flex flex-col items-center justify-between gap-3 py-8 text-sm text-muted-foreground sm:flex-row")}>
-        <div className="flex items-center gap-2">
-          <Logo className="size-5" />
-          <Wordmark className="text-foreground" />
-        </div>
+        <Wordmark className="text-foreground" />
         <p>Learn by doing. Graded on a real machine.</p>
       </div>
     </footer>
