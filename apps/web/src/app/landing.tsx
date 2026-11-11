@@ -8,6 +8,28 @@ import { PAGE } from "@/blocks/page"
 import { cn } from "@/lib/utils"
 import { CatalogPage, scrollToCourses } from "@/pages/catalog"
 
+/** the rail-switch mark: two tracks branching to a pair of nodes, drawn in the current text colour */
+function Mark({ className }: { className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden
+      className={cn("size-7 shrink-0", className)}
+    >
+      <path d="M3 18h7l5-6M3 12h4" />
+      <path d="M14 6h7M14 6l-4 5" />
+      <circle cx="20" cy="6" r="1.4" fill="currentColor" stroke="none" />
+      <circle cx="20" cy="18" r="1.4" fill="currentColor" stroke="none" />
+      <path d="M15 18h5" />
+    </svg>
+  )
+}
+
 /** the yellow full stop that turns the plain word into the mark */
 function Wordmark({ className }: { className?: string }) {
   return (
@@ -38,7 +60,8 @@ function LandingNav({ onSearch }: { onSearch: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className={cn(PAGE, "flex h-16 items-center justify-between gap-4")}>
-        <a href="#/" className="flex items-center" aria-label="Switchyard home">
+        <a href="#/" className="flex items-center gap-2" aria-label="Switchyard home">
+          <Mark className="size-7" />
           <Wordmark className="text-xl" />
         </a>
 
@@ -70,7 +93,10 @@ function LandingFooter() {
   return (
     <footer className="border-t">
       <div className={cn(PAGE, "flex flex-col items-center justify-between gap-3 py-8 text-sm text-muted-foreground sm:flex-row")}>
-        <Wordmark className="text-foreground" />
+        <div className="flex items-center gap-2 text-foreground">
+          <Mark className="size-5" />
+          <Wordmark />
+        </div>
         <p>Learn by doing. Graded on a real machine.</p>
       </div>
     </footer>
