@@ -605,7 +605,7 @@ hints:
 checks:
   - name: after a reboot the rules are locked
     run: |
-      vm reboot && vm run 'auditctl -s | grep "^enabled"; auditctl -D > /dev/null 2>&1 || echo refused'
+      vm reboot && vm run 'auditctl -s | grep "^enabled"; auditctl -w /etc/hostname -p wa > /dev/null 2>&1 || echo refused'
     expect: |
       enabled 2
       refused
