@@ -17,7 +17,7 @@ function saved(): Theme {
   return initialTheme(t, matchMedia("(prefers-color-scheme: dark)").matches)
 }
 
-export function ThemeToggle() {
+export function ThemeToggle({ size = "icon" }: { size?: "icon" | "icon-sm" }) {
   const [theme, setTheme] = useState(saved)
 
   useEffect(() => {
@@ -43,7 +43,7 @@ export function ThemeToggle() {
   const Icon = theme === "dark" ? MoonIcon : SunIcon
   const label = `Switch to the ${otherTheme(theme)} theme`
   return (
-    <Button variant="ghost" size="icon" onClick={() => choose(otherTheme(theme))} aria-label={label} title={label}>
+    <Button variant="ghost" size={size} onClick={() => choose(otherTheme(theme))} aria-label={label} title={label}>
       <Icon />
     </Button>
   )
