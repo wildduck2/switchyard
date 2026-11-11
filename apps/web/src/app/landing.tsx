@@ -82,7 +82,7 @@ function LandingNav({ onSearch }: { onSearch: () => void }) {
 
         <div className="flex items-center gap-1">
           <SearchButton onClick={onSearch} />
-          <ThemeToggle />
+          <ThemeToggle size="icon-sm" />
         </div>
       </div>
     </header>
