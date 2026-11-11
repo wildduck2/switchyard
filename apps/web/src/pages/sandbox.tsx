@@ -317,7 +317,7 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
   if (sb.ready && !seen) setSeen(true)
   const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
   return (
-    <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
+    <div className={cn(PAGE, "flex flex-1 flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
         <div className="flex flex-col gap-3">
@@ -330,7 +330,9 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         </div>
       </header>
 
-      <div>
+      {/* the content fills the space below the header: centred while it is a short card or two,
+          top-aligned once a running machine and its log make it tall */}
+      <div className="flex flex-1 flex-col justify-center gap-8">
         {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
         <SandboxGate req={req} quiet>
           {!answered ? (
@@ -345,9 +347,9 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
             </div>
           )}
         </SandboxGate>
-      </div>
 
-      {sb.status === "connected" && <AddonsPanel />}
+        {sb.status === "connected" && <AddonsPanel />}
+      </div>
     </div>
   )
 }

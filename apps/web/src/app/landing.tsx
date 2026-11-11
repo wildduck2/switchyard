@@ -132,7 +132,7 @@ export function LandingShell({ route, query }: { route: Route; query: URLSearchP
   return (
     <div className="landing flex min-h-svh flex-col bg-background text-foreground">
       <LandingNav page={route.page} onSearch={() => setSearching(true)} />
-      <main className="flex-1">
+      <main className="flex flex-1 flex-col">
         <Suspense fallback={null}>
           <LandingPage route={route} query={query} />
         </Suspense>
