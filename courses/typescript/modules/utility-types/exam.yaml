@@ -1,0 +1,293 @@
+id: utility-types-exam
+title: "Exam: [[utility-types]]"
+intro: |
+  Six lessons about the standard library's type-level helpers and how to build
+  your own. The object transformers — `Partial`, `Required` and `Readonly` to
+  loosen, tighten and freeze a shape; `Pick`, `Omit` and `Record` to select,
+  drop and construct one. The union filters — `Exclude`, `Extract` and
+  `NonNullable`. The four helpers that read a type out of a function or class
+  value — `Parameters`, `ReturnType`, `ConstructorParameters` and
+  `InstanceType` — each paired with `typeof`. The `Awaited` that unwraps a
+  promise to its resolved value, recursing through nested promises and leaving
+  a non-promise untouched. And the finish: writing your own utilities by
+  stripping a modifier with `-readonly`, composing `Omit`, `Pick` and
+  `Partial` into a `PartialBy`, and recursing a mapped type through a
+  conditional for a `DeepReadonly`.
+
+  The questions check that you can predict a utility's resolved shape and the
+  error a wrong value produces. The practical gives you a sandbox: write one
+  file that derives a type from an async function, composes a custom utility,
+  and uses `Pick` and `Record`, then type-checks under strict and runs.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-ut-partial
+    question: "What does `Partial<T>` do to `T`'s properties?"
+    options:
+      - text: "Makes every property optional"
+        correct: true
+      - "Makes every property `readonly`"
+      - "Removes every property"
+      - "Makes every property required"
+    explain: "`Partial<T>` adds `?` to each property, so a value may supply any subset of them — the type you want for a patch or update object."
+  - id: e-ut-required
+    question: "`type Options = { host?: string; port?: number }`. What does `Required<Options>` demand?"
+    options:
+      - text: "Both `host` and `port` must be present"
+        correct: true
+      - "Both become optional"
+      - "Both become `readonly`"
+      - "Only `host` is required"
+    explain: "`Required<T>` strips the `?` from every property, so all of them must be provided. It is the inverse of `Partial`."
+  - id: e-ut-readonly-error
+    question: "You assign to a property of a `Readonly<T>` value. What happens?"
+    options:
+      - text: "A compile error: cannot assign to a read-only property"
+        correct: true
+      - "It compiles and mutates the value"
+      - "It compiles but silently does nothing at runtime"
+      - "A runtime exception, but no compile error"
+    explain: "`Readonly<T>` marks each property `readonly`, so a reassignment is a compile-time error (TS2540). It is a type-level guard; nothing enforces it at runtime."
+  - id: e-ut-partial-empty
+    question: "With `type User = { id: number; name: string }`, which is accepted?"
+    options:
+      - text: "`const u: Partial<User> = {}`"
+        correct: true
+      - "`const u: User = {}`"
+      - "`const u: Required<User> = {}`"
+      - "`const u: Readonly<User> = {}`"
+    explain: "`Partial<User>` makes both properties optional, so an empty object satisfies it. A plain `User` (or `Readonly<User>`, which keeps the properties required) rejects `{}` with the missing-property error TS2739."
+  - id: e-ut-pick
+    question: "What is `Pick<{ id: number; name: string; age: number }, \"id\" | \"name\">`?"
+    options:
+      - text: "`{ id: number; name: string }`"
+        correct: true
+      - "`{ age: number }`"
+      - "`{ id: number; name: string; age: number }`"
+      - "`\"id\" | \"name\"`"
+    explain: "`Pick<T, K>` keeps only the named keys, so you get an object type with `id` and `name` and nothing else."
+  - id: e-ut-omit
+    question: "What is `Omit<{ id: number; name: string; password: string }, \"password\">`?"
+    options:
+      - text: "`{ id: number; name: string }`"
+        correct: true
+      - "`{ password: string }`"
+      - "`{ id: number; name: string; password: string }`"
+      - "`never`"
+    explain: "`Omit<T, K>` drops the named keys and keeps the rest, giving `{ id, name }` — the usual way to publish a type without its secret fields."
+  - id: e-ut-record
+    question: "What does `Record<\"read\" | \"write\", boolean>` describe?"
+    options:
+      - text: "An object with keys `read` and `write`, each a `boolean`"
+        correct: true
+      - "A tuple of two booleans"
+      - "A union `\"read\" | \"write\"`"
+      - "An object with a single `boolean` property"
+    explain: "`Record<K, V>` builds an object type with one property per key in `K`, each of type `V` — here `{ read: boolean; write: boolean }`."
+  - id: e-ut-omit-footgun
+    question: "Why can `Omit<User, \"passwrd\">` (a typo) compile while `Pick<User, \"passwrd\">` does not?"
+    options:
+      - text: "`Omit`'s key parameter accepts any key, so a non-existent key is silently ignored; `Pick`'s is constrained to `keyof T`"
+        correct: true
+      - "`Omit` and `Pick` both reject unknown keys equally"
+      - "`Omit` fixes the typo automatically"
+      - "`Pick` ignores unknown keys; `Omit` rejects them"
+    explain: "`Omit<T, K extends keyof any>` lets its key be any property key, so a typo drops nothing and the full type survives. `Pick<T, K extends keyof T>` constrains the key, so a typo is a compile error (TS2344)."
+  - id: e-ut-exclude
+    question: "What is `Exclude<\"red\" | \"green\" | \"blue\", \"green\">`?"
+    options:
+      - text: "`\"red\" | \"blue\"`"
+        correct: true
+      - "`\"green\"`"
+      - "`\"red\" | \"green\" | \"blue\"`"
+      - "`never`"
+    explain: "`Exclude<U, E>` removes the members of `U` assignable to `E`, leaving `\"red\" | \"blue\"`."
+  - id: e-ut-extract
+    question: "What is `Extract<\"click\" | \"scroll\" | \"key\", \"click\" | \"scroll\">`?"
+    options:
+      - text: "`\"click\" | \"scroll\"`"
+        correct: true
+      - "`\"key\"`"
+      - "`never`"
+      - "`\"click\" | \"scroll\" | \"key\"`"
+    explain: "`Extract<U, M>` keeps the members of `U` assignable to `M` — the opposite of `Exclude` — so you are left with `\"click\" | \"scroll\"`."
+  - id: e-ut-nonnullable
+    question: "What is `NonNullable<string | null | undefined>`?"
+    options:
+      - text: "`string`"
+        correct: true
+      - "`string | null`"
+      - "`null | undefined`"
+      - "`never`"
+    explain: "`NonNullable<T>` removes `null` and `undefined` from the union, leaving `string`."
+  - id: e-ut-parameters
+    question: "`function makeUser(id: number, name: string) { ... }`. What is `Parameters<typeof makeUser>`?"
+    options:
+      - text: "The tuple `[id: number, name: string]`"
+        correct: true
+      - "`{ id: number; name: string }`"
+      - "`number | string`"
+      - "The return type of `makeUser`"
+    explain: "`Parameters<F>` gives the argument list as a labeled tuple, in order — here `[id: number, name: string]`."
+  - id: e-ut-returntype-inferred
+    question: "`function f() { return 42 }` has no return annotation. What is `ReturnType<typeof f>`?"
+    options:
+      - text: "`number` — it reads the inferred return type"
+        correct: true
+      - "`void`"
+      - "`any`"
+      - "`unknown`"
+    explain: "`ReturnType` reads the function's return type whether written or inferred. The inferred return here is `number`."
+  - id: e-ut-instancetype-typeof
+    question: "To get the type of a `Point` instance from the class, what do you write?"
+    options:
+      - text: "`InstanceType<typeof Point>`"
+        correct: true
+      - "`InstanceType<Point>`"
+      - "`InstanceType<new Point>`"
+      - "`InstanceType<keyof Point>`"
+    explain: "`Point` in type position already means the instance type, so `InstanceType` (which operates on the constructor) needs the class value, `typeof Point`. The same goes for `ConstructorParameters<typeof Point>`."
+  - id: e-ut-awaited-basic
+    question: "What is `Awaited<Promise<string>>`?"
+    options:
+      - text: "`string`"
+        correct: true
+      - "`Promise<string>`"
+      - "`Promise<Awaited<string>>`"
+      - "`unknown`"
+    explain: "`Awaited<T>` unwraps a promise to its resolved value, so `Promise<string>` becomes `string` — the type you get after `await`."
+  - id: e-ut-awaited-recursion
+    question: "What is `Awaited<Promise<Promise<number>>>`?"
+    options:
+      - text: "`number` — it recurses through nested promises"
+        correct: true
+      - "`Promise<number>`"
+      - "`Promise<Promise<number>>`"
+      - "`never`"
+    explain: "`Awaited` is recursive: it keeps unwrapping promise layers until it reaches a non-promise, so a promise of a promise of a number reduces to `number`."
+  - id: e-ut-awaited-returntype
+    question: "`load` is `async` and returns a user object. How do you name the resolved value's type?"
+    options:
+      - text: "`Awaited<ReturnType<typeof load>>`"
+        correct: true
+      - "`ReturnType<typeof load>`"
+      - "`Parameters<typeof load>`"
+      - "`Awaited<typeof load>`"
+    explain: "`ReturnType<typeof load>` is the `Promise<User>`; wrapping it in `Awaited` unwraps that to `User`, the value you hold after `await`."
+  - id: e-ut-awaited-passthrough
+    question: "What is `Awaited<number>`?"
+    options:
+      - text: "`number` — a non-promise type passes through unchanged"
+        correct: true
+      - "`Promise<number>`"
+      - "`never`"
+      - "A compile error, because `number` is not a promise"
+    explain: "`Awaited` leaves a non-promise type as it is. That passthrough is why you can wrap `ReturnType<typeof fn>` in `Awaited` without first checking whether `fn` is async."
+  - id: e-ut-minus-readonly
+    question: "What does `{ -readonly [K in keyof T]: T[K] }` produce?"
+    options:
+      - text: "A copy of `T` with `readonly` stripped from every property"
+        correct: true
+      - "A copy of `T` with `readonly` added to every property"
+      - "A copy of `T` with every property made optional"
+      - "The keys of `T` as a union"
+    explain: "In a mapped type `-` removes a modifier, so `-readonly` strips `readonly` — the inverse of `Readonly`, often named `Mutable<T>`. The matching `-?` strips optionality."
+  - id: e-ut-partialby
+    question: "Which definition makes only the keys in `K` optional, leaving the rest required?"
+    options:
+      - text: "`Omit<T, K> & Partial<Pick<T, K>>`"
+        correct: true
+      - "`Partial<T>`"
+      - "`Pick<T, K> & Omit<T, K>`"
+      - "`Partial<Omit<T, K>>`"
+    explain: "`Omit<T, K>` keeps the untouched keys required, `Partial<Pick<T, K>>` makes the chosen keys optional, and `&` intersects them — a `PartialBy<T, K>`."
+  - id: e-ut-deepreadonly
+    question: "In `DeepReadonly<T>`, what makes the freeze reach a nested object's properties?"
+    options:
+      - text: "The body applies `DeepReadonly` to a property whose value is an object — a recursive self-reference"
+        correct: true
+      - "`readonly` is deep by default"
+      - "An extra `Readonly<T>` wrapped around the result"
+      - "The `-readonly` modifier"
+    explain: "A conditional checks whether each property is an object and, if so, applies `DeepReadonly` to it. That self-reference carries the `readonly` modifier down every level, unlike the shallow `Readonly`."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write one typed file that derives a type from
+    an async function with `Awaited` and `ReturnType`, composes a custom
+    `PartialBy` from `Omit`, `Pick` and `Partial`, and uses `Pick` and
+    `Record`, then makes the whole file type-check under strict and runs it.
+    The grader checks the derivations, the types, and the program's output.
+  tasks:
+    - id: p-ut-user-service
+      title: Derive and compose utility types
+      goal: |
+        Work in `~/lab/exam-utility-types`. Write `users.ts` that does the
+        following, printing three lines in order:
+
+        - Define an `async function fetchUser(): Promise<{ id: number; name: string; email: string }>`
+          that returns `{ id: 1, name: "Ada", email: "ada@example.com" }`.
+        - Derive `type User = Awaited<ReturnType<typeof fetchUser>>` — the
+          resolved object, not the promise.
+        - Define `type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>`
+          and `type Draft = PartialBy<User, "email">`, then build a
+          `const draft: Draft = { id: 2, name: "Linus" }` with no `email`.
+        - Define `type Summary = Pick<User, "id" | "name">` and build a
+          `const summary: Summary = { id: 1, name: "Ada" }`.
+        - Build a `const roles: Record<string, boolean> = { admin: true, editor: false }`.
+        - Print `summary.name`, then `draft.email ?? "no email"`, then
+          `Object.keys(roles).length`.
+
+        The whole file must type-check under `strict`. The output must be
+        exactly:
+
+        ```
+        Ada
+        no email
+        2
+        ```
+      folder: /home/learner/lab/exam-utility-types
+      setup: |
+        mkdir -p /home/learner/lab/exam-utility-types
+      hints:
+        - 'The resolved type is `Awaited<ReturnType<typeof fetchUser>>`.'
+        - 'The custom utility is `Omit<T, K> & Partial<Pick<T, K>>`.'
+        - 'A `Draft` with no `email` is valid; read it with `draft.email ?? "no email"`.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-utility-types && tsc --noEmit --strict users.ts && echo clean
+          expect: clean
+        - name: It derives the resolved type with Awaited and ReturnType
+          run: cd /home/learner/lab/exam-utility-types && grep -qF 'Awaited<ReturnType<typeof fetchUser>>' users.ts && echo ok
+          expect: ok
+        - name: It composes a PartialBy utility
+          run: cd /home/learner/lab/exam-utility-types && grep -qF 'Omit<T, K> & Partial<Pick<T, K>>' users.ts && echo ok
+          expect: ok
+        - name: Running it prints the three expected lines
+          run: cd /home/learner/lab/exam-utility-types && node users.ts
+          expect: |
+            Ada
+            no email
+            2
+      solution: |
+        mkdir -p ~/lab/exam-utility-types
+        cd ~/lab/exam-utility-types
+        cat > users.ts <<'EOF'
+        async function fetchUser(): Promise<{ id: number; name: string; email: string }> {
+          return { id: 1, name: "Ada", email: "ada@example.com" }
+        }
+        type User = Awaited<ReturnType<typeof fetchUser>>
+        type PartialBy<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>
+        type Draft = PartialBy<User, "email">
+        type Summary = Pick<User, "id" | "name">
+
+        const draft: Draft = { id: 2, name: "Linus" }
+        const summary: Summary = { id: 1, name: "Ada" }
+        const roles: Record<string, boolean> = { admin: true, editor: false }
+
+        console.log(summary.name)
+        console.log(draft.email ?? "no email")
+        console.log(Object.keys(roles).length)
+        EOF
+        node users.ts

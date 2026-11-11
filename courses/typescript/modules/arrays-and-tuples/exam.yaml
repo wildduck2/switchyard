@@ -1,0 +1,277 @@
+id: arrays-and-tuples-exam
+title: "Exam: [[arrays-and-tuples]]"
+intro: |
+  Six lessons about ordered data. The array type in its two spellings, and
+  the element type enforced on every push and index. The four methods you
+  live in — `map`, `filter`, `reduce` and `find` — and the type each returns,
+  including the `T | undefined` that makes you handle a `find` that misses.
+  The tuple, an array with a fixed length and a type for each position, and
+  the errors that keep it that shape. The `readonly` array and tuple, which
+  drop the mutating methods and assign only one way. Destructuring and
+  spread, the `...` that gathers a tail and the `...` that copies and merges —
+  one level deep. And the ways to walk an array, from `for...of` for values
+  to `for...in`, which you keep away from arrays.
+
+  The questions check that you can predict a type or an output before you run
+  it. The practical gives you a sandbox: write a typed file that filters and
+  reduces a `readonly` array, destructures a sorted copy, and builds a tuple.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-at-two-forms
+    question: "Which pair of annotations describes the same type, an array of numbers?"
+    options:
+      - text: "`number[]` and `Array<number>`"
+        correct: true
+      - "`number[]` and `[number]`"
+      - "`Array(number)` and `number{}`"
+      - "`numbers` and `List<number>`"
+    explain: "`number[]` and `Array<number>` are two spellings of one array type. `[number]` is a one-element tuple, not an array."
+  - id: e-at-element-enforced
+    question: "`const xs: number[] = [1, 2]; xs.push(\"3\")`. What does the compiler do?"
+    options:
+      - text: "Reports TS2345 — a string is not assignable to the `number` parameter of `push`"
+        correct: true
+      - "Accepts it; arrays are untyped"
+      - "Converts the string to a number"
+      - "Reports a runtime error only"
+    explain: "The element type is enforced on every operation. `push` on a `number[]` takes a `number`, so a string is a TS2345 argument error at compile time."
+  - id: e-at-mixed-union
+    question: "What does the compiler infer for `const mixed = [1, \"two\", 3]`?"
+    options:
+      - text: "`(string | number)[]` — an array whose elements are each a string or a number"
+        correct: true
+      - "`[number, string, number]`"
+      - "`any[]`"
+      - "`number[]`"
+    explain: "With mixed elements the compiler infers a union element type, `(string | number)[]`. For different types by position, a tuple is the right tool instead."
+  - id: e-at-index-type
+    question: "By default, `const xs: number[] = [1, 2, 3]; const y = xs[99]`. What is the type of `y`?"
+    options:
+      - text: "`number` — an index access is typed as the element type unless `noUncheckedIndexedAccess` is on"
+        correct: true
+      - "`undefined`"
+      - "`number | undefined`"
+      - "It is a compile error"
+    explain: "By default an index access is the element type, `number`, even though the value is `undefined` at runtime. `noUncheckedIndexedAccess` changes it to `number | undefined`."
+  - id: e-at-map-type
+    question: "`const out = [1, 2, 3].map(n => n > 1)`. What is the type of `out`?"
+    options:
+      - text: "`boolean[]` — `map` returns an array of the callback's return type"
+        correct: true
+      - "`number[]`"
+      - "`boolean`"
+      - "`(number | boolean)[]`"
+    explain: "`map` produces an array of whatever the callback returns. The callback returns a boolean, so the result is `boolean[]`. `map` can change the element type."
+  - id: e-at-filter-type
+    question: "What type does `filter` return, relative to the array it is called on?"
+    options:
+      - text: "The same element type — `filter` only removes elements, never changes them"
+        correct: true
+      - "Always `boolean[]`"
+      - "Whatever the callback returns"
+      - "A single element"
+    explain: "`filter` keeps a subset, so the element type is unchanged. That is the difference from `map`, which returns the callback's type."
+  - id: e-at-reduce-initial
+    question: "In `nums.reduce((acc, n) => acc + n, 0)`, what is the `0`?"
+    options:
+      - text: "The initial accumulator value, which also sets the accumulator's type"
+        correct: true
+      - "The index to start at"
+      - "The number of elements to fold"
+      - "A no-op that can always be dropped"
+    explain: "The second argument seeds the accumulator and fixes its type. Omitting it changes the behaviour and the inferred type, so supply it."
+  - id: e-at-find-undefined
+    question: "Why is `arr.find(pred)` typed `T | undefined`?"
+    options:
+      - text: "`find` returns `undefined` when nothing matches, so the type must include that case"
+        correct: true
+      - "Because `find` mutates the array"
+      - "Because `find` is asynchronous"
+      - "Because `find` always returns `undefined`"
+    explain: "`find` returns the first match or `undefined`. The `T | undefined` type forces you to handle the not-found case before using the value as a `T`."
+  - id: e-at-nonmutating
+    question: "After `const b = a.map(f)`, what has happened to `a`?"
+    options:
+      - text: "Nothing — `map` returns a new array and leaves `a` unchanged"
+        correct: true
+      - "`a` now holds the mapped values"
+      - "`a` is emptied"
+      - "`a` is frozen"
+    explain: "`map`, `filter`, `slice` and friends are non-mutating: they return a new array. The original is untouched, so you must capture the result."
+  - id: e-at-tuple-positions
+    question: "What does `[string, number]` describe?"
+    options:
+      - text: "A fixed two-element tuple — a string at position 0, a number at position 1"
+        correct: true
+      - "An array of strings and numbers of any length"
+      - "A string or a number"
+      - "An object with keys `string` and `number`"
+    explain: "A tuple fixes the length and the type at each position. It is not `(string | number)[]`, which is an array of any length."
+  - id: e-at-tuple-length
+    question: "`const p: [number, number] = [1, 2, 3]`. What happens?"
+    options:
+      - text: "A compile error, TS2322 — the source has 3 elements but the tuple requires 2"
+        correct: true
+      - "It works; the extra element is ignored"
+      - "`p` becomes a `number[]`"
+      - "A runtime error only"
+    explain: "A tuple's length is enforced. Three elements where two are required is a TS2322 assignability error at compile time."
+  - id: e-at-labels
+    question: "What do labels add in `[x: number, y: number]`?"
+    options:
+      - text: "Readability only — they document each position and emit no runtime code"
+        correct: true
+      - "Runtime validation of each element"
+      - "Optionality for each element"
+      - "A conversion to an object"
+    explain: "Labeled tuple elements are documentation. They name positions in the type and change nothing at runtime."
+  - id: e-at-readonly-methods
+    question: "On a `readonly number[]`, which call type-checks?"
+    options:
+      - text: "`nums.map(n => n + 1)` — non-mutating methods remain"
+        correct: true
+      - "`nums.push(4)`"
+      - "`nums.sort()`"
+      - "`nums[0] = 9`"
+    explain: "`readonly` removes the mutating methods (`push`, `sort`, `splice`) and blocks index assignment. Non-mutating methods like `map` stay."
+  - id: e-at-readonly-index
+    question: "`const xs: readonly number[] = [1, 2]; xs[0] = 9`. What does the compiler report?"
+    options:
+      - text: "TS2542 — the index signature only permits reading"
+        correct: true
+      - "Nothing; index assignment is always allowed"
+      - "TS2345"
+      - "A runtime error only"
+    explain: "A `readonly` array blocks index assignment as well as the mutating methods, reported as TS2542."
+  - id: e-at-readonly-direction
+    question: "Which assignment is allowed?"
+    options:
+      - text: "A `number[]` assigned to a `readonly number[]` variable"
+        correct: true
+      - "A `readonly number[]` assigned to a `number[]` variable"
+      - "Neither"
+      - "Both"
+    explain: "A mutable array fits where a readonly one is wanted — giving up mutation is safe. The reverse is rejected (TS4104) because it would let code mutate a promised-immutable array."
+  - id: e-at-rest-last
+    question: "Where must `...rest` appear in an array destructuring pattern?"
+    options:
+      - text: "Last — it gathers the remaining elements, so nothing can follow it"
+        correct: true
+      - "First"
+      - "Anywhere"
+      - "It must be the only element"
+    explain: "A rest element collects the tail, so it has to be last. Earlier would leave the compiler unable to tell where the gathered run ends."
+  - id: e-at-default-undefined
+    question: "`const [a = 5] = [0]`. What is `a`?"
+    options:
+      - text: "`0` — the default fires only when the slot is `undefined`, and `0` is present"
+        correct: true
+      - "`5`, because the default always applies"
+      - "`undefined`"
+      - "A compile error"
+    explain: "A destructuring default fires only on `undefined`, the same rule as `??`. The element `0` is present, so `a` is `0`."
+  - id: e-at-spread-shallow
+    question: "`const copy = [...nested]` where `nested = [[1], [2]]`. You then `copy[0].push(99)`. What is `nested[0]`?"
+    options:
+      - text: "`[1, 99]` — a spread copy is shallow, so the inner arrays are shared"
+        correct: true
+      - "`[1]` — the copy is fully independent"
+      - "`[99]`"
+      - "A compile error"
+    explain: "Spread copies one level deep. The outer array is new, but the inner arrays are the same references, so mutating one shows in both. Use `structuredClone` for a deep copy."
+  - id: e-at-spread-args
+    question: "What does `Math.max(...nums)` do when `nums` is `[3, 7, 2]`?"
+    options:
+      - text: "Spreads the array into separate arguments, so `Math.max(3, 7, 2)` returns `7`"
+        correct: true
+      - "Passes the array as one argument"
+      - "Returns the array unchanged"
+      - "Is a syntax error"
+    explain: "Spread in a call turns an array into separate arguments. `Math.max` takes numbers, not an array, so `...nums` is how you feed it."
+  - id: e-at-forin-array
+    question: "`for (const k in [\"a\", \"b\"])` — what is each `k`?"
+    options:
+      - text: "A string index — `\"0\"`, then `\"1\"` — which is why `for...in` is wrong for arrays"
+        correct: true
+      - "The value, `\"a\"` then `\"b\"`"
+      - "A number index, `0` then `1`"
+      - "The array's length"
+    explain: "`for...in` walks enumerable keys as strings, so an array yields `\"0\"`, `\"1\"`. Use `for...of` for values or `entries()` for index and value."
+  - id: e-at-foreach-break
+    question: "Why can't you `break` out of a `forEach`?"
+    options:
+      - text: "`forEach` runs a callback per element; `break` only works inside a loop statement"
+        correct: true
+      - "`forEach` is asynchronous"
+      - "`break` is deprecated"
+      - "You can — it exits normally"
+    explain: "`forEach` invokes a callback; `break` and `continue` are loop-statement keywords with no meaning in the callback. Use `for...of` for early exit."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will write one typed TypeScript file that filters
+    and reduces a `readonly` array, destructures a sorted copy to take the
+    head, and builds a labeled tuple — then make it type-check under strict
+    and run it. The grader checks the types and the output you leave behind.
+  tasks:
+    - id: p-at-scores
+      title: Filter, reduce, sort and pair
+      goal: |
+        Work in `~/lab/exam-arrays-and-tuples`. Write `scores.ts` that prints
+        four lines, in this order:
+
+        - Declare `const scores` typed `readonly number[]`, holding
+          `40, 55, 70, 85`.
+        - Print the scores of `60` or more, as an array, using `filter`.
+        - Print the total of all scores, using `reduce` with an initial `0`.
+        - Sort a spread copy descending (`[...scores].sort((a, b) => b - a)`),
+          destructure the first element into `best` and the rest into
+          `others`, and print `best`.
+        - Build `const entry: [string, number] = ["best", best]` and print
+          `` `${entry[0]}=${entry[1]}` ``.
+
+        The whole file must type-check under `strict`. The output must be
+        exactly:
+
+        ```
+        [ 70, 85 ]
+        250
+        85
+        best=85
+        ```
+      folder: /home/learner/lab/exam-arrays-and-tuples
+      setup: |
+        mkdir -p /home/learner/lab/exam-arrays-and-tuples
+      hints:
+        - 'Keep `scores` immutable: `const scores: readonly number[] = [...]`. `filter` and `reduce` work on it.'
+        - 'Sort a copy, not `scores` itself — `sort` mutates, and a readonly array has no `sort`: `[...scores].sort((a, b) => b - a)`.'
+        - 'The pair is a tuple annotated `[string, number]`.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-arrays-and-tuples && tsc --noEmit --strict scores.ts && echo clean
+          expect: clean
+        - name: It uses a readonly array and a tuple annotation
+          run: cd /home/learner/lab/exam-arrays-and-tuples && grep -q 'readonly number' scores.ts && grep -Eq 'string, *number' scores.ts && echo ok
+          expect: ok
+        - name: Running it prints the four expected lines
+          run: cd /home/learner/lab/exam-arrays-and-tuples && node scores.ts
+          expect: |
+            [ 70, 85 ]
+            250
+            85
+            best=85
+      solution: |
+        mkdir -p ~/lab/exam-arrays-and-tuples
+        cd ~/lab/exam-arrays-and-tuples
+        cat > scores.ts <<'EOF'
+        const scores: readonly number[] = [40, 55, 70, 85]
+        console.log(scores.filter(s => s >= 60))
+        console.log(scores.reduce((a, s) => a + s, 0))
+        const [best, ...others] = [...scores].sort((a, b) => b - a)
+        console.log(best)
+        const entry: [string, number] = ["best", best]
+        console.log(`${entry[0]}=${entry[1]}`)
+        EOF
+        node scores.ts

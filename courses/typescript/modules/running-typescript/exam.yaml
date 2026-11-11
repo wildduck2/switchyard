@@ -1,0 +1,287 @@
+id: running-typescript-exam
+title: "Exam: [[running-typescript]]"
+intro: |
+  Six lessons about getting TypeScript to run and getting it to tell you
+  what is wrong. The compiler that does two separable jobs — type-checking
+  and emitting JavaScript — and the flag that asks for the first without the
+  second. The three ways to run a file: compile then run, strip the types
+  with Node and run, or hand it to tsx; and the one thing none of the
+  runners do, which is check. The target that rewrites a modern operator
+  into older code, and the two options TypeScript 7 removed. The Node REPL
+  that speaks only JavaScript, and the Playground and the declaration file
+  that show you the type the compiler inferred. The four parts of an error
+  message, and the five errors you meet first. And the shape of a project:
+  a package.json, a tsconfig.json, and a bare tsc that builds the whole
+  thing at once.
+
+  The questions check that you can predict what each tool does before you
+  run it. The practical gives you a sandbox: build a real project from
+  nothing, make it type-check, compile it, and run the result.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-rt-two-jobs
+    question: "What are the two jobs `tsc` does, which you can run separately?"
+    options:
+      - text: Type-check the code, and emit JavaScript
+        correct: true
+      - Download dependencies, and run the program
+      - Bundle files, and minify them
+      - Format the code, and lint it
+    explain: "`tsc` checks types and emits JavaScript. The two are separable: `--noEmit` checks without emitting, and a bundler can emit without using tsc's checker."
+  - id: e-rt-noemit
+    question: "`tsc --noEmit app.ts` prints nothing and exits 0. What does that tell you?"
+    options:
+      - text: The file type-checks, and no JavaScript was written
+        correct: true
+      - app.js was created successfully
+      - The file is empty
+      - The compiler crashed silently
+    explain: "`--noEmit` runs the type-checker with output suppressed. Silence and a zero exit mean the types are sound, and there is no `app.js` because that is the point of the flag."
+  - id: e-rt-emit-with-errors
+    question: "A file has a type error. You run plain `tsc file.ts` (no `noEmitOnError`). What happens?"
+    options:
+      - text: It reports the error and still writes the .js, exiting non-zero
+        correct: true
+      - It refuses to write any output
+      - It fixes the error and writes the .js
+      - It deletes the source file
+    explain: "By default tsc emits JavaScript even when type-checking fails, and signals the failure with a non-zero exit. Type errors do not block the emit unless you turn on `noEmitOnError`."
+  - id: e-rt-node-strips
+    question: "You run `node app.ts` and it prints output even though `app.ts` has a clear type error. Why?"
+    options:
+      - text: Node strips the types and runs the code without type-checking it
+        correct: true
+      - Node fixed the error for you
+      - Node compiled it with tsc first
+      - The error was on a line that did not run
+    explain: "Node's type stripping removes the annotations and runs the remaining JavaScript. It never type-checks, so a type error produces no complaint at runtime. `tsc` is the checker."
+  - id: e-rt-tsx-no-check
+    question: "Does `tsx file.ts` type-check the file before running it?"
+    options:
+      - text: No — tsx transforms and runs, but does not type-check
+        correct: true
+      - Yes, tsx is a type-checker and a runner
+      - Only if you pass --check
+      - Only for files with errors
+    explain: "tsx is a runner. It transforms TypeScript (handling more syntax than Node's stripper) and executes it, but it does not check types. Checking is still `tsc`'s job."
+  - id: e-rt-enum-strip
+    question: "`node colors.ts` fails on an `enum` with `ERR_UNSUPPORTED_TYPESCRIPT_SYNTAX`, but `tsx colors.ts` runs it. Why?"
+    options:
+      - text: An enum builds a runtime object, which stripping cannot produce; tsx does a full transform
+        correct: true
+      - tsx is a newer version of node
+      - The enum has a syntax error tsx tolerates
+      - node cannot run any TypeScript
+    explain: "Type stripping only deletes; it cannot create the object an enum needs at runtime, so Node's strip-only mode refuses it. tsx transforms the code and emits the enum object."
+  - id: e-rt-erasable
+    question: "Which of these is NOT erasable — it cannot simply be deleted by Node's type stripping?"
+    options:
+      - text: An enum declaration
+        correct: true
+      - "A `: number` annotation"
+      - An `interface` declaration
+      - A `type` alias
+    explain: "Annotations, interfaces, and type aliases are pure types and erase cleanly. An enum generates a runtime object, so it is not erasable and Node's strip-only mode rejects it."
+  - id: e-rt-target-downlevel
+    question: "A file uses `??`. You compile with `--target es2019` and the output has no `??`. Why?"
+    options:
+      - text: "`??` was added in ES2020, so for an ES2019 target tsc rewrote it into older operators with the same behaviour"
+        correct: true
+      - es2019 forbids the operator, so tsc deleted it
+      - "`??` is a type, so it was erased"
+      - es2019 is not a valid target
+    explain: "Down-levelling rewrites newer syntax into equivalent older code the target understands. `??` arrived in ES2020, so an ES2019 target gets the longhand `x !== null && x !== void 0 ? x : y`."
+  - id: e-rt-target-high
+    question: "The higher you set `target`, the ...?"
+    options:
+      - text: Less the compiler rewrites, and the closer the output is to your source
+        correct: true
+      - More the compiler rewrites
+      - Slower your program runs
+      - Stricter the type-checking becomes
+    explain: "A high target means the engine already understands your syntax, so there is little to down-level and the output stays close to the source. A low target forces more rewriting. The target does not change type-checking."
+  - id: e-rt-removed-es5
+    question: "You ask for `tsc --target es5` in TypeScript 7 and get `error TS5108`. Why?"
+    options:
+      - text: The ES5 target was removed in TypeScript 7; the floor is now es2015
+        correct: true
+      - es5 is misspelled
+      - You need to install an es5 plugin
+      - es5 requires a license
+    explain: "TypeScript 7 removed the es5 target (and the old `outFile` option). The lowest target is now es2015. A tutorial that tells you to use es5 predates the native compiler."
+  - id: e-rt-repl-javascript
+    question: "You paste `const total: number = 3` into the Node REPL and get a `SyntaxError`. Why?"
+    options:
+      - text: The REPL evaluates JavaScript, which has no type annotations, so the annotation is a syntax error
+        correct: true
+      - The REPL is broken
+      - 3 is not a valid number
+      - You must use `let` in the REPL
+    explain: "The Node REPL is a JavaScript prompt. A type annotation is TypeScript-only syntax, so it fails to parse. For a type question, use the Playground or tsc."
+  - id: e-rt-inferred-type
+    question: "You want the exact type TypeScript inferred for every value in a file, without opening a browser. What do you run?"
+    options:
+      - text: "`tsc --declaration --emitDeclarationOnly file.ts`, then read the .d.ts"
+        correct: true
+      - "`node --inspect file.ts`"
+      - "`tsc --noEmit file.ts`"
+      - "`node file.ts`"
+    explain: "`--declaration` emits a `.d.ts` of every value's type; `--emitDeclarationOnly` skips the JavaScript. That file is the inferred types in writing — the same thing the Playground shows on hover."
+  - id: e-rt-error-location
+    question: "In `greet.ts(4,8): error TS2345: ...`, what is `(4,8)`?"
+    options:
+      - text: The location — line 4, column 8 — of the problem
+        correct: true
+      - The error code
+      - The number of errors
+      - The TypeScript version
+    explain: "`file(line,column)` points at exactly where the compiler found the problem. `TS2345` is the code, and the sentence after it is the message."
+  - id: e-rt-ts2322
+    question: "`Type 'string' is not assignable to type 'number'` (TS2322) means what?"
+    options:
+      - text: You put a string value where a number was required
+        correct: true
+      - The string is too long
+      - number is not imported
+      - The file is not valid JavaScript
+    explain: "TS2322 is an assignability error: the value's type does not fit the slot you put it in. Here a string went where a number was expected. Fix the value or the declared type."
+  - id: e-rt-ts2339
+    question: "`Property 'email' does not exist on type '{ name: string; }'` (TS2339) means what?"
+    options:
+      - text: The object's type has only `name`, so reading `.email` is not allowed
+        correct: true
+      - The email server is down
+      - You must import email support
+      - email is a reserved word
+    explain: "TS2339 means the property is not part of the value's type. The message prints the inferred type, which has no `email`. Fix a typo, or add the property to the object or its type."
+  - id: e-rt-tsconfig-role
+    question: "What does having a `tsconfig.json` in a folder let you do?"
+    options:
+      - text: Run a bare `tsc` that compiles the whole project with the options in the file
+        correct: true
+      - Skip installing TypeScript
+      - Run the program with `tsconfig run`
+      - Make Node read your types
+    explain: "`tsconfig.json` holds the compiler options and marks the folder a project. A bare `tsc` reads it and builds every covered file. Node never reads it; it runs the emitted JavaScript."
+  - id: e-rt-bare-tsc
+    question: "In a configured project you run `tsc src/index.ts` (naming the file). What is the catch?"
+    options:
+      - text: Naming a file makes tsc ignore tsconfig.json and compile just that file with default options
+        correct: true
+      - It compiles twice as fast
+      - It is exactly the same as a bare tsc
+      - It deletes the other files
+    explain: "Passing filenames on the command line bypasses the project config entirely. In a project, run a bare `tsc` so your `tsconfig.json` options actually apply."
+  - id: e-rt-js-import
+    question: "Under `module: nodenext`, you import your own helper with `import { f } from \"./helper.js\"` even though the file is `helper.ts`. Why `.js`?"
+    options:
+      - text: The import path names the emitted output file that exists at runtime, not the source
+        correct: true
+      - It is a typo that happens to work
+      - TypeScript cannot import .ts files at all
+      - .js is faster to load
+    explain: "With nodenext, the path must match what will exist when the code runs — the compiled `.js`. The compiler keeps the path as written, and `helper.js` is what sits in the output folder."
+  - id: e-rt-rootdir-outdir
+    question: "Why set `rootDir` to `src` and `outDir` to `dist`?"
+    options:
+      - text: To keep source and compiled output in separate folders instead of mixed together
+        correct: true
+      - To make the compiler run faster
+      - Because tsc refuses to run without them
+      - To rename the files
+    explain: "`rootDir` says where the source is; `outDir` says where the `.js` goes. Separating them keeps generated files out of your source tree. Without them the `.js` lands beside each `.ts`."
+  - id: e-rt-which-checks
+    question: "You want fast output AND confidence the types are right. What covers both?"
+    options:
+      - text: A runner (node or tsx) to run it, plus `tsc --noEmit` to check it
+        correct: true
+      - "`node file.ts` alone"
+      - "`tsx file.ts` alone"
+      - "`tsc file.ts`, since compiling also runs it"
+    explain: "Runners execute by erasing types and never check; `tsc --noEmit` checks and never runs. You need both. `tsc file.ts` only emits JavaScript — it does not run the program."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    project from nothing. You will make a package.json and a tsconfig.json,
+    write typed source under `src`, compile the whole project with a bare
+    `tsc`, and run the output. The grader reads the files and the program's
+    output you leave behind.
+  tasks:
+    - id: p-rt-build-a-project
+      title: Build, check, and run a project from nothing
+      goal: |
+        Work in `~/lab/exam-running-typescript`. Build a complete TypeScript
+        project:
+
+        - `package.json` with `"type": "module"` (a `build` script is welcome but not graded).
+        - `tsconfig.json` whose `compilerOptions` set `rootDir` to `src`, `outDir` to `dist`, `module` to `nodenext`, `target` to `es2022`, and `strict` on.
+        - `src/format.ts` exporting a function `label` that takes a `number` `id` and a `string` `name` with a default of `"anon"`, and returns the string `#<id> <name>` — for example `label(7, "duck")` returns `#7 duck` and `label(3)` returns `#3 anon`.
+        - `src/index.ts` that imports `label` (remember the `.js` extension) and prints two lines: `label(7, "duck")` then `label(3)`.
+
+        The project must type-check cleanly under `strict`. Compile with a
+        bare `tsc`, then run `node dist/index.js`; it must print:
+
+        ```
+        #7 duck
+        #3 anon
+        ```
+      folder: /home/learner/lab/exam-running-typescript
+      setup: |
+        mkdir -p /home/learner/lab/exam-running-typescript
+      hints:
+        - 'Give a parameter a default with `name = "anon"`; that keeps it a required-looking `string` with a fallback, no `undefined` to handle.'
+        - 'Import the helper by its output name: `import { label } from "./format.js"`.'
+        - 'Build from the project root with a bare `tsc`, not by naming a file.'
+      checks:
+        - name: The project type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-running-typescript && tsc --noEmit && echo clean
+          expect: clean
+        - name: A bare tsc builds both source files into dist
+          run: cd /home/learner/lab/exam-running-typescript && tsc && test -f dist/index.js && test -f dist/format.js && echo built
+          expect: built
+        - name: The import uses the output .js extension
+          run: cd /home/learner/lab/exam-running-typescript && grep -Eq 'from +"\./format\.js"' src/index.ts && echo ok
+          expect: ok
+        - name: Running the compiled program prints both formatted lines
+          run: cd /home/learner/lab/exam-running-typescript && node dist/index.js
+          expect: |
+            #7 duck
+            #3 anon
+      solution: |
+        mkdir -p ~/lab/exam-running-typescript/src
+        cd ~/lab/exam-running-typescript
+        cat > package.json <<'EOF'
+        {
+          "name": "exam-running-typescript",
+          "version": "1.0.0",
+          "type": "module",
+          "scripts": { "build": "tsc" }
+        }
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "compilerOptions": {
+            "target": "es2022",
+            "module": "nodenext",
+            "rootDir": "src",
+            "outDir": "dist",
+            "strict": true
+          }
+        }
+        EOF
+        cat > src/format.ts <<'EOF'
+        export function label(id: number, name = "anon"): string {
+          return `#${id} ${name}`
+        }
+        EOF
+        cat > src/index.ts <<'EOF'
+        import { label } from "./format.js"
+
+        console.log(label(7, "duck"))
+        console.log(label(3))
+        EOF
+        tsc --noEmit && echo clean
+        tsc
+        node dist/index.js

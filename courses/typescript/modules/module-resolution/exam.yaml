@@ -1,0 +1,327 @@
+id: module-resolution-exam
+title: "Exam: [[module-resolution]]"
+intro: |
+  Six lessons on how TypeScript and the runtime turn an import string into a
+  file. The `moduleResolution` option and the four strategies behind it:
+  `nodenext` and `node16`, which model Node's real ESM and CommonJS rules and
+  demand file extensions; `bundler`, which reads `exports` but needs no
+  extensions; and the legacy `classic`, never chosen for new code. Why a
+  relative ESM import without an extension is `TS2835`, and why the fix names
+  the emitted file — you import a `.ts` source as `./util.js`, because the
+  specifier is a runtime instruction and TypeScript does not rewrite it on
+  emit. Writing the real `.ts` extension with `allowImportingTsExtensions`,
+  which the compiler allows only under `noEmit`, and the `TS5097` that guards
+  it; and that a recent Node runs a `.ts` file directly by stripping its types.
+  The `exports` field as a routing table that picks a target by condition —
+  `types` for the compiler, `import` and `require` for the runtime, `default`
+  as the fallback — with `types` required first and the encapsulation that
+  makes an unlisted file unreachable (`TS2307`). Interop: `esModuleInterop` is
+  permanent in TypeScript 7, so setting it `false` is the removed-option error
+  `TS5108`, and the always-on interop is what lets a default import land on a
+  CommonJS `export =` module; the legacy `import = require` and the `TS1202` it
+  raises against ES-module output. Why `paths` type-checks but does not resolve
+  at runtime — it is a compiler-only remap that plain Node rejects with
+  `ERR_INVALID_MODULE_SPECIFIER`, so it needs a bundler or a loader like tsx —
+  and that `baseUrl` is removed (`TS5102`), replaced by `paths` resolved
+  relative to `tsconfig.json`. And diagnosing a failure with
+  `--traceResolution`: the mode-and-conditions line, the file the compiler
+  chose, and the `was successfully resolved` or `was not resolved` banner.
+
+  The questions check that you can predict which strategy a setup uses, which
+  error a mistake raises, and what a trace is telling you. The practical gives
+  you a sandbox: build an ESM project with a hand-made `exports`-map package
+  and a relative `.js` import, and make it both type-check and run.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-mr-what-resolution-controls
+    question: "What does the `moduleResolution` option control?"
+    options:
+      - text: "How the compiler finds the file an import string refers to"
+        correct: true
+      - "Which module syntax the compiler emits"
+      - "Whether types are checked at all"
+      - "The JavaScript language version of the output"
+    explain: "`moduleResolution` sets the lookup algorithm — how a specifier becomes a file. The emitted module syntax is `module`; the two are separate options that answer different questions."
+  - id: e-mr-module-vs-resolution
+    question: "How do `module` and `moduleResolution` differ?"
+    options:
+      - text: "`module` sets the emitted syntax (and how each file is read); `moduleResolution` sets how an import is found"
+        correct: true
+      - "They are aliases for the same setting"
+      - "`module` finds files; `moduleResolution` sets the output"
+      - "`moduleResolution` only matters when emitting declarations"
+    explain: "One governs output and per-file interpretation, the other governs lookup. You can type-check with `bundler` resolution and still emit any module format."
+  - id: e-mr-ts2835
+    question: "In an ESM package under `moduleResolution: nodenext`, `import { n } from \"./util\"` raises what, and why?"
+    options:
+      - text: "`TS2835` — Node's ESM resolver requires an explicit file extension, so the compiler does too"
+        correct: true
+      - "Nothing; the extension is optional"
+      - "`TS2307` — the module cannot be found at all"
+      - "`TS5097` — the `.ts` extension is disallowed"
+    explain: "`nodenext` models Node's real ESM rules, which do not probe for an extension. The compiler reports `TS2835` and suggests the `.js` form."
+  - id: e-mr-js-specifier
+    question: "Your source is `util.ts`. Under Node ESM resolution, which specifier imports it?"
+    options:
+      - text: "`\"./util.js\"` — the specifier names the emitted file, and the compiler substitutes the extension to find `util.ts`"
+        correct: true
+      - "`\"./util.ts\"` — always write the real source extension"
+      - "`\"./util\"` — extensions are optional"
+      - "`\"./util.mjs\"` — ESM requires `.mjs`"
+    explain: "TypeScript does not rewrite import strings on emit, so a specifier must name the runtime file. The compiler performs extension substitution to type-check the `.ts` behind the `.js`."
+  - id: e-mr-ts5097
+    question: "Writing `import { n } from \"./util.ts\"` with no extra configuration gives what?"
+    options:
+      - text: "`TS5097` — a `.ts` extension needs `allowImportingTsExtensions`"
+        correct: true
+      - "`TS2835` — missing extension"
+      - "A clean compile; `.ts` is always allowed"
+      - "`TS1202` — import assignment error"
+    explain: "By default a `.ts` extension in a specifier is rejected with `TS5097`, because emitting it would reference a file that does not exist at runtime. `allowImportingTsExtensions` lifts the guard."
+  - id: e-mr-allow-ts-noemit
+    question: "Why does `allowImportingTsExtensions` require `noEmit` (or `emitDeclarationOnly`)?"
+    options:
+      - text: "A `.ts` specifier would emit to broken JavaScript, so it is only permitted when nothing is emitted"
+        correct: true
+      - "It makes compilation faster"
+      - "`.ts` imports only work in declaration files"
+      - "Node cannot run `.ts` files at all"
+    explain: "Emitting a `./util.ts` import would leave a reference to a nonexistent runtime file. Gating the flag behind no-emit guarantees the invalid output is never produced."
+  - id: e-mr-bundler-extensionless
+    question: "Under `moduleResolution: bundler`, what happens to `import { n } from \"./util\"` (no extension)?"
+    options:
+      - text: "It resolves cleanly — `bundler` drops the extension requirement"
+        correct: true
+      - "`TS2835`, same as `nodenext`"
+      - "`TS5097`, the `.ts` guard"
+      - "It resolves only if `package.json` has `\"type\": \"module\"`"
+    explain: "`bundler` emulates a build tool, which resolves extensions itself, so an extensionless relative import is fine. The Node modes, which model the runtime, are the strict ones."
+  - id: e-mr-classic
+    question: "Why should new code never use `moduleResolution: classic`?"
+    options:
+      - text: "It predates and does not read the `exports` field, so it mis-resolves modern packages"
+        correct: true
+      - "It is faster but less accurate"
+      - "It only works with `.mts` files"
+      - "It requires a bundler to be present"
+    explain: "`classic` is the original 2012 algorithm; it knows nothing of `node_modules`-era `exports`. Modern packages that declare their entry only in `exports` resolve wrong or not at all. Use `nodenext` or `bundler`."
+  - id: e-mr-node-runs-ts
+    question: "With `allowImportingTsExtensions` and `noEmit` set, `node main.ts` where `main.ts` imports `\"./util.ts\"` does what?"
+    options:
+      - text: "Runs — recent Node strips the types and resolves the `.ts` specifier natively"
+        correct: true
+      - "Fails; Node never runs `.ts` files"
+      - "Emits `util.js` first, then runs it"
+      - "Prints a `TS5097` error"
+    explain: "A recent Node runtime runs a `.ts` file by type-stripping and resolves a `./util.ts` specifier directly. That is the setup where writing the real `.ts` extension is correct."
+  - id: e-mr-exports-conditions
+    question: "In a package's `exports`, what does the `types` condition point at?"
+    options:
+      - text: "The declaration file (`.d.ts`) the compiler type-checks against"
+        correct: true
+      - "The JavaScript an ESM consumer loads"
+      - "The CommonJS entry point"
+      - "The package's test files"
+    explain: "`types` is the condition a type-aware tool matches to find declarations. `import` and `require` target the runtime JavaScript for ESM and CommonJS consumers respectively."
+  - id: e-mr-types-first
+    question: "Why must the `types` condition appear before `import` and `require` in an `exports` object?"
+    options:
+      - text: "Conditions match in order and the first wins; a broader condition first would resolve to a `.js` with no declarations"
+        correct: true
+      - "Alphabetical order is required"
+      - "`types` is the only condition the runtime reads"
+      - "It must appear last, as the fallback"
+    explain: "The first matching condition wins. If `import` precedes `types`, the compiler matches `import` and resolves to JavaScript, and the declarations are silently missed. Put `types` first."
+  - id: e-mr-exports-encapsulation
+    question: "A package's `exports` maps only `\".\"`. Importing `pkg/internal`, a file that exists on disk but is not listed, gives what?"
+    options:
+      - text: "`TS2307` — `exports` encapsulates, so an unlisted subpath is not importable"
+        correct: true
+      - "A clean import; files on disk are always reachable"
+      - "`TS2835`, a missing extension"
+      - "The package's `default` condition"
+    explain: "Once `exports` is present, only listed subpaths resolve. An unlisted file is sealed off and reports `TS2307`, by design — that is how a package keeps internals private."
+  - id: e-mr-trace-condition
+    question: "In `--traceResolution`, the line `Matched 'exports' condition 'types'.` tells you what?"
+    options:
+      - text: "The compiler resolved this import through the package's `exports` map, taking the `types` target"
+        correct: true
+      - "The package has a type error"
+      - "The `types` condition is missing"
+      - "The import fell back to the legacy `types` field"
+    explain: "The trace narrates which `exports` condition matched. Matching `types` means the compiler took the declaration target for type-checking, as expected."
+  - id: e-mr-ts5108
+    question: "Setting `\"esModuleInterop\": false` in TypeScript 7 produces what?"
+    options:
+      - text: "`TS5108` — the option has been removed and interop is permanent"
+        correct: true
+      - "Nothing; it disables interop as before"
+      - "A runtime crash when the program starts"
+      - "`TS2307`, a missing module"
+    explain: "`esModuleInterop` can no longer be turned off. The `false` value is a removed option and raises `TS5108` from the config; interop behavior is always on."
+  - id: e-mr-interop-default
+    question: "What does the always-on interop let you do with a CommonJS `export =` module?"
+    options:
+      - text: "Default-import it (`import x from \"pkg\"`) — interop synthesizes a default binding from `module.exports`"
+        correct: true
+      - "Nothing; you must use `import = require`"
+      - "Run it without installing it"
+      - "Skip its type declarations"
+    explain: "A CommonJS module has no real default export, but interop maps its single `module.exports` onto the default binding, so an ESM default import works. Before TypeScript 7 this needed the flag."
+  - id: e-mr-ts1202
+    question: "Under `module: esnext`, `import util = require(\"./util\")` raises what?"
+    options:
+      - text: "`TS1202` — import assignment cannot be used when the output is ES modules"
+        correct: true
+      - "`TS5108`, a removed option"
+      - "`TS2835`, a missing extension"
+      - "Nothing; it is the preferred form"
+    explain: "`import = require` emits a `require()` call, which cannot appear in ES-module output. `TS1202` fires and suggests a normal `import`. The form is valid only where the emit is CommonJS."
+  - id: e-mr-paths-compile-only
+    question: "`tsc` type-checks an import of a `paths` alias cleanly, but `node` throws `ERR_INVALID_MODULE_SPECIFIER` on it. Why?"
+    options:
+      - text: "`paths` is a compiler-only remap that is not rewritten on emit, so the runtime sees the raw alias"
+        correct: true
+      - "The alias is misspelled in one place"
+      - "`node` cannot run TypeScript at all"
+      - "`tsc` created the missing file automatically"
+    explain: "`paths` maps a name only inside the compiler. TypeScript does not rewrite the specifier on emit, so a plain runtime receives the literal alias and cannot resolve it."
+  - id: e-mr-paths-needs-loader
+    question: "What makes a `paths` alias actually resolve at runtime?"
+    options:
+      - text: "A bundler or a loader (like tsx) that performs the same remap"
+        correct: true
+      - "Nothing; a green `tsc` is enough"
+      - "Setting `\"type\": \"module\"` in package.json"
+      - "Adding a file extension to the alias"
+    explain: "Something that loads the code must repeat the mapping: a bundler through its alias config, or a loader like tsx by reading the tsconfig. Plain Node does neither."
+  - id: e-mr-ts5102
+    question: "Setting `\"baseUrl\": \".\"` in a TypeScript 7 tsconfig gives what?"
+    options:
+      - text: "`TS5102` — `baseUrl` has been removed; use `\"paths\": {\"*\": [\"./*\"]}` instead"
+        correct: true
+      - "A clean compile; `baseUrl` is required for `paths`"
+      - "`TS2835`, a missing extension"
+      - "A warning that is safe to ignore"
+    explain: "`baseUrl` is removed in TypeScript 7. `paths` now resolves relative to the `tsconfig.json`, and the old bare-import behavior is written explicitly as `\"paths\": {\"*\": [\"./*\"]}`."
+  - id: e-mr-trace-strip
+    question: "A trace line reads `File name '.../util.js' has a '.js' extension - stripping it.` What is happening?"
+    options:
+      - text: "Extension substitution — the compiler strips `.js` to find the `.ts` source behind the specifier"
+        correct: true
+      - "The compiler is deleting `util.js`"
+      - "An error about the extension"
+      - "The import is being skipped"
+    explain: "The specifier names the emitted `.js`; the compiler strips the extension and looks for the `.ts` that would produce it. The next line confirms it found `util.ts`."
+  - id: e-mr-trace-banner
+    question: "When diagnosing a `TS2307` with `--traceResolution`, which line settles whether the module was found?"
+    options:
+      - text: "The closing banner — `was successfully resolved to ...` or `was not resolved`"
+        correct: true
+      - "The first line of the whole output"
+      - "The `Explicitly specified module resolution kind` line"
+      - "Any line containing `node_modules`"
+    explain: "Each module's block ends in a banner stating the outcome. `was not resolved` means the search failed; the lines above it show every place the compiler looked."
+  - id: e-mr-choose-strategy
+    question: "You are building a Node application that runs with no build step. Which `moduleResolution` fits?"
+    options:
+      - text: "`nodenext` — its output runs in Node directly, and the extension rules keep it honest"
+        correct: true
+      - "`bundler` — the relaxed rules are always better"
+      - "`classic` — the simplest algorithm"
+      - "`node16` only if the app targets exactly Node 16"
+    explain: "A Node app with no bundler wants `nodenext`, which models the runtime it will actually run under. `bundler` assumes a build step; `classic` cannot read modern packages."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    files from nothing. You will assemble an ESM project with a hand-made
+    package exposed through an `exports` map, plus a relative import written
+    with the `.js` specifier that names a `.ts` source. The grader checks that
+    the project type-checks through the `exports` map, that the relative
+    specifier uses `.js`, and that running it prints the expected lines.
+  tasks:
+    - id: p-mr-exports-and-specifier
+      title: An exports-map package and a .js specifier, under nodenext
+      goal: |
+        Work in `~/lab/exam-module-resolution`. Build an ESM project:
+
+        - `package.json` with `"type": "module"`.
+        - `tsconfig.json` with `module` and `moduleResolution` both `nodenext`
+          and `noEmit`.
+        - A hand-made package `node_modules/kit` with a `package.json` whose
+          `exports` maps `"."` to `{ "types": "./index.d.ts", "import": "./index.js" }`,
+          an `index.d.ts` declaring `export declare function tag(s: string): string`,
+          and an `index.js` implementing `tag` to return `"[" + s + "]"`.
+        - `label.ts` — `export const name = "exam"`.
+        - `main.ts` — import `tag` from the package `"kit"`, import `name` from
+          `"./label.js"` (the `.js` specifier naming `label.ts`), then run:
+
+        ```
+        console.log(tag(name))
+        ```
+
+        The project must type-check, and the output must be exactly:
+
+        ```
+        [exam]
+        ```
+      folder: /home/learner/lab/exam-module-resolution
+      setup: |
+        mkdir -p /home/learner/lab/exam-module-resolution/node_modules/kit
+      hints:
+        - 'The package is imported by its bare name: `import { tag } from "kit"`.'
+        - 'The relative import names the output file: `import { name } from "./label.js"`, even though the source is `label.ts`.'
+        - 'The `exports` map lists `types` first, then `import`.'
+      checks:
+        - name: The project type-checks through the exports map and the .js specifier
+          run: cd /home/learner/lab/exam-module-resolution && tsc && echo clean
+          expect: clean
+        - name: The package is routed through an exports map
+          run: cd /home/learner/lab/exam-module-resolution && grep -qF '"exports"' node_modules/kit/package.json && grep -qF '"types"' node_modules/kit/package.json && echo ok
+          expect: ok
+        - name: The relative import uses the .js specifier
+          run: cd /home/learner/lab/exam-module-resolution && grep -qF 'from "./label.js"' main.ts && echo ok
+          expect: ok
+        - name: Running it prints the tagged label
+          run: cd /home/learner/lab/exam-module-resolution && tsx main.ts
+          expect: '[exam]'
+      solution: |
+        mkdir -p ~/lab/exam-module-resolution/node_modules/kit
+        cd ~/lab/exam-module-resolution
+        cat > package.json <<'EOF'
+        { "name": "exam-mr", "type": "module" }
+        EOF
+        cat > tsconfig.json <<'EOF'
+        {
+          "compilerOptions": {
+            "module": "nodenext",
+            "moduleResolution": "nodenext",
+            "noEmit": true
+          }
+        }
+        EOF
+        cat > node_modules/kit/package.json <<'EOF'
+        {
+          "name": "kit",
+          "version": "1.0.0",
+          "type": "module",
+          "exports": { ".": { "types": "./index.d.ts", "import": "./index.js" } }
+        }
+        EOF
+        cat > node_modules/kit/index.d.ts <<'EOF'
+        export declare function tag(s: string): string
+        EOF
+        cat > node_modules/kit/index.js <<'EOF'
+        export function tag(s) { return "[" + s + "]" }
+        EOF
+        cat > label.ts <<'EOF'
+        export const name = "exam"
+        EOF
+        cat > main.ts <<'EOF'
+        import { tag } from "kit"
+        import { name } from "./label.js"
+        console.log(tag(name))
+        EOF
+        tsc && tsx main.ts

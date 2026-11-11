@@ -1,0 +1,334 @@
+id: the-dom-types-exam
+title: "Exam: [[the-dom-types]]"
+intro: |
+  Six lessons on working with the browser from TypeScript. The DOM is not the
+  language — it is a declaration library named `dom`, included in the default
+  `lib` set, which is why browser code type-checks out of the box and why the
+  same file throws `document is not defined` when you run it under Node: the
+  library is types only. The query methods hand back exactly what the call can
+  know — `getElementById` gives `HTMLElement | null`, a tag selector gives the
+  specific element, a class selector falls back to `Element`, and every one
+  keeps the `| null` you must narrow away. When a general `Element` is all you
+  have, three tools reach the specific type: an `as` assertion, the generic
+  query parameter, and the `instanceof` guard that alone checks at runtime.
+  Listeners are typed by an event map, so the event name infers the callback's
+  event type, while `target` stays the wide `EventTarget | null`. `createElement`
+  returns the specific element with no `null`, catching a wrong property.
+  And `fetch` resolves to a typed `Response` whose body, `json()`, is `any` —
+  the seam where types end and validation begins.
+
+  The questions ask you to predict return types, errors and inferred event
+  types. The practical gives you a sandbox: write a file that selects and
+  narrows an element, wires a typed listener, and a typed `fetch` wrapper that
+  validates its body.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: dt-e-lib-source
+    question: "Where do `document`, `window` and `fetch` come from, for the type checker?"
+    options:
+      - text: "A bundled declaration library named `dom`, in the default `lib` set"
+        correct: true
+      - "The TypeScript language — they are keywords"
+      - "A `@types/dom` package you install from npm"
+      - "The `window` global object at runtime"
+    explain: "The browser globals are described by the `dom` declaration library that ships with TypeScript and is loaded by default. They are not language keywords, and there is no `@types/dom` to install."
+  - id: dt-e-runtime-fail
+    question: "A file using `document` type-checks, then throws `ReferenceError: document is not defined` under `node`. Why?"
+    options:
+      - text: "The `dom` lib provides types only; it promises `document` exists at runtime, which Node does not honour"
+        correct: true
+      - "The file has a hidden syntax error"
+      - "`node` cannot execute TypeScript"
+      - "`document` needs to be imported first"
+    explain: "Types are erased before the code runs. The `dom` library describes the browser but cannot create it, so DOM code run outside a browser fails even though it type-checked."
+  - id: dt-e-lib-off
+    question: "What does `tsc --lib es2025 page.ts` do to code that uses `document`?"
+    options:
+      - text: "Rejects it — without `dom` in `lib`, `document` is an unknown name (TS2584)"
+        correct: true
+      - "Compiles it; `--lib` does not affect globals"
+      - "Rejects it as a syntax error"
+      - "Silently strips the DOM calls"
+    explain: "`--lib` replaces the default set with exactly what you name. `es2025` alone omits `dom`, so `document`, `console` and the rest become unknown names — TS2584 even suggests adding `dom`."
+  - id: dt-e-getbyid
+    question: "What is the type of `document.getElementById(\"main\")`?"
+    options:
+      - text: "`HTMLElement | null`"
+        correct: true
+      - "`HTMLElement`"
+      - "`Element | null`"
+      - "`HTMLMainElement | null`"
+    explain: "`getElementById` cannot know the element's specific kind, so it returns the general `HTMLElement`, and `| null` because the id might match nothing."
+  - id: dt-e-qs-tag
+    question: "What does `document.querySelector(\"button\")` return?"
+    options:
+      - text: "`HTMLButtonElement | null` — a tag-name overload gives the specific element"
+        correct: true
+      - "`Element | null`"
+      - "`HTMLButtonElement`"
+      - "`NodeListOf<HTMLButtonElement>`"
+    explain: "A literal tag name selects an overload that maps to the specific element type. The `| null` stays because the query can miss."
+  - id: dt-e-qs-class
+    question: "Why does `document.querySelector(\".card\")` return `Element | null` rather than a specific type?"
+    options:
+      - text: "A class selector could match any tag, so the compiler cannot be specific and falls back to the base `Element`"
+        correct: true
+      - "`.card` is an invalid selector"
+      - "Class selectors always match `<div>`"
+      - "It is a bug in the DOM types"
+    explain: "Overloads are keyed on literal tag names. A class, id or attribute selector matches no particular tag, so the return type is the general `Element`."
+  - id: dt-e-qsa-null
+    question: "Can `document.querySelectorAll(\"li\")` return `null`?"
+    options:
+      - text: "No — it returns a `NodeListOf<HTMLLIElement>`, empty when nothing matches"
+        correct: true
+      - "Yes — `null` when no `<li>` exists"
+      - "Yes — it returns `Element | null`"
+      - "No — it returns a single element"
+    explain: "The all-matches query returns a typed `NodeListOf`; when nothing matches the list is simply empty, never `null`."
+  - id: dt-e-null-strip
+    question: "`const el = document.querySelector(\"h1\")` then `el.textContent = \"x\"` gives `TS18047: 'el' is possibly 'null'`. The safe fix?"
+    options:
+      - text: "Guard with `if (el) { el.textContent = \"x\" }`"
+        correct: true
+      - "Turn off strict null checking"
+      - "Change the selector to an id"
+      - "Ignore it; the error is spurious"
+    explain: "The query can return `null`. A truthiness guard narrows the type to the element inside the block — the idiomatic shape. Disabling strict null checks hides a real runtime hazard."
+  - id: dt-e-value-on-element
+    question: "`document.querySelector(\".field\")` is `Element | null`, and `el.value` is `TS2339`. Why?"
+    options:
+      - text: "`value` belongs to `HTMLInputElement`, not the base `Element`"
+        correct: true
+      - "`value` is a reserved word"
+      - "`Element` is read-only"
+      - "You must use `getAttribute` for every property"
+    explain: "The base `Element` has only shared properties. Tag-specific members like `value` live on subclasses, and a class selector cannot tell the compiler which subclass you hold."
+  - id: dt-e-instanceof-safe
+    question: "Why is `if (el instanceof HTMLInputElement)` safer than `el as HTMLInputElement`?"
+    options:
+      - text: "`instanceof` runs a real runtime check and narrows only on the true side; `as` is an unchecked promise"
+        correct: true
+      - "`instanceof` is faster"
+      - "`as` cannot be used on DOM elements"
+      - "They are identical"
+    explain: "An assertion changes the compile-time type with no runtime check, so a wrong one fails silently. `instanceof` tests the element's real class and narrows only inside the passing branch, and rules out `null` too."
+  - id: dt-e-generic-param
+    question: "What does `document.querySelector<HTMLInputElement>(\".field\")` return?"
+    options:
+      - text: "`HTMLInputElement | null` — the type parameter names the element, with `| null` added"
+        correct: true
+      - "`HTMLInputElement`, guaranteed non-null"
+      - "`Element | null` — the parameter is ignored"
+      - "A runtime-checked input or an error"
+    explain: "The generic parameter sets the return element type and the method adds `| null`. Like `as`, it is an unchecked promise — not a runtime check."
+  - id: dt-e-event-infer
+    question: "In `el.addEventListener(\"keydown\", (e) => { ... })`, what is the type of `e`?"
+    options:
+      - text: "`KeyboardEvent` — the event name infers the callback's event type via an event map"
+        correct: true
+      - "`Event` — all listeners get the base type"
+      - "`any` — `e` is unannotated"
+      - "`KeyboardEvent` only if you annotate it"
+    explain: "`addEventListener` is overloaded against a map from event names to event types, so `\"keydown\"` selects `KeyboardEvent` automatically."
+  - id: dt-e-click-pointer
+    question: "What event type does a `\"click\"` listener's callback receive?"
+    options:
+      - text: "`PointerEvent` — which extends `MouseEvent`, so `clientX` and `button` are still available"
+        correct: true
+      - "`ClickEvent`"
+      - "`Event`"
+      - "`KeyboardEvent`"
+    explain: "A modern click is a pointer interaction, inferred as `PointerEvent`. Because it extends `MouseEvent`, the coordinate and button properties remain available."
+  - id: dt-e-target-type
+    question: "Why is `event.target` typed `EventTarget | null` rather than the element you listened on?"
+    options:
+      - text: "Events bubble, so `target` can be any descendant the event started on — the compiler only knows it is some event target, or null"
+        correct: true
+      - "It is a bug in the DOM types"
+      - "`target` is `null` until the event fires"
+      - "`EventTarget` is the same as `HTMLElement`"
+    explain: "`target` is where the event originated, possibly a child far below the listener because events bubble. The compiler cannot know its specific type, so it is `EventTarget | null`; narrow with `instanceof`."
+  - id: dt-e-target-vs-current
+    question: "A click listener is on a `<ul>`, and the user clicks an `<li>` inside it. What are `currentTarget` and `target`?"
+    options:
+      - text: "`currentTarget` is the `<ul>` (the listener's element); `target` is the `<li>` (where it started)"
+        correct: true
+      - "Both are the `<li>`"
+      - "Both are the `<ul>`"
+      - "`currentTarget` is the `<li>`; `target` is the `<ul>`"
+    explain: "`currentTarget` is the element the listener is attached to; `target` is the element the event originated on. Event delegation relies on that difference."
+  - id: dt-e-createelement
+    question: "What is the type of `document.createElement(\"a\")`?"
+    options:
+      - text: "`HTMLAnchorElement` — the tag selects the specific element, with no `| null`"
+        correct: true
+      - "`Element | null`"
+      - "`HTMLElement`"
+      - "`Node`"
+    explain: "`createElement` is overloaded on the literal tag name, so `\"a\"` resolves to `HTMLAnchorElement`, and because it always returns an element there is no `| null`."
+  - id: dt-e-wrong-prop
+    question: "`const box = document.createElement(\"div\"); box.href = \"x\"`. What happens?"
+    options:
+      - text: "`TS2339` — a `<div>` has no `href`; the specific element type catches it"
+        correct: true
+      - "It compiles; `href` is set as a data attribute"
+      - "It compiles; every element has `href`"
+      - "A runtime error only"
+    explain: "`createElement(\"div\")` is an `HTMLDivElement`, which has no `href`. The specific type rejects the property at compile time."
+  - id: dt-e-dataset
+    question: "Why does `el.dataset.anyNameAtAll = \"x\"` type-check for any name?"
+    options:
+      - text: "`dataset` is a `DOMStringMap` with an index signature, so any key is allowed and a read is `string | undefined`"
+        correct: true
+      - "`dataset` is typed `any`"
+      - "`data-*` names are validated at runtime"
+      - "It does not; that is an error"
+    explain: "`dataset` is an index signature from string to `string | undefined`, so every key is valid — which also means a typo is not caught. Model the attributes with a real type when they matter."
+  - id: dt-e-fetch-type
+    question: "What does `fetch(\"/data\")` return before any `await`?"
+    options:
+      - text: "`Promise<Response>`"
+        correct: true
+      - "`Response`"
+      - "`Promise<any>`"
+      - "`string`"
+    explain: "`fetch` resolves to a `Response`, so its type is `Promise<Response>`. Reading the body is a second async step off that `Response`."
+  - id: dt-e-json-any
+    question: "`const data = await res.json()`. What is `data`'s type, and the consequence?"
+    options:
+      - text: "`any` — so a misspelled property is not caught; validate the body before using it"
+        correct: true
+      - "`unknown` — you must narrow it"
+      - "`object` — safe to use directly"
+      - "The exact response shape, inferred"
+    explain: "The body's shape is unknown at compile time, so `res.json()` is `Promise<any>`, which disables checking. Assign it to `unknown` and validate with a guard to restore safety."
+  - id: dt-e-ok-check
+    question: "Does `fetch` reject its promise when the server returns `404`?"
+    options:
+      - text: "No — it resolves for any HTTP response; only a network failure rejects, so you must check `res.ok`"
+        correct: true
+      - "Yes — any non-200 status rejects"
+      - "Yes — only 500-range statuses reject"
+      - "No — but `res.json()` throws on 404"
+    explain: "`fetch` resolves successfully for every HTTP response, including errors. Test `res.ok` or `res.status` yourself, or you will parse an error page as data."
+  - id: dt-e-console-dom
+    question: "Under `--lib es2025` (no `dom`), `console.log(...)` is also an error. Why?"
+    options:
+      - text: "`console` is a Web API declared in the `dom` lib, not a language built-in"
+        correct: true
+      - "`console` is misspelled"
+      - "`console` needs an import"
+      - "`es2025` is not a valid lib"
+    explain: "`console` is not part of the core language library; it is declared in `dom` (Node declares its own separately). Remove `dom` and the name is unknown."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so each task builds its
+    files from nothing. You will write one file that selects and narrows a DOM
+    element and wires a typed listener, and a second file with a typed `fetch`
+    wrapper that validates its body. Both are graded by type-checking under
+    `tsc --noEmit` and by confirming the key constructs are present — DOM code
+    cannot run under Node, so the grader checks the types, not a rendered page.
+  tasks:
+    - id: p-dt-dom
+      title: Select, narrow, and listen
+      goal: |
+        Work in `~/lab/exam-the-dom-types`. Write `ui.ts`:
+
+        - Query `document.querySelector(".search")` into a `const`.
+        - Guard it with `if (... instanceof HTMLInputElement)`, and inside the block read its `value` into a `const`.
+        - Add a `"keydown"` listener on `document` that checks `e.key === "Enter"` and logs `"searching"` when true — with no annotation on the event parameter.
+
+        The file must type-check under `tsc --noEmit`.
+      folder: /home/learner/lab/exam-the-dom-types
+      setup: |
+        mkdir -p /home/learner/lab/exam-the-dom-types
+      hints:
+        - 'Narrow the query with `if (field instanceof HTMLInputElement) { ... }` to reach `value`.'
+        - 'The `"keydown"` callback infers `KeyboardEvent`, so `e.key` is available with no annotation.'
+        - 'A clean `tsc --noEmit` prints nothing; end with `&& echo clean`.'
+      checks:
+        - name: The file type-checks
+          run: cd /home/learner/lab/exam-the-dom-types && tsc --noEmit ui.ts && echo clean
+          expect: clean
+        - name: It narrows with instanceof
+          run: cd /home/learner/lab/exam-the-dom-types && grep -q 'instanceof HTMLInputElement' ui.ts && echo ok
+          expect: ok
+        - name: It reads e.key in a keydown listener
+          run: cd /home/learner/lab/exam-the-dom-types && grep -q 'keydown' ui.ts && grep -q 'e.key' ui.ts && echo ok
+          expect: ok
+      solution: |
+        mkdir -p ~/lab/exam-the-dom-types
+        cd ~/lab/exam-the-dom-types
+        cat > ui.ts <<'EOF'
+        const field = document.querySelector(".search")
+        if (field instanceof HTMLInputElement) {
+          const query = field.value
+          console.log(query)
+        }
+        document.addEventListener("keydown", (e) => {
+          if (e.key === "Enter") {
+            console.log("searching")
+          }
+        })
+        EOF
+        tsc --noEmit ui.ts && echo clean
+    - id: p-dt-fetch
+      title: A validated fetch wrapper
+      goal: |
+        Still in `~/lab/exam-the-dom-types`, write `api.ts`:
+
+        - An `interface Item { id: number; label: string }`.
+        - A type guard `isItem(value: unknown): value is Item`.
+        - An `async function getItem(url: string): Promise<Item>` that calls `fetch`, throws if `!res.ok`, reads the body into a `const data: unknown`, validates it with `isItem`, and returns it.
+
+        The file must type-check under `tsc --noEmit`.
+      folder: /home/learner/lab/exam-the-dom-types
+      setup: |
+        mkdir -p /home/learner/lab/exam-the-dom-types
+      hints:
+        - 'The guard checks `typeof value === "object" && value !== null`, then the `id` and `label` fields.'
+        - 'Take the body as `const data: unknown`, never `any`, then narrow with `isItem`.'
+        - 'Check `!res.ok` before reading the body.'
+      checks:
+        - name: The wrapper type-checks
+          run: cd /home/learner/lab/exam-the-dom-types && tsc --noEmit api.ts && echo clean
+          expect: clean
+        - name: The body is unknown, then validated
+          run: cd /home/learner/lab/exam-the-dom-types && grep -Eq 'data:[[:space:]]unknown' api.ts && grep -q 'isItem' api.ts && echo ok
+          expect: ok
+        - name: It checks res.ok before reading
+          run: cd /home/learner/lab/exam-the-dom-types && grep -q 'res.ok' api.ts && echo ok
+          expect: ok
+      solution: |
+        cd ~/lab/exam-the-dom-types
+        cat > api.ts <<'EOF'
+        interface Item {
+          id: number
+          label: string
+        }
+
+        function isItem(value: unknown): value is Item {
+          return (
+            typeof value === "object" &&
+            value !== null &&
+            typeof (value as Record<string, unknown>).id === "number" &&
+            typeof (value as Record<string, unknown>).label === "string"
+          )
+        }
+
+        async function getItem(url: string): Promise<Item> {
+          const res = await fetch(url)
+          if (!res.ok) {
+            throw new Error("HTTP " + res.status)
+          }
+          const data: unknown = await res.json()
+          if (!isItem(data)) {
+            throw new Error("unexpected shape")
+          }
+          return data
+        }
+        EOF
+        tsc --noEmit api.ts && echo clean

@@ -1,0 +1,305 @@
+id: closures-and-scope-exam
+title: "Exam: [[closures-and-scope]]"
+intro: |
+  Six lessons on how JavaScript decides what a piece of code can see, and
+  what that lets you build. Lexical scope — names resolved outward along the
+  scope chain by where code is written, shadowing, and the block scope of
+  `let`/`const` against the function scope of `var`, with `TS2304` for a name
+  used out of scope. Hoisting and the temporal dead zone — a function
+  declaration callable above its line, a `var` hoisted to `undefined`, and a
+  `let`/`const` left in the TDZ so an early read is `TS2448` at compile time
+  and a `ReferenceError` at runtime. Closures — a function plus its captured
+  variables, a fresh capture per factory call, and the private state a
+  closure seals away. The loop-variable trap — why `var` in a loop makes
+  every closure print the final value, and how `let` fixes it per iteration.
+  IIFE and module scope — a function run once in a private scope, and the
+  modern replacement where a module's top-level names are its own and never
+  globals. And closures in TypeScript — a factory's function-typed return, an
+  inferred signature read from a declaration file, and a generic factory that
+  keeps captured state type-safe.
+
+  The questions check that you can predict a lookup, tell a hoist from a TDZ
+  error, reason about what a closure captures, and read the function type of a
+  factory. The practical gives you a sandbox: build a generic registry whose
+  items are kept private in a closure.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-cs-lexical
+    question: "What does it mean that JavaScript uses *lexical* scope?"
+    options:
+      - text: "A name's scope is fixed by where it appears in the source, not by how or from where the code is called"
+        correct: true
+      - "Scope is decided at runtime by the call stack"
+      - "Every variable is global unless marked private"
+      - "Scope depends on the order functions are called"
+    explain: "Lexical (static) scope is determined by the structure of the source text. A function sees the variables around its definition, regardless of who calls it."
+  - id: e-cs-chain
+    question: "A function uses a name it does not declare. How is it resolved?"
+    options:
+      - text: "By searching the current scope, then each enclosing scope outward to global — the scope chain"
+        correct: true
+      - "By searching the function that called it"
+      - "Only in the global scope"
+      - "It is an error to use any name not declared in the same function"
+    explain: "Lookup walks the scope chain: current scope first, then each enclosing scope outward until the name is found or global is reached."
+  - id: e-cs-shadow
+    question: "An inner scope declares `const label` while an outer scope already has one. Inside the inner scope, which does `label` refer to?"
+    options:
+      - text: "The inner one — it shadows the outer, which is untouched outside the inner scope"
+        correct: true
+      - "The outer one, because it was declared first"
+      - "Both, merged into an array"
+      - "Neither; this is a redeclaration error"
+    explain: "The nearest declaration wins. The inner `label` shadows the outer inside that scope; the outer binding is unchanged and visible again outside."
+  - id: e-cs-block
+    question: "Where is a `const` declared inside `{ ... }` visible?"
+    options:
+      - text: "Only inside those braces — `let` and `const` are block-scoped"
+        correct: true
+      - "Throughout the enclosing function, like `var`"
+      - "Everywhere, as a global"
+      - "Only on the line it is declared"
+    explain: "`let` and `const` are block-scoped: they exist only within the braces that declare them and are gone at the closing brace. `var`, by contrast, is function-scoped."
+  - id: e-cs-ts2304
+    question: "A name declared inside a function is used at the top level. Which error does the compiler give?"
+    options:
+      - text: "`TS2304: Cannot find name` — it is out of scope there"
+        correct: true
+      - "`TS2448`"
+      - "`TS2345`"
+      - "No error; function locals are visible everywhere"
+    explain: "`TS2304` fires when a name is not in scope at the point of use — including a real name used outside the scope that declares it, not only a misspelling."
+  - id: e-cs-hoist-fn
+    question: "Why can you call a `function` declaration on a line above where it is written?"
+    options:
+      - text: "A function declaration is fully hoisted — name and body — before the scope runs"
+        correct: true
+      - "The call is delayed until the function is defined"
+      - "The engine reorders statements to put calls last"
+      - "You cannot; it always throws"
+    explain: "Function declarations are hoisted whole, so the name is bound to the full function before any statement runs. This is why helpers can sit below their callers."
+  - id: e-cs-hoist-var
+    question: "What does reading a `var` print when the read is above its `var x = 5` line?"
+    options:
+      - text: "`undefined` — the name is hoisted but the assignment is not"
+        correct: true
+      - "`5`"
+      - "It throws a `ReferenceError`"
+      - "`null`"
+    explain: "A `var` is hoisted and initialized to `undefined`; the assignment stays in place. An early read gets `undefined` — a quiet bug, not an error."
+  - id: e-cs-tdz
+    question: "Why does reading a `let` before its declaration throw, while a `var` gives `undefined`?"
+    options:
+      - text: "A `let`/`const` is hoisted but left uninitialized in the temporal dead zone until its declaration runs"
+        correct: true
+      - "A `let` is not hoisted at all"
+      - "A `var` is block-scoped and a `let` is not"
+      - "They behave the same; the difference is a warning"
+    explain: "Both are hoisted, but a `let`/`const` stays uninitialized in the TDZ, so an early access throws. A `var` is initialized to `undefined` instead."
+  - id: e-cs-ts2448
+    question: "At compile time, reading a `const` above its declaration line gives which error?"
+    options:
+      - text: "`TS2448` — block-scoped variable used before its declaration"
+        correct: true
+      - "`TS2304`"
+      - "`TS2540`"
+      - "No error; the compiler allows it"
+    explain: "`TS2448` reports a block-scoped binding used before its declaration — the compile-time catch for a temporal-dead-zone access (often alongside `TS2454`)."
+  - id: e-cs-node-tdz
+    question: "A file reads a `const` before its declaration. `tsc` reports `TS2448`. What does `node file.ts` do?"
+    options:
+      - text: "Runs it without type-checking and throws a `ReferenceError` at runtime — the TDZ enforced by the engine"
+        correct: true
+      - "Refuses to run, reporting `TS2448`"
+      - "Prints `undefined`"
+      - "Runs cleanly; the TDZ is only a compiler rule"
+    explain: "Node strips types and runs without a type-check, so it executes code `tsc` rejected. The engine enforces the TDZ directly, throwing `ReferenceError: Cannot access ... before initialization`."
+  - id: e-cs-closure-def
+    question: "What is a closure?"
+    options:
+      - text: "A function together with the variables it captured from the scope where it was defined"
+        correct: true
+      - "A function with no parameters"
+      - "An object that hides its properties"
+      - "A function that calls itself"
+    explain: "A closure is a function plus its captured lexical environment. Those variables stay alive as long as the closure references them."
+  - id: e-cs-fresh
+    question: "A factory `makeCounter` returns a counting function. After one counter reaches `3`, a second `makeCounter()` counter's first call returns what?"
+    options:
+      - text: "`1` — each factory call captures its own fresh variable"
+        correct: true
+      - "`4` — both share one counter"
+      - "`3` — the last value carries over"
+      - "`0`"
+    explain: "Each call to the factory runs its body again, creating a new captured variable and a new closure. The two counters are independent."
+  - id: e-cs-live
+    question: "A closure captures a variable that later changes. What does the closure see?"
+    options:
+      - text: "The current value — a closure holds a live reference, not a snapshot"
+        correct: true
+      - "The value at the moment it was created"
+      - "`undefined`, because the variable moved"
+      - "A copy frozen at capture time"
+    explain: "Closures reference the variable itself. When it changes, the closure reads the new value — the mechanism behind an accumulating counter and the loop-variable trap."
+  - id: e-cs-privacy
+    question: "A factory returns methods that close over a local `let balance`. Why can outside code not read `balance` directly?"
+    options:
+      - text: "It is a variable sealed in the closure; only the returned functions can reach it, and none exposes it as a property"
+        correct: true
+      - "It is marked with a `private` keyword"
+      - "It is deleted when the factory returns"
+      - "It becomes a global that callers ignore"
+    explain: "Closure-based privacy: the captured variable lives in the factory's scope with no external handle. The returned functions are the only way in — the pre-`#` way to hide state."
+  - id: e-cs-trap-why
+    question: "A `for (var i ...)` loop pushes three closures `() => i`. Why do all three return `3`?"
+    options:
+      - text: "`var i` is one function-scoped binding shared by every closure; it ends at `3`, and each closure reads that same variable"
+        correct: true
+      - "Each closure copied `i` when it happened to be `3`"
+      - "`push` stored the same closure three times"
+      - "Closures cannot capture loop variables"
+    explain: "A `var` in the header is a single binding for the whole loop. All closures reference it, and after the loop it holds `3`; closures read the live value when called."
+  - id: e-cs-trap-fix
+    question: "How does changing `var i` to `let i` fix the loop-closure bug?"
+    options:
+      - text: "A `let` in the `for` header is bound fresh each iteration, so each closure captures its own `i`"
+        correct: true
+      - "`let` makes closures capture a snapshot"
+      - "`let` disables closures in loops"
+      - "`let` runs each iteration on a new thread"
+    explain: "`let` in a `for` header creates a new binding per iteration. Each closure closes over the binding from its own pass, yielding `0`, `1`, `2`."
+  - id: e-cs-iife
+    question: "After `const config = (() => { const host = \"x\"; return host })()` runs, which names exist outside?"
+    options:
+      - text: "Only `config` — `host` was local to the IIFE and is gone"
+        correct: true
+      - "`config` and `host`"
+      - "`host` only"
+      - "None"
+    explain: "An IIFE's body is its own scope. The surrounding scope gains only the returned value's binding, `config`; intermediates like `host` stay private and vanish."
+  - id: e-cs-iife-parens
+    question: "Why must an IIFE's function be wrapped in parentheses, as in `(function () {})()`?"
+    options:
+      - text: "The parentheses make it an *expression*, which can then be invoked; a bare `function ...(){}()` is a declaration and a syntax error"
+        correct: true
+      - "The parentheses make it run faster"
+      - "They are optional styling"
+      - "They turn the function into a global"
+    explain: "A statement beginning with `function` is a declaration, which cannot be called in place. Wrapping it in parentheses turns it into a function expression that the trailing `()` invokes."
+  - id: e-cs-module-scope
+    question: "Two ES modules each declare `const version` at the top level. What happens?"
+    options:
+      - text: "Nothing — each module's top level is its own scope, so the bindings are independent"
+        correct: true
+      - "A redeclaration error"
+      - "The second overwrites the first"
+      - "Both become properties of `globalThis`"
+    explain: "Module scope makes every file's top level private to it. The two `version` bindings are separate and invisible to each other without an explicit export/import."
+  - id: e-cs-module-global
+    question: "A module has a top-level `const secret = \"x\"`. What is `typeof globalThis.secret`?"
+    options:
+      - text: "`\"undefined\"` — a module's top-level `const` is not a global"
+        correct: true
+      - "`\"string\"`"
+      - "`\"object\"`"
+      - "It throws"
+    explain: "Top-level module declarations do not attach to the global object. Reading `globalThis.secret` yields `undefined`, proving the binding is module-local."
+  - id: e-cs-return-type
+    question: "What is the return type of a factory `makeAdder(base: number)` that returns `(n) => base + n`?"
+    options:
+      - text: "`(n: number) => number` — a function type"
+        correct: true
+      - "`number`"
+      - "`void`"
+      - "`any`"
+    explain: "A factory returns a function, so its return type is a function type. The compiler infers `(n: number) => number`, with `base` captured as a `number`."
+  - id: e-cs-generic
+    question: "`makeBox<T>` captures `value: T`. After `const box = makeBox(1)`, why is `box.set(\"two\")` an error?"
+    options:
+      - text: "`makeBox(1)` inferred `T` as `number`, so `set` takes a `number`; a `string` is `TS2345`"
+        correct: true
+      - "`set` takes no arguments"
+      - "Generic factories reject literal arguments"
+      - "`box` is read-only"
+    explain: "The argument `1` fixes `T` to `number`, so the captured state and `set`'s parameter are `number`. A `string` violates that — `TS2345` — keeping the closure's state type-safe."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will combine the module's ideas: a generic factory
+    that keeps its data private in a closure and exposes only typed methods.
+    The grader checks that it type-checks under strict, keeps the data
+    private, and prints the expected lines.
+  tasks:
+    - id: p-cs-registry
+      title: A generic registry with private items
+      goal: |
+        Work in `~/lab/exam-closures`. Write `registry.ts` with a generic
+        factory `createRegistry<T>()` that keeps a private `items: T[]`
+        captured in the closure — not a property on the returned object — and
+        returns an object with:
+
+        - `add(item: T): void` that pushes onto `items`,
+        - `all(): T[]` that returns a copy of `items`,
+        - `count(): number` that returns how many there are.
+
+        Then create a `createRegistry<string>()`, add `"ada"` and `"lin"`, and
+        print the count followed by the items joined with a comma:
+
+        ```
+        console.log(names.count())
+        console.log(names.all().join(","))
+        ```
+
+        The file must type-check under `--strict`, and the output must be
+        exactly:
+
+        ```
+        2
+        ada,lin
+        ```
+      folder: /home/learner/lab/exam-closures
+      setup: |
+        mkdir -p /home/learner/lab/exam-closures
+      hints:
+        - 'Declare `const items: T[] = []` inside the factory; it stays private because only the returned methods close over it.'
+        - 'The type parameter `<T>` flows into `items`, `add`, and `all`.'
+        - '`all()` should return a copy, e.g. `[...items]`, so callers cannot mutate the private array.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-closures && tsc --noEmit --strict registry.ts && echo clean
+          expect: clean
+        - name: It uses a generic factory with a private captured array
+          run: cd /home/learner/lab/exam-closures && grep -qE 'function createRegistry<T>' registry.ts && grep -qE 'const items' registry.ts && echo ok
+          expect: ok
+        - name: Running it prints the count and the joined items
+          run: cd /home/learner/lab/exam-closures && node registry.ts
+          expect: |
+            2
+            ada,lin
+      solution: |
+        mkdir -p ~/lab/exam-closures
+        cd ~/lab/exam-closures
+        cat > registry.ts <<'EOF'
+        function createRegistry<T>() {
+          const items: T[] = []
+          return {
+            add(item: T): void {
+              items.push(item)
+            },
+            all(): T[] {
+              return [...items]
+            },
+            count(): number {
+              return items.length
+            },
+          }
+        }
+        const names = createRegistry<string>()
+        names.add("ada")
+        names.add("lin")
+        console.log(names.count())
+        console.log(names.all().join(","))
+        EOF
+        node registry.ts
