@@ -45,13 +45,13 @@ function Marker({ children }: { children: React.ReactNode }) {
       <span className="relative z-10">{children}</span>
       <svg
         aria-hidden
-        className="absolute inset-x-0 bottom-[0.08em] -z-0 h-[0.42em] w-full overflow-visible"
-        viewBox="0 0 300 20"
+        className="absolute inset-x-0 bottom-[0.02em] -z-0 h-[0.3em] w-full overflow-visible"
+        viewBox="0 0 300 16"
         preserveAspectRatio="none"
         fill="none"
       >
-        <path d="M3 11 C 70 4, 150 5, 297 9" stroke="var(--marker)" strokeWidth="10" strokeLinecap="round" opacity="0.92" />
-        <path d="M6 16 C 80 11, 170 13, 294 15" stroke="var(--marker)" strokeWidth="5" strokeLinecap="round" opacity="0.7" />
+        <path d="M12 8 C 90 4, 205 5, 288 7" stroke="var(--marker)" strokeWidth="6.5" strokeLinecap="round" opacity="0.9" />
+        <path d="M16 12 C 100 9.5, 210 10.5, 284 11" stroke="var(--marker)" strokeWidth="3" strokeLinecap="round" opacity="0.5" />
       </svg>
     </span>
   )
