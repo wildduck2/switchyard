@@ -513,6 +513,9 @@ setup: |
   printf '%s\n' '#!/bin/sh' '# tick.sh: says it ran, and complains' 'echo tick' 'echo "tock failed" >&2' > /home/learner/lab/automation/logging-from-scripts/tick.sh
   chmod 755 /home/learner/lab/automation/logging-from-scripts/tick.sh
   lab run "systemctl start cron && echo '* * * * * \$HOME/lab/automation/logging-from-scripts/tick.sh' | crontab -u learner -"
+  # cron tells a changed crontab by its time, to the second: an edit made in the same second as
+  # the table it loaded goes unseen, and the old one goes on running. End in the next second
+  s=$(date +%s); while [ "$(date +%s)" = "$s" ]; do sleep 0.1; done
 hints:
   - '`systemd-cat` runs a command with its output in the journal.'
   - 'Its `--stderr-priority` sets the errors'' priority apart. Standard output is `info` unless `-p` says otherwise.'

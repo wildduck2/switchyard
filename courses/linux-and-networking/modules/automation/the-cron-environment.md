@@ -537,6 +537,9 @@ setup: |
   chmod 755 /home/learner/lab/automation/the-cron-environment/tools/tally
   rm -f /home/learner/lab/automation/the-cron-environment/tally.log
   lab run 'echo "* * * * * tally >> \$HOME/lab/automation/the-cron-environment/tally.log 2>&1" | crontab -u learner - && systemctl start cron'
+  # cron tells a changed crontab by its time, to the second: an edit made in the same second as
+  # the table it loaded goes unseen, and the old one goes on running. End in the next second
+  s=$(date +%s); while [ "$(date +%s)" = "$s" ]; do sleep 0.1; done
 hints:
   - 'Read `tally.log`: the job runs, and its shell cannot find `tally` by name.'
   - 'A `PATH=` line in a crontab holds for the jobs below it.'
@@ -578,6 +581,9 @@ setup: |
   lab run 'install -m 755 /home/learner/lab/automation/the-cron-environment/sendmail /usr/sbin/sendmail'
   lab run 'useradd -m ops && for u in learner ops; do install -m 662 -o $u -g mail /dev/null /var/mail/$u; done'
   lab run 'echo "* * * * * uptime" | crontab -u learner - && systemctl start cron'
+  # cron tells a changed crontab by its time, to the second: an edit made in the same second as
+  # the table it loaded goes unseen, and the old one goes on running. End in the next second
+  s=$(date +%s); while [ "$(date +%s)" = "$s" ]; do sleep 0.1; done
 hints:
   - '`MAILTO=NAME` on a line of its own sends the mail of the jobs below it to NAME.'
   - 'Keep the `uptime` line: add a line above it.'
@@ -607,6 +613,9 @@ setup: |
   mkdir -p /home/learner/lab/automation/the-cron-environment
   rm -f /home/learner/lab/automation/the-cron-environment/day-*.log
   lab run 'echo "* * * * * date >> \$HOME/lab/automation/the-cron-environment/day-\$(date +%F).log" | crontab -u learner - && systemctl start cron'
+  # cron tells a changed crontab by its time, to the second: an edit made in the same second as
+  # the table it loaded goes unseen, and the old one goes on running. End in the next second
+  s=$(date +%s); while [ "$(date +%s)" = "$s" ]; do sleep 0.1; done
 hints:
   - 'Run the job with `env -i` as the lesson did, or read the journal: what does cron run when a line has a `%` in it?'
   - 'cron ends the command at the first `%` that has no `\` before it.'
