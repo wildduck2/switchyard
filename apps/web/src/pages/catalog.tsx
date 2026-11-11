@@ -65,7 +65,7 @@ function Hills() {
     <div aria-hidden className="pointer-events-none mt-8 w-full overflow-hidden md:mt-12">
       <svg
         aria-hidden
-        className="block h-[42vh] min-h-52 md:h-[48vh]"
+        className="block h-[34vh] min-h-44 md:h-[40vh]"
         style={{ width: "114%", marginLeft: "-7%" }}
         viewBox="0 0 1922 521"
         preserveAspectRatio="none"
