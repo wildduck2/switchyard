@@ -212,10 +212,10 @@ export function CatalogPage() {
     <div className="landing flex flex-col">
       <section className="relative overflow-hidden">
         <div className={cn(PAGE, "flex flex-col items-center gap-6 pt-16 pb-4 text-center md:pt-24")}>
-          <h1 className="max-w-4xl text-5xl font-extrabold leading-[1.03] tracking-tight text-balance sm:text-6xl md:text-7xl">
-            Read less.
+          <h1 className="max-w-5xl text-5xl font-extrabold leading-[1.03] tracking-tight text-balance sm:text-6xl md:text-7xl">
+            Don't duck the terminal.
             <br />
-            <Marker>Run more.</Marker>
+            <Marker>Dive in and run it.</Marker>
           </h1>
           <p className="max-w-xl text-base leading-7 text-muted-foreground md:text-lg">
             Short lessons, a real terminal in a private sandbox on your own machine, and exams that grade what you actually ran.
