@@ -232,7 +232,7 @@ function Machine() {
   // a start, a reset or a failure shows its stages and the log as it prints, in place of the folded log
   const streaming = busy || sb.sandbox.phase === "error"
   return (
-    <section className="flex flex-col gap-5 rounded-xl border bg-card p-5">
+    <section className="flex flex-col gap-5 rounded-2xl border bg-card p-5">
       <div className="flex flex-col gap-1.5">
         <div className="flex flex-wrap items-center gap-2">
           <h2 className="font-semibold">{sb.profile ? `${sb.profile.title} sandbox` : "Sandbox"}</h2>
@@ -322,7 +322,12 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
     <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
-        <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
+        <div className="flex flex-col gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight">Sandbox</h1>
+          <p className="max-w-xl text-sm leading-6 text-muted-foreground">
+            A private Linux machine on your own computer. Start the runner, pair this browser, and the terminal and editor open right here.
+          </p>
+        </div>
       </header>
 
       <div>
