@@ -1,4 +1,4 @@
-import { ArrowRightIcon, CheckIcon, PlusIcon } from "lucide-react"
+import { ArrowRightIcon, CheckIcon, CircleCheckIcon, FlaskConicalIcon, LibraryBigIcon, type LucideIcon, PlusIcon, ServerIcon, TerminalIcon } from "lucide-react"
 import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
 import { courses, type FlatLesson, flatLessons } from "@/content"
@@ -203,6 +203,63 @@ function Grid({ title, list }: { title: string; list: Course[] }) {
   )
 }
 
+/** the reasons this place is different: a card grid with the heading sitting in the first cell */
+const WHY: { icon: LucideIcon; title: string; body: string }[] = [
+  {
+    icon: TerminalIcon,
+    title: "A real terminal",
+    body: "A full shell in a private sandbox with the actual tools installed — not a canned console that only takes the expected keystrokes.",
+  },
+  {
+    icon: CircleCheckIcon,
+    title: "Graded on what you ran",
+    body: "Exams read the state you left behind: the container you built, the table you migrated. No multiple choice.",
+  },
+  {
+    icon: FlaskConicalIcon,
+    title: "Short lessons, real labs",
+    body: "A few minutes of reading, then a task you run yourself. You learn each tool by using it, start to finish.",
+  },
+  {
+    icon: ServerIcon,
+    title: "On your own machine",
+    body: "The sandbox is yours and private. Break things, reset, and try again — nothing you do here leaves your laptop.",
+  },
+  {
+    icon: LibraryBigIcon,
+    title: "Courses that go deep",
+    body: "Docker, Rust, Git, SQL, TypeScript, Linux — each a full track from the first command to real fluency.",
+  },
+]
+
+/** the "why learn here" band: the intro in the first grid cell, five feature cards filling the rest */
+function WhySection() {
+  return (
+    <section className="bg-background">
+      <div className={cn(PAGE, "py-16 md:py-20")}>
+        <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+          <div className="flex flex-col justify-center gap-4 md:pr-6">
+            <h2 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Why learn here</h2>
+            <p className="leading-7 text-muted-foreground">
+              Most courses have you read about a tool. Here you open a real terminal and use it, then an exam checks what you actually did. The reading is
+              short; the doing is the point.
+            </p>
+          </div>
+          {WHY.map((f) => (
+            <div key={f.title} className="flex flex-col gap-3 rounded-2xl border bg-card p-6">
+              <span className="inline-flex size-11 items-center justify-center rounded-xl bg-muted text-foreground">
+                <f.icon className="size-5" />
+              </span>
+              <h3 className="text-base font-semibold text-foreground">{f.title}</h3>
+              <p className="text-sm leading-6 text-muted-foreground">{f.body}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+    </section>
+  )
+}
+
 export function CatalogPage() {
   const mine = useEnrolledCourses()
   const rest = courses.filter((c) => !mine.includes(c))
@@ -235,6 +292,8 @@ export function CatalogPage() {
         </div>
         <Hills />
       </section>
+
+      <WhySection />
 
       <section id="courses" className="scroll-mt-20 border-t bg-background">
         <div className={cn(PAGE, "flex flex-col gap-12 py-14 md:py-16")}>
