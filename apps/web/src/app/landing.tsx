@@ -52,7 +52,7 @@ function LandingNav({ page, onSearch }: { page: Route["page"]; onSearch: () => v
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className={cn(PAGE, "flex h-16 items-center justify-between gap-4")}>
         <a href="#/" className="group flex items-center gap-2" aria-label="Switchyard home">
-          <Mark live className="size-7 transition-transform duration-300 group-hover:scale-110" />
+          <Mark live className="size-7" />
           <Wordmark className="text-xl" />
         </a>
 
