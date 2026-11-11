@@ -10,6 +10,7 @@ import { Button } from "@/ui/button"
 import { courseHours, LevelBadge } from "@/blocks/course-facts"
 import { lessonCount, ProgressBar, useCourseProgress, useEnrolledCourses } from "@/blocks/status"
 import { PAGE } from "@/blocks/page"
+import { Marker } from "@/blocks/marker"
 import { cn } from "@/lib/utils"
 
 /** scroll the course grid into view without touching the hash (an anchor would break the router) */
@@ -33,28 +34,6 @@ export function useContinue(course: Course) {
     const next = last ?? all.find(open)
     return next ? { href: `#/learn/${course.id}/${next.module.id}/${next.lesson.id}`, title: next.lesson.title, started: !!s.lessons[next.key] } : null
   })
-}
-
-/**
- * The yellow highlighter under part of the headline. Two hand-drawn strokes, behind the words, so
- * it reads as marker on paper rather than a border. It is the landing's one spot of colour.
- */
-function Marker({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="relative inline-block">
-      <span className="relative z-10">{children}</span>
-      <svg
-        aria-hidden
-        className="absolute inset-x-0 bottom-[0.02em] -z-0 h-[0.3em] w-full overflow-visible"
-        viewBox="0 0 300 16"
-        preserveAspectRatio="none"
-        fill="none"
-      >
-        <path d="M12 8 C 90 4, 205 5, 288 7" stroke="var(--marker)" strokeWidth="6.5" strokeLinecap="round" opacity="0.9" />
-        <path d="M16 12 C 100 9.5, 210 10.5, 284 11" stroke="var(--marker)" strokeWidth="3" strokeLinecap="round" opacity="0.5" />
-      </svg>
-    </span>
-  )
 }
 
 /** the layered hills that close the hero: overlapping dark masses with hairline contour ridges, each
