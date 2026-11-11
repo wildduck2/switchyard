@@ -1,5 +1,5 @@
 import { ArrowRightIcon, CheckIcon, CircleCheckIcon, FlaskConicalIcon, LibraryBigIcon, type LucideIcon, PlusIcon, ServerIcon, TerminalIcon } from "lucide-react"
-import { useEffect } from "react"
+import { useEffect, useSyncExternalStore } from "react"
 import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
 import { courses, type FlatLesson, flatLessons } from "@/content"
@@ -31,6 +31,27 @@ export function goToCourses() {
   }
   scrollOnMount = true
   window.location.hash = "#/"
+}
+
+// whether the course grid has scrolled into view, so the top nav can light "Courses" as you reach
+// it and keep "Home" lit while you are above it. the catalog owns the observer; other pages read
+// false, since the grid is not mounted there.
+let coursesInView = false
+const inViewSubs = new Set<() => void>()
+function setCoursesInView(v: boolean) {
+  if (v === coursesInView) return
+  coursesInView = v
+  for (const notify of inViewSubs) notify()
+}
+export function useCoursesInView() {
+  return useSyncExternalStore(
+    (cb) => {
+      inViewSubs.add(cb)
+      return () => inViewSubs.delete(cb)
+    },
+    () => coursesInView,
+    () => false,
+  )
 }
 
 /**
@@ -256,12 +277,28 @@ export function CatalogPage() {
   const rest = courses.filter((c) => !mine.includes(c))
   const lessons = courses.reduce((a, c) => a + c.modules.reduce((b, m) => b + m.lessons.filter((l) => l.ready).length, 0), 0)
 
-  // arrived here from "Courses" on another page: land on the grid now that it exists
+  // arrived here from "Courses" on another page: the route change scrolls the window to the top, so
+  // land on the grid once it exists. two frames clear that scroll-to-top and let the hero settle,
+  // so the smooth scroll lands on the grid rather than short of it.
   useEffect(() => {
     if (!scrollOnMount) return
     scrollOnMount = false
-    const id = requestAnimationFrame(scrollToCourses)
-    return () => cancelAnimationFrame(id)
+    let raf = requestAnimationFrame(() => {
+      raf = requestAnimationFrame(scrollToCourses)
+    })
+    return () => cancelAnimationFrame(raf)
+  }, [])
+
+  // light "Courses" in the top nav while the grid is the part of the page on screen
+  useEffect(() => {
+    const el = document.getElementById("courses")
+    if (!el) return
+    const io = new IntersectionObserver(([e]) => setCoursesInView(e.isIntersecting), { rootMargin: "0px 0px -55% 0px" })
+    io.observe(el)
+    return () => {
+      io.disconnect()
+      setCoursesInView(false)
+    }
   }, [])
 
   return (

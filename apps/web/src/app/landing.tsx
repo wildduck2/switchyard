@@ -9,7 +9,7 @@ import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 import { ThemeToggle } from "@/app/theme-toggle"
 import { PAGE } from "@/blocks/page"
 import { cn } from "@/lib/utils"
-import { CatalogPage, goToCourses } from "@/pages/catalog"
+import { CatalogPage, goToCourses, useCoursesInView } from "@/pages/catalog"
 import { PairOffer } from "@/sandbox/pair-offer"
 import { runner } from "@/sandbox/runner-client"
 import { linkPairing } from "@/sandbox/runner-url"
@@ -46,6 +46,8 @@ function NavLink({
 
 /** the landing's top bar: the wordmark, a few line-icon links, the app's own search and the theme switch */
 function LandingNav({ page, onSearch }: { page: Route["page"]; onSearch: () => void }) {
+  // on the home page, "Home" is lit above the grid and "Courses" once the grid scrolls into view
+  const onCourses = useCoursesInView()
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className={cn(PAGE, "flex h-16 items-center justify-between gap-4")}>
@@ -55,10 +57,10 @@ function LandingNav({ page, onSearch }: { page: Route["page"]; onSearch: () => v
         </a>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-          <NavLink icon={HomeIcon} href="#/" active={page === "catalog"}>
+          <NavLink icon={HomeIcon} href="#/" active={page === "catalog" && !onCourses}>
             Home
           </NavLink>
-          <NavLink icon={GraduationCapIcon} onClick={goToCourses}>
+          <NavLink icon={GraduationCapIcon} onClick={goToCourses} active={page === "catalog" && onCourses}>
             Courses
           </NavLink>
           <NavLink icon={TerminalIcon} href="#/sandbox" active={page === "sandbox"}>
