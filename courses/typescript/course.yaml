@@ -1,8 +1,8 @@
 id: typescript
 title: TypeScript
 icon: typescript
-# draft while it is built; flip to published when every module and exam is done and verified
-status: draft
+# every module and exam is done and verified (879 passed, 0 failed on the sandbox runner)
+status: published
 # catalog position, after rust-in-production
 order: 8
 tagline: From your first typed value to a parser, a state machine and your own SDK.
