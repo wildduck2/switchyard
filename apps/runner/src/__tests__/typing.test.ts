@@ -35,3 +35,20 @@ it("waits after a heredoc's last line when sudo opened it, as that is where the 
 it("does not take a here-string for a heredoc", () => {
   expect(settleAfter(["sudo tee f <<< hi", "ls"])).toEqual([true, false])
 })
+
+it("waits after lab run, boot and stop, which run again through sudo, but not after a bare lab, whose shell reads the lines", () => {
+  expect(
+    settleAfter([
+      "lab run 'systemctl start cron'",
+      `lab run "echo x | crontab -u learner -"`,
+      "cd ~/lab && lab run 'ls'",
+      "lab boot",
+      "lab stop",
+      "lab",
+      "ls -l lab",
+      "slab run x",
+    ]),
+  ).toEqual([true, true, true, true, true, false, false, false])
+  // a heredoc lab run opens runs at its delimiter, as sudo's does
+  expect(settleAfter(["lab run 'cat > /etc/x' <<'EOF'", "a", "EOF", "ls"])).toEqual([false, false, true, false])
+})

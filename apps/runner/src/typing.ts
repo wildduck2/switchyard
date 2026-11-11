@@ -4,11 +4,17 @@
  * runs its command in a pseudo-terminal of its own (use_pty, Ubuntu's default) and relays the
  * terminal to it: every line typed ahead while it runs, or waiting to be read when it starts, goes
  * to a command that reads none of them, and the shell never sees them. A slow `sudo systemctl
- * enable --now` lost the line after it that way, `< /dev/null` or not.
+ * enable --now` lost the line after it that way, `< /dev/null` or not. The Linux course's `lab`
+ * runs itself again through sudo, so `lab run`, `lab boot` and `lab stop` do the same: a first
+ * `lab run` that boots the lab machine lost the `useradd` lines after it. A bare `lab` is a shell
+ * in the machine, and that shell reads the lines.
  */
 
-/** sudo as a command: at the start of the line or after a space, ;, &, |, ( or `, and before a space */
-const sudo = /(^|[\s;&|(`])sudo\s/
+/**
+ * sudo, or lab's subcommands, as a command: at the start of the line or after a space, ;, &, |, (
+ * or `, and before a space (lab's at the end of the line too)
+ */
+const sudo = /(^|[\s;&|(`])(sudo\s|lab\s+(run|boot|stop)(\s|$))/
 
 /** a heredoc's start, << or <<- and its delimiter, quoted or not; <<< is a here-string, which has no lines */
 const heredoc = /(?<!<)<<(-?)\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\2/g
