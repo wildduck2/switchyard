@@ -3,12 +3,13 @@ import { AppShell } from "@/app/shell"
 import { LandingShell } from "@/app/landing"
 import { TooltipProvider } from "@/ui/tooltip"
 
+// the app's top level — the catalog, the sandbox, progress and review — shares the home frame: a
+// top bar, no sidebar. The sidebar is for inside a course, so course pages keep the app shell.
+const TOP_LEVEL = new Set(["catalog", "sandbox", "progress", "review"])
+
 export default function App() {
   const { route, query } = useRoute()
   return (
-    <TooltipProvider>
-      {/* the catalog is the front door: a top bar, no sidebar. Every other page keeps the app shell. */}
-      {route.page === "catalog" ? <LandingShell /> : <AppShell route={route} query={query} />}
-    </TooltipProvider>
+    <TooltipProvider>{TOP_LEVEL.has(route.page) ? <LandingShell route={route} query={query} /> : <AppShell route={route} query={query} />}</TooltipProvider>
   )
 }

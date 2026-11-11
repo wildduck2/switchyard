@@ -74,7 +74,7 @@ export function ReviewPage() {
 
   let lastModule: string | undefined
   return (
-    <div className={cn(PAGE, "landing flex flex-col gap-6 py-10")}>
+    <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
       <header className="flex flex-col gap-3">
         <h1 className="text-4xl font-extrabold tracking-tight text-balance md:text-5xl">
           Your <Marker>review</Marker>

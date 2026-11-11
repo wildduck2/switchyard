@@ -1,49 +1,38 @@
-import { ActivityIcon, GraduationCapIcon, HomeIcon, type LucideIcon, TerminalIcon } from "lucide-react"
-import { useState } from "react"
+import { ActivityIcon, GraduationCapIcon, HomeIcon, type LucideIcon, RotateCcwIcon, TerminalIcon } from "lucide-react"
+import { Suspense, useEffect, useState } from "react"
 
+import { Mark, Wordmark } from "@/app/brand"
+import { ProgressPage, ReviewPage, SandboxPage } from "@/app/pages"
+import { type Route, setQuery } from "@/app/router"
 import { SearchButton, SearchPalette } from "@/app/search-palette"
 import { ShortcutsDialog, useShortcuts } from "@/app/shortcuts"
 import { ThemeToggle } from "@/app/theme-toggle"
 import { PAGE } from "@/blocks/page"
 import { cn } from "@/lib/utils"
-import { CatalogPage, scrollToCourses } from "@/pages/catalog"
+import { CatalogPage, goToCourses } from "@/pages/catalog"
+import { PairOffer } from "@/sandbox/pair-offer"
+import { runner } from "@/sandbox/runner-client"
+import { linkPairing } from "@/sandbox/runner-url"
 
-/** the rail-switch mark: two tracks branching to a pair of nodes, drawn in the current text colour */
-function Mark({ className }: { className?: string }) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth={2}
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden
-      className={cn("size-7 shrink-0", className)}
-    >
-      <path d="M3 18h7l5-6M3 12h4" />
-      <path d="M14 6h7M14 6l-4 5" />
-      <circle cx="20" cy="6" r="1.4" fill="currentColor" stroke="none" />
-      <circle cx="20" cy="18" r="1.4" fill="currentColor" stroke="none" />
-      <path d="M15 18h5" />
-    </svg>
+function NavLink({
+  icon: Icon,
+  children,
+  href,
+  onClick,
+  active,
+}: {
+  icon: LucideIcon
+  children: React.ReactNode
+  href?: string
+  onClick?: () => void
+  active?: boolean
+}) {
+  const cls = cn(
+    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition-colors",
+    active ? "bg-muted text-foreground" : "text-muted-foreground hover:bg-muted hover:text-foreground",
   )
-}
-
-/** the yellow full stop that turns the plain word into the mark */
-function Wordmark({ className }: { className?: string }) {
-  return (
-    <span className={cn("font-display font-bold tracking-tight", className)}>
-      Switchyard<span style={{ color: "var(--marker)" }}>.</span>
-    </span>
-  )
-}
-
-function NavLink({ icon: Icon, children, href, onClick }: { icon: LucideIcon; children: React.ReactNode; href?: string; onClick?: () => void }) {
-  const cls =
-    "flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
   return href ? (
-    <a href={href} className={cls}>
+    <a href={href} className={cls} aria-current={active ? "page" : undefined}>
       <Icon className="size-4" />
       {children}
     </a>
@@ -56,27 +45,30 @@ function NavLink({ icon: Icon, children, href, onClick }: { icon: LucideIcon; ch
 }
 
 /** the landing's top bar: the wordmark, a few line-icon links, the app's own search and the theme switch */
-function LandingNav({ onSearch }: { onSearch: () => void }) {
+function LandingNav({ page, onSearch }: { page: Route["page"]; onSearch: () => void }) {
   return (
     <header className="sticky top-0 z-40 border-b bg-background/80 backdrop-blur">
       <div className={cn(PAGE, "flex h-16 items-center justify-between gap-4")}>
-        <a href="#/" className="flex items-center gap-2" aria-label="Switchyard home">
-          <Mark className="size-7" />
+        <a href="#/" className="group flex items-center gap-2" aria-label="Switchyard home">
+          <Mark live className="size-7 transition-transform duration-300 group-hover:scale-110" />
           <Wordmark className="text-xl" />
         </a>
 
         <nav aria-label="Primary" className="hidden items-center gap-1 md:flex">
-          <NavLink icon={HomeIcon} href="#/">
+          <NavLink icon={HomeIcon} href="#/" active={page === "catalog"}>
             Home
           </NavLink>
-          <NavLink icon={GraduationCapIcon} onClick={scrollToCourses}>
+          <NavLink icon={GraduationCapIcon} onClick={goToCourses}>
             Courses
           </NavLink>
-          <NavLink icon={TerminalIcon} href="#/sandbox">
+          <NavLink icon={TerminalIcon} href="#/sandbox" active={page === "sandbox"}>
             Sandbox
           </NavLink>
-          <NavLink icon={ActivityIcon} href="#/progress">
+          <NavLink icon={ActivityIcon} href="#/progress" active={page === "progress"}>
             Progress
+          </NavLink>
+          <NavLink icon={RotateCcwIcon} href="#/review" active={page === "review"}>
+            Review
           </NavLink>
         </nav>
 
@@ -89,12 +81,26 @@ function LandingNav({ onSearch }: { onSearch: () => void }) {
   )
 }
 
+/** the top-level pages share the home frame: pick the one the route names */
+function LandingPage({ route, query }: { route: Route; query: URLSearchParams }) {
+  switch (route.page) {
+    case "sandbox":
+      return <SandboxPage query={query} />
+    case "progress":
+      return <ProgressPage />
+    case "review":
+      return <ReviewPage />
+    default:
+      return <CatalogPage />
+  }
+}
+
 function LandingFooter() {
   return (
     <footer className="border-t">
       <div className={cn(PAGE, "flex flex-col items-center justify-between gap-3 py-8 text-sm text-muted-foreground sm:flex-row")}>
         <div className="flex items-center gap-2 text-foreground">
-          <Mark className="size-5" />
+          <Mark live className="size-5" />
           <Wordmark />
         </div>
         <p>Learn by doing. Graded on a real machine.</p>
@@ -104,24 +110,37 @@ function LandingFooter() {
 }
 
 /**
- * The home page's own frame: a top bar instead of the sidebar, so the landing reads like a front
- * door rather than a chapter of the app. Search and the keyboard shortcuts are the app's own; the
+ * The frame for every top-level page: the catalog, the sandbox, progress and review. A top bar
+ * instead of the sidebar, so they read like the front of the app rather than a chapter of it. The
  * sidebar comes back the moment you step into a course.
  */
-export function LandingShell() {
+export function LandingShell({ route, query }: { route: Route; query: URLSearchParams }) {
   const [searching, setSearching] = useState(false)
   const [helping, setHelping] = useState(false)
   useShortcuts({ search: () => setSearching(true), help: () => setHelping(true) })
 
+  // #/sandbox?pair=TOKEN&runner=URL pairs this browser with a runner on another machine, once the
+  // learner says yes to the offer below. The sandbox page lives here now, so the link is handled here.
+  useEffect(() => {
+    if (query.get("pair")) {
+      const p = linkPairing(query)
+      if (p) runner.offer(p)
+      setQuery({ pair: null, port: null, runner: null })
+    }
+  }, [query])
+
   return (
     <div className="landing flex min-h-svh flex-col bg-background text-foreground">
-      <LandingNav onSearch={() => setSearching(true)} />
+      <LandingNav page={route.page} onSearch={() => setSearching(true)} />
       <main className="flex-1">
-        <CatalogPage />
+        <Suspense fallback={null}>
+          <LandingPage route={route} query={query} />
+        </Suspense>
       </main>
       <LandingFooter />
       <SearchPalette open={searching} onOpenChange={setSearching} />
       <ShortcutsDialog open={helping} onOpenChange={setHelping} />
+      <PairOffer />
     </div>
   )
 }

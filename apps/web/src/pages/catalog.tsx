@@ -1,4 +1,5 @@
 import { ArrowRightIcon, CheckIcon, CircleCheckIcon, FlaskConicalIcon, LibraryBigIcon, type LucideIcon, PlusIcon, ServerIcon, TerminalIcon } from "lucide-react"
+import { useEffect } from "react"
 import { CourseIcon, courseColor } from "@/blocks/course-icon"
 
 import { courses, type FlatLesson, flatLessons } from "@/content"
@@ -16,6 +17,20 @@ import { cn } from "@/lib/utils"
 /** scroll the course grid into view without touching the hash (an anchor would break the router) */
 export function scrollToCourses() {
   document.getElementById("courses")?.scrollIntoView({ behavior: "smooth", block: "start" })
+}
+
+// set when "Courses" is clicked from another page: we navigate home, and the catalog scrolls to the
+// grid once it has mounted (the element only exists on this page)
+let scrollOnMount = false
+
+/** jump to the course grid from anywhere: scroll if it is on screen, else go home and land on it */
+export function goToCourses() {
+  if (document.getElementById("courses")) {
+    scrollToCourses()
+    return
+  }
+  scrollOnMount = true
+  window.location.hash = "#/"
 }
 
 /**
@@ -240,6 +255,14 @@ export function CatalogPage() {
   const mine = useEnrolledCourses()
   const rest = courses.filter((c) => !mine.includes(c))
   const lessons = courses.reduce((a, c) => a + c.modules.reduce((b, m) => b + m.lessons.filter((l) => l.ready).length, 0), 0)
+
+  // arrived here from "Courses" on another page: land on the grid now that it exists
+  useEffect(() => {
+    if (!scrollOnMount) return
+    scrollOnMount = false
+    const id = requestAnimationFrame(scrollToCourses)
+    return () => cancelAnimationFrame(id)
+  }, [])
 
   return (
     <div className="landing flex flex-col">

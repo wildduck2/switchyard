@@ -12,7 +12,7 @@ import {
 } from "lucide-react"
 import { Fragment, memo, useCallback, useEffect, useMemo, useRef, useState } from "react"
 
-import { Logo } from "@/app/logo"
+import { Mark } from "@/app/brand"
 import { type Route, routeCourse } from "@/app/router"
 import { partToOpen } from "@/app/sidebar-parts"
 import { saveTree, savedTree, treeToOpen } from "@/app/sidebar-open"
@@ -375,7 +375,7 @@ function HomeNav({ route, motion }: { route: Route; motion?: string }) {
           <SidebarMenuItem>
             <SidebarMenuButton size="lg" asChild>
               <a href="#/">
-                <Logo className="size-8" />
+                <Mark className="size-7" />
                 <div className="grid min-w-0 leading-tight">
                   <span className="truncate font-semibold">Switchyard</span>
                   <span className="truncate text-xs text-muted-foreground">Learn by doing</span>

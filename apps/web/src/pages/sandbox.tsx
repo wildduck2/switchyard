@@ -15,13 +15,12 @@ import { useState } from "react"
 import { parse } from "@/app/router"
 import { getCourse } from "@/content"
 import { Button } from "@/ui/button"
-import { Tooltip, TooltipContent, TooltipTrigger } from "@/ui/tooltip"
 import type { SandboxReq } from "@switchyard/kit/protocol"
 import { type RunnerError, runner } from "@/sandbox/runner-client"
 import { portsHost, shownHost } from "@/sandbox/runner-url"
 import { Confirm } from "@/blocks/confirm"
 import { StateBadge } from "@/blocks/state-badge"
-import { editorUrl, openEditor } from "@/sandbox/editor"
+import { editorUrl } from "@/sandbox/editor"
 import { AddonsPanel, MACHINE } from "@/sandbox/addons-panel"
 import { NodesTable, type Spec, SpecGrid } from "@/sandbox/machine-specs"
 import { SandboxGate } from "@/sandbox/sandbox-gate"
@@ -245,26 +244,23 @@ function Machine() {
       <SpecGrid specs={specs} />
       {/* one node is all in the line under the heading */}
       {nodes.length > 1 && <NodesTable nodes={nodes} />}
-      {/* one filled action, the editor; the destructive ones at the far end, apart from it */}
+      {/* one filled action, the editor in a new tab; the destructive ones at the far end, apart from it */}
       <div className="flex flex-wrap items-center gap-2 border-t pt-4">
-        {editor && (
-          <div className="flex">
-            <Button className="rounded-e-none" onClick={() => openEditor()} disabled={!sb.ready}>
+        {editor &&
+          (sb.ready ? (
+            <Button asChild>
+              <a href={editorUrl(sb.url, editor)} target="_blank" rel="noreferrer">
+                <CodeXmlIcon />
+                Open the editor
+                <ExternalLinkIcon />
+              </a>
+            </Button>
+          ) : (
+            <Button disabled>
               <CodeXmlIcon />
               Open the editor
             </Button>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button asChild size="icon" className="rounded-s-none border-s border-primary-foreground/20">
-                  <a href={editorUrl(sb.url, editor)} target="_blank" rel="noreferrer" aria-label="Open the editor in a new tab">
-                    <ExternalLinkIcon />
-                  </a>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>Open the editor in a new tab</TooltipContent>
-            </Tooltip>
-          </div>
-        )}
+          ))}
         <Confirm
           title="Reset the sandbox?"
           description="Empties the sandbox and the lab folder on every node. What the profile keeps between resets, like pulled images, stays."
@@ -321,7 +317,7 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
   if (sb.ready && !seen) setSeen(true)
   const machine = sb.status === "connected" && seen && sb.sandbox.phase !== "stopped"
   return (
-    <div className={cn(PAGE, "landing flex flex-col gap-8 py-10")}>
+    <div className={cn(PAGE, "flex flex-col gap-8 py-10")}>
       <header className="flex flex-col gap-3">
         {back && <BackLink href={back} />}
         <div className="flex flex-col gap-3">

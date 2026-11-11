@@ -382,3 +382,28 @@ main [data-card] {
     transform: translate(-42px, 15px);
   }
 }
+
+/* the logo's two end nodes pulse like the signal lamps on a rail switch: slow, and staggered so one
+   leads the other, which reads as a signal running down the track rather than a blinking warning.
+   Only where the mark is given `live` (the top bar and the footer), and still for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .mark-live .mark-node {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: mark-pulse 2.8s ease-in-out infinite;
+  }
+  .mark-live .mark-node:last-of-type {
+    animation-delay: 1.4s;
+  }
+}
+@keyframes mark-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.4;
+    transform: scale(0.68);
+  }
+}
