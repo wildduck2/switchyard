@@ -314,3 +314,27 @@
 main [data-card] {
   @apply min-w-0 animate-rise;
 }
+
+/* ---------- the landing page (the Braimy-style home) ----------
+   Scoped to `.landing` so the rest of the app keeps its JetBrains Mono and zinc palette. Poppins
+   carries the display type, Inter the running text, one highlighter yellow is the only accent, and
+   the hills are three near-black fills with a hairline contour between them. */
+.landing {
+  font-family: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --marker: #f7e14b;
+  --hill-1: #22222b;
+  --hill-2: #17171f;
+  --hill-3: #0c0c11;
+  --contour: rgba(255, 255, 255, 0.16);
+}
+.dark .landing {
+  --hill-1: #26262f;
+  --hill-2: #1b1b22;
+  --hill-3: #111116;
+  --contour: rgba(255, 255, 255, 0.12);
+}
+.landing :is(h1, h2, h3),
+.landing .font-display {
+  font-family: var(--font-display);
+}
