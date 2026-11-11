@@ -279,12 +279,16 @@ export function CatalogPage() {
 
   // arrived here from "Courses" on another page: the route change scrolls the window to the top, so
   // land on the grid once it exists. two frames clear that scroll-to-top and let the hero settle,
-  // so the smooth scroll lands on the grid rather than short of it.
+  // so the smooth scroll lands on the grid rather than short of it. the flag is cleared inside the
+  // callback, not here: StrictMode runs the effect twice (setup, cleanup, setup) and clearing it in
+  // the body would let the second setup bail out before the scroll ever ran.
   useEffect(() => {
     if (!scrollOnMount) return
-    scrollOnMount = false
     let raf = requestAnimationFrame(() => {
-      raf = requestAnimationFrame(scrollToCourses)
+      raf = requestAnimationFrame(() => {
+        scrollOnMount = false
+        scrollToCourses()
+      })
     })
     return () => cancelAnimationFrame(raf)
   }, [])
