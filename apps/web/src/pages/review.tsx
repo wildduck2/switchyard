@@ -74,9 +74,9 @@ export function ReviewPage() {
   let lastModule: string | undefined
   return (
     <div className={cn(PAGE, "flex flex-col gap-6 py-10")}>
-      <header className="flex flex-col gap-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Review</h1>
-        <p className="text-muted-foreground">
+      <header className="flex flex-col gap-3">
+        <h1 className="text-3xl font-bold tracking-tight text-balance md:text-4xl">Review</h1>
+        <p className="max-w-2xl leading-7 text-muted-foreground">
           Questions you missed in lessons and exams. Answer one right here and it leaves the list; your lesson and exam results do not change.
         </p>
       </header>
@@ -87,7 +87,7 @@ export function ReviewPage() {
           Gathering your questions…
         </p>
       ) : list.length === 0 ? (
-        <section className="flex flex-col items-start gap-3 rounded-xl border border-dashed p-6">
+        <section className="flex flex-col items-start gap-3 rounded-2xl border border-dashed p-6">
           <CheckCircle2Icon className="size-5 text-success" />
           <p className="font-medium">Nothing to review.</p>
         </section>
@@ -103,7 +103,9 @@ export function ReviewPage() {
             const n = p.course && p.module ? p.course.modules.indexOf(p.module) + 1 : 0
             return (
               <section key={`${r.key}#${r.item.id}`} className="flex flex-col gap-2">
-                {heading && <h2 className="mt-4 text-sm font-semibold text-muted-foreground">{`Module ${n} · ${heading.title}`}</h2>}
+                {heading && (
+                  <h2 className="mt-4 text-xs font-semibold tracking-[0.14em] text-muted-foreground uppercase">{`Module ${n} · ${heading.title}`}</h2>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {r.source === "lesson" && p.lesson ? (
                     <a href={`#/learn/${r.key}`} className="underline-offset-4 hover:underline">
