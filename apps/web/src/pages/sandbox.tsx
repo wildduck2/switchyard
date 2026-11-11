@@ -330,9 +330,9 @@ export function SandboxPage({ query }: { query: URLSearchParams }) {
         </div>
       </header>
 
-      {/* the content fills the space below the header: centred while it is a short card or two,
-          top-aligned once a running machine and its log make it tall */}
-      <div className="flex flex-1 flex-col justify-center gap-8">
+      {/* the content sits just under the header, with the footer anchoring the foot of the page;
+          a short sandbox leaves some room between the two rather than floating in the middle */}
+      <div className="flex flex-1 flex-col gap-8">
         {/* a lesson's sandbox starts once the runner answers, and the page asks before it replaces another */}
         <SandboxGate req={req} quiet>
           {!answered ? (

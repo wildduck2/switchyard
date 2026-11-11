@@ -134,8 +134,8 @@ export function ReviewPage() {
         </p>
       </header>
 
-      {/* fills the space under the header: the empty and loading states sit centred, a real list runs from the top */}
-      <div className="flex flex-1 flex-col justify-center gap-6">
+      {/* sits just under the header, with the footer anchoring the foot of the page */}
+      <div className="flex flex-1 flex-col gap-6">
         {list === null ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
             <LoaderIcon className="size-4 animate-spin" />

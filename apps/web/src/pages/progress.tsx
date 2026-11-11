@@ -123,8 +123,8 @@ export function ProgressPage() {
         </p>
       </header>
 
-      {/* fills the space under the header: a lone course or the empty note sits centred, a full shelf runs from the top */}
-      <div className="flex flex-1 flex-col justify-center gap-8">
+      {/* sits just under the header, with the footer anchoring the foot of the page */}
+      <div className="flex flex-1 flex-col gap-8">
         {mine.length === 0 ? (
           <section className="flex flex-col items-start gap-2 rounded-2xl border border-dashed p-6">
             <p className="font-medium">No courses yet.</p>
