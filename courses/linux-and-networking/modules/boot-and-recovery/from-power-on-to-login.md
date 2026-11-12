@@ -363,6 +363,7 @@ explain: "After the initramfs hands over, the process with PID 1 becomes the rea
 
 ```mistakes
 - **Treating `blame` as the answer.** Units run in parallel. A slow unit nothing waits for costs nothing. Read `critical-chain`.
+- **Reading `blame` before the boot has finished.** SSH answers while later units are still starting, and `blame` lists only the units that have finished. The slow one is missing until it's done. `systemctl is-system-running --wait` returns when the boot has finished.
 - **Looking in the journal for the firmware or GRUB.** They ran before anything logged. If they failed, you find out on the screen, or the serial console.
 - **Thinking `dmesg` keeps everything.** It is a fixed-size ring in memory. On a long-running machine the boot lines scroll out. The journal keeps them on disk.
 - **Reading the `[ 0.000000]` stamp as the start of the boot.** The firmware and bootloader may have taken a minute before it. The stamp starts when the kernel does.
@@ -421,7 +422,7 @@ setup: |
   vm stop
   vm run 'printf "%s\n" "[Unit]" "Description=Warm the cache" "Before=multi-user.target" "[Service]" "Type=oneshot" "ExecStart=/usr/bin/sleep 30" "RemainAfterExit=yes" "[Install]" "WantedBy=multi-user.target" > /etc/systemd/system/warm-cache.service; systemctl enable warm-cache.service 2>/dev/null'
 hints:
-  - '`vm run ''systemd-analyze blame --no-pager | head -n 3''` lists the slowest three.'
+  - '`vm run ''systemd-analyze blame --no-pager | head -n 3''` lists the slowest three. Run `vm run ''systemctl is-system-running --wait''` first: until the boot has finished, a unit that is still starting is not in the list.'
   - '`systemctl disable NAME` stops later boots from starting it.'
 checks:
   - name: slowest.txt names the service
@@ -435,6 +436,6 @@ checks:
     expect: disabled
 solution: |
   vm reboot
-  vm run 'systemd-analyze blame --no-pager | grep -m1 -o "warm-cache.service" > /home/learner/slowest.txt'
+  vm run 'systemctl is-system-running --wait; systemd-analyze blame --no-pager | grep -m1 -o "warm-cache.service" > /home/learner/slowest.txt'
   vm run 'systemctl disable warm-cache.service'
 ```
