@@ -519,7 +519,9 @@ goal: |
 setup: |
   vm stop
   vm boot --disk fast:2G:nvme --disk old:1G:sata --disk sas:1G:scsi
-  vm run 'mkfs.ext4 -q -E nodiscard /dev/nvme0n1; mkdir -p /srv/fast; echo "/dev/nvme0n1 /srv/fast ext4 defaults 0 2" >> /etc/fstab; systemctl daemon-reload; mount /srv/fast; dd if=/dev/urandom of=/srv/fast/big bs=1M count=500 status=none; rm /srv/fast/big'
+  # sync commits the delete: ext4 frees a file's blocks for fstrim only once the journal has, every
+  # 5 s, and a trim before that skips them and leaves them for the check's trim to find
+  vm run 'mkfs.ext4 -q -E nodiscard /dev/nvme0n1; mkdir -p /srv/fast; echo "/dev/nvme0n1 /srv/fast ext4 defaults 0 2" >> /etc/fstab; systemctl daemon-reload; mount /srv/fast; dd if=/dev/urandom of=/srv/fast/big bs=1M count=500 status=none; rm /srv/fast/big; sync'
 hints:
   - '`fstrim -v /srv/fast`.'
   - 'Change `defaults` to `defaults,discard`, then `systemctl daemon-reload` and `mount -o remount /srv/fast`.'
