@@ -23,8 +23,15 @@ install: |
   echo "Giving the guest its first boot, which installs its packages and takes some minutes"
   /usr/local/bin/vm prepare ubuntu
 remove: |
-  # the machine first: QEMU holds its disks and its PID file, and a stale one must not outlive it
-  if [ -x /usr/local/bin/vm ]; then /usr/local/bin/vm stop || :; fi
+  # the machine first: QEMU holds its disks and port 2222, and one left running makes the node's next
+  # first boot fail on that port. The runner takes the add-on's files off before this runs, so vm
+  # stop has gone with them, and QEMU goes by its name, as Docker's tools end their daemons
+  pkill -9 -x qemu-system-x86 || :
+  i=0
+  while pgrep -x qemu-system-x86 >/dev/null && [ $i -lt 50 ]; do
+    i=$((i + 1))
+    sleep 0.1
+  done
   rm -rf /var/lib/vm /run/vm
   rm -f /usr/local/bin/stackcollapse-perf.pl /usr/local/bin/flamegraph.pl
   packages remove qemu-system-x86 qemu-utils ovmf seabios cloud-image-utils openssh-client socat

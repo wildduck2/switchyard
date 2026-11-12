@@ -531,6 +531,24 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
   expect(text).toContain("-name *-old -o -regex /etc/[^/]*-")
 })
 
+it("never runs an add-on's own programs in its remove, as the runner takes its files off first, and ends the VM's QEMU by name before its PID file goes", () => {
+  const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
+  const ran: string[] = []
+  for (const la of l.addons) {
+    const programs = la.files.filter((f) => f.mode === 0o755).map((f) => `/${f.name}`)
+    const lines = la.addon.remove
+      .split("\n")
+      .map((s) => s.trim())
+      .filter((s) => s && !s.startsWith("#"))
+    for (const line of lines) for (const p of programs) if (line.includes(p) && !/^(rm|rmdir|pkill|pgrep) /.test(line)) ran.push(`${la.addon.name}: ${line}`)
+  }
+  expect(ran).toEqual([])
+  // a QEMU left running keeps port 2222, and the next first boot on the node fails on it
+  const remove = l.addons.find((a) => a.addon.name === "linux-vm")?.addon.remove ?? ""
+  expect(remove).toContain("pkill -9 -x qemu-system-x86")
+  expect(remove.indexOf("pkill -9 -x qemu-system-x86")).toBeLessThan(remove.indexOf("rm -rf /var/lib/vm /run/vm"))
+})
+
 it("leaves the machine as it was when Docker comes off: no stale priorities for a hold to copy, VS Code's list in one form, containerd's folders gone", () => {
   const l = get(loadProfiles(findRoot(import.meta.dir)), "linux")
   // the Ubuntu image's own list of available packages, which `apt-mark hold` copies priorities from
