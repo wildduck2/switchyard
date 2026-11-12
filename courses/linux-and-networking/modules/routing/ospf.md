@@ -856,14 +856,18 @@ setup: |
   sudo vtysh -N o2 -c 'configure terminal' -c 'router ospf' -c 'ospf router-id 10.255.6.2' -c 'interface eth1' -c 'ip ospf area 0' -c 'interface lo' -c 'ip ospf area 0' > /dev/null 2>&1
 hints:
   - 'Compare the two ends: `sudo vtysh -N o1 -c ''show ip ospf interface eth1''` and the same for `o2`.'
-  - 'Look at the `Timer intervals` line. Both ends must agree on the hello and dead intervals.'
+  - 'Look at the `Timer intervals` line. Both ends must agree on the hello and dead intervals. `o2` came up with the default ones, so its `eth1` waits 40 seconds from the start of the task before it takes part.'
   - '`sudo vtysh -N o2 -c ''configure terminal'' -c ''interface eth1'' -c ''ip ospf hello-interval 1'' -c ''ip ospf dead-interval 4''`.'
 checks:
   - name: o1 and o2 are full neighbours
+    # o2's eth1 took part with the default dead interval, so it waits 40 s from the setup before an
+    # election, and a solution typed sooner goes Full only then: the check waits that long
     run: |
-      for i in $(seq 1 60); do sudo vtysh -N o1 -c 'show ip ospf neighbor' 2>/dev/null | grep -q '^10.255.6.2 .*Full' && break; sleep 0.5; done
+      end=$(($(date +%s) + 50))
+      while [ "$(date +%s)" -lt $end ]; do sudo vtysh -N o1 -c 'show ip ospf neighbor' 2>/dev/null | grep -q '^10.255.6.2 .*Full' && break; sleep 0.5; done
       sudo vtysh -N o1 -c 'show ip ospf neighbor' 2>/dev/null | grep -q '^10.255.6.2 .*Full' && echo "10.255.6.2 is a full neighbour" || echo "10.255.6.2 is not a full neighbour"
     expect: 10.255.6.2 is a full neighbour
+    timeout: 60
   - name: o1 learns 10.255.6.2 through OSPF
     run: |
       for i in $(seq 1 60); do sudo ip -n o1 route show 10.255.6.2 | grep -q 'proto ospf' && break; sleep 0.5; done
