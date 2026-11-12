@@ -610,63 +610,47 @@ solution: |
 id: steps-same-step-env
 question: "A step appends `TOKEN_NAME=release` to the file named by `GITHUB_ENV` and, three lines later in the same `run:` block, prints the variable. The print comes out empty. Why?"
 options:
-  - id: a
-    text: "The runner applies the file after the step finishes, so the variable exists for later steps and not for this one"
+  - text: "The runner applies the file after the step finishes, so the variable exists for later steps and not for this one"
     correct: true
-  - id: b
-    text: "An append needs a newline before it, and without one the first variable in the file is lost"
-  - id: c
-    text: "The variable has to be declared in an `env:` block before the file can set it"
-  - id: d
-    text: "Variables written to that file are only readable through the `env` context, never as shell variables"
-explanation: |
+  - text: "An append needs a newline before it, and without one the first variable in the file is lost"
+  - text: "The variable has to be declared in an `env:` block before the file can set it"
+  - text: "Variables written to that file are only readable through the `env` context, never as shell variables"
+explain: |
   The environment file is a message to the runner, not a change to the running shell. The step appends lines; the runner reads the file when the step ends and applies the variables to every step that follows. So the writing step is the one step in the job that cannot see what it wrote — and the fix is almost always to stop trying: a value a step needs for itself is a plain shell variable, in the same script, costing nothing. Write to the file only for values that must cross a step boundary, and remember that once they do cross they are visible to everything after them, including actions you did not write. Two details go with this. A value with newlines needs the delimiter form, name then two less-than signs then a delimiter, exactly as with step outputs, and a delimiter that could appear inside the value is an injection waiting to happen. And a variable set this way can be read both as a shell variable and through the `env` context in a later step; the two are the same value, and the difference is only when the substitution happens — the context is substituted into your script before the shell sees it, the shell variable while it runs.
 ```
 ```quiz
 id: steps-empty-workspace
 question: "A first workflow has one job whose only step runs the project's test command. It fails with a message about the file not existing, and the repository plainly contains it. What is missing?"
 options:
-  - id: a
-    text: "A checkout step: a runner starts with an empty workspace and puts nothing in it until a step does"
+  - text: "A checkout step: a runner starts with an empty workspace and puts nothing in it until a step does"
     correct: true
-  - id: b
-    text: "A `working-directory` on the step, since the job starts in the runner's home directory rather than the repository"
-  - id: c
-    text: "Permission for the job to read the repository, which `permissions: contents: read` grants"
-  - id: d
-    text: "The `fetch-depth` setting, because the default shallow checkout omits files that have not changed recently"
-explanation: |
+  - text: "A `working-directory` on the step, since the job starts in the runner's home directory rather than the repository"
+  - text: "Permission for the job to read the repository, which `permissions: contents: read` grants"
+  - text: "The `fetch-depth` setting, because the default shallow checkout omits files that have not changed recently"
+explain: |
   A runner is a clean machine with a workspace directory and a token, and your repository is not in it. Checking out is a step you write, conventionally the first one — `uses: actions/checkout@v4` — and leaving it out gives exactly this failure: the step runs, in a real shell, in an empty directory, and the command cannot find what it is looking for. This is the single most common mistake in a first workflow, and the reason it is confusing is that every example you have read includes the checkout without drawing attention to it. The useful generalisation is that the workspace is not your repository; it is scratch space the runner cleans between jobs. Everything in it was put there by a step, whether checked out, downloaded as an artifact from an earlier job, or written. The same rule explains a failure that looks unrelated: an action referred to by a path, like `uses: ./.github/actions/thing`, is resolved inside the workspace, so without a checkout the runner reports that it cannot read the action's `action.yml` — the action is in your repository, and the repository is not there yet.
 ```
 ```quiz
 id: steps-missing-output
 question: "A step reads `${{ steps.build.outputs.tag }}` into a command, but that step never wrote `tag` because an earlier branch of its script was taken. What does the run do?"
 options:
-  - id: a
-    text: "It substitutes the empty string and runs the command with a flag missing its value"
+  - text: "It substitutes the empty string and runs the command with a flag missing its value"
     correct: true
-  - id: b
-    text: "It fails the step with an error naming the output that does not exist"
-  - id: c
-    text: "It leaves the expression in place as text, so the command receives the braces literally"
-  - id: d
-    text: "It skips the step, since a step whose expressions cannot be resolved is treated as not applicable"
-explanation: |
+  - text: "It fails the step with an error naming the output that does not exist"
+  - text: "It leaves the expression in place as text, so the command receives the braces literally"
+  - text: "It skips the step, since a step whose expressions cannot be resolved is treated as not applicable"
+explain: |
   Expressions do not fail on a missing value. An output that was never written, a context key that does not exist, a job output from a job that was skipped — all of them become the empty string, which is then substituted into your command before the shell sees it. What happens next depends entirely on the command: a tag flag with no argument may consume the next word, a path may become the current directory, a comparison may quietly succeed. Nothing in the log says a value was missing, because as far as the runner is concerned nothing went wrong. The habit worth building is to treat any value that might not have been produced as needing a check — an `if:` on the step that guards against the empty string, or a line of shell at the top of the script that fails loudly when the variable is empty. The second habit is to make the producing step unconditional where you can: a step that writes its output on every path, even as an empty marker you then test for, is far easier to reason about than one whose outputs depend on which branch of its own script ran.
 ```
 ```quiz
 id: steps-job-outputs-hops
 question: "A job writes `version=2.1` to its step's output file, and a dependent job reads `needs.build.outputs.version` and gets nothing. The dependency is declared and the first job succeeded. What was left out?"
 options:
-  - id: a
-    text: "The first job's own `outputs:` map, which has to lift the step's output to the job level"
+  - text: "The first job's own `outputs:` map, which has to lift the step's output to the job level"
     correct: true
-  - id: b
-    text: "An `id` on the step, without which the value is written but cannot be addressed at all"
-  - id: c
-    text: "The `needs` context has to be listed in the second job's `env:` before its values can be read"
-  - id: d
-    text: "Job outputs are only available to jobs in the next stage, so a third job is needed in between"
-explanation: |
+  - text: "An `id` on the step, without which the value is written but cannot be addressed at all"
+  - text: "The `needs` context has to be listed in the second job's `env:` before its values can be read"
+  - text: "Job outputs are only available to jobs in the next stage, so a third job is needed in between"
+explain: |
   A value travels between jobs in two hops, and only the first one is obvious. The step writes `name=value` to the file named by `GITHUB_OUTPUT`, which makes it available as `steps.<id>.outputs.<name>` **inside that job**. Crossing the job boundary needs the job's own `outputs:` map, each entry an expression reading the step context: `version: ${{ steps.build.outputs.version }}`. Miss that map and the dependent job reads an output that was never declared, which — by the rule that expressions do not fail — is the empty string rather than an error. The step does also need an `id`, since the map has to name it, so an answer that stops there is not wrong so much as incomplete; the thing missing in this case is the lifting. Two limits are worth remembering once it works. Job outputs are strings with a total size limit of about a megabyte, so anything larger belongs in an artifact. And the outputs of a skipped job are empty rather than absent, which is the same quiet failure in a different disguise — if a job might be skipped, the job that reads it should check what it got.
 ```

@@ -320,13 +320,13 @@ question: What does EXPLAIN without any options do?
 options:
   - text: "Asks the planner for the plan it would use and prints it, running nothing"
     correct: true
-    explain: "Which is why it is safe against production and why it can tell you nothing about how long the query takes."
+    why: "Which is why it is safe against production and why it can tell you nothing about how long the query takes."
   - text: "Runs the query and prints how it went"
-    explain: "That is what the ANALYZE option adds."
+    why: "That is what the ANALYZE option adds."
   - text: "Runs the query with a one row limit"
-    explain: "Nothing is executed at all."
+    why: "Nothing is executed at all."
   - text: "Collects statistics for the tables in the query"
-    explain: "That is the ANALYZE statement, which is a different thing with the same word in it."
+    why: "That is the ANALYZE statement, which is a different thing with the same word in it."
 ```
 
 ```quiz
@@ -335,13 +335,13 @@ question: A node reads `cost=13411.32..13661.32`. What is the first number?
 options:
   - text: "The startup cost, what has to happen before this node can produce its first row"
     correct: true
-    explain: "For a sort it is nearly the whole cost, because nothing comes out until the last input row has arrived."
+    why: "For a sort it is nearly the whole cost, because nothing comes out until the last input row has arrived."
   - text: "The best case and the second is the worst case"
-    explain: "It is not a range of uncertainty. Both numbers are estimates of different things."
+    why: "It is not a range of uncertainty. Both numbers are estimates of different things."
   - text: "The cost of this node alone, with the second including its children"
-    explain: "Both numbers include the children."
+    why: "Both numbers include the children."
   - text: "The cost in milliseconds"
-    explain: "Cost is not a time. It is in arbitrary units with one sequential page read as the unit."
+    why: "Cost is not a time. It is in arbitrary units with one sequential page read as the unit."
 ```
 
 ```quiz
@@ -350,13 +350,13 @@ question: How is the total cost of a sequential scan arrived at?
 options:
   - text: "The page count times the sequential page cost, plus the row count times the cost per row"
     correct: true
-    explain: "Both counts come from the catalog and both settings are visible, so the number can be checked by hand."
+    why: "Both counts come from the catalog and both settings are visible, so the number can be checked by hand."
   - text: "The number of bytes in the table divided by the disk throughput"
-    explain: "There is no throughput in the model. The unit is a page read."
+    why: "There is no throughput in the model. The unit is a page read."
   - text: "The row count times the width"
-    explain: "The width affects memory for sorts and hashes, not the scan cost."
+    why: "The width affects memory for sorts and hashes, not the scan cost."
   - text: "A measurement from the last time the query ran"
-    explain: "Nothing is measured. The planner has never run this query."
+    why: "Nothing is measured. The planner has never run this query."
 ```
 
 ```quiz
@@ -365,13 +365,13 @@ question: In a hash join plan, which side is read first?
 options:
   - text: "The one printed second, under the Hash node, because the hash table is built before anything probes it"
     correct: true
-    explain: "Printed order is not execution order, and this is the clearest case of the two disagreeing."
+    why: "Printed order is not execution order, and this is the clearest case of the two disagreeing."
   - text: "The one printed first, as in every plan"
-    explain: "The outer side is printed first and probed second."
+    why: "The outer side is printed first and probed second."
   - text: "Whichever is smaller"
-    explain: "The smaller one usually is the hash side, but what decides the order is the node, not the size."
+    why: "The smaller one usually is the hash side, but what decides the order is the node, not the size."
   - text: "They are read at the same time"
-    explain: "The hash has to exist before the probe can start."
+    why: "The hash has to exist before the probe can start."
 ```
 
 ```quiz
@@ -380,13 +380,13 @@ question: What is the `width` in a plan node?
 options:
   - text: "The estimated average size in bytes of one row this node produces"
     correct: true
-    explain: "It changes with the columns selected, and it is what decides how much memory a sort will ask for."
+    why: "It changes with the columns selected, and it is what decides how much memory a sort will ask for."
   - text: "The number of columns"
-    explain: "It is a byte count, not a column count."
+    why: "It is a byte count, not a column count."
   - text: "The width of the widest column"
-    explain: "It is the whole row, averaged."
+    why: "It is the whole row, averaged."
   - text: "The page size divided by the row count"
-    explain: "No page arithmetic enters it."
+    why: "No page arithmetic enters it."
 ```
 
 ```quiz
@@ -395,13 +395,13 @@ question: A plan estimates seventy-four rows for a condition with a pattern in i
 options:
   - text: "A fixed assumption, because the server keeps no statistic about how many rows contain a given run of characters"
     correct: true
-    explain: "Most estimates come from statistics. This one is a guess, and only a measured run will say whether it was any good."
+    why: "Most estimates come from statistics. This one is a guess, and only a measured run will say whether it was any good."
   - text: "The most common values list for the column"
-    explain: "That list holds whole values, which a pattern does not ask about."
+    why: "That list holds whole values, which a pattern does not ask about."
   - text: "The histogram for the column"
-    explain: "A histogram answers ranges, not substrings."
+    why: "A histogram answers ranges, not substrings."
   - text: "A sample of the table taken while planning"
-    explain: "Nothing is sampled at planning time."
+    why: "Nothing is sampled at planning time."
 ```
 
 ```quiz
@@ -410,13 +410,13 @@ question: Why can a child node's total cost be far larger than its parent's?
 options:
   - text: "A child is costed as though it ran to completion, and a limit above it takes only the fraction it needs"
     correct: true
-    explain: "Which is why only the top line's total describes the query."
+    why: "Which is why only the top line's total describes the query."
   - text: "The child's cost is in different units"
-    explain: "Every cost in a plan is in the same units."
+    why: "Every cost in a plan is in the same units."
   - text: "The plan is wrong and should be re-planned"
-    explain: "It is the normal shape of a plan under a limit."
+    why: "It is the normal shape of a plan under a limit."
   - text: "The parent reuses cached rows from the child"
-    explain: "There is no such caching between nodes."
+    why: "There is no such caching between nodes."
 ```
 
 ```quiz
@@ -425,13 +425,13 @@ question: Which option tells you that the plan you are looking at was made with 
 options:
   - text: "SETTINGS, which lists every planner setting that differs from its default"
     correct: true
-    explain: "On a plan handed to you by someone else it is the first thing to check."
+    why: "On a plan handed to you by someone else it is the first thing to check."
   - text: "VERBOSE"
-    explain: "That names the columns each node produces."
+    why: "That names the columns each node produces."
   - text: "BUFFERS"
-    explain: "That reports pages read and hit, and needs ANALYZE."
+    why: "That reports pages read and hit, and needs ANALYZE."
   - text: "COSTS OFF"
-    explain: "That removes the numbers."
+    why: "That removes the numbers."
 ```
 
 ```quiz
@@ -440,13 +440,13 @@ question: What does plain `EXPLAIN` print in SQLite?
 options:
   - text: "The bytecode program the statement compiles to, one instruction per line, which is not a query plan"
     correct: true
-    explain: "The plan, such as it is, comes from EXPLAIN QUERY PLAN and carries no costs or row estimates at all."
+    why: "The plan, such as it is, comes from EXPLAIN QUERY PLAN and carries no costs or row estimates at all."
   - text: "A tree of nodes with costs"
-    explain: "SQLite publishes no costs anywhere."
+    why: "SQLite publishes no costs anywhere."
   - text: "A table with one row per table accessed"
-    explain: "That is MySQL's traditional format."
+    why: "That is MySQL's traditional format."
   - text: "The same thing as EXPLAIN QUERY PLAN"
-    explain: "They are two different commands with two very different outputs."
+    why: "They are two different commands with two very different outputs."
 ```
 
 ```mistakes

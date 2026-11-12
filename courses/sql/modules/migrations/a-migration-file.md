@@ -161,7 +161,7 @@ question: "A migration file is named `002_create_books.sql`. What is the `002` f
 options:
   - text: "It fixes the file's place in an order, so the runner applies it after `001` and before `003`; the ordering is what lets a later migration depend on an earlier one."
     correct: true
-    explain: "The number is the ordering key. `books` references `authors`, so `001_create_authors` must run first, and the numbers are how the runner knows that."
+    why: "The number is the ordering key. `books` references `authors`, so `001_create_authors` must run first, and the numbers are how the runner knows that."
   - text: "It is the number of statements in the file, which the runner uses to allocate a transaction of the right size."
     why: "The number is a sequence position, not a statement count. A migration's transaction size has nothing to do with its name."
   - text: "It is a priority, so higher-numbered migrations run first."
@@ -176,7 +176,7 @@ question: "Why does a runner apply a migration's SQL and the `insert into schema
 options:
   - text: "So the change and the record of the change commit together or not at all; otherwise the runner could apply a change without recording it, or record one that did not run."
     correct: true
-    explain: "Binding the two in one transaction is what keeps the ledger honest: after the commit, the change is made and recorded, or neither is true."
+    why: "Binding the two in one transaction is what keeps the ledger honest: after the commit, the change is made and recorded, or neither is true."
   - text: "So the migration runs faster, because one transaction has less overhead than two."
     why: "Performance is not the reason. The reason is atomicity: the change and its record must not come apart."
   - text: "Because `schema_migrations` can only be written inside the same transaction as a DDL statement."
@@ -191,7 +191,7 @@ question: "A migration creates a table and then runs a second statement that fai
 options:
   - text: "Unchanged: the created table is gone and no ledger row was written, because DDL is transactional and the whole migration rolled back as a unit."
     correct: true
-    explain: "PostgreSQL's transactional DDL rolls back the successful first statement along with the failed second one, so the migration is all-or-nothing."
+    why: "PostgreSQL's transactional DDL rolls back the successful first statement along with the failed second one, so the migration is all-or-nothing."
   - text: "The table exists but has no ledger row, so the next run will try to create it again and fail."
     why: "The table does not survive. The create rolled back with the rest of the transaction, so the next run starts clean."
   - text: "The table exists and a ledger row was written, because the first statement had already committed."
@@ -206,7 +206,7 @@ question: "A runner is deciding which migrations to apply to a database. What do
 options:
   - text: "The `schema_migrations` ledger: the versions already recorded there, compared against the files, and it applies the difference in order."
     correct: true
-    explain: "The ledger is the source of truth. The runner applies every file whose version is not already a row in `schema_migrations`."
+    why: "The ledger is the source of truth. The runner applies every file whose version is not already a row in `schema_migrations`."
   - text: "The current shape of the schema, by inspecting which tables and columns exist."
     why: "Inspecting the schema cannot tell a migration that was applied from one whose effect was later undone. The ledger records what ran, not what the schema looks like."
   - text: "A timestamp file on disk recording when migrations were last run."
@@ -221,7 +221,7 @@ question: "A deploy script runs the migration runner on every release, even when
 options:
   - text: "The runner reads the ledger and applies only versions not already recorded, so a run with nothing pending applies nothing and leaves the ledger unchanged."
     correct: true
-    explain: "A migration runner is idempotent at the level of the run: applying the pending set twice is the same as applying it once, because the ledger gates each migration."
+    why: "A migration runner is idempotent at the level of the run: applying the pending set twice is the same as applying it once, because the ledger gates each migration."
   - text: "Because each migration is written to be idempotent, so re-running them all is harmless."
     why: "The migrations are not idempotent and do not need to be. The ledger, not the migration, guarantees each runs exactly once."
   - text: "Because the runner wraps the whole run in one transaction and rolls it back when nothing changed."
@@ -236,7 +236,7 @@ question: "Migration files are numbered `1`, `2`, `10` without zero-padding, and
 options:
   - text: "`1`, `10`, `2`, because text sorting compares character by character, so `\"10\"` sorts before `\"2\"`; zero-padding to a fixed width is what makes lexical and numeric order agree."
     correct: true
-    explain: "Lexical order puts `10` before `2` the way `ba` sorts before `c`. Padding to `001`, `002`, `010` makes the string sort equal the numeric sort."
+    why: "Lexical order puts `10` before `2` the way `ba` sorts before `c`. Padding to `001`, `002`, `010` makes the string sort equal the numeric sort."
   - text: "`1`, `2`, `10`, because the runner parses the numbers and sorts them numerically."
     why: "The runner sorts the names as text, not as parsed integers, which is exactly why padding matters."
   - text: "`10`, `2`, `1`, in reverse, because text sorting is descending by default."
@@ -251,7 +251,7 @@ question: "A runner records a checksum of each migration's contents. On a later 
 options:
   - text: "An already-applied migration was edited; it matters because the edit has run on some databases and not others, so databases that both report that version now have different schemas."
     correct: true
-    explain: "A migration is never edited after it is applied anywhere. The checksum turns a silent divergence between databases into a loud error."
+    why: "A migration is never edited after it is applied anywhere. The checksum turns a silent divergence between databases into a loud error."
   - text: "The file was corrupted in transit and should be re-downloaded from source control."
     why: "A changed checksum means the content differs from what was applied; the fix is to stop and investigate the edit, not to re-fetch, because the edit will never be applied to databases that already ran the old version."
   - text: "Nothing is wrong; the runner recomputes the checksum and continues, since the version is already applied."
@@ -266,7 +266,7 @@ question: "A migration contains `CREATE INDEX CONCURRENTLY`, and the runner wrap
 options:
   - text: "It is refused with `25001`, because the statement cannot run inside a transaction block; the fix is to mark that migration non-transactional so the runner applies it without a `BEGIN`."
     correct: true
-    explain: "Concurrent index builds, like `VACUUM` and `CREATE DATABASE`, cannot run in a transaction. The runner needs an escape hatch, and the cost is losing all-or-nothing for that one migration."
+    why: "Concurrent index builds, like `VACUUM` and `CREATE DATABASE`, cannot run in a transaction. The runner needs an escape hatch, and the cost is losing all-or-nothing for that one migration."
   - text: "It succeeds, because `CREATE INDEX CONCURRENTLY` opens its own nested transaction automatically."
     why: "There is no automatic nesting; the statement is refused outright inside a transaction block with SQLSTATE 25001."
   - text: "It runs but silently builds an ordinary, non-concurrent index instead."
@@ -281,7 +281,7 @@ question: "In `schema_migrations`, the `version` column is the primary key. What
 options:
   - text: "The same version can never be recorded twice; if two runs raced to apply the same migration, the second insert would fail rather than record a duplicate."
     correct: true
-    explain: "A primary key on `version` makes the ledger's one-row-per-migration rule a database constraint, not just a convention the runner hopes to uphold."
+    why: "A primary key on `version` makes the ledger's one-row-per-migration rule a database constraint, not just a convention the runner hopes to uphold."
   - text: "It makes the ledger sort itself by `applied_at` automatically."
     why: "A primary key constrains uniqueness, not ordering, and it is on `version`, not `applied_at`. Sorting is done by the query, not the key."
   - text: "It lets the runner store the migration's SQL in the key for replay."
@@ -310,7 +310,6 @@ The whole model is one file plus one table: the files are the catalogue of every
 id: am-t1
 title: "A migration file and its ledger"
 folder: /home/learner/lab/mig-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mig-t1
@@ -406,7 +405,6 @@ checks:
 id: am-t2
 title: "The runner over the ledger"
 folder: /home/learner/lab/mig-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mig-t2
@@ -494,7 +492,6 @@ checks:
 id: am-t3
 title: "The rules a migration lives by"
 folder: /home/learner/lab/mig-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mig-t3

@@ -303,13 +303,13 @@ question: What does one entry in a BRIN index describe?
 options:
   - text: "A range of pages of the table, summarised as the smallest and largest value in them for the default operator class"
     correct: true
-    explain: "A hundred and twenty-eight pages by default, which is why the index size follows the page count rather than the row count."
+    why: "A hundred and twenty-eight pages by default, which is why the index size follows the page count rather than the row count."
   - text: "One row"
-    explain: "That is every other access method in this course."
+    why: "That is every other access method in this course."
   - text: "One distinct value, with the rows holding it behind it"
-    explain: "That is GIN."
+    why: "That is GIN."
   - text: "A bounding box around a set of values"
-    explain: "That is GiST, and a bounding box is per entry rather than per range of pages."
+    why: "That is GiST, and a bounding box is per entry rather than per range of pages."
 ```
 
 ```quiz
@@ -318,13 +318,13 @@ question: A BRIN plan reports a lossy heap blocks count and a large rows removed
 options:
   - text: "Nothing is wrong: a BRIN bitmap is always lossy because the index returns page numbers, so every row on every page it keeps has to be checked"
     correct: true
-    explain: "The number to read is how many pages were kept, which is the measure of how well the filter worked."
+    why: "The number to read is how many pages were kept, which is the measure of how well the filter worked."
   - text: "The bitmap ran out of work memory"
-    explain: "That is what a lossy bitmap means for a B-tree. For BRIN it is the only possible result."
+    why: "That is what a lossy bitmap means for a B-tree. For BRIN it is the only possible result."
   - text: "The index is corrupt"
-    explain: "The recheck is how BRIN produces a correct answer from an approximate filter."
+    why: "The recheck is how BRIN produces a correct answer from an approximate filter."
   - text: "The statistics are out of date"
-    explain: "Statistics affect the plan choice, not whether the bitmap is lossy."
+    why: "Statistics affect the plan choice, not whether the bitmap is lossy."
 ```
 
 ```quiz
@@ -333,13 +333,13 @@ question: Which single statistic decides whether a BRIN index on a column will b
 options:
   - text: "The correlation between the order of the column's values and the physical order of the rows"
     correct: true
-    explain: "One means every range has a narrow summary. Zero means every range has the same summary and the filter removes nothing."
+    why: "One means every range has a narrow summary. Zero means every range has the same summary and the filter removes nothing."
   - text: "The number of distinct values"
-    explain: "It matters for the bloom operator class, but a column can have few distinct values and still be useless to minmax if they are scattered."
+    why: "It matters for the bloom operator class, but a column can have few distinct values and still be useless to minmax if they are scattered."
   - text: "The width of the column"
-    explain: "BRIN stores two values per range whatever the width."
+    why: "BRIN stores two values per range whatever the width."
   - text: "The number of rows"
-    explain: "The index size follows the page count, and usefulness follows the correlation."
+    why: "The index size follows the page count, and usefulness follows the correlation."
 ```
 
 ```quiz
@@ -348,13 +348,13 @@ question: What does lowering pages per range from a hundred and twenty-eight to 
 options:
   - text: "Makes the index several times larger and the pages the scan reads several times fewer"
     correct: true
-    explain: "A finer filter costs more entries. In the lesson the index goes from 24 kB to 80 kB and the scan from 128 pages to 40."
+    why: "A finer filter costs more entries. In the lesson the index goes from 24 kB to 80 kB and the scan from 128 pages to 40."
   - text: "Makes both the index and the scan smaller"
-    explain: "There is no setting that improves both; the option trades one against the other."
+    why: "There is no setting that improves both; the option trades one against the other."
   - text: "Makes no difference until the table grows"
-    explain: "The measurement changes immediately."
+    why: "The measurement changes immediately."
   - text: "Changes the correlation of the column"
-    explain: "Correlation is a property of the data, not of the index."
+    why: "Correlation is a property of the data, not of the index."
 ```
 
 ```quiz
@@ -363,13 +363,13 @@ question: Why is the bloom operator class useful on a column whose correlation i
 options:
   - text: "A bloom summary hashes every value in the range into a bit array, so it can say a value is definitely absent from a range without the values being near each other"
     correct: true
-    explain: "It answers equality only, which is exactly what minmax cannot answer for scattered values."
+    why: "It answers equality only, which is exactly what minmax cannot answer for scattered values."
   - text: "It stores the distinct values of the range"
-    explain: "It stores a bit array, which is why it can give a false positive and never a false negative."
+    why: "It stores a bit array, which is why it can give a false positive and never a false negative."
   - text: "It reorders the table"
-    explain: "No index reorders the table."
+    why: "No index reorders the table."
   - text: "It serves ranges as well as equality"
-    explain: "A hash says nothing about order, so a range condition falls back to a scan."
+    why: "A hash says nothing about order, so a range condition falls back to a scan."
 ```
 
 ```quiz
@@ -378,13 +378,13 @@ question: Which of these does create index refuse for a BRIN index?
 options:
   - text: "A unique index, an included column and a declared ascending or descending direction"
     correct: true
-    explain: "Three refusals, each naming the access method. Several key columns are allowed."
+    why: "Three refusals, each naming the access method. Several key columns are allowed."
   - text: "Several key columns"
-    explain: "Allowed, and each column gets its own summary inside the same entry."
+    why: "Allowed, and each column gets its own summary inside the same entry."
   - text: "A predicate"
-    explain: "A partial BRIN index is accepted; the predicate is evaluated before the summary is updated."
+    why: "A partial BRIN index is accepted; the predicate is evaluated before the summary is updated."
   - text: "An expression"
-    explain: "Accepted, for the same reason as a predicate."
+    why: "Accepted, for the same reason as a predicate."
 ```
 
 ```quiz
@@ -393,13 +393,13 @@ question: Three hundred thousand rows are appended to a table with a BRIN index.
 options:
   - text: "It reads the matching pages plus every page written since the last summarised range, because unsummarised ranges have to be treated as candidates"
     correct: true
-    explain: "In the lesson the scan goes from 128 pages to 2192 and back to 128 once the new ranges are summarised."
+    why: "In the lesson the scan goes from 128 pages to 2192 and back to 128 once the new ranges are summarised."
   - text: "It misses the new rows"
-    explain: "The answer is always correct; the scan reads them rather than skipping them."
+    why: "The answer is always correct; the scan reads them rather than skipping them."
   - text: "Nothing: BRIN entries are maintained on insert like a B-tree"
-    explain: "Only for ranges that already have a summary. Rows past the end of the last one are not indexed until something summarises them."
+    why: "Only for ranges that already have a summary. Rows past the end of the last one are not indexed until something summarises them."
   - text: "The index is marked invalid"
-    explain: "The index stays valid throughout."
+    why: "The index stays valid throughout."
 ```
 
 ```quiz
@@ -408,13 +408,13 @@ question: What brings an unsummarised range into a BRIN index?
 options:
   - text: "A vacuum of the table, the summarise function, or autovacuum when the autosummarize option is set on the index"
     correct: true
-    explain: "The function is for the case where a bulk load has just finished and you would rather pay now than on the next query."
+    why: "The function is for the case where a bulk load has just finished and you would rather pay now than on the next query."
   - text: "An analyze"
-    explain: "Analyze updates statistics and never touches an index."
+    why: "Analyze updates statistics and never touches an index."
   - text: "A reindex only"
-    explain: "A reindex would do it by rebuilding everything, but it is not the way to pick up new ranges."
+    why: "A reindex would do it by rebuilding everything, but it is not the way to pick up new ranges."
   - text: "The next insert into that range"
-    explain: "Inserts maintain summaries that exist; they do not create them."
+    why: "Inserts maintain summaries that exist; they do not create them."
 ```
 
 ```quiz
@@ -423,13 +423,13 @@ question: What does MySQL do with a create index statement naming brin?
 options:
   - text: "Refuses it as a syntax error, because the access method does not exist and the using clause accepts only btree and hash"
     correct: true
-    explain: "There is no equivalent feature; the nearest tool for the same problem is range partitioning, which divides the table into files the optimiser can skip."
+    why: "There is no equivalent feature; the nearest tool for the same problem is range partitioning, which divides the table into files the optimiser can skip."
   - text: "Creates a B-tree and reports it as such, the way it does for hash"
-    explain: "The hash keyword is parsed and ignored; brin is not a keyword the grammar knows at all."
+    why: "The hash keyword is parsed and ignored; brin is not a keyword the grammar knows at all."
   - text: "Creates a spatial index"
-    explain: "A different clause entirely."
+    why: "A different clause entirely."
   - text: "Creates it, with the same behaviour as PostgreSQL"
-    explain: "MySQL has no block range index."
+    why: "MySQL has no block range index."
 ```
 
 ```mistakes

@@ -1171,7 +1171,7 @@ question: "Where do the columns of a progress view come from?"
 options:
   - text: "From twenty generic bigint columns of one C function, which each view renames"
     correct: true
-    explain: "Every one of the six is a view over pg_stat_get_progress_info, whose output is a pid, a database, a relation and param1 to param20."
+    why: "Every one of the six is a view over pg_stat_get_progress_info, whose output is a pid, a database, a relation and param1 to param20."
   - text: "From a table in pg_catalog that each running command inserts into"
     why: "There is no such table. A command that reports progress writes integers into shared memory slots, and nothing is inserted anywhere."
   - text: "From one function per view, written for that command"
@@ -1186,7 +1186,7 @@ question: "Two readings of pg_stat_progress_vacuum a second apart disagree. What
 options:
   - text: "Nothing. The command has done more work, and a progress row is a live reading with no snapshot behind it"
     correct: true
-    explain: "Every number in the row was true when it was read. There is no consistency guarantee between readings, or even between columns."
+    why: "Every number in the row was true when it was read. There is no consistency guarantee between readings, or even between columns."
   - text: "The statistics have not been flushed yet, so the first reading was stale"
     why: "That is the cumulative statistics, which flush at transaction end. Progress values are written straight into shared memory and read live."
   - text: "The vacuum restarted, which resets the counters"
@@ -1201,7 +1201,7 @@ question: "A role with no extra privileges selects from pg_stat_progress_vacuum 
 options:
   - text: "A row with a real pid and the database name, and nulls for the relation, the phase and the numbers"
     correct: true
-    explain: "The row exists because the command is running; the detail is withheld because the role has no business knowing which table another role is working on."
+    why: "The row exists because the command is running; the detail is withheld because the role has no business knowing which table another role is working on."
   - text: "No rows at all"
     why: "The row is visible. Only its detail is nulled out."
   - text: "The whole row, because the progress views are world readable"
@@ -1216,7 +1216,7 @@ question: "A create index concurrently has been in the phase waiting for writers
 options:
   - text: "current_locker_pid, which names the session the build is waiting for"
     correct: true
-    explain: "A concurrent build waits for every transaction that could write to the table. The column names the one it is waiting on, and pg_stat_activity says what that session is doing."
+    why: "A concurrent build waits for every transaction that could write to the table. The column names the one it is waiting on, and pg_stat_activity says what that session is doing."
   - text: "blocks_done against blocks_total, to see how far the build has got"
     why: "Both are zero. A build that is still waiting has not read a block."
   - text: "The lock table, because the build is blocked on a lock"
@@ -1231,7 +1231,7 @@ question: "What is the phase column of pg_stat_progress_copy?"
 options:
   - text: "There is no phase column. A copy has a command, a type, and four counters"
     correct: true
-    explain: "A copy reads rows and writes them until there are none left, so there is nothing a phase would describe."
+    why: "A copy reads rows and writes them until there are none left, so there is nothing a phase would describe."
   - text: "A single phase called copying, for the whole run"
     why: "There is no phase column at all, not a one-valued one."
   - text: "The same phases as a cluster, because both move rows"
@@ -1246,7 +1246,7 @@ question: "A copy from a file reports bytes_total; a copy from a program reports
 options:
   - text: "The server can ask the filesystem how big a file is, and cannot ask a program how much it will print"
     correct: true
-    explain: "A file source is stat'd up front, so there is a total to report. A program, a pipe or a client connection has no knowable size."
+    why: "A file source is stat'd up front, so there is a total to report. A program, a pipe or a client connection has no knowable size."
   - text: "A program source is read in one go, so there is nothing to report"
     why: "It is read in chunks like any other source. The zero is about the unknown total, not the reading."
   - text: "bytes_total is only set once the copy completes"
@@ -1261,7 +1261,7 @@ question: "What is left in the server after a vacuum you watched finishes?"
 options:
   - text: "A last vacuum timestamp and a vacuum count in the cumulative statistics, and nothing else unless the server was told to log it"
     correct: true
-    explain: "The progress row is gone immediately. There is no history of phases, no duration, and no record of which command it was."
+    why: "The progress row is gone immediately. There is no history of phases, no duration, and no record of which command it was."
   - text: "The last progress row, kept until the next command of the same kind"
     why: "It disappears the moment the command ends. A count of the view is zero straight afterwards."
   - text: "A row in a progress history table"
@@ -1276,7 +1276,7 @@ question: "Where do the sub phases of an index build, such as loading tuples in 
 options:
   - text: "From the access method, through pg_indexam_progress_phasename, glued onto the word building index by the view"
     correct: true
-    explain: "The view's case branch for the build phase calls that function with the access method's oid and its own phase number."
+    why: "The view's case branch for the build phase calls that function with the access method's oid and its own phase number."
   - text: "From the server's list of create index phases, like the other nine"
     why: "The other nine are the server's. This one branch delegates to the index type."
   - text: "From the sort code, which names its own passes"
@@ -1291,7 +1291,7 @@ question: "What do the other two engines offer in place of these views?"
 options:
   - text: "MySQL has a state word in the process list, with numbers only if the performance schema is on; SQLite has a C callback and no SQL interface"
     correct: true
-    explain: "The two work columns exist in the stage tables, but with the engine off there are no stage instruments at all; SQLite's handler is registered from C and exposed only by the shell."
+    why: "The two work columns exist in the stage tables, but with the engine off there are no stage instruments at all; SQLite's handler is registered from C and exposed only by the shell."
   - text: "MySQL has one progress view per command kind, like Postgres"
     why: "It has stage tables that could carry a reading, and in this build they are empty because the performance schema is off."
   - text: "SQLite has a pragma that reports the progress of the current statement"
@@ -1304,7 +1304,6 @@ options:
 id: p-progress-views
 title: "The six views, and a vacuum from nothing"
 folder: /home/learner/lab/pv1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv1
   cd /home/learner/lab/pv1
@@ -1466,7 +1465,6 @@ checks:
 id: p-progress-index
 title: "An index build, a rewrite and a copy"
 folder: /home/learner/lab/pv2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv2
   cd /home/learner/lab/pv2
@@ -1720,7 +1718,6 @@ checks:
 id: p-progress-engines
 title: "A base backup, what is left, and the other engines"
 folder: /home/learner/lab/pv3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv3
   cd /home/learner/lab/pv3

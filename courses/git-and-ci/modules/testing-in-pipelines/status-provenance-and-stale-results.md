@@ -922,63 +922,47 @@ solution: |
 id: prov-why-a-note
 question: "The recorder writes its record into `refs/notes/ci` instead of adding a `ci-record.txt` to the commit it describes. What goes wrong with the second arrangement?"
 options:
-  - id: a
-    text: "A record of a commit cannot be inside that commit: adding the file changes the tree, which changes the commit, so the record would name a commit that does not exist and the hashes it pinned would be the previous one's"
+  - text: "A record of a commit cannot be inside that commit: adding the file changes the tree, which changes the commit, so the record would name a commit that does not exist and the hashes it pinned would be the previous one's"
     correct: true
-  - id: b
-    text: "Nothing goes wrong, but notes compress better, so a repository with a record per commit stays smaller than one with a file per commit"
-  - id: c
-    text: "A committed file cannot be read by a `pre-receive` hook, because the hook runs before the objects of the push are available, whereas a note is sent ahead of the branch"
-  - id: d
-    text: "The pipeline runs on a detached checkout, so it has no branch to commit the record onto, and a note is the only thing that can be written without one"
-explanation: |
+  - text: "Nothing goes wrong, but notes compress better, so a repository with a record per commit stays smaller than one with a file per commit"
+  - text: "A committed file cannot be read by a `pre-receive` hook, because the hook runs before the objects of the push are available, whereas a note is sent ahead of the branch"
+  - text: "The pipeline runs on a detached checkout, so it has no branch to commit the record onto, and a note is the only thing that can be written without one"
+explain: |
   This is the ordinary chicken-and-egg of self-description, and it has a sharp edge here because every field in the record is a hash. Commit, run the suite, write the result into the tree, commit again — and the second commit's hash is not the one the record names, its `source` tree may well be the same but its `commit` line is now wrong, and the commit that was actually tested is the parent. A note sidesteps all of it: `refs/notes/ci` holds a tree of blobs named after commit ids, so the record points at the commit from outside and the commit stays exactly the thing that was tested. Answer **b** invents a size argument for a decision about correctness. Answer **c** is backwards — the hook can read everything the push brought, committed files included, because the objects land in a quarantine the hook can see. Answer **d** describes a hosted checkout, and in any case a record on a detached HEAD would still change the commit it describes.
 ```
 ```quiz
 id: prov-what-the-hook-can-read
 question: "The `pre-receive` hook runs `git rev-parse` and `git cat-file` against the tip being pushed and against the incoming note, and both work — before any ref has moved. Why?"
 options:
-  - id: a
-    text: "The objects of a push are written into a quarantine directory first, and the hook's environment points at that directory with the repository's real object store as an alternate, so every pushed object is readable by hash while the ref updates are still proposals"
+  - text: "The objects of a push are written into a quarantine directory first, and the hook's environment points at that directory with the repository's real object store as an alternate, so every pushed object is readable by hash while the ref updates are still proposals"
     correct: true
-  - id: b
-    text: "Git applies the ref updates first and rolls them back if the hook refuses, so during the hook the branch really does point at the new commit"
-  - id: c
-    text: "The hook reads the objects out of the pack file on its standard input, which is why it has to consume standard input before running any `git` command"
-  - id: d
-    text: "`pre-receive` runs on the client with the server's repository mounted, so the objects it reads are still the local ones"
-explanation: |
+  - text: "Git applies the ref updates first and rolls them back if the hook refuses, so during the hook the branch really does point at the new commit"
+  - text: "The hook reads the objects out of the pack file on its standard input, which is why it has to consume standard input before running any `git` command"
+  - text: "`pre-receive` runs on the client with the server's repository mounted, so the objects it reads are still the local ones"
+explain: |
   Quarantine is the whole reason a server-side check can be useful. The receiving side unpacks what the push sent into a temporary object directory, sets the environment so that `git` commands see that directory plus the repository's own objects, and only migrates the objects in if the hooks agree and the refs update. From inside the hook that is indistinguishable from the objects being present: `git rev-parse <tip>:src`, `git cat-file -p <notes>:<commit>` and `git log -1 <tip>` all answer normally. Answer **b** would make a refusal a rollback, which is not how receive works — nothing is visible to anyone else until the hook has had its say. Answer **c** confuses the ref lines on standard input, which the hook does read, with the objects, which arrive separately. Answer **d** has the two machines the wrong way round, and the distinction matters: the hook is valuable precisely because it runs where the pusher is not.
 ```
 ```quiz
 id: prov-the-pipeline-that-always-passes
 question: "A commit adds `|| true` to the end of the step that runs the suite. The run is green, the record is honest, and the server refuses the push. Which check caught it, and what would have missed it?"
 options:
-  - id: a
-    text: "The record pinned the blob of the pipeline that ran, and the server's policy names the one blob it approves, so a changed pipeline is a changed hash; a policy that named the path `.github/workflows/ci.yml` instead would have matched the edited file happily"
+  - text: "The record pinned the blob of the pipeline that ran, and the server's policy names the one blob it approves, so a changed pipeline is a changed hash; a policy that named the path `.github/workflows/ci.yml` instead would have matched the edited file happily"
     correct: true
-  - id: b
-    text: "The verdict lines caught it: a step that cannot fail produces no `ok` lines, so the record had no results for the required tests"
-  - id: c
-    text: "The source tree hash caught it, because the workflow file lives in the repository and so changing it changes the tree the record pins"
-  - id: d
-    text: "Nothing caught it on this push; the refusal came from the client hook, which ran the real suite and noticed the step had been neutered"
-explanation: |
+  - text: "The verdict lines caught it: a step that cannot fail produces no `ok` lines, so the record had no results for the required tests"
+  - text: "The source tree hash caught it, because the workflow file lives in the repository and so changing it changes the tree the record pins"
+  - text: "Nothing caught it on this push; the refusal came from the client hook, which ran the real suite and noticed the step had been neutered"
+explain: |
   Pinning the pipeline by content is what makes the rest of the record mean anything: a record is only as trustworthy as the thing that wrote it, so the server has to know which pipeline that was. The recorder cooperates without being asked to police anything — it writes down `git rev-parse HEAD:.github/workflows/ci.yml`, which is the blob as the commit holds it — and the edited file hashes to a different number than the one line in `ci-policy.txt`. Approving the new pipeline is then a deliberate edit in the bare repository, by somebody who read the diff. Answer **b** misreads the trick: the suite still ran and still printed its `ok` lines; the `|| true` only hides a failure, and on this commit there was none to hide. Answer **c** is a plausible-sounding mistake — the `source` line pins `HEAD:src`, which does not contain the workflow file at all. Answer **d** credits the client hook with a check it cannot make, and `--no-verify` would remove it anyway.
 ```
 ```quiz
 id: prov-the-field-no-hash-checks
 question: "Taking a real record whose verdict says `fail`, changing that one word to `pass`, and pushing with `--no-verify` is accepted by the gate. What does that say about the design?"
 options:
-  - id: a
-    text: "Every other field is a hash the server re-derives from the commit, but a verdict is a claim about an event, so comparison cannot check it; closing the hole needs the record signed by whoever ran it and the signature verified against a key the server already trusts"
+  - text: "Every other field is a hash the server re-derives from the commit, but a verdict is a claim about an event, so comparison cannot check it; closing the hole needs the record signed by whoever ran it and the signature verified against a key the server already trusts"
     correct: true
-  - id: b
-    text: "The gate has a bug: comparing the record's verdicts against the suite's output in the run log would catch the edit without any signing"
-  - id: c
-    text: "It says notes are the wrong carrier, because anyone can rewrite a note; a record pushed as a file in the commit could not be edited after the fact"
-  - id: d
-    text: "It says the required-test list is in the wrong place: if the list lived in the project next to the tests, the gate could have recomputed the verdicts itself"
-explanation: |
+  - text: "The gate has a bug: comparing the record's verdicts against the suite's output in the run log would catch the edit without any signing"
+  - text: "It says notes are the wrong carrier, because anyone can rewrite a note; a record pushed as a file in the commit could not be edited after the fact"
+  - text: "It says the required-test list is in the wrong place: if the list lived in the project next to the tests, the gate could have recomputed the verdicts itself"
+explain: |
   There are two kinds of field in that record and they have completely different strength. A hash of something in the commit is self-checking: the server recomputes it and a forgery has to change the commit, which makes it a different commit. A verdict is testimony — the only evidence that `t-report.sh` failed is that the recorder said so — and no amount of comparing can turn testimony into proof. What can is a signature over the record from the identity that ran the pipeline, which is why real provenance formats are signed envelopes rather than text files, and why a hosted service writes the status itself instead of accepting one from the pusher. Answer **b** proposes comparing against a log the pusher also controls, which moves the forgery rather than stopping it. Answer **c** would give the editor the same freedom one commit earlier, and costs the record its subject into the bargain. Answer **d** asks the server to re-run the tests, which is a different design — a reasonable one — and not something a comparison of records can do.
 ```

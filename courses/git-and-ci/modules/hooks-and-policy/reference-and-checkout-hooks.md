@@ -321,80 +321,60 @@ Four commits in `book`, three of them in `site`, and the fourth held at the door
 id: refs-states
 question: "`reference-transaction` is called with `aborted`. What does that mean?"
 options:
-  - id: a
-    text: "The hook itself failed earlier in the same transaction"
-  - id: b
-    text: "The transaction was abandoned and none of its changes took effect"
+  - text: "The hook itself failed earlier in the same transaction"
+  - text: "The transaction was abandoned and none of its changes took effect"
     correct: true
-  - id: c
-    text: "One of the references in it could not be written, but the others were"
-  - id: d
-    text: "Git is about to retry the transaction"
-explanation: "`aborted` means the transaction was abandoned as a whole. It can follow a hook's own refusal, but Git also opens and abandons transactions in normal work — a deletion opens one against the packed references first — so a hook must not treat `aborted` as a sign that something went wrong."
+  - text: "One of the references in it could not be written, but the others were"
+  - text: "Git is about to retry the transaction"
+explain: "`aborted` means the transaction was abandoned as a whole. It can follow a hook's own refusal, but Git also opens and abandons transactions in normal work — a deletion opens one against the packed references first — so a hook must not treat `aborted` as a sign that something went wrong."
 ```
 
 ```quiz
 id: refs-head-value
 question: "The hook reports a change to `HEAD` whose new value is `ref:refs/heads/side`. Why is it not an object name?"
 options:
-  - id: a
-    text: "The branch has no commits yet"
-  - id: b
-    text: "`HEAD` is a symbolic reference, and that is what was written into it"
+  - text: "The branch has no commits yet"
+  - text: "`HEAD` is a symbolic reference, and that is what was written into it"
     correct: true
-  - id: c
-    text: "The hook is reading the line wrongly"
-  - id: d
-    text: "Object names are only shown for the `committed` state"
-explanation: "`HEAD` usually holds the name of another reference rather than an object name, and the hook is shown the literal value being written. A checkout that only changes which branch is current produces exactly one transaction, on `HEAD`, with a `ref:` value."
+  - text: "The hook is reading the line wrongly"
+  - text: "Object names are only shown for the `committed` state"
+explain: "`HEAD` usually holds the name of another reference rather than an object name, and the hook is shown the literal value being written. A checkout that only changes which branch is current produces exactly one transaction, on `HEAD`, with a `ref:` value."
 ```
 
 ```quiz
 id: refs-batch
 question: "`git update-ref --stdin` is given three `create` lines. How many transactions does the hook see?"
 options:
-  - id: a
-    text: "Three, one per reference"
-  - id: b
-    text: "One, with all three references on standard input"
+  - text: "Three, one per reference"
+  - text: "One, with all three references on standard input"
     correct: true
-  - id: c
-    text: "Six, a prepare and a commit for each"
-  - id: d
-    text: "One per reference namespace"
-explanation: "`--stdin` applies the whole list as a single transaction: the hook is called once with `prepared` and once with `committed`, and each call is handed all three references. That is how a rule about a combination of references gets to see the combination."
+  - text: "Six, a prepare and a commit for each"
+  - text: "One per reference namespace"
+explain: "`--stdin` applies the whole list as a single transaction: the hook is called once with `prepared` and once with `committed`, and each call is handed all three references. That is how a rule about a combination of references gets to see the combination."
 ```
 
 ```quiz
 id: refs-deny
 question: "Why does Git refuse, by default, a push that would move a branch checked out in the receiving repository?"
 options:
-  - id: a
-    text: "The objects cannot be written while a working tree exists"
-  - id: b
-    text: "The branch would move while the index and working tree stayed behind"
+  - text: "The objects cannot be written while a working tree exists"
+  - text: "The branch would move while the index and working tree stayed behind"
     correct: true
-  - id: c
-    text: "Only bare repositories can receive pushes"
-  - id: d
-    text: "The receiving repository has no `pre-receive` hook"
-explanation: "The push would succeed and leave the person in that repository with a working tree that no longer matches `HEAD`, and a `git status` full of changes they did not make. `receive.denyCurrentBranch=updateInstead` lets the push through and moves the working tree with it, as long as nothing would be lost."
+  - text: "Only bare repositories can receive pushes"
+  - text: "The receiving repository has no `pre-receive` hook"
+explain: "The push would succeed and leave the person in that repository with a working tree that no longer matches `HEAD`, and a `git status` full of changes they did not make. `receive.denyCurrentBranch=updateInstead` lets the push through and moves the working tree with it, as long as nothing would be lost."
 ```
 
 ```quiz
 id: refs-ptc
 question: "A `push-to-checkout` hook exits zero without touching the working tree. What happens?"
 options:
-  - id: a
-    text: "Git updates the working tree itself, as it would without the hook"
-  - id: b
-    text: "The branch moves and the working tree is left stale"
+  - text: "Git updates the working tree itself, as it would without the hook"
+  - text: "The branch moves and the working tree is left stale"
     correct: true
-  - id: c
-    text: "The push is refused because nothing changed"
-  - id: d
-    text: "Git calls the hook again"
-explanation: "When the hook exists, Git hands it the whole job and takes a zero exit as the work being done. The branch moves, the files do not, and the repository is left in exactly the state the default refusal was protecting it from. A hook that cannot do the update must exit non-zero."
+  - text: "The push is refused because nothing changed"
+  - text: "Git calls the hook again"
+explain: "When the hook exists, Git hands it the whole job and takes a zero exit as the work being done. The branch moves, the files do not, and the repository is left in exactly the state the default refusal was protecting it from. A hook that cannot do the update must exit non-zero."
 ```
 
 ## Practice

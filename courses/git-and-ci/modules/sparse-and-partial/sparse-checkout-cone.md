@@ -505,62 +505,46 @@ solution: |
 id: cone-what-comes-with-it
 question: "A cone-mode checkout selects `bakery/recipes` and nothing else. Which files are on disk?"
 options:
-  - id: a
-    text: "Only the files inside `bakery/recipes`."
-  - id: b
-    text: "The files inside `bakery/recipes`, the files sitting directly in `bakery`, and the files at the top level — but no sibling directories."
+  - text: "Only the files inside `bakery/recipes`."
+  - text: "The files inside `bakery/recipes`, the files sitting directly in `bakery`, and the files at the top level — but no sibling directories."
     correct: true
-  - id: c
-    text: "Everything under `bakery`, including its other subdirectories."
-  - id: d
-    text: "The files inside `bakery/recipes` and the top-level files, but nothing from `bakery` itself."
-explanation: "A cone holds the path down to what was asked for. Each directory along that path contributes its own files; the directories beside the path are excluded by the generated `!/bakery/*/` rule."
+  - text: "Everything under `bakery`, including its other subdirectories."
+  - text: "The files inside `bakery/recipes` and the top-level files, but nothing from `bakery` itself."
+explain: "A cone holds the path down to what was asked for. Each directory along that path contributes its own files; the directories beside the path are excluded by the generated `!/bakery/*/` rule."
 ```
 
 ```quiz
 id: cone-s-in-ls-files
 question: "`git ls-files -t` marks a path with `S`. What does that mean?"
 options:
-  - id: a
-    text: "The file was removed from the repository."
-  - id: b
-    text: "The file is in the index with its blob, carrying the skip-worktree bit: Git will not write it and will not complain that it is absent."
+  - text: "The file was removed from the repository."
+  - text: "The file is in the index with its blob, carrying the skip-worktree bit: Git will not write it and will not complain that it is absent."
     correct: true
-  - id: c
-    text: "The file is staged for deletion in the next commit."
-  - id: d
-    text: "The file is ignored by `.gitignore`."
-explanation: "Skip-worktree is a bit on the index entry. The entry is complete — path, mode and blob — so commits made from this index keep the file exactly as it was. Only the writing-out step is skipped."
+  - text: "The file is staged for deletion in the next commit."
+  - text: "The file is ignored by `.gitignore`."
+explain: "Skip-worktree is a bit on the index entry. The entry is complete — path, mode and blob — so commits made from this index keep the file exactly as it was. Only the writing-out step is skipped."
 ```
 
 ```quiz
 id: cone-history-reach
 question: "In a sparse checkout, `docs` is not on disk. What does `git log --oneline -- docs` print?"
 options:
-  - id: a
-    text: "Nothing, because the path does not exist in the working tree."
-  - id: b
-    text: "An error about an unknown path."
-  - id: c
-    text: "The commits that touched `docs`, exactly as in a full checkout."
+  - text: "Nothing, because the path does not exist in the working tree."
+  - text: "An error about an unknown path."
+  - text: "The commits that touched `docs`, exactly as in a full checkout."
     correct: true
-  - id: d
-    text: "The commits that touched `docs`, but only those made since the checkout became sparse."
-explanation: "Sparsity is a property of the working tree. The object database and the history are untouched, so every command that reads commits — `log`, `show`, `diff`, `grep` with a commit — behaves as it always did."
+  - text: "The commits that touched `docs`, but only those made since the checkout became sparse."
+explain: "Sparsity is a property of the working tree. The object database and the history are untouched, so every command that reads commits — `log`, `show`, `diff`, `grep` with a commit — behaves as it always did."
 ```
 
 ```quiz
 id: cone-stray-file
 question: "Someone creates a file at a path that the sparse rules skip. What does `git status` report?"
 options:
-  - id: a
-    text: "Nothing: the path is outside the cone, so Git ignores it."
-  - id: b
-    text: "An untracked file."
-  - id: c
-    text: "A modified file, because writing the path cleared its skip-worktree bit and the content differs from the index."
+  - text: "Nothing: the path is outside the cone, so Git ignores it."
+  - text: "An untracked file."
+  - text: "A modified file, because writing the path cleared its skip-worktree bit and the content differs from the index."
     correct: true
-  - id: d
-    text: "A conflict between the sparse rules and the working tree."
-explanation: "The path is tracked; only its skip-worktree bit was keeping it off the disk, and writing the file clears that bit. `git sparse-checkout reapply` puts the bits back and the phantom modification goes away."
+  - text: "A conflict between the sparse rules and the working tree."
+explain: "The path is tracked; only its skip-worktree bit was keeping it off the disk, and writing the file clears that bit. `git sparse-checkout reapply` puts the bits back and the phantom modification goes away."
 ```

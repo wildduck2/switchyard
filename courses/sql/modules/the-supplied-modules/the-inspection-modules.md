@@ -893,7 +893,7 @@ question: A census of the four modules shows that pgstattuple and pg_freespacema
 options:
   - text: Neither, because pageinspect checks for a superuser inside each C function instead
     correct: true
-    explain: The catalogue is where everybody looks, and for pageinspect it shows nothing because the default privileges apply and the default is executable by the public. The restriction is in the code, and the error you get from calling one of these functions as an ordinary role says so. The practical difference is that a code check cannot be granted away, where the revoke on pgstattuple can be undone by anybody who can grant on those functions.
+    why: The catalogue is where everybody looks, and for pageinspect it shows nothing because the default privileges apply and the default is executable by the public. The restriction is in the code, and the error you get from calling one of these functions as an ordinary role says so. The practical difference is that a code check cannot be granted away, where the revoke on pgstattuple can be undone by anybody who can grant on those functions.
   - text: pageinspect, since an empty access control list means anybody may read a raw page
     why: An empty list means the default applies, and in this module the default is overridden by a check in the C function. Try it as an ordinary role and the error names the requirement.
   - text: pgstattuple, because granting to a predefined role is weaker than no grant at all
@@ -907,7 +907,7 @@ question: A heap page header reports a lower of three hundred and forty eight an
 options:
   - text: Eighty one, because the array starts after the twenty four byte header and each pointer is four bytes, so it is lower minus twenty four divided by four
     correct: true
-    explain: A page is a fixed header, then a line pointer array growing forwards, then free space, then tuple data growing backwards from the end. The lower pointer is the end of the array and the upper pointer is the start of the data, so the gap between them is the free space and the distance from the header to lower is the array. Counting the items with heap_page_items gives the same eighty one, which is the point of doing it both ways.
+    why: A page is a fixed header, then a line pointer array growing forwards, then free space, then tuple data growing backwards from the end. The lower pointer is the end of the array and the upper pointer is the start of the data, so the gap between them is the free space and the distance from the header to lower is the array. Counting the items with heap_page_items gives the same eighty one, which is the point of doing it both ways.
   - text: Seventeen, because the free space between lower and upper is sixty eight bytes and each pointer is four
     why: The gap between lower and upper is free space, not pointers. Pointers live below lower.
   - text: There is no way to tell from the header, since the count is only in the items themselves
@@ -921,7 +921,7 @@ question: After an update, line pointer one of a page holds a tuple whose t_ctid
 options:
   - text: A forward pointer to the next version of the row, which a reader follows after finding this version deleted
     correct: true
-    explain: A live tuple's t_ctid points at itself. An updated one points at the version that replaced it, which is what makes an update chain, and following it is how an index entry that still points at the old line pointer finds the current row. The chain is why a heap only tuple update can skip the index altogether.
+    why: A live tuple's t_ctid points at itself. An updated one points at the version that replaced it, which is what makes an update chain, and following it is how an index entry that still points at the old line pointer finds the current row. The chain is why a heap only tuple update can skip the index altogether.
   - text: The location of the row in the index
     why: An index entry points into the heap, not the other way round. Nothing in a heap tuple names an index.
   - text: A checksum of the tuple data
@@ -935,7 +935,7 @@ question: An update to a row whose id stays the same adds an entry to the primar
 options:
   - text: The page had sixty eight bytes free and the row needs eighty nine, so the new version went to another page and could not be reached by a chain
     correct: true
-    explain: A heap only tuple update needs the new version on the same page as the old one, because the only thing that finds it is the old line pointer's forward pointer. With no room on the page, the new version goes somewhere else, and then every index on the table has to be given an entry pointing at its new location even though not one indexed value changed. That cost is what the fill factor setting exists to avoid, by leaving room on each page at build time.
+    why: A heap only tuple update needs the new version on the same page as the old one, because the only thing that finds it is the old line pointer's forward pointer. With no room on the page, the new version goes somewhere else, and then every index on the table has to be given an entry pointing at its new location even though not one indexed value changed. That cost is what the fill factor setting exists to avoid, by leaving room on each page at build time.
   - text: An update always writes an index entry, and the earlier heap only tuple update was the special case
     why: It is the other way round for a table whose pages have room. A heap only tuple update is the ordinary case and is why most updates cost nothing in the indexes.
   - text: The index was rebuilt by the update and happened to end up one entry larger
@@ -949,7 +949,7 @@ question: After a vacuum, line pointer one of a page has lp_flags of two, lp_len
 options:
   - text: A redirect, kept because an index may still point at this line pointer, whose offset field now holds the number of the pointer it redirects to
     correct: true
-    explain: The dead version at the head of a heap only tuple chain cannot simply be removed, because index entries point at its line pointer. The vacuum turns the pointer into a redirect instead, which costs four bytes and keeps every index entry valid. Where there was no chain to preserve, the same vacuum marks the pointer unused with a flag of zero and an offset of zero, and that is the difference between the two readings in this lesson.
+    why: The dead version at the head of a heap only tuple chain cannot simply be removed, because index entries point at its line pointer. The vacuum turns the pointer into a redirect instead, which costs four bytes and keeps every index entry valid. Where there was no chain to preserve, the same vacuum marks the pointer unused with a flag of zero and an offset of zero, and that is the difference between the two readings in this lesson.
   - text: A tuple of length zero, which is how a deleted row is represented
     why: A deleted row is a tuple with a deleting transaction set, and it is removed outright by the vacuum. Nothing stores a zero length tuple.
   - text: Corruption, since a line pointer in use must have a length
@@ -963,7 +963,7 @@ question: A third of a table's rows are deleted and pgstattuple then reports a d
 options:
   - text: Nothing to its length or its free space, because a deleted row occupies exactly as much of the file as it did before until a vacuum runs
     correct: true
-    explain: A delete marks the row with a deleting transaction and leaves it where it is, which is what makes the dead percentage the thing to watch. After a vacuum of the same table the length is still the same and the free space has gone from three per cent to thirty four, because a plain vacuum makes the space reusable by this table rather than giving it back to the operating system, and it can only shorten the file by truncating empty pages at the end.
+    why: A delete marks the row with a deleting transaction and leaves it where it is, which is what makes the dead percentage the thing to watch. After a vacuum of the same table the length is still the same and the free space has gone from three per cent to thirty four, because a plain vacuum makes the space reusable by this table rather than giving it back to the operating system, and it can only shorten the file by truncating empty pages at the end.
   - text: Freed twenty eight per cent of the file, which the free percentage will catch up with at the next statistics refresh
     why: The free percentage is measured from the pages, not estimated, and it is correct. Nothing has been freed yet.
   - text: Shortened the file by a third, since the rows are gone
@@ -977,7 +977,7 @@ question: After a third of the rows were deleted and vacuumed away, pgstatindex 
 options:
   - text: Merge the half empty leaf pages, which a vacuum never does because it removes entries from pages without rearranging the tree
     correct: true
-    explain: A vacuum takes the index entries for the dead rows out, and that is all it does. The pages are left half full and stay half full for as long as nothing fills them, so the only way to get the space back is to build the index again, which is what reindex does. The two pgstatindex readings on either side of it are the measurement to take before anybody proposes a reindex, because they say what it would buy.
+    why: A vacuum takes the index entries for the dead rows out, and that is all it does. The pages are left half full and stay half full for as long as nothing fills them, so the only way to get the space back is to build the index again, which is what reindex does. The two pgstatindex readings on either side of it are the measurement to take before anybody proposes a reindex, because they say what it would buy.
   - text: Remove the entries for the deleted rows, which the vacuum had not got to yet
     why: The vacuum had already removed them, which is why the tuple count is three thousand in one reading and two thousand in the other. The entries were gone and the space was not.
   - text: Change the fill factor, which is what moved the density
@@ -991,7 +991,7 @@ question: Forty two buffers of a table are dirty, a checkpoint runs, and the cou
 options:
   - text: A buffer whose contents differ from the file on disk, which the background writer or a backend needing the buffer would also have written out
     correct: true
-    explain: Writes in Postgres go to a shared buffer and the write ahead log, not to the table file, so the file catches up later. The three things that write a dirty buffer out are the background writer working steadily, a checkpoint writing everything, and a backend that wants the buffer for another page and has to clean it first. pg_buffercache is the only way to see how many of one relation's pages are in that state.
+    why: Writes in Postgres go to a shared buffer and the write ahead log, not to the table file, so the file catches up later. The three things that write a dirty buffer out are the background writer working steadily, a checkpoint writing everything, and a backend that wants the buffer for another page and has to clean it first. pg_buffercache is the only way to see how many of one relation's pages are in that state.
   - text: A buffer holding a row no transaction can see, which the checkpoint removed
     why: That is a dead tuple and a vacuum's business. Dirtiness is about the file being behind, not about visibility.
   - text: A buffer locked by a writing transaction, released at the checkpoint
@@ -1005,7 +1005,7 @@ question: Half the rows are deleted from a SQLite table. The page count pragma s
 options:
   - text: They do not, because dbstat only lists pages that belong to something and the two on the free list belong to nothing
     correct: true
-    explain: The file is still four pages long and two of them are available for reuse, which is the same arrangement the Postgres free space map describes. The inspector walks the schema and the B-trees, so a page nothing points at does not appear, and the two readings together say the same thing from either end. After a vacuum, which rewrites the whole file, the page count is two and the free list is empty and dbstat's reading does not change at all.
+    why: The file is still four pages long and two of them are available for reuse, which is the same arrangement the Postgres free space map describes. The inspector walks the schema and the B-trees, so a page nothing points at does not appear, and the two readings together say the same thing from either end. After a vacuum, which rewrites the whole file, the page count is two and the free list is empty and dbstat's reading does not change at all.
   - text: dbstat is stale and needs a refresh before it agrees
     why: It is a virtual table computed when queried, so there is nothing to refresh. Both numbers are current.
   - text: The free list pages were given back to the operating system by the delete
@@ -1018,7 +1018,6 @@ options:
 id: p-ip-modules
 title: "The four modules and a page"
 folder: /home/learner/lab/inspect-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/inspect-1
   cd /home/learner/lab/inspect-1
@@ -1168,7 +1167,6 @@ checks:
 id: p-ip-updates
 title: "Following an update through the pages"
 folder: /home/learner/lab/inspect-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/inspect-2
   cd /home/learner/lab/inspect-2
@@ -1347,7 +1345,6 @@ checks:
 id: p-ip-memory
 title: "The free space map, the cache and the other engines"
 folder: /home/learner/lab/inspect-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/inspect-3
   cd /home/learner/lab/inspect-3

@@ -336,13 +336,13 @@ question: What does a GiST operator class supply that makes the access method wo
 options:
   - text: "A way to summarise several entries as one value, a test for whether a query could match anything under that summary, a penalty function and a page split"
     correct: true
-    explain: "Those four, plus optional extras such as a distance function. The tree structure itself is fixed."
+    why: "Those four, plus optional extras such as a distance function. The tree structure itself is fixed."
   - text: "A comparison function returning less than, equal or greater than"
-    explain: "That is a B-tree operator class. GiST never compares two indexed values for order."
+    why: "That is a B-tree operator class. GiST never compares two indexed values for order."
   - text: "A function that splits the value into its parts"
-    explain: "That is GIN, which indexes the parts separately."
+    why: "That is GIN, which indexes the parts separately."
   - text: "A hash function"
-    explain: "That is the hash access method."
+    why: "That is the hash access method."
 ```
 
 ```quiz
@@ -351,13 +351,13 @@ question: A range column has both a B-tree operator class and a GiST one. Why ca
 options:
   - text: "The B-tree sorts ranges by lower bound and then upper bound, and the ranges that overlap a given period are not adjacent in that order"
     correct: true
-    explain: "A range that started long ago and has not ended yet overlaps today and sorts nowhere near a range that started today."
+    why: "A range that started long ago and has not ended yet overlaps today and sorts nowhere near a range that started today."
   - text: "The overlap operator has no B-tree strategy number"
-    explain: "True as far as it goes, but it is a consequence rather than the reason. The reason is that no ordering of ranges puts the overlapping ones together."
+    why: "True as far as it goes, but it is a consequence rather than the reason. The reason is that no ordering of ranges puts the overlapping ones together."
   - text: "The B-tree index is too large"
-    explain: "In the lesson the two indexes are within ten per cent of each other in size."
+    why: "In the lesson the two indexes are within ten per cent of each other in size."
   - text: "Ranges are variable length"
-    explain: "B-trees index variable-length types, including text, without difficulty."
+    why: "B-trees index variable-length types, including text, without difficulty."
 ```
 
 ```quiz
@@ -366,13 +366,13 @@ question: Why can a GiST index not be unique?
 options:
   - text: "Enforcing uniqueness means comparing two values for equality, and a GiST index is built around summaries rather than around the values themselves"
     correct: true
-    explain: "The catalog records can_unique as false, and create unique index refuses with a message naming the access method."
+    why: "The catalog records can_unique as false, and create unique index refuses with a message naming the access method."
   - text: "Unique indexes must be B-trees by the SQL standard"
-    explain: "There is no such rule, and PostgreSQL allows a unique index on any access method whose operator class can enforce one."
+    why: "There is no such rule, and PostgreSQL allows a unique index on any access method whose operator class can enforce one."
   - text: "GiST indexes may be lossy, so a unique check could be wrong"
-    explain: "Lossiness is why a plan rechecks, but the refusal is categorical and comes from the access method rather than from any particular operator class."
+    why: "Lossiness is why a plan rechecks, but the refusal is categorical and comes from the access method rather than from any particular operator class."
   - text: "It can, with the right operator class"
-    explain: "The statement is refused for every GiST operator class."
+    why: "The statement is refused for every GiST operator class."
 ```
 
 ```quiz
@@ -381,13 +381,13 @@ question: What does an exclusion constraint written as no two rows with an equal
 options:
   - text: "The btree_gist extension, because the integer room column has no GiST operator class of its own"
     correct: true
-    explain: "Without it the statement fails with a message saying integer has no default operator class for access method gist, and a hint naming the extension."
+    why: "Without it the statement fails with a message saying integer has no default operator class for access method gist, and a hint naming the extension."
   - text: "A unique index on the room column"
-    explain: "No index of any kind on room is required; the constraint builds its own."
+    why: "No index of any kind on room is required; the constraint builds its own."
   - text: "A primary key on the table"
-    explain: "Unrelated to the constraint."
+    why: "Unrelated to the constraint."
   - text: "Nothing: both columns already work with GiST"
-    explain: "The range column does; the integer column does not until btree_gist is installed."
+    why: "The range column does; the integer column does not until btree_gist is installed."
 ```
 
 ```quiz
@@ -396,13 +396,13 @@ question: In the plan for a query ordering by the distance operator and taking f
 options:
   - text: "There is no sort node and the plan has an Order By line under the index scan naming the distance operator"
     correct: true
-    explain: "Order By under an index scan is the nearest-neighbour search. An Index Cond would be a narrowing condition; this is an ordering."
+    why: "Order By under an index scan is the nearest-neighbour search. An Index Cond would be a narrowing condition; this is an ordering."
   - text: "The limit node sits above the index scan"
-    explain: "A limit sits above whatever produced the rows, sorted or not."
+    why: "A limit sits above whatever produced the rows, sorted or not."
   - text: "The plan says Index Only Scan"
-    explain: "A different thing entirely, and not what the lesson's plan says."
+    why: "A different thing entirely, and not what the lesson's plan says."
   - text: "The index name appears in the plan"
-    explain: "It appears for any index scan, including one that then feeds a sort."
+    why: "It appears for any index scan, including one that then feeds a sort."
 ```
 
 ```quiz
@@ -411,13 +411,13 @@ question: A GiST plan reports rows removed by the index recheck. What happened?
 options:
   - text: "The index returned candidate rows whose summaries matched, and comparing the real values discarded the ones that did not"
     correct: true
-    explain: "A circle is summarised by a box, so a box that overlaps does not prove the circles do. The recheck is the access method being honest about an approximation."
+    why: "A circle is summarised by a box, so a box that overlaps does not prove the circles do. The recheck is the access method being honest about an approximation."
   - text: "The bitmap ran out of memory and stored page numbers instead of row numbers"
-    explain: "That is a lossy bitmap, and it is reported as lossy heap blocks, not as rows removed by the index recheck."
+    why: "That is a lossy bitmap, and it is reported as lossy heap blocks, not as rows removed by the index recheck."
   - text: "The statistics were out of date"
-    explain: "Statistics affect the estimate, not whether the index condition is exact."
+    why: "Statistics affect the estimate, not whether the index condition is exact."
   - text: "Other transactions had deleted the rows"
-    explain: "Dead rows are filtered by visibility, which is not reported on this line."
+    why: "Dead rows are filtered by visibility, which is not reported on this line."
 ```
 
 ```quiz
@@ -426,13 +426,13 @@ question: The catalog reports can_order as false for GiST, yet the lesson has a 
 options:
   - text: "can_order is about returning rows in the order of the indexed column, which GiST cannot do; ordering by a distance operator is a separate capability recorded separately"
     correct: true
-    explain: "A B-tree can be walked to produce sorted output; a GiST tree cannot. Nearest-neighbour search is a different thing, supported when the operator class supplies a distance function."
+    why: "A B-tree can be walked to produce sorted output; a GiST tree cannot. Nearest-neighbour search is a different thing, supported when the operator class supplies a distance function."
   - text: "The catalog is wrong"
-    explain: "Both statements are accurate about different capabilities."
+    why: "Both statements are accurate about different capabilities."
   - text: "The ordering came from the limit node"
-    explain: "A limit does not order anything."
+    why: "A limit does not order anything."
   - text: "The planner sorted the rows after the index scan"
-    explain: "There is no sort node in that plan, which is the whole point of it."
+    why: "There is no sort node in that plan, which is the whole point of it."
 ```
 
 ```quiz
@@ -441,13 +441,13 @@ question: What does MySQL do with a query ordering by the distance from a point 
 options:
   - text: "It scans the table, computes the distance for every row and sorts, because it has no nearest-neighbour search"
     correct: true
-    explain: "The plan shows the full scan with no key. That is the plan PostgreSQL produces only when index scans are disabled by hand."
+    why: "The plan shows the full scan with no key. That is the plan PostgreSQL produces only when index scans are disabled by hand."
   - text: "It uses the spatial index to walk the points nearest first"
-    explain: "The R-tree is used for containment and intersection, not for ordering by distance."
+    why: "The R-tree is used for containment and intersection, not for ordering by distance."
   - text: "It refuses the query"
-    explain: "The query runs and returns the right answer; it is only the plan that is expensive."
+    why: "The query runs and returns the right answer; it is only the plan that is expensive."
   - text: "It uses the index if the query has a limit"
-    explain: "The limit does not change the access path here."
+    why: "The limit does not change the access path here."
 ```
 
 ```quiz
@@ -456,13 +456,13 @@ question: What is an R-tree in SQLite?
 options:
   - text: "A virtual table you create and keep in step with the real table yourself, queried by its own name"
     correct: true
-    explain: "It has four shadow tables for storage and no connection to any column of a real table. Nothing updates it when the real table changes."
+    why: "It has four shadow tables for storage and no connection to any column of a real table. Nothing updates it when the real table changes."
   - text: "An index type named in a create index statement"
-    explain: "The parser rejects a using clause naming it; there is no syntax for attaching one to a column."
+    why: "The parser rejects a using clause naming it; there is no syntax for attaching one to a column."
   - text: "The default index type for numeric columns"
-    explain: "SQLite has one index type and it is a B-tree."
+    why: "SQLite has one index type and it is a B-tree."
   - text: "A compile-time alias for GiST"
-    explain: "SQLite has no GiST. The module list has no entry by that name."
+    why: "SQLite has no GiST. The module list has no entry by that name."
 ```
 
 ```mistakes

@@ -1555,7 +1555,7 @@ question: An application starts failing with an error saying a table cannot be u
 options:
   - text: The table is in a publication whose update flag is on, and that alone is enough
     correct: true
-    explain: The condition the server checks is that the table publishes updates, not that anything is subscribed. A publication is a catalog row, and a FOR ALL TABLES publication created for a migration that never happened will do this to every table with no primary key.
+    why: The condition the server checks is that the table publishes updates, not that anything is subscribed. A publication is a catalog row, and a FOR ALL TABLES publication created for a migration that never happened will do this to every table with no primary key.
   - text: A subscription must exist somewhere for that error to be possible
     why: Nothing in the check looks for a subscriber. The publication's flags and the table's identity are both local facts on the publisher.
   - text: The table must be in a FOR ALL TABLES publication specifically
@@ -1570,7 +1570,7 @@ question: What is the real difference between a publication created FOR ALL TABL
 options:
   - text: FOR ALL TABLES is a rule the server evaluates, so it covers tables created afterwards, while a named publication is a list of catalog rows that does not change
     correct: true
-    explain: pg_publication_tables lists both the same way, which hides the difference until somebody creates a table. The rule picks it up and the list does not.
+    why: pg_publication_tables lists both the same way, which hides the difference until somebody creates a table. The rule picks it up and the list does not.
   - text: A named publication picks up new tables too, once the subscription is refreshed
     why: A refresh compares the publication's list with the subscription's. If the table was never added to the publication, there is nothing to find.
   - text: FOR ALL TABLES writes one pg_publication_rel row per table when it is created
@@ -1585,7 +1585,7 @@ question: A subscription is created against a publication holding one table of t
 options:
   - text: All two thousand rows, copied by a table synchronization worker through a temporary slot of its own on the publisher
     correct: true
-    explain: The initial synchronization is the thing streaming replication cannot do. The temporary slot is named for the subscription and the relation, and the handover from copy to stream is why the worker records the position where the copy ended.
+    why: The initial synchronization is the thing streaming replication cannot do. The temporary slot is named for the subscription and the relation, and the handover from copy to stream is why the worker records the position where the copy ended.
   - text: No rows, because a subscription only carries changes made after it was created
     why: That is what copy_data set to false does, and it is not the default. The default copies the table as it is now.
   - text: All two thousand rows, because the subscriber ran a pg_dump of the publisher behind the scenes
@@ -1600,7 +1600,7 @@ question: A column is added to a published table on the publisher and nothing is
 options:
   - text: The next change to that table stops the whole subscription with an error saying the target relation is missing a replicated column
     correct: true
-    explain: The publisher sends every column the table now has, and the apply worker will not apply a row it cannot place. It retries every five seconds until the column exists, and then applies the row that was stuck.
+    why: The publisher sends every column the table now has, and the apply worker will not apply a row it cannot place. It retries every five seconds until the column exists, and then applies the row that was stuck.
   - text: The subscriber adds the column itself, because the ALTER TABLE is in the log
     why: Data definition is not replicated by Postgres logical replication. The statement is in the log as a catalog change, and the decoder does not emit it.
   - text: That table stops replicating and the rest of the subscription carries on
@@ -1615,7 +1615,7 @@ question: A table is added to a publication that already has a subscriber. Repli
 options:
   - text: The subscription has its own list of synchronized tables, and only ALTER SUBSCRIPTION with REFRESH PUBLICATION adds to it
     correct: true
-    explain: The apply worker reads changes for a table that is not in pg_subscription_rel and drops them. A refresh adds the table, starts a synchronization worker and copies it as it is now, which also means the changes missed in the meantime are never replayed.
+    why: The apply worker reads changes for a table that is not in pg_subscription_rel and drops them. A refresh adds the table, starts a synchronization worker and copies it as it is now, which also means the changes missed in the meantime are never replayed.
   - text: The publication's table list is cached until the subscriber reconnects
     why: Disabling and enabling the subscription does not help. The missing piece is a row in pg_subscription_rel on the subscriber, and only a refresh writes one.
   - text: A table can only be added to a publication before anybody subscribes to it
@@ -1630,7 +1630,7 @@ question: A subscriber has been replicating a table with a bigserial primary key
 options:
   - text: The sequences have to be set by hand, because the subscriber's own sequence has never moved
     correct: true
-    explain: Sequence values arrive as data in the id column, not as sequence changes, so the subscriber's sequence is wherever initdb and the CREATE TABLE left it. The first local insert asks for id 1 and collides with every row already there.
+    why: Sequence values arrive as data in the id column, not as sequence changes, so the subscriber's sequence is wherever initdb and the CREATE TABLE left it. The first local insert asks for id 1 and collides with every row already there.
   - text: Nothing, since the sequence is part of the table and arrived with it
     why: A sequence is a separate relation with its own state, and that state is not decoded or sent.
   - text: The subscription has to be dropped before the subscriber can accept writes
@@ -1645,7 +1645,7 @@ question: A row is written on the subscriber, then the publisher writes a row wi
 options:
   - text: Logs the conflict as insert_exists and retries the same transaction every five seconds for ever, while the publisher's slot keeps holding the log
     correct: true
-    explain: The retry interval is wal_retrieve_retry_interval and five seconds is the default. Nothing times out and nothing is skipped, so a conflicted subscription is also a disk filling up on the publisher.
+    why: The retry interval is wal_retrieve_retry_interval and five seconds is the default. Nothing times out and nothing is skipped, so a conflicted subscription is also a disk filling up on the publisher.
   - text: Skips the transaction after a few attempts and carries on
     why: Nothing in Postgres gives up on a transaction by itself. Skipping is a setting you apply by hand, with the exact finish position of the transaction.
   - text: Disables the subscription and stops
@@ -1660,7 +1660,7 @@ question: A row is deleted on the subscriber only, and then updated on the publi
 options:
   - text: The conflict is logged as update_missing and counted, replication carries on, and the row is missing on the subscriber for ever
     correct: true
-    explain: An update that finds no row is a no-op in SQL and the apply worker treats it as one. Nothing is retried, nothing errors, and the counters in pg_stat_subscription_stats are the only record that the two copies have diverged.
+    why: An update that finds no row is a no-op in SQL and the apply worker treats it as one. Nothing is retried, nothing errors, and the counters in pg_stat_subscription_stats are the only record that the two copies have diverged.
   - text: The apply worker errors and retries until the row is put back
     why: Only the conflicts that violate a constraint are errors. A missing row for an update or a delete is not one.
   - text: The publisher's row is inserted on the subscriber, since the update carried the whole new row
@@ -1675,7 +1675,7 @@ question: What does a fresh MySQL replica do when it is pointed at a source with
 options:
   - text: It asks for every transaction the source has ever recorded and replays them, building the databases and tables itself, so a source whose binary logs have expired cannot bring up a new replica at all
     correct: true
-    explain: MySQL has no initial copy. Replaying the log from the beginning is why data definition arrives too, and it is why every real MySQL replica is built from a dump or a clone and then told where to start.
+    why: MySQL has no initial copy. Replaying the log from the beginning is why data definition arrives too, and it is why every real MySQL replica is built from a dump or a clone and then told where to start.
   - text: It copies the source's current contents table by table and then starts applying changes
     why: That is a Postgres subscription. MySQL ships only the log, which is also why the schema arrives with it.
   - text: It applies only transactions committed after the replica was configured
@@ -1688,7 +1688,6 @@ options:
 id: lr-publish
 title: A publication and a subscription
 folder: /home/learner/lab/lr-publish
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-publish
   rm -f /home/learner/lab/lr-publish/pub.txt /home/learner/lab/lr-publish/copied.txt /home/learner/lab/lr-publish/arrived.txt /home/learner/lab/lr-publish/refused.txt
@@ -1758,7 +1757,6 @@ checks:
 id: lr-identity
 title: Four ways to identify a row
 folder: /home/learner/lab/lr-identity
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-identity
   rm -f /home/learner/lab/lr-identity/letters.txt /home/learner/lab/lr-identity/refused.txt /home/learner/lab/lr-identity/nonunique.txt /home/learner/lab/lr-identity/works.txt
@@ -1825,7 +1823,6 @@ checks:
 id: lr-conflict
 title: A conflict, and the two kinds that are not errors
 folder: /home/learner/lab/lr-conflict
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-conflict
   rm -f /home/learner/lab/lr-conflict/conflict.txt /home/learner/lab/lr-conflict/detail.txt /home/learner/lab/lr-conflict/repaired.txt /home/learner/lab/lr-conflict/missing.txt

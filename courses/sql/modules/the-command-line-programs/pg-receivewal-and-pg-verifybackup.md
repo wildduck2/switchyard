@@ -1486,7 +1486,7 @@ question: pg_receivewal has been streaming into an empty directory for a few sec
 options:
   - text: One file of sixteen megabytes whose name ends in the partial suffix
     correct: true
-    explain: The program creates the segment file at its full size before it writes anything into it, so the file system has already found the space and a later write cannot fail for want of it. The suffix stays on the name until the last byte of that segment has arrived, so a few seconds of streaming leaves one preallocated file with the suffix still on it.
+    why: The program creates the segment file at its full size before it writes anything into it, so the file system has already found the space and a later write cannot fail for want of it. The suffix stays on the name until the last byte of that segment has arrived, so a few seconds of streaming leaves one preallocated file with the suffix still on it.
   - text: One file as large as the log that has arrived so far, growing as it streams
     why: That is what a compressed stream produces, because a compressed file cannot be preallocated. An uncompressed segment is written at its full size first and then filled in place.
   - text: Nothing yet, because the program only writes a file once a segment is complete
@@ -1501,7 +1501,7 @@ question: A recovery is handed a directory that pg_receivewal wrote. The last fi
 options:
   - text: Nothing reads it, so the log it contains is not replayed
     correct: true
-    explain: The suffix exists precisely so that a half-received segment does not look like a segment. Nothing in PostgreSQL will read a file with it, so the records inside the partial file are invisible to a recovery until somebody renames the file, which is a decision a person makes and not something a program does for them.
+    why: The suffix exists precisely so that a half-received segment does not look like a segment. Nothing in PostgreSQL will read a file with it, so the records inside the partial file are invisible to a recovery until somebody renames the file, which is a decision a person makes and not something a program does for them.
   - text: It is replayed up to the last valid record, since the server stops at the first bad one anyway
     why: That is what happens to the segment a running server is writing, inside its own log directory. A file carrying the partial suffix is not opened at all.
   - text: The recovery refuses to start, because the directory contains a file it cannot understand
@@ -1516,7 +1516,7 @@ question: pg_receivewal is streaming with a slot and without the synchronous opt
 options:
   - text: At the last segment boundary, with an offset of zero into its segment
     correct: true
-    explain: Without the synchronous option the program acknowledges a position to the server only when it has finished a segment, so between boundaries the slot sits at the last one. The consequence is that the server keeps one more segment than the archive strictly needs, which costs a segment of disk and saves a great many acknowledgement round trips.
+    why: Without the synchronous option the program acknowledges a position to the server only when it has finished a segment, so between boundaries the slot sits at the last one. The consequence is that the server keeps one more segment than the archive strictly needs, which costs a segment of disk and saves a great many acknowledgement round trips.
   - text: At the last byte the program has written to disk
     why: That is what the synchronous option produces. Without it the acknowledgement waits for a segment boundary.
   - text: At the last byte the server has written, since the slot tracks the server
@@ -1531,7 +1531,7 @@ question: A pg_receivewal target directory contains a file named like a segment 
 options:
   - text: Prints a warning naming the file and its size, skips it, streams normally and exits zero
     correct: true
-    explain: The program will not guess at a file it cannot understand and will not stop because of one, so the file is left untouched and the stream carries on. The practical consequence is that a monitoring check around this program has to read its warnings, because a directory full of truncated segments produces one warning each and a status of zero every time.
+    why: The program will not guess at a file it cannot understand and will not stop because of one, so the file is left untouched and the stream carries on. The practical consequence is that a monitoring check around this program has to read its warnings, because a directory full of truncated segments produces one warning each and a status of zero every time.
   - text: Deletes the file and recreates it at the full size
     why: The program never removes a file from the target directory. A file it cannot account for is left exactly as it found it.
   - text: Exits with a status of one, since a malformed segment makes the archive unusable
@@ -1546,7 +1546,7 @@ question: A backup manifest is edited by hand to change one checksum so that a d
 options:
   - text: Manifest checksum mismatch, before it looks at any backup file
     correct: true
-    explain: The last field of the manifest is a SHA-256 over everything above it, so any change anywhere in the file is caught by that one comparison. There is no option that skips the check, which is the right design for the file an entire verification depends on, and it is also why a manifest cannot be regenerated after the fact.
+    why: The last field of the manifest is a SHA-256 over everything above it, so any change anywhere in the file is caught by that one comparison. There is no option that skips the check, which is the right design for the file an entire verification depends on, and it is also why a manifest cannot be regenerated after the fact.
   - text: Backup successfully verified, because the edited checksum now matches the file
     why: The per-file checksum would match, but the manifest's own checksum would not, and that is tested first.
   - text: A checksum mismatch for the file whose entry was edited
@@ -1561,7 +1561,7 @@ question: pg_verifybackup is run with the option that skips checksum verificatio
 options:
   - text: That every file in the manifest is present at the right size and no file on disk is unaccounted for
     correct: true
-    explain: Skipping checksums removes the only part of the verification that reads file contents, so what is left is the names and the sizes, plus the log range check. That is seconds instead of hours on a large backup, and it catches a truncation or a missing file, and it cannot catch a single flipped byte anywhere in the backup.
+    why: Skipping checksums removes the only part of the verification that reads file contents, so what is left is the names and the sizes, plus the log range check. That is seconds instead of hours on a large backup, and it catches a truncation or a missing file, and it cannot catch a single flipped byte anywhere in the backup.
   - text: That the backup is byte for byte what the server wrote
     why: That is what the checksums prove, and they are exactly what was skipped.
   - text: Nothing at all, since the option turns the program into a no-op
@@ -1576,7 +1576,7 @@ question: A base backup is taken with the option that includes no log at all. pg
 options:
   - text: It fails, because the manifest names a range of log and there is no log in the backup to read
     correct: true
-    explain: The failure is not damage. A manifest always records the range of log the backup needs, and a backup taken without the log cannot satisfy that on its own. The fix is one of two options, either pointing the wal-directory option at an archive that holds the range, or skipping the log check entirely because it was verified elsewhere.
+    why: The failure is not damage. A manifest always records the range of log the backup needs, and a backup taken without the log cannot satisfy that on its own. The fix is one of two options, either pointing the wal-directory option at an archive that holds the range, or skipping the log check entirely because it was verified elsewhere.
   - text: It verifies successfully, since the backup has no log files to check
     why: The absence of the files is the failure. The manifest still asks for the range.
   - text: It fails with a checksum mismatch on the manifest
@@ -1591,7 +1591,7 @@ question: pg_verifybackup is run on a backup whose log range cannot be read, and
 options:
   - text: pg_waldump, because pg_verifybackup runs it to check the log range rather than parsing the log itself
     correct: true
-    explain: The log check is delegated, which has two consequences worth knowing. It needs pg_waldump to be installed and to be a version that understands the log it is given, and the error text you will be reading when a log check fails is that program's error text and not this one's.
+    why: The log check is delegated, which has two consequences worth knowing. It needs pg_waldump to be installed and to be a version that understands the log it is given, and the error text you will be reading when a log check fails is that program's error text and not this one's.
   - text: pg_basebackup, because the manifest records which program wrote the backup
     why: The manifest records no such thing, and the backup program is not run during a verification.
   - text: pg_receivewal, because the log range is checked by streaming it again
@@ -1606,7 +1606,7 @@ question: mysqlbinlog is copying a server's binary log files as they are written
 options:
   - text: Any promise from the server that a log file will survive until the client has copied it
     correct: true
-    explain: There is no slot. The server will purge a rotated binary log file whenever it is told to or whenever the expiry time has passed, and nothing checks whether a connected client has the file yet. The nearest thing is an expiry setting measured in time, which is thirty days by default, and a time is not a promise to any particular client.
+    why: There is no slot. The server will purge a rotated binary log file whenever it is told to or whenever the expiry time has passed, and nothing checks whether a connected client has the file yet. The nearest thing is an expiry setting measured in time, which is thirty days by default, and a time is not a promise to any particular client.
   - text: The ability to read the archived files later without a server
     why: That is the one thing this program has and pg_receivewal does not, since the files it writes are in the format the same program reads.
   - text: Files in the same format the server uses
@@ -1618,7 +1618,6 @@ options:
 id: rv-stream
 title: A stream, a slot and a segment that completes
 folder: /home/learner/lab/rv-stream
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-stream
   rm -f /home/learner/lab/rv-stream/stream.txt /home/learner/lab/rv-stream/slot.txt /home/learner/lab/rv-stream/segment.txt /home/learner/lab/rv-stream/refusals.txt
@@ -1742,7 +1741,6 @@ checks:
 id: rv-verify
 title: A manifest and the four kinds of difference
 folder: /home/learner/lab/rv-verify
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-verify
   rm -f /home/learner/lab/rv-verify/manifest.txt /home/learner/lab/rv-verify/damage.txt /home/learner/lab/rv-verify/ignored.txt /home/learner/lab/rv-verify/refusals.txt
@@ -1887,7 +1885,6 @@ checks:
 id: rv-engines
 title: A backup with no log, a tar backup and two other engines
 folder: /home/learner/lab/rv-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-engines
   rm -f /home/learner/lab/rv-engines/nolog.txt /home/learner/lab/rv-engines/tar.txt /home/learner/lab/rv-engines/engines.txt /home/learner/lab/rv-engines/sqlite.txt

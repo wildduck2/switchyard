@@ -666,16 +666,12 @@ solution: |
 id: emb-why-no-shell
 question: "Your code builds the string `git -C /srv/repo log -- \"$path\"` and runs it with a shell, carefully quoting `$path` first. What is still wrong?"
 options:
-  - id: a
-    text: "The shell is a second parser you cannot escape your way out of; passing an argument list removes it, and then no quoting is needed at all"
+  - text: "The shell is a second parser you cannot escape your way out of; passing an argument list removes it, and then no quoting is needed at all"
     correct: true
-  - id: b
-    text: "Nothing, as long as the quoting handles spaces — those are the only characters a shell treats specially in an argument"
-  - id: c
-    text: "`-C` does not work when the command goes through a shell, so the repository has to be selected with `cd` instead"
-  - id: d
-    text: "The shell discards Git's exit status, so the status has to be captured separately"
-explanation: |
+  - text: "Nothing, as long as the quoting handles spaces — those are the only characters a shell treats specially in an argument"
+  - text: "`-C` does not work when the command goes through a shell, so the repository has to be selected with `cd` instead"
+  - text: "The shell discards Git's exit status, so the status has to be captured separately"
+explain: |
   Quoting is a patch over the real problem, which is that two parsers are reading your arguments and only one of them is Git's. The shell has opinions about `$`, backticks, `*`, `?`, `;`, `&`, newlines, and whitespace, and the set of characters it cares about is a property of the shell rather than of your data. A file legitimately named with a dollar sign in it — which the fixture has — breaks the careful version in a way the author never tested. Passing a list of arguments to the spawn call, with no shell in between, means every element arrives at Git byte for byte. In Python that is `subprocess` without `shell=True`; everywhere else it is whichever call takes an argument vector.
 ```
 
@@ -683,16 +679,12 @@ explanation: |
 id: emb-rename-records
 question: "Your parser splits `git status --porcelain=v2 -z` on NUL and treats each piece as one entry. A rename appears, and the file count is one too high. Why?"
 options:
-  - id: a
-    text: "A rename is two records: the entry itself, ending with the new path, and then the old path as a record of its own"
+  - text: "A rename is two records: the entry itself, ending with the new path, and then the old path as a record of its own"
     correct: true
-  - id: b
-    text: "The rename entry is terminated with two NULs, so the split produces an empty record that must be discarded"
-  - id: c
-    text: "Version 2 reports a rename as a deletion and an addition, and the parser counted both"
-  - id: d
-    text: "The old path is appended to the entry after a tab, and splitting on NUL leaves it attached"
-explanation: |
+  - text: "The rename entry is terminated with two NULs, so the split produces an empty record that must be discarded"
+  - text: "Version 2 reports a rename as a deletion and an addition, and the parser counted both"
+  - text: "The old path is appended to the entry after a tab, and splitting on NUL leaves it attached"
+explain: |
   In version 2 a rename or copy entry — the ones beginning with `2` — is followed by a second NUL-terminated record holding the original path. The design is deliberate: both paths can contain any byte except NUL, so neither can be embedded in the other with a separator, and giving the old path its own record is the only unambiguous way. A parser has to recognise `2` and consume the next record itself. The tab-separated form in the question is real, but it belongs to version 1 without `-z`, where the entry reads `R  old -> new` and the arrow is just as unparseable as it looks.
 ```
 
@@ -700,16 +692,12 @@ explanation: |
 id: emb-exit-128
 question: "Your wrapper logs every non-zero exit from Git as an error. Which call will fill the log with nothing worth reading?"
 options:
-  - id: a
-    text: "`git cat-file -e <id>`, whose exit status is the answer — 1 simply means the object is not there"
+  - text: "`git cat-file -e <id>`, whose exit status is the answer — 1 simply means the object is not there"
     correct: true
-  - id: b
-    text: "`git -C /missing status`, which exits 128 because the path does not exist"
-  - id: c
-    text: "`git push`, which exits 1 when the remote rejects a non-fast-forward update"
-  - id: d
-    text: "`git commit`, which exits 1 when the message is empty"
-explanation: |
+  - text: "`git -C /missing status`, which exits 128 because the path does not exist"
+  - text: "`git push`, which exits 1 when the remote rejects a non-fast-forward update"
+  - text: "`git commit`, which exits 1 when the message is empty"
+explain: |
   Some Git commands answer a yes-or-no question with their exit status and print nothing at all: `cat-file -e`, `merge-base --is-ancestor`, `diff --quiet`, `check-ignore -q`, and `rev-parse --verify --quiet`. For those, 1 is the answer `no`, with no message because there is nothing wrong. 128 is Git's status for refusing — a bad repository, a bad argument, a bad reference — and it almost always comes with a sentence on standard error that is worth logging and often worth showing the user. The habit to build is to decide, per command, what each status means, and the clue is whether the command prints anything when it fails.
 ```
 
@@ -717,15 +705,11 @@ explanation: |
 id: emb-optional-locks
 question: "A dashboard polls `git status` on a shared checkout every few seconds. Developers start seeing `Unable to create '.git/index.lock': File exists`. What fixes it?"
 options:
-  - id: a
-    text: "Set `GIT_OPTIONAL_LOCKS=0` for the dashboard, so its reads stop refreshing the index and stop taking the lock"
+  - text: "Set `GIT_OPTIONAL_LOCKS=0` for the dashboard, so its reads stop refreshing the index and stop taking the lock"
     correct: true
-  - id: b
-    text: "Give the dashboard a read-only checkout of its own, because `git status` cannot be made not to write"
-  - id: c
-    text: "Remove `.git/index.lock` from a cron job, since the file is only ever a leftover"
-  - id: d
-    text: "Run the dashboard's `git status` with `--porcelain`, which is the read-only output mode"
-explanation: |
+  - text: "Give the dashboard a read-only checkout of its own, because `git status` cannot be made not to write"
+  - text: "Remove `.git/index.lock` from a cron job, since the file is only ever a leftover"
+  - text: "Run the dashboard's `git status` with `--porcelain`, which is the read-only output mode"
+explain: |
   `git status` refreshes the index as a side effect — it re-stats the working tree and saves what it learned, which makes the next command faster and which is a write that takes `.git/index.lock`. A process doing that every few seconds will sooner or later hold the lock at the moment a human runs `git add`. `GIT_OPTIONAL_LOCKS=0` tells Git to skip any sub-operation that would need a lock, which turns the status into a genuine read, at the cost of the caching it would have done. `--porcelain` changes the output format and nothing else. Deleting a lock file that a live process is holding is how two writers corrupt an index.
 ```

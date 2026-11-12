@@ -328,7 +328,7 @@ question: "A program runs `\"select * from accounts where username = '\" + name 
 options:
   - text: "The quotation mark in the value closes the string, and the rest is pasted into the query as syntax the server then parses and runs."
     correct: true
-    explain: "Concatenation puts the value into the text before the server sees it, so the parser cannot tell the attacker's SQL from the program's."
+    why: "Concatenation puts the value into the text before the server sees it, so the parser cannot tell the attacker's SQL from the program's."
   - text: "PostgreSQL evaluates `'1'='1'` as a special always-true keyword that bypasses the where clause."
     why: "There is no special keyword. `'1'='1'` is an ordinary comparison; the problem is that it became part of the statement at all."
   - text: "The driver detected a login attempt and returned every row as a fallback."
@@ -343,7 +343,7 @@ question: "The same `' or '1'='1` is sent to `cur.execute(\"select * from accoun
 options:
   - text: "The server looks for an account whose username is the literal string `' or '1'='1` and returns nothing."
     correct: true
-    explain: "The statement is parsed with `$1` still a hole. The value arrives afterwards as data and can only be compared, never parsed."
+    why: "The statement is parsed with `$1` still a hole. The value arrives afterwards as data and can only be compared, never parsed."
   - text: "The driver raises a syntax error because the value contains a quotation mark."
     why: "A quotation mark in a bound value is ordinary data. The driver sends it verbatim in the Bind message with no error."
   - text: "The query still returns every row, because binding only escapes double quotes."
@@ -358,7 +358,7 @@ question: "You are reading the log of a query you suspect was injected. Which li
 options:
   - text: "A line beginning `statement:` whose text contains the literal value, rather than `execute <unnamed>:` whose text ends in `$1`."
     correct: true
-    explain: "`statement:` is the simple protocol logging the assembled text; `$1` in an `execute` line means the value was sent separately and never pasted in."
+    why: "`statement:` is the simple protocol logging the assembled text; `$1` in an `execute` line means the value was sent separately and never pasted in."
   - text: "Any line that mentions the `accounts` table, because bound queries never name their tables."
     why: "Bound queries name their tables exactly as built ones do. The table name is not what distinguishes the two paths."
   - text: "A line with a longer duration, because injected queries always run slower."
@@ -373,7 +373,7 @@ question: "A query concatenates a numeric id: `\"... where id = \" + v`. Why is 
 options:
   - text: "Until the server reads it, the pasted value is text, so `0 or 1=1` is a valid boolean expression rather than a number."
     correct: true
-    explain: "Concatenation puts the characters into the statement; the server parses them as an expression. Only binding forces the value to be read as an integer and nothing else."
+    why: "Concatenation puts the characters into the statement; the server parses them as an expression. Only binding forces the value to be read as an integer and nothing else."
   - text: "Integer columns are immune to injection, so binding is only a style preference here."
     why: "The column type does not protect the statement. `0 or 1=1` never has to be a valid integer to inject via concatenation."
   - text: "Binding converts the number to a string, which is what makes it safe."
@@ -388,7 +388,7 @@ question: "A `LIKE` query is correctly bound, and a user sends `%` as the patter
 options:
   - text: "It is not injection - the value cannot change the statement - but `%` is a wildcard where `LIKE` already treats it as one, so you escape the wildcards in the value."
     correct: true
-    explain: "Binding stops the value being read as syntax; it does not stop it being meaningful where the query already treats it as meaningful. Escape `%` and `_` for a literal match."
+    why: "Binding stops the value being read as syntax; it does not stop it being meaningful where the query already treats it as meaningful. Escape `%` and `_` for a literal match."
   - text: "It is injection, and the fix is to bind the pattern, which this query failed to do."
     why: "The query was bound. The value could not alter the statement; it was simply a wildcard in a place that honours wildcards."
   - text: "It is injection, and the fix is to reject any input containing `%`."
@@ -403,7 +403,7 @@ question: "Hand-escaping doubles the quotation marks in a value instead of bindi
 options:
   - text: "Its correctness depends on server and client settings the application does not control, such as `standard_conforming_strings`, so a backslash can undo the doubling."
     correct: true
-    explain: "With conforming strings off, a backslash escapes the quote the doubling added. Binding does the quoting in the server with facts the application does not have."
+    why: "With conforming strings off, a backslash escapes the quote the doubling added. Binding does the quoting in the server with facts the application does not have."
   - text: "Doubling quotes is slower than binding, so it fails under load."
     why: "Speed is not the issue. Hand-escaping is fragile because it can be correct and then wrong when a setting changes, not because it is slow."
   - text: "Doubling quotes only works for the `app` role and not for superusers."
@@ -418,7 +418,7 @@ question: "You need to let users sort by a column they choose. Why can you not b
 options:
   - text: "A parameter is a value, so `order by $1` sorts by a constant; you whitelist the allowed column names and compose the identifier with `sql.Identifier`."
     correct: true
-    explain: "Identifiers are part of the statement's structure, not values. The safe pattern is to validate against a fixed set and quote the chosen name as an identifier."
+    why: "Identifiers are part of the statement's structure, not values. The safe pattern is to validate against a fixed set and quote the chosen name as an identifier."
   - text: "You can bind it, but only if you cast it with `%s::regclass` first."
     why: "A cast does not turn a value into an identifier. `order by $1::regclass` still does not sort by that column."
   - text: "You concatenate it directly, because column names cannot carry an injection."
@@ -433,7 +433,7 @@ question: "A value was bound correctly when it was stored. Later it is read back
 options:
   - text: "Binding is a property of each query, not of the data - a value is not clean because it was once stored safely, so the query that reads it back must bind it too."
     correct: true
-    explain: "This is second-order injection. The data carries no safety with it; every query that uses the value, in or out, has to parameterise it."
+    why: "This is second-order injection. The data carries no safety with it; every query that uses the value, in or out, has to parameterise it."
   - text: "The storage was done wrong, and binding on the way in should have sanitised the value permanently."
     why: "Binding on the way in was correct and does not sanitise the stored value; it only protects that one statement. The second query is where it failed."
   - text: "Reading from your own database is always safe, so this cannot really inject."
@@ -448,7 +448,7 @@ question: "An injected `union` reaches `salaries`, but the application's role ha
 options:
   - text: "It bounds the blast radius of an injection that binding did not stop - the attack still lands but can read only what the role is granted."
     correct: true
-    explain: "Defences fail independently. Binding prevents the injection; least privilege limits what a successful one can reach. Depth means beating every layer."
+    why: "Defences fail independently. Binding prevents the injection; least privilege limits what a successful one can reach. Depth means beating every layer."
   - text: "It prevents the injection itself, making binding unnecessary."
     why: "Least privilege does not stop the injection - the query was still malformed and ran. It only limits what the malformed query could read."
   - text: "It is irrelevant once you bind, because a bound application never has an injection to contain."
@@ -483,7 +483,6 @@ Least privilege is the layer that holds when binding has failed. A role that can
 id: si-t1
 title: "The attack, and the fix"
 folder: /home/learner/lab/si-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/si-t1
@@ -639,7 +638,6 @@ checks:
 id: si-t2
 title: "What binding does not cover"
 folder: /home/learner/lab/si-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/si-t2
@@ -783,7 +781,6 @@ checks:
 id: si-t3
 title: "Building SQL safely, and defence in depth"
 folder: /home/learner/lab/si-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/si-t3

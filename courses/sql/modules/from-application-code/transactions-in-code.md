@@ -180,7 +180,7 @@ question: "You open a psycopg connection, run one `INSERT`, and close the connec
 options:
   - text: "It is rolled back; a psycopg connection is not autocommit by default, so closing without committing discards the open transaction."
     correct: true
-    explain: "The first statement opens a transaction that stays open until you commit; closing the connection rolls it back, so forgetting to commit is a rollback, not a no-op."
+    why: "The first statement opens a transaction that stays open until you commit; closing the connection rolls it back, so forgetting to commit is a rollback, not a no-op."
   - text: "It is saved, because closing a connection flushes any pending work to disk."
     why: "Closing does the opposite: it rolls back the open transaction. Nothing is flushed on close; only `commit()` makes the work durable."
   - text: "It is saved, because individual statements autocommit unless you open a transaction explicitly."
@@ -195,7 +195,7 @@ question: "Inside `with conn.transaction():` your code inserts a row and then ra
 options:
   - text: "Nothing from that block; leaving it through an exception rolls its transaction back."
     correct: true
-    explain: "The block commits only when it ends normally; any exception leaving it triggers a rollback, so the inserted row is discarded."
+    why: "The block commits only when it ends normally; any exception leaving it triggers a rollback, so the inserted row is discarded."
   - text: "The row, because it was already executed before the exception was raised."
     why: "Executing a statement does not commit it. The block had not reached its end, so it rolled back, and the executed insert went with it."
   - text: "The row, but only if the exception is caught; an uncaught one would commit it."
@@ -210,7 +210,7 @@ question: "You nest one `with conn.transaction():` inside another. The inner blo
 options:
   - text: "The outer block's rows, but not the inner block's; a nested block is a savepoint, and the inner failure rolled back to it alone."
     correct: true
-    explain: "psycopg maps a nested transaction to a SAVEPOINT, so the inner failure does a ROLLBACK TO that savepoint and leaves the surrounding transaction intact."
+    why: "psycopg maps a nested transaction to a SAVEPOINT, so the inner failure does a ROLLBACK TO that savepoint and leaves the surrounding transaction intact."
   - text: "Nothing; the inner failure aborts the whole transaction including the outer block."
     why: "A savepoint is exactly what prevents that. The inner rollback is scoped to the savepoint, and the outer transaction keeps going."
   - text: "Everything, because catching the inner exception means it never affected the transaction."
@@ -225,7 +225,7 @@ question: "A connection's transaction status reads `INERROR` (the server calls i
 options:
   - text: "A statement in the open transaction failed; the transaction accepts nothing but a rollback until you end it."
     correct: true
-    explain: "An error poisons the transaction, so every later statement is refused with `25P02` until a ROLLBACK returns the connection to IDLE."
+    why: "An error poisons the transaction, so every later statement is refused with `25P02` until a ROLLBACK returns the connection to IDLE."
   - text: "The connection was dropped by the server and must be reopened."
     why: "The connection is alive, not dropped; `INERROR` is a live connection holding a failed transaction. A rollback, not a reconnect, clears it."
   - text: "The last statement is still running and you must wait for it."
@@ -240,7 +240,7 @@ question: "`pg_stat_activity` shows a session as `idle in transaction` with a tr
 options:
   - text: "The session holds its locks and its snapshot until the transaction ends, blocking other writers and holding back VACUUM."
     correct: true
-    explain: "Idle in transaction means no statement is running but a transaction is open, so everything it touched stays locked and its snapshot pins the cluster's horizon."
+    why: "Idle in transaction means no statement is running but a transaction is open, so everything it touched stays locked and its snapshot pins the cluster's horizon."
   - text: "It is harmless; an idle session consumes nothing until it runs a query."
     why: "An idle session consumes no CPU, but an idle transaction still holds locks and a snapshot, which is the cost that matters here."
   - text: "It means the session is leaking memory on the server."
@@ -255,7 +255,7 @@ question: "A connection pool hands one connection to a series of callers. One ca
 options:
   - text: "The next caller inherits a connection already in a transaction; a pool prevents it by rolling back on return."
     correct: true
-    explain: "State is not cleared automatically, so the next borrower sees INTRANS and the previous caller's uncommitted work until the pool resets the connection on return."
+    why: "State is not cleared automatically, so the next borrower sees INTRANS and the previous caller's uncommitted work until the pool resets the connection on return."
   - text: "The next caller gets a fresh transaction, because borrowing a connection resets it."
     why: "Borrowing does not reset anything on its own; that is why a pool must run a rollback or DISCARD on return. Otherwise state carries over."
   - text: "The next caller gets an error immediately, so the leak is caught."
@@ -270,7 +270,7 @@ question: "You run a statement on a non-autocommit connection, then try to set `
 options:
   - text: "It is refused, because a transaction is already open and the switch cannot decide its fate."
     correct: true
-    explain: "Autocommit is set while the connection is idle; once a statement has opened a transaction, the driver refuses to change the mode mid-flight."
+    why: "Autocommit is set while the connection is idle; once a statement has opened a transaction, the driver refuses to change the mode mid-flight."
   - text: "It succeeds and commits the open transaction as a side effect."
     why: "The driver does not quietly commit your transaction for you; it refuses the change. You decide autocommit before opening a transaction."
   - text: "It succeeds and rolls the open transaction back."
@@ -285,7 +285,7 @@ question: "A code path should only ever read. How do you make an accidental writ
 options:
   - text: "Mark the transaction read-only; a write then fails with `25006`, `cannot execute INSERT in a read-only transaction`."
     correct: true
-    explain: "A read-only transaction turns a stray write into an error before it happens, and it is the only kind of transaction a physical replica will run at all."
+    why: "A read-only transaction turns a stray write into an error before it happens, and it is the only kind of transaction a physical replica will run at all."
   - text: "Grant the role SELECT only; a write then fails with a read-only transaction error."
     why: "Revoking write privileges gives a permission error (`42501`), not a read-only transaction error, and does not help where the role must also write elsewhere."
   - text: "Set `statement_timeout` low so the write is cancelled."
@@ -300,7 +300,7 @@ question: "What single discipline prevents every leak in this lesson - the idle 
 options:
   - text: "One transaction per unit of work, opened late and ended early through a block, on a connection that is idle before and after."
     correct: true
-    explain: "Each leak is a transaction left open past its work; holding one only for the work and ending it through a block that commits or rolls back closes every gap."
+    why: "Each leak is a transaction left open past its work; holding one only for the work and ending it through a block that commits or rolls back closes every gap."
   - text: "Always use autocommit, so there is never an open transaction to leak."
     why: "Autocommit suits one-shot statements but cannot group work that must succeed or fail together. The discipline is scoping the transaction, not abolishing it."
   - text: "Open the transaction as early as possible so it is never forgotten."
@@ -333,7 +333,6 @@ Declare a read-only transaction on a path that should only read, and a stray wri
 id: tx-t1
 title: "The driver transaction model"
 folder: /home/learner/lab/tx-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t1
@@ -426,7 +425,6 @@ checks:
 id: tx-t2
 title: "What the server sees, and savepoints"
 folder: /home/learner/lab/tx-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t2
@@ -522,7 +520,6 @@ checks:
 id: tx-t3
 title: "The patterns that leak a transaction"
 folder: /home/learner/lab/tx-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t3

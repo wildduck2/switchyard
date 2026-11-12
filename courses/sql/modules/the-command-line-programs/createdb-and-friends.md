@@ -976,7 +976,7 @@ question: A run of createdb with the echo option prints two statements rather th
 options:
   - text: Because every one of these programs resets the search path on its own connection before doing the work it was asked for
     correct: true
-    explain: The first statement is a call that sets the search path to the empty string, which all four programs send so that no schema on the path can shadow a catalog name, and the second is the statement you asked for.
+    why: The first statement is a call that sets the search path to the empty string, which all four programs send so that no schema on the path can shadow a catalog name, and the second is the statement you asked for.
   - text: Because createdb always sends a comment statement as well
     why: A comment statement is sent only when a second argument was given, and then there are three.
   - text: Because the program sends the statement once to check it and once to run it
@@ -991,7 +991,7 @@ question: createdb has to be connected to a database in order to send CREATE DAT
 options:
   - text: The maintenance database, which is postgres by default and template1 when postgres cannot be connected to
     correct: true
-    explain: The fallback is silent, so a cluster whose template1 has been customised is a cluster where that fallback connection is not a plain one, and the option spelled with two words names a different maintenance database.
+    why: The fallback is silent, so a cluster whose template1 has been customised is a cluster where that fallback connection is not a plain one, and the option spelled with two words names a different maintenance database.
   - text: The database it is about to create, as soon as the statement has succeeded
     why: The connection has to exist before the statement is sent, and at that point the new database does not.
   - text: template1, since that is the template being copied
@@ -1006,7 +1006,7 @@ question: What is the second argument in a createdb run that was given a databas
 options:
   - text: A comment, which becomes a COMMENT ON DATABASE statement sent after the create
     correct: true
-    explain: The two statements are sent separately and not in a transaction, so the database can exist while the comment failed, and the comment is read back with the function for a shared object description.
+    why: The two statements are sent separately and not in a transaction, so the database can exist while the comment failed, and the comment is read back with the function for a shared object description.
   - text: A second database with that name
     why: Only the first argument is a name. A second one is a comment.
   - text: The owner of the new database
@@ -1021,7 +1021,7 @@ question: A setup script runs createdb with no name because the shell variable h
 options:
   - text: A database is created, named from the database environment variable if it is set and from the operating system user otherwise
     correct: true
-    explain: A missing name is not an error in any of these four programs, which is why a script building names from a variable should test the variable rather than wait for the program to complain.
+    why: A missing name is not an error in any of these four programs, which is why a script building names from a variable should test the variable rather than wait for the program to complain.
   - text: The program reports a missing argument and exits one
     why: There is no required argument. The name has a default and the default is used in silence.
   - text: Nothing is created and the program exits zero
@@ -1036,7 +1036,7 @@ question: A script runs dropdb against a port where no server is listening. What
 options:
   - text: One, which is the status every failure in these four programs gives
     correct: true
-    explain: The message comes from the client library rather than the server because no statement was sent, but the status is the same one a refused statement gives, so a script cannot tell the two apart from the status alone.
+    why: The message comes from the client library rather than the server because no statement was sent, but the status is the same one a refused statement gives, so a script cannot tell the two apart from the status alone.
   - text: Two, the way psql separates a connection failure from a statement failure
     why: psql does make that distinction. These four programs do not and exit one for everything.
   - text: Zero, since no statement was refused
@@ -1051,7 +1051,7 @@ question: A teardown script uses the interactive option of dropdb and the answer
 options:
   - text: A status of zero with the database still there
     correct: true
-    explain: That is the trap in the option, since the same zero comes back whether the database was dropped or spared, so a script that checks only the status has to count the database in the catalog to know what happened.
+    why: That is the trap in the option, since the same zero comes back whether the database was dropped or spared, so a script that checks only the status has to count the database in the catalog to know what happened.
   - text: A status of one, because nothing was dropped
     why: Nothing failed either. The program asked, was told no, and stopped, which it treats as success.
   - text: A status of two, as for a cancelled operation
@@ -1066,7 +1066,7 @@ question: createuser is given the membership option spelled with a lower case m,
 options:
   - text: It makes the existing role a member of the new one
     correct: true
-    explain: That option becomes a ROLE clause, which lists roles to be added as members of the role being created, and it is the direction people most often get backwards.
+    why: That option becomes a ROLE clause, which lists roles to be added as members of the role being created, and it is the direction people most often get backwards.
   - text: It makes the new role a member of the existing one
     why: That is the other option, spelled with a g, which becomes an IN ROLE clause.
   - text: It grants the existing role admin on the new one
@@ -1081,7 +1081,7 @@ question: createuser is run with the password option against a cluster that logs
 options:
   - text: In the server log, because the statement that carries it is logged in full
     correct: true
-    explain: The program hashes the password and sends a verifier rather than the password, which is the reason to use the option, but the verifier is in the statement and the statement is logged, and a verifier is enough to authenticate with.
+    why: The program hashes the password and sends a verifier rather than the password, which is the reason to use the option, but the verifier is in the statement and the statement is logged, and a verifier is enough to authenticate with.
   - text: Nowhere, since the program keeps the whole statement out of the log
     why: The program has no say in what the server logs. It sends an ordinary statement.
   - text: Nowhere, since hashing it means nothing sensitive reaches the server
@@ -1096,7 +1096,7 @@ question: A script runs the MySQL administration client to drop a database, with
 options:
   - text: It reads the end of file as a no, prints that it is aborting, and exits one
     correct: true
-    explain: That is why a script uses the force option, which drops the database and prints a line naming it, and it is also why the status is worth checking rather than the output.
+    why: That is why a script uses the force option, which drops the database and prints a line naming it, and it is also why the status is worth checking rather than the output.
   - text: It aborts and exits zero, the way dropdb does when it is answered no
     why: The two programs differ here. The MySQL one treats the abort as a failure.
   - text: It drops the database, because the question is only asked when there is a terminal
@@ -1109,7 +1109,6 @@ options:
 id: cf-what
 title: What the program sends
 folder: /home/learner/lab/cf-what
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cf-what
   rm -f /home/learner/lab/cf-what/echo.txt /home/learner/lab/cf-what/where.txt /home/learner/lab/cf-what/names.txt /home/learner/lab/cf-what/fail.txt
@@ -1186,7 +1185,6 @@ checks:
 id: cf-drop
 title: Dropping a database
 folder: /home/learner/lab/cf-drop
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cf-drop
   rm -f /home/learner/lab/cf-drop/ifex.txt /home/learner/lab/cf-drop/busy.txt /home/learner/lab/cf-drop/ask.txt /home/learner/lab/cf-drop/tmpl.txt
@@ -1263,7 +1261,6 @@ checks:
 id: cf-roles
 title: Roles from the shell
 folder: /home/learner/lab/cf-roles
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cf-roles
   rm -f /home/learner/lab/cf-roles/attrs.txt /home/learner/lab/cf-roles/member.txt /home/learner/lab/cf-roles/owned.txt /home/learner/lab/cf-roles/other.txt /home/learner/lab/cf-roles/s.db

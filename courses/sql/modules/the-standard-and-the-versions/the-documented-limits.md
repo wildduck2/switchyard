@@ -178,7 +178,7 @@ question: "Where can you read many of PostgreSQL's documented limits at runtime?
 options:
   - text: "From the standard view information_schema.sql_sizing, one row per limit with the server's value."
     correct: true
-    explain: "The SQL standard defines sql_sizing for exactly this; the server fills each row with its own value, so you query the limit instead of guessing it."
+    why: "The SQL standard defines sql_sizing for exactly this; the server fills each row with its own value, so you query the limit instead of guessing it."
   - text: "From a pg_limits system table you query like any other catalog."
     why: "There is no pg_limits; the queryable limits live in information_schema.sql_sizing, and the rest are in Appendix K of the manual."
   - text: "They are not exposed anywhere; you have to test them by trial and error."
@@ -193,7 +193,7 @@ question: "You create a table whose name is 78 bytes long. What happens?"
 options:
   - text: "The name is silently truncated to its first 63 bytes and the statement succeeds."
     correct: true
-    explain: "The identifier limit is 63 bytes, and an over-long name is truncated rather than rejected -- the CREATE succeeds with the shortened name and no error."
+    why: "The identifier limit is 63 bytes, and an over-long name is truncated rather than rejected -- the CREATE succeeds with the shortened name and no error."
   - text: "The statement fails with an error about the name being too long."
     why: "An over-long identifier is not rejected; it is truncated to 63 bytes and the statement succeeds, which is exactly what makes it dangerous."
   - text: "The full 78-byte name is stored; PostgreSQL has no identifier limit."
@@ -208,7 +208,7 @@ question: "What is the maximum number of columns a table can have, and is it a g
 options:
   - text: "1600, and it is an upper bound: wide column types can lower the effective limit, since a row must still fit its storage."
     correct: true
-    explain: "1600 is the hard cap, but a table of wide types can fail before reaching it because the row has to fit; the count is a ceiling, not a promise."
+    why: "1600 is the hard cap, but a table of wide types can fail before reaching it because the row has to fit; the count is a ceiling, not a promise."
   - text: "1600, and every table can always reach it regardless of column types."
     why: "1600 is the ceiling, but wide types lower the effective limit because a row must still fit; you cannot count on reaching 1600 with any types."
   - text: "There is no fixed limit on columns in a table."
@@ -223,7 +223,7 @@ question: "How many columns can a single index use, and what does crossing that 
 options:
   - text: "At most 32; an index that wide rarely helps a query, so being near the cap usually means the index design is wrong."
     correct: true
-    explain: "33 columns is refused with 54011; the planner uses the leading columns and the rest only bloat the index, so the fix is the design, not the limit."
+    why: "33 columns is refused with 54011; the planner uses the leading columns and the rest only bloat the index, so the fix is the design, not the limit."
   - text: "At most 32, and an index with 32 columns is a normal, efficient design."
     why: "32 is the cap, but an index that wide is almost never useful; nearing it is a design smell, not a goal."
   - text: "The same 1600 as a table."
@@ -238,7 +238,7 @@ question: "A column holds a 100000-character text value, far bigger than the 8 K
 options:
   - text: "A large value is stored out of line by TOAST, so a field can be far bigger than a page; the real field limit is 1 GB."
     correct: true
-    explain: "The 8 KB page is not the field limit; TOAST moves oversized values out of line, letting a single field grow to the documented 1 GB ceiling."
+    why: "The 8 KB page is not the field limit; TOAST moves oversized values out of line, letting a single field grow to the documented 1 GB ceiling."
   - text: "The 8 KB page is the field limit, so a 100000-character value cannot actually be stored."
     why: "The page is not the field limit; TOAST stores the value out of line, and it is kept in full -- the field limit is 1 GB."
   - text: "PostgreSQL silently truncates the value to fit the 8 KB page."
@@ -253,7 +253,7 @@ question: "You cross a documented limit -- too many columns, too many index colu
 options:
   - text: "Class 54, program_limit_exceeded -- the class that means a hard, documented limit was reached."
     correct: true
-    explain: "All three caps raise a code in class 54; seeing it means you asked for more than the server is built to give, not that the data is bad or the statement mistyped."
+    why: "All three caps raise a code in class 54; seeing it means you asked for more than the server is built to give, not that the data is bad or the statement mistyped."
   - text: "Class 23, integrity constraint violation."
     why: "Class 23 is a broken constraint on the data; a limit reached is class 54, program_limit_exceeded."
   - text: "Class 42, syntax error or access rule violation."
@@ -268,7 +268,7 @@ question: "You read information_schema.sql_sizing and a limit's reported value i
 options:
   - text: "No fixed limit is published for that sizing item -- not that the limit is actually zero."
     correct: true
-    explain: "A 0 in sql_sizing means the server reports no fixed value for that row; reading it as a real limit of zero would be a mistake."
+    why: "A 0 in sql_sizing means the server reports no fixed value for that row; reading it as a real limit of zero would be a mistake."
   - text: "The limit really is zero, so that feature is disabled."
     why: "A 0 means no fixed limit is reported for that item, not that the capability is turned off."
   - text: "The row is corrupt and should be ignored entirely."
@@ -283,7 +283,7 @@ question: "Of the limits in this lesson, which one is dangerous because it does 
 options:
   - text: "The 63-byte identifier limit -- an over-long name is truncated silently, so two long names can collide unnoticed."
     correct: true
-    explain: "Every structural cap raises class 54, but the identifier limit truncates without an error, so a long-name collision only surfaces later."
+    why: "Every structural cap raises class 54, but the identifier limit truncates without an error, so a long-name collision only surfaces later."
   - text: "The 1600-column table limit, which truncates the extra columns silently."
     why: "The table limit raises 54011; it does not silently drop columns. The quiet one is the identifier limit."
   - text: "The 1 GB field limit, which wraps a too-big value silently."
@@ -298,7 +298,7 @@ question: "You are approaching one of these documented limits. What is the right
 options:
   - text: "Change the shape of the data -- rows instead of columns, a value stored outside the row, fewer index columns -- because the limits are generous and nearing one usually means the design is wrong."
     correct: true
-    explain: "The caps are high enough that reaching one is a signal the model is off; the fix is almost always the design, not a request for a larger limit."
+    why: "The caps are high enough that reaching one is a signal the model is off; the fix is almost always the design, not a request for a larger limit."
   - text: "Recompile PostgreSQL with the limit raised."
     why: "These are documented limits you design around, not knobs to raise; nearing one is a sign to change the data's shape."
   - text: "Ignore it until the statement actually fails, then retry."
@@ -319,7 +319,6 @@ The limits are generous, so being near one is itself a signal that the data is s
 id: dl-t1
 title: "The documented limits and the names"
 folder: /home/learner/lab/dl-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/dl-t1
@@ -423,7 +422,6 @@ checks:
 id: dl-t2
 title: "The structural caps"
 folder: /home/learner/lab/dl-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/dl-t2
@@ -517,7 +515,6 @@ checks:
 id: dl-t3
 title: "The field, what to do, and the rule"
 folder: /home/learner/lab/dl-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/dl-t3

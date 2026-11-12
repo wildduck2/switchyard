@@ -448,62 +448,46 @@ solution: |
 id: patterns-add-refused
 question: "`git add docs/handbook.md` prints that the path is outside the sparse-checkout definition and will not be updated in the index. What is the right response?"
 options:
-  - id: a
-    text: "Disable the sparse checkout, stage the file, and turn it back on."
-  - id: b
-    text: "Stage it with `git add --sparse`, which says you mean to touch a path the rules exclude."
+  - text: "Disable the sparse checkout, stage the file, and turn it back on."
+  - text: "Stage it with `git add --sparse`, which says you mean to touch a path the rules exclude."
     correct: true
-  - id: c
-    text: "Delete the file; it should not be there."
-  - id: d
-    text: "Run `git sparse-checkout reapply` first, then stage it."
-explanation: "The refusal is a guard, not a failure: it stops a tool from quietly recording changes to paths the rules say you are not working on. `--sparse` is the way to say it was deliberate. Reapply would not help — it leaves unmerged paths alone precisely so this content is not lost."
+  - text: "Delete the file; it should not be there."
+  - text: "Run `git sparse-checkout reapply` first, then stage it."
+explain: "The refusal is a guard, not a failure: it stops a tool from quietly recording changes to paths the rules say you are not working on. `--sparse` is the way to say it was deliberate. Reapply would not help — it leaves unmerged paths alone precisely so this content is not lost."
 ```
 
 ```quiz
 id: patterns-merge-materialises
 question: "A merge in a sparse checkout touches a file outside the cone. What happens to that file?"
 options:
-  - id: a
-    text: "The merge refuses to start until the sparse rules are widened."
-  - id: b
-    text: "The merge skips the path and records the result in the index only."
-  - id: c
-    text: "A clean merge updates the index and leaves the file skipped; a conflicting one is written out to disk so it can be resolved."
+  - text: "The merge refuses to start until the sparse rules are widened."
+  - text: "The merge skips the path and records the result in the index only."
+  - text: "A clean merge updates the index and leaves the file skipped; a conflicting one is written out to disk so it can be resolved."
     correct: true
-  - id: d
-    text: "The merge writes every path it touches to disk, conflicting or not."
-explanation: "Only the conflict forces a file onto the disk, because a conflict needs a human and a human needs the file. The clean merge in the same operation stays staged and invisible — a change to a file that is not on disk."
+  - text: "The merge writes every path it touches to disk, conflicting or not."
+explain: "Only the conflict forces a file onto the disk, because a conflict needs a human and a human needs the file. The clean merge in the same operation stays staged and invisible — a change to a file that is not on disk."
 ```
 
 ```quiz
 id: patterns-reapply-unmerged
 question: "`git sparse-checkout reapply` runs while a conflict is unresolved. What does it do with the conflicted path?"
 options:
-  - id: a
-    text: "Removes it, since the rules exclude it."
-  - id: b
-    text: "Leaves it in place, names it in a warning, and exits successfully."
+  - text: "Removes it, since the rules exclude it."
+  - text: "Leaves it in place, names it in a warning, and exits successfully."
     correct: true
-  - id: c
-    text: "Refuses to run at all until the conflict is resolved."
-  - id: d
-    text: "Resolves the conflict in favour of the index."
-explanation: "The conflicted content is in no commit. Removing the file would destroy it, so reapply does everything else it can, says which path it skipped, and suggests running it again afterwards."
+  - text: "Refuses to run at all until the conflict is resolved."
+  - text: "Resolves the conflict in favour of the index."
+explain: "The conflicted content is in no commit. Removing the file would destroy it, so reapply does everything else it can, says which path it skipped, and suggests running it again afterwards."
 ```
 
 ```quiz
 id: patterns-cone-vs-raw
 question: "What can raw patterns do that cone mode cannot?"
 options:
-  - id: a
-    text: "Select more than one directory."
-  - id: b
-    text: "Select a directory nested inside another."
-  - id: c
-    text: "Exclude a single file from a directory that is otherwise kept."
+  - text: "Select more than one directory."
+  - text: "Select a directory nested inside another."
+  - text: "Exclude a single file from a directory that is otherwise kept."
     correct: true
-  - id: d
-    text: "Keep the files at the top level of the repository."
-explanation: "Cone mode selects whole directories and always keeps the top-level files, which is what lets Git decide membership by walking directories. Raw patterns are gitignore patterns with negations, matched in order against every path — more expressive, and more expensive on every command that has to ask."
+  - text: "Keep the files at the top level of the repository."
+explain: "Cone mode selects whole directories and always keeps the top-level files, which is what lets Git decide membership by walking directories. Raw patterns are gitignore patterns with negations, matched in order against every path — more expressive, and more expensive on every command that has to ask."
 ```

@@ -578,16 +578,12 @@ solution: |
 id: bub-hidden-refs
 question: "After a clone with `--bundle-uri`, `git for-each-ref` shows `refs/bundles/heads/main` at an older commit than `refs/heads/main`. What is that ref for?"
 options:
-  - id: a
-    text: "It records what arrived in the bundle, in a namespace `git branch -a` does not show — the clone then asked the server only for what was missing above it"
+  - text: "It records what arrived in the bundle, in a namespace `git branch -a` does not show — the clone then asked the server only for what was missing above it"
     correct: true
-  - id: b
-    text: "It is a leftover that should be deleted: the bundle's refs are only needed during the clone"
-  - id: c
-    text: "It is the tip of a shallow boundary created by the bundle"
-  - id: d
-    text: "It means the bundle was applied but the server fetch failed, so the clone is incomplete"
-explanation: |
+  - text: "It is a leftover that should be deleted: the bundle's refs are only needed during the clone"
+  - text: "It is the tip of a shallow boundary created by the bundle"
+  - text: "It means the bundle was applied but the server fetch failed, so the clone is incomplete"
+explain: |
   The hidden hierarchy is how the clone keeps track of which history came from a file rather than from the protocol, and the object counts show the division of labour: in this lesson nine objects came out of the bundle and nine out of the server, for a repository identical to a plain clone's. Keeping the refs also makes the next bundle download cheap, since the client can say what it already has.
 ```
 
@@ -595,16 +591,12 @@ explanation: |
 id: bub-creation-token
 question: "A clone made from a bundle list stores `fetch.bundleURI` and `fetch.bundleCreationToken = 2`. The provider then publishes a bundle with token 3 and adds it to the list. What does a plain `git fetch` do?"
 options:
-  - id: a
-    text: "It reads the recorded list, downloads only bundles with a token strictly greater than 2, applies them, and raises the stored token to 3 — as well as doing the ordinary fetch from the server"
+  - text: "It reads the recorded list, downloads only bundles with a token strictly greater than 2, applies them, and raises the stored token to 3 — as well as doing the ordinary fetch from the server"
     correct: true
-  - id: b
-    text: "Nothing to do with bundles: only `git clone --bundle-uri` ever downloads them"
-  - id: c
-    text: "It downloads every bundle in the list again, because a fetch has no memory of what it took last time"
-  - id: d
-    text: "It replaces the remote with the bundle list, so later fetches never contact the server"
-explanation: |
+  - text: "Nothing to do with bundles: only `git clone --bundle-uri` ever downloads them"
+  - text: "It downloads every bundle in the list again, because a fetch has no memory of what it took last time"
+  - text: "It replaces the remote with the bundle list, so later fetches never contact the server"
+explain: |
   The token is a watermark, which is what makes repeat fetches cheap for both ends: the provider adds files and bumps numbers, and each client downloads exactly the ones it has not seen. If a download fails, the token stays at the last value that actually landed, so the next fetch tries that file again instead of skipping past it. Changing `fetch.bundleURI` by hand means clearing `fetch.bundleCreationToken` as well, since the new provider's numbering has nothing to do with the old one's.
 ```
 
@@ -612,16 +604,12 @@ explanation: |
 id: bub-opt-in
 question: "A server sets `uploadpack.advertiseBundleURIs` and a `bundle.*` list in its config. Which clients use it?"
 options:
-  - id: a
-    text: "Only clients that set `transfer.bundleURI` to true — it defaults to false, so a plain clone ignores the advertisement entirely"
+  - text: "Only clients that set `transfer.bundleURI` to true — it defaults to false, so a plain clone ignores the advertisement entirely"
     correct: true
-  - id: b
-    text: "Every client, since the advertisement is part of the protocol"
-  - id: c
-    text: "Every client except those passing `--no-bundle-uri`"
-  - id: d
-    text: "Only clients on the same host as the server, because the uris are file paths"
-explanation: |
+  - text: "Every client, since the advertisement is part of the protocol"
+  - text: "Every client except those passing `--no-bundle-uri`"
+  - text: "Only clients on the same host as the server, because the uris are file paths"
+explain: |
   Downloading from a third party is a decision about where your objects come from, so Git makes it opt-in at the client. In this lesson `--no-bundle-uri` did *not* suppress the advertised bundle — the option governs a uri you pass yourself — while `-c transfer.bundleURI=false`, the default, declined it. Check with `git for-each-ref refs/bundles` rather than assuming either way.
 ```
 
@@ -629,15 +617,11 @@ explanation: |
 id: bub-failures-are-warnings
 question: "A clone's bundle URI points at a file that does not exist. What happens?"
 options:
-  - id: a
-    text: "Two warnings and a complete clone: everything comes from the Git server instead, and the exit status is 0"
+  - text: "Two warnings and a complete clone: everything comes from the Git server instead, and the exit status is 0"
     correct: true
-  - id: b
-    text: "The clone aborts with a fatal error and leaves no directory behind"
-  - id: c
-    text: "The clone succeeds but is missing the objects the bundle would have carried"
-  - id: d
-    text: "Git retries the uri until it times out, then aborts"
-explanation: |
+  - text: "The clone aborts with a fatal error and leaves no directory behind"
+  - text: "The clone succeeds but is missing the objects the bundle would have carried"
+  - text: "Git retries the uri until it times out, then aborts"
+explain: |
   A bundle URI is an optimisation, so a failure must not take the clone with it. The same is true of a file that is not a bundle — it gets tried as a bundle list, fails to parse as config, and warns — and of one missing file in an otherwise good list, where the bundles that were there are applied and the recorded token stays at the last one that landed. The failure mode to watch for is not a broken clone; it is a mirror that quietly stopped being used, which is why `refs/bundles` is worth looking at when a clone that should have been cheap was not.
 ```

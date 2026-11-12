@@ -794,7 +794,7 @@ question: A filter written as a predicate and handed to the operator that takes 
 options:
   - text: A predicate used as a path expression always produces exactly one item, the answer, so the operator that asks whether anything was produced always says yes
     correct: true
-    explain: Nothing is broken and nothing warns. A predicate is a valid path expression whose result is one boolean item, and it is one item whether the answer is true, false, or unknown because the key is missing. The operator asked whether the path produced anything, something was produced, and the answer is yes for every row. The right spelling is a path with a filter in brackets, which produces the matching items and nothing for the rows that do not match.
+    why: Nothing is broken and nothing warns. A predicate is a valid path expression whose result is one boolean item, and it is one item whether the answer is true, false, or unknown because the key is missing. The operator asked whether the path produced anything, something was produced, and the answer is yes for every row. The right spelling is a path with a filter in brackets, which produces the matching items and nothing for the rows that do not match.
   - text: The operator ignores the condition and tests only the first step of the path
     why: It evaluates the whole expression. The problem is what the expression produces, not how much of it was read.
   - text: The rows with no such key were matched by the forgiving mode unwrapping something
@@ -808,7 +808,7 @@ question: And the mistake the other way round, a plain path handed to the operat
 options:
   - text: A SQL null, because the item the path produced was not a boolean and there is nothing to report
     correct: true
-    explain: That is the harmless half of the pair. The operator wants a yes or no and the path handed it a number, so it returns null, and a null in a where clause removes the row. It is a query that finds nothing rather than a query that finds everything, which is why this half of the mistake is usually noticed within minutes and the other half is not.
+    why: That is the harmless half of the pair. The operator wants a yes or no and the path handed it a number, so it returns null, and a null in a where clause removes the row. It is a query that finds nothing rather than a query that finds everything, which is why this half of the mistake is usually noticed within minutes and the other half is not.
   - text: An error naming the type it expected
     why: It returns null quietly. There is no error.
   - text: True for every row, the same as the other mistake
@@ -822,7 +822,7 @@ question: For a document where the path matches nothing, what is the difference 
 options:
   - text: The first returns a SQL null and the second returns an empty array
     correct: true
-    explain: Neither raises and neither is the other. That is the same split the aggregates had in the lesson before this one, and it is the usual reason a document assembled for a client has a null where a list was expected. If the caller wants a list, the array function already gives the right empty value; if the caller wants one value, the null is what a missing value looks like.
+    why: Neither raises and neither is the other. That is the same split the aggregates had in the lesson before this one, and it is the usual reason a document assembled for a client has a null where a list was expected. If the caller wants a list, the array function already gives the right empty value; if the caller wants one value, the null is what a missing value looks like.
   - text: Both return a SQL null
     why: The array function returns an empty array, which is a value rather than a null.
   - text: Both return an empty array
@@ -836,7 +836,7 @@ question: An array holds the quantities two and five. A predicate asking whether
 options:
   - text: A comparison whose left side produces several items asks whether any of them satisfies it, so both answers are about a different element
     correct: true
-    explain: The comparison is existential, which the spelling with a star hides completely because it reads as a statement about every element. Five satisfies the first and two satisfies the second. The honest spelling puts the comparison inside a filter and then asks whether the filter produced anything, which says any element in the shape of the query rather than in a footnote.
+    why: The comparison is existential, which the spelling with a star hides completely because it reads as a statement about every element. Five satisfies the first and two satisfies the second. The honest spelling puts the comparison inside a filter and then asks whether the filter produced anything, which says any element in the shape of the query rather than in a footnote.
   - text: The two comparisons were evaluated against different documents
     why: The same document gives both answers.
   - text: The forgiving mode unwrapped the array twice and compared the results
@@ -850,7 +850,7 @@ question: A step into an object worked without an array step in front of it, and
 options:
   - text: The default mode unwraps an array when a step expects an object and applies the step to each element, and strict mode requires the array step to be written
     correct: true
-    explain: That is why most paths work without a star and why a wrong assumption about the shape of a document stays hidden. Strict mode turns the assumption into an error about the structure rather than a silent answer, which is what it is for. With the array step written out the two modes give the same result, so the star costs nothing except the characters.
+    why: That is why most paths work without a star and why a wrong assumption about the shape of a document stays hidden. Strict mode turns the assumption into an error about the structure rather than a silent answer, which is what it is for. With the array step written out the two modes give the same result, so the star costs nothing except the characters.
   - text: Strict mode requires every key to exist and the forgiving mode invents missing keys
     why: Neither mode invents anything. Strict mode does also raise for a missing key, but the unwrapping is a separate rule.
   - text: The default mode ignores the error and returns the last value it found
@@ -864,7 +864,7 @@ question: What does the fourth argument of the path functions do?
 options:
   - text: It turns the errors a path would raise into no result at all
     correct: true
-    explain: It silences the structural errors from strict mode, the conversion errors from the item methods and the arithmetic errors like a division by zero, all of which otherwise raise. That makes it the switch between a query that tells you the document was not the shape you thought and a query that quietly returns nothing, which is the same choice the two modes offer from the other direction.
+    why: It silences the structural errors from strict mode, the conversion errors from the item methods and the arithmetic errors like a division by zero, all of which otherwise raise. That makes it the switch between a query that tells you the document was not the shape you thought and a query that quietly returns nothing, which is the same choice the two modes offer from the other direction.
   - text: It supplies the variables the path refers to
     why: That is the third argument. The fourth is a boolean.
   - text: It turns on the forgiving mode
@@ -878,7 +878,7 @@ question: A path containing a variable worked as a function call and failed with
 options:
   - text: The variables are the third argument of the functions, and an operator has only two arguments, both of which are already used
     correct: true
-    explain: The refusal names the variable it could not find, which is the error to recognise when a path with a variable has been handed to an operator by mistake. Variables are the only safe way to get a value from outside into a path, so a query that needs one has to be written as a function call, and that is one of the two reasons the function forms exist at all.
+    why: The refusal names the variable it could not find, which is the error to recognise when a path with a variable has been handed to an operator by mistake. Variables are the only safe way to get a value from outside into a path, so a query that needs one has to be written as a function call, and that is one of the two reasons the function forms exist at all.
   - text: The operator does not support the forgiving mode
     why: Both modes work with both operators. The mode is in the path.
   - text: The variable name collided with a key in the document
@@ -892,7 +892,7 @@ question: Every path function has a twin whose name ends in tz. What is the diff
 options:
   - text: The plain one is immutable and refuses a comparison that would need the session time zone, and the twin is stable and does it, which means the twin cannot be used in an index on an expression
     correct: true
-    explain: A function that reads the session time zone cannot promise the same answer for the same arguments, so it cannot be immutable, and only an immutable function can be used in an index on an expression. Rather than make every path query stable, the implementation refuses the comparison in the immutable one and offers the whole family again as stable. The hint on the error names the family.
+    why: A function that reads the session time zone cannot promise the same answer for the same arguments, so it cannot be immutable, and only an immutable function can be used in an index on an expression. Rather than make every path query stable, the implementation refuses the comparison in the immutable one and offers the whole family again as stable. The hint on the error names the family.
   - text: The twin accepts time zone names in the path and the plain one does not
     why: Both parse the same path language. The difference is what the comparison is allowed to do.
   - text: The twin is faster because it caches the session time zone
@@ -906,7 +906,7 @@ question: Which statement about the path language in the other two engines is ri
 options:
   - text: Both have the navigation half of the language and neither has filter expressions, and the refusal in both cases is a path parse error
     correct: true
-    explain: MySQL has elements by index, every element, the last element, ranges and a recursive descent, and SQLite has elements by index and an element counted from the end but no wildcard at all. Neither has a filter, so a question about which elements of an array satisfy a condition has to be a query over rows in both engines. MySQL offers a search function instead, which returns the path where a value was found rather than the value.
+    why: MySQL has elements by index, every element, the last element, ranges and a recursive descent, and SQLite has elements by index and an element counted from the end but no wildcard at all. Neither has a filter, so a question about which elements of an array satisfy a condition has to be a query over rows in both engines. MySQL offers a search function instead, which returns the path where a value was found rather than the value.
   - text: MySQL has filters and SQLite does not
     why: Neither has them. The bracket with a condition in it is a parse error in both.
   - text: SQLite has a wildcard for every element of an array
@@ -918,7 +918,6 @@ options:
 id: p-jp-paths
 title: "The two operators, and the path language"
 folder: /home/learner/lab/jsonpath-paths
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonpath-paths
   cd /home/learner/lab/jsonpath-paths
@@ -1040,7 +1039,6 @@ checks:
 id: p-jp-filters
 title: "Filters, sequences and the two modes"
 folder: /home/learner/lab/jsonpath-filters
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonpath-filters
   cd /home/learner/lab/jsonpath-filters
@@ -1163,7 +1161,6 @@ checks:
 id: p-jp-methods
 title: "Variables, methods, the catalogue and the other two engines"
 folder: /home/learner/lab/jsonpath-methods
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonpath-methods
   cd /home/learner/lab/jsonpath-methods

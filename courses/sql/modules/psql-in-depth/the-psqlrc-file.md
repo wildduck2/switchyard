@@ -598,7 +598,7 @@ question: A home directory holds both a plain startup file and one whose name ca
 options:
   - text: Only the one carrying the major version, because a version-specific file replaces the plain one
     correct: true
-    explain: The client looks for the version-specific name first and stops when it finds it, so the plain file is never read at all.
+    why: The client looks for the version-specific name first and stops when it finds it, so the plain file is never read at all.
   - text: Both of them, the plain one first and the version one second
     why: That is how the system file and the user file combine. Two user files do not combine, one replaces the other.
   - text: Both of them, the version one first and the plain one second
@@ -613,7 +613,7 @@ question: A file is named after the full version of the server rather than the m
 options:
   - text: Nothing reads it, so the plain file runs instead
     correct: true
-    explain: The suffix the client looks for is the major version. A name carrying the minor number as well matches nothing.
+    why: The suffix the client looks for is the major version. A name carrying the minor number as well matches nothing.
   - text: It runs, because the suffix is matched as a prefix of the version
     why: The name is compared whole. A longer name is a different file, not a closer match.
   - text: It runs only when the server is exactly that version
@@ -628,7 +628,7 @@ question: Both startup files exist, the one in the installation directory and th
 options:
   - text: The one in the installation directory, so the home one has the last word on anything both of them set
     correct: true
-    explain: The order is deliberate. A site sets defaults in the system file and a person overrides them in their own.
+    why: The order is deliberate. A site sets defaults in the system file and a person overrides them in their own.
   - text: The home one, so the system file has the last word
     why: That would make a shared default impossible to override, which is the opposite of what the order is for.
   - text: Whichever was modified more recently
@@ -643,7 +643,7 @@ question: What does the environment variable that names a startup file change?
 options:
   - text: Which file is read in place of the one in the home directory, which is how a project keeps a startup file of its own beside its scripts
     correct: true
-    explain: The system file is unaffected. Only the user file moves.
+    why: The system file is unaffected. Only the user file moves.
   - text: Which directory both files are looked for in
     why: The system file stays where the installation put it.
   - text: Whether the startup file is read at all
@@ -658,7 +658,7 @@ question: A startup file sets the quiet variable on its first line and unsets it
 options:
   - text: The settings still apply and the confirmations the commands print no longer appear
     correct: true
-    explain: The variable suppresses what the client says about its own settings, not the settings themselves.
+    why: The variable suppresses what the client says about its own settings, not the settings themselves.
   - text: The commands between the two lines are skipped
     why: Nothing is skipped. They run and their effect is kept.
   - text: The commands run and are then undone at the end of the file
@@ -673,7 +673,7 @@ question: A startup file sets both prompt variables. What does a script that run
 options:
   - text: Nothing at all, because a prompt is printed only when there is a terminal to print it to
     correct: true
-    explain: It is why the prompt is the one safe thing to put in a shared file, and why it had to be measured here through a pseudo-terminal.
+    why: It is why the prompt is the one safe thing to put in a shared file, and why it had to be measured here through a pseudo-terminal.
   - text: The first prompt printed once in front of the output
     why: There is no prompt in a pipe or a redirect. The reading is the result and nothing else.
   - text: Both prompts, since the variables are expanded whenever they are set
@@ -688,7 +688,7 @@ question: A shared startup file opens a transaction on its first line. A script 
 options:
   - text: The row is gone and the client exited zero, because the disconnect rolled back the transaction the file opened
     correct: true
-    explain: This is the worst of the hazards. Nothing failed, nothing was reported, and the work was thrown away.
+    why: This is the worst of the hazards. Nothing failed, nothing was reported, and the work was thrown away.
   - text: The row is there, because each statement is its own transaction
     why: It is when nothing opened one. The file opened one, so the insert joined it.
   - text: The row is gone and the client exited with a failure
@@ -703,7 +703,7 @@ question: A script redirects its output to a file, and the startup file echoes a
 options:
   - text: The echoed line, the confirmation of the timing setting, the result, and a timing line underneath it
     correct: true
-    explain: Everything the client prints goes where the output goes, which is why a shared file must print nothing.
+    why: Everything the client prints goes where the output goes, which is why a shared file must print nothing.
   - text: Only the result, because what the startup file prints goes to the error stream
     why: The client prints both on standard output, and that is what was redirected.
   - text: Only the result and the timing line, since the confirmations are not part of the output
@@ -718,7 +718,7 @@ question: A MySQL option file holds a group named after the dump program and an 
 options:
   - text: Ignores it, because a client reads the group for every client and the group named after itself and nothing else
     correct: true
-    explain: It is the whole mechanism of the file, and the reason one file can configure a dozen programs without them colliding.
+    why: It is the whole mechanism of the file, and the reason one file can configure a dozen programs without them colliding.
   - text: Applies it, because every option in the file applies to every program
     why: Then one program could not be configured without configuring all of them. The groups exist for exactly that reason.
   - text: Refuses to start, because the group names a different program
@@ -731,7 +731,6 @@ options:
 id: pr-which
 title: Which file the client reads
 folder: /home/learner/lab/pr-which
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pr-which
   rm -f /home/learner/lab/pr-which/which.txt /home/learner/lab/pr-which/skipped.txt /home/learner/lab/pr-which/project.txt /home/learner/lab/pr-which/quiet.txt
@@ -811,7 +810,6 @@ checks:
 id: pr-haz
 title: What a shared file must not do
 folder: /home/learner/lab/pr-haz
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pr-haz
   rm -f /home/learner/lab/pr-haz/lost.txt /home/learner/lab/pr-haz/path.txt /home/learner/lab/pr-haz/stop.txt /home/learner/lab/pr-haz/dirty.txt
@@ -900,7 +898,6 @@ checks:
 id: pr-clients
 title: A startup file in three clients
 folder: /home/learner/lab/pr-cli
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pr-cli
   rm -f /home/learner/lab/pr-cli/pg.txt /home/learner/lab/pr-cli/my.txt /home/learner/lab/pr-cli/lite.txt /home/learner/lab/pr-cli/groups.txt /home/learner/lab/pr-cli/shop.db

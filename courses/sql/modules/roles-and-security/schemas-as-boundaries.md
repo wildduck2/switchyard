@@ -1176,7 +1176,7 @@ question: A session's search_path names a schema that exists but the current rol
 options:
   - text: The entry is dropped from the expanded path with no error, so unqualified names are looked for in the remaining entries
     correct: true
-    explain: An entry survives expansion only if the schema exists and the current role may use it, and a dropped entry is reported nowhere, so the same path string can resolve differently for two roles.
+    why: An entry survives expansion only if the schema exists and the current role may use it, and a dropped entry is reported nowhere, so the same path string can resolve differently for two roles.
   - text: The session fails to start and the client is told which schema is unusable
     why: Setting the path never checks anything; the value is stored as text and expanded per session.
   - text: The entry stays in the path and a query that resolves to it gives permission denied
@@ -1191,7 +1191,7 @@ question: A role has USAGE and SELECT on two tenant schemas, and its search_path
 options:
   - text: Nothing, because a qualified name ignores the search_path entirely
     correct: true
-    explain: The path is a default for names with no schema in front of them, so a two-part name is resolved against the catalog directly and the privileges are the only thing in the way.
+    why: The path is a default for names with no schema in front of them, so a two-part name is resolved against the catalog directly and the privileges are the only thing in the way.
   - text: The path, because a name outside it cannot be resolved
     why: That is only true for unqualified names; writing the schema in front of the table bypasses the path in one step.
   - text: The path, as long as the setting was made by an administrator rather than by the session
@@ -1206,7 +1206,7 @@ question: A role owns the schema `app` and its search_path is `public, app`. It 
 options:
   - text: The statement fails with permission denied for schema public, because public is the first visible entry and the role has only USAGE on it
     correct: true
-    explain: For creating, the server picks the first entry in the path it can see and then requires CREATE in that one schema; it does not move on to the next entry when the privilege is missing.
+    why: For creating, the server picks the first entry in the path it can see and then requires CREATE in that one schema; it does not move on to the next entry when the privilege is missing.
   - text: The table is created in `app`, because that is the first schema the role may create in
     why: The search for a creation target stops at the first visible schema, not the first usable one.
   - text: The table is created in `public`, because PUBLIC holds CREATE on it by default
@@ -1221,7 +1221,7 @@ question: What does `current_schemas(true)` show that `current_schemas(false)` d
 options:
   - text: The implicitly searched schemas, which are pg_catalog at the front and, once the session has created a temporary object, its temporary schema ahead of that
     correct: true
-    explain: Both implicit entries are prepended by the server rather than written in the setting, which is why no schema in your path can shadow a built-in name and why a temporary table shadows a permanent one.
+    why: Both implicit entries are prepended by the server rather than written in the setting, which is why no schema in your path can shadow a built-in name and why a temporary table shadows a permanent one.
   - text: The schemas the current role has USAGE on but has not named in the path
     why: Expansion never adds a schema because of a privilege; both forms show only entries the path produced plus the implicit ones.
   - text: The entries that were dropped because the role cannot use them
@@ -1236,7 +1236,7 @@ question: search_path is set in postgresql.conf, on the database, on the role, o
 options:
   - text: The one from the connection string, because the session level is applied last and beats every stored setting
     correct: true
-    explain: The order from weakest to strongest is the configuration file, the database, the role, the role in one database, and then anything set for the session, which includes a parameter sent at connect time.
+    why: The order from weakest to strongest is the configuration file, the database, the role, the role in one database, and then anything set for the session, which includes a parameter sent at connect time.
   - text: The one on the role, because a setting attached to a role always wins
     why: A role setting beats the database and the file, and is itself beaten by a role-in-database setting and by the session.
   - text: The one on the database, because the database is the object the session connected to
@@ -1251,7 +1251,7 @@ question: A role can log in to a database and has been granted nothing anywhere 
 options:
   - text: Every schema, table, column and type name, out of the Postgres catalogs, and not one row of data
     correct: true
-    explain: pg_namespace, pg_class and pg_attribute are readable by every role that can connect and describe every object in the database, so schema-per-tenant separates data and does not separate metadata.
+    why: pg_namespace, pg_class and pg_attribute are readable by every role that can connect and describe every object in the database, so schema-per-tenant separates data and does not separate metadata.
   - text: Nothing, because the catalogs show only objects the current role has a privilege on
     why: That is true of information_schema, which filters by privilege, and false of the catalogs it is built over.
   - text: Only the names of the schemas, since table and column names live in per-schema catalogs
@@ -1266,7 +1266,7 @@ question: A SECURITY DEFINER function owned by a superuser counts rows in a tabl
 options:
   - text: Whatever table the calling session's search_path resolves that name to, read with the owner's privileges
     correct: true
-    explain: The body is stored as text and its names are resolved in the calling session, so the caller chooses the table and the owner supplies the privileges, which is why such a function needs a pinned search_path ending in pg_temp or fully qualified names.
+    why: The body is stored as text and its names are resolved in the calling session, so the caller chooses the table and the owner supplies the privileges, which is why such a function needs a pinned search_path ending in pg_temp or fully qualified names.
   - text: The table that the path resolved to when the function was created, because the body is resolved once
     why: Creation only parses the body to check it; resolution happens per session at execution time.
   - text: The table in the owner's own schema, because a definer function runs with the owner's search_path as well as its privileges
@@ -1281,7 +1281,7 @@ question: A schema is renamed, and several roles have search_path settings that 
 options:
   - text: The entry is silently dropped from their expanded paths, so unqualified names that used to resolve there stop resolving with no warning anywhere
     correct: true
-    explain: Those settings are rows in pg_db_role_setting holding text, and a rename does not touch them, so the next session expands a path with one fewer entry and a query fails with relation does not exist.
+    why: Those settings are rows in pg_db_role_setting holding text, and a rename does not touch them, so the next session expands a path with one fewer entry and a query fails with relation does not exist.
   - text: The settings are rewritten to the new name, because the server tracks the dependency
     why: There is no dependency between a stored parameter value and the object it names; the value is text.
   - text: Those roles cannot start a session until the setting is corrected
@@ -1296,7 +1296,7 @@ question: What is a schema in MySQL?
 options:
   - text: A database, exactly; CREATE SCHEMA and CREATE DATABASE are the same statement, there is no namespace below it, and a two-part name reaches another one in the same query
     correct: true
-    explain: MySQL has two name levels rather than three, so database-per-tenant is the only arrangement available, the boundary is a database-level grant, and a join across two of them is ordinary SQL where Postgres refuses a three-part name outright.
+    why: MySQL has two name levels rather than three, so database-per-tenant is the only arrangement available, the boundary is a database-level grant, and a join across two of them is ordinary SQL where Postgres refuses a three-part name outright.
   - text: A namespace inside a database, as in Postgres, with USE taking the place of search_path
     why: There is no level between the server and the database; a name like database.schema.table is a syntax error.
   - text: A view over the information_schema tables for one application
@@ -1309,7 +1309,6 @@ options:
 id: sb-path
 title: One query, two tenants
 folder: /home/learner/lab/sb-path
-timeout: 300
 setup: |
   d=/home/learner/lab/sb-path
   mkdir -p "$d"
@@ -1383,7 +1382,6 @@ checks:
 id: sb-not-a-boundary
 title: What the path does not stop
 folder: /home/learner/lab/sb-nb
-timeout: 300
 setup: |
   d=/home/learner/lab/sb-nb
   mkdir -p "$d"
@@ -1456,7 +1454,6 @@ checks:
 id: sb-definer
 title: A function the caller finishes
 folder: /home/learner/lab/sb-def
-timeout: 300
 setup: |
   d=/home/learner/lab/sb-def
   mkdir -p "$d"

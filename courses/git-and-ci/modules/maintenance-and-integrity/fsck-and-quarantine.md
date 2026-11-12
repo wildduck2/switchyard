@@ -441,16 +441,12 @@ solution: |
 id: fsck-connectivity-blind-spot
 question: "`git fsck --connectivity-only` exits 0 on a repository where a plain `git fsck` exits 3. What does that tell you?"
 options:
-  - id: a
-    text: "An object is present but unreadable — the fast check never decompresses anything, so it cannot see damage inside a file"
+  - text: "An object is present but unreadable — the fast check never decompresses anything, so it cannot see damage inside a file"
     correct: true
-  - id: b
-    text: "The damage was repaired between the two runs"
-  - id: c
-    text: "The unreadable object is unreachable, so only the full check looks at it"
-  - id: d
-    text: "`--connectivity-only` always exits 0; it reports problems without failing"
-explanation: |
+  - text: "The damage was repaired between the two runs"
+  - text: "The unreadable object is unreachable, so only the full check looks at it"
+  - text: "`--connectivity-only` always exits 0; it reports problems without failing"
+explain: |
   `--connectivity-only` walks the graph and checks that every referenced object exists. It is fast precisely because it does not read object contents, so a file that has the right name but will not inflate passes it. Use it to answer *is anything missing*, and a plain `git fsck` to answer *is anything rotten*.
 ```
 
@@ -458,16 +454,12 @@ explanation: |
 id: fsck-statuses
 question: "What does `git fsck` exiting 3 mean, given that one repository exited 1 and another 2?"
 options:
-  - id: a
-    text: "Both categories at once: an object whose contents broke a rule, and something reachable that was missing"
+  - text: "Both categories at once: an object whose contents broke a rule, and something reachable that was missing"
     correct: true
-  - id: b
-    text: "Three objects were damaged"
-  - id: c
-    text: "The check could not complete and gave up"
-  - id: d
-    text: "A pack is damaged rather than a loose object"
-explanation: |
+  - text: "Three objects were damaged"
+  - text: "The check could not complete and gave up"
+  - text: "A pack is damaged rather than a loose object"
+explain: |
   The statuses are a bit field in practice: 1 for object errors, 2 for missing objects, and 3 when a run hits both. The corrupt object in this lesson produces both, because the decompression failure is an object error and the connectivity walk then reports the same object as missing.
 ```
 
@@ -475,16 +467,12 @@ explanation: |
 id: fsck-quarantine-location
 question: "A `pre-receive` hook runs `git count-objects -v` and reports three loose objects in a depot that holds thirty-four. Why?"
 options:
-  - id: a
-    text: "During the hook the object directory is the push's quarantine, with the real store attached as an alternate"
+  - text: "During the hook the object directory is the push's quarantine, with the real store attached as an alternate"
     correct: true
-  - id: b
-    text: "The hook runs before the depot's packs are opened, so only loose objects are counted"
-  - id: c
-    text: "`git count-objects` in a bare repository counts only objects newer than the last gc"
-  - id: d
-    text: "The depot's thirty-four objects are packed, and the three are what the push added"
-explanation: |
+  - text: "The hook runs before the depot's packs are opened, so only loose objects are counted"
+  - text: "`git count-objects` in a bare repository counts only objects newer than the last gc"
+  - text: "The depot's thirty-four objects are packed, and the three are what the push added"
+explain: |
   `git receive-pack` creates `objects/tmp_objdir-incoming-<random>` and points `GIT_OBJECT_DIRECTORY` at it for the duration of the push, with the depot's real object directory as an alternate so existing objects can still be read. A command run inside the hook therefore counts the quarantine's contents. Only when every check and hook has passed are the objects migrated into the store.
 ```
 
@@ -492,15 +480,11 @@ explanation: |
 id: fsck-receive-order
 question: "With `receive.fsckObjects` on, a malformed object is pushed and the `pre-receive` hook produces no output at all. Is the hook broken?"
 options:
-  - id: a
-    text: "No — the check runs while the objects are being unpacked, before any hook is called, so the push is refused first"
+  - text: "No — the check runs while the objects are being unpacked, before any hook is called, so the push is refused first"
     correct: true
-  - id: b
-    text: "Yes: a rejected push still runs `pre-receive`, so silence means the hook failed to execute"
-  - id: c
-    text: "No — hooks are skipped whenever `receive.fsckObjects` is set"
-  - id: d
-    text: "Yes: the hook must exit non-zero to produce output on a rejection"
-explanation: |
+  - text: "Yes: a rejected push still runs `pre-receive`, so silence means the hook failed to execute"
+  - text: "No — hooks are skipped whenever `receive.fsckObjects` is set"
+  - text: "Yes: the hook must exit non-zero to produce output on a rejection"
+explain: |
   Unpacking into the quarantine comes first, and that is where the object check happens. A failure there aborts the push with an unpacker error before `pre-receive` is run, which is also why the quarantine directory is removed with its contents and the depot is left byte for byte as it was. Hooks only see pushes whose objects are already known to be well-formed.
 ```

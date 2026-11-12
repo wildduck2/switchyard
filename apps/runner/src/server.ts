@@ -124,12 +124,12 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
     }
   }
 
-  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number) => {
+  const startTerm = async (ws: ServerWebSocket<Session>, term: string, node: number, cols: number, rows: number, named?: string) => {
     const s = ws.data
     if (s.shells.has(term) || s.starting.has(term)) return
     s.starting.add(term)
     try {
-      const shell = await sandbox.openShell(node, cols, rows)
+      const shell = await sandbox.openShell(node, cols, rows, named)
       if (ws.readyState !== WebSocket.OPEN) return shell.close()
       if (s.closing.has(term)) {
         // the app closed it while it opened, and may already be waiting to open another
@@ -182,7 +182,7 @@ export function startServer(sandbox: Sandbox, opts: ServerOptions, log: (s: stri
       case "sandbox.ensure":
         return void reply(ws, m.id, () => sandbox.ensure(m.req, m.replace))
       case "term.start":
-        return void startTerm(ws, m.term, m.node, m.cols, m.rows)
+        return void startTerm(ws, m.term, m.node, m.cols, m.rows, m.shell)
       case "term.input": {
         const shell = s.shells.get(m.term)
         if (shell) shell.write(m.data)

@@ -1341,7 +1341,6 @@ solution: |
   psql -w -tAq -c "select case when pg_wal_lsn_diff('$(cat p2.txt)', '$(cat p1.txt)') / 200 between 100 and 5000 then 'between 100 and 5000 bytes of log for every commit' else 'outside that range' end" > wal.txt
   psql -w -tAq -c "select current_setting('wal_segment_size')" > segment.txt
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```
 
 ```task
@@ -1420,7 +1419,6 @@ solution: |
   psql -w -p 5873 -d h_shop -tAq -c "select count(*) || ' rows came back' from orders" > rows.txt
   pg_ctl -D cb -m fast stop > /dev/null
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```
 
 ```task
@@ -1498,5 +1496,4 @@ solution: |
   timeout 120 sh -c 'until [ "$(psql -w -tAq -c "select last_archived_wal >= last_failed_wal from pg_stat_archiver")" = "t" ]; do sleep 2; done'
   psql -w -tAq -c "select case when failed_count > 0 and last_failed_time < last_archived_time then 'the count is still above zero and the last attempt worked' else 'something else' end from pg_stat_archiver" > fixed.txt
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```

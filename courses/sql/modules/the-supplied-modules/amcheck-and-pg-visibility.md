@@ -919,7 +919,7 @@ question: A call to bt_index_check printed nothing at all, and a second call com
 options:
   - text: That the index passed, because the function returns void and reports a problem by raising an error
     correct: true
-    explain: Silence is the success condition for every amcheck function that returns void. There is no value to inspect, which is why the comparison against null is false rather than true, and a check that does find something does not return a value either; it raises an error and the statement fails. In a script that means you test for the absence of an error, not for a result.
+    why: Silence is the success condition for every amcheck function that returns void. There is no value to inspect, which is why the comparison against null is false rather than true, and a check that does find something does not return a value either; it raises an error and the statement fails. In a script that means you test for the absence of an error, not for a result.
   - text: That the index is empty, since a check with nothing to report returns no rows
     why: It is not a set returning function at all, so rows do not come into it. The heap check is the one that returns rows, and a void return says nothing about how much data the index holds.
   - text: That the result was null and the comparison was spoiled by the tA flag
@@ -933,7 +933,7 @@ question: You want to check the primary key of a busy table on the primary serve
 options:
   - text: bt_index_check, because it takes the lock a reader takes and writes carry on while it runs
     correct: true
-    explain: The bare check is designed to be run on a live table. The parent check takes a lock that blocks writes for as long as it runs, which on a large index is an outage you inflicted on yourself, so it belongs on a replica or in a maintenance window. Both release their lock when the function returns rather than holding it until the transaction commits, which is why several checks can be run in one session without blocking everything else.
+    why: The bare check is designed to be run on a live table. The parent check takes a lock that blocks writes for as long as it runs, which on a large index is an outage you inflicted on yourself, so it belongs on a replica or in a maintenance window. Both release their lock when the function returns rather than holding it until the transaction commits, which is why several checks can be run in one session without blocking everything else.
   - text: bt_index_parent_check with rootdescend, since the stricter check is always the better one
     why: It is stricter and it blocks writes while it runs. Strictness is worth having where the cost does not land on users, which is a replica or a window rather than a busy primary in the middle of the day.
   - text: Either one, since amcheck holds its lock until the surrounding transaction commits anyway
@@ -947,7 +947,7 @@ question: bt_index_check on a GIN index fails with a detail line saying the rela
 options:
   - text: Only B-tree and GIN have a check here, so hash, BRIN, GiST and SP-GiST cannot be verified by this module at all
     correct: true
-    explain: Every access method has its own page format, so verification has to be written once per access method. This module ships three B-tree functions and one GIN function and nothing else, which means four of the server's index types have no check available. For those, the nearest thing is a query planned to use the index compared against the same query planned without it.
+    why: Every access method has its own page format, so verification has to be written once per access method. This module ships three B-tree functions and one GIN function and nothing else, which means four of the server's index types have no check available. For those, the nearest thing is a query planned to use the index compared against the same query planned without it.
   - text: The GIN index needs gin_index_check, and every other type has a function named after it in the same way
     why: There are four function names in the whole module and three of them are for B-trees. Nothing in it reads a hash, BRIN, GiST or SP-GiST page.
   - text: The index is corrupt, and the detail line names the access method that wrote the bad page
@@ -961,7 +961,7 @@ question: A failed create unique index concurrently left a row in pg_index with 
 options:
   - text: Because an unfinished index is allowed to be missing entries, so a check could only refuse it or report corruption that is not there
     correct: true
-    explain: A concurrent build commits between its passes, so a failure in the last one leaves a catalogue row that cannot be rolled back. The planner will not use such an index, inserts still maintain it, and nothing in a normal day's output mentions it. The refusal is therefore the reading you want, and the fix is to drop the index and build it again.
+    why: A concurrent build commits between its passes, so a failure in the last one leaves a catalogue row that cannot be rolled back. The planner will not use such an index, inserts still maintain it, and nothing in a normal day's output mentions it. The refusal is therefore the reading you want, and the fix is to drop the index and build it again.
   - text: Because the index has no pages yet and there is nothing to read
     why: The build wrote pages and left a catalogue row behind. Not finishing is a different state from being empty.
   - text: Because a check needs a valid index in order to take its lock
@@ -975,7 +975,7 @@ question: bt_index_check on a partitioned table's index fails saying a btree ind
 options:
   - text: A partitioned index has no pages of its own, so the per partition indexes are what a check has to be given
     correct: true
-    explain: The partitioned index is a catalogue entry that ties together one real index per partition, and the real indexes are where the data is. Checking a partitioned table therefore means iterating over its partitions, which is one of the things pg_amcheck will do for you. The message is confusing because both halves of it are true at once.
+    why: The partitioned index is a catalogue entry that ties together one real index per partition, and the real indexes are where the data is. Checking a partitioned table therefore means iterating over its partitions, which is one of the things pg_amcheck will do for you. The message is confusing because both halves of it are true at once.
   - text: The function needs the partition key passed as a second argument
     why: There is no such argument. The function takes one relation and expects that relation to have pages.
   - text: The detail line is wrong and the real problem is the lock level
@@ -989,7 +989,7 @@ question: verify_heapam refuses an index and refuses a view, and accepts a seque
 options:
   - text: That it reads anything stored as a heap, and a sequence is a one page heap holding a single row
     correct: true
-    explain: The function's subject is the heap format rather than the idea of a table. A sequence is stored as one page with one row on it, so it is exactly the kind of thing the function knows how to read, and reading one is a better description of what it does than any sentence about tables. An index and a view are refused because neither is stored that way.
+    why: The function's subject is the heap format rather than the idea of a table. A sequence is stored as one page with one row on it, so it is exactly the kind of thing the function knows how to read, and reading one is a better description of what it does than any sentence about tables. An index and a view are refused because neither is stored that way.
   - text: That a sequence has no pages, so there is nothing for the function to object to
     why: It has one page with a row in it. That is why the function can read it rather than why it declines to.
   - text: That sequences take a separate code path which always returns zero rows
@@ -1003,7 +1003,7 @@ question: pg_visibility_map_summary reports zero all visible pages while pg_clas
 options:
   - text: The pg_class number, and only a vacuum or an analyze writes it
     correct: true
-    explain: relallvisible is a cached copy of the map's count, maintained by vacuum and analyze and by nothing else, so it is allowed to be wrong between them. The planner reads the cached copy rather than the map when it decides whether an index only scan is worth planning, which means a stale copy produces a plan chosen on an estimate that is too optimistic. Comparing the two numbers is the only way to find out.
+    why: relallvisible is a cached copy of the map's count, maintained by vacuum and analyze and by nothing else, so it is allowed to be wrong between them. The planner reads the cached copy rather than the map when it decides whether an index only scan is worth planning, which means a stale copy produces a plan chosen on an estimate that is too optimistic. Comparing the two numbers is the only way to find out.
   - text: The summary, which reads the map lazily and catches up at the next checkpoint
     why: The summary reads the map file as it stands now. Nothing about it is lazy, and a checkpoint does not touch either count.
   - text: Neither, because the two columns count different things
@@ -1017,7 +1017,7 @@ question: After a delete had cleared the visibility map, the same query kept its
 options:
   - text: The planner was reading the stale cached count, and the index still holds an entry for each deleted row
     correct: true
-    explain: Nothing told the planner the map was empty, because relallvisible had not been updated and still claimed every page was all visible. So it planned an index only scan and the executor then had to visit the table for every matching entry, including the twenty whose rows are dead, which is where the extra fetches come from. An index only scan with a fetch per entry is an index scan with extra bookkeeping.
+    why: Nothing told the planner the map was empty, because relallvisible had not been updated and still claimed every page was all visible. So it planned an index only scan and the executor then had to visit the table for every matching entry, including the twenty whose rows are dead, which is where the extra fetches come from. An index only scan with a fetch per entry is an index scan with extra bookkeeping.
   - text: The planner knew the map was empty and chose the index only scan anyway because it is still cheaper
     why: With a fetch per entry it is not cheaper. The plan was chosen on a number that was out of date.
   - text: The twenty extra fetches are the executor rechecking the eighty rows it returned
@@ -1031,7 +1031,7 @@ question: pg_truncate_visibility_map deleted a table's map, and every check run 
 options:
   - text: Because the bit in each page header is the real authority and is still there, so a missing map bit costs only a page visit
     correct: true
-    explain: The map is a cache of the page level bits, kept so that a scan can read one small file instead of every page of a large table. It is allowed to say no when the answer is yes, which costs a heap fetch, and it is never allowed to say yes when the answer is no, which would return a row that should not be visible. That asymmetry is what makes the function safe to offer, and the next vacuum rebuilds the map by reading the pages.
+    why: The map is a cache of the page level bits, kept so that a scan can read one small file instead of every page of a large table. It is allowed to say no when the answer is yes, which costs a heap fetch, and it is never allowed to say yes when the answer is no, which would return a row that should not be visible. That asymmetry is what makes the function safe to offer, and the next vacuum rebuilds the map by reading the pages.
   - text: Because a vacuum rebuilds it from the write ahead log
     why: It is rebuilt by reading the pages and the bits they already carry. The log is not consulted.
   - text: Because the map is only an optimisation and nothing actually reads it
@@ -1044,7 +1044,6 @@ options:
 id: p-am-checks
 title: "Installing the two modules and checking a table"
 folder: /home/learner/lab/amcheck-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/amcheck-1
   cd /home/learner/lab/amcheck-1
@@ -1195,7 +1194,6 @@ checks:
 id: p-am-visibility
 title: "Following the visibility map through four statements"
 folder: /home/learner/lab/amcheck-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/amcheck-2
   cd /home/learner/lab/amcheck-2
@@ -1327,7 +1325,6 @@ checks:
 id: p-am-program
 title: "The program and the same question elsewhere"
 folder: /home/learner/lab/amcheck-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/amcheck-3
   cd /home/learner/lab/amcheck-3

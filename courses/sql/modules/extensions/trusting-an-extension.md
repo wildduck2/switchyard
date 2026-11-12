@@ -998,7 +998,7 @@ question: You run the package manager's file lookup on an extension's control fi
 options:
   - text: The extension's script and library arrived with the server itself, so there is nothing to judge that you have not judged by running this server
     correct: true
-    explain: Provenance is the cheapest check there is, and that answer is the strongest result it can give. The same package that put the server on the machine put the extension's two files there, which means they inherit the distribution's signing, its security updates and its bug reports. An extension from a third party names a different package, and a file no package owns at all gives no answer, which is itself a finding.
+    why: Provenance is the cheapest check there is, and that answer is the strongest result it can give. The same package that put the server on the machine put the extension's two files there, which means they inherit the distribution's signing, its security updates and its bug reports. An extension from a third party names a different package, and a file no package owns at all gives no answer, which is itself a finding.
   - text: The extension is installed in every database on the server
     why: Availability is a property of the machine and installation is a row in one database's catalogue. A file lookup says nothing about either.
   - text: The extension is trusted, so an ordinary role may install it
@@ -1012,7 +1012,7 @@ question: An extension's control file says it is trusted. What does that let a r
 options:
   - text: A role with create privileges may run the install script, and nothing at all is promised about what the installed functions may then do
     correct: true
-    explain: Trusted is a claim the author makes about their install script, and the server takes their word for it. The functions that script creates are still C functions in a shared library, running as the operating system user the server runs as with no sandbox of any kind. The flag decides who may install; it decides nothing about what the code can reach afterwards.
+    why: Trusted is a claim the author makes about their install script, and the server takes their word for it. The functions that script creates are still C functions in a shared library, running as the operating system user the server runs as with no sandbox of any kind. The flag decides who may install; it decides nothing about what the code can reach afterwards.
   - text: The extension's functions run with the privileges of the role that called them rather than the owner
     why: That is the difference between a plain function and a security definer one, and it is declared per function. The trusted flag is about installation.
   - text: The extension contains no C code, which is why an ordinary role is allowed to install it
@@ -1026,7 +1026,7 @@ question: Of the hundred and eighty four install scripts the server ships, exact
 options:
   - text: Two revoke statements taking that function away from public, so the dangerous form is unavailable to anybody who was not granted it explicitly
     correct: true
-    explain: The function is dblink's unsafe connect, which runs as the extension's owner and can therefore borrow the server's own identity. Its author closed the hole in the file that opened it, which is what a careful install script looks like. Finding a security definer declaration is not a reason to refuse an extension; finding one with no accompanying revoke is a reason to ask what it does.
+    why: The function is dblink's unsafe connect, which runs as the extension's owner and can therefore borrow the server's own identity. Its author closed the hole in the file that opened it, which is what a careful install script looks like. Finding a security definer declaration is not a reason to refuse an extension; finding one with no accompanying revoke is a reason to ask what it does.
   - text: A grant of execute on that function to public, which is why it is worth reading
     why: The grants to public in the shipped scripts are ten select statements on monitoring views. No script grants execute on a function to public.
   - text: A set search path at the top of the script, which is what makes a security definer function safe
@@ -1040,7 +1040,7 @@ question: You ask the server for the definition of a function that came from a C
 options:
   - text: It is machine code running inside the server process as the operating system user the server runs as, with no interpreter and no sandbox between it and the machine
     correct: true
-    explain: The catalogue row is only a pointer, saying that these argument types mean jumping to that symbol in that shared object. The language catalogue confirms it from the other side, since C has no call handler at all because there is nothing to interpret. Once such a function has been called, no privilege check applies to anything it does; it can open files and sockets and call anything the process can call. That is the decision you make when you install an extension that ships a library.
+    why: The catalogue row is only a pointer, saying that these argument types mean jumping to that symbol in that shared object. The language catalogue confirms it from the other side, since C has no call handler at all because there is nothing to interpret. Once such a function has been called, no privilege check applies to anything it does; it can open files and sockets and call anything the process can call. That is the decision you make when you install an extension that ships a library.
   - text: The body is stored elsewhere in the catalogue and can be read with a different function
     why: There is no body. The implementation is compiled into the shared object and the catalogue holds only the symbol name.
   - text: The function runs in a restricted interpreter, which is what the parallel safe marking means
@@ -1054,7 +1054,7 @@ question: Three shared libraries from three extensions have different lists of l
 options:
   - text: That extension reads another database by being a client of it, which is a thing to know before installing code that opens network connections from inside the server
     correct: true
-    explain: The dynamic section is a short, honest summary of what a module does. Nothing but the C library means the code works on data the server handed it and cannot be talking to the network. A cryptographic library means cryptography. The client library means this module makes outbound database connections from inside the server process, on behalf of whoever ran the query, which is exactly why wrappers of that kind are not trusted.
+    why: The dynamic section is a short, honest summary of what a module does. Nothing but the C library means the code works on data the server handed it and cannot be talking to the network. A cryptographic library means cryptography. The client library means this module makes outbound database connections from inside the server process, on behalf of whoever ran the query, which is exactly why wrappers of that kind are not trusted.
   - text: The extension cannot be installed until the client library is installed separately
     why: It is already there, since the server package depends on it. The reading is about what the code does, not about a missing dependency.
   - text: The extension's functions will run as the client rather than as the server
@@ -1068,7 +1068,7 @@ question: You install an extension, the statement succeeds, nine objects are rec
 options:
   - text: Nothing is wrong with the installation; the library has to be loaded into the postmaster at startup for the shared memory its function needs to exist, so the fix is a configuration line and a restart
     correct: true
-    explain: The SQL half installed perfectly. The C half expects a block of shared memory that is only allocated if the library was loaded before any backend existed, which is what the postmaster level setting does and why it needs a restart. This is the most common surprise in the whole module, and reading an extension's documentation for those words before you plan the install is the difference between a maintenance window and an outage.
+    why: The SQL half installed perfectly. The C half expects a block of shared memory that is only allocated if the library was loaded before any backend existed, which is what the postmaster level setting does and why it needs a restart. This is the most common surprise in the whole module, and reading an extension's documentation for those words before you plan the install is the difference between a maintenance window and an outage.
   - text: The install was rolled back, so the extension is not really there
     why: The extension and all nine of its objects are recorded. The failure happens when the function runs, not when it is created.
   - text: The role reading the view has not been granted select on it
@@ -1082,7 +1082,7 @@ question: An install fails because one of the functions it declares collides wit
 options:
   - text: Exactly the state it was in before, and the message names the script file and the line number inside it
     correct: true
-    explain: The script runs in one transaction, so a failure halfway leaves nothing behind, which makes trying an install cheap. The error has three useful parts, which are the collision, the full statement that collided printed as context, and the file and line it came from, because the install script is a text file on disk you can go and read. It is also the clearest argument for installing an extension into a schema of its own, since the collision could only happen because both things wanted one name in one schema.
+    why: The script runs in one transaction, so a failure halfway leaves nothing behind, which makes trying an install cheap. The error has three useful parts, which are the collision, the full statement that collided printed as context, and the file and line it came from, because the install script is a text file on disk you can go and read. It is also the clearest argument for installing an extension into a schema of its own, since the collision could only happen because both things wanted one name in one schema.
   - text: The extension is recorded as installed but incomplete, and has to be dropped before trying again
     why: There is no half installed state. The extension catalogue has no row and none of the script's objects exist.
   - text: The objects created before the failing statement are left behind and have to be dropped by hand
@@ -1096,7 +1096,7 @@ question: A schema only dump of a database that uses two extensions is fifty sev
 options:
   - text: The dump records only that the database depends on those extensions, so the restore fails unless both are available on the target server
     correct: true
-    explain: That is what makes an extension a unit, since the dump carries two create extension statements, the table, the column with the extension's type and the index with its operator class, and none of the definitions. A dump of a database with extensions is therefore not self contained, and every extension you install becomes a requirement of every machine you will ever restore that database onto. It is a far longer lived commitment than the install felt like.
+    why: That is what makes an extension a unit, since the dump carries two create extension statements, the table, the column with the extension's type and the index with its operator class, and none of the definitions. A dump of a database with extensions is therefore not self contained, and every extension you install becomes a requirement of every machine you will ever restore that database onto. It is a far longer lived commitment than the install felt like.
   - text: The restore will recreate the extensions from the dump, since their objects are implied by the statements
     why: The create extension statement runs the script on the target server, which means the files have to be there. Nothing is recreated from the dump.
   - text: The extensions were installed in another schema, which is why their objects are missing
@@ -1110,7 +1110,7 @@ question: Dropping an extension is refused and the detail line names a column of
 options:
   - text: The cascade would drop that column and leave the table standing, so count the columns using the extension's types and the indexes using its operator classes before anybody proposes it
     correct: true
-    explain: The dependency is recorded per object, which makes the cascade narrower than the word sounds and no less destructive, since a dropped column takes its data with it and nothing warns you twice. One column of one table is a morning's work and forty columns is a project, and the only way to know is to ask. The same question has to be asked of operator classes, because an index built with one is a dependent too, and of functions, because a view or a default or a check constraint that calls one holds the extension in place.
+    why: The dependency is recorded per object, which makes the cascade narrower than the word sounds and no less destructive, since a dropped column takes its data with it and nothing warns you twice. One column of one table is a morning's work and forty columns is a project, and the only way to know is to ask. The same question has to be asked of operator classes, because an index built with one is a dependent too, and of functions, because a view or a default or a check constraint that calls one holds the extension in place.
   - text: The cascade would drop the table, which is why the refusal mentions it
     why: The refusal mentions the column precisely because that is the dependent object. The table is not one.
   - text: The cascade would convert the column to text, keeping the data
@@ -1123,7 +1123,6 @@ options:
 id: p-te-files
 title: "Read an extension's files before you install it"
 folder: /home/learner/lab/te-files
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/te-files
   rm -f /home/learner/lab/te-files/one.txt /home/learner/lab/te-files/two.txt /home/learner/lab/te-files/three.txt /home/learner/lab/te-files/four.txt
@@ -1254,7 +1253,6 @@ checks:
 id: p-te-code
 title: "What a C function is, and an install that does not work"
 folder: /home/learner/lab/te-code
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/te-code
   rm -f /home/learner/lab/te-code/one.txt /home/learner/lab/te-code/two.txt /home/learner/lab/te-code/three.txt /home/learner/lab/te-code/four.txt
@@ -1399,7 +1397,6 @@ checks:
 id: p-te-depends
 title: "What a dump depends on, and the same question elsewhere"
 folder: /home/learner/lab/te-depends
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/te-depends
   rm -f /home/learner/lab/te-depends/one.txt /home/learner/lab/te-depends/two.txt /home/learner/lab/te-depends/three.txt /home/learner/lab/te-depends/four.txt /home/learner/lab/te-depends/te-dump.sql

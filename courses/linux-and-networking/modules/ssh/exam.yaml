@@ -1,0 +1,530 @@
+id: ssh-exam
+title: "[[ssh]] exam: SSH"
+intro: |
+  The practical part asks you to lock down lab1's sshd in a drop-in, with a group that decides who may log in; to give a key a short name of its own in `~/.ssh/config` and mirror a folder through it; and to log in to lab1 with certificates both ways, a user certificate for you and a host certificate for the server.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-kl-tty
+    question: 'A program run as `ssh host COMMAND` needs a terminal, as an editor or `top` does. Which option gives the session one?'
+    options:
+      - text: '`-t`'
+        correct: true
+      - '`-T`'
+      - '`-X`'
+      - '`-N`'
+    explain: 'With a command, the server gives the session no terminal, which suits pipes; `-t` asks for one. `-T` turns it off, even with no command.'
+
+  - id: e-kl-escape
+    question: 'An SSH session hangs after the network went away, and the keyboard seems dead. What ends it?'
+    options:
+      - text: '`~.` typed at the start of a line'
+        correct: true
+      - 'Ctrl-C'
+      - '`exit`'
+      - 'Ctrl-D'
+    explain: 'The client reads `~` after a newline as its own escape character, so `~.` reaches `ssh`, not the frozen far side.'
+
+  - id: e-kl-unprotected
+    question: '`ssh` prints `WARNING: UNPROTECTED PRIVATE KEY FILE!` and then `Permission denied`. What happened?'
+    options:
+      - text: 'Others may read the private key, so `ssh` ignored it; `chmod 600` on the key fixes it'
+        correct: true
+      - 'The server found `authorized_keys` writable by others'
+      - 'The key has no passphrase'
+      - 'The public key is missing from `~/.ssh`'
+    explain: 'The client refuses a private key others may read. The server''s own check, `StrictModes`, is about `authorized_keys` and the folders above it, and only the server''s journal says when it refuses.'
+
+  - id: e-kl-other-user
+    question: '`learner`''s key is installed on `web1`, and `ssh web1` logs in without a password. Why does `ssh kim@web1` ask for `kim`''s password?'
+    options:
+      - text: 'The key is in `learner`''s `authorized_keys` on `web1`, and in no file of `kim`''s'
+        correct: true
+      - 'A key works for one login, then needs the password again'
+      - '`ssh` sends the key only for the user who made it, and never for another name'
+      - '`kim` has a stronger password policy'
+    explain: 'Keys belong to accounts: the server looks in the `authorized_keys` of the account named. `ssh` offered the key for `kim` too, and the server did not find it.'
+
+  - id: e-kl-public-cmd
+    kind: command
+    question: 'The file `~/.ssh/id_ed25519.pub` was deleted. Print the public key again, from the private key `~/.ssh/id_ed25519`.'
+    accept:
+      - 'ssh-keygen -y -f ~/.ssh/id_ed25519'
+    pattern: '^ssh-keygen (?:-y -f ~/\.ssh/id_ed25519|-f ~/\.ssh/id_ed25519 -y|-yf ~/\.ssh/id_ed25519)$'
+    explain: 'The private key file holds the public key as well. `-y` prints it, in the form `authorized_keys` takes; redirect it to `~/.ssh/id_ed25519.pub` to have the file back.'
+
+  - id: e-ac-eval
+    question: 'Why is the agent started with `eval "$(ssh-agent)"`, and not by running `ssh-agent` alone?'
+    options:
+      - text: '`ssh-agent` prints the shell commands that set `SSH_AUTH_SOCK` and `SSH_AGENT_PID`, and `eval` runs them in the current shell'
+        correct: true
+      - '`eval` keeps the agent from going into the background'
+      - '`ssh-agent` alone asks for every passphrase at once'
+      - '`eval` makes the agent start again at every login'
+    explain: 'Run alone, the agent starts and prints the commands, and nothing runs them: `ssh-add` then finds no `SSH_AUTH_SOCK` and no agent.'
+
+  - id: e-ac-confirm
+    question: 'What does `ssh-add -c ~/.ssh/id_ed25519` change about the key in the agent?'
+    options:
+      - text: 'The agent asks for a confirmation before each use of it, in an `ssh-askpass` window'
+        correct: true
+      - 'The key is removed after its first use'
+      - 'The key is checked against `known_hosts`'
+      - 'The key is copied to the servers that ask for it'
+    explain: 'A confirmation shows when something, such as root on a server you forwarded the agent to, uses the key; it needs a desktop for the window.'
+
+  - id: e-ac-lock
+    question: 'You leave your desk with an agent holding your keys. Which command keeps them in the agent but unusable until you come back?'
+    options:
+      - text: '`ssh-add -x`, which locks the agent with a password, until `ssh-add -X`'
+        correct: true
+      - '`ssh-add -D`'
+      - '`ssh-agent -k`'
+      - '`ssh-add -l`'
+    explain: '`-D` removes the keys, so their passphrases are needed again, and `ssh-agent -k` kills the agent.'
+
+  - id: e-ac-alive
+    question: 'Idle SSH sessions through a firewall die after ten minutes. What does `ServerAliveInterval 30` in `~/.ssh/config` do about it?'
+    options:
+      - text: 'It sends a message through the connection after 30 quiet seconds, so the firewall keeps it, and a dead connection is noticed'
+        correct: true
+      - 'It reconnects every 30 seconds'
+      - 'It closes sessions idle for 30 seconds'
+      - 'It makes the server log out users after 30 minutes'
+    explain: '`ServerAliveCountMax` says how many unanswered messages end the connection.'
+
+  - id: e-ac-files-order
+    question: '`/etc/ssh/ssh_config` sets `User admin` for every host, and your `~/.ssh/config` sets `User kim` for `db1`. Which user does `ssh db1` log in as, and which does `ssh -l sam db1`?'
+    options:
+      - text: '`kim`, then `sam`'
+        correct: true
+      - '`admin`, then `sam`'
+      - '`kim`, then `kim`'
+      - '`admin`, then `admin`'
+    explain: 'The command line is read first, then `~/.ssh/config`, then `/etc/ssh/ssh_config`, and the first value found wins.'
+
+  - id: e-hk-private-file
+    question: 'Which file does `sshd` sign each key exchange with, to prove it is the server clients know?'
+    options:
+      - text: '`/etc/ssh/ssh_host_ed25519_key`, with the other types beside it'
+        correct: true
+      - '`/etc/ssh/ssh_host_ed25519_key.pub`'
+      - '`/etc/ssh/ssh_known_hosts`'
+      - '`/root/.ssh/id_ed25519`'
+    explain: 'The private host keys sign; the `.pub` files are what clients store in `known_hosts`. `/root/.ssh` holds root''s own client keys.'
+
+  - id: e-hk-keygen-a
+    question: 'A server was made from an image, and its host keys were deleted. What does `sudo ssh-keygen -A` do there?'
+    options:
+      - text: 'It makes each default type of host key that is missing, which `sshd` then needs a restart to use'
+        correct: true
+      - 'It replaces every host key, missing or not'
+      - 'It adds the server''s keys to every client''s `known_hosts`'
+      - 'It prints the fingerprints of all host keys'
+    explain: 'It skips the types that exist. `sshd` reads its host keys when it starts, so it serves the new ones after a restart.'
+
+  - id: e-hk-find
+    question: 'Your `known_hosts` is hashed. Which command shows the lines for `web1`?'
+    options:
+      - text: '`ssh-keygen -F web1`'
+        correct: true
+      - '`grep web1 ~/.ssh/known_hosts`'
+      - '`ssh-keygen -R web1`'
+      - '`ssh-keyscan web1`'
+    explain: 'A hashed line holds a salted hash of the name, so `grep` finds nothing; `-F` hashes the name the same way to compare. `-R` removes the lines.'
+
+  - id: e-hk-sshfp
+    question: 'A zone publishes SSHFP records for `web1`, and the client has `VerifyHostKeyDNS yes`. When does `ssh` trust a matching key without asking?'
+    options:
+      - text: 'Only when the DNS answer was signed with DNSSEC; otherwise it says a match was found, and asks'
+        correct: true
+      - 'Always, since the record matches'
+      - 'Never: SSHFP only adds the key to `known_hosts`'
+      - 'Only when `StrictHostKeyChecking no` is set'
+    explain: 'An unsigned answer could be forged by whoever can answer DNS for you, so it proves nothing on its own.'
+
+  - id: e-hk-remove-cmd
+    kind: command
+    question: '`web1` was rebuilt, with new host keys, and you have checked its new fingerprint. Remove every key for `web1` from your `~/.ssh/known_hosts`.'
+    accept:
+      - 'ssh-keygen -R web1'
+    pattern: '^ssh-keygen (?:-R web1(?: -f ~/\.ssh/known_hosts)?|-f ~/\.ssh/known_hosts -R web1)$'
+    explain: '`-R` removes the lines for a name, hashed or not, and keeps the old file as `known_hosts.old`.'
+
+  - id: e-ss-listener
+    question: '`ps` on a server shows `sshd: /usr/sbin/sshd -D [listener] 0 of 10-100 startups`. What is that process?'
+    options:
+      - text: 'The `sshd` that accepts connections and starts an `sshd-session` for each one'
+        correct: true
+      - 'A session waiting for a password'
+      - 'An `sshd` started by `ssh.socket` for one connection'
+      - 'The client side of a forward'
+    explain: '`0 of 10-100 startups` counts connections that have not logged in yet, against `MaxStartups`; each connection''s work happens in its own process.'
+
+  - id: e-ss-dropin-order
+    question: '`/etc/ssh/sshd_config.d/10-a.conf` has `PermitRootLogin no`, and `20-b.conf` has `PermitRootLogin yes`. Which does `sshd` use?'
+    options:
+      - text: '`no`: drop-ins are read in name order, and the first value found wins'
+        correct: true
+      - '`yes`: the last file read wins'
+      - 'Neither: `sshd -t` reports a conflict'
+      - 'Whichever file changed last'
+    explain: '`sshd -T | grep permitrootlogin` shows the value in force.'
+
+  - id: e-ss-restart-typo
+    question: 'A drop-in has a typo, and someone runs `systemctl restart ssh`. What happens to the sessions already open, and to new logins?'
+    options:
+      - text: 'Open sessions go on, since the unit''s `KillMode=process` stops only the listener; new connections are refused until the file is fixed and `sshd` started'
+        correct: true
+      - 'Both go on, with the old settings'
+      - 'Open sessions end, and new logins use the defaults'
+      - 'Nothing: `restart` checks the files first and keeps the old `sshd`'
+    explain: '`restart` stops the old listener before the new one fails; `sshd -t` first, and `reload`, which keeps the running `sshd` when the file is broken, avoid it.'
+
+  - id: e-ss-match-end
+    question: 'A drop-in ends with a `Match User kim` block. Do the `sshd_config` lines after its `Include` apply to `kim`?'
+    options:
+      - text: 'Yes: a `Match` block ends at the next `Match` or at the end of its file, so the main file''s lines apply to everyone'
+        correct: true
+      - 'No: every line after a `Match` belongs to it'
+      - 'Only lines indented under the `Match`'
+      - 'No: `Include` lines cannot follow a `Match`'
+    explain: 'Indentation means nothing to `sshd`. A `Match` in the middle of one file captures every line after it in that file, which is why it goes last.'
+
+  - id: e-ss-dump-cmd
+    kind: command
+    question: 'Print every setting `sshd` will use, with its value after all its files and defaults, without starting it.'
+    accept:
+      - 'sudo sshd -T'
+    pattern: '^sudo (?:/usr/sbin/)?sshd -T$'
+    explain: '`-T` reads the files like a start would, so it needs root to read the host keys; `-t` only checks them and prints nothing when they are right.'
+
+  - id: e-pf-exit-failure
+    question: 'A script runs `ssh -f -N -L 9000:db:5432 bastion`, and port 9000 is already taken on the client. What does `ssh` do?'
+    options:
+      - text: 'It warns, logs in and stays in the background with exit status 0, forwarding nothing, unless `ExitOnForwardFailure yes` makes it exit with 255'
+        correct: true
+      - 'It exits with 255'
+      - 'It picks the next free port'
+      - 'It closes the program holding port 9000'
+    explain: 'With `ExitOnForwardFailure yes`, a forward that cannot be set up ends the connection, and the script sees the failure.'
+
+  - id: e-pf-allow-local
+    question: 'Which `sshd` setting allows `-L` and `-D` forwards and refuses `-R`?'
+    options:
+      - text: '`AllowTcpForwarding local`'
+        correct: true
+      - '`AllowTcpForwarding remote`'
+      - '`GatewayPorts no`'
+      - '`PermitListen none`'
+    explain: '`local` is the forwards that connect from the server''s side, `-L` and `-D`; `remote` is `-R` only.'
+
+  - id: e-pf-proxycommand
+    question: 'What does `ssh -o ProxyCommand=''nc -X 5 -x localhost:1080 %h %p'' web1` do?'
+    options:
+      - text: 'It connects to `web1` through the SOCKS 5 proxy on `localhost:1080`, `nc` standing in for the network'
+        correct: true
+      - 'It opens a SOCKS proxy on port 1080'
+      - 'It forwards port 1080 on `web1` to the client'
+      - 'It logs in to `localhost` and runs `nc` there'
+    explain: '`%h` and `%p` are the host and port; `ssh` speaks SSH over `nc`''s input and output, and the proxy, such as an `ssh -D`, makes the connection.'
+
+  - id: e-pf-x-y
+    question: 'On Ubuntu, what is the difference between `ssh -X` and `ssh -Y`?'
+    options:
+      - text: 'None by default: Debian and Ubuntu set `ForwardX11Trusted yes`, which makes `-X` trusted too'
+        correct: true
+      - '`-X` encrypts the display and `-Y` does not'
+      - '`-Y` works only with Wayland'
+      - '`-X` forwards the agent too'
+    explain: 'Untrusted forwarding limits what a program may do with your display, and many programs break under it; with `ForwardX11Trusted no`, `-X` is untrusted.'
+
+  - id: e-pf-local-cmd
+    kind: command
+    question: 'Run `ssh` in the background, with no remote command, so that connections to port 8443 on your machine reach `10.0.5.20` port 443, connected to from `bastion`.'
+    accept:
+      - 'ssh -f -N -L 8443:10.0.5.20:443 bastion'
+    pattern: '^ssh (?:(?:-f -N|-N -f|-fN|-Nf) -L (?:(?:localhost|127\.0\.0\.1):)?8443:10\.0\.5\.20:443|-L (?:(?:localhost|127\.0\.0\.1):)?8443:10\.0\.5\.20:443 (?:-f -N|-N -f|-fN|-Nf)) bastion$'
+    explain: '`-L` listens on the client, and `bastion` connects to `10.0.5.20:443` from its side. `-N` runs no command and `-f` goes into the background once logged in.'
+
+  - id: e-jm-no-forwarding
+    question: '`bastion` has `AllowTcpForwarding no`. What happens to `ssh -J bastion db1`?'
+    options:
+      - text: 'It fails: the jump is a `-W` connection through `bastion`, which is a forward'
+        correct: true
+      - 'It works, since a jump is not a forward'
+      - 'It logs in to `bastion` instead'
+      - 'It works, but without encryption between `bastion` and `db1`'
+    explain: '`ProxyJump` runs `ssh -W db1:22 bastion`, which asks `bastion` to connect to `db1` for you.'
+
+  - id: e-jm-old
+    question: 'An old configuration has `ProxyCommand ssh -W %h:%p gw` for `Host db*`. What does a current OpenSSH write instead?'
+    options:
+      - text: '`ProxyJump gw`'
+        correct: true
+      - '`ForwardAgent gw`'
+      - '`LocalForward gw`'
+      - '`ControlMaster gw`'
+    explain: '`ProxyJump`, since OpenSSH 7.3, runs the same `ssh -W` for you, and can chain hops with commas.'
+
+  - id: e-jm-stop
+    question: 'What does `ssh -O stop db1` do to a master with two sessions open?'
+    options:
+      - text: 'It stops the master taking new sessions; the two go on, and the master ends after them'
+        correct: true
+      - 'It ends the master and both sessions at once'
+      - 'It pauses both sessions'
+      - 'It removes the forwards and keeps the master'
+    explain: '`ssh -O exit` ends everything at once; `stop` lets the work finish.'
+
+  - id: e-jm-master-options
+    question: 'A master to `db1` was made without `-A`. Through it, you run `ssh -A db1`. Is the agent forwarded?'
+    options:
+      - text: 'No: a later session keeps the master''s options; `-o ControlPath=none` makes a connection of its own'
+        correct: true
+      - 'Yes, for that session'
+      - 'Yes, for every session in the master from then on'
+      - '`ssh` refuses the command'
+    explain: 'The master is the connection; `-A`, `-X` or another user are set up when a connection is made.'
+
+  - id: e-jm-jump-cmd
+    kind: command
+    question: 'Log in to `db1` through the jump host `gw`, as the user `kim` on both, in one command and with no config file.'
+    accept:
+      - 'ssh -J kim@gw kim@db1'
+    pattern: '^ssh (?:-J |-o ProxyJump=)kim@gw (?:kim@db1|-l kim db1)$'
+    explain: 'The jump''s user goes in `-J`, and the target''s in its own name; without `kim@` in `-J`, `ssh` would log in to `gw` as your local user.'
+
+  - id: e-cf-three
+    question: 'What does `scp -3 web1:report.pdf web2:` do?'
+    options:
+      - text: 'It copies the file from `web1` to `web2` through your machine, which logs in to both'
+        correct: true
+      - 'It copies three files'
+      - 'It makes three copies on `web2`'
+      - 'It logs in to `web1`, which logs in to `web2` and sends the file'
+    explain: 'Without `-3`, `web1` would connect to `web2` itself, which needs its own key or agent for `web2`.'
+
+  - id: e-cf-lls
+    question: 'In an `sftp` session, which command lists the files on your own machine?'
+    options:
+      - text: '`lls`'
+        correct: true
+      - '`ls`'
+      - '`lpwd`'
+      - '`ls -l`'
+    explain: '`ls`, `cd` and `pwd` work on the server; `lls`, `lcd` and `lpwd` on your side.'
+
+  - id: e-cf-sftp-only
+    question: 'An account must be able to move files over SFTP, see only its own folder, and run nothing. What does `sshd_config` give it?'
+    options:
+      - text: '`ForceCommand internal-sftp` and a `ChrootDirectory`, in a `Match` block for the account or its group'
+        correct: true
+      - '`AllowTcpForwarding no`'
+      - '`PermitTTY no` alone'
+      - '`Subsystem sftp` with the account''s name'
+    explain: 'SFTP needs no shell, and `internal-sftp` runs inside `sshd`, so the chroot needs no programs in it.'
+
+  - id: e-cf-itemize
+    question: '`rsync -a -i src/ host:dest/` prints `<f.st...... notes.txt`. What does it mean?'
+    options:
+      - text: 'The file was sent, and its size and modification time differed'
+        correct: true
+      - 'The file was deleted on the destination'
+      - 'The file was received from the destination'
+      - 'The file''s permissions and owner differed'
+    explain: '`<f` is a file sent, and `s` and `t` the size and the time; `*deleting` marks a file removed with `--delete`.'
+
+  - id: e-cf-mirror-cmd
+    kind: command
+    question: 'Make `/srv/www/` on `web1` an exact copy of the contents of the local folder `site`, with times and modes kept, and with files deleted there that `site` does not have.'
+    accept:
+      - 'rsync -a --delete site/ web1:/srv/www/'
+    pattern: '^(?=.* (?:-[vzP]*a[vzP]*|--archive) )(?=.* --delete )rsync(?: (?:-[avzP]+|--archive|--delete|--verbose)){2,4} site/ web1:/srv/www/?$'
+    explain: '`site/`, with the slash, is the folder''s contents; `site` would make `/srv/www/site`. `-a` keeps times, modes and links, and `--delete` removes what the source lacks; try it with `-n` first.'
+
+  - id: e-sc-ca-key
+    question: 'Where should a user CA''s private key be kept?'
+    options:
+      - text: 'Off the servers: offline, in a hardware token, or in a signing service'
+        correct: true
+      - 'On every server, beside `TrustedUserCAKeys`'
+      - 'In each user''s `~/.ssh`'
+      - 'In `/etc/ssh` on the bastion, readable by root'
+    explain: 'Whoever holds it can sign a certificate for any account on every server that trusts it. Servers need only the public key.'
+
+  - id: e-sc-principals-file
+    question: 'Certificates are signed for the principal `dba`, and several accounts on a server should accept them. Which `sshd` setting makes that possible?'
+    options:
+      - text: '`AuthorizedPrincipalsFile`, listing for each account the principals it accepts'
+        correct: true
+      - '`AllowUsers dba`'
+      - '`TrustedUserCAKeys` with `dba` after the file name'
+      - '`AuthorizedKeysFile`'
+    explain: 'Without it, a principal must be the account''s own name; with it, a certificate can name a role.'
+
+  - id: e-sc-krl-serial
+    question: 'Certificate serial 3 for a key was revoked with `ssh-keygen -k`, given the certificate. The same key is signed again, as serial 4. Does serial 4 log in?'
+    options:
+      - text: 'Yes: given a certificate, the KRL lists it by its CA and serial, not by its key'
+        correct: true
+      - 'No: the key itself is revoked'
+      - 'No: a KRL revokes every certificate of a CA'
+      - 'Only after the server restarts'
+    explain: 'To stop the key in every certificate, revoke the plain public key, which lists the key itself.'
+
+  - id: e-sc-revokedkeys-missing
+    question: '`RevokedKeys /etc/ssh/revoked.krl` is set, and the file does not exist. What happens to logins with keys?'
+    options:
+      - text: '`sshd` refuses every key, so a wrong path locks out everyone who logs in with one'
+        correct: true
+      - 'Every key is accepted, since nothing is revoked'
+      - 'Only certificates are refused'
+      - '`sshd` makes an empty list'
+    explain: 'An unreadable revocation list could hide a revoked key, so `sshd` takes no chances; check the path before the reload.'
+
+  - id: e-sc-sign-cmd
+    kind: command
+    question: 'Sign `~/.ssh/kim.pub` with the CA key `~/ca/user_ca`, with the key ID `kim@corp`, for the principal `kim`, valid for eight hours from now.'
+    accept:
+      - 'ssh-keygen -s ~/ca/user_ca -I kim@corp -n kim -V +8h ~/.ssh/kim.pub'
+    pattern: '^(?=.* -s ~/ca/user_ca )(?=.* -I kim@corp )(?=.* -n kim )(?=.* -V \+8h )ssh-keygen(?: (?:-s ~/ca/user_ca|-I kim@corp|-n kim|-V \+8h)){4} ~/\.ssh/kim\.pub$'
+    explain: 'The certificate is written beside the key, as `~/.ssh/kim-cert.pub`, where `ssh` looks for it; `ssh-keygen -L -f` reads it.'
+
+practical:
+  tasks:
+    - id: p-ssh-server
+      title: Who may log in
+      goal: |
+        On `lab1`, change `sshd` with one drop-in in `/etc/ssh/sshd_config.d`, and none of `sshd_config` itself: no password logins; no root logins of any kind; at most 3 authentication attempts per connection; and only the members of a new group, `sshusers`, may log in. `learner` and `kim` join `sshusers`, and `alex` does not. Your key is installed for all three; make `sshd` use the new settings.
+      hints:
+        - '`PasswordAuthentication`, `PermitRootLogin`, `MaxAuthTries` and `AllowGroups`.'
+        - '`sudo groupadd`, then `sudo usermod -aG` for each member.'
+        - '`sudo sshd -t`, then `sudo systemctl reload ssh`, and `sudo sshd -T` to read the result.'
+      folder: /home/learner/lab/exam-server
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-server
+        lab run '/usr/local/lib/lab/ssh-lab; su - learner -c "ssh-keygen -q -t ed25519 -N \"\" -f ~/.ssh/id_ed25519; ssh-keyscan lab1 > ~/.ssh/known_hosts 2>/dev/null"; for u in learner kim alex; do install -d -m 700 -o $u -g $u /home/$u/.ssh; install -m 600 -o $u -g $u /home/learner/.ssh/id_ed25519.pub /home/$u/.ssh/authorized_keys; done' >/dev/null 2>&1
+      checks:
+        - name: sshd uses the four settings
+          run: |
+            lab run 'sshd -T | grep -E "^(passwordauthentication|permitrootlogin|maxauthtries|allowgroups) " | sort | paste -sd" "'
+          expect: "allowgroups sshusers maxauthtries 3 passwordauthentication no permitrootlogin no"
+        - name: sshd_config itself is as the package shipped it
+          run: |
+            lab run 'grep -c -i -E "^[[:space:]]*(passwordauthentication|permitrootlogin|maxauthtries|allowgroups)[[:space:]]" /etc/ssh/sshd_config'
+          expect: "0"
+        - name: learner and kim log in, and alex is refused
+          run: |
+            lab run 'for u in learner kim alex; do for i in $(seq 30); do r=$(su learner -c "cd && ssh -o BatchMode=yes $u@lab1 id -un" 2>/dev/null); if [ $u = alex ]; then [ -z "$r" ] && break; else [ -n "$r" ] && break; fi; sleep 0.1; done; echo "$u:${r:-refused}"; done | paste -sd" "'
+          expect: "learner:learner kim:kim alex:refused"
+        - name: sshd is running
+          run: |
+            lab run 'systemctl is-active ssh'
+          expect: "active"
+      solution: |
+        lab
+        cd ~/lab/exam-server
+        sudo groupadd sshusers
+        sudo usermod -aG sshusers learner
+        sudo usermod -aG sshusers kim
+        printf '%s\n' 'PasswordAuthentication no' 'PermitRootLogin no' 'MaxAuthTries 3' 'AllowGroups sshusers' | sudo tee /etc/ssh/sshd_config.d/20-exam.conf
+        sudo sshd -t
+        sudo systemctl reload ssh
+
+    - id: p-ssh-client
+      title: A name for kim's account, and a mirror through it
+      goal: |
+        On `lab1`, `~/.ssh/kim_ed25519` is a key installed for `kim`, and `~/site` is a small website. Write `~/.ssh/config` so that `ssh kimbox` logs in to `lab1`, by the name `lab1`, as `kim`, with that key and no other, even when an agent offers more. Then, through `kimbox`, make `www` in `kim`'s home an exact copy of the contents of `~/site`, with the files' times kept, and nothing else in it.
+      hints:
+        - '`Host kimbox`, with `HostName`, `User`, `IdentityFile` and `IdentitiesOnly yes`.'
+        - '`ssh -G kimbox` shows what `ssh` will use.'
+        - '`rsync -a --delete`, with a slash after `site`; `kimbox:www/` is in `kim`''s home.'
+      folder: /home/learner/lab/exam-client
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-client
+        lab run '/usr/local/lib/lab/ssh-lab; su - learner -c "ssh-keygen -q -t ed25519 -N \"\" -f ~/.ssh/id_ed25519; ssh-keygen -q -t ed25519 -N \"\" -C kim -f ~/.ssh/kim_ed25519; ssh-keyscan lab1 > ~/.ssh/known_hosts 2>/dev/null; mkdir -p ~/site/css; echo \"<h1>Exam</h1>\" > ~/site/index.html; echo \"h1 { color: teal }\" > ~/site/css/style.css; echo \"About\" > ~/site/about.html; touch -d \"2026-01-02 03:04\" ~/site/index.html ~/site/about.html ~/site/css/style.css"; install -d -m 700 -o kim -g kim /home/kim/.ssh; install -m 600 -o kim -g kim /home/learner/.ssh/kim_ed25519.pub /home/kim/.ssh/authorized_keys; install -d -o kim -g kim /home/kim/www; echo old | install -m 644 -o kim -g kim /dev/stdin /home/kim/www/old.html' >/dev/null 2>&1
+      checks:
+        - name: ssh kimbox logs in to lab1 as kim
+          run: |
+            lab run 'su learner -c "cd && ssh -o BatchMode=yes kimbox \"id -un; hostname\"" 2>/dev/null | paste -sd" "'
+          expect: "kim lab1"
+        - name: kimbox uses kim's key and no other
+          run: |
+            lab run 'su learner -c "cd && ssh -G kimbox" | grep -E "^(identitiesonly|identityfile) " | sed "s|identityfile .*/|identityfile |" | sort | paste -sd" "'
+          expect: "identitiesonly yes identityfile kim_ed25519"
+        - name: kim's www holds exactly what ~/site holds
+          run: |
+            lab run 'a=$(cd /home/learner/site && find . | sort); b=$(cd /home/kim/www 2>/dev/null && find . | sort); [ "$a" = "$b" ] && diff -r /home/learner/site /home/kim/www >/dev/null && echo same'
+          expect: "same"
+        - name: the copies keep their times, and are kim's
+          run: |
+            lab run 'a=$(stat -c %Y /home/learner/site/index.html /home/learner/site/css/style.css | sort -u); b=$(stat -c %Y /home/kim/www/index.html /home/kim/www/css/style.css 2>/dev/null | sort -u); [ "$a" = "$b" ] && echo "same times"; stat -c %U /home/kim/www/index.html /home/kim/www/css/style.css 2>/dev/null | sort -u'
+          expect: |
+            same times
+            kim
+      solution: |
+        lab
+        cd ~/lab/exam-client
+        cat >> ~/.ssh/config <<'EOF'
+        Host kimbox
+            HostName lab1
+            User kim
+            IdentityFile ~/.ssh/kim_ed25519
+            IdentitiesOnly yes
+        EOF
+        rsync -a --delete ~/site/ kimbox:www/
+
+    - id: p-ssh-certs
+      title: Certificates both ways
+      goal: |
+        On `lab1`, `~/ca/user_ca` is a user CA and `~/ca/host_ca` a host CA. You have the key `~/.ssh/id_ed25519`, and no `authorized_keys`. Make `lab1`'s `sshd` trust the user CA, with its public key in `/etc/ssh/user_ca.pub`; give your key a certificate from the user CA with the key ID `learner@exam`, for the principal `learner`, valid for one day from now; give `sshd` a host certificate from the host CA for the name `lab1`, which it serves with `HostCertificate`; and replace `lab1`'s keys in your `known_hosts` with one `@cert-authority` line for `lab1`, so that `ssh -o StrictHostKeyChecking=yes lab1` logs in by the certificates alone.
+      hints:
+        - '`ssh-keygen -s CA -I ID -n PRINCIPALS -V +1d KEY.pub` signs a user key; `-h` makes a host certificate.'
+        - '`TrustedUserCAKeys` and `HostCertificate`, in a drop-in; the host key to sign is `/etc/ssh/ssh_host_ed25519_key.pub`.'
+        - '`ssh-keygen -R lab1`, then `@cert-authority lab1` and the host CA''s public key.'
+      folder: /home/learner/lab/exam-certs
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-certs
+        lab run '/usr/local/lib/lab/ssh-lab; su - learner -c "rm -rf ~/ca ~/.ssh/authorized_keys; mkdir ~/ca; ssh-keygen -q -t ed25519 -N \"\" -C \"exam user CA\" -f ~/ca/user_ca; ssh-keygen -q -t ed25519 -N \"\" -C \"exam host CA\" -f ~/ca/host_ca; ssh-keygen -q -t ed25519 -N \"\" -f ~/.ssh/id_ed25519; ssh-keyscan lab1 > ~/.ssh/known_hosts 2>/dev/null"' >/dev/null 2>&1
+      checks:
+        - name: your certificate is learner@exam, for learner, from the user CA
+          run: |
+            lab run 'c=/home/learner/.ssh/id_ed25519-cert.pub; ca=$(ssh-keygen -lf /home/learner/ca/user_ca.pub | cut -d" " -f2); ssh-keygen -L -f $c 2>/dev/null | grep -q -F "Signing CA: ED25519 $ca" || ca=; echo "$(ssh-keygen -L -f $c 2>/dev/null | sed -n "s/^ *Key ID: //p") $(ssh-keygen -L -f $c 2>/dev/null | sed -n "/Principals:/,/Critical Options:/p" | sed "1d;\$d" | tr -d " \t" | paste -sd,) ${ca:+user CA}"'
+          expect: '"learner@exam" learner user CA'
+        - name: it is valid for one day
+          run: |
+            lab run 'to=$(ssh-keygen -L -f /home/learner/.ssh/id_ed25519-cert.pub 2>/dev/null | sed -n "s/.* to //p"); h=$(( ($(date -d "$to" +%s) - $(date +%s)) / 3600 )); [ "$h" -ge 23 ] && [ "$h" -le 24 ] && echo "one day" || echo "$h hours"'
+          expect: "one day"
+        - name: sshd trusts the user CA, and serves a host certificate from the host CA for lab1
+          run: |
+            lab run 'u=$(sshd -T | sed -n "s/^trustedusercakeys //p"); h=$(sshd -T | sed -n "s/^hostcertificate //p" | head -1); ca=$(ssh-keygen -lf /home/learner/ca/host_ca.pub | cut -d" " -f2); [ "$u" = /etc/ssh/user_ca.pub ] && cmp -s "$u" /home/learner/ca/user_ca.pub && echo trusted; [ -n "$h" ] && ssh-keygen -L -f "$h" | grep -q "host certificate" && ssh-keygen -L -f "$h" | grep -q -E "^[[:space:]]+lab1$" && ssh-keygen -L -f "$h" | grep -q -F "Signing CA: ED25519 $ca" && echo "host certificate"'
+          expect: |
+            trusted
+            host certificate
+        - name: known_hosts holds only the host CA for lab1, and there is no authorized_keys
+          run: |
+            lab run 'k=/home/learner/.ssh/known_hosts; echo "$(grep "^@cert-authority lab1 " $k | grep -c -F "$(cut -d" " -f2 /home/learner/ca/host_ca.pub)") $(grep -v -E "^(@cert-authority|#|$)" $k | grep -c .) $([ -e /home/learner/.ssh/authorized_keys ] && echo authorized_keys || echo none)"'
+          expect: "1 0 none"
+        - name: ssh logs in by the certificates both ways
+          run: |
+            lab run 'for i in $(seq 30); do o=$(su learner -c "cd && ssh -v -o BatchMode=yes -o StrictHostKeyChecking=yes -o UpdateHostKeys=no lab1 id -un" 2>&1); echo "$o" | grep -q -x learner && break; sleep 0.1; done; echo "$o" | grep -q "matches the ED25519-CERT host certificate" && echo "$o" | grep -q "Server accepts key: .*ED25519-CERT" && echo "$o" | grep -x learner'
+          expect: "learner"
+      solution: |
+        lab
+        cd ~/lab/exam-certs
+        ssh-keygen -s ~/ca/user_ca -I learner@exam -n learner -V +1d ~/.ssh/id_ed25519.pub
+        cp /etc/ssh/ssh_host_ed25519_key.pub ~/lab1_host.pub
+        ssh-keygen -s ~/ca/host_ca -I lab1 -h -n lab1 -V +52w ~/lab1_host.pub
+        sudo cp ~/ca/user_ca.pub /etc/ssh/user_ca.pub
+        sudo cp ~/lab1_host-cert.pub /etc/ssh/ssh_host_ed25519_key-cert.pub
+        printf '%s\n' 'TrustedUserCAKeys /etc/ssh/user_ca.pub' 'HostCertificate /etc/ssh/ssh_host_ed25519_key-cert.pub' | sudo tee /etc/ssh/sshd_config.d/20-exam.conf
+        sudo sshd -t
+        sudo systemctl reload ssh
+        ssh-keygen -R lab1
+        echo "@cert-authority lab1 $(cat ~/ca/host_ca.pub)" >> ~/.ssh/known_hosts

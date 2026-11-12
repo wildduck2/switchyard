@@ -1118,16 +1118,12 @@ solution: |
 id: review-why-the-second-parent
 question: "Both new rules in the `pre-receive` hook ask their questions about `$p2`, the merge's second parent, rather than about `$new`, the commit `main` is being moved to. Why is that the only choice that can work?"
 options:
-  - id: a
-    text: "The merge commit was made seconds ago by the maintainer and no pipeline has ever run on it, while the second parent is the contribution that was offered, tested and read"
+  - text: "The merge commit was made seconds ago by the maintainer and no pipeline has ever run on it, while the second parent is the contribution that was offered, tested and read"
     correct: true
-  - id: b
-    text: "A merge commit cannot carry a git note, because notes are addressed by tree and a merge has two of them"
-  - id: c
-    text: "`$new` is not yet in the origin's object store when `pre-receive` runs, so the hook has no way to look anything up about it"
-  - id: d
-    text: "Notes made in a clone are attached to the second parent automatically, so that is simply where `git notes` puts them"
-explanation: |
+  - text: "A merge commit cannot carry a git note, because notes are addressed by tree and a merge has two of them"
+  - text: "`$new` is not yet in the origin's object store when `pre-receive` runs, so the hook has no way to look anything up about it"
+  - text: "Notes made in a clone are attached to the second parent automatically, so that is simply where `git notes` puts them"
+explain: |
   Evidence is about work somebody did and a reading is about work somebody read, and both of those happened to the contribution. The merge commit is a thing the maintainer produced a moment before pushing; demanding evidence for it would demand that the maintainer run a pipeline on a commit that will not exist until they make it, and no review could ever have been recorded for it. So the hook reaches past the merge to `$new^2` and asks there. Answer **b** is wrong about notes twice over: a note is addressed by the annotated object's name, not by its tree, and a merge commit can carry one perfectly well. Answer **c** is the opposite of how a push works — the objects are written to the repository before `pre-receive` runs, which is exactly why the hook can inspect them and why rejecting leaves them unreferenced. Answer **d** invents a behaviour git does not have; `git notes add` annotates the object you name and nothing else.
 ```
 
@@ -1135,16 +1131,12 @@ explanation: |
 id: review-why-fetch-brings-nothing
 question: "The origin accepted `refs/notes/pipeline`, and `git ls-remote origin` shows it there. In the maintainer's clone a plain `git fetch origin` then succeeds quietly and `git notes --ref=pipeline list` prints nothing. What is going on?"
 options:
-  - id: a
-    text: "The clone's `remote.origin.fetch` refspec covers `refs/heads/*` and nothing else, and a notes ref is not a head"
+  - text: "The clone's `remote.origin.fetch` refspec covers `refs/heads/*` and nothing else, and a notes ref is not a head"
     correct: true
-  - id: b
-    text: "The notes arrived but are stored under `refs/remotes/origin/notes/pipeline`, so the local `--ref=pipeline` is looking in the wrong place"
-  - id: c
-    text: "Notes are fetched lazily, and the objects only come down the first time something asks for a note that is missing"
-  - id: d
-    text: "The fetch skipped them because the clone has no notes ref of its own to fast-forward, and a fetch will not create a ref it did not clone"
-explanation: |
+  - text: "The notes arrived but are stored under `refs/remotes/origin/notes/pipeline`, so the local `--ref=pipeline` is looking in the wrong place"
+  - text: "Notes are fetched lazily, and the objects only come down the first time something asks for a note that is missing"
+  - text: "The fetch skipped them because the clone has no notes ref of its own to fast-forward, and a fetch will not create a ref it did not clone"
+explain: |
   A fetch brings exactly what its refspec names. The default one a clone is given is `+refs/heads/*:refs/remotes/origin/*`, so branches come down and everything else — notes, and any other ref namespace a project invents — stays on the server. The fetch is not failing or hiding anything; it is doing precisely what it was configured to do, which is why the symptom is so confusing in practice. Answer **b** describes a mapping nothing sets up: notes are fetched into `refs/notes/*` by the refspec in the lesson, and the clone in question has no notes refs at all, as `git for-each-ref refs/notes` shows. Answer **c** invents a lazy-fetch mechanism that git does not have for notes; partial clone fetches objects on demand, but it does not conjure refs. Answer **d** is wrong because a fetch creates refs all the time — that is how a new branch appears in a clone — and the notes ref is created the moment you ask for it by name.
 ```
 
@@ -1152,16 +1144,12 @@ explanation: |
 id: review-why-the-note-did-not-follow
 question: "Ash amends the contribution to add a file. Both the pipeline evidence and the review disappear, and `evidence.sh` says the commit carries nothing. Git has a setting, `notes.rewriteRef`, that would have copied the notes onto the amended commit. Why must this project leave it off for `refs/notes/pipeline`?"
 options:
-  - id: a
-    text: "It would move a statement that four checks passed on one tree onto a different tree, automatically and with nobody deciding anything"
+  - text: "It would move a statement that four checks passed on one tree onto a different tree, automatically and with nobody deciding anything"
     correct: true
-  - id: b
-    text: "It would break the origin's hook, which refuses any notes push whose ref moved for a reason other than a new note"
-  - id: c
-    text: "It only works for rebases and would copy nothing here, so switching it on would give a false sense of safety"
-  - id: d
-    text: "It copies notes in the direction the origin cannot follow, leaving the maintainer's clone and the origin permanently disagreeing about the same commit"
-explanation: |
+  - text: "It would break the origin's hook, which refuses any notes push whose ref moved for a reason other than a new note"
+  - text: "It only works for rebases and would copy nothing here, so switching it on would give a false sense of safety"
+  - text: "It copies notes in the direction the origin cannot follow, leaving the maintainer's clone and the origin permanently disagreeing about the same commit"
+explain: |
   The evidence says that a named commit was built, tested and scanned. An amended commit is a different tree with a different name, and nothing has run on it. Copying the note forward would produce a claim that is simply false, made by a setting rather than by a person, and the gate would then wave it through — which is worse than the gate failing, because it fails silently in the direction of yes. The note not following a rewrite is the property that makes it usable as evidence, and for a notes ref holding review *comments* the same setting is often exactly right. Answer **b** invents a rule the hook does not have; it checks that the notes ref moves forward, and a copied note would move it forward like any other. Answer **c** is wrong on the facts: `notes.rewriteRef` applies to `git commit --amend` as well as to rebase, which is precisely the case in this lesson. Answer **d** describes a sync problem that would not arise — a copied note is pushed and fetched like any other, and the disagreement here is not about refs but about truth.
 ```
 
@@ -1169,15 +1157,11 @@ explanation: |
 id: review-what-the-note-proves
 question: "Ash copies the evidence note from the contribution onto the project's first commit, and `evidence.sh` refuses it. What does that refusal actually establish about the evidence the origin trusts?"
 options:
-  - id: a
-    text: "That the evidence says which commit it is about, so it cannot be moved onto another one — but nothing about who wrote it, which only a signature could answer"
+  - text: "That the evidence says which commit it is about, so it cannot be moved onto another one — but nothing about who wrote it, which only a signature could answer"
     correct: true
-  - id: b
-    text: "That only the machine which ran the pipeline can produce a note the origin will accept, since the conclusions are derived from the status files"
-  - id: c
-    text: "That the origin verified the four conclusions against its own copy of the run, and found the copied note disagreed with them"
-  - id: d
-    text: "That a note copied between commits loses its attachment, so git itself rejected the second `git notes add`"
-explanation: |
+  - text: "That only the machine which ran the pipeline can produce a note the origin will accept, since the conclusions are derived from the status files"
+  - text: "That the origin verified the four conclusions against its own copy of the run, and found the copied note disagreed with them"
+  - text: "That a note copied between commits loses its attachment, so git itself rejected the second `git notes add`"
+explain: |
   The check that caught the copy is one comparison: the `sha` field inside the note against the name of the commit it hangs on. That is cheap and worth having, and it is the whole of what it proves — the note is about the commit it is attached to. It says nothing about where the note came from. Ash could write four green conclusions by hand, put their own commit's name in the `sha` field and push it, and every test the origin makes would pass, because every test the origin makes is about shape and subject. Closing that needs a signature by a key the origin trusts. Answer **b** is the comfortable assumption the lesson sets out to break: `publish.sh` is a convenience, not a gate, and nothing stops a note being written by hand. Answer **c** credits the origin with knowledge it does not have — it never runs the pipeline and holds no status files, which is the reason the evidence has to travel at all. Answer **d** is contradicted by the output: the second `git notes add` succeeded without complaint, and the refusal came from the tool reading the note afterwards.
 ```

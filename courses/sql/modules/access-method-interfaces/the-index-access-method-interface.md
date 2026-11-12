@@ -722,7 +722,7 @@ question: What makes a function an index access method handler?
 options:
   - text: Its return type is index_am_handler, and it returns a structure of callbacks and flags
     correct: true
-    explain: All six handlers in the build return that type, and the catalogue checks the type when a method is created.
+    why: All six handlers in the build return that type, and the catalogue checks the type when a method is created.
   - text: Its name ends in handler
     why: The name is a convention; the return type is the declaration.
   - text: It is listed in the operator class catalogue
@@ -736,7 +736,7 @@ question: Which of the six built-in index methods declares can_order, and what d
 options:
   - text: Only the B-tree, and it lets an ordered query be answered without a sort
     correct: true
-    explain: An ordered query over the B-tree column was an index only scan, while the same query over a hash column was a sequential scan and a sort.
+    why: An ordered query over the B-tree column was an index only scan, while the same query over a hash column was a sequential scan and a sort.
   - text: All six, because every index is sorted internally
     why: Five of the six answer f for can_order; a hash or GIN index has no useful row order.
   - text: The B-tree and the hash index, because both answer equality
@@ -750,7 +750,7 @@ question: What does the column property returnable tell the planner?
 options:
   - text: The method can hand back the indexed value itself, so an index only scan is possible
     correct: true
-    explain: The B-tree column is returnable and got an Index Only Scan; the hash, BRIN and GIN columns are not.
+    why: The B-tree column is returnable and got an Index Only Scan; the hash, BRIN and GIN columns are not.
   - text: The index can be scanned backwards
     why: That is backward_scan, a per index property.
   - text: The column can be used in an order by
@@ -764,7 +764,7 @@ question: Why did the BRIN scan estimate 10000 rows at the index level and 101 a
 options:
   - text: A BRIN scan returns every row in each page range that might match, and the recheck above it discards the rest
     correct: true
-    explain: The method's own estimator reports what it will hand up, which is page ranges, not matching rows.
+    why: The method's own estimator reports what it will hand up, which is page ranges, not matching rows.
   - text: The statistics were stale
     why: The table had just been analyzed; the gap is what a range summary means.
   - text: BRIN counted the rows twice
@@ -778,7 +778,7 @@ question: A hash index refuses to be unique, to carry included columns and to ha
 options:
   - text: The server reading the method's declared properties and declining
     correct: true
-    explain: Each error names the method and the property, and the properties are the same flags pg_indexam_has_property reports.
+    why: Each error names the method and the property, and the properties are the same flags pg_indexam_has_property reports.
   - text: A limitation of this version that an extension can lift
     why: A hash index stores a hash of one value; there is nothing to order, carry or hash a second column into.
   - text: A syntax error in the statement
@@ -792,7 +792,7 @@ question: GIN rejected fillfactor and accepted fastupdate. Who made that decisio
 options:
   - text: GIN's own option parsing callback, which defines the options that method has
     correct: true
-    explain: Options are per method, which is why pages_per_range belongs to BRIN and fastupdate to GIN.
+    why: Options are per method, which is why pages_per_range belongs to BRIN and fastupdate to GIN.
   - text: The server, from a fixed list of index options
     why: There is no fixed list; each method parses its own options.
   - text: The operator class for the indexed type
@@ -806,7 +806,7 @@ question: What is a strategy number?
 options:
   - text: The method's own name for a kind of comparison, which an operator class maps to a real operator for a type
     correct: true
-    explain: The B-tree asks for strategy 3 and gets =, and asks for strategy 1 and gets <, knowing nothing about the type.
+    why: The B-tree asks for strategy 3 and gets =, and asks for strategy 1 and gets <, knowing nothing about the type.
   - text: The order in which the planner tries index paths
     why: It is a catalogue number in pg_amop, not a planner ordering.
   - text: The number of the support function the method calls
@@ -820,7 +820,7 @@ question: A method registered with the B-tree's own handler could not index an i
 options:
   - text: No operator class names the new method, so nothing tells it what to do with an integer
     correct: true
-    explain: The method and its callbacks were complete; the error was that the type has no default operator class for that method.
+    why: The method and its callbacks were complete; the error was that the type has no default operator class for that method.
   - text: The handler was the wrong kind
     why: It was accepted, because bthandler returns index_am_handler.
   - text: A method must be created by an extension to be usable
@@ -834,7 +834,7 @@ question: InnoDB accepted a request for a hash index and produced a B-tree. What
 options:
   - text: The index type there is a hint the engine may ignore, with no declaration to consult and no refusal to print
     correct: true
-    explain: In this server the same mismatch is an error that names the method and the property.
+    why: In this server the same mismatch is an error that names the method and the property.
   - text: InnoDB has a hash index but reports it as a B-tree
     why: The catalogue reports BTREE because that is what was built.
   - text: The statement was a syntax error
@@ -868,7 +868,6 @@ options:
 id: p-iam-what-each-method-declares
 title: "What each method declares, and what it refuses"
 folder: /home/learner/lab/iam-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/iam-t1
   cd /home/learner/lab/iam-t1
@@ -986,7 +985,6 @@ checks:
 id: p-iam-costs-scans-and-vacuum
 title: "What the planner asks, and what the scan reports"
 folder: /home/learner/lab/iam-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/iam-t2
   cd /home/learner/lab/iam-t2
@@ -1102,7 +1100,6 @@ checks:
 id: p-iam-operator-classes-and-the-others
 title: "Operator classes, an extension method, and the other engines"
 folder: /home/learner/lab/iam-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/iam-t3
   cd /home/learner/lab/iam-t3

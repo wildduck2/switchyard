@@ -919,7 +919,7 @@ question: A file of three statements is given to psql with the file option, and 
 options:
   - text: The error is printed, the third statement still runs, and psql exits with status 0
     correct: true
-    explain: Carrying on is the default. The first and third statements are applied, each in its own transaction, and the exit status says nothing about the error, which is why a script that cares has to set something.
+    why: Carrying on is the default. The first and third statements are applied, each in its own transaction, and the exit status says nothing about the error, which is why a script that cares has to set something.
   - text: psql stops at the failing statement and exits with status 3
     why: That is what the stop-on-error variable does, and it has to be asked for.
   - text: Everything the file did is rolled back and psql exits with status 0
@@ -934,7 +934,7 @@ question: The same file is run with the stop-on-error variable set to 1 on the c
 options:
   - text: The first statement is committed, the third never ran, and the exit status is 3
     correct: true
-    explain: Stopping is not undoing. Each statement before the error was its own transaction and committed as it went, so the file has been applied halfway and the status tells the shell that something went wrong.
+    why: Stopping is not undoing. Each statement before the error was its own transaction and committed as it went, so the file has been applied halfway and the status tells the shell that something went wrong.
   - text: Nothing was applied and the exit status is 3
     why: Nothing being applied needs the single-transaction option as well, since without it each statement commits by itself.
   - text: The first statement is committed, the third never ran, and the exit status is 1
@@ -949,7 +949,7 @@ question: The same file is run with the single-transaction option and nothing el
 options:
   - text: Status 0, and nothing was applied
     correct: true
-    explain: The failure aborts the one transaction, so every later statement is refused with a message about the transaction being aborted and the final commit becomes a rollback. The file left the database exactly as it found it, and the status still does not say so.
+    why: The failure aborts the one transaction, so every later statement is refused with a message about the transaction being aborted and the final commit becomes a rollback. The file left the database exactly as it found it, and the status still does not say so.
   - text: Status 3, and nothing was applied
     why: Status 3 comes from the stop-on-error variable, which this run does not set.
   - text: Status 0, and the first and third statements were applied
@@ -964,7 +964,7 @@ question: A file in a subdirectory includes another file that sits beside it. Wh
 options:
   - text: The relative form, because it resolves against the directory of the file doing the including
     correct: true
-    explain: The plain include command resolves against the process working directory, so running the outer file from the directory above makes it look for the inner file there and fail. The relative form is the one to use in a script that may be run from anywhere.
+    why: The plain include command resolves against the process working directory, so running the outer file from the directory above makes it look for the inner file there and fail. The relative form is the one to use in a script that may be run from anywhere.
   - text: The plain form, because it resolves against the directory of the file doing the including
     why: That is what the relative form does. The plain form uses the process working directory.
   - text: Either form, because psql searches the directory of the including file first
@@ -979,7 +979,7 @@ question: A shell script runs psql and gets exit status 2. What does that mean?
 options:
   - text: The connection could not be made
     correct: true
-    explain: Status 2 is reserved for a session that could not be established or was lost, which is the one failure where retrying later makes sense. It is worth branching on separately for exactly that reason.
+    why: Status 2 is reserved for a session that could not be established or was lost, which is the one failure where retrying later makes sense. It is worth branching on separately for exactly that reason.
   - text: A statement in the script was rejected by the server
     why: That is status 3, and only when the stop-on-error variable is set.
   - text: psql was given an option it does not recognise
@@ -994,7 +994,7 @@ question: What does the error-rollback variable do when it is on and a statement
 options:
   - text: It puts a savepoint before each statement, so only the failing statement is undone and the rest of the transaction carries on
     correct: true
-    explain: With it on the commit at the end prints COMMIT rather than ROLLBACK and the statements that worked are applied. The cost is a savepoint and a transaction identifier per statement, which is why it is off by default.
+    why: With it on the commit at the end prints COMMIT rather than ROLLBACK and the statements that worked are applied. The cost is a savepoint and a transaction identifier per statement, which is why it is off by default.
   - text: It turns each statement into its own transaction, so a failure cannot reach the others
     why: That is what autocommit does outside a transaction block. Inside one the block is still one transaction, with savepoints in it.
   - text: It rolls the whole transaction back as soon as a statement fails
@@ -1009,7 +1009,7 @@ question: A script sends the result of one query to a file and wants every later
 options:
   - text: The go command with a file name after it, which applies to that one statement
     correct: true
-    explain: The go command runs the query buffer and sends that one result where it is told, then the output goes back to where it was. The output command is the other shape and holds until it is given no argument.
+    why: The go command runs the query buffer and sends that one result where it is told, then the output goes back to where it was. The output command is the other shape and holds until it is given no argument.
   - text: The output command with a file name, which applies to that one statement
     why: The output command holds until a bare one turns it off, so everything after it goes to the file too.
   - text: The output option on the command line, which applies to that one statement
@@ -1024,7 +1024,7 @@ question: The same file with a failing statement in the middle is fed to the MyS
 options:
   - text: It stops at the first error and exits 1, and the option that carries on exits 0 even though a statement failed
     correct: true
-    explain: The defaults of the two clients are opposites, and the second half is the part that costs people an afternoon, because a shell checking the status of a run that carried on learns nothing about the statement that failed.
+    why: The defaults of the two clients are opposites, and the second half is the part that costs people an afternoon, because a shell checking the status of a run that carried on learns nothing about the statement that failed.
   - text: It carries on past the error and exits 0, and the option makes it stop and exit 1
     why: That is psql's default, not MySQL's. The MySQL client stops unless it is told otherwise.
   - text: It stops at the first error and exits 1, and the option that carries on also exits 1
@@ -1039,7 +1039,7 @@ question: A file with a failing statement in the middle is read by the SQLite sh
 options:
   - text: The first runs the rest of the file and the second stops, and both exit 1
     correct: true
-    explain: The shell reports the error in its exit status either way, so the status cannot tell a run that stopped from one that carried on. Only the rows in the database say which happened.
+    why: The shell reports the error in its exit status either way, so the status cannot tell a run that stopped from one that carried on. Only the rows in the database say which happened.
   - text: The first runs the rest of the file and exits 0, the second stops and exits 1
     why: The read command exits 1 on an error even when it carried on past it, which is the surprising half.
   - text: Both run the rest of the file, and the bail setting only affects the command line
@@ -1052,7 +1052,6 @@ options:
 id: sc-answers
 title: The three answers, measured
 folder: /home/learner/lab/sc-answers
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sc-answers
   rm -f /home/learner/lab/sc-answers/plain.txt /home/learner/lab/sc-answers/stop.txt /home/learner/lab/sc-answers/one.txt /home/learner/lab/sc-answers/both.txt
@@ -1125,7 +1124,6 @@ checks:
 id: sc-status
 title: What the shell learns
 folder: /home/learner/lab/sc-status
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sc-status
   rm -f /home/learner/lab/sc-status/codes.txt /home/learner/lab/sc-status/off.txt /home/learner/lab/sc-status/on.txt /home/learner/lab/sc-status/rows.txt
@@ -1198,7 +1196,6 @@ checks:
 id: sc-clients
 title: The same error in three clients
 folder: /home/learner/lab/sc-clients
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sc-clients
   rm -f /home/learner/lab/sc-clients/pg.txt /home/learner/lab/sc-clients/my.txt /home/learner/lab/sc-clients/myf.txt /home/learner/lab/sc-clients/lite.txt

@@ -549,7 +549,7 @@ question: "A query joins eight tables. How many join orders are there, and how m
 options:
   - text: "Forty thousand left-deep orders and seventeen million of every shape, and the planner costs on the order of two to the eighth sub-problems"
     correct: true
-    explain: "The order count is n factorial for left-deep and a much larger figure for every shape, but dynamic programming solves each subset once and reuses it, which is why the work is exponential in the number of relations rather than factorial."
+    why: "The order count is n factorial for left-deep and a much larger figure for every shape, but dynamic programming solves each subset once and reuses it, which is why the work is exponential in the number of relations rather than factorial."
   - text: "Eight, because the planner tries each table as the first one and keeps the chain from there"
     why: "That is roughly what the file-based engine does. This planner costs every subset of the relations."
   - text: "Forty thousand, and it costs all of them"
@@ -564,7 +564,7 @@ question: "The same three-table join written in two different orders produced id
 options:
   - text: "That the planner flattens the written join tree into a set of relations and conditions before it searches"
     correct: true
-    explain: "Both statements collapse to the same three relations and the same two join conditions, so the search starts from the same place and ends at the same cheapest order."
+    why: "Both statements collapse to the same three relations and the same two join conditions, so the search starts from the same place and ends at the same cheapest order."
   - text: "That the two statements are semantically different but happen to cost the same"
     why: "They are semantically identical, which is why reordering is legal for the planner in the first place."
   - text: "That the planner cached the plan from the first statement"
@@ -579,7 +579,7 @@ question: "What does join_collapse_limit set to one do?"
 options:
   - text: "It stops explicit JOIN syntax being flattened, so the join tree as written becomes the join order"
     correct: true
-    explain: "With no flattening there is no set of relations to search over, so every JOIN is planned in the position it was written, which is how you take the decision away from the planner."
+    why: "With no flattening there is no set of relations to search over, so every JOIN is planned in the position it was written, which is how you take the decision away from the planner."
   - text: "It limits the planner to one join per query"
     why: "The limit counts relations merged into one search problem, not joins in the statement. A twelve table join still plans."
   - text: "It disables the genetic optimizer"
@@ -594,7 +594,7 @@ question: "Which collapse does from_collapse_limit govern?"
 options:
   - text: "Pulling a subquery in the FROM clause up into the parent query's list of relations"
     correct: true
-    explain: "A subquery that is pulled up becomes part of the parent's search problem. The limit stops the pull-up when the merged problem would have more relations than it allows."
+    why: "A subquery that is pulled up becomes part of the parent's search problem. The limit stops the pull-up when the merged problem would have more relations than it allows."
   - text: "Flattening explicit JOIN syntax into the FROM list"
     why: "That is the other limit. The two are separate settings because the two collapses are separate steps."
   - text: "How many relations may appear in a FROM clause at all"
@@ -609,7 +609,7 @@ question: "One condition was written on one table, and the verbose plan shows a 
 options:
   - text: "The join conditions make the three columns members of one set of equal expressions, so a constant equal to one is equal to all of them"
     correct: true
-    explain: "The planner tracks sets of expressions it knows to be equal, and distributes a constant qualification to every member, which lets every relation be cut down before anything is joined."
+    why: "The planner tracks sets of expressions it knows to be equal, and distributes a constant qualification to every member, which lets every relation be cut down before anything is joined."
   - text: "The planner copied the condition to every relation in case one of the joins is removed"
     why: "The distribution is a consequence of equality, not a contingency. It happens whether or not any join could be removed."
   - text: "EXPLAIN with verbose prints the same condition once per relation for readability"
@@ -624,7 +624,7 @@ question: "A LEFT JOIN to a table with a unique key disappeared from the plan en
 options:
   - text: "Nothing was selected from that table and the join is to a unique key, so the join can neither change the row count nor contribute a column"
     correct: true
-    explain: "A left join keeps every row of the left side, and a unique key means at most one match, so the row count is unchanged. With no column selected there is nothing left for the join to produce."
+    why: "A left join keeps every row of the left side, and a unique key means at most one match, so the row count is unchanged. With no column selected there is nothing left for the join to produce."
   - text: "The table was empty, so the planner skipped it"
     why: "The table has a hundred rows. Emptiness is not something the planner knows at plan time anyway."
   - text: "The planner rewrote it as an inner join and then removed it as redundant"
@@ -639,7 +639,7 @@ question: "A LEFT JOIN with a WHERE condition on the right-hand table planned as
 options:
   - text: "A null-extended row cannot satisfy a condition on the nullable side, so no such row survives, which makes the join an inner join"
     correct: true
-    explain: "The outer join exists to keep rows with no match, extended with nulls. If every such row is then filtered out, the outer join has no effect and the planner replaces it with an inner join, which it is allowed to reorder freely."
+    why: "The outer join exists to keep rows with no match, extended with nulls. If every such row is then filtered out, the outer join has no effect and the planner replaces it with an inner join, which it is allowed to reorder freely."
   - text: "The planner ignores the LEFT keyword when the condition is in the WHERE clause rather than the ON clause"
     why: "It is not ignoring anything. The same condition in the ON clause keeps the outer join, because it is applied before the null extension rather than after."
   - text: "Hash Join and Hash Left Join are the same node with different labels"
@@ -654,7 +654,7 @@ question: "When does the genetic optimizer take over, and what changes when it d
 options:
   - text: "When one planning problem has at least geqo_threshold relations, which is twelve by default, and from then on the search is a random population bred over generations rather than exhaustive"
     correct: true
-    explain: "Past the threshold the exhaustive search would cost more than the query. The genetic algorithm finds a good order quickly, does not guarantee the best, and with the default seed of zero does not give the same answer twice."
+    why: "Past the threshold the exhaustive search would cost more than the query. The genetic algorithm finds a good order quickly, does not guarantee the best, and with the default seed of zero does not give the same answer twice."
   - text: "When the statement has more than eight joins, because that is the collapse limit"
     why: "The collapse limit decides how big a problem gets built. The threshold decides which search runs on a problem of that size."
   - text: "When planning has already taken longer than a time limit"
@@ -669,7 +669,7 @@ question: "How does each engine let you pin the join order you wrote?"
 options:
   - text: "This server with a collapse limit of one, the other server engine with STRAIGHT_JOIN, and the file-based engine with CROSS JOIN"
     correct: true
-    explain: "All three have one mechanism each, and all three carry the same warning: pinning the order means the plan can no longer improve when the data changes."
+    why: "All three have one mechanism each, and all three carry the same warning: pinning the order means the plan can no longer improve when the data changes."
   - text: "All three with a hint in a comment before the statement"
     why: "This server has no hint syntax at all. Comment hints are a different engine's feature set."
   - text: "This server with CROSS JOIN, since the keyword exists in it too"
@@ -713,7 +713,6 @@ The file-based engine adds one relation at a time by cheapest-looking, and CROSS
 id: p-jo-the-written-order-and-the-limits
 title: "The written order, and the limits"
 folder: /home/learner/lab/jo-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jo-t1
   cd /home/learner/lab/jo-t1
@@ -846,7 +845,6 @@ checks:
 id: p-jo-joins-it-removes-and-rewrites
 title: "Joins it removes, rewrites and cannot move"
 folder: /home/learner/lab/jo-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jo-t2
   cd /home/learner/lab/jo-t2
@@ -957,7 +955,6 @@ checks:
 id: p-jo-twelve-tables-and-the-others
 title: "Twelve tables, and the other two engines"
 folder: /home/learner/lab/jo-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jo-t3
   cd /home/learner/lab/jo-t3

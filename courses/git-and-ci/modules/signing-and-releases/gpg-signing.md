@@ -456,78 +456,58 @@ solution: |
 id: gpg-author-vs-signature
 question: "A commit's author line says `Day Baker <day@yard.example>`. What does that prove?"
 options:
-  - id: a
-    text: "That Day Baker wrote it"
-  - id: b
-    text: "Nothing: the author line is whatever `user.name` and `user.email` were set to"
+  - text: "That Day Baker wrote it"
+  - text: "Nothing: the author line is whatever `user.name` and `user.email` were set to"
     correct: true
-  - id: c
-    text: "That Day Baker's key was available when it was committed"
-  - id: d
-    text: "That the commit was signed"
-explanation: "The author and committer lines are copied from settings anyone can change. Only a signature is tied to something that cannot simply be typed in, which is why `%G?` and `git verify-commit` exist as separate questions from who the commit says wrote it."
+  - text: "That Day Baker's key was available when it was committed"
+  - text: "That the commit was signed"
+explain: "The author and committer lines are copied from settings anyone can change. Only a signature is tied to something that cannot simply be typed in, which is why `%G?` and `git verify-commit` exist as separate questions from who the commit says wrote it."
 ```
 
 ```quiz
 id: gpg-where-the-signature-lives
 question: "Where is a commit's GPG signature stored?"
 options:
-  - id: a
-    text: "In a `gpgsig` header inside the commit object"
+  - text: "In a `gpgsig` header inside the commit object"
     correct: true
-  - id: b
-    text: "In a file under `.git/signatures/`"
-  - id: c
-    text: "In the tag object that points at the commit"
-  - id: d
-    text: "In the reflog entry for the commit"
-explanation: "It is a header in the object, so it is covered by the commit's own name and travels with the commit through every clone, fetch and push. It also means a signature cannot be added later without rewriting the commit."
+  - text: "In a file under `.git/signatures/`"
+  - text: "In the tag object that points at the commit"
+  - text: "In the reflog entry for the commit"
+explain: "It is a header in the object, so it is covered by the commit's own name and travels with the commit through every clone, fetch and push. It also means a signature cannot be added later without rewriting the commit."
 ```
 
 ```quiz
 id: gpg-g-question
 question: "`git log --format=%G?` prints `N` for a commit. What does that mean?"
 options:
-  - id: a
-    text: "The signature is bad"
-  - id: b
-    text: "The signature is good but the key is not trusted"
-  - id: c
-    text: "There is no signature"
+  - text: "The signature is bad"
+  - text: "The signature is good but the key is not trusted"
+  - text: "There is no signature"
     correct: true
-  - id: d
-    text: "The signing key has expired"
-explanation: "`N` means no signature at all. `G` is good, `B` is bad, `U` is good with unknown trust, and `E` means the signature could not be checked. A script that wants signed commits must treat `N` as a failure rather than as silence."
+  - text: "The signing key has expired"
+explain: "`N` means no signature at all. `G` is good, `B` is bad, `U` is good with unknown trust, and `E` means the signature could not be checked. A script that wants signed commits must treat `N` as a failure rather than as silence."
 ```
 
 ```quiz
 id: gpg-verify-unsigned
 question: "`git verify-commit` is run on a commit that was never signed. What happens?"
 options:
-  - id: a
-    text: "It prints a warning and exits zero"
-  - id: b
-    text: "It prints nothing and exits non-zero"
+  - text: "It prints a warning and exits zero"
+  - text: "It prints nothing and exits non-zero"
     correct: true
-  - id: c
-    text: "It signs the commit"
-  - id: d
-    text: "It falls back to checking the author line"
-explanation: "There is nothing to verify, so it fails. That is what makes it usable in a script: a command that succeeded means a signature was present and good, and nothing else does."
+  - text: "It signs the commit"
+  - text: "It falls back to checking the author line"
+explain: "There is nothing to verify, so it fails. That is what makes it usable in a script: a command that succeeded means a signature was present and good, and nothing else does."
 ```
 
 ```quiz
 id: gpg-gnupghome
 question: "Why does the lab set `GNUPGHOME` before running `gpg`?"
 options:
-  - id: a
-    text: "Because `gpg` cannot make ed25519 keys otherwise"
-  - id: b
-    text: "To keep the throwaway key inside the lab folder instead of the account's own keyring"
+  - text: "Because `gpg` cannot make ed25519 keys otherwise"
+  - text: "To keep the throwaway key inside the lab folder instead of the account's own keyring"
     correct: true
-  - id: c
-    text: "Because Git only reads keys from that variable"
-  - id: d
-    text: "To avoid needing a passphrase"
-explanation: "`GNUPGHOME` names the folder `gpg` keeps everything in. Pointing it inside the lab means the practice key is deleted along with the lab and never mixes with real ones. The missing passphrase is a separate choice, made with `--passphrase` at generation time."
+  - text: "Because Git only reads keys from that variable"
+  - text: "To avoid needing a passphrase"
+explain: "`GNUPGHOME` names the folder `gpg` keeps everything in. Pointing it inside the lab means the practice key is deleted along with the lab and never mixes with real ones. The missing passphrase is a separate choice, made with `--passphrase` at generation time."
 ```

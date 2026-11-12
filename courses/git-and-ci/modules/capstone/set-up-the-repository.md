@@ -934,63 +934,47 @@ solution: |
 id: repo-what-a-dry-run-knows
 question: "`git push --dry-run origin HEAD` reported `* [new branch]      HEAD -> feature/whatever` and exited zero, and the very next command — the same push without `--dry-run` — was refused by the hook. What does that tell you about `--dry-run`?"
 options:
-  - id: a
-    text: "It answers what git would ask the far side to do, and nothing about what the far side would allow — the hook never ran, so no server-side rule could have been consulted"
+  - text: "It answers what git would ask the far side to do, and nothing about what the far side would allow — the hook never ran, so no server-side rule could have been consulted"
     correct: true
-  - id: b
-    text: "It is broken for pushes to a local path, and against a real server over SSH the dry run would have run the hook and reported the refusal"
-  - id: c
-    text: "The dry run succeeded because `pre-receive` only rejects pushes that actually transfer objects, and a dry run transfers nothing"
-  - id: d
-    text: "It reported the refs it would create from your local branches, which is why it was wrong — asking it to push `main` instead would have given the accurate answer"
-explanation: |
+  - text: "It is broken for pushes to a local path, and against a real server over SSH the dry run would have run the hook and reported the refusal"
+  - text: "The dry run succeeded because `pre-receive` only rejects pushes that actually transfer objects, and a dry run transfers nothing"
+  - text: "It reported the refs it would create from your local branches, which is why it was wrong — asking it to push `main` instead would have given the accurate answer"
+explain: |
   A dry run is a client-side rehearsal. Git works out which refs your refspec matches, which of those updates are creates, which are fast-forwards and what it would need to send, prints that, and stops. Being refused is a decision made by `receive-pack` on the other side after it has the push in hand, so a command that deliberately avoids getting that far cannot know about it. That is not a defect, it is where the information lives: any check that runs on the receiving side is invisible to a client that has not contacted the receiving side. It also generalises past this lab — a branch protection rule on a hosting service is the same wall from the other direction, which is why the project writes its rules into `docs/CONTRIBUTING.md` where a contributor can read them and makes every refusal name the rule it broke. Answer **b** blames the transport; the same thing happens over SSH and HTTPS, because the dry run stops before the hook on any transport. Answer **c** invents a rule about object transfer — `pre-receive` rejects by exiting non-zero whatever the push contains, and it was not run at all here. Answer **d** misreads the output as a mistake: `HEAD -> feature/whatever` is exactly the ref that push would have created, and it would have been refused too.
 ```
 ```quiz
 id: repo-why-both-refs-were-rejected
 question: "One `git push` sent `contrib/ash/second` and `feature/whatever`. The hook printed an acceptance for the first and a refusal for the second, and then git reported `! [remote rejected]` for **both**. Why did the accepted ref not land?"
 options:
-  - id: a
-    text: "Because `pre-receive` runs once for the whole push and its non-zero exit stops the entire push — `receive-pack` updates no refs at all, whatever the hook had decided about the others"
+  - text: "Because `pre-receive` runs once for the whole push and its non-zero exit stops the entire push — `receive-pack` updates no refs at all, whatever the hook had decided about the others"
     correct: true
-  - id: b
-    text: "Because the second refspec corrupted the pack, so the objects for the first ref never arrived and git had to reject it as incomplete"
-  - id: c
-    text: "Because the push was missing `--atomic`; with that flag the good ref would have been created and only the bad one rejected"
-  - id: d
-    text: "Because the hook printed its acceptance to stderr rather than writing the ref itself, and a hook that does not update the ref leaves git with nothing to do"
-explanation: |
+  - text: "Because the second refspec corrupted the pack, so the objects for the first ref never arrived and git had to reject it as incomplete"
+  - text: "Because the push was missing `--atomic`; with that flag the good ref would have been created and only the bad one rejected"
+  - text: "Because the hook printed its acceptance to stderr rather than writing the ref itself, and a hook that does not update the ref leaves git with nothing to do"
+explain: |
   `pre-receive` gets the whole push on its standard input, one `<old> <new> <ref>` line per ref, and returns one verdict for all of it. A non-zero exit means none of the refs are updated — that is `receive-pack`'s documented behaviour, not something this hook arranged, and it is why the project can promise that a refused push changes nothing. The lab then proves it twice over: `git ls-remote` shows the branch is absent from the origin, and `grep` finds no acceptance for it in the policy log, because this hook deliberately collects its accept lines and writes them only after the loop has survived. Answer **b** invents a corruption; the pack was fine and the refusal was a policy decision. Answer **c** gets `--atomic` backwards in two ways: it is a promise about the ref-update stage after the hooks have run, it makes failures more all-or-nothing rather than less, and here nothing reached that stage. Answer **d** confuses the channels — stderr is how a hook talks to the person pushing, and moving refs was never the hook's job.
 ```
 ```quiz
 id: repo-why-accepts-are-written-last
 question: "The hook collects acceptances in a shell variable and appends them to `policy.log` in a single `printf` after the `while` loop, while refusals are written the moment they happen. Why is that asymmetry the correct design here?"
 options:
-  - id: a
-    text: "Because a refusal is final the instant it is made, while an acceptance is only provisional until the whole push survives — and the `main` rule reads this log to decide what may be merged, so an accept line for a ref that was never created would let the policy approve a merge of something that does not exist"
+  - text: "Because a refusal is final the instant it is made, while an acceptance is only provisional until the whole push survives — and the `main` rule reads this log to decide what may be merged, so an accept line for a ref that was never created would let the policy approve a merge of something that does not exist"
     correct: true
-  - id: b
-    text: "Because appending once is faster than appending per ref, and a hook that runs on every push should keep its file writes to a minimum"
-  - id: c
-    text: "Because `reject` calls `exit 1`, and a shell variable set before an `exit` is lost, so collecting refusals in a variable would be impossible"
-  - id: d
-    text: "Because the log must be in chronological order, and writing both kinds as they happen would interleave them in a way that breaks the timestamps"
-explanation: |
+  - text: "Because appending once is faster than appending per ref, and a hook that runs on every push should keep its file writes to a minimum"
+  - text: "Because `reject` calls `exit 1`, and a shell variable set before an `exit` is lost, so collecting refusals in a variable would be impossible"
+  - text: "Because the log must be in chronological order, and writing both kinds as they happen would interleave them in a way that breaks the timestamps"
+explain: |
   The log is not a diary, it is load-bearing: the rule that governs `main` requires the merged branch's tip to appear in an `accept` line for a `contrib/` ref, so this file is the only memory the policy has. That makes a false accept line a hole in the policy rather than a cosmetic error, and that is precisely what the first version of this hook produced — an accept written for one ref, then `reject` exiting on a later ref, leaving the log describing a branch the origin had refused to create. Decide inside the loop, record after it, and the log can only describe pushes that happened. Refusals are safe to write immediately for the mirror-image reason: by the time one is written the push is over and the refusal is true. Answer **b** is a real but trivial effect; one write per push is nice and it is not the reason. Answer **c** has the mechanism right and the conclusion wrong — the `exit` is exactly why a collected refusal would be lost, which is why refusals are written straight to the file instead. Answer **d** worries about ordering the hook already gets right, since every line carries its own timestamp and the accepts are appended at the end of the same push.
 ```
 ```quiz
 id: repo-what-the-namespace-check-is-worth
 question: "The namespace rule compares the local part of `git log -1 --format=%ae` on the branch tip against the name in `contrib/<name>/<topic>`, and refused a push with `contrib/day is day's namespace and the tip commit is by ash@yard.example`. How much security does that check provide?"
 options:
-  - id: a
-    text: "None — the author email is a field the pusher chooses, so anyone can satisfy the check by setting `user.email`; the rule shows where an ownership check belongs, and a real server compares the namespace against the authenticated connection instead"
+  - text: "None — the author email is a field the pusher chooses, so anyone can satisfy the check by setting `user.email`; the rule shows where an ownership check belongs, and a real server compares the namespace against the authenticated connection instead"
     correct: true
-  - id: b
-    text: "Full ownership enforcement, because git records the author email from the system account and a contributor cannot change what their commits say about them"
-  - id: c
-    text: "Enough, because the commit is signed and the hook verifies the signature over the author field before comparing it"
-  - id: d
-    text: "None, and nothing can be done about it — identity is unknowable on the receiving side, so namespace ownership is not an enforceable rule anywhere"
-explanation: |
+  - text: "Full ownership enforcement, because git records the author email from the system account and a contributor cannot change what their commits say about them"
+  - text: "Enough, because the commit is signed and the hook verifies the signature over the author field before comparing it"
+  - text: "None, and nothing can be done about it — identity is unknowable on the receiving side, so namespace ownership is not an enforceable rule anywhere"
+explain: |
   `user.email` is configuration. A contributor who wants to commit as somebody else sets it and git writes down what it was told; author and committer fields are claims by the person making the commit, not facts established by anyone. So this check stops an accident and nothing more. What makes it worth writing anyway is the shape: it is the place in the hook where ownership is decided, and on a server that place is filled with something real — the SSH key that authenticated the connection, or the account behind the HTTPS request, exposed to the hook as the environment of the authenticated session. This lab has no authentication at all, because a push to a path on the same machine is just a program running as you; there is no connection to authenticate. Answer **b** is a common and costly misunderstanding: nothing in git's data model makes the author field trustworthy. Answer **c** would help a little if it were true — a signature at least binds the commit to a key — but the hook verifies nothing, the clones in this lab have signing switched off, and even a verified signature answers who made the commit rather than who pushed it. Answer **d** gives up too early: the identity is unknowable from the commit, which is exactly why real servers take it from the connection.
 ```

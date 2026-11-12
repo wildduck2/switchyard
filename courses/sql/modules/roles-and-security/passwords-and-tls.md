@@ -547,7 +547,7 @@ question: Why should a review of a cluster's roles derive the password method fr
 options:
   - text: Because the verifier is a credential, and a review that prints one has to be shredded
     correct: true
-    explain: The catalog has one column for the verifier and no column naming its kind, so the kind has to come from the verifier itself. A pattern test returning a constant answers the question without the value ever appearing in the output.
+    why: The catalog has one column for the verifier and no column naming its kind, so the kind has to come from the verifier itself. A pattern test returning a constant answers the question without the value ever appearing in the output.
   - text: Because selecting the verifier column requires superuser privileges
     why: Reading that catalog does require privilege, and the reason to avoid printing the value is that it is a credential rather than that it is unreadable.
   - text: Because the verifier does not say which method made it
@@ -562,7 +562,7 @@ question: A cluster has the modern password method configured, and one role stil
 options:
   - text: The role's password was set while the setting named the legacy method, and changing the setting does not re-encrypt anything
     correct: true
-    explain: The setting applies at the moment a password is set and does nothing to one that already exists. Only setting that role's password again replaces its verifier.
+    why: The setting applies at the moment a password is set and does nothing to one that already exists. Only setting that role's password again replaces its verifier.
   - text: The role was created before the modern method existed and cannot be upgraded
     why: It can, by setting its password again, which is the whole fix.
   - text: The server rewrites verifiers lazily and has not reached that role yet
@@ -577,7 +577,7 @@ question: Your review finds a role that can log in and has no verifier. When is 
 options:
   - text: When some record it can match uses a method that does not check a password
     correct: true
-    explain: A role with no verifier cannot authenticate by password, which is harmless on its own. It becomes a hole when a record that matches it asks for nothing, and answering that needs the review table crossed with the file.
+    why: A role with no verifier cannot authenticate by password, which is harmless on its own. It becomes a hole when a record that matches it asks for nothing, and answering that needs the review table crossed with the file.
   - text: Always, because a role that can log in must have a password
     why: The administrative role a cluster is created with usually has no password and authenticates over the socket, which is normal.
   - text: Never, because without a verifier no password will be accepted
@@ -592,7 +592,7 @@ question: What does the per-backend TLS view tell you that the server's settings
 options:
   - text: The version, cipher and key length this particular session actually negotiated
     correct: true
-    explain: The settings say what is permitted. The negotiation happens between one client and the server, so the only way to know what a connection used is to ask about that connection.
+    why: The settings say what is permitted. The negotiation happens between one client and the server, so the only way to know what a connection used is to ask about that connection.
   - text: Which clients are allowed to connect without encryption
     why: That is the authentication file's job, and the view reports what happened rather than what is allowed.
   - text: Whether the server's certificate is still valid
@@ -607,7 +607,7 @@ question: On a cluster with TLS configured, you find sessions whose encryption f
 options:
   - text: The ones over the Unix socket, which is never encrypted and is protected by the mode of its directory instead
     correct: true
-    explain: Every backend has a row in that view and a socket session has the flag false with the rest null. The number worth watching is the count of unencrypted sessions above the number of socket sessions.
+    why: Every backend has a row in that view and a socket session has the flag false with the rest null. The number worth watching is the count of unencrypted sessions above the number of socket sessions.
   - text: None of them, since configuring TLS encrypts every session
     why: It permits encryption. A client that asks for none, over a record that allows none, gets none.
   - text: The ones belonging to superusers, which bypass the setting
@@ -622,7 +622,7 @@ question: Why does requiring an encrypted transport for one role take two record
 options:
   - text: Because a record that requires encryption declines to match an unencrypted connection, which lets the search fall through to a later record
     correct: true
-    explain: Declining to match is not refusing. Without a second record naming the same role and rejecting it, an unencrypted connection carries on down the file to whatever catch-all is there.
+    why: Declining to match is not refusing. Without a second record naming the same role and rejecting it, an unencrypted connection carries on down the file to whatever catch-all is there.
   - text: Because the first record handles the password and the second handles the transport
     why: One record does both. The second exists only to catch the connections the first declined to match.
   - text: Because a record cannot name both a type and a method
@@ -637,7 +637,7 @@ question: You change an application role's password while the application is con
 options:
   - text: Nothing, because a password is checked once at authentication and never again for the life of the connection
     correct: true
-    explain: The change is only noticed by the next connection, which is what makes a rotation survivable for a pool that holds its sessions open and fatal for one that opens a new session with the old password.
+    why: The change is only noticed by the next connection, which is what makes a rotation survivable for a pool that holds its sessions open and fatal for one that opens a new session with the old password.
   - text: They are terminated, and the application must reconnect with the new password
     why: Nothing terminates them. The server does not revisit the password of a connected session.
   - text: They keep working until their next statement, which is then refused
@@ -652,7 +652,7 @@ question: A record names the modern password method and carries the strict clien
 options:
   - text: It is refused with the password message, because the two are checked independently and both are required
     correct: true
-    explain: That is what makes the arrangement two factors rather than one, and the two refusals tell you which half failed, one naming the missing certificate and the other naming the password.
+    why: That is what makes the arrangement two factors rather than one, and the two refusals tell you which half failed, one naming the missing certificate and the other naming the password.
   - text: It connects, because a valid certificate satisfies the record
     why: The option is an addition to the method rather than a replacement for it.
   - text: It is refused with the certificate message, since the certificate is checked last
@@ -667,7 +667,7 @@ question: In MySQL, what ends a rotation that used the clause retaining the curr
 options:
   - text: The statement that discards the old password, which is when the old one stops working
     correct: true
-    explain: Until that statement runs both passwords are valid, so the window is as long as you choose. An account left in that state has an old password that is still a credential, which is why the attribute boolean is worth watching.
+    why: Until that statement runs both passwords are valid, so the window is as long as you choose. An account left in that state has an old password that is still a credential, which is why the attribute boolean is worth watching.
   - text: The reuse interval expiring, after which the old password is dropped automatically
     why: Nothing drops it automatically. The second slot stays occupied until the account is altered.
   - text: The next time the account connects with the new password
@@ -680,7 +680,6 @@ options:
 id: pw-review
 title: The review, and the role it finds
 folder: /home/learner/lab/pw-review
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pw-review
   rm -f /home/learner/lab/pw-review/review.txt /home/learner/lab/pw-review/nopw.txt /home/learner/lab/pw-review/legacy.txt /home/learner/lab/pw-review/detail.txt
@@ -745,7 +744,6 @@ checks:
 id: pw-encrypted
 title: Which sessions are encrypted, and with what
 folder: /home/learner/lab/pw-encrypted
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pw-encrypted
   rm -f /home/learner/lab/pw-encrypted/mine.txt /home/learner/lab/pw-encrypted/socket.txt /home/learner/lab/pw-encrypted/both.txt /home/learner/lab/pw-encrypted/plain.txt
@@ -812,7 +810,6 @@ checks:
 id: pw-rotate
 title: A password changed under a live session, and two at once
 folder: /home/learner/lab/pw-rotate
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pw-rotate
   rm -f /home/learner/lab/pw-rotate/survived.txt /home/learner/lab/pw-rotate/old.txt /home/learner/lab/pw-rotate/new.txt /home/learner/lab/pw-rotate/mysql.txt

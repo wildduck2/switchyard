@@ -960,7 +960,6 @@ checks:
     run: cd /home/learner/lab/tc-lab/on && test -s plain.txt && cat plain.txt
     expect: |
       no pg_hba.conf entry for host "127.0.0.1", user "app", database "postgres", no encryption
-timeout: 300
 solution: |
   cd /home/learner/lab/tc-lab/on
   rm -f before.txt on.txt ver.txt plain.txt
@@ -1030,7 +1029,6 @@ checks:
     run: cd /home/learner/lab/tc-lab/key && test -s reload.txt && cat reload.txt
     expect: |
       LOG:  SSL configuration was not reloaded
-timeout: 300
 solution: |
   cd /home/learner/lab/tc-lab/key
   rm -f fail.txt start.txt conn.txt reload.txt start.out
@@ -1101,7 +1099,6 @@ checks:
     run: cd /home/learner/lab/tc-lab/crl && test -s no.txt && cat no.txt
     expect: |
       DETAIL:  Client certificate verification failed at depth 0: certificate revoked.
-timeout: 300
 solution: |
   cd /home/learner/lab/tc-lab/crl
   rm -f rev.txt count.txt ok.txt no.txt

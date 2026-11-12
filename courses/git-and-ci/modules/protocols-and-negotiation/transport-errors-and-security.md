@@ -536,16 +536,12 @@ solution: |
 id: te-porcelain-characters
 question: "In `git push --porcelain` output, what do the first fields of a line mean?"
 options:
-  - id: a
-    text: "One character per ref: a space for an update that went through, `=` for already up to date, `!` for a refusal and `-` for a deletion"
+  - text: "One character per ref: a space for an update that went through, `=` for already up to date, `!` for a refusal and `-` for a deletion"
     correct: true
-  - id: b
-    text: "The protocol version the push used, one digit per ref"
-  - id: c
-    text: "The number of objects sent for that ref"
-  - id: d
-    text: "A severity, where `!` means a warning and the push still succeeded"
-explanation: |
+  - text: "The protocol version the push used, one digit per ref"
+  - text: "The number of objects sent for that ref"
+  - text: "A severity, where `!` means a warning and the push still succeeded"
+explain: |
   The porcelain form gives one tab-separated line per ref with a status character, the source and destination refspec, and the result — a range for an update, or a bracketed reason for anything else — then a final `Done`. A refused push still prints its line and exits 1, so a script can report which ref was refused instead of only that the push failed.
 ```
 
@@ -553,16 +549,12 @@ explanation: |
 id: te-hiderefs-limits
 question: "You set `uploadpack.hideRefs` for a branch holding data you do not want clients to see. What have you actually done?"
 options:
-  - id: a
-    text: "Removed the ref from the advertisement — so it cannot be fetched by name — while the objects behind it remain reachable by object name, which is why Git's documentation says to keep private data in another repository"
+  - text: "Removed the ref from the advertisement — so it cannot be fetched by name — while the objects behind it remain reachable by object name, which is why Git's documentation says to keep private data in another repository"
     correct: true
-  - id: b
-    text: "Encrypted the ref so that only authenticated clients can read it"
-  - id: c
-    text: "Made the branch and all of its objects unreachable over every protocol version"
-  - id: d
-    text: "Nothing: hideRefs only affects `git ls-remote`, not fetches"
-explanation: |
+  - text: "Encrypted the ref so that only authenticated clients can read it"
+  - text: "Made the branch and all of its objects unreachable over every protocol version"
+  - text: "Nothing: hideRefs only affects `git ls-remote`, not fetches"
+explain: |
   Hiding is about the advertisement. A fetch by name fails as if the branch never existed, but a client that knows the object name can ask for it directly, and protocol v2 serves it; v0 refuses unless `uploadpack.allowTipSHA1InWant` is set. The SECURITY section of gitnamespaces(7) states the rule: the protocols are not designed to stop one side taking data the other did not mean to share, so private data belongs in a separate repository.
 ```
 
@@ -570,16 +562,12 @@ explanation: |
 id: te-filter-ignored
 question: "A fetch with `--filter=blob:none` exits 0 but brings every blob. What is the most likely cause, and how would you tell?"
 options:
-  - id: a
-    text: "The server declined the filter and warned instead of failing, so check the object count rather than the exit status — and remember `uploadpack.allowFilter` is read by the server, not the client"
+  - text: "The server declined the filter and warned instead of failing, so check the object count rather than the exit status — and remember `uploadpack.allowFilter` is read by the server, not the client"
     correct: true
-  - id: b
-    text: "The filter-spec was invalid, which Git reports as a warning"
-  - id: c
-    text: "The blobs were backfilled immediately because the filter only delays them by one fetch"
-  - id: d
-    text: "`blob:none` excludes only blobs over the pack window size"
-explanation: |
+  - text: "The filter-spec was invalid, which Git reports as a warning"
+  - text: "The blobs were backfilled immediately because the filter only delays them by one fetch"
+  - text: "`blob:none` excludes only blobs over the pack window size"
+explain: |
   An unparsable filter-spec is fatal and local, with a status of 128 and nothing sent. A filter the server will not honour is a warning with a status of 0 and a full transfer — and setting `uploadpack.allowFilter` on the fetching repository changes nothing, because the server decides. Measure the result: `git count-objects -v` is the honest answer.
 ```
 
@@ -587,15 +575,11 @@ explanation: |
 id: te-interrupted-leftovers
 question: "A clone dies with an early end-of-file and `index-pack` finishing with nothing usable. What is left behind?"
 options:
-  - id: a
-    text: "Nothing to clean up: the clone directory is removed, and a fetch interrupted the same way leaves a repository with no objects and a clean `git fsck`"
+  - text: "Nothing to clean up: the clone directory is removed, and a fetch interrupted the same way leaves a repository with no objects and a clean `git fsck`"
     correct: true
-  - id: b
-    text: "A partial pack that must be deleted by hand before the next attempt"
-  - id: c
-    text: "Loose objects for the part that arrived, which `git gc` will pack later"
-  - id: d
-    text: "A repository that `git fsck` reports as corrupt until it is refetched"
-explanation: |
+  - text: "A partial pack that must be deleted by hand before the next attempt"
+  - text: "Loose objects for the part that arrived, which `git gc` will pack later"
+  - text: "A repository that `git fsck` reports as corrupt until it is refetched"
+explain: |
   An incoming pack is written to a temporary file and indexed before anything is moved into the object store, so a transfer that dies mid-pack costs the transfer and nothing else. That is worth proving rather than assuming: count the files in the pack directory and run `git fsck`, which stays silent with a zero status.
 ```

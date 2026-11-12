@@ -1242,7 +1242,7 @@ question: What makes a shared library usable as an output plugin
 options:
   - text: It exports a function named _PG_output_plugin_init that fills in a struct of callbacks
     correct: true
-    explain: The server loads the library, looks up that one symbol, and calls it so the plugin can set its callbacks. test_decoding also exports _PG_init because it is a loadable module in the ordinary sense, and pgoutput exports only the plugin symbol. A library without that symbol, such as pg_stat_statements, is not a plugin.
+    why: The server loads the library, looks up that one symbol, and calls it so the plugin can set its callbacks. test_decoding also exports _PG_init because it is a loadable module in the ordinary sense, and pgoutput exports only the plugin symbol. A library without that symbol, such as pg_stat_statements, is not a plugin.
   - text: It is installed in the server's library directory
     why: Every extension in the lesson lives in that directory, including pg_stat_statements, which is not a plugin. The directory is where the server looks for a library named without a path; it says nothing about what the library is.
   - text: It is named in output_plugin_libraries
@@ -1257,7 +1257,7 @@ question: A slot was created with pgoutput and the text reading function refused
 options:
   - text: The plugin told the server at startup that its output is binary
     correct: true
-    explain: The output type is set inside the startup callback, in the options struct the server passes in, every time a decoding session begins. pgoutput always says binary. test_decoding says textual unless its force-binary option is given, in which case the same function refuses it in the same words.
+    why: The output type is set inside the startup callback, in the options struct the server passes in, every time a decoding session begins. pgoutput always says binary. test_decoding says textual unless its force-binary option is given, in which case the same function refuses it in the same words.
   - text: The slot records the output type when it is created
     why: The slot records only the plugin name, the database and the positions. Nothing about the output type is stored, which is why the same test_decoding slot can be read either way depending on the options passed to the reading function.
   - text: The reading function infers it from the plugin's name
@@ -1272,7 +1272,7 @@ question: A plugin compiled in the lab was refused with a message saying the lib
 options:
   - text: The server cannot access the file, because the library's directory is not on dynamic_library_path
     correct: true
-    explain: The two gates are separate and produce separate messages. The allowlist decides whether a library may be a plugin; the path decides whether the server can find it when the name is not a path. Fixing the first leaves the second, and the second says the file could not be accessed.
+    why: The two gates are separate and produce separate messages. The allowlist decides whether a library may be a plugin; the path decides whether the server can find it when the name is not a path. Fixing the first leaves the second, and the second says the file could not be accessed.
   - text: The plugin is refused because it is not signed
     why: The server has no notion of a signed library. Nothing in either refusal is about trust in that sense.
   - text: The slot is created but produces no output
@@ -1287,7 +1287,7 @@ question: A reading function is given an option the plugin does not know. Where 
 options:
   - text: From the plugin, with a context line naming the slot, the plugin and the callback it happened in
     correct: true
-    explain: Options are a variadic text array, so the parser accepts anything. The plugin walks the list in its startup callback and raises the error itself, which is why test_decoding and the lab plugin word the same mistake differently. The context line is the server's and is identical in both cases.
+    why: Options are a variadic text array, so the parser accepts anything. The plugin walks the list in its startup callback and raises the error itself, which is why test_decoding and the lab plugin word the same mistake differently. The context line is the server's and is identical in both cases.
   - text: From the parser, as a syntax error
     why: The option list is an array of text values. Nothing in the statement is wrong, so the parser has nothing to object to, and the error arrives from inside the decoding session.
   - text: From the slot, which records the options it was created with
@@ -1302,7 +1302,7 @@ question: A message was put into the log with pg_logical_emit_message and read t
 options:
   - text: The second plugin implements no message callback, so the server had nothing to call and the message was dropped silently
     correct: true
-    explain: A callback the plugin leaves unset costs nothing and loses exactly what it was for, with no warning anywhere. The consumer sees an empty transaction and cannot tell it from a transaction that was genuinely empty. The only record of what a plugin drops is its source.
+    why: A callback the plugin leaves unset costs nothing and loses exactly what it was for, with no warning anywhere. The consumer sees an empty transaction and cannot tell it from a transaction that was genuinely empty. The only record of what a plugin drops is its source.
   - text: The message was not transactional and the second plugin had not flushed the log
     why: That is a real trap with the non-transactional form, and this message was emitted transactionally and arrived inside its own transaction for the plugin that printed it. Both plugins were offered the same message at the same moment.
   - text: Messages are only delivered to the plugin named when the message was emitted
@@ -1317,7 +1317,7 @@ question: A table has the default replica identity. One plugin printed a null am
 options:
   - text: Neither, because the server did not send the amount; what a consumer sees for the missing columns is the plugin's decision
     correct: true
-    explain: The default identity sends the key and nothing else of the old row, so the plugin is handed a tuple only partly filled in. Walking every column of the descriptor finds a null where the amount would be; checking whether each column was present skips it. A consumer of the first plugin cannot tell a null value from a value that was never sent, which is a real bug and an easy one to write.
+    why: The default identity sends the key and nothing else of the old row, so the plugin is handed a tuple only partly filled in. Walking every column of the descriptor finds a null where the amount would be; checking whether each column was present skips it. A consumer of the first plugin cannot tell a null value from a value that was never sent, which is a real bug and an easy one to write.
   - text: The one that printed the null, because the column was null in the log
     why: The column was not in the log in any form. The null is an artefact of reading a tuple the server left incomplete, which is exactly the confusion the other plugin avoids.
   - text: The one that printed only the id, because a delete never carries other columns
@@ -1332,7 +1332,7 @@ question: A row holds six thousand four hundred characters out of line. An updat
 options:
   - text: An update that does not touch the long column writes a row version pointing at the same out-of-line entry, so its value is not in the log and the plugin writes a marker
     correct: true
-    explain: There is genuinely nothing to decode, which is why both plugins write a marker rather than a value, in different words. An update to the long column writes a new out-of-line value, so the whole length is in the log. The cost of a wide column is paid only by statements that change it.
+    why: There is genuinely nothing to decode, which is why both plugins write a marker rather than a value, in different words. An update to the long column writes a new out-of-line value, so the whole length is in the log. The cost of a wide column is paid only by statements that change it.
   - text: The output is compressed when the column is unchanged
     why: Nothing in logical decoding compresses output. The ninety-eight bytes are the whole JSON object with a word where the value would be, which is visible in the line above it.
   - text: The plugin truncates long values by default
@@ -1347,7 +1347,7 @@ question: What does asking mysqlbinlog to print table metadata recover
 options:
   - text: The column types and character sets, and no column names, because the server was started with the smallest metadata setting
     correct: true
-    explain: The shape of a MySQL log is decided when it is written. The metadata setting was minimal, so names were never recorded, and no client option can recover something the server did not write. The client's three renderings differ only in how they present bytes that are already fixed.
+    why: The shape of a MySQL log is decided when it is written. The metadata setting was minimal, so names were never recorded, and no client option can recover something the server did not write. The client's three renderings differ only in how they present bytes that are already fixed.
   - text: The column names, which the client reads from the table
     why: The program is reading a log file over a replication connection and does not query the table. What it prints is what the table-map event holds.
   - text: Nothing, because metadata is only sent to real replicas
@@ -1362,7 +1362,7 @@ question: A changeset for three statements was seventy-six bytes and a patchset 
 options:
   - text: The old values, so an update carries what the row used to be and a delete carries the whole old row
     correct: true
-    explain: The patchset's update carries the key and the new value, and its delete carries only the key. The insert is identical either way because an insert has no old row. Having the old values is what lets a changeset be undone and lets it detect that a row has changed underneath it; a patchset can only be applied.
+    why: The patchset's update carries the key and the new value, and its delete carries only the key. The insert is identical either way because an insert has no old row. Having the old values is what lets a changeset be undone and lets it detect that a row has changed underneath it; a patchset can only be applied.
   - text: The table name and the column count, which a patchset leaves out
     why: Both begin with the format byte, the column count, the bytes saying which column is the key, and the table name. That header is the same size in both.
   - text: A checksum over the changes
@@ -1375,7 +1375,6 @@ options:
 id: op-build
 title: A plugin of your own, built and loaded
 folder: /home/learner/lab/op-build
-timeout: 300
 setup: |
   d=/home/learner/lab/op-build
   mkdir -p "$d"
@@ -1446,7 +1445,6 @@ checks:
 id: op-shapes
 title: One log, three shapes
 folder: /home/learner/lab/op-shapes
-timeout: 300
 setup: |
   d=/home/learner/lab/op-shapes
   mkdir -p "$d"
@@ -1512,7 +1510,6 @@ checks:
 id: op-missing
 title: What the plugin left out
 folder: /home/learner/lab/op-missing
-timeout: 300
 setup: |
   d=/home/learner/lab/op-missing
   mkdir -p "$d"

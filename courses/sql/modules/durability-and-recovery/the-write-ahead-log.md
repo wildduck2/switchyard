@@ -1148,7 +1148,6 @@ checks:
     run: cd /home/learner/lab/wa-lab/cost && test -s un.txt && cat un.txt
     expect: |
       t
-timeout: 300
 solution: |
   cd /home/learner/lab/wa-lab/cost
   rm -f name.txt rec.txt ro.txt un.txt
@@ -1219,7 +1218,6 @@ checks:
     run: cd /home/learner/lab/wa-lab/file && test -s clean.txt && cat clean.txt
     expect: |
       1|f
-timeout: 300
 solution: |
   cd /home/learner/lab/wa-lab/file
   rm -f before.txt dirty.txt after.txt clean.txt
@@ -1279,7 +1277,6 @@ checks:
     run: cd /home/learner/lab/wa-lab/fpi && test -s comp.txt && cat comp.txt
     expect: |
       t
-timeout: 300
 solution: |
   cd /home/learner/lab/wa-lab/fpi
   rm -f first.txt second.txt count.txt comp.txt

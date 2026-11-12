@@ -180,7 +180,7 @@ question: "What are the default isolation levels of PostgreSQL, MySQL (InnoDB) a
 options:
   - text: "Read committed, repeatable read, and serializable, respectively."
     correct: true
-    explain: "PostgreSQL defaults to read committed, MySQL InnoDB to the stronger repeatable read, and SQLite is always serializable with one writer."
+    why: "PostgreSQL defaults to read committed, MySQL InnoDB to the stronger repeatable read, and SQLite is always serializable with one writer."
   - text: "All three default to serializable, the safest level."
     why: "Only SQLite is serializable by default; PostgreSQL defaults to read committed and MySQL to repeatable read."
   - text: "All three default to read committed."
@@ -195,7 +195,7 @@ question: "Which anomaly does repeatable read forbid that read committed allows?
 options:
   - text: "A non-repeatable read -- a row you have already read changing underneath you within one transaction."
     correct: true
-    explain: "The ladder adds one anomaly per level: read committed forbids dirty reads, and repeatable read additionally forbids non-repeatable reads."
+    why: "The ladder adds one anomaly per level: read committed forbids dirty reads, and repeatable read additionally forbids non-repeatable reads."
   - text: "A dirty read -- seeing another transaction's uncommitted change."
     why: "Dirty reads are already forbidden at read committed; repeatable read adds protection against non-repeatable reads."
   - text: "A phantom read -- a new row appearing in a range you queried."
@@ -210,7 +210,7 @@ question: "On PostgreSQL's default level, A reads a row as 100, B updates it to 
 options:
   - text: "200 -- read committed gives each statement a fresh view of committed data, so the re-read changes."
     correct: true
-    explain: "Under read committed every statement sees the latest commit, so A's second read returns B's committed 200: a non-repeatable read."
+    why: "Under read committed every statement sees the latest commit, so A's second read returns B's committed 200: a non-repeatable read."
   - text: "100 -- A keeps the snapshot it started with."
     why: "That is repeatable read's behaviour; PostgreSQL's default is read committed, where the second read sees B's commit (200)."
   - text: "An error, because B changed a row A had read."
@@ -225,7 +225,7 @@ question: "You rerun that scenario on PostgreSQL at repeatable read. What does A
 options:
   - text: "100 -- A is pinned to the snapshot it took at its first read."
     correct: true
-    explain: "Repeatable read fixes a snapshot at the transaction's first read, so B's later commit is invisible to A and the re-read is stable."
+    why: "Repeatable read fixes a snapshot at the transaction's first read, so B's later commit is invisible to A and the re-read is stable."
   - text: "200 -- the latest committed value."
     why: "Seeing 200 is read committed's behaviour; at repeatable read A keeps its snapshot and reads 100."
   - text: "It depends on whether B committed before or after A's first read."
@@ -240,7 +240,7 @@ question: "You run the non-repeatable-read scenario against MySQL on its default
 options:
   - text: "100 -- MySQL's default is repeatable read, so A holds its snapshot and the re-read is stable."
     correct: true
-    explain: "Because MySQL InnoDB defaults to repeatable read, the same code that gave a non-repeatable read on PostgreSQL gives a stable read here."
+    why: "Because MySQL InnoDB defaults to repeatable read, the same code that gave a non-repeatable read on PostgreSQL gives a stable read here."
   - text: "200 -- MySQL defaults to read committed like PostgreSQL."
     why: "MySQL's default is repeatable read, not read committed, so A reads 100 both times."
   - text: "100, but only because SQLite rules apply to MySQL too."
@@ -255,7 +255,7 @@ question: "On MySQL at repeatable read, A's snapshot shows 100. B commits 200. A
 options:
   - text: "201 -- the write applied to B's committed 200, not the snapshot's 100, so A now sees a value its snapshot never held."
     correct: true
-    explain: "A read is served from the snapshot, but a write acts on the current committed row; after writing, A sees its own change, 201, having silently lost B's base value."
+    why: "A read is served from the snapshot, but a write acts on the current committed row; after writing, A sees its own change, 201, having silently lost B's base value."
   - text: "101 -- the write adds 1 to the snapshot value 100."
     why: "The write does not use the snapshot; it operates on the current committed row (200), giving 201."
   - text: "200 -- A's write is ignored because of the snapshot."
@@ -270,7 +270,7 @@ question: "You run that same write scenario on PostgreSQL at repeatable read: A 
 options:
   - text: "PostgreSQL aborts A with a serialization failure, SQLSTATE 40001, instead of applying the write."
     correct: true
-    explain: "PostgreSQL detects that A would write over a row changed since its snapshot and raises a serialization failure, so the application must retry."
+    why: "PostgreSQL detects that A would write over a row changed since its snapshot and raises a serialization failure, so the application must retry."
   - text: "A's update succeeds and A reads 201, as on MySQL."
     why: "PostgreSQL does not silently apply the write; it raises SQLSTATE 40001 and aborts the transaction."
   - text: "A's update succeeds and overwrites B's value with no error."
@@ -285,7 +285,7 @@ question: "On MySQL at repeatable read, A runs `SELECT k FROM t WHERE k BETWEEN 
 options:
   - text: "B blocks and then fails with error 1205, a lock-wait timeout, because InnoDB gap-locked the range."
     correct: true
-    explain: "InnoDB's next-key lock covers the rows and the gaps between them, so the insert into the gap cannot proceed and times out with error 1205."
+    why: "InnoDB's next-key lock covers the rows and the gaps between them, so the insert into the gap cannot proceed and times out with error 1205."
   - text: "B's insert succeeds; FOR UPDATE only locks existing rows."
     why: "InnoDB also locks the gaps (a next-key lock), so the insert into the range is blocked and times out with 1205."
   - text: "B succeeds after A's SELECT finishes reading."
@@ -300,7 +300,7 @@ question: "You run that same locking read and insert on PostgreSQL. What happens
 options:
   - text: "The insert succeeds -- PostgreSQL takes no gap lock -- and only the serializable level would forbid the resulting phantom."
     correct: true
-    explain: "PostgreSQL's FOR UPDATE locks the returned rows but not the gaps, so the insert slips in; serializable detects the phantom at commit rather than locking gaps."
+    why: "PostgreSQL's FOR UPDATE locks the returned rows but not the gaps, so the insert slips in; serializable detects the phantom at commit rather than locking gaps."
   - text: "The insert blocks, exactly as on MySQL's gap lock."
     why: "PostgreSQL has no gap lock, so the insert does not block; you forbid the phantom with the serializable level, not by locking."
   - text: "The insert fails with a serialization error at repeatable read."
@@ -315,7 +315,6 @@ options:
 id: il-t1
 title: "Defaults and PostgreSQL's reads"
 folder: /home/learner/lab/il-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/il-t1
@@ -399,7 +398,6 @@ checks:
 id: il-t2
 title: "The anomaly each default allows"
 folder: /home/learner/lab/il-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/il-t2
@@ -480,7 +478,6 @@ checks:
 id: il-t3
 title: "Gap locks, SQLite and the rule"
 folder: /home/learner/lab/il-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/il-t3

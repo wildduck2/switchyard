@@ -1098,7 +1098,7 @@ question: A CREATE TABLE with a serial primary key and a unique constraint fires
 options:
   - text: Five, one for each object the server created while carrying out the command
     correct: true
-    explain: The reading gives the sequence, the table, the index behind the primary key, the index behind the unique constraint, and an ALTER SEQUENCE that makes the sequence owned by the column. The granularity is the object rather than the statement, which is why a log that keeps one row per statement keeps the wrong one.
+    why: The reading gives the sequence, the table, the index behind the primary key, the index behind the unique constraint, and an ALTER SEQUENCE that makes the sequence owned by the column. The granularity is the object rather than the statement, which is why a log that keeps one row per statement keeps the wrong one.
   - text: One, because one statement was run
     why: One statement is one call of the function, but the function returns a set, and here the set has five rows.
   - text: Two, the table and the sequence
@@ -1113,7 +1113,7 @@ question: The same counting body is attached to the start event and to the end e
 options:
   - text: The start event saw no rows and the end event saw one
     correct: true
-    explain: At the start of a command nothing has been created yet, so there is nothing for the function to describe. That is the whole difference between the two events, and it is why a guard that has to refuse a command before it runs has only the tag to work with.
+    why: At the start of a command nothing has been created yet, so there is nothing for the function to describe. That is the whole difference between the two events, and it is why a guard that has to refuse a command before it runs has only the tag to work with.
   - text: Both saw one row, because the command is the same command
     why: The function reads what the command has done so far, and at the start event the answer is nothing.
   - text: The start event refused the call with an error
@@ -1128,7 +1128,7 @@ question: A GRANT fires an end event trigger. What does its row look like?
 options:
   - text: The object type is TABLE in capitals and every object column is null
     correct: true
-    explain: A grant can name many objects and many roles, and the function does not break it apart. The capitalised type and the null class, schema, identity and subid are the tell that this row came from a different part of the server, and the practical consequence is that privilege changes cannot be audited through this function.
+    why: A grant can name many objects and many roles, and the function does not break it apart. The capitalised type and the null class, schema, identity and subid are the tell that this row came from a different part of the server, and the practical consequence is that privilege changes cannot be audited through this function.
   - text: One row per object named in the statement, with its identity
     why: A grant reports a single row with no object in it at all.
   - text: One row per role the privilege was granted to
@@ -1143,7 +1143,7 @@ question: What can a PL/pgSQL body do with the command column of the ddl command
 options:
   - text: Nothing that prints it, because the type has no output function
     correct: true
-    explain: Raising a notice with it fails with a message saying a value of that type cannot be displayed. The column exists for C code, which can expand it into the pieces of the command, so a procedural body ignores it and reads the catalogue when it needs more than the identity.
+    why: Raising a notice with it fails with a message saying a value of that type cannot be displayed. The column exists for C code, which can expand it into the pieces of the command, so a procedural body ignores it and reads the catalogue when it needs more than the identity.
   - text: Cast it to text to get the statement the client sent
     why: There is no cast to text. The statement text is not available from this function at all.
   - text: Compare it against another command to see whether they are the same
@@ -1158,7 +1158,7 @@ question: Dropping one table with a primary key and a text column reports eight 
 options:
   - text: Exactly one, the table, because that is the object the statement named
     correct: true
-    explain: Original marks the object the statement was about. Normal marks an object dropped because it depended on that one in the way a cascade notice reports. The indexes, the constraints, the toast table and the two types are neither, because the server made them with the table and removes them with it.
+    why: Original marks the object the statement was about. Normal marks an object dropped because it depended on that one in the way a cascade notice reports. The indexes, the constraints, the toast table and the two types are neither, because the server made them with the table and removes them with it.
   - text: All eight, because the statement caused all eight to be dropped
     why: Causing a drop is not the same as being named by it, which is the distinction the two booleans exist to draw.
   - text: The table and its primary key index, as the two things the statement mentions
@@ -1173,7 +1173,7 @@ question: An sql drop trigger is attached, and a DROP TABLE IF EXISTS is run aga
 options:
   - text: Nothing, because the event fires only when something was actually removed
     correct: true
-    explain: The counting body prints no notice at all, which settles it, and there is no such thing as an sql drop event with zero objects. The skipping notice in the output is the server's own. A log built on this event therefore has no row for a drop that found nothing.
+    why: The counting body prints no notice at all, which settles it, and there is no such thing as an sql drop event with zero objects. The skipping notice in the output is the server's own. A log built on this event therefore has no row for a drop that found nothing.
   - text: It fires with zero rows, and a counting body prints zero
     why: The counting body printed nothing, so the function was never called.
   - text: It fires with one row whose original flag is false
@@ -1188,7 +1188,7 @@ question: Two ALTER TABLE ADD COLUMN statements run against a table with rows in
 options:
   - text: A rewrite with reason two for the volatile default, and nothing at all for the constant one
     correct: true
-    explain: A column added with a volatile default has to be written into every existing row, so the table is rewritten and the reason column says two. A constant default is stored in the catalogue and needs no rewrite, so the event never fires. The same statement shape either rewrites the table or does not, and this event is the only place the server says which.
+    why: A column added with a volatile default has to be written into every existing row, so the table is rewritten and the reason column says two. A constant default is stored in the catalogue and needs no rewrite, so the event never fires. The same statement shape either rewrites the table or does not, and this event is the only place the server says which.
   - text: A rewrite with reason two for both, because both add a column
     why: Adding a column with a constant default does not touch the existing rows at all.
   - text: Nothing for either, because adding a column never rewrites a table
@@ -1203,7 +1203,7 @@ question: A body that calls the dropped objects function is attached to the end 
 options:
   - text: The command fails with an error saying the function may only be called in an sql drop trigger
     correct: true
-    explain: The message arrives inside the body, with a context line naming the function and the line, and it aborts the command that fired the trigger. So the mistake does not produce a quiet log with missing rows; it stops every schema change in the database until the trigger is dropped or the event trigger setting is turned off.
+    why: The message arrives inside the body, with a context line naming the function and the line, and it aborts the command that fired the trigger. So the mistake does not produce a quiet log with missing rows; it stops every schema change in the database until the trigger is dropped or the event trigger setting is turned off.
   - text: The function returns an empty set and the log simply gets no rows
     why: Only the ddl commands function returns an empty set in the wrong place. This one refuses.
   - text: The trigger is skipped and the command succeeds
@@ -1218,7 +1218,7 @@ question: A table is renamed and an end event trigger reads the row. What name d
 options:
   - text: The new name, and there is no way to get the old one from this event
     correct: true
-    explain: By the time the end event fires the rename has happened, and the row describes the object as it now is. The start event is the only place the command has not run yet, and there the function returns no rows at all, so a log that must record the old name has to read the catalogue itself at the start event.
+    why: By the time the end event fires the rename has happened, and the row describes the object as it now is. The start event is the only place the command has not run yet, and there the function returns no rows at all, so a log that must record the old name has to read the catalogue itself at the start event.
   - text: The old name, because that is what the statement said
     why: The function describes the object after the command, not the text of the statement.
   - text: Both, in the identity and the object name columns
@@ -1231,7 +1231,6 @@ options:
 id: p-ef-read
 title: "What the command touched, and how many rows that is"
 folder: /home/learner/lab/ef-read
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ef-read
   rm -f /home/learner/lab/ef-read/functions.txt /home/learner/lab/ef-read/columns.txt /home/learner/lab/ef-read/counts.txt /home/learner/lab/ef-read/nothing.txt
@@ -1432,7 +1431,6 @@ checks:
 id: p-ef-drop
 title: "What a drop removed, and which object was named"
 folder: /home/learner/lab/ef-drop
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ef-drop
   rm -f /home/learner/lab/ef-drop/dropped.txt /home/learner/lab/ef-drop/flags.txt /home/learner/lab/ef-drop/counts.txt /home/learner/lab/ef-drop/address.txt
@@ -1667,7 +1665,6 @@ checks:
 id: p-ef-rewrite
 title: "What a rewrite is about, and what the other engines keep"
 folder: /home/learner/lab/ef-rewrite
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ef-rewrite
   rm -f /home/learner/lab/ef-rewrite/reasons.txt /home/learner/lab/ef-rewrite/silent.txt /home/learner/lab/ef-rewrite/extension.txt /home/learner/lab/ef-rewrite/other.txt

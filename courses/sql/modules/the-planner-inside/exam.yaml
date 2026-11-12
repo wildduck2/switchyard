@@ -1024,7 +1024,6 @@ practical:
             ALTER TABLE
             ERROR:  cached plan must not change result type
             4
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m57/one
         W=/home/learner/lab/exam-m57/one
@@ -1189,7 +1188,6 @@ practical:
             cost=0.00..500378.00
             cheap|1
             dear|10000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m57/two
         W=/home/learner/lab/exam-m57/two
@@ -1400,7 +1398,6 @@ practical:
                           Index Cond: (v = 7)
                           Index Searches: 1
             DEALLOCATE
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m57/three
         W=/home/learner/lab/exam-m57/three
@@ -1548,7 +1545,6 @@ practical:
             `--SCAN docs VIRTUAL TABLE INDEX 0:M2
             2000
             VM-steps: 9
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m57/four
         W=/home/learner/lab/exam-m57/four

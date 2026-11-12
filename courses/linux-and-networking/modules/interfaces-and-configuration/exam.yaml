@@ -1,0 +1,515 @@
+id: interfaces-and-configuration-exam
+title: "[[interfaces-and-configuration]] exam: Interfaces and configuration"
+intro: |
+  The practical part asks you to find what keeps systemd-networkd from netplan's configuration, to have ifupdown bring an interface up at boot and give the machine a name to go with it, and to put right a link between two namespaces.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ip-secondary
+    question: '`eth0` has `10.0.0.5/24`, and `sudo ip addr add 10.0.0.6/24 dev eth0` succeeds. How does `ip addr show eth0` mark the new address?'
+    options:
+      - text: '`secondary`: `eth0` has an address in that network already, its primary'
+        correct: true
+      - '`deprecated`, until the first address is deleted'
+      - '`tentative`, until duplicate address detection ends'
+      - 'It does not: the new address replaces the first'
+    explain: 'An address in another network would be a primary of its own. `tentative` is IPv6''s, while duplicate address detection runs.'
+
+  - id: e-ip-label
+    question: 'After `sudo ip addr add 10.0.0.7/24 dev eth0 label eth0:web`, how many interfaces are there?'
+    options:
+      - text: 'Still one, `eth0`: `eth0:web` is a label on the address, which `ifconfig` shows as an interface of its own'
+        correct: true
+      - 'Two: `eth0` and the alias `eth0:web`, with a MAC address of its own'
+      - 'Two, until the next boot'
+      - 'None new: the command fails, as an interface is made with `ip link add`'
+    explain: '`ip link` lists no `eth0:web`. Labels are how the aliases of `ifconfig eth0:1` live on.'
+
+  - id: e-ip-lowerup
+    question: 'What does `LOWER_UP` say among the flags `ip link` prints?'
+    options:
+      - text: 'The layer below reports the link working: there is a carrier, from the cable or the other end of a veth'
+        correct: true
+      - 'Someone ran `ip link set ... up`'
+      - 'The interface has an IPv4 address'
+      - 'The interface is in a network namespace below the root one'
+    explain: '`UP` is the setting someone chose; `LOWER_UP` is the link. `UP` without `LOWER_UP` shows as `NO-CARRIER`, `state DOWN`.'
+
+  - id: e-ns-name
+    question: '`sudo ip netns add blue` gives a new namespace a name. Where does the name live?'
+    options:
+      - text: 'In `/run/netns/blue`, a file the namespace is mounted on, which keeps it alive with no process in it'
+        correct: true
+      - 'In `/etc/netns/blue`'
+      - 'In the kernel, which names every namespace'
+      - 'In `/proc/net/netns`'
+    explain: '`/etc/netns/blue` is the folder whose files `ip netns exec blue` mounts over the ones in `/etc`. The kernel tells namespaces apart by number, an inode, not by name.'
+
+  - id: e-ns-delete-veth
+    question: 'The namespace `blue` holds `veth1`, whose peer `veth0` is in the root namespace, and no process runs in `blue`. What does `sudo ip netns delete blue` do to `veth0`?'
+    options:
+      - text: 'It goes too: `veth1` is destroyed with the namespace, and a veth pair is deleted together'
+        correct: true
+      - '`veth0` stays, with `NO-CARRIER`, until someone deletes it'
+      - '`veth1` moves back to the root namespace, beside it'
+      - 'The delete fails while an interface is in `blue`'
+    explain: 'A physical card would move back to the root namespace. A virtual interface has nowhere to go.'
+
+  - id: e-ns-lo
+    question: 'In a namespace made a moment ago, `ping -c 1 127.0.0.1` fails. Why?'
+    options:
+      - text: 'Its `lo` is down, as every new namespace''s is, so it has no address and no route to itself yet'
+        correct: true
+      - 'A namespace cannot reach 127.0.0.1'
+      - 'ping needs root in a namespace'
+      - '127.0.0.1 belongs to the root namespace'
+    explain: '`sudo ip -n NAME link set lo up` gives it 127.0.0.1 and ::1. Every namespace has a `lo` of its own.'
+
+  - id: e-np-shadow
+    question: '`/etc/netplan/50-lab.yaml` and `/run/netplan/50-lab.yaml` both exist. What does netplan read?'
+    options:
+      - text: 'The one in `/run` alone: it hides the file of the same name in `/etc`, as a file in `/etc` hides one in `/lib/netplan`'
+        correct: true
+      - 'Both, the one in `/etc` first'
+      - 'Both, the one in `/run` first'
+      - 'The one in `/etc` alone, as `/run` is for generated files'
+    explain: 'Files of different names are all read, and merged in the order of their names, whatever folder each is in.'
+
+  - id: e-np-boot
+    question: 'The files netplan writes for networkd are in `/run`, which is empty at every boot. How does the configuration come back?'
+    options:
+      - text: 'netplan is a systemd generator: at every boot, before the services start, it writes them again from the YAML'
+        correct: true
+      - 'A timer runs `netplan apply` at boot'
+      - 'systemd-networkd keeps a copy in `/var/lib`'
+      - '`netplan apply` copied them to `/etc/systemd/network` too'
+    explain: '`/usr/lib/systemd/system-generators/netplan` is the generator. `netplan apply` is for a change while the machine runs.'
+
+  - id: e-np-try
+    question: '`sudo netplan try` asks a question and counts down. What keeps the new configuration?'
+    options:
+      - text: 'Pressing Enter before the count reaches 0'
+        correct: true
+      - 'Letting the count reach 0'
+      - 'Running `sudo netplan apply` in another terminal'
+      - 'Nothing: `try` never keeps a change'
+    explain: 'At 0, `try` puts back the files it generated and the running configuration. A change that cuts you off leaves you no way to press Enter, so it is undone by itself.'
+
+  - id: e-np-default
+    question: 'An Ubuntu server''s netplan files have no `renderer:` key anywhere. Which program configures its interfaces?'
+    options:
+      - text: 'systemd-networkd, netplan''s default renderer'
+        correct: true
+      - 'NetworkManager, when it is installed'
+      - 'netplan itself'
+      - 'ifupdown, from `/etc/network/interfaces`'
+    explain: 'Ubuntu Desktop''s file says `renderer: NetworkManager` at the top.'
+
+  - id: e-nd-unmanaged
+    question: '`networkctl list` shows `eth1` as `unmanaged`. What does that mean?'
+    options:
+      - text: 'No `.network` file matches `eth1`, or the one that does says `Unmanaged=yes`, so networkd leaves it alone'
+        correct: true
+      - '`eth1` has no cable'
+      - 'NetworkManager manages `eth1`'
+      - '`eth1` is down'
+    explain: '`networkctl status eth1` shows the files that do match it, the `.link` file at least, which udev applies to every interface.'
+
+  - id: e-nd-dropin
+    question: 'A package''s `/usr/lib/systemd/network/80-eth.network` should also set `MTUBytes=9000`, and keep the rest. What do you write?'
+    options:
+      - text: 'A drop-in, `/etc/systemd/network/80-eth.network.d/mtu.conf`, with `[Link]` and `MTUBytes=9000`'
+        correct: true
+      - 'An edit to the file in `/usr/lib/systemd/network`'
+      - '`/etc/systemd/network/80-eth.network`, with `[Link]` and `MTUBytes=9000` alone'
+      - '`/etc/systemd/network/81-eth.network`, which is read after it'
+    explain: 'A file of the same name in `/etc` replaces the whole of the package''s; of two `.network` files that match, the first by name is used alone; and an upgrade replaces an edited file in `/usr/lib`.'
+
+  - id: e-nd-mask
+    question: 'A package''s `/usr/lib/systemd/network/80-wifi.network` should not be used at all. What stops it, past the next upgrade?'
+    options:
+      - text: 'A symbolic link of the same name in `/etc/systemd/network` to `/dev/null`, which `networkctl mask` makes'
+        correct: true
+      - 'Deleting it'
+      - '`sudo chmod 000` on it'
+      - 'Renaming it to `80-wifi.network.off`'
+    explain: 'The upgrade puts a deleted, renamed or changed package file back. The link in `/etc` hides it, whatever the package does.'
+
+  - id: e-nm-dev-conn
+    question: 'What is the difference between what `nmcli device` and `nmcli connection` list?'
+    options:
+      - text: 'Devices are the interfaces NetworkManager sees; connections are profiles of settings, which it activates on a device'
+        correct: true
+      - 'Devices are wired, connections are Wi-Fi'
+      - 'Devices are physical, connections are virtual interfaces'
+      - 'They list the same things, in two layouts'
+    explain: 'A device has one active connection at most, and a device can have many profiles, one of them active at a time.'
+
+  - id: e-nm-method
+    question: 'A NetworkManager profile has `ipv4.method auto`. Where do its IPv4 address and route come from?'
+    options:
+      - text: 'From DHCP, on the device the profile is active on'
+        correct: true
+      - 'From `ipv4.addresses`'
+      - 'From netplan'
+      - 'From a link-local address in 169.254.0.0/16'
+    explain: '`manual` takes `ipv4.addresses` and `ipv4.gateway`; `link-local` picks a 169.254 address, and `disabled` takes none.'
+
+  - id: e-nm-ubuntu-conf
+    question: 'On Ubuntu, NetworkManager installed on a server leaves the wired cards to networkd. Which file says so?'
+    options:
+      - text: '`/usr/lib/NetworkManager/conf.d/10-globally-managed-devices.conf`, which a file in `/etc/NetworkManager/conf.d` can change'
+        correct: true
+      - '`/etc/NetworkManager/NetworkManager.conf`, with `managed=false`'
+      - '`/etc/netplan/01-netcfg.yaml`'
+      - 'None: NetworkManager never manages wired cards'
+    explain: '`managed=false`, under `[ifupdown]`, is about the interfaces in `/etc/network/interfaces`. Netplan lifts the rule with a file of its own in `/run/NetworkManager/conf.d` when a netplan file asks for NetworkManager.'
+
+  - id: e-if-hotplug
+    question: 'What is the difference between `auto eth1` and `allow-hotplug eth1` in `/etc/network/interfaces`?'
+    options:
+      - text: '`auto` brings `eth1` up at boot, with `ifup -a`; `allow-hotplug` brings it up when udev reports the card, at boot or when it is plugged in later'
+        correct: true
+      - 'None: they are two spellings of one thing'
+      - '`allow-hotplug` lets users run `ifup eth1`'
+      - '`auto` takes a DHCP lease, `allow-hotplug` a static address'
+    explain: 'A virtual interface that a `pre-up` command makes is never reported by udev before ifupdown runs, so it needs `auto`.'
+
+  - id: e-if-dhcp
+    question: '`sudo ifup eth1`, for an `inet dhcp` stanza, prints `No DHCP client software found!`. What does that mean?'
+    options:
+      - text: 'ifupdown takes leases with a separate DHCP client, such as dhclient or dhcpcd, and none is installed'
+        correct: true
+      - 'No DHCP server answered'
+      - '`eth1` has no carrier'
+      - 'The stanza needs an `auto eth1` line'
+    explain: 'Ubuntu 26.04 installs none with ifupdown: networkd and NetworkManager have DHCP clients of their own.'
+
+  - id: e-if-list
+    question: 'What does `ifquery --list` print?'
+    options:
+      - text: 'The interfaces marked `auto`, which `ifup -a` brings up at boot'
+        correct: true
+      - 'Every interface the kernel has'
+      - 'The interfaces ifupdown has brought up'
+      - 'Every stanza in `/etc/network/interfaces`'
+    explain: '`/run/network/ifstate` lists the ones ifupdown brought up. `ifquery --list --allow=hotplug` lists the `allow-hotplug` ones.'
+
+  - id: e-hn-pretty
+    question: '`sudo hostnamectl set-hostname ''Web Server 1''` succeeds. What do the static and the pretty hostname become?'
+    options:
+      - text: 'The static `WebServer1`, a valid hostname made from it, and the pretty `Web Server 1`'
+        correct: true
+      - 'Both `Web Server 1`'
+      - 'Neither: the command fails, as a hostname cannot hold spaces'
+      - 'The static `web-server-1`, and no pretty one'
+    explain: 'The pretty hostname is kept in `/etc/machine-info`, as `PRETTY_HOSTNAME`; the static one in `/etc/hostname`.'
+
+  - id: e-hn-uts
+    question: 'Each container on a host has a hostname of its own, and the host''s does not change. Why?'
+    options:
+      - text: 'Each container is in a UTS namespace of its own, and the hostname is the namespace''s'
+        correct: true
+      - 'Each container reads its own `/etc/hostname` for every call'
+      - 'The kernel keeps a hostname for each process'
+      - 'A container has no hostname; the runtime makes one up when asked'
+    explain: '`/etc/hostname` is read at boot. The kernel''s hostname, which `uname -n` and `hostname` print, belongs to the UTS namespace.'
+
+  - id: e-hn-exit
+    question: '`getent hosts nosuch` prints nothing. What is its exit status?'
+    options:
+      - text: '2: the name was not found'
+        correct: true
+      - '0: the lookup ran'
+      - '1: the database is unknown'
+      - '3: the database cannot be listed'
+    explain: 'A script can test it: `getent hosts NAME > /dev/null || echo "no NAME"`.'
+
+  - id: e-hn-myhostname
+    question: 'systemd''s `myhostname`, in the `hosts:` line of `/etc/nsswitch.conf`, answers for which names?'
+    options:
+      - text: 'The machine''s own hostname, `localhost` and `_gateway`, from its own addresses and routes'
+        correct: true
+      - 'Every name in `/etc/hosts`'
+      - 'Names in `.local`, by multicast'
+      - 'The names of systemd''s containers'
+    explain: '`files` reads `/etc/hosts`, `mdns4_minimal` asks for `.local` names, and `mymachines` answers for containers.'
+
+  - id: e-ls-sys
+    question: 'A script needs the bytes `eth0` has received, as a number alone. Where does `ip -s link` get it?'
+    options:
+      - text: 'From the kernel, which also has it in `/sys/class/net/eth0/statistics/rx_bytes`, a file for each counter'
+        correct: true
+      - 'From `/proc/net/snmp`'
+      - 'From `ethtool -S` alone'
+      - 'From `/var/log/kern.log`'
+    explain: '`/proc/net/dev` has the same counters, a line for each interface. `/proc/net/snmp` holds the protocol counters that nstat reads.'
+
+  - id: e-ls-flap
+    question: '`/sys/class/net/eth0/carrier_changes` grows by a few every hour on a server. What does it point at?'
+    options:
+      - text: 'The link going down and up again: the cable, the switch port, or the two ends agreeing on a speed'
+        correct: true
+      - 'Packets dropped for want of buffer space'
+      - 'DHCP leases renewed'
+      - 'A full receive ring'
+    explain: 'Every time the carrier is lost or comes back, it counts one; `ip -s -s link` shows it as `transns`.'
+
+  - id: e-ls-gro
+    question: 'What does generic receive offload, GRO, do?'
+    options:
+      - text: 'It joins received packets of one flow into larger ones before the network stack handles them'
+        correct: true
+      - 'It has the card compute checksums'
+      - 'It splits large sends into packets that fit the MTU'
+      - 'It drops packets a firewall would drop anyway'
+    explain: 'TSO and GSO split on the way out; GRO and LRO join on the way in, LRO in the card itself.'
+
+  - id: e-ip-dummy-cmd
+    kind: command
+    question: 'Make a dummy interface called `dum5`.'
+    accept:
+      - 'sudo ip link add dum5 type dummy'
+      - 'sudo ip link add name dum5 type dummy'
+      - 'sudo ip link add dev dum5 type dummy'
+    pattern: '^sudo ip l(ink)? add( name| dev)? dum5 type dummy$'
+    explain: 'It starts down: `sudo ip link set dum5 up`.'
+
+  - id: e-ip-brief-cmd
+    kind: command
+    question: 'List every interface with its state and its addresses, one line each.'
+    accept:
+      - 'ip -br addr'
+      - 'ip -br address'
+      - 'ip -br a'
+      - 'ip -brief address show'
+    pattern: '^ip -br(ief)? (a|addr|address)( show)?$'
+    explain: '`ip -br link` prints the MAC address and the flags in place of the addresses.'
+
+  - id: e-ns-exec-cmd
+    kind: command
+    question: 'Run `ss -tln` in the namespace `api`.'
+    accept:
+      - 'sudo ip netns exec api ss -tln'
+    pattern: '^sudo ip netns exec api ss -(tln|tnl|ltn|lnt|ntl|nlt)$'
+    explain: '`ip -n api` works for `ip`''s own commands alone; any other program needs `ip netns exec`.'
+
+  - id: e-ns-move-cmd
+    kind: command
+    question: 'Move the interface `veth1` into the namespace `blue`.'
+    accept:
+      - 'sudo ip link set veth1 netns blue'
+      - 'sudo ip link set dev veth1 netns blue'
+    pattern: '^sudo ip l(ink)? set( dev)? veth1 netns blue$'
+    explain: 'It arrives down and without its addresses.'
+
+  - id: e-np-generate-cmd
+    kind: command
+    question: 'Write the renderers'' files from the netplan YAML, and change nothing that is running.'
+    accept:
+      - 'sudo netplan generate'
+    pattern: '^sudo netplan generate$'
+    explain: '`netplan apply` generates them too, then makes the renderers use them.'
+
+  - id: e-np-get-cmd
+    kind: command
+    question: 'Print the whole netplan configuration, every file merged.'
+    accept:
+      - 'sudo netplan get'
+      - 'sudo netplan get all'
+    pattern: '^sudo netplan get( all)?$'
+    explain: 'With a key, as `sudo netplan get ethernets.eth0`, it prints that part alone. The files are root''s alone, hence `sudo`.'
+
+  - id: e-nd-reload-cmd
+    kind: command
+    question: 'Have systemd-networkd read its files again after you changed one, and apply what changed.'
+    accept:
+      - 'sudo networkctl reload'
+    pattern: '^sudo networkctl reload$'
+    explain: '`sudo networkctl reconfigure eth0` applies one interface''s files again, changed or not.'
+
+  - id: e-nd-status-cmd
+    kind: command
+    question: 'Show what systemd-networkd knows about `eth0`, with the files it uses for it.'
+    accept:
+      - 'networkctl status eth0'
+    pattern: '^(sudo )?networkctl status eth0( --no-pager)?$'
+    explain: 'The `Network File` line names the `.network` file in use.'
+
+  - id: e-nm-device-cmd
+    kind: command
+    question: 'Show every device NetworkManager knows, with its state and its active connection.'
+    accept:
+      - 'nmcli device'
+      - 'nmcli device status'
+      - 'nmcli dev'
+      - 'nmcli d'
+    pattern: '^nmcli (d|dev|device)( status)?$'
+    explain: '`nmcli connection` lists the profiles instead.'
+
+  - id: e-if-all-cmd
+    kind: command
+    question: 'Bring up every interface marked `auto` in `/etc/network/interfaces`, as at boot.'
+    accept:
+      - 'sudo ifup -a'
+      - 'sudo ifup --all'
+    pattern: '^sudo ifup (-a|--all)$'
+    explain: '`ifquery --list` shows which ones that is.'
+
+  - id: e-if-query-cmd
+    kind: command
+    question: 'Print the settings ifupdown has for `eth1`, from its stanza, without bringing it up.'
+    accept:
+      - 'ifquery eth1'
+    pattern: '^(sudo )?ifquery eth1$'
+    explain: '`ifquery --state eth1` says whether ifupdown has brought it up.'
+
+  - id: e-hn-pretty-cmd
+    kind: command
+    question: 'Set the pretty hostname alone to `Build box`.'
+    accept:
+      - 'sudo hostnamectl set-hostname --pretty ''Build box'''
+      - 'sudo hostnamectl hostname --pretty ''Build box'''
+      - 'sudo hostnamectl --pretty set-hostname ''Build box'''
+    pattern: '^sudo hostnamectl ((set-)?hostname --pretty|--pretty (set-)?hostname) (''Build box''|"Build box")$'
+    explain: 'Without `--pretty`, `set-hostname` sets all three, the static and transient ones made valid.'
+
+  - id: e-hn-fqdn-cmd
+    kind: command
+    question: 'Print the machine''s fully qualified domain name.'
+    accept:
+      - 'hostname -f'
+      - 'hostname --fqdn'
+    pattern: '^hostname (-f|--fqdn|--long)$'
+    explain: 'It looks the hostname up, through `/etc/nsswitch.conf`, and prints the canonical name it finds.'
+
+  - id: e-ls-nstat-cmd
+    kind: command
+    question: 'Print the kernel''s count of retransmitted TCP segments since boot, even when it is 0.'
+    accept:
+      - 'nstat -az TcpRetransSegs'
+      - 'nstat -a -z TcpRetransSegs'
+      - 'nstat -za TcpRetransSegs'
+    pattern: '^nstat (-az|-za|-a -z|-z -a) TcpRetransSegs$'
+    explain: 'Without `-a`, nstat prints what changed since it last ran; without `-z`, it leaves out the counters at 0.'
+
+practical:
+  tasks:
+    - id: p-shadow
+      title: An address that will not change
+      goal: |
+        In the lab machine, `/etc/netplan/50-svc.yaml` gives the dummy interface `svc0` the address `10.71.0.1/24`, yet after `sudo netplan apply` `svc0` still has `10.71.0.9/24`. Find out why, and make systemd-networkd configure `svc0` from the file netplan writes, with `10.71.0.1/24` alone, without changing `50-svc.yaml`.
+      hints:
+        - '`networkctl status svc0` names the files networkd uses for it. Which folder is its `Network File` in?'
+        - 'A file in `/etc/systemd/network` hides the file of the same name in `/run/systemd/network`, where netplan writes.'
+        - 'Delete the file in `/etc`, then run `sudo netplan apply` or `sudo networkctl reload`.'
+      folder: /home/learner/lab/exam-shadow
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-shadow
+        lab run 'printf "%s\n" "network:" "  version: 2" "  dummy-devices:" "    svc0:" "      addresses: [10.71.0.1/24]" > /etc/netplan/50-svc.yaml; chmod 600 /etc/netplan/50-svc.yaml; printf "%s\n" "[Match]" "Name=svc0" "" "[Network]" "Address=10.71.0.9/24" > /etc/systemd/network/10-netplan-svc0.network; netplan apply; i=0; while ! ip -br addr show svc0 2>/dev/null | grep -q 10.71.0.9/24 && [ $i -lt 20 ]; do sleep 0.5; i=$((i+1)); done' > /dev/null 2>&1 || :
+      checks:
+        - name: 50-svc.yaml has mode 600 and still gives svc0 10.71.0.1/24
+          run: lab run 'stat -c %a /etc/netplan/50-svc.yaml 2>&1; netplan get dummy-devices.svc0.addresses 2>&1'
+          match: '600\n- "?10\.71\.0\.1/24"?'
+        - name: systemd-networkd configures svc0 from the file netplan wrote
+          run: |
+            lab run 'i=0; until networkctl status svc0 --no-pager 2>/dev/null | grep -q "Network File: /run/" || [ $i -ge 20 ]; do sleep 0.5; i=$((i+1)); done; networkctl status svc0 --no-pager 2>&1 | sed -n "s/^ *Network File: //p"'
+          expect: /run/systemd/network/10-netplan-svc0.network
+        - name: svc0 has 10.71.0.1/24 and no other IPv4 address
+          run: |
+            lab run 'i=0; until [ "$(ip -4 -o addr show svc0 2>/dev/null | awk "{print \$4}" | paste -sd " ")" = 10.71.0.1/24 ] || [ $i -ge 20 ]; do sleep 0.5; i=$((i+1)); done; a=$(ip -4 -o addr show svc0 2>/dev/null | awk "{print \$4}" | paste -sd " "); echo "${a:-no IPv4 address on svc0}"'
+          expect: 10.71.0.1/24
+      solution: |
+        lab run 'networkctl status svc0 --no-pager | grep File'
+        lab run 'rm /etc/systemd/network/10-netplan-svc0.network'
+        lab run 'netplan apply'
+
+    - id: p-ops
+      title: Up at boot, and a name to go with it
+      goal: |
+        In the lab machine, `/etc/network/interfaces.d/ops0` has a stanza for the dummy interface `ops0`, with the address `10.72.0.5/24`, but ifupdown does not bring `ops0` up at boot. Make it, and bring `ops0` up now with ifupdown. Then call the machine `ops1`, and give it the full name `ops1.lab.internal`, at `10.72.0.5`, in `/etc/hosts`.
+      hints:
+        - '`ifquery --list` lists the interfaces `ifup -a` brings up at boot.'
+        - 'An `auto ops0` line in the file, then `sudo ifup ops0`.'
+        - '`sudo hostnamectl set-hostname ops1`, and a line in `/etc/hosts` with the address, the full name, then the short one.'
+      folder: /home/learner/lab/exam-ops
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-ops
+        lab run 'printf "%s\n" "iface ops0 inet static" "    address 10.72.0.5/24" "    pre-up ip link add ops0 type dummy" "    post-down ip link del ops0" > /etc/network/interfaces.d/ops0' > /dev/null 2>&1 || :
+      checks:
+        - name: ifup -a brings ops0 up at boot
+          run: lab run 'ifquery --list | grep -x ops0 || echo "ops0 is not in ifquery --list"'
+          expect: ops0
+        - name: ifupdown brought ops0 up, with 10.72.0.5/24
+          run: |
+            lab run 'grep "^ops0=" /run/network/ifstate || echo "ifupdown has not brought ops0 up"; ip -br -4 addr show ops0 2>&1 | tr -s " "'
+          match: 'ops0=ops0\nops0 \S+ 10\.72\.0\.5/24'
+        - name: the machine is called ops1, now and at boot
+          run: lab run 'hostname; hostnamectl --static hostname'
+          expect: |
+            ops1
+            ops1
+        - name: its full name is ops1.lab.internal, at 10.72.0.5
+          run: lab run 'hostname -f 2>&1; getent hosts ops1.lab.internal || echo "ops1.lab.internal is not found"'
+          match: 'ops1\.lab\.internal\n10\.72\.0\.5\s+ops1\.lab\.internal(\s+\S+)*'
+      solution: |
+        lab run 'ifquery --list'
+        lab run 'sed -i "1i auto ops0" /etc/network/interfaces.d/ops0'
+        lab run 'ifup ops0'
+        lab run 'hostnamectl set-hostname ops1'
+        lab run 'echo "10.72.0.5 ops1.lab.internal ops1" >> /etc/hosts'
+
+    - id: p-link
+      title: Three faults on one link
+      goal: |
+        The namespaces `ex-cli` and `ex-srv` are joined by a veth pair: `c0` in `ex-cli`, at `10.73.0.1/24`, and `s0` in `ex-srv`, at `10.73.0.2/24`. Make `ex-cli` reach `10.73.0.2` with full-sized packets, so that `ping -M do -s 1472 10.73.0.2` works there, and make `ex-srv` reach itself at `127.0.0.1`. Keep the addresses, and leave `c0` as it is.
+      hints:
+        - '`sudo ip -n ex-cli link show c0` and `sudo ip -n ex-srv link` show the flags, `NO-CARRIER` among them, and the MTUs.'
+        - 'A packet larger than the other end''s MTU is dropped without a word to the sender, and `ip -s link` counts it.'
+        - 'Every new namespace''s `lo` is down.'
+      folder: /home/learner/lab/exam-link
+      setup: |
+        d=/home/learner/lab/exam-link
+        for n in ex-cli ex-srv; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        sudo ip netns add ex-cli; sudo ip netns add ex-srv
+        sudo ip -n ex-cli link add c0 type veth peer s0 netns ex-srv
+        sudo ip -n ex-cli link set lo up
+        sudo ip -n ex-cli addr add 10.73.0.1/24 dev c0; sudo ip -n ex-cli link set c0 up
+        sudo ip -n ex-srv addr add 10.73.0.2/24 dev s0; sudo ip -n ex-srv link set s0 mtu 1000
+      checks:
+        - name: c0 and s0 are up, each with a carrier
+          run: |
+            sudo ip netns exec ex-cli cat /sys/class/net/c0/operstate 2>&1; sudo ip netns exec ex-srv cat /sys/class/net/s0/operstate 2>&1
+          expect: |
+            up
+            up
+        - name: c0 and s0 have the MTU 1500
+          run: |
+            sudo ip netns exec ex-cli cat /sys/class/net/c0/mtu 2>&1; sudo ip netns exec ex-srv cat /sys/class/net/s0/mtu 2>&1
+          expect: |
+            1500
+            1500
+        - name: c0 and s0 keep their addresses
+          run: |
+            sudo ip -n ex-cli -4 -o addr show dev c0 | awk '{print $4}'; sudo ip -n ex-srv -4 -o addr show dev s0 | awk '{print $4}'
+          expect: |
+            10.73.0.1/24
+            10.73.0.2/24
+        - name: ex-cli reaches 10.73.0.2 with packets of 1500 bytes
+          run: |
+            sudo ip netns exec ex-cli ping -M do -s 1472 -c 1 -w 5 10.73.0.2 > /dev/null 2>&1 && echo "10.73.0.2 answers" || echo "10.73.0.2 does not answer"
+          expect: 10.73.0.2 answers
+        - name: ex-srv reaches 127.0.0.1
+          run: |
+            sudo ip netns exec ex-srv ping -c 1 -w 2 127.0.0.1 > /dev/null 2>&1 && echo "127.0.0.1 answers" || echo "127.0.0.1 does not answer"
+          expect: 127.0.0.1 answers
+      solution: |
+        sudo ip -n ex-srv link show s0
+        sudo ip -n ex-srv link set s0 mtu 1500
+        sudo ip -n ex-srv link set s0 up
+        sudo ip -n ex-srv link set lo up

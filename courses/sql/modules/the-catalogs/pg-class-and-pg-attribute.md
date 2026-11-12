@@ -1829,7 +1829,7 @@ question: What distinguishes a table, a view, a sequence and an index in pg_clas
 options:
   - text: One letter in relkind, in rows that are otherwise the same shape
     correct: true
-    explain: All four are relations with the same thirty-four columns. A view has no file and an index has no indexes, but those are values in the row, not a different table.
+    why: All four are relations with the same thirty-four columns. A view has no file and an index has no indexes, but those are values in the row, not a different table.
   - text: They are in four different catalogues, one per kind
     why: There is one catalogue for all of them. The side catalogues pg_index and pg_sequence hold what is specific to a kind, but the relation row is in pg_class.
   - text: Views and sequences are not in pg_class at all
@@ -1844,7 +1844,7 @@ question: A table has three thousand rows and reltuples says two thousand. What 
 options:
   - text: Nothing. reltuples is a planner estimate, updated by analyze and vacuum and by nothing else
     correct: true
-    explain: Writes do not touch it. The last analyze saw two thousand rows, so that is what the column says until something looks again.
+    why: Writes do not touch it. The last analyze saw two thousand rows, so that is what the column says until something looks again.
   - text: The catalogue is corrupt and needs reindexing
     why: A stale estimate is the normal state of the column. Nothing in the server promises it matches a count.
   - text: A thousand rows are dead and not yet vacuumed
@@ -1859,7 +1859,7 @@ question: Why does pg_class keep both oid and relfilenode?
 options:
   - text: So a rewrite can put the table in a new file without anything that refers to the table changing
     correct: true
-    explain: Dependencies, constraints and plans all name the oid. vacuum full, cluster and a type change write a new file, swap the filenode and drop the old one.
+    why: Dependencies, constraints and plans all name the oid. vacuum full, cluster and a type change write a new file, swap the filenode and drop the old one.
   - text: Because the oid is per database and the filenode is per cluster
     why: Both are per database for an ordinary relation. Shared catalogues are the exception, and they are shared in both.
   - text: Because an index and its table share an oid but not a file
@@ -1874,7 +1874,7 @@ question: Where are a table's system columns, such as ctid and xmin, recorded?
 options:
   - text: As rows in pg_attribute with a negative attnum, one set per table
     correct: true
-    explain: Six rows, from -1 for ctid to -6 for tableoid. They are selectable by name and left out of a select of everything.
+    why: Six rows, from -1 for ctid to -6 for tableoid. They are selectable by name and left out of a select of everything.
   - text: Nowhere. The server knows them without recording them
     why: They are real rows, which is what lets format and type lookups work on them like any column.
   - text: In pg_class, as a fixed set of columns on the relation row
@@ -1889,7 +1889,7 @@ question: What happens to the pg_attribute row of a dropped column?
 options:
   - text: It stays, with attisdropped set, its name replaced and its attnum never reused
     correct: true
-    explain: The rows on disk still have a value in that position, so the server needs its width to find the next one. relnatts keeps counting it.
+    why: The rows on disk still have a value in that position, so the server needs its width to find the next one. relnatts keeps counting it.
   - text: It is deleted, and the columns after it are renumbered
     why: That is what MySQL does, because the alter rewrote the table. Here nothing is rewritten and no number moves.
   - text: It is deleted once the table is vacuumed
@@ -1904,7 +1904,7 @@ question: Where is the expression of a column default kept?
 options:
   - text: In pg_attrdef, as a parsed tree, with only a flag on the pg_attribute row
     correct: true
-    explain: atthasdef says there is one, and pg_get_expr turns the parsed form back into SQL. Index predicates, partition bounds and view queries follow the same pattern.
+    why: atthasdef says there is one, and pg_get_expr turns the parsed form back into SQL. Index predicates, partition bounds and view queries follow the same pattern.
   - text: In pg_attribute, in a text column beside the type
     why: There is no such column. The catalogue keeps the parsed form in a side table.
   - text: In pg_class, in the reloptions array
@@ -1919,7 +1919,7 @@ question: How is a column identified in the rest of the catalogue, for example b
 options:
   - text: By the pair of table oid and attnum
     correct: true
-    explain: Privileges, statistics, index definitions and trigger column lists all record the pair. The name is only in pg_attribute.
+    why: Privileges, statistics, index definitions and trigger column lists all record the pair. The name is only in pg_attribute.
   - text: By its name, which is unique within the table
     why: The name can be changed without anything else being updated, which is exactly what the pair makes possible.
   - text: By an oid of its own
@@ -1934,7 +1934,7 @@ question: A table's only trigger is dropped and relhastriggers is still true. Wh
 options:
   - text: The flag only lets a statement skip a lookup, so it is allowed to be pessimistic
     correct: true
-    explain: A true value means there may be triggers. Clearing it would mean proving no other trigger remains, and the cost of being wrong is one wasted lookup in pg_trigger.
+    why: A true value means there may be triggers. Clearing it would mean proving no other trigger remains, and the cost of being wrong is one wasted lookup in pg_trigger.
   - text: It is a bug, fixed by analyzing the table
     why: Nothing clears it short of a rewrite, and nothing needs to.
   - text: The trigger is still there until the transaction commits
@@ -1949,7 +1949,7 @@ question: What do MySQL and SQLite keep in place of pg_class and pg_attribute?
 options:
   - text: MySQL has information_schema views over a data dictionary no account may query, and SQLite stores the create statement text and parses it on demand
     correct: true
-    explain: A select from mysql.tables is refused to everybody, and sqlite_schema has one row per object whose sql column is what you typed.
+    why: A select from mysql.tables is refused to everybody, and sqlite_schema has one row per object whose sql column is what you typed.
   - text: Both have catalogue tables you can read and write with ordinary SQL
     why: Neither lets you write them, and MySQL does not let you read the dictionary at all.
   - text: MySQL stores the create statement text and SQLite has a column table
@@ -1962,7 +1962,6 @@ options:
 id: p-cat-row
 title: "The row every relation has"
 folder: /home/learner/lab/cat1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cat1
   cd /home/learner/lab/cat1
@@ -2117,7 +2116,6 @@ checks:
 id: p-cat-columns
 title: "One row per column"
 folder: /home/learner/lab/cat2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cat2
   cd /home/learner/lab/cat2
@@ -2330,7 +2328,6 @@ checks:
 id: p-cat-kinds
 title: "Every kind, and the other engines"
 folder: /home/learner/lab/cat3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cat3
   cd /home/learner/lab/cat3

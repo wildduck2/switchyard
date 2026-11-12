@@ -1,0 +1,491 @@
+id: isolation-from-scratch-exam
+title: "[[isolation-from-scratch]] exam: Isolation from scratch"
+intro: |
+  The practical part asks you to move a job that runs into a cgroup with a CPU and a process limit, to write a wrapper that leaves a command one capability and no way to gain more, and to confine a web service with a user of its own and one capability.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ns-time
+    question: 'Which namespace gives a process its own `CLOCK_MONOTONIC` and `CLOCK_BOOTTIME`, so that a container can seem to have booted later than the machine?'
+    options:
+      - text: 'time'
+        correct: true
+      - 'uts'
+      - 'pid'
+      - 'ipc'
+    explain: 'A time namespace offsets those two clocks. The wall clock, `CLOCK_REALTIME`, is the same in every namespace; uts holds the hostname.'
+
+  - id: e-ns-lowest
+    question: '`sudo lsns -p 4242` lists the `net` namespace with `1` in its `PID` column. What does that say about process 4242?'
+    options:
+      - text: 'It shares the network namespace of PID 1, the machine''s own: the column is the lowest PID in the namespace'
+        correct: true
+      - 'It is PID 1 inside a network namespace of its own'
+      - 'Its network namespace holds one process'
+      - 'It has no network namespace'
+    explain: '`lsns -p` lists every namespace the process is in, and `PID` names the lowest process in each. A namespace made for 4242 would show 4242 there, or a PID near it.'
+
+  - id: e-ns-held
+    question: 'Why does a network namespace made with `ip netns add blue` stay when no process is in it?'
+    options:
+      - text: '`ip` bind-mounts the namespace''s `/proc/PID/ns/net` link on `/run/netns/blue`, and a mounted link holds the namespace'
+        correct: true
+      - 'The kernel keeps every network namespace until the next boot'
+      - '`ip` leaves a process running in it'
+      - '`/run/netns/blue` is a saved copy of its interfaces'
+    explain: 'A namespace lives while a process is in it, a descriptor is open on it, or its link is mounted somewhere. `ip netns delete` unmounts the link, and the namespace goes with its last user.'
+
+  - id: e-ns-list-cmd
+    kind: command
+    question: 'As root, list every network namespace on the machine, with how many processes each holds.'
+    accept:
+      - 'sudo lsns -t net'
+      - 'sudo lsns --type net'
+      - 'sudo lsns --type=net'
+    pattern: '^sudo lsns (-t ?|--type[= ])net$'
+    explain: '`-t` keeps one kind, and `NPROCS` counts the processes. Without `sudo`, `lsns` sees only the namespaces of your own processes.'
+
+  - id: e-ns-pid-cmd
+    kind: command
+    question: 'As root, start `bash` as PID 1 of a new PID namespace, with a `/proc` of its own, so that `ps` in it lists only its processes.'
+    accept:
+      - 'sudo unshare --pid --fork --mount-proc bash'
+      - 'sudo unshare -p -f --mount-proc bash'
+      - 'sudo unshare -pf --mount-proc bash'
+    pattern: '^sudo unshare ((--pid|-p) (--fork|-f)|(--fork|-f) (--pid|-p)|-pf|-fp) --mount-proc bash$'
+    explain: '`--pid` makes the namespace for unshare''s children, `--fork` makes `bash` one of them, PID 1, and `--mount-proc` mounts a `/proc` for it, in a new mount namespace, so the node''s `/proc` is left alone.'
+
+  - id: e-un-overflow
+    question: 'A user namespace maps only `0 1000 1`. In it, which owner does `ls -l /etc/passwd` show, a file of root''s on the machine?'
+    options:
+      - text: '`nobody`: UID 0 outside has no ID inside, and shows as the overflow ID, 65534'
+        correct: true
+      - '`root`, since root owns it outside'
+      - '`learner`, the user the namespace was made by'
+      - 'None: the file cannot be listed'
+    explain: 'The map says UID 0 inside is 1000 outside, and nothing about UID 0 outside. Unmapped IDs show as 65534, and root in the namespace cannot write such a file.'
+
+  - id: e-un-module
+    question: 'In `unshare -r`, `CapEff` is full, and `modprobe` still fails. Why?'
+    options:
+      - text: 'A capability in a user namespace counts only for what that namespace owns, and the kernel''s modules belong to the first one'
+        correct: true
+      - '`modprobe` needs a terminal of its own'
+      - 'The capabilities in `CapEff` are a copy for show, and grant nothing'
+      - 'Capabilities never count in a user namespace'
+    explain: 'They count for the namespace''s own resources: a network namespace it made, its mounts, its hostname in a UTS namespace it owns. Modules, the clock and the machine''s devices stay with the first user namespace.'
+
+  - id: e-un-range
+    question: 'Why does a map of 65536 IDs need `newuidmap`, when `unshare -r` writes its one-line map itself?'
+    options:
+      - text: 'An ordinary process may only map its own UID; `newuidmap` is setuid root, and writes the ranges `/etc/subuid` grants'
+        correct: true
+      - '`uid_map` takes no more than 4096 bytes from `unshare`'
+      - 'A range needs the namespace to be made by root'
+      - '`newuidmap` adds the 65536 users to `/etc/passwd`'
+    explain: 'The kernel lets a process without `CAP_SETUID` in the parent namespace write one line, its own ID. `newuidmap` checks the caller''s line in `/etc/subuid`, and writes the map with its privilege.'
+
+  - id: e-un-map-cmd
+    kind: command
+    question: 'Print the UID map of process 4242.'
+    accept:
+      - 'cat /proc/4242/uid_map'
+    pattern: '^(sudo )?cat /proc/4242/uid_map$'
+    explain: 'Each line is the first ID inside, the first ID outside and how many follow. An empty file is a namespace with no map yet.'
+
+  - id: e-un-auto-cmd
+    kind: command
+    question: 'As yourself, without `sudo`, open a shell that is root in a new user namespace, with the range of IDs `/etc/subuid` gives you mapped as well.'
+    accept:
+      - 'unshare --map-auto --map-root-user'
+      - 'unshare --map-auto -r'
+      - 'unshare --map-root-user --map-auto'
+    pattern: '^unshare (--user |-U )?(--map-auto (--map-root-user|-r)|(--map-root-user|-r) --map-auto)( (ba)?sh)?$'
+    explain: '`--map-root-user` maps your UID to 0, and `--map-auto` the range from `/etc/subuid` and `/etc/subgid` to the IDs after it, through `newuidmap` and `newgidmap`. Both make a user namespace, and run your shell when no command is given.'
+
+  - id: e-cg-subtree
+    question: '`sudo mkdir /sys/fs/cgroup/a/b` works, and `b` has no `memory.max`. Why?'
+    options:
+      - text: '`a`''s `cgroup.subtree_control` does not pass the memory controller on to its children'
+        correct: true
+      - '`memory.max` appears once a process is in `b`'
+      - 'A cgroup must be made with `cgcreate` to have limits'
+      - 'Only cgroups right under the root may limit memory'
+    explain: 'A cgroup''s files come from the controllers its parent hands down. `echo +memory | sudo tee /sys/fs/cgroup/a/cgroup.subtree_control` makes `memory.max` appear in `b`.'
+
+  - id: e-cg-oom
+    question: 'How do you tell, afterwards, that the OOM killer acted inside a cgroup?'
+    options:
+      - text: 'The `oom_kill` count in its `memory.events`'
+        correct: true
+      - '`memory.max` has dropped to 0'
+      - 'The cgroup has been removed'
+      - '`cgroup.events` says `populated 0`'
+    explain: '`memory.events` counts `max`, the times the limit was hit, and `oom_kill`, the processes killed for it. A cgroup can be empty for other reasons.'
+
+  - id: e-cg-pids
+    question: 'A cgroup has `pids.max` 5, and 5 processes in it. One of them forks. What happens?'
+    options:
+      - text: 'The fork fails with `Resource temporarily unavailable`, and nothing is killed'
+        correct: true
+      - 'The oldest process in the cgroup is killed'
+      - 'The fork waits until a process in the cgroup ends'
+      - '`pids.max` is raised to 6'
+    explain: 'The pids controller refuses new tasks, and `pids.events` counts the refusals. It is how a fork bomb in a cgroup stops at its limit.'
+
+  - id: e-cg-mem-cmd
+    kind: command
+    question: 'Limit the cgroup `/sys/fs/cgroup/web` to 100M of memory.'
+    accept:
+      - 'echo 100M | sudo tee /sys/fs/cgroup/web/memory.max'
+    pattern: '^echo (100M|104857600) \| sudo tee /sys/fs/cgroup/web/memory\.max$|^sudo (ba)?sh -c ["'']echo (100M|104857600) > /sys/fs/cgroup/web/memory\.max["'']$'
+    explain: '`sudo echo 100M > memory.max` would fail: the shell opens the file before `sudo` runs. `tee` under `sudo` writes it, and `memory.max` reads back `104857600`.'
+
+  - id: e-cg-kill-cmd
+    kind: command
+    question: 'Kill every process in the cgroup `/sys/fs/cgroup/web` at once.'
+    accept:
+      - 'echo 1 | sudo tee /sys/fs/cgroup/web/cgroup.kill'
+    pattern: '^echo 1 \| sudo tee /sys/fs/cgroup/web/cgroup\.kill$|^sudo (ba)?sh -c ["'']echo 1 > /sys/fs/cgroup/web/cgroup\.kill["'']$'
+    explain: '`cgroup.kill` sends `SIGKILL` to every process in the cgroup and its children, and a process forking meanwhile cannot slip out. `cgroup.events` says `populated 0` when they are gone.'
+
+  - id: e-cp-bound
+    question: 'Which capability set limits what a process can ever have, even after it runs a setuid-root program?'
+    options:
+      - text: 'The bounding set'
+        correct: true
+      - 'The permitted set'
+      - 'The effective set'
+      - 'The inheritable set'
+    explain: 'After `execve`, the permitted set is at most what the bounding set holds, root or not. That is why runtimes and systemd''s `CapabilityBoundingSet=` work on it.'
+
+  - id: e-cp-ambient
+    question: 'A program with no file capabilities runs as an ordinary user, with `CAP_NET_BIND_SERVICE` in its ambient set. What does it get?'
+    options:
+      - text: 'The capability in its permitted and effective sets: it may listen on port 80'
+        correct: true
+      - 'Nothing: the ambient set counts for root alone'
+      - 'The capability in its inheritable set, unused'
+      - 'Every capability in its bounding set'
+    explain: 'The ambient set is added to the permitted and effective sets of a program with no file capabilities, and kept across `execve`. `setpriv --ambient-caps` and systemd''s `AmbientCapabilities=` fill it.'
+
+  - id: e-cp-vim
+    question: 'Why is `sudo setcap cap_dac_override+ep /usr/bin/vim` a bad idea?'
+    options:
+      - text: 'Every user who runs `vim` may then read and write any file on the machine'
+        correct: true
+      - '`vim` refuses to start with a capability'
+      - 'It lasts only until the next boot'
+      - 'It gives `vim` root''s UID'
+    explain: 'A file capability is given to whoever runs the file. `CAP_DAC_OVERRIDE` skips the permission checks on every file, and an editor writes files: `/etc/shadow` and `/etc/sudoers` too.'
+
+  - id: e-cp-decode-cmd
+    kind: command
+    question: 'Name the capabilities in the mask `0000000000003000`.'
+    accept:
+      - 'capsh --decode=0000000000003000'
+      - 'capsh --decode=3000'
+    pattern: '^capsh --decode=(0x)?0*3000$'
+    explain: 'Bits 12 and 13: `cap_net_admin` and `cap_net_raw`. The masks in `/proc/PID/status` are hex, one bit per capability.'
+
+  - id: e-cp-getcap-cmd
+    kind: command
+    question: 'Print the file capabilities of `/usr/bin/ping`.'
+    accept:
+      - 'getcap /usr/bin/ping'
+    pattern: '^(sudo )?getcap /usr/bin/ping$'
+    explain: '`getcap` prints the file and its capabilities, as `cap_net_raw=ep`, and nothing for a file with none. `-r` walks a folder.'
+
+  - id: e-sm-kill
+    question: 'A filter answers `SECCOMP_RET_KILL_PROCESS` to `socket`, and a script runs `curl` under it. What does the script see?'
+    options:
+      - text: '`curl` dies with `SIGSYS` before it prints a word, and its exit status is 159'
+        correct: true
+      - '`curl` prints `Operation not permitted`, with status 1'
+      - '`curl` waits for ever'
+      - '`curl` runs, and the kernel logs the call'
+    explain: '159 is 128 plus 31, `SIGSYS`, "Bad system call". An errno action, such as `SECCOMP_RET_ERRNO | EPERM`, is the one that lets the program report the failure.'
+
+  - id: e-sm-remove
+    question: 'A process has a seccomp filter, and now needs a call the filter denies. What can it do?'
+    options:
+      - text: 'Nothing: a filter cannot be taken off, and every child it starts and every program it runs has it too'
+        correct: true
+      - 'Remove the filter with `prctl`'
+      - 'Run a new program, which starts with no filter'
+      - 'Run the call through `sudo`, which starts with no filter'
+    explain: 'Filters stack and survive `fork` and `execve`, so a program cannot escape the one its parent set. Only a process started from outside the filtered tree is free of it.'
+
+  - id: e-sm-filecap
+    question: 'A shell with `no_new_privs` set runs a copy of `cat` that has `cap_dac_read_search=ep`. Can that `cat` read `/etc/shadow`?'
+    options:
+      - text: 'No: with `no_new_privs`, `execve` ignores file capabilities and setuid bits'
+        correct: true
+      - 'Yes: a file capability is not a new privilege'
+      - 'Only if the shell is root'
+      - 'Only if a seccomp filter allows `open`'
+    explain: 'The bit stops every way up through `execve`. It is set for good, inherited, and what lets an ordinary user load a seccomp filter.'
+
+  - id: e-sm-status-cmd
+    kind: command
+    question: 'Print the lines of your shell''s `/proc` status that say whether it runs under a seccomp filter, and how many.'
+    accept:
+      - 'grep Seccomp /proc/$$/status'
+      - 'grep Seccomp /proc/self/status'
+    pattern: '^grep (-E )?["'']?\^?Seccomp["'']? /proc/(\$\$|self)/status$'
+    explain: '`Seccomp: 2` is filter mode, and `Seccomp_filters` counts the filters. `self` is `grep` itself, which inherited the shell''s filters.'
+
+  - id: e-rt-ldd
+    question: 'Which command lists the shared libraries, and the loader, to copy into a root filesystem for `/bin/bash`?'
+    options:
+      - text: '`ldd /bin/bash`'
+        correct: true
+      - '`file /bin/bash`'
+      - '`ls -l /lib`'
+      - '`which bash`'
+    explain: '`ldd` prints each library with the path it is loaded from, and the loader last, such as `/lib/ld-linux-aarch64.so.1`. Without the loader, `chroot` prints `No such file or directory` for a program that is there.'
+
+  - id: e-rt-pivot
+    question: 'Why does a container runtime use `pivot_root` and unmount the old root, instead of `chroot`?'
+    options:
+      - text: 'The machine''s root is then gone from the container''s mount namespace, so there is nothing to climb back to; `chroot` only changes one process''s idea of `/`'
+        correct: true
+      - '`pivot_root` is faster'
+      - '`chroot` needs root, and `pivot_root` does not'
+      - '`chroot` cannot run busybox'
+    explain: 'Root in a chroot can make a second chroot and walk up with `..` to the real root. After `pivot_root` and `umount -l`, the old root is mounted nowhere the container can reach.'
+
+  - id: e-rt-ischroot
+    question: 'In a new root filesystem, `ischroot; echo $?` prints `2`. Why?'
+    options:
+      - text: 'It reads `/proc/1/root`, and `/proc` is not mounted there, so it cannot tell'
+        correct: true
+      - 'It is not in a chroot'
+      - 'It is in a chroot inside a chroot'
+      - 'It needs `sudo`'
+    explain: '0 means in a chroot, 1 not, and 2 that it cannot tell. `mount -t proc proc /proc` inside lets it compare its root with PID 1''s.'
+
+  - id: e-rt-root-cmd
+    kind: command
+    question: 'Print the folder that process 4242 has as its root directory.'
+    accept:
+      - 'sudo readlink /proc/4242/root'
+    pattern: '^sudo (readlink|ls -ld?) /proc/4242/root$'
+    explain: '`/proc/PID/root` is a link to the process''s root, `/` for most, and the folder for one in a chroot. `sudo`: only the process''s user and root may read it.'
+
+  - id: e-bh-user
+    question: 'In the box built by hand, which namespace was not new, so that root in the box was the node''s root?'
+    options:
+      - text: 'user'
+        correct: true
+      - 'mnt'
+      - 'pid'
+      - 'net'
+    explain: 'With no user namespace, UID 0 in the box is UID 0 on the node, with all its capabilities. A runtime that keeps the node''s user namespace takes most capabilities away and adds a seccomp filter for that reason.'
+
+  - id: e-bh-fork
+    question: 'Why does `start.sh` give `unshare` the `--fork` flag?'
+    options:
+      - text: 'Without it, `/init` would stay in the node''s PID namespace, and its first child would become PID 1 instead'
+        correct: true
+      - 'A mount namespace needs a new process'
+      - 'Without it, `unshare` would end before `/init` starts'
+      - 'It makes the box''s processes children of the node''s PID 1'
+    explain: 'A new PID namespace takes the next process the caller starts as its PID 1. `--fork` makes that process the one that runs `/init`.'
+
+  - id: e-bh-cgns
+    question: 'In the box, `cat /proc/self/cgroup` prints `0::/`, and the box is in `/sys/fs/cgroup/box`. Why?'
+    options:
+      - text: 'Its cgroup namespace makes the cgroup it was made in look like the root'
+        correct: true
+      - 'The box is in the root cgroup'
+      - 'Its `/proc` is the node''s'
+      - 'cgroup v2 hides paths from processes that are not root'
+    explain: 'That is why `start.sh` joins `box` before `unshare --cgroup`: the cgroup the namespace is made in becomes its root. From the node, the same process shows `0::/box`.'
+
+  - id: e-ss-full
+    question: 'What does `ProtectSystem=full` leave writable that `ProtectSystem=strict` does not?'
+    options:
+      - text: 'Everything outside `/usr`, the boot loader''s folders and `/etc`, such as `/var`'
+        correct: true
+      - '`/etc`'
+      - '`/usr`'
+      - 'Nothing: they are the same'
+    explain: '`yes` makes `/usr` and the boot folders read-only, `full` adds `/etc`, and `strict` makes all of it read-only except `/dev`, `/proc` and `/sys`.'
+
+  - id: e-ss-private
+    question: 'A service with `DynamicUser=yes` and `StateDirectory=report` writes its files. Where are they?'
+    options:
+      - text: 'In `/var/lib/private/report`, with `/var/lib/report` a link to it'
+        correct: true
+      - 'In `/var/lib/report`, owned by root'
+      - 'In `/tmp`, removed when it stops'
+      - 'In the dynamic user''s home folder'
+    explain: '`/var/lib/private` may be entered by root alone, so the next service that gets the same UID cannot read them, and the folder is kept for the same unit when it starts again.'
+
+  - id: e-ss-errno
+    question: 'A service is killed with `status=31/SYS`, and prints nothing. What makes it say which call it was refused?'
+    options:
+      - text: '`SystemCallErrorNumber=EPERM`, so the call fails and the program reports the error'
+        correct: true
+      - '`NoNewPrivileges=yes`'
+      - '`SystemCallArchitectures=native`'
+      - '`Restart=on-failure`'
+    explain: 'With no `SystemCallErrorNumber=`, the filter kills. With it, the call returns the error and the program''s own message names what failed; `systemd-analyze syscall-filter` then finds the group the call is in.'
+
+  - id: e-ss-early
+    question: 'Right after `systemctl restart`, `/proc/MAINPID/status` of a `DynamicUser=` service shows `Uid: 0`, and `ps` names it `(report)`. A second later it is the dynamic user. What was the first?'
+    options:
+      - text: 'systemd''s own child, before it set up the sandbox and ran the program: `Type=simple` counts as started at the fork'
+        correct: true
+      - 'The drop-in, before systemd read it'
+      - 'A helper that systemd keeps running as root'
+      - 'The old process, not yet stopped'
+    explain: '`Type=exec` makes `systemctl start` and `restart` wait until the program runs, and fail if it cannot.'
+
+  - id: e-ss-counts
+    question: 'What does the exposure from `systemd-analyze security` take into account?'
+    options:
+      - text: 'The sandbox settings systemd applies from the unit, and nothing the program does for itself'
+        correct: true
+      - 'The ports the service listens on'
+      - 'The known holes in the program''s version'
+      - 'Every seccomp filter the process runs under'
+    explain: 'A filter from elsewhere, such as the lab machine''s from `systemd-nspawn`, and a server that drops root by itself are not counted, and a low score is no proof the service still works.'
+
+  - id: e-ss-net
+    question: 'A backup service gets `PrivateNetwork=yes`, and can no longer reach its server. Why?'
+    options:
+      - text: 'Its network namespace has `lo` and no device that leads out'
+        correct: true
+      - 'It may reach only addresses in `/etc/hosts`'
+      - 'Its DNS is turned off, and addresses still work'
+      - 'It needs `CAP_NET_RAW` for TCP'
+    explain: 'The namespace is made new, with only the loopback device up: a service that talks to nothing loses nothing by it, and one that needs the network does.'
+
+  - id: e-ss-list-cmd
+    kind: command
+    question: 'Score every service that runs on the machine, as a table.'
+    accept:
+      - 'systemd-analyze security'
+    pattern: '^systemd-analyze security( --no-pager)?$'
+    explain: 'With no unit named, it lists each long-running service with its exposure, from 0.0 to 10.0, and a word for it; with a unit, the table of its settings.'
+
+  - id: e-ss-run-cmd
+    kind: command
+    question: 'As root, run `touch /etc/x` as a transient service whose whole file system is read-only, wait for it to end, and see what it prints.'
+    accept:
+      - 'sudo systemd-run --wait --pipe -p ProtectSystem=strict touch /etc/x'
+      - 'sudo systemd-run --wait --pipe --quiet -p ProtectSystem=strict touch /etc/x'
+      - 'sudo systemd-run --pipe --wait -p ProtectSystem=strict touch /etc/x'
+    pattern: '^sudo systemd-run (--wait (--pipe|-P)|(--pipe|-P) --wait)( (--quiet|-q))? (-p ?|--property[= ])ProtectSystem=strict touch /etc/x$'
+    explain: '`--wait` waits for the command, `--pipe` passes its output to the terminal, and `-p` sets any property a unit file could. `touch` then says `Read-only file system`.'
+
+  - id: e-ss-filter-cmd
+    kind: command
+    question: 'List the system calls in systemd''s group `@mount`.'
+    accept:
+      - 'systemd-analyze syscall-filter @mount'
+    pattern: '^systemd-analyze syscall-filter @mount$'
+    explain: 'With no group named, it lists them all. `SystemCallFilter=~@mount` denies the group, and `@system-service` is the usual list to allow.'
+
+practical:
+  tasks:
+    - id: p-quota
+      title: A job held to a fifth of a CPU
+      goal: |
+        `~/lab/exam-quota/hog` runs in the background, and nobody may stop it. Move it, as it runs, into a new cgroup `/sys/fs/cgroup/exam-hog` that lets it use at most a fifth of one CPU and run at most 32 processes. Then write the cgroup it is in, as its own `/proc/PID/cgroup` says it, to `~/lab/exam-quota/where.txt`.
+      hints:
+        - '`pgrep -x hog` finds its PID, and `sudo mkdir` makes the cgroup.'
+        - '`cpu.max` takes a quota and a period in microseconds, `20000 100000`, and `pids.max` a number, each through `echo ... | sudo tee`.'
+        - 'Writing its PID to the cgroup''s `cgroup.procs` moves it; then `cat /proc/PID/cgroup > ~/lab/exam-quota/where.txt`.'
+      folder: /home/learner/lab/exam-quota
+      setup: |
+        d=/home/learner/lab/exam-quota c=/sys/fs/cgroup/exam-hog
+        if [ -d $c ]; then echo 1 | sudo tee $c/cgroup.kill > /dev/null; i=0; while [ -n "$(cat $c/cgroup.procs)" ] && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; sudo rmdir $c; fi
+        sudo pkill -x hog; i=0; while pgrep -x hog > /dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done
+        rm -rf $d && mkdir -p $d && printf '%s\n' '#!/bin/sh' '# hog: a job that never ends' 'while :; do sleep 1; done' > $d/hog && chmod 755 $d/hog
+        setsid $d/hog < /dev/null > /dev/null 2>&1 &
+        i=0; until pgrep -x hog > /dev/null || [ $i -ge 50 ]; do sleep 0.1; i=$((i+1)); done
+      checks:
+        - name: hog runs in /exam-hog
+          run: |
+            P=$(pgrep -xo hog); if [ -z "$P" ]; then echo "hog is not running"; else cut -d: -f3 /proc/$P/cgroup; fi
+          expect: /exam-hog
+        - name: a fifth of a CPU and 32 processes
+          run: |
+            cat /sys/fs/cgroup/exam-hog/cpu.max /sys/fs/cgroup/exam-hog/pids.max 2>&1
+          expect: |
+            20000 100000
+            32
+        - name: where.txt says where it is
+          run: |
+            cat /home/learner/lab/exam-quota/where.txt 2>&1
+          expect: 0::/exam-hog
+      solution: |
+        P=$(pgrep -xo hog) && sudo mkdir /sys/fs/cgroup/exam-hog && echo 20000 100000 | sudo tee /sys/fs/cgroup/exam-hog/cpu.max && echo 32 | sudo tee /sys/fs/cgroup/exam-hog/pids.max && echo $P | sudo tee /sys/fs/cgroup/exam-hog/cgroup.procs && cat /proc/$P/cgroup > ~/lab/exam-quota/where.txt
+
+    - id: p-drop
+      title: One capability, and no way up
+      goal: |
+        Write `~/lab/exam-drop/drop.sh`, run as `sudo sh drop.sh COMMAND [ARGUMENTS...]`. It runs the command, with its arguments as they were given, with `CAP_NET_BIND_SERVICE` the only capability left in its bounding set, and with `no_new_privs` set, so that not even `sudo` in it gets anything back.
+      hints:
+        - '`setpriv --bounding-set` takes a list such as `-all,+net_bind_service`, and `--no-new-privs` sets the bit.'
+        - '`exec` replaces the script''s shell with the command, and `"$@"` keeps each argument whole.'
+        - 'Try it: `sudo sh drop.sh grep Cap /proc/self/status`, and `sudo sh drop.sh sudo id`, which fails: `sudo` cannot even change its user without `CAP_SETUID`.'
+      folder: /home/learner/lab/exam-drop
+      setup: |
+        rm -rf /home/learner/lab/exam-drop && mkdir -p /home/learner/lab/exam-drop
+      checks:
+        - name: one capability, and no_new_privs
+          run: |
+            cd /home/learner/lab/exam-drop; sudo sh drop.sh grep -E '^(CapEff|CapBnd|NoNewPrivs):' /proc/self/status 2>&1 | tr -s '\t' ' '
+          expect: |
+            CapEff: 0000000000000400
+            CapBnd: 0000000000000400
+            NoNewPrivs: 1
+        - name: the command gets its arguments whole
+          run: |
+            cd /home/learner/lab/exam-drop; sudo sh drop.sh sh -c 'echo "$#: $2"' x one 'two words' 2>&1
+          expect: '2: two words'
+        - name: sudo in it gets nothing
+          run: |
+            cd /home/learner/lab/exam-drop; if [ ! -s drop.sh ]; then echo "no drop.sh"; elif sudo sh drop.sh sudo -n true > /dev/null 2>&1; then echo "sudo worked in it"; else echo "sudo is refused"; fi
+          expect: sudo is refused
+      solution: |
+        printf '%s\n' 'exec setpriv --bounding-set -all,+net_bind_service --no-new-privs "$@"' > ~/lab/exam-drop/drop.sh
+
+    - id: p-web
+      title: A web server that is not root
+      goal: |
+        On the lab machine, `web.service` serves `/srv/web` on port 80, as root, with every capability. Without changing `/etc/systemd/system/web.service`, make it run as a user that exists only while it runs, with `CAP_NET_BIND_SERVICE` and no other capability, not even in its bounding set. It must still answer on port 80.
+      hints:
+        - '`DynamicUser=yes` is the user, and makes the file system read-only for the service too.'
+        - '`AmbientCapabilities=CAP_NET_BIND_SERVICE` gives the user the capability, and `CapabilityBoundingSet=CAP_NET_BIND_SERVICE` takes every other away.'
+        - 'In a drop-in, from `sudo systemctl edit --stdin web`, and then `sudo systemctl restart web`; `curl http://127.0.0.1/` answers when it is back.'
+      setup: |
+        lab stop
+        lab run "mkdir -p /srv/web && echo 'hello from web' > /srv/web/index.html && printf '%s\n' '[Unit]' 'Description=Web pages' '' '[Service]' 'WorkingDirectory=/srv/web' 'ExecStart=/usr/bin/python3 -m http.server 80' > /etc/systemd/system/web.service && sha256sum /etc/systemd/system/web.service > /root/web.sum && systemctl daemon-reload && systemctl start web && i=0; until curl -s -o /dev/null --max-time 1 http://127.0.0.1/ || [ \$i -ge 50 ]; do sleep 0.2; i=\$((i+1)); done" > /dev/null
+      checks:
+        - name: it answers on port 80
+          run: |
+            lab run 'i=0; until curl -s -o /dev/null --max-time 1 http://127.0.0.1/ || [ $i -ge 50 ]; do sleep 0.2; i=$((i+1)); done; curl -s --max-time 5 http://127.0.0.1/ || echo "nothing answers on port 80, web is $(systemctl is-active web)"'
+          expect: hello from web
+        - name: it runs as a user that is not in /etc/passwd
+          run: |
+            lab run 'P=$(systemctl show -p MainPID --value web); i=0; while grep -q "^(" /proc/$P/comm 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; U=$(awk "/^Uid:/ {print \$2}" /proc/$P/status 2>/dev/null); if [ -z "$U" ]; then echo "web is not running"; elif [ "$U" = 0 ]; then echo "uid 0, root"; elif grep -q "^[^:]*:[^:]*:$U:" /etc/passwd; then echo "uid $U, in /etc/passwd"; else echo "a user only for web"; fi'
+          expect: a user only for web
+        - name: CAP_NET_BIND_SERVICE alone
+          run: |
+            lab run 'P=$(systemctl show -p MainPID --value web); i=0; while grep -q "^(" /proc/$P/comm 2>/dev/null && [ $i -lt 50 ]; do sleep 0.1; i=$((i+1)); done; grep -E "^Cap(Eff|Bnd):" /proc/$P/status | tr -s "\t" " "'
+          expect: |
+            CapEff: 0000000000000400
+            CapBnd: 0000000000000400
+        - name: the unit file is as it was
+          run: |
+            lab run 'sha256sum -c --status /root/web.sum && echo "unchanged" || echo "changed"'
+          expect: unchanged
+      solution: |
+        lab run "printf '%s\n' '[Service]' 'DynamicUser=yes' 'AmbientCapabilities=CAP_NET_BIND_SERVICE' 'CapabilityBoundingSet=CAP_NET_BIND_SERVICE' | systemctl edit --stdin web && systemctl restart web"

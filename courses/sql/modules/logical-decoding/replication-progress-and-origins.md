@@ -891,7 +891,7 @@ question: What is the difference between a slot's confirmed flush position and a
 options:
   - text: The slot position is the server's record of what a consumer confirmed, and the origin position is the consumer's own record of what it applied
     correct: true
-    explain: The slot decides what the server may recycle and what it will offer again. The origin decides nothing on the server; it is a value the consumer writes for its own use when it comes back.
+    why: The slot decides what the server may recycle and what it will offer again. The origin decides nothing on the server; it is a value the consumer writes for its own use when it comes back.
   - text: They are the same value, read through two different views
     why: They were measured separately all through the lesson and they moved independently. The advance of an origin to 0/2000000 had no effect on any slot.
   - text: The slot position is in shared memory and the origin position is in the catalog
@@ -906,7 +906,7 @@ question: An origin was advanced to 0/3000000 and then advanced to 0/2000000. Wh
 options:
   - text: It moved back to 0/2000000 and the server said nothing
     correct: true
-    explain: An origin is a value the consumer owns, so the server has no opinion about which values make sense. Asking to go back means asking to be sent some changes again, which is the consumer's business.
+    why: An origin is a value the consumer owns, so the server has no opinion about which values make sense. Asking to go back means asking to be sent some changes again, which is the consumer's business.
   - text: It was refused, with an error naming 0/3000000 as the minimum
     why: That is what a slot does, and the lesson put the two side by side for exactly this reason. The slot refused and named its minimum; the origin accepted.
   - text: It stayed at 0/3000000 silently
@@ -921,7 +921,7 @@ question: An origin has a row in pg_replication_origin_status with both position
 options:
   - text: That one of the ten shared memory states is in use by that origin, and that nothing has recorded a position with it yet
     correct: true
-    explain: The session setup allocated the state, which is what put the row there. The 0/0 is the view's rendering of a position that has never been set, and the progress function renders the same nothing as null.
+    why: The session setup allocated the state, which is what put the row there. The 0/0 is the view's rendering of a position that has never been set, and the progress function renders the same nothing as null.
   - text: That the origin has been advanced to the beginning of the log
     why: There is no such position. The advance in the next section wrote 0/3000000 and the reading changed, which is what a recorded position looks like.
   - text: That the origin exists in the catalog
@@ -936,7 +936,7 @@ question: A session set up an origin and then committed an ordinary insert, nami
 options:
   - text: The remote position was unchanged and the local position moved to where that commit landed in this cluster's log
     correct: true
-    explain: A commit made by a session with an origin set up carries the origin's id, and the server records where that record landed as the local position. The remote position is only changed by something that says what it should be.
+    why: A commit made by a session with an origin set up carries the origin's id, and the server records where that record landed as the local position. The remote position is only changed by something that says what it should be.
   - text: Both positions moved to where the commit landed
     why: The reading right after it showed the remote position still exactly where the earlier advance had left it, and only the local position above zero.
   - text: Nothing changed, because the transaction attached no position
@@ -951,7 +951,7 @@ question: What does the test_decoding option only-local do
 options:
   - text: It hides every transaction whose commit record carries a replication origin id
     correct: true
-    explain: Six lines became three, and the transaction that disappeared was the one written by a session with an origin set up. That is the filter a two-way arrangement needs so applied changes are not handed back to where they came from.
+    why: Six lines became three, and the transaction that disappeared was the one written by a session with an origin set up. That is the filter a two-way arrangement needs so applied changes are not handed back to where they came from.
   - text: It hides transactions from other databases in the cluster
     why: Decoding already filters by database, as the first lesson in this module measured. A change in another database decodes to nothing with or without this option.
   - text: It hides transactions made by other sessions
@@ -966,7 +966,7 @@ question: A transaction set up an origin, attached a position with pg_replicatio
 options:
   - text: It moved to the attached position, although the row is not there
     correct: true
-    explain: The position is written when the transaction writes to the log, and whether it then commits or rolls back makes no difference. The commit flushes it rather than deciding it.
+    why: The position is written when the transaction writes to the log, and whether it then commits or rolls back makes no difference. The commit flushes it rather than deciding it.
   - text: It stayed where it was, because the transaction was undone
     why: That is the measurement the lesson exists to correct. The reading afterwards showed the attached position and a count of zero rows.
   - text: It moved to the attached position and the row is there too
@@ -981,7 +981,7 @@ question: Why does the lesson say to attach the position as the last statement b
 options:
   - text: Because a failed apply that already attached its position leaves the consumer believing it is further along than it is, and those changes will not be offered again
     correct: true
-    explain: The dangerous direction is skipping, not duplicating. Attaching last narrows the window in which the transaction can still fail after the position has been written.
+    why: The dangerous direction is skipping, not duplicating. Attaching last narrows the window in which the transaction can still fail after the position has been written.
   - text: Because the server refuses an xact_setup before any rows have been written
     why: The lesson attached one before the insert in one measurement and after it in another, and neither was refused.
   - text: Because the position would otherwise be flushed before the rows
@@ -996,7 +996,7 @@ question: A cluster has max_active_replication_origins at 10 and sixteen rows in
 options:
   - text: Sixteen origins exist on disk and at most ten of them may hold a live position in shared memory at once
     correct: true
-    explain: The catalog is an ordinary table with no fixed size. The ten is a shared memory array, which is why exceeding it is an error at the moment a consumer tries to claim a state and why raising it needs a restart.
+    why: The catalog is an ordinary table with no fixed size. The ten is a shared memory array, which is why exceeding it is an error at the moment a consumer tries to claim a state and why raising it needs a restart.
   - text: Six of the origins are corrupt
     why: All sixteen were created without complaint and all sixteen are readable in the catalog. The six that were refused were refused an advance, not a creation.
   - text: The setting is advisory and the server will allocate more if it needs to
@@ -1011,7 +1011,7 @@ question: Why can a rolled-back apply not leave a stale position behind on a MyS
 options:
   - text: Because the replica's position is a row in an InnoDB table updated in the same transaction as the work
     correct: true
-    explain: A row obeys the rules rows obey, so the rollback takes the position with it. The Postgres position lives in shared memory and its own file, outside the transaction system, which is why the same experiment there gave the opposite answer.
+    why: A row obeys the rules rows obey, so the rollback takes the position with it. The Postgres position lives in shared memory and its own file, outside the transaction system, which is why the same experiment there gave the opposite answer.
   - text: Because MySQL refuses to roll back an applied transaction
     why: Nothing refuses a rollback. The second instance in the lesson rolled one back and the row count stayed at two.
   - text: Because the position is only written when the binary log rotates
@@ -1024,7 +1024,6 @@ options:
 id: og-origin
 title: An origin, and a bookmark that moves both ways
 folder: /home/learner/lab/og-origin
-timeout: 300
 setup: |
   d=/home/learner/lab/og-origin
   mkdir -p "$d"
@@ -1091,7 +1090,6 @@ checks:
 id: og-apply
 title: A position in the same commit as the work
 folder: /home/learner/lab/og-apply
-timeout: 300
 setup: |
   d=/home/learner/lab/og-apply
   mkdir -p "$d"
@@ -1156,7 +1154,6 @@ checks:
 id: og-limits
 title: As many as you like, and ten at a time
 folder: /home/learner/lab/og-limits
-timeout: 300
 setup: |
   d=/home/learner/lab/og-limits
   mkdir -p "$d"

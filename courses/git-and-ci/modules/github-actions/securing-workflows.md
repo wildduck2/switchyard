@@ -561,63 +561,47 @@ solution: |
 id: harden-permissions-replace
 question: "A workflow declares `permissions: contents: read`. One job needs to post a comment, so it adds `permissions: pull-requests: write`. What can that job's token do?"
 options:
-  - id: a
-    text: "Write pull requests and nothing else: a job-level block replaces the workflow-level one rather than adding to it"
+  - text: "Write pull requests and nothing else: a job-level block replaces the workflow-level one rather than adding to it"
     correct: true
-  - id: b
-    text: "Read contents and write pull requests, because the job block is merged over the workflow block"
-  - id: c
-    text: "Write pull requests and read contents, since read access to contents is always granted implicitly"
-  - id: d
-    text: "Whatever the repository default allows, because a job-level block only narrows the default, never the workflow block"
-explanation: |
+  - text: "Read contents and write pull requests, because the job block is merged over the workflow block"
+  - text: "Write pull requests and read contents, since read access to contents is always granted implicitly"
+  - text: "Whatever the repository default allows, because a job-level block only narrows the default, never the workflow block"
+explain: |
   `permissions` is replace, not merge, at every level: the repository or organisation sets a default, a workflow-level block replaces that default for all jobs, and a job-level block replaces it again for that job. A block that names one scope sets every scope it does not name to `none` — so the job in the question can comment and cannot clone, which breaks a checkout and produces a confusing authentication error rather than a permissions error. The fix is to list both scopes in the job. Two more things are worth holding on to. `permissions: {}` is legal and useful: it is a token that can do nothing, which is the right default for a job that only runs tests on code it already has. And none of this can be tested on the runner used in this lesson — it has no token at all, `github.token` resolves to the empty string, and a step that would have been refused by the real service runs happily. Permissions are a policy you lint and review, not behaviour you reproduce locally, which is why this course checks them with a tool that reads the file.
 ```
 ```quiz
 id: harden-untrusted-in-script
 question: "A step has a `run:` script that echoes a sentence interpolating `${{ github.event.issue.title }}` directly. Someone opens an issue whose title contains shell syntax. What has the workflow author actually built?"
 options:
-  - id: a
-    text: "A step whose script is assembled from the title before any shell runs, so the title is source code rather than data"
+  - text: "A step whose script is assembled from the title before any shell runs, so the title is source code rather than data"
     correct: true
-  - id: b
-    text: "A safe step: the expression is replaced with a quoted string, so the shell receives the title as one argument"
-  - id: c
-    text: "A step that fails on unusual titles, since the runner refuses to interpolate characters a shell would treat specially"
-  - id: d
-    text: "A step that is only a problem when the repository allows issues from outside collaborators"
-explanation: |
+  - text: "A safe step: the expression is replaced with a quoted string, so the shell receives the title as one argument"
+  - text: "A step that fails on unusual titles, since the runner refuses to interpolate characters a shell would treat specially"
+  - text: "A step that is only a problem when the repository allows issues from outside collaborators"
+explain: |
   Expression substitution happens first, as text. The runner reads the step, replaces every `${{ … }}` with the value, writes the finished script to a file, and only then starts a shell on it — so whatever was in the title is, by that point, indistinguishable from something the author typed. In the lesson's demonstration the title contained the name of a variable and the step printed this machine's home directory, which proves interpretation with nothing dangerous in it; the same mechanism is what lets a hostile title run commands. The fix is one line: put the value in `env:` and have the script read the variable, quoted. Once the title is a variable's value, the shell expands the variable and stops — values are not re-expanded. Answer **d** is the most dangerous wrong answer: titles, bodies, branch names in a fork, review comments and author names are all written by whoever sent them, and most repositories accept issues and pull requests from strangers by design. `actionlint` reports this case by name and links the hardening guide, which makes it the one check in this lesson worth putting in a hook today.
 ```
 ```quiz
 id: harden-fork-secrets
 question: "One workflow runs on `pull_request` and both tests and deploys, guarded by whether the deployment key is empty. A contributor opens a pull request from their fork. What happens on GitHub?"
 options:
-  - id: a
-    text: "The tests run and the deploy is skipped, because a fork's pull request gets a read-only token and no secrets"
+  - text: "The tests run and the deploy is skipped, because a fork's pull request gets a read-only token and no secrets"
     correct: true
-  - id: b
-    text: "The whole workflow is skipped until a maintainer approves it, and then it runs with full access"
-  - id: c
-    text: "Everything runs normally: secrets belong to the repository, and the workflow file came from the repository"
-  - id: d
-    text: "The deploy runs but fails at the authentication step, since the secret is passed as an empty string only when it is not configured"
-explanation: |
+  - text: "The whole workflow is skipped until a maintainer approves it, and then it runs with full access"
+  - text: "Everything runs normally: secrets belong to the repository, and the workflow file came from the repository"
+  - text: "The deploy runs but fails at the authentication step, since the secret is passed as an empty string only when it is not configured"
+explain: |
   A `pull_request` event from a fork runs in the fork's context: the token is read-only and secrets are not passed, so a guard on an empty key takes the other branch. That second mode exists in every combined test-and-deploy workflow and is almost never exercised before an outside contributor arrives, which is why replaying the fork payload against a secret file that deliberately omits the key is worth doing — the question you are answering is whether the fork path works, fails loudly, or silently reports success having deployed nothing. Answer **b** describes a real feature and the wrong one: first-time contributors may need approval before workflows run at all, but approval does not grant a fork's pull request the repository's secrets. Answer **d** confuses two things that look alike: a secret that is not configured and a secret that is not passed both arrive as the empty string, and neither reaches the deploy step if the guard is written properly. The shape to remember is that the guard belongs in a script reading an environment variable, because the `secrets` context cannot be used in an `if` — conditions are evaluated while the run is planned, before any secret has been delivered to a runner.
 ```
 ```quiz
 id: harden-pull-request-target
 question: "A workflow runs on `pull_request_target` and its first step checks out `github.event.pull_request.head.sha`. Why is that combination the one reviewers refuse?"
 options:
-  - id: a
-    text: "The job holds the base repository's token and secrets, and the checkout puts the contributor's code in it"
+  - text: "The job holds the base repository's token and secrets, and the checkout puts the contributor's code in it"
     correct: true
-  - id: b
-    text: "`pull_request_target` cannot check out anything, so the step fails and the workflow is simply broken"
-  - id: c
-    text: "The head commit may have moved by the time the job runs, so the build is not reproducible"
-  - id: d
-    text: "It is only a problem if the workflow also has `permissions: write-all`, which is the real defect"
-explanation: |
+  - text: "`pull_request_target` cannot check out anything, so the step fails and the workflow is simply broken"
+  - text: "The head commit may have moved by the time the job runs, so the build is not reproducible"
+  - text: "It is only a problem if the workflow also has `permissions: write-all`, which is the real defect"
+explain: |
   `pull_request_target` exists so that a workflow can act on a fork's pull request — label it, comment on it, assign a reviewer — and to do that it runs in the **base** repository's context: the workflow file comes from the base branch, the token is the repository's own, and secrets are available. By default it checks out the base, which is safe. Adding a checkout of the head sha combines the two halves that must never meet: a stranger's code, running with your credentials. From there, anything that executes code from the tree — a build, a test, a dependency manifest's lifecycle script — is an avenue, which is why this pattern has a name of its own in the write-ups and a long list of real incidents behind it. Answer **d** gets the direction wrong: narrowing the permissions reduces the damage but the token still exists, and the secrets still do. The two safe shapes are to not check out the head, which covers the labelling case, or to split the work in two — a `pull_request` workflow builds and tests with no secrets and uploads what it produced, and a separate `workflow_run` workflow consumes that artefact afterwards, treating everything in it as data. No linter in this lesson objects to the dangerous pair, because every line of it is valid; a policy check that knows which events are dangerous is what catches it.
 ```

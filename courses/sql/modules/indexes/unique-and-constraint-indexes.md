@@ -317,13 +317,13 @@ question: You declare `UNIQUE (email)` on a table. What exists afterwards?
 options:
   - text: "A constraint row in the catalog and a unique index, with the constraint pointing at the index that enforces it"
     correct: true
-    explain: "The index is where the rule is actually checked."
+    why: "The index is where the rule is actually checked."
   - text: "Only a constraint row; the check is done by scanning the table"
-    explain: "A scan per insert would be unusable; the index is what makes it cheap."
+    why: "A scan per insert would be unusable; the index is what makes it cheap."
   - text: "Only a unique index; PostgreSQL records no constraint"
-    explain: "That is what CREATE UNIQUE INDEX gives you, not the declaration."
+    why: "That is what CREATE UNIQUE INDEX gives you, not the declaration."
   - text: "Two indexes, one for lookups and one for the constraint"
-    explain: "One index serves both."
+    why: "One index serves both."
 ```
 
 ```quiz
@@ -332,13 +332,13 @@ question: An insert fails with duplicate key value violates unique constraint `u
 options:
   - text: "`ui_code` is a unique index with no constraint behind it, and the message says constraint for any uniqueness violation"
     correct: true
-    explain: "Read the name as the thing violated, not as a catalog object."
+    why: "Read the name as the thing violated, not as a catalog object."
   - text: "The constraint was dropped and the error is stale"
-    explain: "Errors are produced from the live structure."
+    why: "Errors are produced from the live structure."
   - text: "The index is corrupt"
-    explain: "Nothing about corruption is implied."
+    why: "Nothing about corruption is implied."
   - text: "A trigger raised the error"
-    explain: "The wording is the server's own, from the index code."
+    why: "The wording is the server's own, from the index code."
 ```
 
 ```quiz
@@ -347,13 +347,13 @@ question: Can a foreign key reference a column that has a unique index but no un
 options:
   - text: "Yes in PostgreSQL, as long as the index is a plain, complete, non-deferrable unique index"
     correct: true
-    explain: "The index is the proof of uniqueness the foreign key needs."
+    why: "The index is the proof of uniqueness the foreign key needs."
   - text: "No; a foreign key requires a declared constraint"
-    explain: "Widely believed and wrong, as the lesson measures."
+    why: "Widely believed and wrong, as the lesson measures."
   - text: "Yes, and a partial unique index works too"
-    explain: "A partial index does not cover every row, so it cannot serve."
+    why: "A partial index does not cover every row, so it cannot serve."
   - text: "Only if the index is also the primary key"
-    explain: "Any qualifying unique index serves."
+    why: "Any qualifying unique index serves."
 ```
 
 ```quiz
@@ -362,13 +362,13 @@ question: What does a unique constraint give you that a bare unique index does n
 options:
   - text: "The index cannot be dropped while the constraint stands, and the intent is recorded as a declaration"
     correct: true
-    explain: "DROP INDEX is refused with a hint to drop the constraint instead."
+    why: "DROP INDEX is refused with a hint to drop the constraint instead."
   - text: "Faster enforcement"
-    explain: "Both are enforced by the same index code."
+    why: "Both are enforced by the same index code."
   - text: "The ability to be deferred"
-    explain: "True, and the lesson covers it, but the drop protection is the difference that applies to every constraint."
+    why: "True, and the lesson covers it, but the drop protection is the difference that applies to every constraint."
   - text: "Support for empty values"
-    explain: "Both treat empty values the same way."
+    why: "Both treat empty values the same way."
 ```
 
 ```quiz
@@ -377,13 +377,13 @@ question: A nullable column has a unique constraint. How many rows may have no v
 options:
   - text: "Any number, because the standard treats two empty values as different from each other"
     correct: true
-    explain: "`NULLS NOT DISTINCT` is how you change it in PostgreSQL 15 and later."
+    why: "`NULLS NOT DISTINCT` is how you change it in PostgreSQL 15 and later."
   - text: "One"
-    explain: "That is what NULLS NOT DISTINCT gives, not the default."
+    why: "That is what NULLS NOT DISTINCT gives, not the default."
   - text: "None; a unique column cannot be nullable"
-    explain: "It can, and that is the common case."
+    why: "It can, and that is the common case."
   - text: "Any number in PostgreSQL, one in MySQL and SQLite"
-    explain: "All three allow any number by default."
+    why: "All three allow any number by default."
 ```
 
 ```quiz
@@ -392,13 +392,13 @@ question: Why does adding one to every row of a unique position column fail agai
 options:
   - text: "Each row is checked as it is written, and a row taking a value another row still holds collides"
     correct: true
-    explain: "No ordering of the rows avoids it; the check has to move to the end of the transaction."
+    why: "No ordering of the rows avoids it; the check has to move to the end of the transaction."
   - text: "The statement updates the index before the table"
-    explain: "The order of the two is not the issue."
+    why: "The order of the two is not the issue."
   - text: "The planner cannot sort the rows correctly"
-    explain: "Nothing about the plan is involved."
+    why: "Nothing about the plan is involved."
   - text: "It does not fail; the lesson's table had duplicate positions already"
-    explain: "The three positions are distinct and the statement still fails."
+    why: "The three positions are distinct and the statement still fails."
 ```
 
 ```quiz
@@ -407,13 +407,13 @@ question: What does a deferrable unique constraint cost you?
 options:
   - text: "`ON CONFLICT` cannot use it as the arbiter, so the usual upsert is unavailable"
     correct: true
-    explain: "The arbiter has to be checked during the statement, which a deferred constraint is not."
+    why: "The arbiter has to be checked during the statement, which a deferred constraint is not."
   - text: "The index behind it is not used by queries"
-    explain: "It is an ordinary unique index for reading."
+    why: "It is an ordinary unique index for reading."
   - text: "Writes become slower in proportion to the transaction length"
-    explain: "The check is done once at the end rather than repeatedly."
+    why: "The check is done once at the end rather than repeatedly."
   - text: "It cannot be dropped"
-    explain: "It drops like any other constraint."
+    why: "It drops like any other constraint."
 ```
 
 ```quiz
@@ -422,13 +422,13 @@ question: What are the two steps for adding a unique constraint to a large live 
 options:
   - text: "`CREATE UNIQUE INDEX CONCURRENTLY`, then `ALTER TABLE ... ADD CONSTRAINT ... UNIQUE USING INDEX`"
     correct: true
-    explain: "The slow part runs without blocking writes and the catalog change is instant."
+    why: "The slow part runs without blocking writes and the catalog change is instant."
   - text: "`ALTER TABLE ... ADD CONSTRAINT ... UNIQUE (col)` inside a transaction with a short lock timeout"
-    explain: "That form builds the index under a lock that blocks every write for the whole build."
+    why: "That form builds the index under a lock that blocks every write for the whole build."
   - text: "Create an ordinary index concurrently, then alter it to be unique"
-    explain: "There is no statement that makes an existing index unique."
+    why: "There is no statement that makes an existing index unique."
   - text: "Create the constraint as NOT VALID, then validate it"
-    explain: "That pattern exists for check and foreign key constraints, not unique ones."
+    why: "That pattern exists for check and foreign key constraints, not unique ones."
 ```
 
 ```quiz
@@ -437,13 +437,13 @@ question: Which index can be attached to a new unique constraint with USING INDE
 options:
   - text: "A plain unique index on one or more columns"
     correct: true
-    explain: "Partial, non-unique and expression indexes are all refused."
+    why: "Partial, non-unique and expression indexes are all refused."
   - text: "A unique index with a WHERE clause"
-    explain: "A constraint is a statement about every row; a partial index is not."
+    why: "A constraint is a statement about every row; a partial index is not."
   - text: "A unique index over `lower(email)`"
-    explain: "Refused for containing expressions, which is why that uniqueness stays an index."
+    why: "Refused for containing expressions, which is why that uniqueness stays an index."
   - text: "Any index on the right columns"
-    explain: "It must be unique."
+    why: "It must be unique."
 ```
 
 ```mistakes

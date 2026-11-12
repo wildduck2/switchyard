@@ -600,16 +600,12 @@ solution: |
 id: pipe-stage-row-order
 question: "A workflow has four jobs: `a` with no `needs`, `b` and `c` which both need `a`, and `d` which needs both `b` and `c`. Two listings of it print the `b` and `c` rows in different orders. What does that tell you?"
 options:
-  - id: a
-    text: "Nothing is wrong: `needs` is a partial order, `b` and `c` share a stage, and nothing in the workflow orders them against each other"
+  - text: "Nothing is wrong: `needs` is a partial order, `b` and `c` share a stage, and nothing in the workflow orders them against each other"
     correct: true
-  - id: b
-    text: "The listing is sorted by the order the jobs appear in the file, so one of the two listings read a stale copy"
-  - id: c
-    text: "Jobs are listed in the order they finished the previous run, so the orders differ because the timings did"
-  - id: d
-    text: "A stage can hold only one job, so the two rows sharing a stage number means the graph was built wrongly"
-explanation: |
+  - text: "The listing is sorted by the order the jobs appear in the file, so one of the two listings read a stale copy"
+  - text: "Jobs are listed in the order they finished the previous run, so the orders differ because the timings did"
+  - text: "A stage can hold only one job, so the two rows sharing a stage number means the graph was built wrongly"
+explain: |
   A stage is not something the file declares; it is computed from `needs`. A job with no dependencies is stage 0, and every other job sits one past the latest stage among its dependencies — so `b` and `c` are both stage 1, and `d`, which waits for the last of them, is stage 2. Within a stage there is no order at all, because nothing in the workflow asked for one, and a listing that invented a stable order would be claiming more than the file says. The practical consequence is to read the stage column rather than the row order: `act --list | awk '$1 == 1 { print $2 }' | sort` asks what is in a stage and gets an answer that does not change between runs.
 ```
 
@@ -617,16 +613,12 @@ explanation: |
 id: pipe-failed-versus-skipped
 question: "`style` fails. `build` needs `[unit, style]`. `report` needs `[unit, style, build]` and carries `if: always()`. What does `report` read from `needs.build.result`, and what does the runner exit?"
 options:
-  - id: a
-    text: "`skipped`, and a non-zero status, because `build` never ran while `style` is what failed"
+  - text: "`skipped`, and a non-zero status, because `build` never ran while `style` is what failed"
     correct: true
-  - id: b
-    text: "`failure`, and a non-zero status, because a job inherits the result of the dependency that failed"
-  - id: c
-    text: "`cancelled`, and a non-zero status, because the runner cancels everything downstream of a failure"
-  - id: d
-    text: "An empty string, and a zero status, because `always()` suppresses the failure it reports on"
-explanation: |
+  - text: "`failure`, and a non-zero status, because a job inherits the result of the dependency that failed"
+  - text: "`cancelled`, and a non-zero status, because the runner cancels everything downstream of a failure"
+  - text: "An empty string, and a zero status, because `always()` suppresses the failure it reports on"
+explain: |
   Three words cover every outcome, and they are not interchangeable. `success` and `failure` belong to jobs that ran and reached a verdict; `skipped` belongs to a job that never started, whether because a dependency failed or because its own `if:` was false. `build` is in the third case: no log lines, no entry in whatever the jobs record, no artefact — and `skipped`, not `failure`, when another job asks. The run itself still fails: one failed job makes the whole run non-zero, which is what lets a hook or a script gate on it without reading the log. `always()` only decides whether `report` runs at all; a job whose dependencies did not all succeed is skipped by default, which would silence the one job you most want after a failure.
 ```
 
@@ -634,16 +626,12 @@ explanation: |
 id: pipe-shared-file-race
 question: "Two jobs in the same stage each append a line to one shared file, and a later job reads the first line of it. The pipeline gives the right answer most of the time and the wrong one occasionally. What fixes it?"
 options:
-  - id: a
-    text: "Declare the order you actually need with `needs`, or give each job its own file — nothing orders two jobs in the same stage"
+  - text: "Declare the order you actually need with `needs`, or give each job its own file — nothing orders two jobs in the same stage"
     correct: true
-  - id: b
-    text: "Add a short `sleep` to one of the jobs so the other one gets there first"
-  - id: c
-    text: "Nothing: jobs run one at a time, so the file's order is already the order the jobs are written in"
-  - id: d
-    text: "Set `--concurrent-jobs 1` in the workflow file, which is where a pipeline's concurrency is declared"
-explanation: |
+  - text: "Add a short `sleep` to one of the jobs so the other one gets there first"
+  - text: "Nothing: jobs run one at a time, so the file's order is already the order the jobs are written in"
+  - text: "Set `--concurrent-jobs 1` in the workflow file, which is where a pipeline's concurrency is declared"
+explain: |
   `needs` is the only thing that orders two jobs, and everything it does not order runs at the same time — by default as many at once as there are CPUs. Two jobs that overlap in time, appending to the same file, produce whichever order won the race that day, which is why a pipeline like this is correct on a quiet morning and wrong on a busy afternoon. A `sleep` makes the race less likely without removing it, and losing races more rarely is worse than losing them loudly. `--concurrent-jobs` is a flag on the local runner for inspecting a pipeline, not a property a workflow can declare, and serialising a pipeline to paper over a missing dependency leaves the real order still undeclared. Either state the dependency or stop sharing the file.
 ```
 
@@ -651,15 +639,11 @@ explanation: |
 id: pipe-graph-refused
 question: "A runner reports `unable to build dependency graph` for a workflow and starts nothing. Two edits can produce that: a `needs` that forms a cycle, and a `needs` naming a job that does not exist. How do you tell which you have?"
 options:
-  - id: a
-    text: "Run `actionlint`, which names the cycle's path or the missing job, with the line and column; the runner's own message is the same either way"
+  - text: "Run `actionlint`, which names the cycle's path or the missing job, with the line and column; the runner's own message is the same either way"
     correct: true
-  - id: b
-    text: "Run the workflow with `--verbose`, which prints the resolved graph before refusing it"
-  - id: c
-    text: "Ask for one job with `--job`, which skips graph building and reports the fault from the job itself"
-  - id: d
-    text: "There is no difference to find: both messages mean the same fault, a `needs` entry the parser could not resolve"
-explanation: |
+  - text: "Run the workflow with `--verbose`, which prints the resolved graph before refusing it"
+  - text: "Ask for one job with `--job`, which skips graph building and reports the fault from the job itself"
+  - text: "There is no difference to find: both messages mean the same fault, a `needs` entry the parser could not resolve"
+explain: |
   A runner needs a directed acyclic graph with every edge resolving to a job. A cycle leaves it with no job it may start first; a missing name leaves an edge pointing at nothing. Either way there is nothing to attempt, and the message is identical except for the file name — which is as much as a runner needs to say. A linter is built to answer the other question: it reports the cycle as a path, such as a job needing a reporting job that needs it back, or says which job needs which non-existent job, with a line, a column and the name of the check so you can look the rule up. `--verbose` adds nothing here, because the refusal happens before any job is set up, and `--job` builds the same graph to find that job's dependencies. Lint the file, then run it.
 ```

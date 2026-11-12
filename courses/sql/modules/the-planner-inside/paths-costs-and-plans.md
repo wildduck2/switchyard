@@ -488,7 +488,7 @@ question: "What unit is a cost in a plan expressed in?"
 options:
   - text: "None; it is an abstract number in which one sequential page read is 1 by definition"
     correct: true
-    explain: "Every other constant is priced relative to that one, so costs are comparable with each other and with nothing else."
+    why: "Every other constant is priced relative to that one, so costs are comparable with each other and with nothing else."
   - text: "Milliseconds of expected execution time"
     why: "The planner has no idea how fast the machine is. A cost of 377 does not predict a duration."
   - text: "Pages that will be read"
@@ -503,7 +503,7 @@ question: "A table has 127 pages and 20000 rows, at the default constants. What 
 options:
   - text: "327, which is 127 pages at 1 each plus 20000 rows at 0.01 each"
     correct: true
-    explain: "That is the whole formula for a sequential scan with no condition, and it matches EXPLAIN exactly."
+    why: "That is the whole formula for a sequential scan with no condition, and it matches EXPLAIN exactly."
   - text: "127, because the pages are the only I/O"
     why: "Reading a page still costs something per row in it. The per-row term is twice the page term here."
   - text: "20000, one per row"
@@ -518,7 +518,7 @@ question: "Why does adding LIMIT 10 make the planner switch from a sort to an in
 options:
   - text: "Because a LIMIT pays the input's startup cost plus a fraction of its run cost, and the sort's startup cost is the whole sort"
     correct: true
-    explain: "A sort cannot emit a row until it has read every row, so all of its cost is startup. An index scan's startup cost is just the descent, and ten rows is a tiny fraction of its run."
+    why: "A sort cannot emit a row until it has read every row, so all of its cost is startup. An index scan's startup cost is just the descent, and ten rows is a tiny fraction of its run."
   - text: "Because the index scan is cheaper in total, and the LIMIT made the planner notice"
     why: "It is more than twice as expensive in total here. The LIMIT changes which number matters, not which path is cheaper overall."
   - text: "Because LIMIT disables sorting"
@@ -533,7 +533,7 @@ question: "With enable_seqscan off, the plan is still a sequential scan with a l
 options:
   - text: "The planner had no alternative path, so it used the disabled one and labelled it"
     correct: true
-    explain: "In this version disabled paths are counted rather than priced out of reach, and a plan with disabled nodes is used when nothing else can produce the rows."
+    why: "In this version disabled paths are counted rather than priced out of reach, and a plan with disabled nodes is used when nothing else can produce the rows."
   - text: "The setting did not take effect for that session"
     why: "It took effect: that is what the label reports."
   - text: "The scan will fail at run time"
@@ -548,7 +548,7 @@ question: "What are the enable settings actually useful for?"
 options:
   - text: "Asking what the planner would have done instead, and what it thought that would cost"
     correct: true
-    explain: "Turning one off and reading the new plan's cost prices an alternative the planner rejected, which is the only way to see the losing paths."
+    why: "Turning one off and reading the new plan's cost prices an alternative the planner rejected, which is the only way to see the losing paths."
   - text: "Permanently forcing better plans in production"
     why: "They are blunt and system-wide in effect. A plan forced this way cannot improve when the data changes."
   - text: "Disabling features that are not supported by your storage"
@@ -563,7 +563,7 @@ question: "Lowering random_page_cost from 4 to 1.1 turned a bitmap heap scan int
 options:
   - text: "A bitmap scan exists to turn random heap reads into sequential ones, and that is worth less when a random read is nearly as cheap as a sequential one"
     correct: true
-    explain: "The bitmap sorts page numbers before touching the heap. Its benefit is proportional to the gap between the two page costs, so closing the gap removes the reason for it."
+    why: "The bitmap sorts page numbers before touching the heap. Its benefit is proportional to the gap between the two page costs, so closing the gap removes the reason for it."
   - text: "The setting disables bitmap scans below a threshold"
     why: "It is a price, not a switch. The bitmap path was still costed; it just stopped winning."
   - text: "A lower random page cost makes the index itself cheaper to read, and the index is what changed"
@@ -578,7 +578,7 @@ question: "A VACUUM with no change to the statistics turned a bitmap heap scan i
 options:
   - text: "That every page is marked all-visible, so an index only scan need not visit the heap to check visibility"
     correct: true
-    explain: "The planner costs the expected heap fetches for an index only scan from the fraction of pages the visibility map calls all-visible. After a vacuum that fraction is one and the fetches cost nothing."
+    why: "The planner costs the expected heap fetches for an index only scan from the fraction of pages the visibility map calls all-visible. After a vacuum that fraction is one and the fetches cost nothing."
   - text: "That the table is smaller than it thought"
     why: "The page count did not change. Only the all-visible count did."
   - text: "That the index is now covering"
@@ -593,7 +593,7 @@ question: "Two identical functions, one declared COST 1 and one COST 10000, give
 options:
   - text: "That the planner takes the declared cost at face value, because it cannot know what a function does"
     correct: true
-    explain: "The number is per call in units of cpu_operator_cost, and it is the only thing the planner knows about the function's expense."
+    why: "The number is per call in units of cpu_operator_cost, and it is the only thing the planner knows about the function's expense."
   - text: "That the expensive function was executed during planning"
     why: "Nothing was executed. EXPLAIN without ANALYZE runs no part of the query."
   - text: "That COST changes the row estimate"
@@ -608,7 +608,7 @@ question: "In the file based engine, one ANALYZE turned a search by index into a
 options:
   - text: "That the index averages two thousand rows per distinct value in a two thousand row table, so it narrows nothing"
     correct: true
-    explain: "The whole cost model there is that one number per index, and a number equal to the table size means the index is useless for this condition."
+    why: "The whole cost model there is that one number per index, and a number equal to the table size means the index is useless for this condition."
   - text: "That the index is corrupt and cannot be used"
     why: "ANALYZE writes statistics. It does not check structure, and the index is still used for other conditions."
   - text: "That the table has grown since the index was built"
@@ -652,7 +652,6 @@ The other server engine keeps its constants in mysql.server_cost and mysql.engin
 id: p-pc-costing-a-scan-by-hand
 title: "Costing a scan by hand"
 folder: /home/learner/lab/pc-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-t1
   cd /home/learner/lab/pc-t1
@@ -746,7 +745,6 @@ checks:
 id: p-pc-the-paths-for-one-condition
 title: "The paths for one condition"
 folder: /home/learner/lab/pc-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-t2
   cd /home/learner/lab/pc-t2
@@ -857,7 +855,6 @@ checks:
 id: p-pc-parallel-plans-and-the-others
 title: "Parallel plans, and the other two engines"
 folder: /home/learner/lab/pc-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-t3
   cd /home/learner/lab/pc-t3

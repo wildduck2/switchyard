@@ -450,7 +450,7 @@ question: "A server has `max_connections = 30` and the default `superuser_reserv
 options:
   - text: "Twenty-seven, because the three reserved slots are carved out of the thirty rather than added to it."
     correct: true
-    explain: "`superuser_reserved_connections` defaults to 3 and is counted inside `max_connections`, so a role without SUPERUSER is refused at 28 with a message naming the reservation."
+    why: "`superuser_reserved_connections` defaults to 3 and is counted inside `max_connections`, so a role without SUPERUSER is refused at 28 with a message naming the reservation."
   - text: "Thirty, because the reservation only applies once the server is already full."
     why: "The reservation is what makes the server full for a plain role. The refusal arrives at 28, not at 31."
   - text: "Thirty-three, because the reserved slots are extra capacity on top of the limit."
@@ -465,7 +465,7 @@ question: "An application handles 200 requests a second, and each request holds 
 options:
   - text: "Two, because the rate times the holding time is the number of connections in use at any moment."
     correct: true
-    explain: "200 per second times 0.01 seconds each is 2 connections busy on average. Sizing from the request rate and the holding time is the arithmetic the queue measurement demonstrates."
+    why: "200 per second times 0.01 seconds each is 2 connections busy on average. Sizing from the request rate and the holding time is the arithmetic the queue measurement demonstrates."
   - text: "Two hundred, one for each request that might arrive in a second."
     why: "A connection held for 10 ms serves a hundred requests a second on its own. Sizing from the arrival rate alone overshoots by the holding time's reciprocal."
   - text: "As many as the application has threads, since each thread needs its own."
@@ -480,7 +480,7 @@ question: "What does `DISCARD ALL` do that makes a pool safe to share?"
 options:
   - text: "It returns the session to the state a fresh connection would have, dropping temporary tables and prepared statements and releasing advisory locks and listens."
     correct: true
-    explain: "The measurement showed six kinds of state surviving a return to the pool and all six cleared by one `DISCARD ALL`, which is also what pgbouncer runs as its `server_reset_query`."
+    why: "The measurement showed six kinds of state surviving a return to the pool and all six cleared by one `DISCARD ALL`, which is also what pgbouncer runs as its `server_reset_query`."
   - text: "It rolls back the open transaction and nothing else."
     why: "A rollback is necessary and is not enough. A committed `SET`, a temporary table and an advisory lock all survive a rollback."
   - text: "It closes the connection and opens a replacement."
@@ -495,7 +495,7 @@ question: "Why is a pooled connection left idle inside a `repeatable read` trans
 options:
   - text: "It holds a snapshot, so no `VACUUM` anywhere in the cluster can remove row versions it might still see."
     correct: true
-    explain: "`backend_xmin` is null for the read-committed session and set for the repeatable-read one, and a held xmin is the cluster's vacuum horizon - the symptom is bloat with no obvious cause."
+    why: "`backend_xmin` is null for the read-committed session and set for the repeatable-read one, and a held xmin is the cluster's vacuum horizon - the symptom is bloat with no obvious cause."
   - text: "It holds more locks, so other sessions block on its tables."
     why: "Neither session took a lock beyond what `select 1` needs. The difference is the snapshot, not the locks."
   - text: "It consumes more of `max_connections`."
@@ -510,7 +510,7 @@ question: "Raising `max_connections` from 30 to 2000 added about 95 MB of shared
 options:
   - text: "Shared memory is the cheap part; each actual backend is a process with its own private memory and its own share of the scheduler."
     correct: true
-    explain: "A backend that has just started holds between 8 and 40 MB resident, grows as it touches the catalogue, and allocates up to `work_mem` per sort or hash. Two thousand of those is a memory and scheduling problem, not a shared-memory one."
+    why: "A backend that has just started holds between 8 and 40 MB resident, grows as it touches the catalogue, and allocates up to `work_mem` per sort or hash. Two thousand of those is a memory and scheduling problem, not a shared-memory one."
   - text: "The figure is wrong because the server was not restarted when it was measured."
     why: "It was computed by a postmaster asked `-C shared_memory_size` against a data directory that was never started, which is exactly how to get the right figure without a restart."
   - text: "Shared memory grows non-linearly, so the real figure at 2000 is much larger."
@@ -525,7 +525,7 @@ question: "Through a pooler in transaction mode with a pool of one server, clien
 options:
   - text: "Seven seconds, because both clients are multiplexed onto the same server process and a `SET` outside a transaction outlives the transaction boundary the pooler releases on."
     correct: true
-    explain: "Transaction pooling returns the server to the pool at each commit, so session state set by one client is inherited by the next. The same measurement showed B selecting from A's temporary table."
+    why: "Transaction pooling returns the server to the pool at each commit, so session state set by one client is inherited by the next. The same measurement showed B selecting from A's temporary table."
   - text: "Zero, because the pooler isolates clients from each other."
     why: "That is what session mode does, and the measurement against the session-mode entry showed exactly that. Transaction mode does not isolate sessions."
   - text: "An error, because `SET` is rejected in transaction mode."
@@ -540,7 +540,7 @@ question: "Two `pgbench` runs over the same script reported their rate `without 
 options:
   - text: "The second was run with `-C`, which makes a new connection for every transaction, so connecting is part of the measured work."
     correct: true
-    explain: "Without `-C`, pgbench connects once per client and excludes that setup from the rate. With `-C` the reconnection is the transaction's dominant cost, which is why the label changes."
+    why: "Without `-C`, pgbench connects once per client and excludes that setup from the rate. With `-C` the reconnection is the transaction's dominant cost, which is why the label changes."
   - text: "The second connected to a different server over a network."
     why: "Both ran against the same loopback socket on the same cluster. Only the `-C` flag differed."
   - text: "The second used more clients, so its connections overlapped."
@@ -555,7 +555,7 @@ question: "Twenty clients connected to a pooler with `default_pool_size = 4` and
 options:
   - text: "Four, bounded by the pool size for that database and user pair, with the other sixteen clients queued inside the pooler."
     correct: true
-    explain: "`default_pool_size` is per database and user pair, so each such pair gets its own pool of four. The clients that cannot be served wait in the pooler and appear as `cl_waiting`."
+    why: "`default_pool_size` is per database and user pair, so each such pair gets its own pool of four. The clients that cannot be served wait in the pooler and appear as `cl_waiting`."
   - text: "Twenty, because each client connection is proxied to its own backend."
     why: "That would be a proxy, not a pool. The whole point of the measurement is that the server saw four."
   - text: "Four, bounded by `max_client_conn`."
@@ -570,7 +570,7 @@ question: "A pool's `run` method puts the connection back in a `finally` block a
 options:
   - text: "A connection returned mid-transaction keeps its locks and its snapshot, and the next borrower inherits both."
     correct: true
-    explain: "The next borrower's statements join the previous borrower's open transaction, so its work can be rolled back by somebody else's failure, and the held snapshot blocks vacuuming for as long as the transaction stays open."
+    why: "The next borrower's statements join the previous borrower's open transaction, so its work can be rolled back by somebody else's failure, and the held snapshot blocks vacuuming for as long as the transaction stays open."
   - text: "Nothing, because the connection is closed and reopened when it is borrowed again."
     why: "A pool exists precisely so that the connection is not closed. Whatever state it has is handed to the next borrower."
   - text: "The pool leaks connections, because an unrolled-back connection cannot be reused."
@@ -611,7 +611,6 @@ Transaction pooling is what gets four server connections to serve twenty clients
 id: po-t1
 title: "The ceiling, and what one connection costs"
 folder: /home/learner/lab/po-t1
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -784,7 +783,6 @@ checks:
 id: po-t2
 title: "A pool of your own, and what comes back with a connection"
 folder: /home/learner/lab/po-t2
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -1019,7 +1017,6 @@ checks:
 id: po-t3
 title: "A pooler in front, and what transaction pooling costs"
 folder: /home/learner/lab/po-t3
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin

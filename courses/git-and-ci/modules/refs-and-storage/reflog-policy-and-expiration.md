@@ -623,16 +623,12 @@ solution: |
 id: reflog-head-versus-branch
 question: "You switch from `main` to `night` and back, making no commits. Which logs gained entries?"
 options:
-  - id: a
-    text: "Only the `HEAD` log, with one entry per switch"
+  - text: "Only the `HEAD` log, with one entry per switch"
     correct: true
-  - id: b
-    text: "The `HEAD` log and both branch logs"
-  - id: c
-    text: "Only the log of the branch you switched to"
-  - id: d
-    text: "Neither, because no object name changed"
-explanation: |
+  - text: "The `HEAD` log and both branch logs"
+  - text: "Only the log of the branch you switched to"
+  - text: "Neither, because no object name changed"
+explain: |
   A checkout moves `HEAD` and nothing else, so it is recorded in `.git/logs/HEAD` alone. The branch logs record moves of the branches themselves — a commit, a reset, a merge, a `git update-ref`. This is why the `HEAD` log in the lesson has eight entries where `main` has five: the two checkouts belong to `HEAD` only.
 ```
 
@@ -640,16 +636,12 @@ explanation: |
 id: reflog-naked-expire
 question: "`git reflog expire --dry-run --verbose refs/heads/main` in a repository with no reflog configuration marks every entry for pruning. Why is the ninety-day default not protecting them?"
 options:
-  - id: a
-    text: "Ninety days is what `git gc` passes in; the command run by hand with neither an option nor a configured value has no age to compare against"
+  - text: "Ninety days is what `git gc` passes in; the command run by hand with neither an option nor a configured value has no age to compare against"
     correct: true
-  - id: b
-    text: "Because `--dry-run` always reports the worst case and the real run would keep them"
-  - id: c
-    text: "Because entries whose commits are reachable are always pruned first"
-  - id: d
-    text: "Because `--verbose` changes the expiry time to the current instant"
-explanation: |
+  - text: "Because `--dry-run` always reports the worst case and the real run would keep them"
+  - text: "Because entries whose commits are reachable are always pruned first"
+  - text: "Because `--verbose` changes the expiry time to the current instant"
+explain: |
   The ninety-day and thirty-day figures are the defaults of `gc.reflogExpire` and `gc.reflogExpireUnreachable`, which `git gc` reads before invoking the expiry. Typed directly with neither key set nor an explicit `--expire`, the command takes everything. Always preview, and always say what you mean with `--expire` or with the configuration.
 ```
 
@@ -657,16 +649,12 @@ explanation: |
 id: reflog-unreachable-rule
 question: "What makes a reflog entry unreachable for the purposes of `--expire-unreachable`?"
 options:
-  - id: a
-    text: "The commit it points at cannot be reached from the current tip of the ref whose log it is"
+  - text: "The commit it points at cannot be reached from the current tip of the ref whose log it is"
     correct: true
-  - id: b
-    text: "The entry is older than the newest entry in the log"
-  - id: c
-    text: "The commit it points at has no parent in common with the tip"
-  - id: d
-    text: "The entry was written by a command other than `git commit`"
-explanation: |
+  - text: "The entry is older than the newest entry in the log"
+  - text: "The commit it points at has no parent in common with the tip"
+  - text: "The entry was written by a command other than `git commit`"
+explain: |
   Reachability here is the ordinary graph question, asked from the tip of that one ref. An entry recording a commit that is still an ancestor of the tip is covered by `--expire`; an entry recording a commit the tip can no longer reach — an amended commit, a dropped commit, the far side of a reset — is covered by `--expire-unreachable`, which usually has the shorter lifetime because those entries are the ones holding objects alive.
 ```
 
@@ -674,15 +662,11 @@ explanation: |
 id: reflog-bare-logging
 question: "A fresh bare repository has no `logs` directory and gains none when a ref is updated. What turns logging on?"
 options:
-  - id: a
-    text: "Setting `core.logAllRefUpdates` to true; unset means on for a repository with a working tree and off for a bare one"
+  - text: "Setting `core.logAllRefUpdates` to true; unset means on for a repository with a working tree and off for a bare one"
     correct: true
-  - id: b
-    text: "Creating the `logs` directory by hand, after which Git writes to it"
-  - id: c
-    text: "Nothing — a bare repository cannot keep reflogs"
-  - id: d
-    text: "Setting `gc.reflogExpire` to never"
-explanation: |
+  - text: "Creating the `logs` directory by hand, after which Git writes to it"
+  - text: "Nothing — a bare repository cannot keep reflogs"
+  - text: "Setting `gc.reflogExpire` to never"
+explain: |
   The key is three-valued in effect: unset follows the kind of repository, false disables logging everywhere, and true enables it under `refs/heads`, `refs/remotes`, `refs/notes` and for `HEAD`. Hosting services set it to true on bare repositories precisely so that a force-push can be walked back; the expiry policy then decides how long that window stays open.
 ```

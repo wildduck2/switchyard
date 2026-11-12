@@ -1087,7 +1087,7 @@ question: A role that is not the owner of a table is refused a DROP TABLE on it.
 options:
   - text: That the role must be the owner of the table
     correct: true
-    explain: There is no DROP privilege in the server to grant or revoke. The right to drop a table is ownership, so the refusal names ownership rather than a privilege. TRUNCATE is the opposite case, because truncating is a grantable privilege and its refusal says permission denied.
+    why: There is no DROP privilege in the server to grant or revoke. The right to drop a table is ownership, so the refusal names ownership rather than a privilege. TRUNCATE is the opposite case, because truncating is a grantable privilege and its refusal says permission denied.
   - text: That permission is denied for the table
     why: That is the wording for a refused privilege, which is what TRUNCATE gets. Dropping is about ownership and gets the ownership message.
   - text: That the table does not exist
@@ -1102,7 +1102,7 @@ question: A guard on the start event raises an exception with the privilege erro
 options:
   - text: The message, a hint, a context line naming the function and its line, and exit status one
     correct: true
-    explain: The context line is the server saying where the refusal came from, which is the only hint the client gets that an event trigger was involved. Read with the verbosity setting turned down to the code alone, the refusal is 42501, the same code a client library already turns into its own permission error.
+    why: The context line is the server saying where the refusal came from, which is the only hint the client gets that an event trigger was involved. Read with the verbosity setting turned down to the code alone, the refusal is 42501, the same code a client library already turns into its own permission error.
   - text: Only the message, because a hint needs a separate raise
     why: The using clause of one raise carries the message, the error code and the hint together.
   - text: A warning, because an event trigger cannot abort a command
@@ -1117,7 +1117,7 @@ question: The same refusing body is attached to the end event instead of the sta
 options:
   - text: The table, because the command and the trigger are one transaction
     correct: true
-    explain: The end event fires after the server has removed the catalogue row, but inside the command's own transaction, so raising rolls that removal back with everything else. Both events refuse equally well. The difference is how much work the server did before the refusal, which is nothing for a DROP TABLE and an afternoon for a rewrite.
+    why: The end event fires after the server has removed the catalogue row, but inside the command's own transaction, so raising rolls that removal back with everything else. Both events refuse equally well. The difference is how much work the server did before the refusal, which is nothing for a DROP TABLE and an afternoon for a rewrite.
   - text: Nothing, because the end event fires too late to stop the drop
     why: Too late to avoid the work, not too late to undo it. The transaction had not committed.
   - text: The table, because the end event does not fire for a DROP TABLE
@@ -1132,7 +1132,7 @@ question: A guard on the drop event loops over the dropped objects, keeps the ro
 options:
   - text: It succeeds, and takes the protected table with it
     correct: true
-    explain: In a cascade the object the statement named is the schema, and the table is dropped because it depended on the schema, so its original flag is false and the filter skipped it. A guard that filters on that flag protects an object against being named, not against being dropped. The fix is to look at every row the function returns.
+    why: In a cascade the object the statement named is the schema, and the table is dropped because it depended on the schema, so its original flag is false and the filter skipped it. A guard that filters on that flag protects an object against being named, not against being dropped. The fix is to look at every row the function returns.
   - text: It is refused, because the table is one of the dropped objects
     why: It is one of the rows, but the filter on the original flag threw that row away before the test on the schema ran.
   - text: It is refused, because dropping a schema is not allowed by default
@@ -1147,7 +1147,7 @@ question: Which event can refuse the drop of one column by name?
 options:
   - text: The drop event, which reports the column as an object with its own type
     correct: true
-    explain: A dropped column arrives in the drop event as a row whose type says table column and whose identity names the table and the column. The end event reports the table for the same statement and never the column, so a guard about columns has only one event to live in.
+    why: A dropped column arrives in the drop event as a row whose type says table column and whose identity names the table and the column. The end event reports the table for the same statement and never the column, so a guard about columns has only one event to live in.
   - text: The end event, from the ddl commands function
     why: For an ALTER TABLE that drops a column, that function reports the table. The column is not in its output.
   - text: The start event, from the command tag
@@ -1162,7 +1162,7 @@ question: A guard reads a custom setting with the two argument form of the setti
 options:
   - text: Anybody who can run the command, since setting a custom variable needs no privilege
     correct: true
-    explain: A setting under a prefix of your own is not a server parameter with an owner, so any session can set it. That makes the hatch a seatbelt against your own typing rather than a boundary. The second argument is what makes the read safe, because with it an unset variable returns null instead of raising, and the coalesce turns that into off.
+    why: A setting under a prefix of your own is not a server parameter with an owner, so any session can set it. That makes the hatch a seatbelt against your own typing rather than a boundary. The second argument is what makes the read safe, because with it an unset variable returns null instead of raising, and the coalesce turns that into off.
   - text: Only a superuser, because changing a setting that affects a trigger is restricted
     why: A custom setting under its own prefix is not restricted at all. The restricted one is the parameter that disables event triggers.
   - text: Only the owner of the event trigger
@@ -1177,7 +1177,7 @@ question: A guard refuses unless the session user is the lab owner. A session co
 options:
   - text: It goes through, because SET ROLE changes the current user and not the session user
     correct: true
-    explain: The session user is the account that logged in and SET ROLE does not change it. The current user is what SET ROLE changes. So a guard written on the session user cannot be stepped round that way, and one written on the current user can be stepped round by anybody who may set a role.
+    why: The session user is the account that logged in and SET ROLE does not change it. The current user is what SET ROLE changes. So a guard written on the session user cannot be stepped round that way, and one written on the current user can be stepped round by anybody who may set a role.
   - text: It is refused, because SET ROLE changes who the session user is
     why: It changes the current user only. The notice in the lesson prints both names and shows one of them unchanged.
   - text: It is refused, because the guard cannot read either name
@@ -1192,7 +1192,7 @@ question: A guard refuses every schema change in the database. Which of these do
 options:
   - text: A TRUNCATE, which no event trigger of any kind sees
     correct: true
-    explain: TRUNCATE empties the table and fires nothing, which is a hole the size of the fastest way to lose data in the server. ANALYZE, VACUUM, SET and the three commands on a role fire nothing either. REINDEX and CREATE INDEX do fire, and so does a command assembled inside a function body, because the event is the command the server runs rather than the text the client sent.
+    why: TRUNCATE empties the table and fires nothing, which is a hole the size of the fastest way to lose data in the server. ANALYZE, VACUUM, SET and the three commands on a role fire nothing either. REINDEX and CREATE INDEX do fire, and so does a command assembled inside a function body, because the event is the command the server runs rather than the text the client sent.
   - text: A CREATE INDEX, because an index is not a schema object
     why: An index is a schema object and the command fires the event.
   - text: A REINDEX, because it changes nothing
@@ -1207,7 +1207,7 @@ question: A dump of one table is restored with plain psql into a database whose 
 options:
   - text: Exit status zero, with five errors in its output and no table created
     correct: true
-    explain: psql keeps going after an error unless it is told not to, so a guarded database can be restored into silently and still be empty. Three errors come from the guard and two from the commands that came after the CREATE TABLE and found no table. Loading the same file with the stopping variable set gives exit status three and one error.
+    why: psql keeps going after an error unless it is told not to, so a guarded database can be restored into silently and still be empty. Three errors come from the guard and two from the commands that came after the CREATE TABLE and found no table. Loading the same file with the stopping variable set gives exit status three and one error.
   - text: Exit status one at the first refusal
     why: psql returns one for a failing single command. For a script it keeps going and still exits zero.
   - text: Exit status three, because the guard aborted the restore
@@ -1220,7 +1220,6 @@ options:
 id: p-gd-refuse
 title: "A guard that refuses, and how narrow it is"
 folder: /home/learner/lab/gd-refuse
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gd-refuse
   rm -f /home/learner/lab/gd-refuse/refusal.txt /home/learner/lab/gd-refuse/code.txt /home/learner/lab/gd-refuse/end.txt /home/learner/lab/gd-refuse/narrow.txt
@@ -1352,7 +1351,6 @@ checks:
 id: p-gd-object
 title: "A guard that names the object"
 folder: /home/learner/lab/gd-object
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gd-object
   rm -f /home/learner/lab/gd-object/named.txt /home/learner/lab/gd-object/cascade.txt /home/learner/lab/gd-object/fixed.txt /home/learner/lab/gd-object/column.txt
@@ -1563,7 +1561,6 @@ checks:
 id: p-gd-limits
 title: "What a guard misses, and who gets past it"
 folder: /home/learner/lab/gd-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gd-limits
   rm -f /home/learner/lab/gd-limits/unseen.txt /home/learner/lab/gd-limits/doors.txt /home/learner/lab/gd-limits/restore.txt /home/learner/lab/gd-limits/others.txt

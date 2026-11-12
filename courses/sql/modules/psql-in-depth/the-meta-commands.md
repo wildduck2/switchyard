@@ -994,7 +994,7 @@ question: You run the command that lists tables. What does the server receive?
 options:
   - text: A query against the catalog that psql has stored inside itself, with the pattern pasted into it
     correct: true
-    explain: The meta-command never leaves the client, and the log shows a select over pg_class and pg_namespace arriving in its place.
+    why: The meta-command never leaves the client, and the log shows a select over pg_class and pg_namespace arriving in its place.
   - text: The meta-command itself, which the server expands into a catalog query
     why: The server has no idea the command exists, and the log holds no trace of its text.
   - text: Nothing at all, since the listing is built from what the client already knows
@@ -1009,7 +1009,7 @@ question: A role has select on one table of a schema and nothing on the other. W
 options:
   - text: Both tables, because the catalog the listing reads is readable by every role that can connect
     correct: true
-    explain: The listing is not privilege-filtered in Postgres, so the role sees both names and is refused only when it asks for a row.
+    why: The listing is not privilege-filtered in Postgres, so the role sees both names and is refused only when it asks for a row.
   - text: Only the table it may read, since the listing is filtered the way the information schema is
     why: The standard views filter by privilege, but the listing commands query pg_class, which does not.
   - text: Neither, since listing a schema needs usage on it
@@ -1024,7 +1024,7 @@ question: Every table lives in a schema that is not on the search path. A patter
 options:
   - text: Because a pattern with no schema part is matched only against the objects visible on the search path
     correct: true
-    explain: Qualifying the pattern with the schema, or putting the schema on the path, makes the same pattern find the tables.
+    why: Qualifying the pattern with the schema, or putting the schema on the path, makes the same pattern find the tables.
   - text: Because the pattern was folded to lower case and the names are not
     why: Folding affects case, not which schemas are searched, and the names here are lower case already.
   - text: Because the wildcards do not match across a dot
@@ -1039,7 +1039,7 @@ question: You type a per cent sign into the pattern of a describing command. Wha
 options:
   - text: It is matched literally, so nothing is found unless a name really contains one
     correct: true
-    explain: The pattern language uses an asterisk and a question mark as wildcards and passes the rest to a regular expression, where a per cent sign has no special meaning.
+    why: The pattern language uses an asterisk and a question mark as wildcards and passes the rest to a regular expression, where a per cent sign has no special meaning.
   - text: It works as in LIKE, since the pattern is handed to the server as a LIKE expression
     why: That is the SQLite shell's rule, not psql's, and the measurement here finds nothing.
   - text: It is rejected as an invalid pattern
@@ -1054,7 +1054,7 @@ question: A line in a script reads a meta-command followed by its argument and t
 options:
   - text: It makes it part of the last argument, because a meta-command ends at the end of the line
     correct: true
-    explain: The echo command printed the semicolon, which is the harmless version of a mistake that elsewhere puts a stray character into a value.
+    why: The echo command printed the semicolon, which is the harmless version of a mistake that elsewhere puts a stray character into a value.
   - text: It ends the meta-command and starts a new statement
     why: A semicolon terminates a statement, and a meta-command is not one.
   - text: It is ignored, as trailing punctuation
@@ -1069,7 +1069,7 @@ question: A session creates a temporary table, then runs the connect command to 
 options:
   - text: It is gone, because the connect command opened a new connection and closed the old one
     correct: true
-    explain: Everything that lived in the session goes with it, which the reading here shows with a session parameter that reverted to the client default.
+    why: Everything that lived in the session goes with it, which the reading here shows with a session parameter that reverted to the client default.
   - text: It is still there, since the connect command switches database inside the same session
     why: There is no server-side switch between databases, and the reconnection is a new backend.
   - text: It moved with the session, since temporary objects follow the role
@@ -1084,7 +1084,7 @@ question: A script's connect command names a database that does not exist. What 
 options:
   - text: The script ends with no connection and psql exits with status one
     correct: true
-    explain: The previous connection is kept only in an interactive session, so in a script the next statement never runs.
+    why: The previous connection is kept only in an interactive session, so in a script the next statement never runs.
   - text: The previous connection is kept and the next statement runs against it
     why: That is the interactive behaviour, and in a script the reading says it is not connected to a database.
   - text: The connect command is skipped with a warning and the script continues
@@ -1099,7 +1099,7 @@ question: Which of these exits with a status of zero?
 options:
   - text: A describing command whose pattern matched nothing
     correct: true
-    explain: Both an empty match and an unknown help topic are messages rather than errors, which is why neither can be used as a test in a script.
+    why: Both an empty match and an unknown help topic are messages rather than errors, which is why neither can be used as a test in a script.
   - text: A meta-command that does not exist
     why: An unknown command is a client-side error and exits one.
   - text: A statement the server rejected
@@ -1114,7 +1114,7 @@ question: A review asks how somebody listed the tables of a database. Which engi
 options:
   - text: MySQL, because its describing commands are statements that the server parses and logs
     correct: true
-    explain: The general log holds the show and describe statements as text, while in Postgres the equivalent is a client feature and only the catalog query it generated could ever appear.
+    why: The general log holds the show and describe statements as text, while in Postgres the equivalent is a client feature and only the catalog query it generated could ever appear.
   - text: Postgres, because the client sends the meta-command for the server to carry out
     why: The meta-command never leaves the client, and the log has no trace of its text.
   - text: Both, since both clients send their describing commands to the server
@@ -1127,7 +1127,6 @@ options:
 id: mc-find
 title: Finding a command without leaving psql
 folder: /home/learner/lab/mc-find
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mc-find
   rm -f /home/learner/lab/mc-find/sections.txt /home/learner/lab/mc-find/count.txt /home/learner/lab/mc-find/help.txt /home/learner/lab/mc-find/nohelp.txt
@@ -1203,7 +1202,6 @@ checks:
 id: mc-parse
 title: How psql reads an argument
 folder: /home/learner/lab/mc-parse
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mc-parse
   rm -f /home/learner/lab/mc-parse/args.txt /home/learner/lab/mc-parse/percent.txt /home/learner/lab/mc-parse/path.txt /home/learner/lab/mc-parse/exits.txt
@@ -1280,7 +1278,6 @@ checks:
 id: mc-sent
 title: What the server received
 folder: /home/learner/lab/mc-sent
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mc-sent
   rm -f /home/learner/lab/mc-sent/sent.txt /home/learner/lab/mc-sent/listed.txt /home/learner/lab/mc-sent/newsession.txt /home/learner/lab/mc-sent/failed.txt

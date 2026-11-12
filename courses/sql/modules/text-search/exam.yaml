@@ -1698,7 +1698,6 @@ practical:
             HINT:  Use DROP ... CASCADE to drop the dependent objects too.
             nothing left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m49/one
         rm -f types.txt vector.txt queries.txt config.txt
@@ -1896,7 +1895,6 @@ practical:
             HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
             nothing left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m49/two
         rm -f ranking.txt flags.txt table.txt cost.txt
@@ -2184,7 +2182,6 @@ practical:
             Error: stepping, cannot DELETE from contentless fts5 table: od_x2
             nothing left anywhere:
             No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m49/three
         rm -f ways.txt serves.txt kinds.txt engines.txt od.db
@@ -2533,7 +2530,6 @@ practical:
             nothing left anywhere:
             0|0|0
             No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m49/four
         rm -f close.txt indexes.txt engine.txt feed.txt oe.db

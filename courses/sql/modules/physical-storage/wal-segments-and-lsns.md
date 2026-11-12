@@ -840,7 +840,7 @@ question: "Two LSNs are subtracted and the answer is 13688. What does that numbe
 options:
   - text: "Bytes of write ahead log written between the two positions, headers and all"
     correct: true
-    explain: "An LSN is a byte offset into one continuous log stream. Subtracting two of them gives the distance in bytes, which is why a replication lag in megabytes is one subtraction and a cast."
+    why: "An LSN is a byte offset into one continuous log stream. Subtracting two of them gives the distance in bytes, which is why a replication lag in megabytes is one subtraction and a cast."
   - text: "Records written between the two positions"
     why: "Records are counted by pg_get_wal_records_info, and in the lesson 201 records accounted for those 13688 bytes. The subtraction is in bytes."
   - text: "Pages of the table that changed"
@@ -854,7 +854,7 @@ question: "A segment is named 000000020000000000000004. What are the three parts
 options:
   - text: "Timeline 2, the high half of the LSN 0, and segment 4 inside that half"
     correct: true
-    explain: "Twenty four hexadecimal characters in three groups of eight: the timeline first, then the high 32 bits of the position, then which 16 MB segment inside it. The lesson built the same name by hand from the byte offset."
+    why: "Twenty four hexadecimal characters in three groups of eight: the timeline first, then the high 32 bits of the position, then which 16 MB segment inside it. The lesson built the same name by hand from the byte offset."
   - text: "Version 2, database 0, file 4"
     why: "Nothing in the name refers to a version or a database. The log is one stream for the whole cluster, with no per database division."
   - text: "Timeline 2, segment 0, offset 4"
@@ -868,7 +868,7 @@ question: "Why are there 256 segments with the same middle number before it incr
 options:
   - text: "The middle number is the high 32 bits of the position, so it covers 4 GB, and 4 GB divided by 16 MB is 256"
     correct: true
-    explain: "The segment size is a compile time constant recorded in the control file. With the default of 16777216 bytes, 4294967296 divided by 16777216 is 256, which is why the last segment of a log is FF."
+    why: "The segment size is a compile time constant recorded in the control file. With the default of 16777216 bytes, 4294967296 divided by 16777216 is 256, which is why the last segment of a log is FF."
   - text: "The segment number is one byte, so it stops at 255"
     why: "It is printed as eight hexadecimal characters like the others. The limit comes from the arithmetic of the position, not from the width of the field."
   - text: "A directory holds 256 files before the server opens another"
@@ -882,7 +882,7 @@ question: "What does pg_switch_wal() do, and what shows up afterwards?"
 options:
   - text: "It closes the current segment early, so the next write goes to the next name and the archiver copies the closed file out"
     correct: true
-    explain: "The function returns the position where the old segment stopped. In the lesson the archive then held the closed segment and archive_status held a marker with .done in its name."
+    why: "The function returns the position where the old segment stopped. In the lesson the archive then held the closed segment and archive_status held a marker with .done in its name."
   - text: "It flushes the log to disk and returns the flush position"
     why: "That is what a commit does, and pg_current_wal_flush_lsn reports it. A switch is about which file the writing goes into."
   - text: "It deletes the finished segment once it has been archived"
@@ -896,7 +896,7 @@ question: "One update of one row logged 4944 bytes, and the same update again lo
 options:
   - text: "The first write to a page after a checkpoint logs the whole page, so recovery can restore it without trusting what a crash left on disk"
     correct: true
-    explain: "That is a full page image. With full page writes on, the first modification of a page in each checkpoint interval carries the page minus its unused hole, and later changes to the same page carry only the change."
+    why: "That is a full page image. With full page writes on, the first modification of a page in each checkpoint interval carries the page minus its unused hole, and later changes to the same page carry only the change."
   - text: "The first update had to extend the file and the second did not"
     why: "Both updates fit in the page that was already there, and the table was one page before and after. The 4860 byte difference is one page image."
   - text: "The first update was a non HOT update and wrote an index entry"
@@ -910,7 +910,7 @@ question: "What is the distance between the redo location in the control file an
 options:
   - text: "How much log a crash recovery would have to replay"
     correct: true
-    explain: "The redo location is the point a checkpoint recorded as the place recovery must start from. In the lesson the distance grew with inserts and collapsed to 208 bytes after a checkpoint, which is what max_wal_size budgets."
+    why: "The redo location is the point a checkpoint recorded as the place recovery must start from. In the lesson the distance grew with inserts and collapsed to 208 bytes after a checkpoint, which is what max_wal_size budgets."
   - text: "How much log is waiting to be archived"
     why: "That is the count of .ready markers in archive_status, and it moves in whole segments rather than bytes."
   - text: "How far behind a standby is"
@@ -924,7 +924,7 @@ question: "A server is not running. Which of these can you still read, and how?"
 options:
   - text: "The cluster state, the redo location and the segment size, with pg_controldata on the data directory"
     correct: true
-    explain: "The control file is one page that a starting server reads first, and pg_controldata prints it without starting anything. It is fifty one lines, and six of them are about the log."
+    why: "The control file is one page that a starting server reads first, and pg_controldata prints it without starting anything. It is fifty one lines, and six of them are about the log."
   - text: "Nothing, because every one of those readings is a function call"
     why: "The functions read the same file, but the file is readable on its own. That is the whole point of keeping those numbers outside the catalogue."
   - text: "Only the version numbers, since the rest is in the catalogue"
@@ -938,7 +938,7 @@ question: "A copy of a cluster is recovered to a chosen transaction and promoted
 options:
   - text: "The first eight characters of every segment name become 00000002, and a history file records where it branched"
     correct: true
-    explain: "A promotion increments the timeline so that the log the copy writes after the branch point cannot be confused with the log the original wrote from the same position. The history file names the previous timeline, the position and the reason."
+    why: "A promotion increments the timeline so that the log the copy writes after the branch point cannot be confused with the log the original wrote from the same position. The history file names the previous timeline, the position and the reason."
   - text: "Nothing changes, since the copy continues the same stream"
     why: "Two servers writing different records at the same positions is exactly the confusion a timeline exists to prevent. The lesson's archive ended with both timelines side by side."
   - text: "The segment numbers restart at 1"
@@ -952,7 +952,7 @@ question: "Where do the other two engines keep what this server keeps in pg_wal?
 options:
   - text: "MySQL has a fixed size redo ring plus a separate numbered binary log; SQLite has a side file per database, deleted when the last connection closes cleanly"
     correct: true
-    explain: "The redo log is 32 MB of overwritten ring for crash recovery, the binary log is the replication and point in time one, and neither is readable as rows. SQLite writes either the old pages into a rollback journal or the new ones into a -wal file, depending on the mode."
+    why: "The redo log is 32 MB of overwritten ring for crash recovery, the binary log is the replication and point in time one, and neither is readable as rows. SQLite writes either the old pages into a rollback journal or the new ones into a -wal file, depending on the mode."
   - text: "Both have a directory of segments with the same three part names"
     why: "Only this server names files after a position and a timeline. MySQL numbers its binary logs, and SQLite names its journal after the database file."
   - text: "MySQL keeps it in the information schema, and SQLite in a system table"
@@ -988,7 +988,6 @@ MySQL has a fixed size redo ring for recovery and a separate numbered binary log
 id: p-wl-positions
 title: "An LSN, a segment name and a switch of your own"
 folder: /home/learner/lab/wl-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wl-t1
   cd /home/learner/lab/wl-t1
@@ -1174,7 +1173,6 @@ checks:
 id: p-wl-images
 title: "Full page images, the checkpoint and the control file"
 folder: /home/learner/lab/wl-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wl-t2
   cd /home/learner/lab/wl-t2
@@ -1355,7 +1353,6 @@ checks:
 id: p-wl-timeline
 title: "A recovery to a point of your own, and the other two engines"
 folder: /home/learner/lab/wl-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wl-t3
   cd /home/learner/lab/wl-t3

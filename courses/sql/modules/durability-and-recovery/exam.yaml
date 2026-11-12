@@ -1220,7 +1220,6 @@ practical:
           run: cd /home/learner/lab/exam-dr/one && test -s off.txt && cat off.txt
           expect: |
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-dr/one
         rm -f ends.txt types.txt on.txt off.txt
@@ -1290,7 +1289,6 @@ practical:
           run: cd /home/learner/lab/exam-dr/two && test -s empty.txt && cat empty.txt
           expect: |
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-dr/two
         rm -f word.txt line.txt rows.txt empty.txt
@@ -1357,7 +1355,6 @@ practical:
           run: cd /home/learner/lab/exam-dr/three && test -s stopped.txt && cat stopped.txt
           expect: |
             recovery stopping at restore point "safe"
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-dr/three
         rm -f size.txt marker.txt rows.txt stopped.txt
@@ -1430,7 +1427,6 @@ practical:
           run: cd /home/learner/lab/exam-dr/four && test -s clean.txt && cat clean.txt
           expect: |
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-dr/four
         rm -f err.txt ignored.txt zeroed.txt clean.txt

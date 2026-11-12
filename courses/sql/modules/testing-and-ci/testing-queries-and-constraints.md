@@ -162,7 +162,7 @@ question: "What are the two kinds of assertion a database test makes?"
 options:
   - text: "A positive one, that a query returns the expected rows, and a negative one, that a forbidden write is rejected with the right error."
     correct: true
-    explain: "Positive tests prove the queries return the right data; negative tests prove the constraints keep the wrong data out. A suite needs both."
+    why: "Positive tests prove the queries return the right data; negative tests prove the constraints keep the wrong data out. A suite needs both."
   - text: "A fast one and a slow one, depending on how much data is loaded."
     why: "Speed is not the distinction; the two kinds differ in what they assert, a returned result versus a raised error."
   - text: "A unit test and an integration test."
@@ -177,7 +177,7 @@ question: "How does a positive test assert on the rows a query returns?"
 options:
   - text: "It runs the query against the known fixture and compares the result to the exact rows the fixture makes it return."
     correct: true
-    explain: "Because the fixture is known, the expected rows are known; the assertion is a direct comparison, and a wrong query (bad join, missing WHERE) fails to match."
+    why: "Because the fixture is known, the expected rows are known; the assertion is a direct comparison, and a wrong query (bad join, missing WHERE) fails to match."
   - text: "It checks that the query runs without raising an error."
     why: "Running without error does not prove the result is right; the positive test compares the actual rows to the expected ones."
   - text: "It counts the rows and asserts the count is greater than zero."
@@ -192,7 +192,7 @@ question: "Why is asserting a specific row order on a query with no `ORDER BY` a
 options:
   - text: "SQL does not promise any order without `ORDER BY`, so the server may return the same rows in a different order as the plan, data or version changes."
     correct: true
-    explain: "The set of rows is fixed but the list order is not. A robust test adds an ORDER BY and asserts the list, or compares results as a sorted set."
+    why: "The set of rows is fixed but the list order is not. A robust test adds an ORDER BY and asserts the list, or compares results as a sorted set."
   - text: "Queries without `ORDER BY` return rows in random order every time."
     why: "It is unspecified, not deliberately randomized; it is often stable until something changes, which is exactly what makes the flakiness surprising."
   - text: "`ORDER BY` is required for a query to return any rows at all."
@@ -207,7 +207,7 @@ question: "Why is asserting on an aggregate like `count(*)` or `sum(copies)` the
 options:
   - text: "A single scalar has no row order to worry about and compares directly to the one number the fixture fixes."
     correct: true
-    explain: "count(*) is four and sum(copies) is six for this fixture; the test asserts the numbers. No order, no row-by-row comparison."
+    why: "count(*) is four and sum(copies) is six for this fixture; the test asserts the numbers. No order, no row-by-row comparison."
   - text: "Aggregates cannot be wrong, so the assertion always passes."
     why: "An aggregate over a buggy query can be very wrong; the point is only that a scalar is easy to assert on, not that it is always correct."
   - text: "Aggregates ignore the fixture and compute from the schema."
@@ -222,7 +222,7 @@ question: "What does a negative test actually do?"
 options:
   - text: "It attempts, on purpose, exactly the forbidden write a constraint should reject, and asserts that the write fails."
     correct: true
-    explain: "Inserting a duplicate isbn raises 23505. The test tries the bad write deliberately and asserts the rejection; checking only successful writes never proves the constraints work."
+    why: "Inserting a duplicate isbn raises 23505. The test tries the bad write deliberately and asserts the rejection; checking only successful writes never proves the constraints work."
   - text: "It inserts valid data and checks the constraint did not interfere."
     why: "That tests the happy path, not the constraint; a negative test tries the write the constraint must stop and asserts it is stopped."
   - text: "It drops the constraint and checks the write then succeeds."
@@ -237,7 +237,7 @@ question: "A negative test must say what error it expects. Why assert on the SQL
 options:
   - text: "The SQLSTATE is a documented, stable five-character code; the message text changes between versions, locales and constraint names."
     correct: true
-    explain: "23505 means unique_violation in every version and language. The message 'duplicate key value violates unique constraint ...' can be reworded or localized, breaking a string-matching test for no behavioural reason."
+    why: "23505 means unique_violation in every version and language. The message 'duplicate key value violates unique constraint ...' can be reworded or localized, breaking a string-matching test for no behavioural reason."
   - text: "The message is not available to the test, only the SQLSTATE is."
     why: "Both are available; the message is readable and useful for a human, but it is unstable, which is why the assertion uses the code."
   - text: "The SQLSTATE contains the constraint name, which the message does not."
@@ -252,7 +252,7 @@ question: "After a negative test's write raises `23505`, the next statement in t
 options:
   - text: "A failed statement aborts the whole transaction, so everything after it is rejected until you roll back; take a savepoint first and `ROLLBACK TO SAVEPOINT` after the error."
     correct: true
-    explain: "25P02 is in_failed_sql_transaction: the transaction is poisoned. Rolling back to a savepoint taken before the bad write makes it usable again, so one test can probe several constraints in a row."
+    why: "25P02 is in_failed_sql_transaction: the transaction is poisoned. Rolling back to a savepoint taken before the bad write makes it usable again, so one test can probe several constraints in a row."
   - text: "The second statement is itself invalid; `25P02` is a syntax error."
     why: "25P02 means the transaction is in a failed state, not that the statement is malformed; the innocent count fails only because the prior error aborted the transaction."
   - text: "The connection dropped, and the fix is to reconnect for each check."
@@ -267,7 +267,7 @@ question: "A test means to prove the `CHECK (copies >= 0)` constraint works. Whi
 options:
   - text: "`23514`, the check-violation code; not-null is `23502`, unique is `23505`, and foreign key is `23503`."
     correct: true
-    explain: "Each constraint rejects with its own code. Asserting 23514 specifically proves the check fired, rather than some other error standing in for it."
+    why: "Each constraint rejects with its own code. Asserting 23514 specifically proves the check fired, rather than some other error standing in for it."
   - text: "`23505`, because all constraint violations share the unique-violation code."
     why: "They do not share a code; 23505 is unique-violation specifically, while a check violation is 23514."
   - text: "`23502`, because a forbidden value is treated as a missing value."
@@ -282,7 +282,7 @@ question: "Why must a negative test assert the exact SQLSTATE rather than catchi
 options:
   - text: "A broad catch passes even when the write is rejected for the wrong reason, hiding exactly the change a test should catch."
     correct: true
-    explain: "If a schema change makes the insert fail with 23502 before the 23505 the test meant to exercise, a broad 'except' still reports green, while asserting 23505 fails and points at the change."
+    why: "If a schema change makes the insert fail with 23502 before the 23505 the test meant to exercise, a broad 'except' still reports green, while asserting 23505 fails and points at the change."
   - text: "Catching any error is slower than matching a specific code."
     why: "Speed is irrelevant; the problem is correctness, a broad catch that passes for the wrong error and stops meaning anything."
   - text: "A broad catch cannot read the SQLSTATE at all."
@@ -303,7 +303,6 @@ Two things make negative tests work in practice. First, a failed statement abort
 id: qc-t1
 title: "Asserting on the rows a query returns"
 folder: /home/learner/lab/qc-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/qc-t1
@@ -394,7 +393,6 @@ checks:
 id: qc-t2
 title: "Asserting that a write is rejected"
 folder: /home/learner/lab/qc-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/qc-t2
@@ -487,7 +485,6 @@ checks:
 id: qc-t3
 title: "A usable negative test, and counts"
 folder: /home/learner/lab/qc-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/qc-t3

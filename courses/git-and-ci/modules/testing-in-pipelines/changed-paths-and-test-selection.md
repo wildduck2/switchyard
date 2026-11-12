@@ -690,63 +690,47 @@ solution: |
 id: paths-why-the-merge-base
 question: "`git diff --name-only main HEAD` listed `src/core.sh`, which the branch never touched, while `git diff --name-only --merge-base main HEAD` did not. What is the difference between the two questions?"
 options:
-  - id: a
-    text: "The first compares two tips, so it reports what either side did since they parted; the second compares the commit they share against the branch tip, which is what the branch itself changed"
+  - text: "The first compares two tips, so it reports what either side did since they parted; the second compares the commit they share against the branch tip, which is what the branch itself changed"
     correct: true
-  - id: b
-    text: "The first compares the working tree and the second compares commits, so uncommitted edits on the branch account for the extra path"
-  - id: c
-    text: "The first follows merges into `main` and the second ignores them, so the extra path came from a commit that was merged rather than pushed"
-  - id: d
-    text: "They ask the same question, and `--merge-base` is an optimisation that stops at the first common commit instead of walking both histories"
-explanation: |
+  - text: "The first compares the working tree and the second compares commits, so uncommitted edits on the branch account for the extra path"
+  - text: "The first follows merges into `main` and the second ignores them, so the extra path came from a commit that was merged rather than pushed"
+  - text: "They ask the same question, and `--merge-base` is an optimisation that stops at the first common commit instead of walking both histories"
+explain: |
   Two commit names on a `git diff` command line mean "show me the difference between these two trees", and nothing about that is scoped to a branch's own work: if `main` has gained a commit since the fork, that commit's files appear in the output, labelled as if the branch had changed them. `--merge-base main HEAD` — the same thing as the three-dot `main...HEAD` for diff — compares the commit the two branches last shared against the branch tip, which is the definition of what the branch changed. Feed the first form to a selector and the selection grows whenever anybody else pushes, which is how teams conclude that test selection is not worth it. Answer **b** describes the difference between `git diff` with no arguments and `git diff <commit>`; both forms here name commits. Answer **c** invents a difference in merge handling that neither form has. Answer **d** has it backwards: the merge base is extra work, not less, and the two answers differ in content rather than in speed.
 ```
 ```quiz
 id: paths-the-unmatched-default
 question: "The `Makefile` matched no rule in the manifest, and the selector ran every test. Why is that the right default, and what does it cost?"
 options:
-  - id: a
-    text: "Selecting too much costs machine time that somebody will notice; selecting too little means a change merges with the tests that would have caught it never run, and nothing reports that — and a hand-written manifest always lags the tree"
+  - text: "Selecting too much costs machine time that somebody will notice; selecting too little means a change merges with the tests that would have caught it never run, and nothing reports that — and a hand-written manifest always lags the tree"
     correct: true
-  - id: b
-    text: "It is a safety net for the first run only; once the manifest has a rule for every existing path, an unmatched path can safely select nothing"
-  - id: c
-    text: "Running everything is faster than computing a selection for an unknown path, so the default is about the selector's own cost"
-  - id: d
-    text: "An unmatched path means the manifest is invalid, so the selector is running every test as a way of reporting that error"
-explanation: |
+  - text: "It is a safety net for the first run only; once the manifest has a rule for every existing path, an unmatched path can safely select nothing"
+  - text: "Running everything is faster than computing a selection for an unknown path, so the default is about the selector's own cost"
+  - text: "An unmatched path means the manifest is invalid, so the selector is running every test as a way of reporting that error"
+explain: |
   The two ways of being wrong are not symmetrical. Over-selecting wastes a pipeline's time, which is visible, annoying and self-correcting, because somebody will go and look at the duration budget. Under-selecting produces a green pipeline for a change nothing relevant tested, and there is no signal anywhere: the required checks reported, the log looks ordinary, and the evidence says the change was covered. Since a manifest is written by hand and every new file is unknown until somebody adds a rule, the unmatched case is not an edge case — it is Tuesday. Answer **b** describes a steady state that never arrives. Answer **c** invents a cost that does not exist; matching a path against a few patterns is free. Answer **d** names a genuinely defensible alternative — refuse the run and make the missing rule a loud error — but that is not what this selector does, and it has its own price: in a repository where files appear daily, every new file blocks every pull request until the manifest catches up.
 ```
 ```quiz
 id: paths-the-check-that-never-reported
 question: "With `if: needs.select.outputs.count != '0'` on the test job, a documentation-only change produced a successful run in which the test job appears nowhere in the log. Why is that worse than a slower pipeline?"
 options:
-  - id: a
-    text: "A skipped job reports no status, so a branch protection rule that requires that check waits for a result it will never get; the fix is to run the job and let it decide there is nothing to do"
+  - text: "A skipped job reports no status, so a branch protection rule that requires that check waits for a result it will never get; the fix is to run the job and let it decide there is nothing to do"
     correct: true
-  - id: b
-    text: "The job failed silently, and the run only looks successful because the failure of a conditional job is not propagated"
-  - id: c
-    text: "`needs` made the test job inherit the select job's status, so the check reported success without running anything, which is a false green"
-  - id: d
-    text: "It is only a local artefact: `act` does not implement job conditions, so on the hosted service the job would have run and reported normally"
-explanation: |
+  - text: "The job failed silently, and the run only looks successful because the failure of a conditional job is not propagated"
+  - text: "`needs` made the test job inherit the select job's status, so the check reported success without running anything, which is a false green"
+  - text: "It is only a local artefact: `act` does not implement job conditions, so on the hosted service the job would have run and reported normally"
+explain: |
   Skipping is not failing and it is not passing either — it is the absence of a result, and that is exactly what a required status check cannot cope with. The rule is waiting for a check named `test` to report; the job that would have reported it never started; the pull request sits with a spinner, and the first explanation anybody reaches for is that the protection rule is broken. The cure is the shape the other workflow already has: let the job run, hand it an empty list, and let it say in one sentence that there was nothing to run. That is a reported success about a real decision. Answer **b** misreads a skip as a hidden failure. Answer **c** describes a different and also undesirable design, but it is not what happened: there is no status for the test job at all, which is why the log has no lines for it. Answer **d** is wrong on the facts — the condition was evaluated and honoured locally — and in any case a trap that only shows up on the hosted service would be a reason to test it locally, not to ignore it.
 ```
 ```quiz
 id: paths-shallow-and-the-base
 question: "In a `--depth 1 --branch feat` clone, the diff against `origin/main` first failed with an unknown revision and then, after a depth-1 fetch of `main`, with `fatal: no merge base found`. What do those two failures say?"
 options:
-  - id: a
-    text: "A single-branch shallow clone has neither the base's ref nor the commit the two branches share, and a merge base has to exist locally — so the history has to be deepened or fetched in full before any diff against a base can work"
+  - text: "A single-branch shallow clone has neither the base's ref nor the commit the two branches share, and a merge base has to exist locally — so the history has to be deepened or fetched in full before any diff against a base can work"
     correct: true
-  - id: b
-    text: "The second failure is about the refspec rather than the history: `refs/remotes/origin/main` is not a ref `git diff` accepts, and the short name `main` would have worked"
-  - id: c
-    text: "A shallow clone cannot compute any diff, because `git diff` needs the full object store for both trees it compares"
-  - id: d
-    text: "The base branch had been rewritten, so the two histories were genuinely unrelated and deepening only hid a real problem"
-explanation: |
+  - text: "The second failure is about the refspec rather than the history: `refs/remotes/origin/main` is not a ref `git diff` accepts, and the short name `main` would have worked"
+  - text: "A shallow clone cannot compute any diff, because `git diff` needs the full object store for both trees it compares"
+  - text: "The base branch had been rewritten, so the two histories were genuinely unrelated and deepening only hid a real problem"
+explain: |
   The two failures are two different missing things. First the ref: a clone made with `--branch feat` has a fetch refspec that mentions only that branch, so `origin/main` was never created and git correctly says it has no such revision — fetching with an explicit `main:refs/remotes/origin/main` is what puts it there. Then the history: with one commit from each branch, the commit they share is not in the repository, and a merge base is a commit that has to be present to be found. `--unshallow` (or a `--deepen` large enough, or `fetch-depth: 0` in the checkout action) brings it back and the same command works. The reason to recognise both quickly is that the symptom is sometimes much quieter than this: a selector that resolves its base to something unexpected can produce an empty diff, and an empty diff selects nothing. Answer **b** is wrong — the full ref name is perfectly acceptable to `git diff`, and the short name without the ref would have failed the same way as before. Answer **c** overstates the limitation: a shallow clone diffs its own commits happily. Answer **d** describes a real situation with the same message, which is why the useful next question is always whether the repository is shallow.
 ```

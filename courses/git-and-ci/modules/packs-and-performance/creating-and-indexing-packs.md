@@ -559,16 +559,12 @@ solution: |
 id: packs-delta-base-offset
 question: "Why is `git pack-objects --stdout` bigger than the pack `git repack` writes from the same objects?"
 options:
-  - id: a
-    text: "It defaults to reference deltas, which store the base's full object name instead of a short offset"
+  - text: "It defaults to reference deltas, which store the base's full object name instead of a short offset"
     correct: true
-  - id: b
-    text: "It cannot search for deltas when writing to standard output"
-  - id: c
-    text: "It omits the index, which `repack` compresses into the pack"
-  - id: d
-    text: "It uses a lower compression level unless told otherwise"
-explanation: |
+  - text: "It cannot search for deltas when writing to standard output"
+  - text: "It omits the index, which `repack` compresses into the pack"
+  - text: "It uses a lower compression level unless told otherwise"
+explain: |
   Both find the same deltas — the `verify-pack -s` tally is identical. The difference is the encoding: a `REF_DELTA` spends twenty bytes naming its base, an `OFS_DELTA` a couple of bytes pointing backwards within the same pack. `--delta-base-offset` selects the second, `git repack` passes it for you, and plain `pack-objects` still defaults to the older form for the benefit of Git versions nobody runs any more.
 ```
 
@@ -576,16 +572,12 @@ explanation: |
 id: packs-import-needs-a-ref
 question: "You import a pack of a full history into an empty repository with `git index-pack --stdin`. `git log` says the branch has no commits. What is wrong?"
 options:
-  - id: a
-    text: "Nothing is wrong — the objects are there but no ref points at them yet"
+  - text: "Nothing is wrong — the objects are there but no ref points at them yet"
     correct: true
-  - id: b
-    text: "The pack was indexed but not unpacked, so the commits are not readable"
-  - id: c
-    text: "`--stdin` imports only blobs and trees; commits need `git unpack-objects`"
-  - id: d
-    text: "The index was written to the wrong directory and must be moved"
-explanation: |
+  - text: "The pack was indexed but not unpacked, so the commits are not readable"
+  - text: "`--stdin` imports only blobs and trees; commits need `git unpack-objects`"
+  - text: "The index was written to the wrong directory and must be moved"
+explain: |
   An object store is a bag of content; refs are what make any of it reachable. `git count-objects -v` will happily report the imported objects, and `git cat-file -p <oid>` will print them, but nothing is history until a ref names a commit. `git update-ref refs/heads/main <oid>` finishes the import — and until it does, a `git repack -ad` would consider every imported object garbage and delete it.
 ```
 
@@ -593,16 +585,12 @@ explanation: |
 id: packs-unresolved-deltas
 question: "`git index-pack --stdin` fails with `fatal: pack has 4 unresolved deltas`. What does that mean?"
 options:
-  - id: a
-    text: "The pack is thin: four of its objects are deltas against bases it does not contain"
+  - text: "The pack is thin: four of its objects are deltas against bases it does not contain"
     correct: true
-  - id: b
-    text: "The pack is corrupt and four objects failed their CRC check"
-  - id: c
-    text: "Four objects are deltified too deeply for the default depth limit"
-  - id: d
-    text: "The repository already has four of the objects, so the import is a duplicate"
-explanation: |
+  - text: "The pack is corrupt and four objects failed their CRC check"
+  - text: "Four objects are deltified too deeply for the default depth limit"
+  - text: "The repository already has four of the objects, so the import is a duplicate"
+explain: |
   A thin pack leaves out bases the other side is known to have, which is how a fetch avoids resending them. `git index-pack` refuses it as it stands, because every object in a pack needs an entry in the index. `--fix-thin` reads the missing bases out of the local object store and appends them, producing a complete pack — at the cost of holding those bases twice until the next repack.
 ```
 
@@ -610,15 +598,11 @@ explanation: |
 id: packs-keep-files
 question: "What does `pack-abc123.keep` next to a pack do?"
 options:
-  - id: a
-    text: "It stops `git repack` and `git gc` from rewriting or deleting that pack"
+  - text: "It stops `git repack` and `git gc` from rewriting or deleting that pack"
     correct: true
-  - id: b
-    text: "It marks the pack as the preferred base for future delta searches"
-  - id: c
-    text: "It records that the pack has been verified, so `git fsck` can skip it"
-  - id: d
-    text: "It keeps the pack's objects loaded in memory between commands"
-explanation: |
+  - text: "It marks the pack as the preferred base for future delta searches"
+  - text: "It records that the pack has been verified, so `git fsck` can skip it"
+  - text: "It keeps the pack's objects loaded in memory between commands"
+explain: |
   `git index-pack --keep=<reason>` writes the file and puts the reason inside it. A fetch in progress uses one so a concurrent `gc` cannot delete the pack it is still writing; an administrator might use one to pin a large archival pack that is already well compressed. Removing the file is the whole of unpinning it — nothing else refers to it.
 ```

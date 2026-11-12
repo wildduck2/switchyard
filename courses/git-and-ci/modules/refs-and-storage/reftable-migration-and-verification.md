@@ -584,16 +584,12 @@ solution: |
 id: reftable-what-records-the-choice
 question: "A repository has been migrated to reftable. What on disk tells an older Git not to touch it?"
 options:
-  - id: a
-    text: "`core.repositoryformatversion` is 1 and `extensions.refstorage` is set, and a Git that does not know the extension refuses the repository"
+  - text: "`core.repositoryformatversion` is 1 and `extensions.refstorage` is set, and a Git that does not know the extension refuses the repository"
     correct: true
-  - id: b
-    text: "The `.git/reftable` directory, which older versions skip"
-  - id: c
-    text: "The stub `HEAD` pointing at an invalid ref name"
-  - id: d
-    text: "Nothing — older versions read reftable as an empty ref store"
-explanation: |
+  - text: "The `.git/reftable` directory, which older versions skip"
+  - text: "The stub `HEAD` pointing at an invalid ref name"
+  - text: "Nothing — older versions read reftable as an empty ref store"
+explain: |
   Format version 1 is the mechanism that lets a repository declare extensions, and the rule is that a Git which does not recognise an extension must refuse the repository rather than guess. Without it, an old client would see an empty `refs` directory and no `packed-refs` and conclude the repository has no branches, which is the failure mode the version bump exists to prevent.
 ```
 
@@ -601,16 +597,12 @@ explanation: |
 id: reftable-dry-run-leftover
 question: "`git refs migrate --ref-format=reftable --dry-run` succeeded. What is the state of the repository?"
 options:
-  - id: a
-    text: "Unchanged in format, with the built store left in a `ref_migration` directory inside `.git` for you to inspect or delete"
+  - text: "Unchanged in format, with the built store left in a `ref_migration` directory inside `.git` for you to inspect or delete"
     correct: true
-  - id: b
-    text: "Migrated, because a dry run converts and then converts back"
-  - id: c
-    text: "Unchanged, with nothing written anywhere"
-  - id: d
-    text: "Unchanged, with the new store written outside the repository in a temporary directory"
-explanation: |
+  - text: "Migrated, because a dry run converts and then converts back"
+  - text: "Unchanged, with nothing written anywhere"
+  - text: "Unchanged, with the new store written outside the repository in a temporary directory"
+explain: |
   The dry run does the whole conversion into a directory beside the real store, reports where it put it, and stops. The repository still reports its old format. Nothing removes that directory for you, so a dry run on a real repository should be followed by deleting it — otherwise the next person to look in `.git` finds a second ref store and has to work out which one is live.
 ```
 
@@ -618,16 +610,12 @@ explanation: |
 id: reftable-what-breaks
 question: "After a migration to reftable, which of these is most likely to break?"
 options:
-  - id: a
-    text: "A deployment script that reads `.git/refs/heads/main` directly to find the deployed commit"
+  - text: "A deployment script that reads `.git/refs/heads/main` directly to find the deployed commit"
     correct: true
-  - id: b
-    text: "`git push`, because the wire protocol carries the storage format"
-  - id: c
-    text: "Annotated tags, because reftable cannot store a tag object name"
-  - id: d
-    text: "The working tree, because the migration rewrites the index"
-explanation: |
+  - text: "`git push`, because the wire protocol carries the storage format"
+  - text: "Annotated tags, because reftable cannot store a tag object name"
+  - text: "The working tree, because the migration rewrites the index"
+explain: |
   Every command that goes through Git keeps working, because the backend sits below all of them, and the protocol never carried a storage format in the first place. What breaks is code that bypasses Git and reads the files: a script catting a ref file, a prompt parsing `packed-refs`, a tool globbing `.git/logs`. Replace those with `git rev-parse`, `git for-each-ref` and `git reflog` before migrating, not after.
 ```
 
@@ -635,15 +623,11 @@ explanation: |
 id: reftable-table-stack
 question: "Why does each `git update-ref` in a reftable repository add a table to `tables.list` instead of modifying the existing one?"
 options:
-  - id: a
-    text: "Tables are append-only, so a write is a new table and a compaction merges them later"
+  - text: "Tables are append-only, so a write is a new table and a compaction merges them later"
     correct: true
-  - id: b
-    text: "Because `tables.list` has a one-line-per-command format required by the specification"
-  - id: c
-    text: "Because each table can hold only one ref"
-  - id: d
-    text: "Because the previous table is locked by the reflog"
-explanation: |
+  - text: "Because `tables.list` has a one-line-per-command format required by the specification"
+  - text: "Because each table can hold only one ref"
+  - text: "Because the previous table is locked by the reflog"
+explain: |
   The append-only stack is the whole design: a transaction writes one new table and adds one line to `tables.list`, so a batch of ref updates is atomic without locking the entire store, and no existing bytes are rewritten. Reads consult the stack newest-first. Compaction with `git refs optimize` merges the stack back down, which is the cost that the files format pays on every pack instead.
 ```

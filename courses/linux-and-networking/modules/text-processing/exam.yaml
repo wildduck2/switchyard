@@ -1,0 +1,498 @@
+id: text-processing-exam
+title: "[[text-processing]] exam: Text processing"
+intro: |
+  The practical part asks you to turn a Windows export into UTF-8 and list the cities in it, to count the words in a list of files whose names have spaces while keeping the errors apart, and to turn a list of byte counts into a report people can read, biggest first.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-sr-order-swap
+    question: '`ls /etc/hostname /nowhere 2>&1 > all.txt` still prints the error on the terminal, and `all.txt` holds only `/etc/hostname`. Why?'
+    options:
+      - '`2>&1` only works at the end of a command line'
+      - text: 'The shell does redirections left to right: `2>&1` pointed errors at the terminal, where output still went, and only then did `>` move output to the file'
+        correct: true
+      - '`ls` printed the error before `all.txt` was opened'
+      - '`>` emptied `all.txt` after the error had been written to it'
+    explain: '`2>&1` copies whatever descriptor 1 points at when the shell reaches it. Written first, it copies the terminal; `> all.txt 2>&1` moves output first and then sends errors after it. The order of the redirections decides, not the order the program writes in.'
+
+  - id: e-sr-noclobber
+    question: 'After `set -o noclobber`, `echo oops > fruit.txt` fails with `bash: fruit.txt: cannot overwrite existing file`. Which command replaces what is in `fruit.txt` anyway?'
+    options:
+      - '`echo oops >> fruit.txt`'
+      - '`echo oops > ./fruit.txt`'
+      - '`echo oops 1> fruit.txt`'
+      - text: '`echo oops >| fruit.txt`'
+        correct: true
+    explain: '`>|` overwrites even with `noclobber` on. `>>` still works, but it adds to the end and keeps what is there; `./fruit.txt` is the same file and `1>` the same as `>`, so both are refused.'
+
+  - id: e-sr-fd3
+    question: '`progress.sh` writes its progress with `echo "fetching" >&3`. Run as `./progress.sh`, it prints `./progress.sh: 2: 3: Bad file descriptor`. What makes it work?'
+    options:
+      - text: 'Opening descriptor 3 for it on the command line, as in `./progress.sh 3> progress.log`'
+        correct: true
+      - 'Running it with `bash`, since `sh` has no descriptors above 2'
+      - 'Changing `>&3` to `>3` in the script'
+      - 'Running it with `sudo`, since descriptors above 2 belong to root'
+    explain: 'A program starts with the descriptors the shell opened for it, normally only 0, 1 and 2. `3> progress.log` opens 3 as well, and the progress lines go to the file. `>3` would write to a file named `3`.'
+
+  - id: e-sr-discard-errors
+    kind: command
+    question: 'Run `ls /etc/hostname /nowhere` so that its list shows on the terminal and its error message is thrown away.'
+    accept:
+      - ls /etc/hostname /nowhere 2> /dev/null
+      - ls /etc/hostname /nowhere 2>/dev/null
+    pattern: '^ls /etc/hostname /nowhere 2> ?/dev/null$'
+    explain: '`2>` redirects standard error, and `/dev/null` takes whatever is written to it and keeps nothing. `> /dev/null` would throw away the list and keep the error.'
+
+  - id: e-sr-count-stdin
+    kind: command
+    question: 'Print how many lines `lines.txt` has as a bare number, with no file name after it, by redirecting the file into `wc`.'
+    accept:
+      - wc -l < lines.txt
+    pattern: '^(wc (-l|--lines) ?< ?lines\.txt|< ?lines\.txt wc (-l|--lines))$'
+    explain: 'With `<` the shell opens the file as standard input, so `wc` never learns its name and prints only `3`. `wc -l lines.txt` opens the file itself and prints `3 lines.txt`.'
+
+  - id: e-pd-pipefail
+    question: '`set -o pipefail; ls /nowhere | wc -l; echo $?` prints the error, then `0`, then `2`. What is the `2`?'
+    options:
+      - 'The number of lines `wc` counted'
+      - 'The number of commands in the pipeline'
+      - text: 'The exit status of `ls`: with `pipefail`, a pipeline returns the status of the last command in it that failed'
+        correct: true
+      - 'The descriptor the error was written to'
+    explain: 'Without `pipefail` the status of a pipeline is that of its last command, here `wc`, which succeeded. `wc` printed the `0` itself, because no line came through the pipe; `${PIPESTATUS[@]}` would show each stage, `2 0`.'
+
+  - id: e-pd-stderr-pipe
+    question: '`ls /etc/hostname /nowhere | wc -l` prints the error message and then `1`. Why 1?'
+    options:
+      - '`wc -l` does not count the last line'
+      - text: 'Only standard output goes into the pipe; the error went straight to the terminal'
+        correct: true
+      - '`ls` stopped at the first name it could not find'
+      - '`wc` counted the error, but not the file name'
+    explain: 'A pipe joins descriptor 1 of one command to descriptor 0 of the next, and descriptor 2 is still the terminal. `2>&1 |`, or `|&` in Bash, sends both through, and `wc` prints `2`.'
+
+  - id: e-pd-buffer
+    question: 'In `( sh slow.sh | tr a-z A-Z > up.txt & sleep 1; wc -c < up.txt; wait )`, `slow.sh` prints `one` at once, but a second later `up.txt` still has 0 bytes. Why?'
+    options:
+      - text: '`tr` writes to a file, not a terminal, so it keeps its output in a buffer until the buffer is full or `tr` ends'
+        correct: true
+      - '`slow.sh` has not printed anything after one second'
+      - '`wc -c` cannot read a file that another program has open'
+      - '`>` empties `up.txt` again each time a line comes in'
+    explain: 'Printing to a pipe or a file, most programs write their output a few kilobytes at a time. `stdbuf -oL tr a-z A-Z` makes `tr` write each line as it goes, and the same test then prints `4`; `tr` had read `one` long before.'
+
+  - id: e-pd-procsub
+    question: '`wc -l <(seq 5) <(seq 3)` prints `5 /dev/fd/63` and `3 /dev/fd/62`. What are those two names?'
+    options:
+      - 'Temporary files Bash saved the output of each `seq` in'
+      - 'Descriptors of the terminal that `wc` opened'
+      - text: 'Names Bash gave to pipes from each `seq`, so that `wc` can open the output of a command as if it were a file'
+        correct: true
+      - 'Named pipes that Bash made with `mkfifo`'
+    explain: 'Process substitution runs the command and passes a `/dev/fd` name for the reading end of its pipe. Nothing is saved anywhere, which is also why `wc` padded the numbers: a pipe has no size to tell it how wide they could get.'
+
+  - id: e-pd-tee
+    kind: command
+    question: 'With one pipeline, print the lines of `visits.txt` sorted and save the same sorted lines in `sorted.txt`.'
+    accept:
+      - sort visits.txt | tee sorted.txt
+    pattern: '^(sort visits\.txt|sort < ?visits\.txt|cat visits\.txt ?\| ?sort) ?\| ?tee sorted\.txt$'
+    explain: '`tee` copies its standard input to each file it is given and to its standard output. `sort visits.txt > sorted.txt` would save the lines and print nothing.'
+
+  - id: e-xa-arg-max
+    question: '`ls $(seq 500000) > /dev/null` fails with `Argument list too long`, but `seq 500000 | xargs echo | wc -l` prints `26`. What does the 26 tell you?'
+    options:
+      - '`xargs` dropped 26 numbers that did not fit'
+      - '`xargs` ran 26 copies of `echo` at the same time'
+      - text: '`xargs` ran `echo` 26 times, each time with as many numbers as fit under the limit on a command line'
+        correct: true
+      - '`echo` printed 26 numbers on each line'
+    explain: 'The kernel limits the size of one command line, `getconf ARG_MAX` bytes. `xargs` fills each command line up to its own limit and then starts another, so all 500000 numbers were printed, one `echo` to a line. The commands run one after another unless `-P` says otherwise.'
+
+  - id: e-xa-null
+    question: 'Why does `find docs -name ''*.txt'' -print0 | xargs -0 wc -c` handle every file name, when `find docs -name ''*.txt'' | xargs wc -c` does not?'
+    options:
+      - '`-print0` makes `find` leave out names with spaces'
+      - '`-0` makes `xargs` run `wc` once for each file'
+      - '`-print0` and `-0` quote each name the way the shell would'
+      - text: 'The names are separated by a NUL byte, which no file name can contain, so spaces, quotes and newlines in a name stay part of it'
+        correct: true
+    explain: 'Plain `xargs` splits its input at blanks and newlines and treats quotes as special. With a NUL between names nothing else is special. `-0` still puts as many names on each command line as fit.'
+
+  - id: e-xa-replace
+    question: '`xargs -t -I {} touch {}.log < names.txt` prints `touch alpha.log`, `touch beta.log` and `touch gamma.log`. What did `-I {}` do?'
+    options:
+      - text: 'It ran `touch` once for each input line, with the line put wherever `{}` stands'
+        correct: true
+      - 'It made `xargs` ask before running each command'
+      - 'It added `.log` to every name that had no extension'
+      - 'It ran the three `touch` commands at the same time'
+    explain: 'Without `-I`, `xargs` would put all three names at the end of one `touch`. `-t` only printed each command before running it; the `.log` came from the `{}.log` in the command.'
+
+  - id: e-xa-parallel
+    kind: command
+    question: 'With `xargs`, compress each file named in `logs.txt` (one name per line, no spaces) with `gzip`: one file to each `gzip`, four `gzip`s at a time.'
+    accept:
+      - xargs -P 4 -n 1 gzip < logs.txt
+      - xargs -n 1 -P 4 gzip < logs.txt
+    pattern: '^(cat logs\.txt ?\| ?xargs ((-P ?4|--max-procs[= ]4) (-n ?1|--max-args[= ]1|-L ?1)|(-n ?1|--max-args[= ]1|-L ?1) (-P ?4|--max-procs[= ]4)) gzip|xargs ((-P ?4|--max-procs[= ]4) (-n ?1|--max-args[= ]1|-L ?1)|(-n ?1|--max-args[= ]1|-L ?1) (-P ?4|--max-procs[= ]4)) gzip ?< ?logs\.txt)$'
+    explain: '`-n 1` gives each command one argument and `-P 4` runs up to four commands at once. Without `-n 1`, `xargs` would hand all the names to one `gzip`, and `-P 4` would have nothing to share out.'
+
+  - id: e-vp-chop
+    question: 'The lines of `wide.csv` are wider than the screen, and `less` wraps each one over several screen lines. Which command keeps each line on one screen line, cut at the edge?'
+    options:
+      - '`less -N wide.csv`'
+      - '`less -FX wide.csv`'
+      - text: '`less -S wide.csv`'
+        correct: true
+      - '`less +F wide.csv`'
+    explain: '`-S` chops long lines instead of wrapping them, and the Right and Left arrows move the view sideways. `-N` numbers the lines, `-FX` quits when the text fits, and `+F` follows a growing file.'
+
+  - id: e-vp-fx
+    question: '`short.txt` has three lines. What does `less -FX short.txt` do?'
+    options:
+      - 'Opens the three lines on a full screen and waits for `q`'
+      - 'Waits for more lines to be added to the file, like `tail -f`'
+      - 'Prints the lines with their numbers'
+      - text: 'Prints the three lines and quits at once, leaving them on the terminal'
+        correct: true
+    explain: '`-F` quits when the text fits on one screen, and `-X` leaves it on the terminal instead of clearing it, so `less -FX` acts like `cat` for short output. Git sets `LESS=FRX` for its pager for that reason.'
+
+  - id: e-vp-hexdump
+    question: 'For the same file, `hexdump -C` prints `68 c3 a9 6c 6c 6f 0d 0a`, but plain `hexdump` prints `c368 6ca9 6f6c 0a0d`. Why are the bytes swapped?'
+    options:
+      - 'Plain `hexdump` reads the file as UTF-16'
+      - text: 'Plain `hexdump` prints the bytes in pairs, second byte first, the order the processor keeps two-byte numbers in; `-C` prints one byte at a time'
+        correct: true
+      - 'The file starts with a byte-order mark'
+      - 'Plain `hexdump` prints the file from its end'
+    explain: 'Both show the same eight bytes: `c368` is `68 c3` read as one two-byte number. The file has no byte-order mark, as `68`, the `h`, comes first. Use `-C` or `hd` for files.'
+
+  - id: e-vp-od
+    kind: command
+    question: 'With `od`, show each byte of `word.txt` as a character, or as an escape such as `\r` where it is not printable.'
+    accept:
+      - od -c word.txt
+    pattern: '^od (-c|-t ?c) (< ?)?word\.txt$'
+    explain: '`od -c` prints printable bytes as themselves, the usual escapes as `\r` and `\n`, and other bytes as three octal digits, such as `303 251` for `é`. `-t x1` would print every byte in hexadecimal instead.'
+
+  - id: e-vp-watch
+    kind: command
+    question: 'Rerun `df -h` every 5 seconds on a full screen, until you press Ctrl-C.'
+    accept:
+      - watch -n 5 df -h
+      - watch -n 5 'df -h'
+    pattern: '^watch (-n ?5|--interval[= ]5) (''df -h''|"df -h"|df -h)$'
+    explain: '`watch` clears the screen, runs the command, and runs it again every `-n` seconds, 2 if not told. Quoting the command matters only when it has a pipe or a redirection that `watch` should run.'
+
+  - id: e-cj-default-tab
+    question: '`cut -f 2 staff.csv` prints every line of the CSV file whole. Why?'
+    options:
+      - text: 'With no `-d`, `cut` splits at tabs; the lines have none, and a line without the delimiter is printed whole'
+        correct: true
+      - '`cut` counts fields from 0, so `-f 2` is past the end'
+      - '`cut` cannot split files whose names end in `.csv`'
+      - 'Field 2 is the rest of the line after the first comma'
+    explain: '`-d ,` splits at commas. `-s` leaves out the lines that have no delimiter instead of printing them, which is why `cut -s -f 2 staff.csv` prints nothing.'
+
+  - id: e-cj-spaces
+    question: '`spaced.txt` holds `ana   ops`, with three spaces. `cut -d '' '' -f 2 spaced.txt` prints an empty line. Why?'
+    options:
+      - '`cut` cannot use a space as its delimiter'
+      - 'Field 2 is the spaces themselves, which the terminal does not show'
+      - text: 'Every single space ends a field, so field 2 is the empty text between the first space and the second'
+        correct: true
+      - '`-d '' ''` means a tab to `cut`'
+    explain: '`cut` never treats a run of delimiters as one, and `cat -A` shows the line as only `$`. `tr -s '' '' < spaced.txt | cut -d '' '' -f 2` squeezes each run of spaces to one first and prints `ops`.'
+
+  - id: e-cj-join-v
+    question: '`people-sorted.txt` holds `101 ana`, `102 ben`, `103 cai` and `104 eli`, and `pay.txt` holds `101 5200`, `102 6100`, `104 4900` and `105 3000`. `join -v 1 people-sorted.txt pay.txt` prints `103 cai`. What does that line say?'
+    options:
+      - 'cai is the only person both files agree on'
+      - 'cai is in `pay.txt` but not in `people-sorted.txt`'
+      - '103 is the line number of cai in the output'
+      - text: 'cai, 103, is in the first file, and the second has no line for 103'
+        correct: true
+    explain: '`-v 1` prints only the lines of file 1 that found no partner. `-v 2` prints those of file 2, `105 3000`, and `-a 1` prints the pairs together with file 1''s unpaired lines.'
+
+  - id: e-cj-split-whole
+    question: '`split -b 200K big.txt` cut the line `35985` into `35` at the end of one piece and `985` at the start of the next. Which command makes pieces of at most 200K that each end at the end of a line?'
+    options:
+      - '`split -n l/3 big.txt`'
+      - text: '`split -C 200K big.txt`'
+        correct: true
+      - '`split -l 200 big.txt`'
+      - '`split -d -b 200K big.txt`'
+    explain: '`-C` fills each piece with as many whole lines as fit in the size. `-n l/3` keeps lines whole too, but makes three pieces of whatever size that takes; `-l` counts lines, not bytes, and `-d` only changes the suffixes.'
+
+  - id: e-cj-passwd-shell
+    kind: command
+    question: 'Print the login name and the shell of every account in `/etc/passwd`: fields 1 and 7, still separated by a colon.'
+    accept:
+      - 'cut -d : -f 1,7 /etc/passwd'
+      - 'cut -d: -f1,7 /etc/passwd'
+    pattern: '^cut ((-d ?(:|'':''|":")|--delimiter[= ](:|'':''|":")) (-f ?1,7|--fields[= ]1,7)|(-f ?1,7|--fields[= ]1,7) (-d ?(:|'':''|":")|--delimiter[= ](:|'':''|":"))) (< ?)?/etc/passwd$'
+    explain: '`-d :` sets the delimiter and `-f 1,7` picks the fields; `cut` prints them with the same delimiter between them. Without `-d`, `cut` would look for tabs and print each line whole.'
+
+  - id: e-cj-column
+    kind: command
+    question: 'Print `staff.csv` as a table with its columns lined up, splitting the fields at the commas.'
+    accept:
+      - column -t -s , staff.csv
+      - column -t -s, staff.csv
+    pattern: '^column ((-t|--table) (-s ?(,|'',''|",")|--separator[= ](,|'',''|","))|(-s ?(,|'',''|",")|--separator[= ](,|'',''|",")) (-t|--table)|-ts ?(,|'',''|",")) staff\.csv$'
+    explain: '`-t` makes a table and `-s ,` says where the fields end. Without `-s`, `column -t` splits at spaces and tabs, and each line of `staff.csv` is one field.'
+
+  - id: e-tf-glob
+    question: 'In a folder that holds a file named `l`, `echo hello | tr [:lower:] [:upper:]` fails with `tr: misaligned [:upper:] and/or [:lower:] construct`. What went wrong?'
+    options:
+      - text: 'Unquoted, `[:lower:]` is a glob that matched the file `l`, so `tr` got `l` instead of the class'
+        correct: true
+      - '`tr` needs `-c` to use a class'
+      - 'The classes are written `[lower]` and `[upper]`'
+      - '`hello` holds a character that has no capital'
+    explain: '`[:lower:]` matches any one-character name made of `:`, `l`, `o`, `w`, `e` or `r`. Quoted, `tr ''[:lower:]'' ''[:upper:]''` gets the class whatever the folder holds; in a folder with no such file the unquoted form only seems to work.'
+
+  - id: e-tf-pad
+    question: 'Why does `echo abc | tr abc x` print `xxx`?'
+    options:
+      - '`tr` changes the word `abc` into `x` and repeats it'
+      - '`x` stands for any letter in a set'
+      - '`tr` squeezes each run of letters into one'
+      - text: 'The second set is shorter, so GNU `tr` repeats its last character until it is as long as the first'
+        correct: true
+    explain: '`tr` changes single characters, never strings: `a`, `b` and `c` each became `x`. Squeezing is `-s`, and it would have left one `x`.'
+
+  - id: e-tf-round
+    question: '`numfmt --to=iec 1025` prints `1.1K`, though 1025 bytes is barely over 1K. Why?'
+    options:
+      - '`iec` counts 1000 bytes to a K'
+      - text: '`numfmt` rounds away from zero unless told otherwise, as `ls -lh` does; `--round=nearest` prints `1.0K`'
+        correct: true
+      - '`numfmt` always shows one decimal place more than it needs'
+      - '`numfmt` reads 1025 as an octal number'
+    explain: '1025 is 1.001 K of 1024 bytes, and rounding up gives the next tenth, `1.1K`. `iec` is the one that counts 1024 to a K; `si` counts 1000.'
+
+  - id: e-tf-unexpand
+    question: '`printf ''        eight\n    four\n'' | unexpand | cat -A` prints `^Ieight$` and `    four$`. Why did the four spaces stay spaces?'
+    options:
+      - '`unexpand` only changes the first line it reads'
+      - '`unexpand` changes the spaces after the text, not before it'
+      - text: 'Tab stops are every 8 columns unless told otherwise, and four spaces do not reach the first one; `-t 4` sets stops every 4 columns'
+        correct: true
+      - '`cat -A` shows a short tab as spaces'
+    explain: 'A tab moves to the next stop, so only blanks that reach a stop can become one. By default `unexpand` changes only the blanks at the start of a line; `-a` changes those after the text as well.'
+
+  - id: e-tf-digits
+    kind: command
+    question: 'With `tr`, print only the digits in `phone.txt`, keeping its newlines.'
+    accept:
+      - tr -cd '[:digit:]\n' < phone.txt
+    pattern: '^(tr (-cd|-dc|-c -d|-d -c) (''\[:digit:\]\\n''|"\[:digit:\]\\n"|''\\n\[:digit:\]''|''0-9\\n''|"0-9\\n"|''\\n0-9'') ?< ?phone\.txt|cat phone\.txt ?\| ?tr (-cd|-dc|-c -d|-d -c) (''\[:digit:\]\\n''|"\[:digit:\]\\n"|''\\n\[:digit:\]''|''0-9\\n''|"0-9\\n"|''\\n0-9''))$'
+    explain: '`-c` takes every character not in the set, and `-d` deletes them, so the set lists what stays: the digits and `\n`. Leave the `\n` out and the digits of every line run together on one.'
+
+  - id: e-sc-human
+    question: '`sizes.txt` holds `1.5K`, `200`, `3M`, `2G` and `12K`. Why does `sort -h` put them in order of size, when `sort -n` does not?'
+    options:
+      - text: '`-h` reads the `K`, `M` and `G` after a number; `-n` stops at the letter and compares only `1.5`, `200`, `3`, `2` and `12`'
+        correct: true
+      - '`-h` sorts the lines by how many characters they have'
+      - '`-n` sorts in reverse unless `-r` is given'
+      - '`-h` compares the lines as version numbers'
+    explain: '`sort -h` gives `200`, `1.5K`, `12K`, `3M`, `2G`, the sizes `du -h` and `ls -lh` print. `-n` put `1.5K` first and `200` last, by the numbers alone; version numbers are `-V`.'
+
+  - id: e-sc-stable
+    question: 'Lines with the same first field come out in a different order with `sort -k 1,1` and with `sort -s -k 1,1`. What does `-s` change?'
+    options:
+      - 'It sorts by the first field, where `-k 1,1` alone sorts by the whole line'
+      - text: 'Lines whose keys tie stay in their input order, instead of being compared whole as a last resort'
+        correct: true
+      - 'It leaves out the lines whose keys repeat'
+      - 'It sorts the key as a number'
+    explain: 'Both sort by the first field. When two lines tie on it, plain `sort` compares the whole lines to break the tie, and `-s`, stable, turns that last comparison off. `-u` is the option that leaves out repeats.'
+
+  - id: e-sc-uniq-d
+    question: '`sort requests.txt | uniq -c` prints `3 GET /`, `2 GET /about` and `1 POST /login`. What does `sort requests.txt | uniq -d` print?'
+    options:
+      - '`POST /login`'
+      - '`GET /`, `GET /` and `GET /about`: the copies after the first'
+      - text: '`GET /` and `GET /about`, once each'
+        correct: true
+      - '`GET /about`, the only line that appears exactly twice'
+    explain: '`-d` prints one copy of each line that repeats, however many times. `-u` prints only the lines that do not repeat, here `POST /login`.'
+
+  - id: e-sc-bytes-chars
+    question: '`hello.txt` holds `héllo world`. `wc hello.txt` prints `1 2 13`, but `wc -m hello.txt` prints `12`. Why the difference?'
+    options:
+      - '`-m` leaves out the newline'
+      - text: 'The third number is bytes, and `é` is two bytes in UTF-8; `-m` counts characters'
+        correct: true
+      - '`-m` leaves out the space between the words'
+      - 'Plain `wc` counts the file name too'
+    explain: 'Both counts include the newline: 11 characters you see and the newline make 12 characters, and the second byte of `é` makes 13 bytes. `-c` is the option for bytes.'
+
+  - id: e-sc-by-salary
+    kind: command
+    question: '`staff.csv` holds lines such as `ana,ops,5200`: name, team and salary. Print it sorted by salary as a number, the highest first.'
+    accept:
+      - sort -t , -k 3,3nr staff.csv
+      - sort -t, -k3,3nr staff.csv
+      - sort -t , -k 3,3 -nr staff.csv
+    pattern: '^sort (-t ?(,|'',''|",") -k ?3(,3)?(nr|rn)|-k ?3(,3)?(nr|rn) -t ?(,|'',''|",")|-t ?(,|'',''|",") -k ?3(,3)? (-nr|-rn|-n -r|-r -n)|-t ?(,|'',''|",") (-nr|-rn|-n -r|-r -n) -k ?3(,3)?|(-nr|-rn|-n -r|-r -n) -t ?(,|'',''|",") -k ?3(,3)?|(-nr|-rn|-n -r|-r -n) -k ?3(,3)? -t ?(,|'',''|",")|-k ?3(,3)? -t ?(,|'',''|",") (-nr|-rn|-n -r|-r -n)|-k ?3(,3)? (-nr|-rn|-n -r|-r -n) -t ?(,|'',''|",")) staff\.csv$'
+    explain: '`-t ,` splits the fields at commas, `-k 3,3` makes the third the key, and `n` and `r` compare it as a number, highest first. Without `-t`, `sort` splits at blanks, and each line is one field.'
+
+  - id: e-sc-count-lines
+    kind: command
+    question: 'Print each different line of `requests.txt` once, with the number of times it appears.'
+    accept:
+      - sort requests.txt | uniq -c
+    pattern: '^(sort requests\.txt|sort < ?requests\.txt|cat requests\.txt ?\| ?sort) ?\| ?uniq (-c|--count)$'
+    explain: '`uniq` only joins lines that repeat the one before them, so `sort` puts the repeats together first. `uniq -c requests.txt` alone would count the runs, not the lines.'
+
+  - id: e-ec-interpreter
+    question: '`./run.sh` fails with `bash: ./run.sh: /bin/sh^M: bad interpreter: No such file or directory`, yet `/bin/sh` exists. Why?'
+    options:
+      - text: 'The first line ends in a carriage return, so the program asked for is `/bin/sh` followed by that character, and no file is called that'
+        correct: true
+      - '`run.sh` is not executable'
+      - '`/bin/sh` cannot run scripts saved in UTF-8'
+      - 'The first line has to be `#!/bin/bash`'
+    explain: '`^M` is how the message shows the carriage return of a Windows line ending. `tr -d ''\r''` removes them and the script runs. The kernel did start to run the file, so it was executable.'
+
+  - id: e-ec-no-euro
+    question: '`euro.txt` holds `price €5` in UTF-8. `iconv -f UTF-8 -t ISO-8859-1 euro.txt` stops with `illegal input sequence at position 6`. Why?'
+    options:
+      - '`euro.txt` is not valid UTF-8'
+      - '`iconv` cannot write ISO-8859-1'
+      - 'Position 6 is the newline, which ISO-8859-1 has no byte for'
+      - text: 'Latin-1 has no `€`, and its bytes start at position 6; ISO-8859-15 has it, and `//TRANSLIT` writes a look-alike'
+        correct: true
+    explain: 'Positions count bytes from 0, and `price ` takes 0 to 5. The input is fine UTF-8; the target lacks the character, and `-c` would drop it instead.'
+
+  - id: e-ec-bom
+    question: '`cat -A bom.csv` prints `M-oM-;M-?name,city$`. What are the characters before `name`?'
+    options:
+      - 'A carriage return, which `cat -A` shows as three characters'
+      - 'The bytes of `name` in UTF-16'
+      - text: 'The three bytes of a byte-order mark, `ef bb bf`, which Windows programs put at the start of UTF-8 files they save'
+        correct: true
+      - 'Spaces, which `cat -A` shows as `M-`'
+    explain: '`cat -A` shows each byte above 127 as `M-` and a character, and a carriage return as `^M`. `file` reports `UTF-8 (with BOM)`, and `tail -c +4` copies the file without the three bytes.'
+
+  - id: e-ec-mime
+    kind: command
+    question: 'With `file`, print what `latin1.txt` holds as a MIME type, with its character set.'
+    accept:
+      - file -i latin1.txt
+    pattern: '^file (-i|--mime|-bi|-ib|-b -i|-i -b) latin1\.txt$'
+    explain: '`-i` prints `text/plain; charset=iso-8859-1` in place of the words `ISO-8859 text`. The character set is a guess from the bytes: a file does not say which encoding it uses.'
+
+practical:
+  tasks:
+    - id: p-windows-export
+      title: A Windows export
+      goal: |
+        `/home/learner/lab/exam-export/export.csv` came from a Windows program: its fields are separated by semicolons, its text is in ISO-8859-1, and its lines end in CRLF. Write `export-utf8.csv` beside it, with the same lines in UTF-8, each ending in a plain newline.
+
+        Then write `cities.txt`, also in UTF-8 with plain newlines: each city in the file once, sorted, without the header.
+      hints:
+        - '`file` and `cat -A` show what you have; `iconv` converts the characters, and `tr` can delete one.'
+        - 'The city is the third field. Leave out the header line before you cut it.'
+        - 'One option of `sort` drops the repeats.'
+      folder: /home/learner/lab/exam-export
+      setup: |
+        [ -d /home/learner/lab/exam-export ] || { mkdir -p /home/learner/lab/exam-export && printf 'id;name;city\r\n1;Jos\351;M\341laga\r\n2;Ana Mu\361oz;Logro\361o\r\n3;Ren\351e;M\341laga\r\n4;J\374rgen;K\366ln\r\n' > /home/learner/lab/exam-export/export.csv; }
+      checks:
+        - name: export-utf8.csv holds every line in UTF-8, with no carriage returns
+          run: |
+            cd /home/learner/lab/exam-export && iconv -f UTF-8 -t UTF-8 export-utf8.csv && grep -c "$(printf '\r')" export-utf8.csv
+          expect: |
+            id;name;city
+            1;José;Málaga
+            2;Ana Muñoz;Logroño
+            3;Renée;Málaga
+            4;Jürgen;Köln
+            0
+        - name: cities.txt lists each city once, sorted, in UTF-8, with no carriage returns
+          run: |
+            cd /home/learner/lab/exam-export && iconv -f UTF-8 -t UTF-8 cities.txt && grep -c "$(printf '\r')" cities.txt
+          expect: |
+            Köln
+            Logroño
+            Málaga
+            0
+      solution: |
+        cd ~/lab/exam-export
+        file export.csv
+        iconv -f ISO-8859-1 -t UTF-8 export.csv | tr -d '\r' > export-utf8.csv
+        tail -n +2 export-utf8.csv | cut -d ';' -f 3 | sort -u > cities.txt
+        cat export-utf8.csv cities.txt
+
+    - id: p-word-counts
+      title: Words in a list of files
+      goal: |
+        `/home/learner/lab/exam-wordcount/wanted.txt` names some of the files in `docs`, one per line, and some of the names have spaces in them. One of the files it names no longer exists.
+
+        Write `counts.txt` in the same folder, with a line for each file in the list that exists: the number of words in it and its name as `wanted.txt` gives it, the way `wc -w` prints them for one file. Put the file with the most words first, and no total line. The error message about the missing file goes in `errors.txt`, so that `counts.txt` holds none.
+      hints:
+        - '`xargs` reads the names on its standard input, but splits them at spaces unless it is told to split only at newlines.'
+        - 'Given one file at a time, `wc` prints no total.'
+        - 'Errors go to descriptor 2, which has a redirection of its own, and `sort` has an option for numbers and one for the reverse order.'
+      folder: /home/learner/lab/exam-wordcount
+      setup: |
+        [ -d /home/learner/lab/exam-wordcount ] || { mkdir -p /home/learner/lab/exam-wordcount/docs && cd /home/learner/lab/exam-wordcount && printf 'Plan the move to the new servers\n' > docs/plan.txt && printf 'Release notes\nFixed the login page\nFaster search\n' > 'docs/release notes.txt' && printf 'buy cables\ncall the bank\n' > 'docs/to do.txt' && printf 'An early draft that nobody asked for\n' > docs/draft.txt && printf 'docs/to do.txt\ndocs/old.txt\ndocs/release notes.txt\ndocs/plan.txt\n' > wanted.txt; }
+      checks:
+        - name: counts.txt has the three files that exist, the most words first, and no total
+          run: |
+            sed 's/^ *//' /home/learner/lab/exam-wordcount/counts.txt
+          expect: |
+            8 docs/release notes.txt
+            7 docs/plan.txt
+            5 docs/to do.txt
+        - name: errors.txt holds one error, about docs/old.txt
+          run: |
+            cd /home/learner/lab/exam-wordcount && wc -l < errors.txt && grep -c -F docs/old.txt errors.txt
+          expect: |
+            1
+            1
+      solution: |
+        cd ~/lab/exam-wordcount
+        cat wanted.txt
+        xargs -d '\n' -n 1 wc -w < wanted.txt 2> errors.txt | sort -rn > counts.txt
+        cat counts.txt errors.txt
+
+    - id: p-disk-report
+      title: A disk report people can read
+      goal: |
+        `/home/learner/lab/exam-disk/usage.txt` lists folders with the bytes each one takes: a number, a space and a path on each line. Write `report.txt` in the same folder with the same folders, the biggest first, each size written in powers of 1024 the way `ls -lh` writes them, such as `512K` or `3.0G`, and the paths lined up in one column with spaces, not tabs.
+      hints:
+        - 'Sort while the sizes are still plain numbers, or use the option of `sort` that reads `K`, `M` and `G`.'
+        - '`numfmt` converts one field of each line and leaves the rest alone.'
+        - '`column` lines fields up with spaces.'
+      folder: /home/learner/lab/exam-disk
+      setup: |
+        [ -d /home/learner/lab/exam-disk ] || { mkdir -p /home/learner/lab/exam-disk && printf '524288 /home/ana\n3221225472 /srv/backups\n104857600 /var/log\n1536 /etc\n73400320 /opt/tools\n' > /home/learner/lab/exam-disk/usage.txt; }
+      checks:
+        - name: report.txt has every folder, the biggest first, in K, M and G
+          run: |
+            tr -s ' ' < /home/learner/lab/exam-disk/report.txt | sed 's/^ //'
+          expect: |
+            3.0G /srv/backups
+            100M /var/log
+            70M /opt/tools
+            512K /home/ana
+            1.5K /etc
+        - name: the paths start in the same column, and report.txt has no tabs
+          run: |
+            f=/home/learner/lab/exam-disk/report.txt; test -s $f && awk '{ print index($0, "/") }' $f | sort -u | wc -l && grep -c "$(printf '\t')" $f
+          expect: |
+            1
+            0
+      solution: |
+        cd ~/lab/exam-disk
+        cat usage.txt
+        sort -rn usage.txt | numfmt --to=iec --field=1 | column -t > report.txt
+        cat report.txt

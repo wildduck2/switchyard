@@ -789,7 +789,7 @@ question: What does the one status byte on a `ReadyForQuery` message tell the cl
 options:
   - text: Whether the session is idle, in a transaction block, or in a failed transaction block
     correct: true
-    explain: The three values are `I`, `T` and `E`. The trace showed `I` after the handshake, `T` inside a `begin`, `E` after an error, and `I` again after the `rollback`, which is how a driver knows the transaction state without asking.
+    why: The three values are `I`, `T` and `E`. The trace showed `I` after the handshake, `T` inside a `begin`, `E` after an error, and `I` again after the `rollback`, which is how a driver knows the transaction state without asking.
   - text: Whether the last statement succeeded
     why: That is the difference between `CommandComplete` and `ErrorResponse`; `ReadyForQuery` arrives after both.
   - text: How many rows the last statement returned
@@ -804,7 +804,7 @@ question: Why does the server send fifteen `ParameterStatus` messages before the
 options:
   - text: They are the settings a client cannot interpret a result without, such as `client_encoding`, `DateStyle` and `integer_datetimes`
     correct: true
-    explain: The list is fixed in the server. The server also sends a fresh one whenever such a setting changes mid-session, so a driver that cached `client_encoding` finds out that a `set` invalidated it.
+    why: The list is fixed in the server. The server also sends a fresh one whenever such a setting changes mid-session, so a driver that cached `client_encoding` finds out that a `set` invalidated it.
   - text: They are every setting in `pg_settings` whose value is not the default
     why: There are hundreds of settings; fifteen specific ones are sent, chosen because a client needs them.
   - text: The client asked for them in the startup packet
@@ -819,7 +819,7 @@ question: In the `RowDescription` for a `text` column the type length field read
 options:
   - text: The two byte field spelling `-1`, which is what the catalogue stores for a variable length type
     correct: true
-    explain: The catalogue stores a `typlen` of `-1` for `text`. The protocol's length field is two bytes and unsigned, so `-1` prints as `65535`, while the four byte signed type modifier on the same line printed `-1` honestly.
+    why: The catalogue stores a `typlen` of `-1` for `text`. The protocol's length field is two bytes and unsigned, so `-1` prints as `65535`, while the four byte signed type modifier on the same line printed `-1` honestly.
   - text: The maximum length of a `text` value
     why: A `text` column has no declared maximum, and the field here is a width rather than a limit.
   - text: The number of bytes the value took on the wire
@@ -834,7 +834,7 @@ question: One `Query` message carried `insert into t values (1); select nosuchco
 options:
   - text: Several statements in one `Query` run in one implicit transaction, so an error anywhere in the string rolls back everything in it
     correct: true
-    explain: The `CommandComplete` for the insert was sent before the error, so the client was told both things. The `ReadyForQuery` that followed said `I` rather than `E`, because the server opened and closed that implicit transaction inside the one message.
+    why: The `CommandComplete` for the insert was sent before the error, so the client was told both things. The `ReadyForQuery` that followed said `I` rather than `E`, because the server opened and closed that implicit transaction inside the one message.
   - text: The insert never ran; the server parses the whole string before executing any of it
     why: Its `CommandComplete` with `INSERT 0 1` is in the trace, so it ran and reported a row.
   - text: The error left the session in a failed transaction, and the insert will be committed when it ends
@@ -849,7 +849,7 @@ question: An `ErrorResponse` carries `S`, `V`, `C`, `M`, `P`, `F`, `L` and `R`. 
 options:
   - text: The sqlstate in `C`, because the message text is translated and rewritten between versions
     correct: true
-    explain: The message in `M` is for people. `S` is localised and `V` is the same severity unlocalised, so `V` is comparable but says only how bad it is. `F`, `L` and `R` are the server's own source file, line and function, which change when the server is recompiled - which is why regress mode masks them to `"SSSS"`.
+    why: The message in `M` is for people. `S` is localised and `V` is the same severity unlocalised, so `V` is comparable but says only how bad it is. `F`, `L` and `R` are the server's own source file, line and function, which change when the server is recompiled - which is why regress mode masks them to `"SSSS"`.
   - text: The message in `M`, because it is the only field that says what went wrong
     why: It says it in prose, in the server's configured language, and the wording changes between releases.
   - text: The routine name in `R`, because it identifies the check that failed
@@ -864,7 +864,7 @@ question: A SCRAM connection added five messages to the handshake. What crossed 
 options:
   - text: Two nonces, the salt, the iteration count, the client's proof and the server's signature - never the password
     correct: true
-    explain: The server offers mechanisms, the client sends a nonce, the server answers with its own nonce plus the salt and iterations, the client sends a proof computed from the password and both nonces, and the server sends a signature proving it also knew the verifier. Regress mode printed every payload as `'BBBB'`.
+    why: The server offers mechanisms, the client sends a nonce, the server answers with its own nonce plus the salt and iterations, the client sends a proof computed from the password and both nonces, and the server sends a signature proving it also knew the verifier. Regress mode printed every payload as `'BBBB'`.
   - text: The password, encrypted with the server's certificate
     why: This cluster has `ssl` off and the exchange still worked; SCRAM does not encrypt the connection and never sends the password.
   - text: The password, hashed once with the role name as salt
@@ -879,7 +879,7 @@ question: What is the eight byte `SSLRequest` with a body of `1234 5679`, and wh
 options:
   - text: A request to encrypt the connection, sent before the startup packet, whose body is the number 80877103 in the field where a version would go
     correct: true
-    explain: The value cannot be a real protocol version, which is how the server tells the two apart when reading the first bytes of a connection. The reply is one byte, `N` for no and `S` for yes. With `sslmode=prefer` the client carried on unencrypted; with `require` the client is the one that treated `N` as fatal.
+    why: The value cannot be a real protocol version, which is how the server tells the two apart when reading the first bytes of a connection. The reply is one byte, `N` for no and `S` for yes. With `sslmode=prefer` the client carried on unencrypted; with `require` the client is the one that treated `N` as fatal.
   - text: The protocol version 12.34, requested by clients that want encryption
     why: It is one 32 bit number printed as two halves, deliberately outside the range of any version.
   - text: A message sent after authentication to upgrade the connection
@@ -894,7 +894,7 @@ question: Asking for `gssencmode=require` failed with zero messages in the trace
 options:
   - text: The connection failed in the client, before any bytes were sent
     correct: true
-    explain: libpq needed a Kerberos credential cache, found none, and gave up without opening the connection. Every refusal from the server - `28P01`, `28000`, `3D000` - arrives as an `ErrorResponse`, so a trace with messages in it means the server made the decision.
+    why: libpq needed a Kerberos credential cache, found none, and gave up without opening the connection. Every refusal from the server - `28P01`, `28000`, `3D000` - arrives as an `ErrorResponse`, so a trace with messages in it means the server made the decision.
   - text: The server closed the connection without saying anything
     why: Then the startup packet would be in the trace as a sent message.
   - text: GSSAPI messages are not traced by libpq
@@ -909,7 +909,7 @@ question: The Python driver's statement appeared in the server log on an `execut
 options:
   - text: It used the extended query protocol, parsing the statement and binding the parameter separately rather than putting the value into the string
     correct: true
-    explain: A `statement` line is what the log writes for a `Query` message. An `execute` line is what it writes for the extended protocol, which is why the logged text still contains `$1` - the value never entered the statement at all.
+    why: A `statement` line is what the log writes for a `Query` message. An `execute` line is what it writes for the extended protocol, which is why the logged text still contains `$1` - the value never entered the statement at all.
   - text: It ran a server side prepared statement created earlier with `prepare`
     why: The name `<unnamed>` is the unnamed statement itself, created and discarded for this execution.
   - text: It used a different protocol version from libpq
@@ -953,7 +953,6 @@ options:
 id: p-mf-one-connection-message-by-message
 title: "One connection, message by message"
 folder: /home/learner/lab/mf-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mf-t1
   cd /home/learner/lab/mf-t1
@@ -1187,7 +1186,6 @@ checks:
 id: p-mf-transaction-state-two-statements-and-the-fields
 title: "Transaction state, two statements, and the fields of an error"
 folder: /home/learner/lab/mf-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mf-t2
   cd /home/learner/lab/mf-t2
@@ -1382,7 +1380,6 @@ checks:
 id: p-mf-authentication-encryption-and-the-other-engines
 title: "Authentication, encryption, and the other engines"
 folder: /home/learner/lab/mf-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mf-t3
   cd /home/learner/lab/mf-t3

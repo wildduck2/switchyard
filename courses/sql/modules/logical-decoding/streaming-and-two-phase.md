@@ -907,7 +907,7 @@ question: What does the fourth argument of pg_create_logical_replication_slot de
 options:
   - text: Whether the slot decodes a prepared transaction at the prepare rather than at its commit
     correct: true
-    explain: It sets the slot's two_phase flag, which the catalog reports along with the position from which prepares count. The flag can only be given when the slot is created, which is why two-phase has to be asked for before there is anything to decode.
+    why: It sets the slot's two_phase flag, which the catalog reports along with the position from which prepares count. The flag can only be given when the slot is created, which is why two-phase has to be asked for before there is anything to decode.
   - text: Whether the slot is temporary
     why: That is the third argument. A temporary slot disappears with the session that made it, which is a different lesson's subject entirely.
   - text: Whether the slot streams large transactions
@@ -922,7 +922,7 @@ question: A transaction was prepared and then committed with COMMIT PREPARED. Wh
 options:
   - text: The whole transaction as an ordinary one, at the moment of the commit prepared
     correct: true
-    explain: The default rule holds, which is that a transaction is released at its commit. The prepare is invisible and so is the delay before it, so from the consumer's side a two-phase transaction is one that took a while to commit.
+    why: The default rule holds, which is that a transaction is released at its commit. The prepare is invisible and so is the delay before it, so from the consumer's side a two-phase transaction is one that took a while to commit.
   - text: Nothing, because the transaction was never committed in the ordinary sense
     why: It was committed, with COMMIT PREPARED, and that is a commit record like any other. The slot produced three lines for it in the lesson.
   - text: The changes at the prepare, and a commit line later
@@ -937,7 +937,7 @@ question: A two-phase slot was read after a prepared transaction had been rolled
 options:
   - text: The decoder discards the changes of a transaction it already knows was aborted, and the reading happened after the rollback
     correct: true
-    explain: A consumer reading live would have been given the insert at the prepare and then told to roll it back. Reading late, it is told to roll back a prepare it never received, which is harmless and is what a consumer that has been down has to cope with.
+    why: A consumer reading live would have been given the insert at the prepare and then told to roll it back. Reading late, it is told to roll back a prepare it never received, which is harmless and is what a consumer that has been down has to cope with.
   - text: A rollback prepared removes the changes from the log
     why: Nothing removes anything from the write-ahead log. The records are still there and would still be read on a crash recovery; the decoder simply declines to hand over changes of a transaction that did not happen.
   - text: The changes were handed over earlier to a different slot
@@ -952,7 +952,7 @@ question: Reading a two-phase pgoutput slot gave four messages for a prepared tr
 options:
   - text: The commit prepared, as its own message with its own tag
     correct: true
-    explain: The four at prepare time are a begin that belongs to a prepare, the relation, the insert and the prepare itself. The commit prepared arrives later as one more message of thirty-four bytes with a tag of its own, and a rollback prepared would arrive with a different tag again.
+    why: The four at prepare time are a begin that belongs to a prepare, the relation, the insert and the prepare itself. The commit prepared arrives later as one more message of thirty-four bytes with a tag of its own, and a rollback prepared would arrive with a different tag again.
   - text: A second copy of the relation message
     why: The relation is sent once per decoding session and referred to by number afterwards, which the previous lesson measured. Nothing re-sends it at the commit.
   - text: A keepalive
@@ -967,7 +967,7 @@ question: A two thousand row transaction was read with the decoding memory limit
 options:
   - text: The decoder wrote the transaction to temporary files under the slot's directory and handed it over whole at its commit
     correct: true
-    explain: The reading looked exactly like any other, with the same count of rows and nothing to say anything had happened. The slot's statistics recorded one spilled transaction, five spills and a quarter of a megabyte, which is the only place the work is visible.
+    why: The reading looked exactly like any other, with the same count of rows and nothing to say anything had happened. The slot's statistics recorded one spilled transaction, five spills and a quarter of a megabyte, which is the only place the work is visible.
   - text: The read failed with an out-of-memory error
     why: The limit is not a ceiling on what can be decoded. It is the point at which the decoder starts writing to disk instead of holding more in memory.
   - text: The transaction was handed over in blocks as it was read
@@ -982,7 +982,7 @@ question: The same transaction was then read with streaming turned on. What chan
 options:
   - text: The spill counters went to zero and the stream counters took their place
     correct: true
-    explain: The five spills became five streamed blocks. The work did not disappear, it moved from the publisher's temporary files to bytes sent to the consumer, which is why the two sets of counters answer the same question about where the pressure is being handled.
+    why: The five spills became five streamed blocks. The work did not disappear, it moved from the publisher's temporary files to bytes sent to the consumer, which is why the two sets of counters answer the same question about where the pressure is being handled.
   - text: Both sets of counters rose, because streaming spills as well
     why: A streamed block is sent rather than stored, so there is nothing to write to disk. The measurement in the lesson shows zeros on the spill side after the streamed read.
   - text: The total transaction count fell
@@ -997,7 +997,7 @@ question: A streaming consumer was running when a transaction wrote forty-one th
 options:
   - text: Blocks of changes as they happened, then one line saying the transaction was aborted, for rows that never existed
     correct: true
-    explain: More than a thousand row changes were handed over and withdrawn by a single line, and a count of the table afterwards finds none of them. A consumer that had been applying them as they arrived has to be able to undo all of it, which is the cost of the feature in one measurement.
+    why: More than a thousand row changes were handed over and withdrawn by a single line, and a count of the table afterwards finds none of them. A consumer that had been applying them as they arrived has to be able to undo all of it, which is the cost of the feature in one measurement.
   - text: Nothing, because the transaction never committed
     why: That is what a consumer without streaming would have received, and it is what the default protects. Streaming is the decision to be told before the outcome is known.
   - text: The changes, and then nothing further
@@ -1012,7 +1012,7 @@ question: Inside a streamed transaction that did commit, a savepoint was rolled 
 options:
   - text: Both halves of the transaction, one abort line for the abandoned half, and a commit, so part of what it applied has to be undone
     correct: true
-    explain: The decoder had no way of knowing the second half was about to be abandoned, so it streamed it. The rows to keep are the ones written before the savepoint, and the abandoned ones were handed over, counted and cancelled by a single line.
+    why: The decoder had no way of knowing the second half was about to be abandoned, so it streamed it. The rows to keep are the ones written before the savepoint, and the abandoned ones were handed over, counted and cancelled by a single line.
   - text: Only the half that survived, because the publisher filters the rest
     why: The publisher cannot filter what it has already sent, and it sent the second half before the savepoint was rolled back. Both halves are in the consumer's file.
   - text: An abort, and then nothing, because the transaction was treated as abandoned
@@ -1027,7 +1027,7 @@ question: What does MySQL do with an external prepared transaction and with a tr
 options:
   - text: It writes the rows and the prepare into the log at prepare time with no setting to ask for it, and writes nothing at all for a rolled-back transaction
     correct: true
-    explain: A replica therefore applies and prepares a transaction nobody has committed, on every server with a binary log, while a transaction that was abandoned leaves the log the same length it was. The decision about what the log holds was taken when the log was written.
+    why: A replica therefore applies and prepares a transaction nobody has committed, on every server with a binary log, while a transaction that was abandoned leaves the log the same length it was. The decision about what the log holds was taken when the log was written.
   - text: It writes both at commit, so a replica never sees either
     why: The measurement shows the insert and the prepare in the log while the table still has no row. The prepare is in the log at the moment of the prepare.
   - text: It needs a flag on the replica to receive prepares
@@ -1040,7 +1040,6 @@ options:
 id: st-prepare
 title: Two slots, and one prepared transaction
 folder: /home/learner/lab/st-prepare
-timeout: 300
 setup: |
   d=/home/learner/lab/st-prepare
   mkdir -p "$d"
@@ -1111,7 +1110,6 @@ checks:
 id: st-stream
 title: Spilled to disk, or sent as it went
 folder: /home/learner/lab/st-stream
-timeout: 300
 setup: |
   d=/home/learner/lab/st-stream
   mkdir -p "$d"
@@ -1174,7 +1172,6 @@ checks:
 id: st-abort
 title: Changes that were handed over and withdrawn
 folder: /home/learner/lab/st-abort
-timeout: 300
 setup: |
   d=/home/learner/lab/st-abort
   mkdir -p "$d"

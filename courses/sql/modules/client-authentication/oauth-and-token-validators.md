@@ -784,7 +784,6 @@ checks:
     run: cd /home/learner/lab/ov-lab/set && test -s opts.txt && cat opts.txt
     expect: |
       {issuer=https://sso.task.test,scope=openid,validator=taskval}
-timeout: 300
 solution: |
   cd /home/learner/lab/ov-lab/set
   rm -f refused.txt error.txt inforce.txt opts.txt
@@ -845,7 +844,6 @@ checks:
     run: cd /home/learner/lab/ov-lab/args && test -s both.txt && cat both.txt
     expect: |
       map cannot be used in combination with delegate_ident_mapping
-timeout: 300
 solution: |
   cd /home/learner/lab/ov-lab/args
   rm -f bare.txt issuer.txt val.txt both.txt
@@ -904,7 +902,6 @@ checks:
     run: cd /home/learner/lab/ov-lab/lib && test -s magic.txt && cat magic.txt
     expect: |
       incompatible library "/home/learner/lab/ov-lab/lib/empty.so": missing magic block
-timeout: 300
 solution: |
   cd /home/learner/lab/ov-lab/lib
   rm -f noparam.txt quiet.txt missing.txt magic.txt

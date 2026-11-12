@@ -1193,7 +1193,7 @@ question: A BEFORE INSERT row trigger returns null for a row it does not like. W
 options:
   - text: The statement succeeds with a row count of zero and nothing on the error stream
     correct: true
-    explain: The reading shows the tag INSERT 0 0 with an exit status of zero and no message anywhere. The row is simply not there afterwards. That silence is the reason a trigger meant to refuse a row should raise an error instead, because the only evidence left is a row count almost no application reads.
+    why: The reading shows the tag INSERT 0 0 with an exit status of zero and no message anywhere. The row is simply not there afterwards. That silence is the reason a trigger meant to refuse a row should raise an error instead, because the only evidence left is a row count almost no application reads.
   - text: An error naming the trigger, with a non zero exit status
     why: Nothing was raised. The statement reported success, which is exactly what makes this behaviour dangerous.
   - text: A warning on the error stream and the row written anyway
@@ -1208,7 +1208,7 @@ question: Why can a trigger function not be called with a plain select?
 options:
   - text: The refusal comes from the compiler, which cannot decide what the row variables mean without a table
     correct: true
-    explain: The message says trigger functions can only be called as triggers and the context line says it was raised during compilation of the function, before any statement of the body ran. The declared result type is trigger precisely because the real row type depends on the table it is attached to and is not known when the function is written.
+    why: The message says trigger functions can only be called as triggers and the context line says it was raised during compilation of the function, before any statement of the body ran. The declared result type is trigger precisely because the real row type depends on the table it is attached to and is not known when the function is written.
   - text: Because it takes no arguments, and a call with no arguments is ambiguous
     why: The catalogue row shows zero arguments and that is not the problem. Plenty of ordinary functions take none.
   - text: Because the server revokes execute on it from everybody when it is created
@@ -1223,7 +1223,7 @@ question: Three row triggers are attached to the same table and event, named tg_
 options:
   - text: alpha, then bravo, then charlie, because the firing order is alphabetical by trigger name
     correct: true
-    explain: The notices come back in name order regardless of when each one was created. This is why production trigger names so often begin with a number, since a pair called 10_normalise and 20_audit keeps its order when somebody adds 15_something between them and a pair named after what they do does not.
+    why: The notices come back in name order regardless of when each one was created. This is why production trigger names so often begin with a number, since a pair called 10_normalise and 20_audit keeps its order when somebody adds 15_something between them and a pair named after what they do does not.
   - text: charlie, then alpha, then bravo, in creation order
     why: Creation order has no effect. The reading created charlie first and it fired last.
   - text: In oid order, which usually matches creation order
@@ -1238,7 +1238,7 @@ question: An AFTER UPDATE OF qty trigger is attached to a table, and a statement
 options:
   - text: Nothing, because the trigger fires only for statements that name that column
     correct: true
-    explain: The reading shows no notice at all from that update. The test is about the columns the statement names, not the values it changes, so an update setting qty to the value it already had would have fired it. This is the cheapest way of keeping an expensive trigger off the statements it has nothing to say about.
+    why: The reading shows no notice at all from that update. The test is about the columns the statement names, not the values it changes, so an update setting qty to the value it already had would have fired it. This is the cheapest way of keeping an expensive trigger off the statements it has nothing to say about.
   - text: It fires, because the row was rewritten even though no value changed
     why: The column list is checked before the trigger is considered, and that statement did not mention the column.
   - text: It fires, because an UPDATE OF list only restricts BEFORE triggers
@@ -1253,7 +1253,7 @@ question: Which of these three statements is accepted?
 options:
   - text: None of them, since a row trigger cannot be attached to a truncate, cannot be attached to a view, and cannot use the INSTEAD OF timing on a table
     correct: true
-    explain: All three are refused, each with a message of its own. Truncate does not visit rows at all, a view has no rows of its own for a row trigger to attach to, and a table cannot have its row operations replaced. Together they are the whole shape of the restriction.
+    why: All three are refused, each with a message of its own. Truncate does not visit rows at all, a view has no rows of its own for a row trigger to attach to, and a table cannot have its row operations replaced. Together they are the whole shape of the restriction.
   - text: The truncate one, because truncate is a statement that touches every row
     why: It is refused in as many words. Truncate replaces the files under the table rather than visiting rows.
   - text: The view one, because a view presents rows like a table does
@@ -1268,7 +1268,7 @@ question: An audit table is maintained by an AFTER row trigger. A truncate then 
 options:
   - text: Exactly what was in it before, because truncate fires no row triggers at all
     correct: true
-    explain: The reading shows three audit rows before the truncate and three after it, with the audited table empty. Everything went without a single trigger call. An audit table built from row triggers is therefore a record of what happened to the table one row at a time and not a record of what happened to the table.
+    why: The reading shows three audit rows before the truncate and three after it, with the audited table empty. Everything went without a single trigger call. An audit table built from row triggers is therefore a record of what happened to the table one row at a time and not a record of what happened to the table.
   - text: One extra row recording the truncate
     why: No trigger ran, so nothing was written. The count is unchanged.
   - text: One extra row for every row the truncate removed
@@ -1283,7 +1283,7 @@ question: An AFTER INSERT trigger on a table inserts another row into the same t
 options:
   - text: The trigger fires itself, reporting an increasing depth, until the condition stops holding
     correct: true
-    explain: The reading shows four notices at depths one to four from a single insert, and four rows in the table afterwards. Nothing turns this off, and the function that reports the depth is the usual way to write a body that must behave differently on a nested call. A body that recurses with no condition that eventually fails ends in a stack depth error naming the limit rather than the trigger.
+    why: The reading shows four notices at depths one to four from a single insert, and four rows in the table afterwards. Nothing turns this off, and the function that reports the depth is the usual way to write a body that must behave differently on a nested call. A body that recurses with no condition that eventually fails ends in a stack depth error naming the limit rather than the trigger.
   - text: One call, because a trigger is not re entered while it is running
     why: It is re entered. The depth reading counts four separate calls.
   - text: One call, because recursion is off by default and has to be turned on
@@ -1298,7 +1298,7 @@ question: A session sets session_replication_role to replica and inserts a row. 
 options:
   - text: Its tgenabled is O, which means it fires only for the origin role
     correct: true
-    explain: The four values are O for origin, which is the default, D for disabled, R for replica only and A for always. In the replica role only A and R fire, which is how a subscriber avoids running the same trigger twice, once where the row was written and once where it arrived. Enabling the trigger always changes the character to A and it then fires in both roles.
+    why: The four values are O for origin, which is the default, D for disabled, R for replica only and A for always. In the replica role only A and R fire, which is how a subscriber avoids running the same trigger twice, once where the row was written and once where it arrived. Enabling the trigger always changes the character to A and it then fires in both roles.
   - text: Because the replica role disables every trigger on every table
     why: Not every one. A trigger enabled always still fires, as the last reading shows.
   - text: Because the role may only be set by the replication worker
@@ -1313,7 +1313,7 @@ question: How does a MySQL BEFORE trigger refuse a row, and how does a SQLite on
 options:
   - text: MySQL raises a signal with a state of its own and SQLite calls raise with the abort form, since neither has a return value to withhold
     correct: true
-    explain: The MySQL body signals SQLSTATE 45000 and the client gets error 1644 with the body's own message. The SQLite body calls raise abort inside a select and the client gets status nineteen, which is the constraint violation code a failed check constraint also gives. Neither engine has the Postgres mechanism of returning the row, so neither can cancel one silently.
+    why: The MySQL body signals SQLSTATE 45000 and the client gets error 1644 with the body's own message. The SQLite body calls raise abort inside a select and the client gets status nineteen, which is the constraint violation code a failed check constraint also gives. Neither engine has the Postgres mechanism of returning the row, so neither can cancel one silently.
   - text: Both return null from the trigger body, exactly as Postgres does
     why: Neither has a return value in a trigger at all. MySQL assigns to new and SQLite has no function to return from.
   - text: MySQL returns false and SQLite returns zero
@@ -1326,7 +1326,6 @@ options:
 id: p-tr-catalogue
 title: "What a trigger is, and what the catalogue records"
 folder: /home/learner/lab/tr-catalogue
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tr-catalogue
   rm -f /home/learner/lab/tr-catalogue/server.txt /home/learner/lab/tr-catalogue/attach.txt /home/learner/lab/tr-catalogue/refuse.txt /home/learner/lab/tr-catalogue/order.txt
@@ -1531,7 +1530,6 @@ checks:
 id: p-tr-rows
 title: "The return value, the two row variables and recursion"
 folder: /home/learner/lab/tr-rows
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tr-rows
   rm -f /home/learner/lab/tr-rows/change.txt /home/learner/lab/tr-rows/veto.txt /home/learner/lab/tr-rows/sides.txt /home/learner/lab/tr-rows/depth.txt
@@ -1700,7 +1698,6 @@ checks:
 id: p-tr-engines
 title: "An audit table, disabling and the other two engines"
 folder: /home/learner/lab/tr-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tr-engines
   rm -f /home/learner/lab/tr-engines/audit.txt /home/learner/lab/tr-engines/enable.txt /home/learner/lab/tr-engines/mysql.txt /home/learner/lab/tr-engines/sqlite.txt

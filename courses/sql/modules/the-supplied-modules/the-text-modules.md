@@ -1516,7 +1516,7 @@ question: One text module installs thirty one functions, ten operators and two o
 options:
   - text: Whether a query can use the module through an index condition on its own operator, or only through an expression index
     correct: true
-    explain: An operator class is the thing that lets an access method store a value and answer a comparison on it, so a module with classes can be named in an index definition and its operator can be an index condition. A module with functions and no classes has to be indexed through an expression, which means the function must be immutable, and the operator doing the comparison has to come from somewhere else. The phonetic module gets its operator from the built in array class.
+    why: An operator class is the thing that lets an access method store a value and answer a comparison on it, so a module with classes can be named in an index definition and its operator can be an index condition. A module with functions and no classes has to be indexed through an expression, which means the function must be immutable, and the operator doing the comparison has to come from somewhere else. The phonetic module gets its operator from the built in array class.
   - text: Which of the two is trusted and can be installed by an ordinary role
     why: Both are trusted on this server, as the version listing shows. The flag depends on what the module reads and writes rather than on how many objects it creates.
   - text: Which of the two needs its library loaded before its functions work
@@ -1530,7 +1530,7 @@ question: A session installs the trigram module and then asks for its three sett
 options:
   - text: The settings are registered by the library's initialisation code, and installing an extension runs no library code at all
     correct: true
-    explain: An install statement runs a script of SQL declarations, which puts functions and operators and classes in the catalogue with a pointer to a shared object. Nothing maps that shared object into the backend. The first call to one of those functions makes the dynamic loader map it, the module's initialisation function runs, and that is what defines the settings. They are per backend, so a new session starts with none of them again.
+    why: An install statement runs a script of SQL declarations, which puts functions and operators and classes in the catalogue with a pointer to a shared object. Nothing maps that shared object into the backend. The first call to one of those functions makes the dynamic loader map it, the module's initialisation function runs, and that is what defines the settings. They are per backend, so a new session starts with none of them again.
   - text: The settings are only visible to a superuser until the module has been used
     why: The context column reads user, which means any role may read and set them in its own session. Before the library is loaded there is nothing to read at any privilege level, because the setting does not exist.
   - text: The install statement is transactional and the settings appear after the commit
@@ -1544,7 +1544,7 @@ question: A GIN index on a text column is refused with a message about there bei
 options:
   - text: The name of one of the two classes the module installed, because neither is marked as the default class for text in its access method
     correct: true
-    explain: The catalogue listing shows both classes with the default flag false. A default class is what lets you leave the class out of an index definition, and the module deliberately does not claim that position for text in either access method, because a trigram index is one of several things you might want. Naming the class fixes it, and the same is true of the GiST one.
+    why: The catalogue listing shows both classes with the default flag false. A default class is what lets you leave the class out of an index definition, and the module deliberately does not claim that position for text in either access method, because a trigram index is one of several things you might want. Naming the class fixes it, and the same is true of the GiST one.
   - text: The library, which has not been loaded into this backend yet
     why: The error came from the catalogue lookup for an operator class, which happens before any index code runs. A missing library gives an error from the dynamic loader naming the file.
   - text: The extension, which was installed into another schema
@@ -1558,7 +1558,7 @@ question: The same table, the same column and the same module, and only the GiST
 options:
   - text: Three of the GiST class's eleven strategies have a purpose of o, which marks them as ordering operators, and the GIN class has none
     correct: true
-    explain: The strategy listing for the GiST class shows eight search strategies and three ordering ones, and the three ordering ones are the distance operators. An ordering strategy is what an access method needs in order to return rows in distance order from inside the index scan, with no sort above it. The GIN class carries the same eight search strategies and nothing with purpose o, so there is no plan for it to produce.
+    why: The strategy listing for the GiST class shows eight search strategies and three ordering ones, and the three ordering ones are the distance operators. An ordering strategy is what an access method needs in order to return rows in distance order from inside the index scan, with no sort above it. The GIN class carries the same eight search strategies and nothing with purpose o, so there is no plan for it to produce.
   - text: The GiST class stores the whole string and the GIN class stores only hashes
     why: Neither stores the whole string. The GiST class stores a fixed length signature of the trigram set and the GIN class stores one integer per trigram, and both need a recheck against the heap.
   - text: The GiST index is smaller, so the planner prefers it
@@ -1572,7 +1572,7 @@ question: Two spellings of a word similarity test on the same two strings give t
 options:
   - text: The index answers the spelling whose left argument is the indexed column, and that spelling asks whether the query string appears inside the column
     correct: true
-    explain: The operator and its commutator are two catalogue entries and only one of them is in the class, so only one of them can be an index condition. The one in the class takes the indexed column on the left, and its meaning is that some extent of the left operand matches the whole of the right. For a column of documents and a short query that is the question you wanted. For a column of short names matched against a long phrase it is the opposite question, and the index cannot help with that at all.
+    why: The operator and its commutator are two catalogue entries and only one of them is in the class, so only one of them can be an index condition. The one in the class takes the indexed column on the left, and its meaning is that some extent of the left operand matches the whole of the right. For a column of documents and a short query that is the question you wanted. For a column of short names matched against a long phrase it is the opposite question, and the index cannot help with that at all.
   - text: Both spellings mean the same thing and the planner failed to commute one of them
     why: The counts are two hundred and one and zero on the same pair of strings, so they cannot be the same question. The commutator of the one that finds two hundred and one also finds two hundred and one, and that is the pair that means the same thing.
   - text: The index answers whichever spelling is written with the operator that has no angle bracket
@@ -1586,7 +1586,7 @@ question: A GiST trigram index is built with a signature of eight bytes and then
 options:
   - text: How many rows reach the recheck, and the size of the index, and never the answer
     correct: true
-    explain: The signature is a fixed length bit map of the trigram set, so a short one makes different strings collide and the index returns more candidate rows than it should. Every one of those candidates is then compared properly against the heap row by the recheck, which is why the answer is identical. What you are choosing is index size against wasted heap visits, which is a performance decision with no correctness risk attached to it.
+    why: The signature is a fixed length bit map of the trigram set, so a short one makes different strings collide and the index returns more candidate rows than it should. Every one of those candidates is then compared properly against the heap row by the recheck, which is why the answer is identical. What you are choosing is index size against wasted heap visits, which is a performance decision with no correctness risk attached to it.
   - text: How precise the similarity score is
     why: The score is computed from the real strings during the recheck, not from the signature. Nothing about the number the similarity function returns depends on how the index stored the row.
   - text: Which operators the index can answer
@@ -1600,7 +1600,7 @@ question: An index on the accent removing function is refused because the functi
 options:
   - text: The function reads a rules file that can be edited, so the wrapper promises that the file will not change under the built index, and keeping that promise is yours
     correct: true
-    explain: The dictionary behind the function reads a file from the server's dictionary data directory, and a function whose answer depends on a file cannot be immutable, because an index built today would be queried tomorrow with different values and nothing would notice. The wrapper declares immutable over the same function, which makes the promise on your behalf. The way to keep it is to rebuild the index if the rules file ever changes.
+    why: The dictionary behind the function reads a file from the server's dictionary data directory, and a function whose answer depends on a file cannot be immutable, because an index built today would be queried tomorrow with different values and nothing would notice. The wrapper declares immutable over the same function, which makes the promise on your behalf. The way to keep it is to rebuild the index if the rules file ever changes.
   - text: The function is slow, and the wrapper lets the planner cache its result
     why: Speed has nothing to do with it. An immutable declaration is a statement about whether the same input always gives the same output, and the planner's caching follows from that rather than the other way round.
   - text: The function can fail on some inputs, and the wrapper makes it strict so nulls are handled
@@ -1614,7 +1614,7 @@ question: One dictionary returns null for a token and another returns an empty a
 options:
   - text: The null means the dictionary declined it and the next dictionary in the chain gets it, and the empty array means it is a stop word and nothing gets it
     correct: true
-    explain: A configuration maps a token type to a chain of dictionaries, which is tried in order until one of them returns something other than null. Returning null is therefore how a dictionary says that this token is not its business. An empty array is a positive answer that the token is recognised and should produce no lexeme at all, which ends the chain and leaves the token out of the vector. The integer module's reject option exists to choose between those two outcomes for a long number.
+    why: A configuration maps a token type to a chain of dictionaries, which is tried in order until one of them returns something other than null. Returning null is therefore how a dictionary says that this token is not its business. An empty array is a positive answer that the token is recognised and should produce no lexeme at all, which ends the chain and leaves the token out of the vector. The integer module's reject option exists to choose between those two outcomes for a long number.
   - text: Both end the chain, and the difference is only in what the debug function prints
     why: A null does not end the chain, which is the whole reason the simple dictionary can sit at the end of a word chain and catch everything the synonym dictionary declined.
   - text: The null is an error that aborts the statement and the empty array is the normal case
@@ -1628,7 +1628,7 @@ question: The eight rows in the template catalogue cannot be used in a text sear
 options:
   - text: A dictionary has to be created from the template, which is one catalogue row holding the template plus a string of options
     correct: true
-    explain: A template is a pair of C functions, one that parses options and one that answers for a token, and it has no settings of its own. A dictionary is a row in the dictionary catalogue that names a template and carries an option string, and that string is the whole of its configuration. Altering a dictionary rewrites the string, which is why three alter statements leave one row with three options in it, and a configuration maps token types to chains of those rows.
+    why: A template is a pair of C functions, one that parses options and one that answers for a token, and it has no settings of its own. A dictionary is a row in the dictionary catalogue that names a template and carries an option string, and that string is the whole of its configuration. Altering a dictionary rewrites the string, which is why three alter statements leave one row with three options in it, and a configuration maps token types to chains of those rows.
   - text: The template has to be loaded with a load statement, after which it can be named in a configuration
     why: Nothing needs loading. The template's functions are in the catalogue already and the library behind them is mapped when they are first called.
   - text: The template has to be copied, in the way a configuration is copied from another configuration
@@ -1641,7 +1641,6 @@ options:
 id: p-tx-trigram
 title: "Six modules and the spelling an index can answer"
 folder: /home/learner/lab/text-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-1
   cd /home/learner/lab/text-1
@@ -1869,7 +1868,6 @@ checks:
 id: p-tx-gist
 title: "The signature, the distance and a phonetic index"
 folder: /home/learner/lab/text-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-2
   cd /home/learner/lab/text-2
@@ -2025,7 +2023,6 @@ checks:
 id: p-tx-dict
 title: "Two templates, a configuration and the other engines"
 folder: /home/learner/lab/text-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-3
   cd /home/learner/lab/text-3

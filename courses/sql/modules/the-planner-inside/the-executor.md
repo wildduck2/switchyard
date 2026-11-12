@@ -506,7 +506,7 @@ question: "What does the executor ask a plan node for?"
 options:
   - text: "Its next row, which the node produces by asking the same of its children as many times as it needs"
     correct: true
-    explain: "That is the whole protocol. Every node in every plan answers the same request, which is why the tree composes and why work stops when nobody asks again."
+    why: "That is the whole protocol. Every node in every plan answers the same request, which is why the tree composes and why work stops when nobody asks again."
   - text: "All of its rows, which it returns as a block"
     why: "Only blocking nodes materialise everything, and even they hand rows up one at a time."
   - text: "Its cost, so the executor can decide what to run"
@@ -521,7 +521,7 @@ question: "A LIMIT 5 over a sequential scan reports actual rows=5 on the scan. W
 options:
   - text: "They were never read, because the LIMIT stopped asking after five"
     correct: true
-    explain: "The scan has no idea a limit exists. It produced a row each time it was asked and was asked five times."
+    why: "The scan has no idea a limit exists. It produced a row each time it was asked and was asked five times."
   - text: "They were read and discarded by the LIMIT node"
     why: "Then the scan's actual rows would be twenty thousand. The counter is what the node produced."
   - text: "They were read but not counted, because the counter only counts returned rows"
@@ -536,7 +536,7 @@ question: "Why does the same LIMIT 5 read every row when an ORDER BY needs a sor
 options:
   - text: "A sort cannot produce its first row until it has read all of its input, so the node under it runs to completion"
     correct: true
-    explain: "That is what makes a sort a blocking node. The top-N method reduces the memory it keeps, not the rows it reads."
+    why: "That is what makes a sort a blocking node. The top-N method reduces the memory it keeps, not the rows it reads."
   - text: "Because LIMIT is applied after ORDER BY in the SQL standard, so the rows must all be fetched"
     why: "The ordering of clauses does not force the reading. A plan that gets order from an index reads five rows."
   - text: "Because the sort reads the table twice"
@@ -551,7 +551,7 @@ question: "An inner node of a nested loop reports actual rows=1.00 loops=10. How
 options:
   - text: "Ten, because actual rows is the average per loop"
     correct: true
-    explain: "Multiply by loops to get the total. That is the one piece of arithmetic EXPLAIN ANALYZE expects of you."
+    why: "Multiply by loops to get the total. That is the one piece of arithmetic EXPLAIN ANALYZE expects of you."
   - text: "One, and it was asked ten times for the same row"
     why: "Each loop is a fresh execution with a different parameter, producing its own row."
   - text: "Ten thousand, because loops multiply through the whole subtree"
@@ -566,7 +566,7 @@ question: "A Materialize node reports loops=10 while the sequential scan under i
 options:
   - text: "It buffered the scan's output on the first pass and replayed the buffer for the nine rescans"
     correct: true
-    explain: "That is what the node exists for. The join rescans a memory structure rather than re-running the child."
+    why: "That is what the node exists for. The join rescans a memory structure rather than re-running the child."
   - text: "The scan was cached by the buffer manager, so it did not need to run again"
     why: "The buffer cache saves I/O, not execution. Without the Materialize the scan node itself would run ten times."
   - text: "The counters are inconsistent because Materialize is not a real node"
@@ -581,7 +581,7 @@ question: "What is the difference between an InitPlan and a SubPlan in a report?
 options:
   - text: "An InitPlan is evaluated once before the plan above it starts; a SubPlan references the outer row and runs per row"
     correct: true
-    explain: "The loops count says which you are looking at, and a SubPlan with a large loops count is one of the most common slow plans there is."
+    why: "The loops count says which you are looking at, and a SubPlan with a large loops count is one of the most common slow plans there is."
   - text: "An InitPlan is a subquery in the FROM clause and a SubPlan is one in the WHERE clause"
     why: "Either can appear in either place. What matters is whether the subquery references the outer row."
   - text: "A SubPlan is always slower"
@@ -596,7 +596,7 @@ question: "Which of these buffers its whole input before returning a row?"
 options:
   - text: "A hash aggregate, which builds its entire hash table first"
     correct: true
-    explain: "Sorts, hash aggregates, hash join build sides and materialize nodes all block. The Batches line tells you whether the table fitted in memory."
+    why: "Sorts, hash aggregates, hash join build sides and materialize nodes all block. The Batches line tells you whether the table fitted in memory."
   - text: "A group aggregate reading an ordered input"
     why: "It emits a group as soon as the key changes, so it streams."
   - text: "An Append node"
@@ -611,7 +611,7 @@ question: "FETCH BACKWARD on a cursor declared without SCROLL raised an error. W
 options:
   - text: "Because not every plan can run in reverse, so backward fetch may need the server to buffer the result, which it only does when asked"
     correct: true
-    explain: "A scan and a sort can go backwards; a hash aggregate cannot. SCROLL is you accepting the cost of making it possible."
+    why: "A scan and a sort can go backwards; a hash aggregate cannot. SCROLL is you accepting the cost of making it possible."
   - text: "Because backward fetching is deprecated"
     why: "It works, and the hint tells you how to enable it."
   - text: "Because the cursor would have to re-run the whole query"
@@ -626,7 +626,7 @@ question: "What does WITH HOLD make the server do, and when?"
 options:
   - text: "Run the plan to completion at commit time and keep the rows, so the cursor outlives its transaction"
     correct: true
-    explain: "The snapshot cannot outlive the transaction, so the result is materialised instead, which makes the COMMIT itself expensive for a large result."
+    why: "The snapshot cannot outlive the transaction, so the result is materialised instead, which makes the COMMIT itself expensive for a large result."
   - text: "Keep the transaction open in the background"
     why: "The transaction really commits. That is the point."
   - text: "Re-run the query on the next fetch after the commit"
@@ -670,7 +670,6 @@ The other server engine reports the same rows and loops on a tree of iterators, 
 id: p-ex-counters-and-the-pull-model
 title: "Counters, and the pull model"
 folder: /home/learner/lab/ex-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-t1
   cd /home/learner/lab/ex-t1
@@ -783,7 +782,6 @@ checks:
 id: p-ex-cursors-and-blocking-nodes
 title: "Cursors, and blocking nodes"
 folder: /home/learner/lab/ex-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-t2
   cd /home/learner/lab/ex-t2
@@ -912,7 +910,6 @@ checks:
 id: p-ex-the-executor-in-the-others
 title: "The executor in the other engines"
 folder: /home/learner/lab/ex-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-t3
   cd /home/learner/lab/ex-t3

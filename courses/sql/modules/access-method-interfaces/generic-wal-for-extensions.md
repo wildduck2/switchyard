@@ -669,7 +669,7 @@ question: Why does an extension that writes pages have to use the Generic resour
 options:
   - text: The number that says which code replays a record is assigned in the server's source tree, and the routine that replays it has to be compiled into the server
     correct: true
-    explain: Recovery runs before any extension is loaded, so the replay routine cannot live in a shared library. One shared record type is the way out, and the census shows all twenty-two as built in.
+    why: Recovery runs before any extension is loaded, so the replay routine cannot live in a shared library. One shared record type is the way out, and the census shows all twenty-two as built in.
   - text: Extensions are not allowed to write to the write ahead log at all
     why: They are; a bloom index wrote a hundred records for a hundred rows in this lesson.
   - text: The log has run out of resource manager numbers
@@ -683,7 +683,7 @@ question: The first insert after a checkpoint wrote a record of 8302 bytes with 
 options:
   - text: The pages had already been imaged once since the checkpoint, and full page images are only needed for the first change to a page after one
     correct: true
-    explain: A torn page can only be repaired from an image, and after the first image every later change can be a delta against it, so the cost of a page image is paid once per page per checkpoint.
+    why: A torn page can only be repaired from an image, and after the first image every later change can be a delta against it, so the cost of a page image is paid once per page per checkpoint.
   - text: The second insert changed fewer rows
     why: Both statements inserted one row.
   - text: Compression was applied to the second record
@@ -697,7 +697,7 @@ question: Every generic record in this lesson reports a main data length of zero
 options:
   - text: A generic record says nothing except which blocks changed and which bytes in them changed
     correct: true
-    explain: Main data is where a record type keeps its own fields, such as the B-tree's two byte offset. A generic record has no fields of its own, so everything it carries hangs off a block reference.
+    why: Main data is where a record type keeps its own fields, such as the B-tree's two byte offset. A generic record has no fields of its own, so everything it carries hangs off a block reference.
   - text: The record is empty and does nothing at replay
     why: It carried thirty bytes of block data, which is what replay copies onto the page.
   - text: The main data was moved into the page image
@@ -711,7 +711,7 @@ question: In one window the B-tree record's description names a slot on a leaf p
 options:
   - text: The routine that would print a description for a generic record prints nothing, because there is nothing to say about the bytes that is not the page itself
     correct: true
-    explain: A description is written by the resource manager, and the one shared by every extension cannot describe what it does not understand. pg_waldump shows the same gap as desc with nothing after it.
+    why: A description is written by the resource manager, and the one shared by every extension cannot describe what it does not understand. pg_waldump shows the same gap as desc with nothing after it.
   - text: The description is stored in the record and this one was truncated
     why: Descriptions are generated when the record is read, not stored in it.
   - text: pg_walinspect cannot describe records written by extensions
@@ -725,7 +725,7 @@ question: One vacuum of a table with a bloom index on it produced twelve generic
 options:
   - text: A bloom vacuum has to read every page, because a signature file has no way to find the entries belonging to one row
     correct: true
-    explain: The method has no ordering and no row addresses to look up, so removing dead entries means scanning the whole index and rewriting what changed, one generic record per page.
+    why: The method has no ordering and no row addresses to look up, so removing dead entries means scanning the whole index and rewriting what changed, one generic record per page.
   - text: Vacuum always writes one record per page of every index
     why: A B-tree vacuum writes records only for the pages it changed, which is usually a small part of the index.
   - text: The twelve records are the table's own pruning
@@ -739,7 +739,7 @@ question: After a crash the unlogged table held no rows and its bloom index was 
 options:
   - text: Nothing about the relation's contents was ever written to the log, so there is no way to bring its pages to a consistent state
     correct: true
-    explain: The pages on disk may be half written and there are no records to replay over them, so recovery truncates the relation and leaves a valid empty one behind.
+    why: The pages on disk may be half written and there are no records to replay over them, so recovery truncates the relation and leaves a valid empty one behind.
   - text: Recovery dropped the relation because its index was damaged
     why: Both relations still exist, with their catalogue rows intact.
   - text: Unlogged relations are kept in memory and lost on shutdown
@@ -753,7 +753,7 @@ question: At wal_level minimal, a transaction that created a table, filled it an
 options:
   - text: A relation created in the same transaction that fills it is not logged, because nobody else can read it and an abort discards the file
     correct: true
-    explain: The server fsyncs the new file at commit instead of logging its contents. The exemption is about new files, which is why an insert into a table that existed before the transaction logs as usual.
+    why: The server fsyncs the new file at commit instead of logging its contents. The exemption is about new files, which is why an insert into a table that existed before the transaction logs as usual.
   - text: At minimal, index methods do not write to the log at all
     why: The hundred generic records in the second reading were written at minimal.
   - text: The bloom index was built without rows in it
@@ -767,7 +767,7 @@ question: A block reference carries the flags HAS_HOLE and APPLY. What do they m
 options:
   - text: The image left out the run of unused bytes in the middle of the page, and recovery should restore the image rather than patch what it finds
     correct: true
-    explain: Every page has its free space in the middle, between the line pointers and the tuples, so leaving it out costs nothing and saves most of a nearly empty page.
+    why: Every page has its free space in the middle, between the line pointers and the tuples, so leaving it out costs nothing and saves most of a nearly empty page.
   - text: The record has a hole in it and may be incomplete, so recovery should be careful
     why: The hole is in the page, not the record, and it is deliberate.
   - text: The page was removed from the relation and should be applied to the free space map
@@ -781,7 +781,7 @@ question: On MySQL, a rollback left two rows in a MyISAM table and none in an In
 options:
   - text: The log belongs to the storage engine, so an engine without one cannot undo anything and the server has nothing generic to offer it
     correct: true
-    explain: InnoDB brings a redo log, a doublewrite buffer and its own sequence numbers; MyISAM brings none, and the engine census reports yes to transactions on one row and no on the rest.
+    why: InnoDB brings a redo log, a doublewrite buffer and its own sequence numbers; MyISAM brings none, and the engine census reports yes to transactions on one row and no on the rest.
   - text: The rollback failed with an error that was not shown
     why: The statement succeeded; there was simply nothing to undo.
   - text: MyISAM tables are always written outside transactions by design of the server
@@ -823,7 +823,6 @@ options:
 id: p-gw-the-resource-managers-and-the-first-write
 title: "The resource managers, a whole page, and thirty bytes"
 folder: /home/learner/lab/gw-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gw-t1
   cd /home/learner/lab/gw-t1
@@ -963,7 +962,6 @@ checks:
 id: p-gw-a-hundred-rows-a-vacuum-and-the-crash
 title: "A hundred rows, a vacuum, the dump and the crash"
 folder: /home/learner/lab/gw-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gw-t2
   cd /home/learner/lab/gw-t2
@@ -1093,7 +1091,6 @@ checks:
 id: p-gw-unlogged-minimal-and-the-other-engines
 title: "An unlogged index, the one exemption, and the other two engines"
 folder: /home/learner/lab/gw-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gw-t3
   cd /home/learner/lab/gw-t3

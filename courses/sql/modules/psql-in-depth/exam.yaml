@@ -1529,7 +1529,6 @@ practical:
             0 true 42703
             1
             1 false 00000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-pd/one
         rm -f paths.txt status.txt vars.txt after.txt p.log
@@ -1611,7 +1610,6 @@ practical:
           run: cd /home/learner/lab/exam-pd/two && test -s refuse.txt && cat refuse.txt
           expect: |
             ERROR:  CREATE INDEX CONCURRENTLY cannot run inside a transaction block
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-pd/two
         rm -f three.txt include.txt gen.txt refuse.txt p.log
@@ -1707,7 +1705,6 @@ practical:
             ignore 0
             2
             ERROR:  skipped more than REJECT_LIMIT (1) rows due to data type incompatibility
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-pd/three
         rm -f priv.txt log.txt shape.txt bad.txt p.log
@@ -1815,7 +1812,6 @@ practical:
             (null)
             AA-1
             BB-2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-pd/four
         rm -f fmt.txt watch.txt editor.txt rc.txt p.log

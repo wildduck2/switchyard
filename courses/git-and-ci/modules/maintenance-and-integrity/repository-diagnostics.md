@@ -399,16 +399,12 @@ solution: |
 id: diag-which-to-attach
 question: "A maintainer asks for information about a repository you cannot share the contents of. Which collection is safe to attach without reading it first?"
 options:
-  - id: a
-    text: "`git repo info` and `git repo structure` — counts, sizes and layout, with no paths, identities, remotes or file names"
+  - text: "`git repo info` and `git repo structure` — counts, sizes and layout, with no paths, identities, remotes or file names"
     correct: true
-  - id: b
-    text: "`git diagnose --mode=stats`, because stats mode never copies files out of `.git`"
-  - id: c
-    text: "`git bugreport`, because it asks you to fill in the answers yourself"
-  - id: d
-    text: "Any of them — none of these commands reads repository configuration"
-explanation: |
+  - text: "`git diagnose --mode=stats`, because stats mode never copies files out of `.git`"
+  - text: "`git bugreport`, because it asks you to fill in the answers yourself"
+  - text: "Any of them — none of these commands reads repository configuration"
+explain: |
   The `git repo` subcommands print facts about shape and size and nothing else. A bug report is close behind and usually fine, but it still lists your enabled hooks and build details, so it deserves the read-through its own text asks for. Stats-mode diagnostics already carry the absolute path of the repository, and all-mode carries the config.
 ```
 
@@ -416,16 +412,12 @@ explanation: |
 id: diag-all-mode-objects
 question: "An all-mode diagnostics archive of a repository with two gigabytes of history comes out at a few hundred kilobytes. Why?"
 options:
-  - id: a
-    text: "`.git/objects` is not copied — the archive takes config, index, refs, logs and hooks, plus statistics about the objects"
+  - text: "`.git/objects` is not copied — the archive takes config, index, refs, logs and hooks, plus statistics about the objects"
     correct: true
-  - id: b
-    text: "The objects are included but deduplicated against the pack index"
-  - id: c
-    text: "All mode stores only objects changed in the last thirty days"
-  - id: d
-    text: "Zip compresses packs extremely well, since they are already delta-encoded"
-explanation: |
+  - text: "The objects are included but deduplicated against the pack index"
+  - text: "All mode stores only objects changed in the last thirty days"
+  - text: "Zip compresses packs extremely well, since they are already delta-encoded"
+explain: |
   All mode is about the repository's configuration and state, not its content. That keeps the archive small and keeps your file contents out of it, but everything that describes the work — branch names, the index's file list, hooks, remotes — is in there.
 ```
 
@@ -433,16 +425,12 @@ explanation: |
 id: diag-redaction-place
 question: "You find a password inside a diagnostics archive. What is the right fix?"
 options:
-  - id: a
-    text: "Change the repository so it no longer stores the credential, then collect a new archive"
+  - text: "Change the repository so it no longer stores the credential, then collect a new archive"
     correct: true
-  - id: b
-    text: "Unzip the archive, edit the config, zip it back up and send that"
-  - id: c
-    text: "Collect in stats mode instead, which never includes the config"
-  - id: d
-    text: "Send it anyway — the archive is only readable by the maintainer you send it to"
-explanation: |
+  - text: "Unzip the archive, edit the config, zip it back up and send that"
+  - text: "Collect in stats mode instead, which never includes the config"
+  - text: "Send it anyway — the archive is only readable by the maintainer you send it to"
+explain: |
   Editing the archive leaves the password where it was, so the next archive, the next backup and anybody with read access to the directory still has it. Moving the credential out of the URL and into a helper fixes the archive as a side effect. Stats mode avoids this particular leak but also avoids the information the maintainer asked for.
 ```
 
@@ -450,15 +438,11 @@ explanation: |
 id: diag-scan-step
 question: "Which command reviews a whole diagnostics archive for a string you must not share?"
 options:
-  - id: a
-    text: "`unzip -p <archive> \"*\" | grep -c <string>` — every entry written to standard output and searched in one pass"
+  - text: "`unzip -p <archive> \"*\" | grep -c <string>` — every entry written to standard output and searched in one pass"
     correct: true
-  - id: b
-    text: "`unzip -Z1 <archive> | grep <string>` — the entry listing contains each file's contents"
-  - id: c
-    text: "`git diagnose --check <string>`, which refuses to write an archive that matches"
-  - id: d
-    text: "`zipgrep` only; `unzip` cannot read entries without extracting them to disk"
-explanation: |
+  - text: "`unzip -Z1 <archive> | grep <string>` — the entry listing contains each file's contents"
+  - text: "`git diagnose --check <string>`, which refuses to write an archive that matches"
+  - text: "`zipgrep` only; `unzip` cannot read entries without extracting them to disk"
+explain: |
   `unzip -p` writes entries to standard output, and a wildcard selects all of them, so one pipeline reads the archive without unpacking it anywhere. `unzip -Z1` lists names only — useful for seeing *that* `.git/config` is in there, not for seeing what it says.
 ```

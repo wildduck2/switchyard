@@ -162,7 +162,7 @@ question: "What are the two ways to return a test database to a clean state betw
 options:
   - text: "Recreate the database from a template, or wrap each test in a transaction and roll it back; rolling back recreates nothing, so it is fast enough for thousands of tests."
     correct: true
-    explain: "Recreating is thorough but copies a database per test; rolling back undoes just the test's writes with one statement, which is why most frameworks use it by default."
+    why: "Recreating is thorough but copies a database per test; rolling back undoes just the test's writes with one statement, which is why most frameworks use it by default."
   - text: "Delete every row after each test, or truncate every table; truncate is faster."
     why: "Those are both forms of manual cleanup that miss schema and sequence state; the lesson's two approaches are recreate-from-template and transaction rollback."
   - text: "Run each test on its own cluster, or share one; sharing is faster."
@@ -177,7 +177,7 @@ question: "A test opens a transaction, inserts a row, asserts on it, then the ha
 options:
   - text: "Only the committed fixture: the insert lived inside the transaction and the rollback threw it away, so the next test starts from the clean state."
     correct: true
-    explain: "A transaction sees its own writes, so the test can assert on its insert; but the rollback undoes the whole transaction, and the insert never reached the committed database."
+    why: "A transaction sees its own writes, so the test can assert on its insert; but the rollback undoes the whole transaction, and the insert never reached the committed database."
   - text: "The inserted row, because the assertion read it successfully."
     why: "Reading a row inside the transaction does not commit it; the rollback still removes it, so it is not in the committed database."
   - text: "Nothing, because rollback empties the database."
@@ -192,7 +192,7 @@ question: "Why does the committed fixture survive the rollback while the test's 
 options:
   - text: "A rollback undoes only what its own transaction did, and the fixture was committed before the transaction began."
     correct: true
-    explain: "The test inserted and deleted inside the transaction; rollback undoes both. The fixture was committed earlier, outside the transaction, so it is untouched."
+    why: "The test inserted and deleted inside the transaction; rollback undoes both. The fixture was committed earlier, outside the transaction, so it is untouched."
   - text: "The fixture is stored in the template, not the database, so rollback cannot reach it."
     why: "The fixture rows are ordinary committed rows in the database; they survive because they are not part of the rolled-back transaction, not because they live elsewhere."
   - text: "Rollback preserves inserts but undoes deletes."
@@ -207,7 +207,7 @@ question: "Beyond avoiding a copy, what does the rollback approach keep that rec
 options:
   - text: "The connection and its session state: the same backend, temporary tables, prepared statements and session settings survive a rollback."
     correct: true
-    explain: "ROLLBACK resets the transaction, not the session. Recreating the database forces a new connection to the new database; rollback reuses the warm one, a large part of why it is fast."
+    why: "ROLLBACK resets the transaction, not the session. Recreating the database forces a new connection to the new database; rollback reuses the warm one, a large part of why it is fast."
   - text: "The committed fixture, which recreating would delete."
     why: "Recreating from the template restores the fixture too; what rollback additionally keeps is the live connection and its session state."
   - text: "The write-ahead log, which recreating truncates."
@@ -222,7 +222,7 @@ question: "The code under test runs its own BEGIN and COMMIT. How does the harne
 options:
   - text: "It maps the code's BEGIN to a SAVEPOINT and its COMMIT to a RELEASE SAVEPOINT, so the code's transaction nests inside the harness's instead of replacing it."
     correct: true
-    explain: "A released savepoint makes the code's writes visible to the rest of the outer transaction, just as a commit would, while the outer transaction stays open for the harness to roll back."
+    why: "A released savepoint makes the code's writes visible to the rest of the outer transaction, just as a commit would, while the outer transaction stays open for the harness to roll back."
   - text: "It ignores the code's COMMIT statement entirely."
     why: "Ignoring it would leave the code's transaction semantics wrong; the harness translates it to RELEASE SAVEPOINT so the code behaves as if it committed."
   - text: "It opens a second connection for the code's transaction."
@@ -237,7 +237,7 @@ question: "The code under test issues its own ROLLBACK to test an error path. Wh
 options:
   - text: "A bare ROLLBACK would abort the harness's wrapping transaction too; ROLLBACK TO SAVEPOINT undoes only the code's work and leaves the outer transaction open."
     correct: true
-    explain: "The savepoint absorbs the code's rollback: its rows are undone as it expects, but the outer transaction survives so the harness can still clean up the whole test at the end."
+    why: "The savepoint absorbs the code's rollback: its rows are undone as it expects, but the outer transaction survives so the harness can still clean up the whole test at the end."
   - text: "ROLLBACK TO SAVEPOINT commits the code's rows first, then removes them."
     why: "It commits nothing; it discards the work done since the savepoint while keeping the surrounding transaction intact."
   - text: "Because a plain ROLLBACK is not allowed inside a transaction."
@@ -252,7 +252,7 @@ question: "Why can a transaction-wrapped test not check what a second connection
 options:
   - text: "The test's writes are uncommitted, so by transaction isolation a second connection sees only committed data and never the test's rows."
     correct: true
-    explain: "Mid-transaction the test's own connection sees its insert, but a second connection sees only the committed fixture. Cross-connection visibility needs a real commit, which the rollback approach never does."
+    why: "Mid-transaction the test's own connection sees its insert, but a second connection sees only the committed fixture. Cross-connection visibility needs a real commit, which the rollback approach never does."
   - text: "A second connection cannot be opened while a transaction is open."
     why: "A second connection can be opened fine; it simply cannot see the first's uncommitted writes, which is the actual limitation."
   - text: "The second connection would deadlock with the first."
@@ -267,7 +267,7 @@ question: "A `DEFERRABLE INITIALLY DEFERRED` unique constraint lets a test inser
 options:
   - text: "The check runs at commit time, and a rollback-wrapped test never commits, so the `23505` it would raise is never triggered."
     correct: true
-    explain: "Deferred checks, commit-time triggers, deferred foreign keys and NOTIFY all fire only on commit. A transaction that is always rolled back never reaches that point, so it cannot observe commit-time behaviour."
+    why: "Deferred checks, commit-time triggers, deferred foreign keys and NOTIFY all fire only on commit. A transaction that is always rolled back never reaches that point, so it cannot observe commit-time behaviour."
   - text: "Deferred constraints are disabled inside an explicit transaction."
     why: "The constraint is active and deferred, not disabled; forcing the check raises the violation. It simply does not run until commit, which the rollback skips."
   - text: "A rollback converts the error into a warning."
@@ -282,7 +282,7 @@ question: "A test inserts a row that takes serial id 1, then rolls back. The nex
 options:
   - text: "`nextval` is non-transactional by design, so a sequence value consumed inside a transaction stays consumed even after a rollback."
     correct: true
-    explain: "Sequences do not roll back so that concurrent transactions can draw ids without blocking. A test asserting 'the new row has id 1' relies on something rollback does not reset, and will drift; pin the ids you assert on."
+    why: "Sequences do not roll back so that concurrent transactions can draw ids without blocking. A test asserting 'the new row has id 1' relies on something rollback does not reset, and will drift; pin the ids you assert on."
   - text: "The rolled-back row is still physically present and holds id 1."
     why: "The row is gone after the rollback; it is the sequence's counter, not a leftover row, that advanced past 1."
   - text: "The serial column restarts at 2 after any rollback."
@@ -303,7 +303,6 @@ The technique has edges, all from the same fact that the test's writes are never
 id: tx-t1
 title: "Wrap a test in a transaction and roll it back"
 folder: /home/learner/lab/tx-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t1
@@ -395,7 +394,6 @@ checks:
 id: tx-t2
 title: "Nested transactions, and the same clean state"
 folder: /home/learner/lab/tx-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t2
@@ -487,7 +485,6 @@ checks:
 id: tx-t3
 title: "What a rollback cannot test"
 folder: /home/learner/lab/tx-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tx-t3

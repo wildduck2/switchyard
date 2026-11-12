@@ -1085,7 +1085,6 @@ checks:
     run: cd /home/learner/lab/wl-lab/level && test -s skip.txt && cat skip.txt
     expect: |
       wal_skip_threshold|2048|kB
-timeout: 300
 solution: |
   cd /home/learner/lab/wl-lab/level
   rm -f refuse.txt small.txt big.txt skip.txt
@@ -1158,7 +1157,6 @@ checks:
     expect: |
       user
       sighup
-timeout: 300
 solution: |
   cd /home/learner/lab/wl-lab/sync
   rm -f on.txt off.txt fpw.txt ctx.txt
@@ -1229,7 +1227,6 @@ checks:
     run: cd /home/learner/lab/wl-lab/keep && test -s fail.txt && cat fail.txt
     expect: |
       archive command failed with exit code 1
-timeout: 300
 solution: |
   cd /home/learner/lab/wl-lab/keep
   rm -f status.txt hint.txt arch.txt fail.txt

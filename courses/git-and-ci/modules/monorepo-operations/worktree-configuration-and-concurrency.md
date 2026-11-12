@@ -567,16 +567,12 @@ solution: |
 id: worktree-config-why-refused
 question: "`git config set --worktree user.email a@b.example` fails in a repository with two working trees, but the same command succeeds in a repository with one. Why?"
 options:
-  - id: a
-    text: "With one working tree there is nothing to distinguish, so Git writes the value to the local configuration"
+  - text: "With one working tree there is nothing to distinguish, so Git writes the value to the local configuration"
     correct: true
-  - id: b
-    text: "The second working tree holds a lock on the configuration file"
-  - id: c
-    text: "`--worktree` only works in the main working tree"
-  - id: d
-    text: "The repository with one tree had the extension enabled by `git init`"
-explanation: |
+  - text: "The second working tree holds a lock on the configuration file"
+  - text: "`--worktree` only works in the main working tree"
+  - text: "The repository with one tree had the extension enabled by `git init`"
+explain: |
   `--worktree` needs `extensions.worktreeConfig` before it can write a file that only one of several working trees will read; without it, Git refuses rather than create a value some trees would silently miss. A repository with a single working tree has no such ambiguity, so the write lands in the ordinary local configuration and nothing is created under `worktrees/`.
 ```
 
@@ -584,16 +580,12 @@ explanation: |
 id: worktree-config-inheritance
 question: "`book` has `user.email` set in its `config.worktree`. You add a worktree, then change the value in `book`. What does the new worktree report?"
 options:
-  - id: a
-    text: "The value `book` had at the moment it was created"
+  - text: "The value `book` had at the moment it was created"
     correct: true
-  - id: b
-    text: "The new value, because it reads `book`'s file"
-  - id: c
-    text: "The repository's local value, because new worktrees start empty"
-  - id: d
-    text: "Nothing; `user.email` is unset until you set it"
-explanation: |
+  - text: "The new value, because it reads `book`'s file"
+  - text: "The repository's local value, because new worktrees start empty"
+  - text: "Nothing; `user.email` is unset until you set it"
+explain: |
   `git worktree add` copies the current worktree's `config.worktree` into the new one. From then on they are two files: changing one does not change the other. A worktree added before any per-worktree value existed starts with no file at all and falls back to the repository's local configuration.
 ```
 
@@ -601,16 +593,12 @@ explanation: |
 id: worktree-config-per-worktree-refs
 question: "Two worktrees each run `git update-ref refs/worktree/pinned HEAD` with different commits checked out. What happens?"
 options:
-  - id: a
-    text: "Each tree keeps its own ref under its administrative directory, and neither sees the other's"
+  - text: "Each tree keeps its own ref under its administrative directory, and neither sees the other's"
     correct: true
-  - id: b
-    text: "The second write overwrites the first, as with any shared ref"
-  - id: c
-    text: "The second write is refused because the name is taken"
-  - id: d
-    text: "Both writes go to the shared refs and the ref ends up ambiguous"
-explanation: |
+  - text: "The second write overwrites the first, as with any shared ref"
+  - text: "The second write is refused because the name is taken"
+  - text: "Both writes go to the shared refs and the ref ends up ambiguous"
+explain: |
   `refs/worktree/` is one of the per-worktree namespaces, along with `refs/bisect/` and `refs/rewritten/`. `git rev-parse --git-path` shows the difference: in a linked worktree the path resolves inside `worktrees/<name>/`, in the main one into the common directory. That is how a bisect in one working tree stays out of the way of a rebase in another.
 ```
 
@@ -618,15 +606,11 @@ explanation: |
 id: worktree-config-shared-branch
 question: "Two working trees have `nightwork` checked out. You commit in one. What does `git status` say in the other?"
 options:
-  - id: a
-    text: "A staged modification, because HEAD moved while that tree's index did not"
+  - text: "A staged modification, because HEAD moved while that tree's index did not"
     correct: true
-  - id: b
-    text: "Nothing is different; the working tree is clean"
-  - id: c
-    text: "An error saying the branch is checked out elsewhere"
-  - id: d
-    text: "The tree is behind the branch and needs a pull"
-explanation: |
+  - text: "Nothing is different; the working tree is clean"
+  - text: "An error saying the branch is checked out elsewhere"
+  - text: "The tree is behind the branch and needs a pull"
+explain: |
   HEAD in that tree is the branch, and the branch moved, so HEAD now names a commit whose content the index has never seen. Git describes the difference the only way it can — as changes staged for commit — and committing from there would produce a commit that undoes the other tree's work. `git reset --hard` brings the index and files back in line with the branch, and nothing is lost because the content is already committed.
 ```

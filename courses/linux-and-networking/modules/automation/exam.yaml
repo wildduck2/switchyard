@@ -1,0 +1,557 @@
+id: automation-exam
+title: "[[automation]] exam: Automation"
+intro: |
+  The practical part asks you to write a crontab file with a locked job and a time stamp, an anacrontab with a script that is safe to run again, and a script that compresses logs two at a time and reports the ones that fail.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cr-fields
+    question: 'When does the crontab line `*/15 9-17 * * 1-5 echo work` run?'
+    options:
+      - 'At 09:15 and 17:15, from Monday to Friday'
+      - 'Every 15 minutes from 09:00 to 17:00, every day of the week'
+      - text: 'Every 15 minutes from 09:00 to 17:45, Monday to Friday'
+        correct: true
+      - 'Every 15 hours, on the 9th to the 17th of each month'
+    explain: 'The fields are minute, hour, day of month, month and day of week. `*/15` in the minute field is 0, 15, 30 and 45, `9-17` in the hour field includes the whole of hour 17, so 17:45 runs, and `1-5` in the day of week is Monday to Friday. The hour field does not stop at 17:00.'
+
+  - id: e-cr-both-days
+    question: 'Which days does `0 0 13 * 5` run on?'
+    options:
+      - 'Only on a Friday that is the 13th'
+      - text: 'On the 13th of every month, and on every Friday'
+        correct: true
+      - 'On the 5th of every month, at 13:00'
+      - 'Never: cron refuses a line with both day fields set'
+    explain: 'When both the day of month and the day of week are restricted, cron runs on a day that matches either of them. A line that should run only on Friday the 13th needs a test inside the command.'
+
+  - id: e-cr-check
+    question: 'A file holds the one line `61 * * * * echo late`. `crontab -n late.txt` prints `The syntax of the crontab file was successfully checked.` What follows?'
+    options:
+      - 'The job runs once an hour, at minute 1 of the next hour'
+      - 'cron rounds 61 down to 59'
+      - 'Installing it fails, since `crontab` checks the numbers when it installs'
+      - text: 'It installs, and never runs: `-n` checks the shape of a line, not what its numbers mean'
+        correct: true
+    explain: '`crontab` and `crontab -n` check that a line has five fields and a command, or one of the `@` words, and refuse `@every`. Minute 61 never comes, and nothing says so, so a job that does not run is checked by reading its line again.'
+
+  - id: e-cr-install
+    question: 'Your crontab has a job and some comments. You run `echo ''*/15 9-17 * * mon-fri echo work'' | crontab -`. What does `crontab -l` show next?'
+    options:
+      - 'The comments, the old job, and the new line at the end'
+      - text: 'Only `*/15 9-17 * * mon-fri echo work`'
+        correct: true
+      - 'Nothing, since `crontab -` needs a file name'
+      - 'The old job, and an error about the new one'
+    explain: '`crontab FILE` and `crontab -` install what they read in place of the whole crontab. To keep the rest, list it and add the line: `{ crontab -l; echo ''LINE''; } | crontab -`.'
+
+  - id: e-cr-remove
+    kind: command
+    question: 'Remove your own crontab, with `crontab` asking you to confirm first.'
+    accept:
+      - 'crontab -ri'
+    pattern: '^crontab (-ri|-ir|-r -i|-i -r)$'
+    explain: '`-r` removes the crontab, and `-i` asks first. `-r` alone removes it with no question, and `r` sits next to `e` on the keyboard.'
+
+  - id: e-cr-run-parts
+    kind: command
+    question: 'Print the names of the scripts that `run-parts` would run from `/etc/cron.daily`, without running them.'
+    accept:
+      - 'run-parts --test /etc/cron.daily'
+    pattern: '^run-parts --test /etc/cron\.daily/?$'
+    explain: '`--test` prints what would be run, the executable files whose names have only letters, digits, `_` and `-`. `--list` also lists names that are not executable, so it is not what would run.'
+
+  - id: e-ce-path
+    question: '`~/.local/bin/stamp` works in your terminal. The job `* * * * * stamp >> $HOME/stamps.txt` writes nothing, and its mail says `stamp: not found`. Why?'
+    options:
+      - text: 'The job''s `PATH` comes from `/etc/environment`, and `~/.profile`, which adds `~/.local/bin`, never ran'
+        correct: true
+      - 'cron runs jobs as root, who has no `~/.local/bin`'
+      - '`$HOME` is not set in a job, so the output went nowhere'
+      - 'cron refuses programs that are not in `/usr/bin`'
+    explain: 'A job gets `HOME`, `LOGNAME`, `SHELL=/bin/sh`, `PWD` and a `PATH` that is `/etc/environment`''s word for word. No login runs, so nothing in `~/.profile` happens. `$HOME` is set, and the job runs as you.'
+
+  - id: e-ce-shell
+    question: 'A crontab line runs `[[ -f ~/ready ]] && ~/bin/go`, and the job''s mail says `[[: not found`. What fixes it?'
+    options:
+      - 'Putting `#!/bin/bash` at the top of the crontab'
+      - 'Writing the line as `bash: [[ -f ~/ready ]] && ~/bin/go`'
+      - text: 'A line `SHELL=/bin/bash` above the job, or moving the test into a Bash script'
+        correct: true
+      - 'Nothing: `[[` cannot be used in cron'
+    explain: 'cron runs each job''s line with `/bin/sh -c`, which on Ubuntu is dash, and dash has no `[[`. `SHELL=` in the crontab chooses the shell for the lines below it. A `#!` line means something only in a file that is run, not in a crontab.'
+
+  - id: e-ce-user
+    question: 'A job runs a script that starts `echo "hello $USER" >> ~/hello.txt`. What does the line in `hello.txt` say?'
+    options:
+      - '`hello learner`'
+      - '`hello root`'
+      - text: '`hello `, with nothing after it'
+        correct: true
+      - 'The job fails, since `USER` is not set'
+    explain: 'A cron job gets `LOGNAME`, not `USER`, so `$USER` is empty and the line ends after `hello `. A script without `set -u` goes on with an empty variable; `$LOGNAME` or `id -un` name the user.'
+
+  - id: e-ce-mailto
+    question: 'A crontab has `MAILTO=""` above its jobs, and one of them starts failing every night. What does anyone hear about it?'
+    options:
+      - 'root gets the mail in place of the owner'
+      - text: 'Nothing: cron sends no mail for those jobs, and their output is lost'
+        correct: true
+      - 'The errors go to `/var/log/cron.log`'
+      - 'cron stops running the job after three failures'
+    explain: '`MAILTO=""` tells cron to mail no one, so the output is thrown away. It is for jobs meant to be quiet, and only once their output goes somewhere else, such as a log with `>> FILE 2>&1`.'
+
+  - id: e-ce-order
+    question: 'Which job line keeps both the output and the errors of `~/bin/job` in `~/job.log`?'
+    options:
+      - '`* * * * * ~/bin/job 2>&1 >> ~/job.log`'
+      - text: '`* * * * * ~/bin/job >> ~/job.log 2>&1`'
+        correct: true
+      - '`* * * * * ~/bin/job 2> ~/job.log >> ~/job.log`'
+      - '`* * * * * ~/bin/job &>> ~/job.log`, since cron uses Bash'
+    explain: '`2>&1` sends errors to where standard output goes at that moment, so it comes after `>>`. Written first, it sends the errors to cron, which mails them. `&>>` is Bash''s, and a job''s line runs in `sh` unless `SHELL` says otherwise.'
+
+  - id: e-ce-percent
+    kind: command
+    question: 'Write the crontab line that runs `date +%H:%M >> /tmp/ticks.txt` every minute.'
+    accept:
+      - '* * * * * date +\%H:\%M >> /tmp/ticks.txt'
+    pattern: '^\* \* \* \* \* (/usr/bin/)?date [''"]?\+\\%H:\\%M[''"]? >> ?/tmp/ticks\.txt$'
+    explain: 'In a job, `%` ends the command, and what follows becomes its standard input. `\%` is a `%` that cron leaves alone, so `date` gets `+%H:%M`.'
+
+  - id: e-aa-delay
+    question: 'Ubuntu''s `/etc/anacrontab` has the line `7	10	cron.weekly	run-parts --report /etc/cron.weekly`. What is the `10`?'
+    options:
+      - 'The hour of the day the job runs'
+      - text: 'The minutes anacron waits, after it starts, before it runs the job'
+        correct: true
+      - 'How many weeks of timestamps are kept'
+      - 'The job''s priority among the others'
+    explain: 'The fields are the period in days, the delay in minutes, the job''s identifier, and the command. anacron has no time of day: it runs a job that is due when it starts, after the delay.'
+
+  - id: e-aa-again
+    question: 'You run `anacron -d -n -t anacrontab -S spool` twice. The first run starts three jobs. The second prints only `Anacron 2.3 started on 2026-10-28` and `Normal exit (0 jobs run)`. Why?'
+    options:
+      - 'The second run ran in the background'
+      - text: 'Each job''s timestamp in `spool` now says it ran today, within its period'
+        correct: true
+      - '`-n` runs each job only once per boot'
+      - 'The first run removed the jobs from the table'
+    explain: 'anacron writes the date in `spool/JOB` after a job runs, and runs a job again only when its period has passed since that date. `-f` runs jobs whatever their timestamps say.'
+
+  - id: e-aa-spool
+    question: 'learner runs `anacron -d -n -t anacrontab` and gets `anacron: Can''t open timestamp file for job hello: Permission denied` and `anacron: Aborted`. What is missing?'
+    options:
+      - 'Running it with `sudo`, since only root may use anacron'
+      - 'The execute bit on `anacrontab`'
+      - text: '`-S DIR`, a timestamps folder of learner''s own, in place of `/var/spool/anacron`'
+        correct: true
+      - '`-T`, to test the table first'
+    explain: 'Without `-S`, anacron keeps its timestamps in root''s `/var/spool/anacron`, which learner may not write. A user''s own anacrontab needs both `-t FILE` and `-S DIR`.'
+
+  - id: e-aa-test
+    kind: command
+    question: 'Check the anacrontab `/home/learner/jobs/anacrontab` for errors, without running any job.'
+    accept:
+      - 'anacron -T -t /home/learner/jobs/anacrontab'
+    pattern: '^anacron (-T -t ?(~|/home/learner)/jobs/anacrontab|-t ?(~|/home/learner)/jobs/anacrontab -T)$'
+    explain: '`-T` tests the table, reports a line it cannot read, and exits with status 1 if there is one. `-t` names a table other than `/etc/anacrontab`.'
+
+  - id: e-aa-sh
+    question: '`echo ''~/bin/rotate'' | at 23:30` prints `warning: commands will be executed using /bin/sh`. What is it warning about?'
+    options:
+      - 'That the job will run as root'
+      - 'That at could not find `~/bin/rotate`'
+      - text: 'That the commands you gave it run in `sh`, whatever shell you typed them in'
+        correct: true
+      - 'That `atd` is not running'
+    explain: 'at saves your commands and runs them with `/bin/sh`, dash on Ubuntu. Bash syntax in the commands themselves fails, so Bash belongs in a script with a `#!/bin/bash` line, which at then runs.'
+
+  - id: e-aa-atrm
+    kind: command
+    question: 'Remove the waiting `at` job number 4.'
+    accept:
+      - 'atrm 4'
+    pattern: '^(atrm|at -[rd]) 4$'
+    explain: '`atrm` takes job numbers, as `atq` lists them. A number that is not waiting gets `Cannot find jobid`.'
+
+  - id: e-aa-at-c
+    kind: command
+    question: 'Print everything `at` job 1 will run: its environment, its folder and its commands.'
+    accept:
+      - 'at -c 1'
+    pattern: '^at -c ?1$'
+    explain: '`at -c` prints the job as at saved it: the umask, your exported variables, a `cd` to the folder you were in, and then your commands.'
+
+  - id: e-lk-n
+    question: 'While `flock job.lock sleep 8 &` runs, `flock -n job.lock echo second; echo "status $?"` prints only `status 1`. What happened?'
+    options:
+      - '`echo second` failed, with status 1'
+      - text: 'flock gave up at once, since the lock was held, and did not run `echo`'
+        correct: true
+      - 'flock waited for the lock, and then the command failed'
+      - '`-n` stands for "no output", so `second` was not printed'
+    explain: '`-n` makes flock give up at once when another process holds the lock, printing nothing and exiting with status 1. Without `-n` or `-w`, it waits, and would have printed `second` after `sleep 8`.'
+
+  - id: e-lk-e
+    question: 'Why give a cron job `flock -n -E 75 /run/lock/job.lock /usr/local/bin/job`?'
+    options:
+      - 'To retry 75 times'
+      - 'To wait up to 75 seconds for the lock'
+      - text: 'So that "the lock was busy" ends with status 75, apart from the job itself failing with status 1'
+        correct: true
+      - 'To give the lock file mode 750'
+    explain: '`-E` sets the status flock gives up with, in place of 1, which the job could also return. `-w SECONDS` is the option that waits.'
+
+  - id: e-lk-child
+    question: '`flock job.lock sleep 300 &`, then `kill -9 $!`. `flock -n job.lock true` still gives status 1. Why?'
+    options:
+      - 'A lock taken by a killed process stays until the next boot'
+      - text: '`$!` was `flock`, and `sleep 300`, which flock started, still has the file open, so it still holds the lock'
+        correct: true
+      - '`kill -9` cannot kill flock'
+      - 'The lock file must be deleted after a kill'
+    explain: 'A lock belongs to the open file, and every process with the file open holds it. When `sleep` ended too, the lock went; `kill -9 %1` would have killed the whole job at once. Deleting the lock file is never the fix.'
+
+  - id: e-lk-remove
+    question: 'While a job holds a lock on `job.lock`, someone runs `rm job.lock`. A second job then runs `flock -n job.lock …`. What happens?'
+    options:
+      - 'It waits, since the first job still holds the lock'
+      - 'It fails, since the file is gone'
+      - text: 'It gets a lock at once, on a new file of the same name, and both jobs run together'
+        correct: true
+      - 'The first job is killed'
+    explain: 'The first job''s lock is on the file it opened, which no longer has a name. flock makes a new `job.lock`, which no one holds. A script leaves its lock file where it is.'
+
+  - id: e-lk-wait
+    kind: command
+    question: 'Run `./sync.sh` holding a lock on `/run/lock/sync.lock`, giving up after 10 seconds if another process holds it.'
+    accept:
+      - 'flock -w 10 /run/lock/sync.lock ./sync.sh'
+    pattern: '^flock (-w ?10|--timeout[= ]10) /run/lock/sync\.lock \./sync\.sh$'
+    explain: '`-w SECONDS` waits up to that long for the lock and then gives up, with status 1. `-n` would give up at once.'
+
+  - id: e-lk-mkdir
+    kind: command
+    question: 'Make the folder `~/app/releases/v3`, and the folders above it, so that the command also succeeds when it is there already.'
+    accept:
+      - 'mkdir -p ~/app/releases/v3'
+    pattern: '^mkdir (-p|--parents) (~|\$HOME|/home/learner)/app/releases/v3/?$'
+    explain: '`mkdir -p` makes what is missing and gives no error for what is there, so a script that uses it is safe to run again. Plain `mkdir` fails the second time with `File exists`.'
+
+  - id: e-lf-fields
+    question: '`logger -t backup -p err "disk full"`, then `journalctl -t backup -n 1 -o verbose` shows `PRIORITY=3` and `SYSLOG_FACILITY=1`. What do the two numbers say?'
+    options:
+      - 'The third message from the first user'
+      - text: 'The priority is `err`, number 3, and the facility is `user`, number 1, which logger uses unless told'
+        correct: true
+      - 'The message was logged three times, once by facility 1'
+      - 'Priority 3 of 3, the lowest'
+    explain: 'The eight priorities run from 0, `emerg`, to 7, `debug`, so 3 is `err`. A facility is the part of the system a message is from, and `-p local0.info` would set both.'
+
+  - id: e-lf-13
+    question: '`logger -s -t backup "to the terminal too"` prints `<13>Oct 28 19:29:33 backup: to the terminal too`. What is the 13?'
+    options:
+      - 'The number of messages logged so far'
+      - 'The PID of logger'
+      - text: 'The facility times eight plus the priority: `user` is 1 and `notice` is 5'
+        correct: true
+      - 'The priority, 13, which is `notice`'
+    explain: 'The syslog protocol sends the facility and the priority as one number. logger''s default is `user.notice`, so 1 × 8 + 5 is 13.'
+
+  - id: e-lf-group
+    question: 'learner runs `journalctl -n 1` and gets `No journal files were opened due to insufficient permissions.` What lets learner read the whole journal without `sudo`?'
+    options:
+      - '`chmod 644` on the journal files'
+      - text: '`sudo usermod -aG systemd-journal learner`, and logging in again'
+        correct: true
+      - 'Running `journalctl --user`'
+      - 'Adding learner to the group `adm`, which needs no new login'
+    explain: 'Members of `systemd-journal` read every message, and a new group counts from the next login. On the lab machine `adm` does not work, because its file system keeps no access lists, and any group needs a new login.'
+
+  - id: e-lf-log
+    kind: command
+    question: 'Log the message `disk full` to the system log, with the tag `backup`, at priority `err`.'
+    accept:
+      - 'logger -t backup -p err "disk full"'
+    pattern: '^logger ((-t ?backup|--tag[= ]backup) (-p ?(user\.)?err|--priority[= ](user\.)?err)|(-p ?(user\.)?err|--priority[= ](user\.)?err) (-t ?backup|--tag[= ]backup))( --)? ("disk full"|''disk full'')$'
+    explain: '`-t` sets the tag that `journalctl -t` finds, and `-p` the priority, with `user` as the facility unless you name one. Without `-p` the message is logged at `notice`.'
+
+  - id: e-lf-read
+    kind: command
+    question: 'Print the journal''s messages tagged `backup`, only their text.'
+    accept:
+      - 'journalctl -t backup -o cat'
+    pattern: '^journalctl ((-t ?backup|--identifier[= ]backup) (-o ?cat|--output[= ]cat)|(-o ?cat|--output[= ]cat) (-t ?backup|--identifier[= ]backup))$'
+    explain: '`-t` picks the messages by their tag, and `-o cat` drops the time, the host and the tag, leaving the text.'
+
+  - id: e-pw-child
+    question: '`wait 1; echo "status $?"` prints `bash: wait: pid 1 is not a child of this shell` and `status 127`. What does it say about `wait`?'
+    options:
+      - 'Process 1 has ended'
+      - 'Only root may wait for process 1'
+      - text: 'A shell can wait only for processes it started itself'
+        correct: true
+      - '`wait` takes job numbers, never PIDs'
+    explain: '`wait PID` works for the shell''s own children, such as the jobs it started with `&`, whose PIDs `$!` gave. It returns the job''s status, even for a job that ended before the `wait`.'
+
+  - id: e-pw-stdin
+    question: 'A loop `while read -r name; do ./work.sh "$name" & done < names.txt` stops early, and some names never get a job. Why give each job `< /dev/null`?'
+    options:
+      - 'To stop the jobs from printing'
+      - text: 'Each job has the loop''s standard input, `names.txt`, and could read the names meant for the loop'
+        correct: true
+      - 'To make the jobs run one at a time'
+      - 'Because `&` closes standard input'
+    explain: 'A command started inside the loop gets the same standard input as `read`. One that reads it takes lines the loop never sees. `< /dev/null` gives each job an empty input of its own.'
+
+  - id: e-pw-xargs
+    kind: command
+    question: 'Run `./check.sh HOST` for each line of `hosts.txt`, four at a time, with `xargs`.'
+    accept:
+      - 'xargs -P 4 -n 1 ./check.sh < hosts.txt'
+      - 'xargs -P 4 -I{} ./check.sh {} < hosts.txt'
+    pattern: '^(xargs (-P ?4 (-n ?1|-L ?1)|(-n ?1|-L ?1) -P ?4) \./check\.sh < ?hosts\.txt|xargs (-P ?4 -I ?\{\}|-I ?\{\} -P ?4) \./check\.sh \{\} < ?hosts\.txt)$'
+    explain: '`-P 4` runs up to four commands at once, and `-n 1` or `-I{}` gives each one a single host. Without either, `xargs` puts every host on one command line, and there is one command, so nothing runs in parallel.'
+
+  - id: e-pw-wait-n
+    kind: command
+    question: 'In a script, wait for whichever of the background jobs ends next, so that its exit status is in `$?`.'
+    accept:
+      - 'wait -n'
+    pattern: '^wait -n( -p \w+)?$'
+    explain: '`wait -n` returns when the next job ends, with that job''s status, which is how a script keeps a few jobs running and starts another as each ends. Plain `wait` waits for all of them, and returns 0.'
+
+  - id: e-ar-check
+    question: 'The backup script runs `tar -tzf "$tmp" > /dev/null` after writing the archive and before `mv`. What does that line buy?'
+    options:
+      - 'A list of the files, for the log'
+      - text: 'A file cut short, or not a gzip archive, fails there, and `-e` stops the script before the rename and before any old archive is removed'
+        correct: true
+      - 'It makes the archive smaller'
+      - 'It sets the archive''s mode to `rw-------`'
+    explain: 'Reading the archive back proves it whole. Only then does it get its real name, and only after that does the rotation remove old copies, so a bad night leaves the good copies where they were. The mode comes from `mktemp`.'
+
+  - id: e-ar-names
+    question: 'Why does the script name its archives `data-20261028-194501.tar.gz`, year first, with leading zeros?'
+    options:
+      - 'tar refuses other names'
+      - 'So that `ls -t` can find the newest'
+      - text: 'Names written that way sort by date, so the pattern `data-*.tar.gz` lists them oldest first, and the rotation needs no dates'
+        correct: true
+      - 'So that two runs in one day never share a name'
+    explain: 'Bash sorts a pattern''s matches by name, and largest part first with fixed widths makes name order date order. `data-28-10-2026` would put the 1st of every month first. Two runs in the same second would still share a name.'
+
+  - id: e-ar-nullglob
+    question: 'The script sets `shopt -s nullglob` before `all=("$dest/$base"-*.tar.gz)`. What would `all` hold without it, in a folder with no archives yet?'
+    options:
+      - 'Nothing, the same as with it'
+      - 'Every file in the folder'
+      - text: 'One element, the pattern itself, `backups/data-*.tar.gz`'
+        correct: true
+      - 'An error, and the script stops'
+    explain: 'A pattern that matches nothing is left as it is, unless `nullglob` is on, when it gives nothing. Left as it is, the rotation would count a file that does not exist.'
+
+  - id: e-ar-tty
+    question: 'Why does the script print its `info` messages only when `[ -t 2 ]` is true?'
+    options:
+      - 'Because `logger` fails on a terminal'
+      - text: 'Under cron standard error is no terminal, so a good night prints nothing and cron mails nothing, while an error still prints and is mailed'
+        correct: true
+      - 'To keep the messages out of the journal'
+      - 'Because `-t 2` waits two seconds for a terminal'
+    explain: 'cron mails whatever a job prints. A job that talks every night sends a mail every night, and soon none is read. Both kinds of message go to the journal whatever `-t` says.'
+
+  - id: e-ar-local
+    question: 'Why install the script as `/usr/local/sbin/backup` rather than `/usr/sbin/backup`?'
+    options:
+      - text: '`/usr/local` is for what the machine''s administrator adds, and package updates never touch it; `/usr/sbin` is the packages'''
+        correct: true
+      - '`/usr/sbin` cannot hold scripts'
+      - 'cron runs only programs in `/usr/local/sbin`'
+      - 'Files in `/usr/local/sbin` run as root'
+    explain: 'The Filesystem Hierarchy Standard leaves `/usr/local` to the local administrator, and `sbin` is for programs root runs. Where it lives does not change who it runs as: cron runs it as the user its line names.'
+
+  - id: e-ar-install
+    kind: command
+    question: 'Install `backup.sh` from this folder as root''s command `/usr/local/sbin/backup`, `rwxr-xr-x`, in one step.'
+    accept:
+      - 'sudo install -m 755 backup.sh /usr/local/sbin/backup'
+    pattern: '^sudo install (-o root -g root )?(-m ?0?755|--mode[= ]0?755)( -o root -g root)? (\./)?backup\.sh /usr/local/sbin/backup$'
+    explain: '`install` copies the file and sets its mode, and run with `sudo` the copy is root''s. A script that root runs must be writable only by root, or whoever can change it runs commands as root.'
+
+practical:
+  tasks:
+    - id: p-jobs
+      title: A crontab file, ready to install
+      goal: |
+        Write `/home/learner/lab/exam-jobs/jobs.cron`, a crontab for learner, ready for `crontab jobs.cron`. Do not install it. It holds, in this order:
+
+        - A line that makes cron run the jobs' lines in Bash.
+        - A job at 06:45, Monday to Friday, that runs `/home/learner/lab/exam-jobs/report.sh` under a lock on `/home/learner/lab/exam-jobs/report.lock`, giving up at once if the lock is held, with its output and its errors added to the end of `/home/learner/lab/exam-jobs/report.log`.
+        - A job every 10 minutes that writes the time, as `date +%H:%M` prints it, to `/home/learner/lab/exam-jobs/last.txt`, in place of what was there.
+      hints:
+        - 'A variable line above the jobs sets the shell for every line below it.'
+        - '`flock -n FILE COMMAND` gives up at once; `>> FILE 2>&1` keeps both streams, in that order.'
+        - 'cron takes a `%` in a job for the end of the command.'
+      folder: /home/learner/lab/exam-jobs
+      setup: |
+        [ -d /home/learner/lab/exam-jobs ] || { mkdir -p /home/learner/lab/exam-jobs && printf '%s\n' '#!/bin/sh' '# report.sh: one line of output, and one of errors' 'echo "report at $(date +%T)"' 'echo "a warning" >&2' > /home/learner/lab/exam-jobs/report.sh && chmod 755 /home/learner/lab/exam-jobs/report.sh; }
+      checks:
+        - name: crontab accepts the file's form, and its first setting runs the lines in Bash
+          run: |-
+            crontab -n /home/learner/lab/exam-jobs/jobs.cron 2>&1; awk '!/^[[:space:]]*(#|$)/ { print; exit }' /home/learner/lab/exam-jobs/jobs.cron | sed 's|^SHELL=/usr/bin/bash$|SHELL=/bin/bash|'
+          expect: |
+            The syntax of the crontab file was successfully checked.
+            SHELL=/bin/bash
+        - name: the report job runs at 06:45, Monday to Friday
+          run: |-
+            awk '/report\.sh/ && !/^[[:space:]]*#/ { print $1, $2, $3, $4, $5 }' /home/learner/lab/exam-jobs/jobs.cron | sed -e 's/mon-fri$/1-5/' -e 's/^45 06 /45 6 /'
+          expect: "45 6 * * 1-5"
+        - name: the report job adds both streams to report.log, and gives up at once when the lock is held
+          run: |-
+            cd /home/learner && c=$(awk '/report\.sh/ && !/^[[:space:]]*#/ { $1 = $2 = $3 = $4 = $5 = ""; sub(/^ +/, ""); print }' /home/learner/lab/exam-jobs/jobs.cron) && [ -n "$c" ] && rm -f /home/learner/lab/exam-jobs/report.log && bash -c "$c"; echo "$(grep -c -e 'report at' -e 'a warning' /home/learner/lab/exam-jobs/report.log 2>/dev/null) lines"; flock /home/learner/lab/exam-jobs/report.lock sleep 4 & sleep 1; s=$(date +%s); bash -c "$c"; e=$(date +%s); wait; if [ $((e - s)) -le 1 ]; then w="at once"; else w="after $((e - s)) s"; fi; echo "$(grep -c -e 'report at' -e 'a warning' /home/learner/lab/exam-jobs/report.log 2>/dev/null) lines, $w"
+          expect: |
+            2 lines
+            2 lines, at once
+        - name: the time job runs every 10 minutes, escapes its %, and leaves one time in last.txt
+          run: |-
+            l=$(awk '/last\.txt/ && !/^[[:space:]]*#/' /home/learner/lab/exam-jobs/jobs.cron); f=$(printf '%s\n' "$l" | awk '{ print $1, $2, $3, $4, $5 }'); case $f in "*/10 * * * *" | "0,10,20,30,40,50 * * * *" | "0-59/10 * * * *") echo "every 10 minutes" ;; *) echo "fields: $f" ;; esac; c=$(printf '%s\n' "$l" | awk '{ $1 = $2 = $3 = $4 = $5 = ""; sub(/^ +/, ""); print }'); if printf '%s\n' "$c" | sed 's/\\%//g' | grep -q '%'; then echo "a bare %"; else echo "every % escaped"; fi; cd /home/learner && rm -f /home/learner/lab/exam-jobs/last.txt && c2=$(printf '%s\n' "$c" | sed 's/\\%/%/g') && bash -c "$c2" && bash -c "$c2"; echo "$(wc -l < /home/learner/lab/exam-jobs/last.txt 2>/dev/null) line, $(grep -cE '^[0-9]{2}:[0-9]{2}$' /home/learner/lab/exam-jobs/last.txt 2>/dev/null) time"
+          expect: |
+            every 10 minutes
+            every % escaped
+            1 line, 1 time
+      solution: |
+        cd ~/lab/exam-jobs
+        cat > jobs.cron <<'EOF'
+        SHELL=/bin/bash
+        45 6 * * 1-5 flock -n /home/learner/lab/exam-jobs/report.lock /home/learner/lab/exam-jobs/report.sh >> /home/learner/lab/exam-jobs/report.log 2>&1
+        */10 * * * * date +\%H:\%M > /home/learner/lab/exam-jobs/last.txt
+        EOF
+
+    - id: p-sweep
+      title: A job every three days, safe to run again
+      goal: |
+        In `/home/learner/lab/exam-sweep`:
+
+        - Write `anacrontab`, an anacrontab with one job, identified as `sweep`, that runs `/home/learner/lab/exam-sweep/sweep.sh` every 3 days, 2 minutes after anacron starts. Its timestamps go in the folder `spool`, beside it.
+        - Write `sweep.sh`, an executable script that is safe to run any number of times, from any folder. It makes the folder `/home/learner/lab/exam-sweep/old` when it is missing, moves every `*.tmp` file from `/home/learner/lab/exam-sweep/work` into it, and adds the line `swept by sweep.sh` to `work/NOTES` only when that line is not there yet. It ends with status 0, also when there is nothing to move, and prints nothing, so that anacron has nothing to mail.
+      hints:
+        - 'An anacrontab line is the period in days, the delay in minutes, the identifier, and the command.'
+        - 'A pattern that matches no file is left as it is, unless `shopt -s nullglob` is on.'
+        - '`grep -qxF LINE FILE || echo LINE >> FILE` adds a line once.'
+      folder: /home/learner/lab/exam-sweep
+      setup: |
+        [ -d /home/learner/lab/exam-sweep ] || { mkdir -p /home/learner/lab/exam-sweep/work && cd /home/learner/lab/exam-sweep && touch work/a.tmp work/b.tmp && echo "keep me" > work/keep.txt && echo "notes" > work/NOTES; }
+      checks:
+        - name: anacron reads the table, and its one job is sweep, every 3 days, after 2 minutes
+          run: |-
+            cd /home/learner/lab/exam-sweep && anacron -T -t anacrontab 2>&1; echo "status $?"; awk '!/^[[:space:]]*(#|$)/ && !/=/ { print $1, $2, $3, $4 }' anacrontab
+          expect: |
+            status 0
+            3 2 sweep /home/learner/lab/exam-sweep/sweep.sh
+        - name: run by anacron, it moves the .tmp files, notes it, has nothing to mail, and leaves a timestamp
+          run: |-
+            cd /home/learner/lab/exam-sweep && rm -rf old spool.check && rm -f work/*.tmp && { sed -i '/^swept by sweep\.sh$/d' work/NOTES 2>/dev/null || :; } && mkdir spool.check && touch work/a.tmp work/b.tmp && anacron -d -n -f -t anacrontab -S spool.check 2>&1 | grep -E '^Job .sweep. terminated'; echo "old: $(ls old 2>&1 | tr '\n' ' ')"; echo "work: $(ls work | tr '\n' ' ')"; grep -c 'swept by sweep.sh' work/NOTES; grep -cE '^[0-9]{8}$' spool.check/sweep 2>/dev/null; rm -rf spool.check
+          expect: |
+            Job `sweep' terminated
+            old: a.tmp b.tmp
+            work: NOTES keep.txt
+            1
+            1
+        - name: run again from another folder, with and without new .tmp files, it changes only what it must
+          run: |-
+            cd /home/learner && o=$(/home/learner/lab/exam-sweep/sweep.sh 2>&1); echo "status $?, $(printf '%s' "$o" | wc -c) bytes"; touch /home/learner/lab/exam-sweep/work/c.tmp; o=$(/home/learner/lab/exam-sweep/sweep.sh 2>&1); echo "status $?, $(printf '%s' "$o" | wc -c) bytes"; o=$(/home/learner/lab/exam-sweep/sweep.sh 2>&1); echo "status $?, $(printf '%s' "$o" | wc -c) bytes"; ls /home/learner/lab/exam-sweep/old | tr '\n' ' '; echo; grep -cx 'swept by sweep.sh' /home/learner/lab/exam-sweep/work/NOTES; cat /home/learner/lab/exam-sweep/work/keep.txt
+          expect: |
+            status 0, 0 bytes
+            status 0, 0 bytes
+            status 0, 0 bytes
+            a.tmp b.tmp c.tmp
+            1
+            keep me
+      solution: |
+        cd ~/lab/exam-sweep
+        printf '%s\n' 'SHELL=/bin/sh' '3 2 sweep /home/learner/lab/exam-sweep/sweep.sh' > anacrontab
+        mkdir -p spool
+        cat > sweep.sh <<'EOF'
+        #!/bin/bash
+        # sweep.sh: moves work/*.tmp into old, and notes it once in work/NOTES; safe to run again
+        set -euo pipefail
+        cd /home/learner/lab/exam-sweep
+        mkdir -p old
+        shopt -s nullglob
+        for f in work/*.tmp; do
+          mv -- "$f" old/
+        done
+        grep -qxF 'swept by sweep.sh' work/NOTES || echo 'swept by sweep.sh' >> work/NOTES
+        EOF
+        chmod +x sweep.sh
+
+    - id: p-pack
+      title: Two at a time, and say which failed
+      goal: |
+        Write `/home/learner/lab/exam-pack/pack.sh`, an executable Bash script. `pack.sh DIR` compresses each `*.log` file in DIR with `gzip` into `NAME.log.gz` beside it, keeping the `.log`, with two `gzip`s running at a time, never more.
+
+        - When every file works, it prints nothing, and ends with status 0.
+        - When a file cannot be compressed, it leaves no `NAME.log.gz` for it, not even an empty one, prints `pack.sh: failed: FILE` on standard error, where FILE is `DIR/NAME.log` with DIR as it was given, goes on with the others, and ends with status 1.
+
+        For the checks, `fake/gzip` in that folder runs the real `gzip` half a second late, and notes in `fake/most.txt` how many copies of it were running.
+      hints:
+        - '`gzip -c FILE` writes the compressed bytes to standard output, to a name of your choosing; remove that file when `gzip` fails.'
+        - 'Count the jobs you started with `&`. At two, `wait -n` waits for one of them, with its status.'
+        - 'A failed job''s status reaches `wait -n` as a status other than 0: keep a note of it for the end.'
+      folder: /home/learner/lab/exam-pack
+      setup: |
+        [ -d /home/learner/lab/exam-pack ] || { mkdir -p /home/learner/lab/exam-pack/fake && printf '%s\n' '#!/bin/sh' '# fake/gzip: the real gzip, half a second late, noting in most.txt how many copies run' 'd=$(dirname "$0")' 'mkdir -p "$d/running" && : > "$d/running/$$"' 'ls "$d/running" | wc -l >> "$d/most.txt"' 'sleep 0.5' '/usr/bin/gzip "$@"' 'st=$?' 'rm -f "$d/running/$$"' 'exit $st' > /home/learner/lab/exam-pack/fake/gzip && chmod 755 /home/learner/lab/exam-pack/fake/gzip; }
+      checks:
+        - name: every file works, nothing is printed, and each .gz holds its .log
+          run: |-
+            cd /home/learner/lab/exam-pack && rm -rf logs fake/most.txt fake/running && mkdir logs && for n in 1 2 3 4 5 6; do yes "line $n" | head -n 500 > logs/app$n.log; done; PATH=$PWD/fake:$PATH ./pack.sh logs > out.txt 2> err.txt; echo "status $?, $(wc -c < out.txt) and $(wc -c < err.txt) bytes"; echo "$(ls -A logs | wc -l) files"; for f in logs/*.log; do gzip -dc "$f.gz" 2>/dev/null | cmp -s - "$f" && echo "$f"; done | wc -l
+          expect: |
+            status 0, 0 and 0 bytes
+            12 files
+            6
+        - name: two gzips ran at once, and never more
+          run: |-
+            sort -n /home/learner/lab/exam-pack/fake/most.txt 2>/dev/null | tail -n 1
+          expect: "2"
+        - name: a file that cannot be read fails alone, leaves no .gz, is named on standard error, and the status is 1
+          run: |-
+            cd /home/learner/lab/exam-pack && rm -rf logs && mkdir logs && for n in 1 2 3; do yes "line $n" | head -n 500 > logs/app$n.log; done && echo "secret" > logs/locked.log && chmod 000 logs/locked.log && PATH=$PWD/fake:$PATH ./pack.sh logs > out.txt 2> err.txt; echo "status $?"; grep -cx 'pack.sh: failed: logs/locked.log' err.txt; ls -A logs | grep -c '\.gz$'; [ -e logs/locked.log.gz ] || echo "no locked.log.gz"; echo "$(ls -A logs | wc -l) files, $(wc -c < out.txt) bytes of output"; chmod 600 logs/locked.log
+          expect: |
+            status 1
+            1
+            3
+            no locked.log.gz
+            7 files, 0 bytes of output
+      solution: |
+        cd ~/lab/exam-pack
+        cat > pack.sh <<'EOF'
+        #!/bin/bash
+        # pack.sh DIR: gzips each DIR/*.log beside it, two at a time; status 1 if any failed
+        one() {
+          if gzip -c -- "$1" > "$1.gz.part" && mv -- "$1.gz.part" "$1.gz"; then
+            return 0
+          fi
+          rm -f -- "$1.gz.part"
+          echo "pack.sh: failed: $1" >&2
+          return 1
+        }
+        st=0 running=0
+        for f in "$1"/*.log; do
+          if [ "$running" -ge 2 ]; then
+            wait -n || st=1
+            running=$((running - 1))
+          fi
+          one "$f" &
+          running=$((running + 1))
+        done
+        while [ "$running" -gt 0 ]; do
+          wait -n || st=1
+          running=$((running - 1))
+        done
+        exit "$st"
+        EOF
+        chmod +x pack.sh

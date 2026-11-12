@@ -1552,7 +1552,6 @@ practical:
             exit 3
             /home/learner/lab/exam-cl/one:6119 - no response
             exit 2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-cl/one
         rm -f create.txt drop.txt user.txt ready.txt e1.txt st.txt p.log
@@ -1674,7 +1673,6 @@ practical:
             pgbench: error: client 0 script 0 aborted in command 0 query 0: ERROR:  syntax error at or near ":"
             pgbench: error: Run was aborted; the above results are incomplete.
             exit 2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-cl/two
         rm -f vac.txt rein.txt clus.txt bench.txt two.sql p.log e1.txt e2.txt e3.txt e4.txt st.txt st2.txt st3.txt st4.txt
@@ -1804,7 +1802,6 @@ practical:
             22
             pg_waldump: error: error in WAL record at <a position>: invalid record length at <a position>: expected at least 24, got 0
             exit 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-cl/three
         rm -f amcheck.txt checksums.txt control.txt waldump.txt e1.txt e2.txt e3.txt e4.txt e5.txt st.txt st2.txt st3.txt st4.txt st5.txt p.log
@@ -1949,7 +1946,6 @@ practical:
             exit 1
             pg_combinebackup: error: directory "comb" exists but is not empty
             exit 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-cl/four
         rm -f manifest.txt damage.txt incr.txt combine.txt d1.txt hba.orig hba.moved e1.txt st.txt p.log i.log window.sql

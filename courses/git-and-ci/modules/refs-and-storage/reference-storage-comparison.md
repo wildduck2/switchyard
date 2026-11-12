@@ -577,16 +577,12 @@ solution: |
 id: compare-batch-cost
 question: "Three hundred refs are created in one `git update-ref --stdin` transaction. What did each store write?"
 options:
-  - id: a
-    text: "The files store wrote three hundred loose files; the reftable store wrote one table"
+  - text: "The files store wrote three hundred loose files; the reftable store wrote one table"
     correct: true
-  - id: b
-    text: "Both wrote one file, because it was one transaction"
-  - id: c
-    text: "The files store wrote one `packed-refs`; the reftable store wrote three hundred tables"
-  - id: d
-    text: "Both wrote three hundred records, one per ref"
-explanation: |
+  - text: "Both wrote one file, because it was one transaction"
+  - text: "The files store wrote one `packed-refs`; the reftable store wrote three hundred tables"
+  - text: "Both wrote three hundred records, one per ref"
+explain: |
   A transaction is one table in the reftable store, whatever its size, which is why the stack grew by exactly one line. The files store has no notion of batching the writes themselves: each ref is a file created and renamed into place, with the transaction providing atomicity through a lock rather than through the layout. Packing afterwards collapses the three hundred files into one, but that is a separate step that nothing runs for you.
 ```
 
@@ -594,16 +590,12 @@ explanation: |
 id: compare-delete-cost
 question: "Why does deleting one ref make the reftable store *grow* by a table?"
 options:
-  - id: a
-    text: "The deletion is recorded as a tombstone in a new table, and the name disappears for good only when the stack is compacted"
+  - text: "The deletion is recorded as a tombstone in a new table, and the name disappears for good only when the stack is compacted"
     correct: true
-  - id: b
-    text: "Because the ref's reflog has to be moved into a table of its own"
-  - id: c
-    text: "Because reftable cannot delete refs, only hide them permanently"
-  - id: d
-    text: "Because the delete rewrites the old table and keeps a backup"
-explanation: |
+  - text: "Because the ref's reflog has to be moved into a table of its own"
+  - text: "Because reftable cannot delete refs, only hide them permanently"
+  - text: "Because the delete rewrites the old table and keeps a backup"
+explain: |
   Tables are append-only, so every change — including a removal — is a new table. Reads walk the stack newest-first, find the tombstone, and report the ref as absent. Compaction merges the stack and simply does not write the tombstoned name into the result, at which point the record is gone. The files store pays the opposite way: a packed ref's deletion rewrites `packed-refs` whole, immediately.
 ```
 
@@ -611,16 +603,12 @@ explanation: |
 id: compare-start-after
 question: "`git refs list --start-after=refs/heads/shelf/298 --count=4 --sort=refname` fails. Why?"
 options:
-  - id: a
-    text: "A custom sort has to read every ref before it can order them, so there is nothing left to page through"
+  - text: "A custom sort has to read every ref before it can order them, so there is nothing left to page through"
     correct: true
-  - id: b
-    text: "`--start-after` only accepts a short ref name, not a full one"
-  - id: c
-    text: "`--start-after` is only supported on the reftable backend"
-  - id: d
-    text: "`--count` and `--start-after` cannot be combined"
-explanation: |
+  - text: "`--start-after` only accepts a short ref name, not a full one"
+  - text: "`--start-after` is only supported on the reftable backend"
+  - text: "`--count` and `--start-after` cannot be combined"
+explain: |
   Paging works because the store has an order of its own and can seek into it. Asking for a different order means collecting all the refs and sorting them, which defeats the purpose and makes the resume point meaningless, so the command refuses the combination outright rather than silently reading everything. Drop the sort and page in the store's order, which for both backends is by refname anyway.
 ```
 
@@ -628,15 +616,11 @@ explanation: |
 id: compare-script-portability
 question: "Which of these scripts keeps working after a migration from files to reftable?"
 options:
-  - id: a
-    text: "`git refs exists refs/heads/main` and acting on its exit status"
+  - text: "`git refs exists refs/heads/main` and acting on its exit status"
     correct: true
-  - id: b
-    text: "`test -f .git/refs/heads/main` and acting on its exit status"
-  - id: c
-    text: "`grep refs/heads/main .git/packed-refs`"
-  - id: d
-    text: "`cat .git/logs/refs/heads/main` to read the branch's history"
-explanation: |
+  - text: "`test -f .git/refs/heads/main` and acting on its exit status"
+  - text: "`grep refs/heads/main .git/packed-refs`"
+  - text: "`cat .git/logs/refs/heads/main` to read the branch's history"
+explain: |
   Only the first asks Git. The other three read the files backend's layout directly, and after a migration there are no loose ref files, no `packed-refs` and no `.git/logs` — so they report every ref as missing and every reflog as empty, silently and with a zero exit status in the `grep` case. Auditing for these before a migration is most of the work; `git rev-parse`, `git for-each-ref` and `git reflog` are the replacements.
 ```

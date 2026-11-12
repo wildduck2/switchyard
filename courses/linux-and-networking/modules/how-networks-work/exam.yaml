@@ -1,0 +1,553 @@
+id: how-networks-work-exam
+title: "[[how-networks-work]] exam: How networks work"
+intro: |
+  The practical part asks you to make a router route between two networks, to find the largest packet a path carries whole, and to capture one web request from its first ARP to its answer.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-lae-transport
+    question: 'Which layer gets data to the right program on a host, and how?'
+    options:
+      - text: 'The transport layer, TCP and UDP, by the port numbers in their headers'
+        correct: true
+      - 'The internet layer, IP, by the address in its header'
+      - 'The link layer, Ethernet, by the MAC address'
+      - 'The application layer, by the program''s name'
+    explain: 'IP gets a packet to a machine; the destination port picks the program on it.'
+
+  - id: e-lae-ethertype
+    question: 'A frame''s type field says `0x86dd`. What does its payload hold?'
+    options:
+      - text: 'An IPv6 packet'
+        correct: true
+      - 'An IPv4 packet'
+      - 'An ARP message'
+      - 'A VLAN tag'
+    explain: '`0x0800` is IPv4, `0x0806` ARP, `0x86dd` IPv6 and `0x8100` a VLAN tag. The type is how a host knows which code reads the payload.'
+
+  - id: e-lae-proto
+    question: 'An IPv4 header''s protocol field is `17`. What comes right after the IP header?'
+    options:
+      - text: 'A UDP header'
+        correct: true
+      - 'A TCP header'
+      - 'An ICMP message'
+      - 'Another IP header'
+    explain: '1 is ICMP, 6 TCP and 17 UDP. The field does for IP what the type field does for Ethernet.'
+
+  - id: e-lae-sizes
+    question: 'An IPv4 packet with no options carries a TCP segment with no options and 100 bytes of data. What length does `tcpdump -e` give the frame?'
+    options:
+      - text: '154: 14 bytes of Ethernet header, 20 of IP, 20 of TCP, and the 100'
+        correct: true
+      - '140'
+      - '120'
+      - '158'
+    explain: 'The IP header''s own length field would say 140. No capture sees the 4-byte frame check sequence, so it is not counted.'
+
+  - id: e-lae-capture-cmd
+    kind: command
+    question: 'As root, capture on `eth0` only ICMP, with addresses and ports as numbers, and stop after 4 packets.'
+    accept:
+      - 'sudo tcpdump -i eth0 -nn -c 4 icmp'
+      - 'sudo tcpdump -i eth0 -c 4 -nn icmp'
+      - 'sudo tcpdump -nn -i eth0 -c 4 icmp'
+      - 'sudo tcpdump -i eth0 -n -c 4 icmp'
+    pattern: '^sudo tcpdump( -i eth0| -nn?| -c ?4){3} icmp$'
+    explain: 'The filter comes after the options. `-n` keeps addresses as numbers, and `-nn` ports too.'
+
+  - id: e-es-broadcast
+    question: 'Which destination MAC address does an ARP request use, and why?'
+    options:
+      - text: '`ff:ff:ff:ff:ff:ff`, the broadcast address: the asker does not know the MAC it is asking for'
+        correct: true
+      - 'The gateway''s MAC address'
+      - 'The asker''s own MAC address'
+      - '`01:00:5e:00:00:01`, a multicast address'
+    explain: 'Every host on the network gets the request; only the one with the address answers, to the asker''s MAC alone.'
+
+  - id: e-es-unknown
+    question: 'A switch gets a frame for a MAC address it has never seen. What does it do?'
+    options:
+      - text: 'Floods it out of every port but the one it came in on'
+        correct: true
+      - 'Drops it'
+      - 'Sends it back where it came from'
+      - 'Holds it until the address is learned'
+    explain: 'Flooding is how the frame reaches a host the switch knows nothing of; the answer teaches the switch its port.'
+
+  - id: e-es-ageing
+    question: '`ip -d link show br0` says `ageing_time 30000`. What does the bridge do with an address it has not heard from for six minutes?'
+    options:
+      - text: 'It has forgotten it: the unit is a hundredth of a second, so entries last 300 seconds, and frames for it are flooded until it speaks'
+        correct: true
+      - 'It keeps it for 30000 seconds'
+      - 'It keeps it until the bridge is restarted'
+      - 'It sends an ARP request for it'
+    explain: 'Each frame from the address refreshes its entry. A bridge works with MAC addresses and knows nothing of ARP.'
+
+  - id: e-es-jumbo
+    question: 'Both ends of a link have an MTU of 9000. What is the largest `N` for which `ping -M do -s N` goes out in one packet?'
+    options:
+      - text: '8972'
+        correct: true
+      - '9000'
+      - '8980'
+      - '8986'
+    explain: 'The MTU counts the IP packet: 20 bytes of IP header and 8 of ICMP header leave 8972 for data.'
+
+  - id: e-es-flush-cmd
+    kind: command
+    question: 'As root, make the bridge `br0` forget every address it has learned, keeping those set by hand.'
+    accept:
+      - 'sudo bridge fdb flush dev br0 dynamic'
+    pattern: '^sudo bridge fdb flush dev br0 dynamic$'
+    explain: '`dynamic` keeps the flush to learned entries. `bridge fdb show br br0 dynamic` lists the same ones.'
+
+  - id: e-es-stats-cmd
+    kind: command
+    question: 'Show the packet, byte and error counters of `eth0`.'
+    accept:
+      - 'ip -s link show eth0'
+      - 'ip -s link show dev eth0'
+      - 'ip -s l show eth0'
+      - 'ip -stats link show eth0'
+    pattern: '^ip -s(tats|tatistics)? l(ink)? show( dev)? eth0$'
+    explain: '`-s` adds RX and TX counters; twice, `-s -s`, it splits the errors by kind.'
+
+  - id: e-ii-gateway
+    question: 'A host is `10.0.1.1/24`. Which of these addresses does it reach without a router?'
+    options:
+      - text: '10.0.1.200'
+        correct: true
+      - '10.0.2.1'
+      - '10.1.1.1'
+      - '192.168.1.1'
+    explain: '/24 means the first three bytes name the network: 10.0.1.0 to 10.0.1.255 are on the link, and everything else goes to a gateway.'
+
+  - id: e-ii-ttl1
+    question: 'A router gets a packet whose TTL is 1, for a host behind it. What does it do?'
+    options:
+      - text: 'Drops it, and sends ICMP time exceeded back to the packet''s source'
+        correct: true
+      - 'Forwards it with TTL 0'
+      - 'Forwards it with TTL 64'
+      - 'Drops it and sends nothing'
+    explain: 'A router lowers the TTL before forwarding, and a packet at 0 goes no further. `traceroute` sends TTL 1, 2, 3 on purpose to collect those messages.'
+
+  - id: e-ii-fragments
+    question: 'A 3000-byte UDP datagram leaves on a link with an MTU of 1500, as three IP fragments with offsets 0, 1480 and 2960. Which of them carries the UDP header?'
+    options:
+      - text: 'The first only; the others carry the rest of the data'
+        correct: true
+      - 'All three'
+      - 'The last'
+      - 'None: UDP datagrams cannot be fragmented'
+    explain: '`tcpdump` shows ports for the first and `ip-proto-17` for the others. The receiver reassembles them, and loses the whole datagram if any one is lost.'
+
+  - id: e-ii-pmtu
+    question: '`ip route get 10.0.2.2` shows `cache expires 599sec mtu 1400`. Where did that come from?'
+    options:
+      - text: 'A router on the path sent ICMP fragmentation needed, with MTU 1400, and the kernel keeps that path MTU for about ten minutes'
+        correct: true
+      - 'The local interface''s MTU is 1400'
+      - 'An administrator set it with `ip route add`'
+      - 'DNS'
+    explain: 'Path MTU discovery: packets with DF set too big for a link draw that message, and the sender sends smaller ones to that destination.'
+
+  - id: e-ii-df-cmd
+    kind: command
+    question: 'Send one ping to 10.0.2.2 carrying 1472 bytes of data, with fragmenting forbidden.'
+    accept:
+      - 'ping -c 1 -M do -s 1472 10.0.2.2'
+      - 'ping -M do -s 1472 -c 1 10.0.2.2'
+      - 'ping -c 1 -s 1472 -M do 10.0.2.2'
+    pattern: '^ping( -c ?1| -M ?do| -s ?1472){3} 10\.0\.2\.2$'
+    explain: '`-M do` sets DF, `-s` the data size, `-c 1` one packet. 1472 and 28 bytes of headers fill an MTU of 1500 exactly.'
+
+  - id: e-ii-v6neigh-cmd
+    kind: command
+    question: 'List the IPv6 neighbours this host knows, the table neighbour discovery fills.'
+    accept:
+      - 'ip -6 neigh'
+      - 'ip -6 neigh show'
+      - 'ip -6 neighbour show'
+      - 'ip -6 n'
+    pattern: '^ip -6 n(eigh(bou?r)?)?( show)?$'
+    explain: 'IPv6 has no ARP: neighbour solicitations and advertisements, in ICMPv6, fill the same table, and `ip neigh` shows both families.'
+
+  - id: e-tc-silent
+    question: 'A capture shows a client''s SYN to port 443, then the same SYN again after 1, 2 and 4 more seconds, and nothing from the server. What does that say?'
+    options:
+      - text: 'Nothing answers: the SYNs or their answers are lost or dropped on the way; a host with the port closed would have sent an RST at once'
+        correct: true
+      - 'Nothing listens on port 443'
+      - 'The server''s receive window is full'
+      - 'The connection is open and idle'
+    explain: 'A closed port gives `Connection refused` at once. Silence means a firewall that drops, a broken route, or a host that is not there.'
+
+  - id: e-tc-mss
+    question: 'A SYN offers `mss 1460`. Why 1460?'
+    options:
+      - text: 'The interface''s MTU, 1500, less 20 bytes of IP header and 20 of TCP header'
+        correct: true
+      - 'TCP''s largest segment, fixed by the standard'
+      - '1500 less the Ethernet header'
+      - 'The size of the receive window'
+    explain: 'Each side offers the most data it can take in one segment; each sends at most the smaller of the two.'
+
+  - id: e-tc-next
+    question: 'A segment from a client has `seq 1000` and carries 500 bytes. What sequence number does the client''s next segment start at?'
+    options:
+      - text: '1500'
+        correct: true
+      - '1001'
+      - '1499'
+      - '2000'
+    explain: 'Sequence numbers count bytes, so the next starts right after the last byte sent. The server acknowledges this segment with `ack 1500`.'
+
+  - id: e-tc-timewait
+    question: '`ss -tan` on a busy web server shows thousands of sockets in TIME-WAIT. Is something wrong?'
+    options:
+      - text: 'No: every connection the server closed first waits there about a minute, so that a late segment of it cannot be taken for part of a new one'
+        correct: true
+      - 'Yes: the server is leaking connections'
+      - 'Yes: clients are not closing their side'
+      - 'Yes: the listen queue is full'
+    explain: 'The side that sends the first FIN ends in TIME-WAIT. They cost little, and the kernel reuses them for new outgoing connections where it safely can.'
+
+  - id: e-tc-all-cmd
+    kind: command
+    question: 'List every TCP socket, in every state, with addresses and ports as numbers.'
+    accept:
+      - 'ss -tan'
+      - 'ss -tna'
+      - 'ss -atn'
+      - 'ss -ant'
+      - 'ss -nat'
+      - 'ss -nta'
+    pattern: '^ss -[tan]{3}$'
+    explain: 'Without `-a`, `ss` leaves out the listening sockets; with `-l` it shows only those.'
+
+  - id: e-tc-timer-cmd
+    kind: command
+    question: 'List every TCP socket with numbers and with its timers, such as how long a TIME-WAIT has left.'
+    accept:
+      - 'ss -tano'
+      - 'ss -tona'
+      - 'ss -otan'
+      - 'ss -ant -o'
+      - 'ss -tan -o'
+    pattern: '^ss -[tano]{4}$|^ss -[tan]{3} -o$'
+    explain: '`-o` adds `timer:(...)`: the retransmit, keepalive or TIME-WAIT timer, and the time left on it.'
+
+  - id: e-ud-know
+    question: 'A program on UDP must know that its message arrived. How does it find out?'
+    options:
+      - text: 'From an answer the other side sends; when none comes in time, it sends again itself, as a DNS client does'
+        correct: true
+      - 'UDP acknowledges every datagram'
+      - '`sendto()` fails when the datagram is lost'
+      - 'The kernel sends it again until it arrives'
+    explain: 'UDP sends and forgets. Whatever a program needs of order, repeats or pacing, it builds itself, as QUIC does.'
+
+  - id: e-ud-estab
+    question: '`ss -uan` shows a UDP socket in state `ESTAB`. What does that mean for UDP?'
+    options:
+      - text: 'The program connected the socket to one peer: no handshake took place, but the socket now takes datagrams from that address and port alone'
+        correct: true
+      - 'A three-way handshake completed'
+      - 'The socket is listening for anyone'
+      - 'A datagram is waiting to be read'
+    explain: '`nc -u -l` connects its socket to its first sender, which is why a second sender gets ICMP port unreachable.'
+
+  - id: e-ud-rcvbuf
+    question: 'On a busy syslog server, `UdpRcvbufErrors` keeps rising. What does it say?'
+    options:
+      - text: 'Datagrams arrived and the server''s own kernel dropped them, because the program''s receive buffer was full: the program is not reading fast enough'
+        correct: true
+      - 'The network is losing datagrams on the way'
+      - 'Datagrams arrived with bad checksums'
+      - 'Senders are sending to the wrong port'
+    explain: '`UdpInErrors` counts it too, `UdpInCsumErrors` counts bad checksums, and `UdpNoPorts` datagrams for ports nothing listens on.'
+
+  - id: e-ud-small
+    question: 'Why do DNS servers keep their UDP answers under about 1232 bytes, and send larger ones over TCP?'
+    options:
+      - text: 'A bigger datagram may be fragmented on the way, the loss of any fragment loses all of it, and some networks drop fragments'
+        correct: true
+      - 'UDP cannot carry more than 1232 bytes'
+      - 'DNS names are never longer'
+      - 'TCP is faster for every answer'
+    explain: 'Keeping each datagram under the smallest likely MTU, IPv6''s 1280 less headers, avoids fragments entirely.'
+
+  - id: e-ud-nstat-cmd
+    kind: command
+    question: 'Print the totals of the counters `UdpInDatagrams` and `UdpNoPorts`, without updating `nstat`''s history.'
+    accept:
+      - 'nstat -as UdpInDatagrams UdpNoPorts'
+      - 'nstat -sa UdpInDatagrams UdpNoPorts'
+      - 'nstat -asz UdpInDatagrams UdpNoPorts'
+      - 'nstat -azs UdpInDatagrams UdpNoPorts'
+    pattern: '^nstat -[asz]{2,3} UdpInDatagrams UdpNoPorts$'
+    explain: '`-a` gives totals, not the change since the last run, `-s` leaves the history file alone, and `-z` keeps counters at 0.'
+
+  - id: e-ud-send-cmd
+    kind: command
+    question: 'With `nc`, send the line `hello` as one UDP datagram to 10.0.0.2 port 5000, and give up a second after.'
+    accept:
+      - 'echo hello | nc -u -w 1 10.0.0.2 5000'
+      - 'echo hello | nc -w 1 -u 10.0.0.2 5000'
+      - 'echo hello | nc -u -w1 10.0.0.2 5000'
+    pattern: '^echo hello \| nc( -u| -w ?1){2} 10\.0\.0\.2 5000$'
+    explain: 'Nothing ever tells a UDP sender the exchange is over, so `-w` sets how long it waits after its input ends.'
+
+  - id: e-ps-imaps
+    question: 'Which port does IMAP over TLS use?'
+    options:
+      - text: '993'
+        correct: true
+      - '995'
+      - '143'
+      - '465'
+    explain: '143 is IMAP, 993 IMAP over TLS; 110 is POP3 and 995 POP3 over TLS; 465 is mail submission over TLS.'
+
+  - id: e-ps-ephemeral
+    question: 'A client''s connection comes from port 45678. Where did that number come from?'
+    options:
+      - text: 'Its kernel picked a free one from `net.ipv4.ip_local_port_range` when the program connected'
+        correct: true
+      - 'The server assigned it'
+      - '`/etc/services`'
+      - 'The program''s process ID'
+    explain: 'The range is 32768 to 60999 by default. A program can bind a port itself, as `nc -p` does, but most let the kernel choose.'
+
+  - id: e-ps-inuse
+    question: 'A web server will not start: `bind: Address already in use`. What do you run first?'
+    options:
+      - text: '`sudo ss -tlnp ''sport = :80''`, to see which program already holds the port'
+        correct: true
+      - 'Edit `/etc/services`'
+      - 'Raise `net.ipv4.ip_unprivileged_port_start`'
+      - 'Restart the network'
+    explain: 'Another listener on the same address and port is the usual cause, often an old copy of the same server. `Permission denied` would point at the port being below 1024.'
+
+  - id: e-ps-getent-cmd
+    kind: command
+    question: 'Look up the port and protocol `/etc/services` gives to `submissions`.'
+    accept:
+      - 'getent services submissions'
+    pattern: '^getent services submissions(/tcp)?$'
+    explain: '`getent services` looks names and ports up the way programs do, through `/etc/nsswitch.conf`.'
+
+  - id: e-ps-lsof-cmd
+    kind: command
+    question: 'As root, list the processes that have a socket on port 8080, with `lsof`.'
+    accept:
+      - 'sudo lsof -i :8080'
+      - 'sudo lsof -i:8080'
+    pattern: '^sudo lsof (-n -P |-nP |-Pn )?-i ?:8080$'
+    explain: '`lsof` shows the command, PID, user and the socket''s inode; `-P` keeps the port a number and `-n` the address.'
+
+  - id: e-ps-unpriv-cmd
+    kind: command
+    question: 'Print the lowest port a program that is not root may bind, with `sysctl`.'
+    accept:
+      - 'sysctl net.ipv4.ip_unprivileged_port_start'
+      - 'sysctl -n net.ipv4.ip_unprivileged_port_start'
+    pattern: '^sysctl (-n )?net\.ipv4\.ip_unprivileged_port_start$'
+    explain: 'It is 1024 by default and set for each network namespace; Docker sets it to 0 in its containers.'
+
+  - id: e-ep-order
+    question: 'A client with empty caches fetches `http://www.example.test/`. Its DNS server is on its own network; the web server is not. In what order do these first appear on its wire?'
+    options:
+      - text: 'An ARP request for the DNS server, the DNS question and answer, the TCP handshake, the HTTP request'
+        correct: true
+      - 'The DNS question, an ARP request for the web server, the TCP handshake, the HTTP request'
+      - 'The TCP handshake, the DNS question, the HTTP request'
+      - 'An ARP request for the web server, the TCP handshake, the HTTP request'
+    explain: 'The name comes first, and even its question needs a frame. If the gateway is not the DNS server, one more ARP, for the gateway, comes before the SYN; the routing lookup sends nothing.'
+
+  - id: e-ep-arp-far
+    question: 'Client and server are on different networks. Which MAC address does the client ask ARP for before it sends its SYN?'
+    options:
+      - text: 'Its gateway''s, the next hop its routing table names'
+        correct: true
+      - 'The server''s'
+      - 'The DNS server''s'
+      - 'None: ARP is not needed for other networks'
+    explain: 'ARP only works on one network. The router asks for the server''s MAC on the far side, when it forwards.'
+
+  - id: e-ep-resolv
+    question: 'How does a program on Linux learn which DNS server to ask?'
+    options:
+      - text: 'It asks the C library, which follows `hosts:` in `/etc/nsswitch.conf` and, for `dns`, asks the `nameserver` lines of `/etc/resolv.conf`'
+        correct: true
+      - 'Each program has its own setting'
+      - 'From `/etc/services`'
+      - 'The router tells each program'
+    explain: '`hosts: files dns` reads `/etc/hosts` first. `getent hosts NAME` resolves a name just as programs do.'
+
+  - id: e-ep-dig-cmd
+    kind: command
+    question: 'Ask the DNS server at 10.0.1.254 directly for the address of `www.lab.test`, printing only the answer.'
+    accept:
+      - 'dig @10.0.1.254 www.lab.test +short'
+      - 'dig +short @10.0.1.254 www.lab.test'
+      - 'dig www.lab.test @10.0.1.254 +short'
+    pattern: '^dig( @10\.0\.1\.254| www\.lab\.test| \+short){3}$'
+    explain: '`@SERVER` skips `/etc/resolv.conf` and asks that server alone, which tells a broken server from a broken client.'
+
+  - id: e-ep-curl-cmd
+    kind: command
+    question: 'Fetch `http://www.lab.test/` with `curl`, showing what it does and the headers sent and received.'
+    accept:
+      - 'curl -v http://www.lab.test/'
+      - 'curl -v www.lab.test'
+      - 'curl --verbose http://www.lab.test/'
+    pattern: '^curl (-v|--verbose) (http://)?www\.lab\.test/?$'
+    explain: 'Lines with `*` are curl''s own steps, `>` what it sent and `<` what it got.'
+
+practical:
+  tasks:
+    - id: p-route
+      title: A router that routes
+      goal: |
+        `r-client`, at 10.9.1.1, cannot fetch `http://10.9.2.2:8080/` from the web server on `r-server`. `r-router` sits between their two networks, at 10.9.1.254 and 10.9.2.254. Make the fetch work, without NAT and without changing any address.
+      hints:
+        - '`sudo ip netns exec r-client ip route get 10.9.2.2` says where `r-client` would send the packet.'
+        - 'A router must be allowed to forward: `sysctl net.ipv4.ip_forward`, in `r-router`.'
+        - 'The answer needs a way back: does `r-server` know where 10.9.1.1 is?'
+      folder: /home/learner/lab/exam-route
+      setup: |
+        d=/home/learner/lab/exam-route
+        for n in r-client r-router r-server; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d/www && echo 'exam page' > $d/www/index.html
+        for n in r-client r-router r-server; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip -n r-client link add eth0 type veth peer eth0 netns r-router; sudo ip -n r-server link add eth0 type veth peer eth1 netns r-router
+        sudo ip -n r-client addr add 10.9.1.1/24 dev eth0; sudo ip -n r-router addr add 10.9.1.254/24 dev eth0
+        sudo ip -n r-server addr add 10.9.2.2/24 dev eth0; sudo ip -n r-router addr add 10.9.2.254/24 dev eth1
+        sudo ip -n r-client link set eth0 up; sudo ip -n r-server link set eth0 up; sudo ip -n r-router link set eth0 up; sudo ip -n r-router link set eth1 up
+        sudo ip netns exec r-router sysctl -q -w net.ipv4.ip_forward=0
+        sudo setsid -f ip netns exec r-server python3 -m http.server 8080 --bind 10.9.2.2 --directory $d/www < /dev/null > /dev/null 2>&1
+        i=0; until sudo ip netns exec r-server ss -Htln 'sport = :8080' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+      checks:
+        - name: r-router forwards
+          run: |
+            sudo ip netns exec r-router sysctl -n net.ipv4.ip_forward 2>&1
+          expect: "1"
+        - name: r-client gets the page
+          run: |
+            sudo ip netns exec r-client curl -s -m 3 http://10.9.2.2:8080/ || echo "no answer from 10.9.2.2:8080"
+          expect: exam page
+        - name: r-server reaches r-client's own address
+          run: |
+            sudo ip netns exec r-server ping -c 1 -W 2 10.9.1.1 > /dev/null 2>&1 && echo "10.9.1.1 answers" || echo "r-server has no way to 10.9.1.1"
+          expect: 10.9.1.1 answers
+      solution: |
+        sudo ip netns exec r-router sysctl -w net.ipv4.ip_forward=1; sudo ip -n r-client route add default via 10.9.1.254; sudo ip -n r-server route add default via 10.9.2.254
+
+    - id: p-mtu
+      title: The largest packet a path carries
+      goal: |
+        `m-client` reaches `m-server`, at 10.8.2.2, through `m-router`. Find the MTU of the path between them, and write it to `~/lab/exam-mtu/mtu.txt`. Then write the largest `N` for which `ping -M do -s N 10.8.2.2`, from `m-client`, gets an answer, to `~/lab/exam-mtu/largest.txt`.
+      hints:
+        - '`sudo ip netns exec m-client ping -c 1 -M do -s 1472 10.8.2.2` sends a full 1500-byte packet that may not be fragmented. Read what comes back.'
+        - 'The router names the MTU it could not pass; `ip route get 10.8.2.2` in `m-client` remembers it.'
+        - 'An IP header is 20 bytes and an ICMP header 8.'
+      folder: /home/learner/lab/exam-mtu
+      setup: |
+        d=/home/learner/lab/exam-mtu
+        for n in m-client m-router m-server; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in m-client m-router m-server; do sudo ip netns add $n; done
+        sudo ip -n m-client link add eth0 type veth peer eth0 netns m-router; sudo ip -n m-server link add eth0 type veth peer eth1 netns m-router
+        sudo ip -n m-router link set eth1 mtu 1400; sudo ip -n m-server link set eth0 mtu 1400
+        sudo ip -n m-client addr add 10.8.1.1/24 dev eth0; sudo ip -n m-router addr add 10.8.1.254/24 dev eth0
+        sudo ip -n m-server addr add 10.8.2.2/24 dev eth0; sudo ip -n m-router addr add 10.8.2.254/24 dev eth1
+        sudo ip -n m-client link set eth0 up; sudo ip -n m-server link set eth0 up; sudo ip -n m-router link set eth0 up; sudo ip -n m-router link set eth1 up
+        sudo ip -n m-client route add default via 10.8.1.254; sudo ip -n m-server route add default via 10.8.2.254
+        sudo ip netns exec m-router sysctl -q -w net.ipv4.ip_forward=1
+      checks:
+        - name: mtu.txt has the path's MTU
+          run: |
+            cat /home/learner/lab/exam-mtu/mtu.txt 2>/dev/null || echo "no mtu.txt"
+          expect: "1400"
+        - name: largest.txt has the largest ping
+          run: |
+            cat /home/learner/lab/exam-mtu/largest.txt 2>/dev/null || echo "no largest.txt"
+          expect: "1372"
+      solution: |
+        cd ~/lab/exam-mtu; sudo ip netns exec m-client ping -c 1 -M do -s 1472 10.8.2.2; sudo ip netns exec m-client ip route get 10.8.2.2 | grep -o 'mtu [0-9]*' | cut -d' ' -f2 > mtu.txt; sudo ip netns exec m-client ping -c 1 -M do -s 1372 10.8.2.2 > /dev/null && echo 1372 > largest.txt
+
+    - id: p-fetch
+      title: One request, end to end
+      goal: |
+        From `f-client`, fetch `http://api.lab.test/` once, and capture it on `f-client`'s `eth0` into `~/lab/exam-fetch/fetch.pcap`, starting from an empty neighbour table, so that the capture holds the ARP request for the gateway, the DNS question and its answer, and the HTTP request and its answer. The DNS server is on `f-router`, at 10.7.1.254, and `~/lab/exam-fetch/resolv.conf` names it; `f-client` does not use that file unless it is told to.
+      hints:
+        - '`sudo ip -n f-client neigh flush all` empties the table.'
+        - 'Start `tcpdump -i eth0 --immediate-mode -U -w fetch.pcap` in `f-client`, in the background, before the request, and `sudo pkill -x tcpdump` after it.'
+        - 'Inside `sudo ip netns exec f-client sh -c ''...''`, `mount --bind resolv.conf /etc/resolv.conf` lasts only for that command.'
+      folder: /home/learner/lab/exam-fetch
+      setup: |
+        d=/home/learner/lab/exam-fetch
+        for n in f-client f-router f-server; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d/www && echo 'api ok' > $d/www/index.html && echo 'nameserver 10.7.1.254' > $d/resolv.conf
+        cat > $d/dns.py <<'EOF'
+        # dns.py ADDRESS NAME=IP...: a stand-in for a DNS server. It answers A questions
+        # for the names it is given, says a name it knows has no other records, and that
+        # every other name does not exist.
+        import socket, struct, sys
+
+        names = dict(arg.split("=") for arg in sys.argv[2:])
+        types = {1: "A", 28: "AAAA"}
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind((sys.argv[1], 53))
+        while True:
+            query, peer = s.recvfrom(512)
+            labels, i = [], 12
+            while query[i]:
+                labels.append(query[i + 1:i + 1 + query[i]].decode())
+                i += 1 + query[i]
+            name = ".".join(labels)
+            qtype = struct.unpack(">H", query[i + 1:i + 3])[0]
+            print(peer[0], "asks for", types.get(qtype, qtype), name, flush=True)
+            answer = b""
+            if name in names and qtype == 1:
+                answer = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + socket.inet_aton(names[name])
+            flags = 0x8580 if name in names else 0x8583
+            header = query[:2] + struct.pack(">HHHHH", flags, 1, 1 if answer else 0, 0, 0)
+            s.sendto(header + query[12:i + 5] + answer, peer)
+        EOF
+        for n in f-client f-router f-server; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip -n f-client link add eth0 type veth peer eth0 netns f-router; sudo ip -n f-server link add eth0 type veth peer eth1 netns f-router
+        sudo ip -n f-client addr add 10.7.1.1/24 dev eth0; sudo ip -n f-router addr add 10.7.1.254/24 dev eth0
+        sudo ip -n f-server addr add 10.7.2.2/24 dev eth0; sudo ip -n f-router addr add 10.7.2.254/24 dev eth1
+        sudo ip -n f-client link set eth0 up; sudo ip -n f-server link set eth0 up; sudo ip -n f-router link set eth0 up; sudo ip -n f-router link set eth1 up
+        sudo ip -n f-client route add default via 10.7.1.254; sudo ip -n f-server route add default via 10.7.2.254
+        sudo ip netns exec f-router sysctl -q -w net.ipv4.ip_forward=1
+        sudo setsid -f ip netns exec f-router python3 $d/dns.py 10.7.1.254 api.lab.test=10.7.2.2 < /dev/null > /dev/null 2>&1
+        sudo setsid -f ip netns exec f-server python3 -m http.server 80 --bind 10.7.2.2 --directory $d/www < /dev/null > /dev/null 2>&1
+        i=0; until sudo ip netns exec f-router ss -Huln 'sport = :53' | grep -q 10.7.1.254; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        i=0; until sudo ip netns exec f-server ss -Htln 'sport = :80' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+      checks:
+        - name: the ARP request for the gateway
+          run: |
+            f=/home/learner/lab/exam-fetch/fetch.pcap
+            if [ ! -s $f ]; then echo "no fetch.pcap"; elif [ -n "$(tshark -r $f -Y 'arp.opcode == 1 && arp.dst.proto_ipv4 == 10.7.1.254' 2>/dev/null)" ]; then echo "an ARP request for the gateway"; else echo "no ARP request for 10.7.1.254 in fetch.pcap"; fi
+          expect: an ARP request for the gateway
+        - name: the DNS answer
+          run: |
+            f=/home/learner/lab/exam-fetch/fetch.pcap
+            if [ -n "$(tshark -r $f -Y 'dns.flags.response == 1 && dns.qry.name == "api.lab.test" && dns.a == 10.7.2.2' 2>/dev/null)" ]; then echo "api.lab.test is 10.7.2.2"; else echo "no DNS answer for api.lab.test in fetch.pcap"; fi
+          expect: api.lab.test is 10.7.2.2
+        - name: the HTTP request and its answer
+          run: |
+            f=/home/learner/lab/exam-fetch/fetch.pcap
+            q=$(tshark -r $f -Y 'http.request.method == "GET" && http.host == "api.lab.test"' 2>/dev/null); a=$(tshark -r $f -Y 'http.response.code == 200' 2>/dev/null)
+            if [ -n "$q" ] && [ -n "$a" ]; then echo "GET and 200 OK"; elif [ -n "$q" ]; then echo "a GET for api.lab.test, but no 200 answer"; else echo "no GET for api.lab.test in fetch.pcap"; fi
+          expect: GET and 200 OK
+      solution: |
+        cd ~/lab/exam-fetch; sudo ip -n f-client neigh flush all; sudo ip netns exec f-client tcpdump -i eth0 --immediate-mode -U -w fetch.pcap 2> /dev/null & sleep 1; sudo ip netns exec f-client sh -c 'mount --bind resolv.conf /etc/resolv.conf; curl -s http://api.lab.test/'; sleep 1; sudo pkill -x tcpdump; while pgrep -x tcpdump > /dev/null; do sleep 0.1; done

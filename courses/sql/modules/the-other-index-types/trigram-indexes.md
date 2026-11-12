@@ -311,13 +311,13 @@ question: Why can an index over trigrams answer a pattern with a wildcard at the
 options:
   - text: "Any value matching the pattern must contain every trigram of the pattern's constant parts, and the index knows which rows contain which trigrams"
     correct: true
-    explain: "The index narrows the search to candidates and the server checks the real pattern against those."
+    why: "The index narrows the search to candidates and the server checks the real pattern against those."
   - text: "It stores the value reversed as well as forwards"
-    explain: "A reversed index is a real technique for a trailing wildcard only, and it is not what pg_trgm does."
+    why: "A reversed index is a real technique for a trailing wildcard only, and it is not what pg_trgm does."
   - text: "It sorts the values by their last character"
-    explain: "No ordering of whole values helps a pattern that can match anywhere."
+    why: "No ordering of whole values helps a pattern that can match anywhere."
   - text: "It stores the value in lowercase"
-    explain: "It does, which is why ILIKE works, but that is not what makes a leading wildcard possible."
+    why: "It does, which is why ILIKE works, but that is not what makes a leading wildcard possible."
 ```
 
 ```quiz
@@ -326,13 +326,13 @@ question: Why does every trigram index plan have a recheck condition?
 options:
   - text: "The index proves only that a row contains the right trigrams, not that they appear in the right order or in one run, so the real pattern has to be applied to each candidate"
     correct: true
-    explain: "Approximate filter, exact recheck. The same shape as a GiST index over bounding boxes."
+    why: "Approximate filter, exact recheck. The same shape as a GiST index over bounding boxes."
   - text: "The bitmap went lossy"
-    explain: "A different thing, reported as lossy heap blocks rather than as a recheck condition."
+    why: "A different thing, reported as lossy heap blocks rather than as a recheck condition."
   - text: "The statistics were out of date"
-    explain: "Statistics affect the plan choice, not whether the index condition is exact."
+    why: "Statistics affect the plan choice, not whether the index condition is exact."
   - text: "The index is case-insensitive"
-    explain: "It is, but a case-sensitive trigram index would still need the recheck."
+    why: "It is, but a case-sensitive trigram index would still need the recheck."
 ```
 
 ```quiz
@@ -341,13 +341,13 @@ question: A search box sends `LIKE '%qx%'` and the plan is a sequential scan alt
 options:
   - text: "Two characters contain no trigram, so there is nothing in the index to look up"
     correct: true
-    explain: "The decomposition of a two-character string is three padded entries, and padding marks word boundaries, which a pattern with wildcards at both ends cannot promise."
+    why: "The decomposition of a two-character string is three padded entries, and padding marks word boundaries, which a pattern with wildcards at both ends cannot promise."
   - text: "The index needs rebuilding"
-    explain: "The index is fine; the pattern is too short to use it."
+    why: "The index is fine; the pattern is too short to use it."
   - text: "The planner estimated too many rows"
-    explain: "The index cannot be used at all here, whatever the estimate."
+    why: "The index cannot be used at all here, whatever the estimate."
   - text: "Short patterns are case-sensitive"
-    explain: "Case has nothing to do with it."
+    why: "Case has nothing to do with it."
 ```
 
 ```quiz
@@ -356,13 +356,13 @@ question: What can a GiST trigram index do that a GIN one cannot?
 options:
   - text: "Serve an order by on the distance operator, which produces the nearest matches with no sort node"
     correct: true
-    explain: "The GIN operator class has eight operators and the distance one is not among them."
+    why: "The GIN operator class has eight operators and the distance one is not among them."
   - text: "Serve a case-insensitive pattern"
-    explain: "Both serve ILIKE."
+    why: "Both serve ILIKE."
   - text: "Serve a regular expression"
-    explain: "Both serve both regular expression operators."
+    why: "Both serve both regular expression operators."
   - text: "Be smaller"
-    explain: "The GiST index in this lesson is three times the size of the GIN one."
+    why: "The GiST index in this lesson is three times the size of the GIN one."
 ```
 
 ```quiz
@@ -371,13 +371,13 @@ question: A prefix pattern gets a sequential scan although there is a B-tree on 
 options:
   - text: "A second B-tree declared with text_pattern_ops, which compares bytes rather than following the collation"
     correct: true
-    explain: "The planner then rewrites the pattern into a pair of bounds, which is the index condition you can read in the plan."
+    why: "The planner then rewrites the pattern into a pair of bounds, which is the index condition you can read in the plan."
   - text: "A trigram index"
-    explain: "It would work, but it is much the heavier answer for a question a B-tree can be made to serve."
+    why: "It would work, but it is much the heavier answer for a question a B-tree can be made to serve."
   - text: "An expression index on the lowercased column"
-    explain: "That is the fix for a case-insensitive equality, not for a prefix under a non-C collation."
+    why: "That is the fix for a case-insensitive equality, not for a prefix under a non-C collation."
   - text: "Nothing: prefix patterns can never use an index"
-    explain: "They can, under the C collation or with the pattern operator class."
+    why: "They can, under the C collation or with the pattern operator class."
 ```
 
 ```quiz
@@ -386,13 +386,13 @@ question: What does the similarity score between two strings measure?
 options:
   - text: "The number of trigrams they share, over the number of distinct trigrams in the two of them together"
     correct: true
-    explain: "Which is why two strings differing by one letter score around 0.7 and a short word inside a long name scores badly."
+    why: "Which is why two strings differing by one letter score around 0.7 and a short word inside a long name scores badly."
   - text: "The number of characters you would have to change to turn one into the other"
-    explain: "That is edit distance, a different measure that pg_trgm does not implement."
+    why: "That is edit distance, a different measure that pg_trgm does not implement."
   - text: "The length of the longest shared substring"
-    explain: "Trigrams are counted as a set; their positions do not enter the score."
+    why: "Trigrams are counted as a set; their positions do not enter the score."
   - text: "Whether one contains the other"
-    explain: "That is what LIKE asks."
+    why: "That is what LIKE asks."
 ```
 
 ```quiz
@@ -401,13 +401,13 @@ question: The word sprocket scores 0.529 against `alpha-sprocket-7` by similarit
 options:
   - text: "Similarity compares the two strings whole, so the rest of the longer one counts against the score, while word similarity looks for the best run of words inside it"
     correct: true
-    explain: "Word similarity is usually what a search box wants, and both operator classes serve its operator."
+    why: "Word similarity is usually what a search box wants, and both operator classes serve its operator."
   - text: "Word similarity ignores case and similarity does not"
-    explain: "Both are case-insensitive, because the stored trigrams are lowercased."
+    why: "Both are case-insensitive, because the stored trigrams are lowercased."
   - text: "Word similarity uses a different threshold setting"
-    explain: "It does have its own threshold, but that is not why the scores differ."
+    why: "It does have its own threshold, but that is not why the scores differ."
   - text: "The hyphen is treated as a letter by one and not the other"
-    explain: "Both treat it as a separator; the difference is whole string against best run."
+    why: "Both treat it as a separator; the difference is whole string against best run."
 ```
 
 ```quiz
@@ -416,13 +416,13 @@ question: What does MySQL offer for a substring search over a large text column?
 options:
   - text: "A full-text index built with the ngram parser, which requires the query to be rewritten as a match against expression and does nothing for a LIKE pattern"
     correct: true
-    explain: "The LIKE form still scans; only the rewritten query uses the index, and there is no similarity score."
+    why: "The LIKE form still scans; only the rewritten query uses the index, and there is no similarity score."
   - text: "A trigram index, with the same operators as PostgreSQL"
-    explain: "There is no trigram index and no similarity operator."
+    why: "There is no trigram index and no similarity operator."
   - text: "Nothing at all"
-    explain: "The ngram full-text parser is a real answer, for a different operator."
+    why: "The ngram full-text parser is a real answer, for a different operator."
   - text: "An expression index on the reversed string"
-    explain: "That would serve a trailing wildcard only, and is not what the engine offers."
+    why: "That would serve a trailing wildcard only, and is not what the engine offers."
 ```
 
 ```quiz
@@ -431,13 +431,13 @@ question: How does SQLite's FTS5 trigram tokenizer differ from a PostgreSQL trig
 options:
   - text: "It is a virtual table with its own storage that you keep in step with the real table yourself, although it does understand LIKE directly"
     correct: true
-    explain: "Understanding LIKE is what makes it the closest of the three to pg_trgm; the maintenance is the price."
+    why: "Understanding LIKE is what makes it the closest of the three to pg_trgm; the maintenance is the price."
   - text: "It requires the query to be rewritten, like MySQL's"
-    explain: "No: a LIKE against the virtual table is answered by the module."
+    why: "No: a LIKE against the virtual table is answered by the module."
   - text: "It is an index you attach to a column"
-    explain: "There is no syntax for that; it is a virtual table."
+    why: "There is no syntax for that; it is a virtual table."
   - text: "It also provides a similarity score"
-    explain: "There is no similarity operator; FTS5 ranks matches, which is a different thing."
+    why: "There is no similarity operator; FTS5 ranks matches, which is a different thing."
 ```
 
 ```mistakes

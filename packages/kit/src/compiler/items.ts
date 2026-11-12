@@ -2,7 +2,7 @@ import { MAX_NODES } from "../profile"
 import { MAX_EXEC_MS } from "../protocol"
 import type { Check, ChecklistItem, ChoiceOption, CommandItem, ExerciseItem, QuizItem, TaskItem } from "../types"
 import { ContentError } from "./errors"
-import { list, type Obj, regexOk, str, texts } from "./yaml"
+import { known, list, type Obj, regexOk, str, texts } from "./yaml"
 
 /** `node:` on a task, exercise or check */
 function node(o: Obj, file: string, line: number | null): { node?: number } {
@@ -36,6 +36,7 @@ function checks(o: Obj, file: string, line: number | null): Check[] {
     if (!c || typeof c !== "object") throw new ContentError(file, line, `check ${i + 1} must be a mapping`)
     const co = c as Obj
     const check: Check = { name: str(co, "name", file, line), run: str(co, "run", file, line) }
+    known(co, ["name", "run", "expect", "match", "exit", "wait", "within", "timeout", "node"], `check "${check.name}"`, file, line)
     if (co.expect !== undefined) check.expect = String(co.expect).trim()
     if (co.match !== undefined) {
       check.match = String(co.match)
@@ -65,9 +66,11 @@ function checks(o: Obj, file: string, line: number | null): Check[] {
 
 export function compileQuiz(o: Obj, file: string, line: number | null): QuizItem {
   const id = str(o, "id", file, line)
-  const options: ChoiceOption[] = list(o, "options").map((op) => {
+  known(o, ["id", "kind", "question", "options", "multiple", "explain", "shuffle"], `quiz "${id}"`, file, line)
+  const options: ChoiceOption[] = list(o, "options").map((op, i) => {
     if (typeof op === "string" || typeof op === "number") return { text: String(op), correct: false }
     const oo = op as Obj
+    known(oo, ["text", "correct", "why"], `quiz "${id}" option ${i + 1}`, file, line)
     return { text: str(oo, "text", file, line), correct: oo.correct === true, why: oo.why ? String(oo.why) : undefined }
   })
   if (options.length < 2) throw new ContentError(file, line, `quiz "${id}" needs at least two options`)
@@ -86,6 +89,7 @@ export function compileQuiz(o: Obj, file: string, line: number | null): QuizItem
 
 export function compileCommand(o: Obj, file: string, line: number | null): CommandItem {
   const id = str(o, "id", file, line)
+  known(o, ["id", "kind", "question", "accept", "pattern", "placeholder", "explain"], `command "${id}"`, file, line)
   const accept = texts(o, "accept", file, line)
   const pattern = str(o, "pattern", file, line, false) || undefined
   if (!accept.length && !pattern) throw new ContentError(file, line, `command "${id}" needs "accept" or "pattern"`)
@@ -106,9 +110,11 @@ export function compileCommand(o: Obj, file: string, line: number | null): Comma
 }
 
 export function compileTask(o: Obj, file: string, line: number | null): TaskItem {
+  const id = str(o, "id", file, line)
+  known(o, ["id", "title", "goal", "hints", "checks", "solution", "setup", "folder", "node", "optional"], `task "${id}"`, file, line)
   return {
     kind: "task",
-    id: str(o, "id", file, line),
+    id,
     title: str(o, "title", file, line),
     goal: str(o, "goal", file, line),
     hints: texts(o, "hints", file, line),
@@ -123,10 +129,18 @@ export function compileTask(o: Obj, file: string, line: number | null): TaskItem
 
 export function compileExercise(o: Obj, file: string, line: number | null): ExerciseItem {
   const id = str(o, "id", file, line)
+  known(
+    o,
+    ["id", "title", "prompt", "file", "lang", "starter", "lint", "before", "checks", "hints", "solution", "setup", "node", "optional"],
+    `exercise "${id}"`,
+    file,
+    line,
+  )
   const path = str(o, "file", file, line)
   if (!path.startsWith("/")) throw new ContentError(file, line, `exercise "${id}": "file" must be an absolute path in the sandbox`)
-  const lint = list(o, "lint").map((l) => {
+  const lint = list(o, "lint").map((l, i) => {
     const lo = l as Obj
+    known(lo, ["name", "match", "not"], `exercise "${id}" lint ${i + 1}`, file, line)
     const r = { name: str(lo, "name", file, line), match: lo.match ? String(lo.match) : undefined, not: lo.not ? String(lo.not) : undefined }
     if (r.match) regexOk(r.match, file, line, `lint "${r.name}"`)
     if (r.not) regexOk(r.not, file, line, `lint "${r.name}"`)
@@ -143,6 +157,7 @@ export function compileExercise(o: Obj, file: string, line: number | null): Exer
     lint,
     before: str(o, "before", file, line, false) || undefined,
     checks: checks(o, file, line),
+    hints: texts(o, "hints", file, line),
     solution: o.solution === undefined ? undefined : String(o.solution),
     setup: str(o, "setup", file, line, false) || undefined,
     ...node(o, file, line),
@@ -152,11 +167,13 @@ export function compileExercise(o: Obj, file: string, line: number | null): Exer
 
 export function compileChecklist(o: Obj, file: string, line: number | null): ChecklistItem {
   const id = str(o, "id", file, line)
+  known(o, ["id", "title", "intro", "items"], `checklist "${id}"`, file, line)
   const raw = list(o, "items")
   if (!raw.length) throw new ContentError(file, line, `checklist "${id}" needs at least one item`)
   const seen = new Set<string>()
   const items = raw.map((x, i) => {
     if (!x || typeof x !== "object" || Array.isArray(x)) throw new ContentError(file, line, `checklist "${id}" item ${i + 1} needs an id and a text`)
+    known(x as Obj, ["id", "text"], `checklist "${id}" item ${i + 1}`, file, line)
     const entry = { id: str(x as Obj, "id", file, line), text: str(x as Obj, "text", file, line) }
     if (seen.has(entry.id)) throw new ContentError(file, line, `duplicate checklist item "${entry.id}"`)
     seen.add(entry.id)

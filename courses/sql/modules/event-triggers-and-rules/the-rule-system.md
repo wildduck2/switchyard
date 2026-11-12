@@ -892,7 +892,7 @@ question: What does a stock database store in pg_rewrite for a plain view create
 options:
   - text: One row named _RETURN, of event type 1 for SELECT, with the instead flag true and an empty condition
     correct: true
-    explain: That row is the view. The name _RETURN is the name the server gives the rule it builds for a view, the type is SELECT, the instead flag is true because the rule replaces the select rather than adding to it, and the condition is the empty tree because the rule is unconditional.
+    why: That row is the view. The name _RETURN is the name the server gives the rule it builds for a view, the type is SELECT, the instead flag is true because the rule replaces the select rather than adding to it, and the condition is the empty tree because the rule is unconditional.
   - text: Nothing, because a view is stored in pg_class and pg_attribute only
     why: The relation row and the column rows exist too, but the query itself lives in the rule. Without the rule row there is nothing to read the view from.
   - text: One row per column the view selects
@@ -907,7 +907,7 @@ question: A query against pg_rules returns no row for a view you just created. W
 options:
   - text: Because the standard view throws away every rule named _RETURN
     correct: true
-    explain: The last line of its own definition is a condition that the rule name is not _RETURN, which is every view in the database. So pg_rules answers the question what rules has somebody written here, and pg_rewrite answers the question what rules exist.
+    why: The last line of its own definition is a condition that the rule name is not _RETURN, which is every view in the database. So pg_rules answers the question what rules has somebody written here, and pg_rewrite answers the question what rules exist.
   - text: Because a view's rule is stored in a different catalogue
     why: It is in pg_rewrite with every other rule. The standard view filters it out rather than looking elsewhere.
   - text: Because the rule is created lazily on the first read of the view
@@ -922,7 +922,7 @@ question: Why does a plan for a query against a simple view never mention the vi
 options:
   - text: Because the rewriter replaces the reference to the view with the view's query tree before the planner runs
     correct: true
-    explain: The rewriter is a stage between the parser and the planner, and applying a view's rule is what it does. The planner is handed a query about the table, so the plan is the same plan the view's own query would produce.
+    why: The rewriter is a stage between the parser and the planner, and applying a view's rule is what it does. The planner is handed a query about the table, so the plan is the same plan the view's own query would produce.
   - text: Because the planner prints the base table for readability and plans the view separately
     why: There is nothing planned separately. The view is gone from the query tree by the time planning starts.
   - text: Because views are cached after their first execution
@@ -937,7 +937,7 @@ question: A view selects five rows with LIMIT, and a query puts a condition on t
 options:
   - text: A subquery scan with the filter above it, over the view's own plan
     correct: true
-    explain: Pushing the condition inside the limit would change which five rows the view returns, so the planner has no choice but to run the view's query as its own node and filter the result. A filter above a subquery scan is a condition that could not become an index condition.
+    why: Pushing the condition inside the limit would change which five rows the view returns, so the planner has no choice but to run the view's query as its own node and filter the result. A filter above a subquery scan is a condition that could not become an index condition.
   - text: An index scan on the base table with the condition as the index condition
     why: That is what happens when the condition can be pushed down. A LIMIT inside the view stops it.
   - text: A sequential scan on the base table with the condition as a filter
@@ -952,7 +952,7 @@ question: What does a materialized view have in pg_rewrite?
 options:
   - text: The same _RETURN rule a view has, which the planner never uses
     correct: true
-    explain: The rule is where the query lives, so REFRESH has something to run and the definition can be printed back. The rewriter steps over it because the relation has rows of its own, which is why the plan reads the materialized view's storage.
+    why: The rule is where the query lives, so REFRESH has something to run and the definition can be printed back. The rewriter steps over it because the relation has rows of its own, which is why the plan reads the materialized view's storage.
   - text: No rule at all, because its rows are stored
     why: The rule is there. It is the only place the query is kept.
   - text: A rule of a different event type, for REFRESH
@@ -967,7 +967,7 @@ question: What happens if you try to DROP RULE _RETURN on a view?
 options:
   - text: It is refused, because the view requires the rule, with a hint saying you can drop the view instead
     correct: true
-    explain: The rule and the view are one object with two faces. An internal dependency ties the rule to the view, so the rule cannot be dropped on its own, and the hint names the statement that removes both.
+    why: The rule and the view are one object with two faces. An internal dependency ties the rule to the view, so the rule cannot be dropped on its own, and the hint names the statement that removes both.
   - text: It succeeds and leaves a view that returns no rows
     why: That state is exactly what the refusal prevents. There is no way to reach it.
   - text: It succeeds and turns the view back into a table
@@ -982,7 +982,7 @@ question: You run CREATE RULE "_RETURN" AS ON SELECT TO a table DO INSTEAD a que
 options:
   - text: Refuses it, saying the relation cannot have ON SELECT rules, and the relation stays a table
     correct: true
-    explain: There was a time when this was how a table became a view, and the server no longer allows it at all. The detail line says the operation is not supported for tables, and the relkind is unchanged afterwards.
+    why: There was a time when this was how a table became a view, and the server no longer allows it at all. The detail line says the operation is not supported for tables, and the relkind is unchanged afterwards.
   - text: Converts the table into a view and discards its rows
     why: That is the old behaviour the server removed. It is refused now.
   - text: Accepts it and leaves the table with two ways to be read
@@ -997,7 +997,7 @@ question: A column the view reads is renamed on the base table. What happens to 
 options:
   - text: Nothing breaks, and the definition shows the new base name aliased to the view's own column name, which did not change
     correct: true
-    explain: The rule holds a parse tree in which a column is a number rather than a name, so the rename followed automatically. The view's output name was stored separately, so a client reading the view sees the same columns as before.
+    why: The rule holds a parse tree in which a column is a number rather than a name, so the rename followed automatically. The view's output name was stored separately, so a client reading the view sees the same columns as before.
   - text: The view becomes invalid and must be recreated
     why: Nothing has to be recreated. The reference was never by name.
   - text: The view's own column is renamed too
@@ -1012,7 +1012,7 @@ question: CREATE OR REPLACE VIEW is used to make a view select from itself. What
 options:
   - text: The creation is accepted, and every later read fails with an infinite recursion message, including EXPLAIN
     correct: true
-    explain: Replacing a view checks the column list rather than the query, and a reference to the view being replaced is a reference to a relation that exists. The rewriter then applies the rule, finds the view again in the result, and gives up at its limit. EXPLAIN fails too, because the rewriter runs before the planner.
+    why: Replacing a view checks the column list rather than the query, and a reference to the view being replaced is a reference to a relation that exists. The rewriter then applies the rule, finds the view again in the result, and gives up at its limit. EXPLAIN fails too, because the rewriter runs before the planner.
   - text: The creation is refused, because a view may not reference itself
     why: Nothing checks for it. The statement reports success.
   - text: The creation is accepted and reads return no rows
@@ -1025,7 +1025,6 @@ options:
 id: p-rs-rule
 title: "The rule a view is"
 folder: /home/learner/lab/rs-rule
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-rule
   rm -f /home/learner/lab/rs-rule/rule.txt /home/learner/lab/rs-rule/body.txt /home/learner/lab/rs-rule/matview.txt /home/learner/lab/rs-rule/shipped.txt
@@ -1136,7 +1135,6 @@ checks:
 id: p-rs-rewrite
 title: "What the rewriter does with a view"
 folder: /home/learner/lab/rs-rewrite
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-rewrite
   rm -f /home/learner/lab/rs-rewrite/flat.txt /home/learner/lab/rs-rewrite/deep.txt /home/learner/lab/rs-rewrite/stuck.txt /home/learner/lab/rs-rewrite/writes.txt
@@ -1292,7 +1290,6 @@ checks:
 id: p-rs-limits
 title: "What the rule cannot do, and what the others keep"
 folder: /home/learner/lab/rs-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-limits
   rm -f /home/learner/lab/rs-limits/refuse.txt /home/learner/lab/rs-limits/names.txt /home/learner/lab/rs-limits/self.txt /home/learner/lab/rs-limits/others.txt /home/learner/lab/rs-limits/rc.db

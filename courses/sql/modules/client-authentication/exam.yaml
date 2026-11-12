@@ -1373,7 +1373,6 @@ practical:
           run: cd /home/learner/lab/exam-auth/file && test -s named.txt && cat named.txt
           expect: |
             user="x1" method=trust (pg_hba.conf:2)
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-auth/file
         rm -f addr.txt kinds.txt two.txt named.txt
@@ -1438,7 +1437,6 @@ practical:
           run: cd /home/learner/lab/exam-auth/pw && test -s rounds.txt && cat rounds.txt
           expect: |
             SCRAM-SHA-256$20000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-auth/pw
         rm -f kinds.txt scram.txt details.txt rounds.txt
@@ -1501,7 +1499,6 @@ practical:
           run: cd /home/learner/lab/exam-auth/map && test -s log.txt && cat log.txt
           expect: |
             LOG:  no match in usermap "mz" for user "two" authenticated as "ops@example.org"
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-auth/map
         rm -f subject.txt nomap.txt who.txt log.txt
@@ -1569,7 +1566,6 @@ practical:
           run: cd /home/learner/lab/exam-auth/log && test -s nologin.txt && cat nologin.txt
           expect: |
             FATAL:  role "z2" is not permitted to log in
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-auth/log
         rm -f auth.txt codes.txt client.txt nologin.txt

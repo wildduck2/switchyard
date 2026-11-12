@@ -1324,7 +1324,6 @@ checks:
     run: cd /home/learner/lab/pr-lab/point && test -s signal.txt && cat signal.txt
     expect: |
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/pr-lab/point
   rm -f before.txt stopped.txt state.txt signal.txt
@@ -1395,7 +1394,6 @@ checks:
     run: cd /home/learner/lab/pr-lab/kinds && test -s with.txt && cat with.txt
     expect: |
       2
-timeout: 300
 solution: |
   cd /home/learner/lab/pr-lab/kinds
   rm -f immediate.txt paused.txt without.txt with.txt
@@ -1482,7 +1480,6 @@ checks:
     run: cd /home/learner/lab/pr-lab/wrong && test -s nosignal.txt && cat nosignal.txt
     expect: |
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/pr-lab/wrong
   rm -f two.txt early.txt late.txt nosignal.txt

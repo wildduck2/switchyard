@@ -601,16 +601,12 @@ solution: |
 id: scale-partial-not-smaller
 question: "You clone a repository with `--filter=blob:none` and the resulting directory is slightly larger than an ordinary clone of it. What happened?"
 options:
-  - id: a
-    text: "The checkout fetched every blob it needed straight away, in a second pack, so nothing was saved and the extra pack costs a little"
+  - text: "The checkout fetched every blob it needed straight away, in a second pack, so nothing was saved and the extra pack costs a little"
     correct: true
-  - id: b
-    text: "The filter was rejected by the server and the clone fell back to a full one"
-  - id: c
-    text: "Promisor clones keep a copy of each fetched object in two places"
-  - id: d
-    text: "`--filter` only applies to later fetches, never to the clone itself"
-explanation: |
+  - text: "The filter was rejected by the server and the clone fell back to a full one"
+  - text: "Promisor clones keep a copy of each fetched object in two places"
+  - text: "`--filter` only applies to later fetches, never to the clone itself"
+explain: |
   A clone checks out a branch, and a checkout needs the contents of every file in it. The filter stopped the *historical* versions arriving — on this repository, a third of the objects — and nothing else. The saving is in the transfer and in repositories whose history dwarfs the checkout; to save on disk as well, the checkout has to be narrowed too.
 ```
 
@@ -618,16 +614,12 @@ explanation: |
 id: scale-sparse-index-entries
 question: "A sparse checkout has a cone of two directories out of six. Before `index.sparse`, `git ls-files` printed 61 lines. What does the sparse index change?"
 options:
-  - id: a
-    text: "The four directories outside the cone become one index entry each, so the index holds 25 entries instead of 61"
+  - text: "The four directories outside the cone become one index entry each, so the index holds 25 entries instead of 61"
     correct: true
-  - id: b
-    text: "The 40 out-of-cone entries are deleted from the index and restored when the cone widens"
-  - id: c
-    text: "Nothing about the index; it only changes which files are written to disk"
-  - id: d
-    text: "The index is compressed, so it is smaller but holds the same entries"
-explanation: |
+  - text: "The 40 out-of-cone entries are deleted from the index and restored when the cone widens"
+  - text: "Nothing about the index; it only changes which files are written to disk"
+  - text: "The index is compressed, so it is smaller but holds the same entries"
+explain: |
   A directory wholly outside the cone collapses to a single entry naming the directory — `office/`, with the trailing slash `git ls-files --sparse` shows. Nothing is deleted: the tree is still fully recorded in the commit, and widening the cone expands the entry again. What changes is how much every command that reads the index has to read.
 ```
 
@@ -635,16 +627,12 @@ explanation: |
 id: scale-loose-objects-du
 question: "A bare repository reports `count: 545`, `size: 2.13 MiB` from `git count-objects -vH`, while `du -sh` says 3.2M. Which is wrong?"
 options:
-  - id: a
-    text: "Neither; `size` is the compressed object bytes and `du` is what the filesystem allocated, a block per loose object"
+  - text: "Neither; `size` is the compressed object bytes and `du` is what the filesystem allocated, a block per loose object"
     correct: true
-  - id: b
-    text: "`du`, which is counting the working tree as well"
-  - id: c
-    text: "`count-objects`, which does not count objects inside packs"
-  - id: d
-    text: "`du`, which includes the reflog and the index"
-explanation: |
+  - text: "`du`, which is counting the working tree as well"
+  - text: "`count-objects`, which does not count objects inside packs"
+  - text: "`du`, which includes the reflog and the index"
+explain: |
   Five hundred and forty-five small files cost five hundred and forty-five blocks whatever is in them, which is most of the gap. Packing resolves both numbers at once — one file, 85.69 KiB of content, 244K allocated — and it is the reason a repository nobody has ever packed looks so much worse on a disk report than in its own accounting.
 ```
 
@@ -652,15 +640,11 @@ explanation: |
 id: scale-below-the-floor
 question: "You add a commit-graph to a 120-commit repository and can measure no difference. What belongs in the report?"
 options:
-  - id: a
-    text: "That the change is below this repository's measurement floor, and what you would measure on a repository where it is not"
+  - text: "That the change is below this repository's measurement floor, and what you would measure on a repository where it is not"
     correct: true
-  - id: b
-    text: "The published benchmark from a large project, as evidence that it works"
-  - id: c
-    text: "Nothing; an unmeasurable change should be left out of the report"
-  - id: d
-    text: "A wall-clock average over a hundred runs, which will show the difference"
-explanation: |
+  - text: "The published benchmark from a large project, as evidence that it works"
+  - text: "Nothing; an unmeasurable change should be left out of the report"
+  - text: "A wall-clock average over a hundred runs, which will show the difference"
+explain: |
   Reporting someone else's numbers as if they were yours is how scaling plans become folklore, and averaging a hundred runs of a sub-millisecond command measures the machine's mood. The useful report says which changes moved the numbers here, which did not, and what the next-sized repository would have to be before the question is worth asking again.
 ```

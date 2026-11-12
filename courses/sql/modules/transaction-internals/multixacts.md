@@ -455,7 +455,7 @@ question: "What makes the server allocate a multixact?"
 options:
   - text: "A second transaction locking a row that one transaction already has locked"
     correct: true
-    explain: "One locker goes in xmax as a plain transaction id. The second one has nowhere to go, so the pair becomes a multixact."
+    why: "One locker goes in xmax as a plain transaction id. The second one has nowhere to go, so the pair becomes a multixact."
   - text: "Any SELECT with FOR SHARE on it"
     why: "A single share lock wrote the locker's own transaction id into xmax and left the multixact counter at 1."
   - text: "Every row lock, because xmax cannot hold a locker and a deleter"
@@ -470,7 +470,7 @@ question: "A row's xmax reads 1. What does that tell you?"
 options:
   - text: "Nothing until you read the multi bit, because the same four bytes are either a transaction id or a multixact id"
     correct: true
-    explain: "Here xmax was 1 with the multi bit set, meaning multixact 1, while transaction 1 is the bootstrap transaction and committed forever."
+    why: "Here xmax was 1 with the multi bit set, meaning multixact 1, while transaction 1 is the bootstrap transaction and committed forever."
   - text: "The bootstrap transaction deleted the row"
     why: "That is exactly the mistake the bit exists to prevent."
   - text: "The row is frozen"
@@ -485,7 +485,7 @@ question: "What does pg_get_multixact_members return?"
 options:
   - text: "One row per member, with the transaction id and the lock mode that member holds"
     correct: true
-    explain: "Both of our share lockers came back with mode sh, and the foreign key pair came back as keysh and nokeyupd."
+    why: "Both of our share lockers came back with mode sh, and the foreign key pair came back as keysh and nokeyupd."
   - text: "One row per member, with the transaction id and whether it committed"
     why: "Whether a member committed is the commit log's business, read separately."
   - text: "A single row with the set of ids as an array"
@@ -500,7 +500,7 @@ question: "How many members does a multixact have, read from the offsets file by
 options:
   - text: "The difference between its own entry and the next one, since each entry is where that multixact's members start"
     correct: true
-    explain: "Entry 1 held 1 and entry 2 held 3, so multixact 1 has two members starting at slot 1."
+    why: "Entry 1 held 1 and entry 2 held 3, so multixact 1 has two members starting at slot 1."
   - text: "The value of its own entry, which is a count"
     why: "The entry is a position in the members file, not a count. Multixact 1's entry was 1 and it has two members."
   - text: "It is in the members file, one count per group"
@@ -515,7 +515,7 @@ question: "How are members laid out in the members file?"
 options:
   - text: "In groups of four, with four single byte flags first and then four four byte transaction ids"
     correct: true
-    explain: "That is 20 bytes a group, 409 groups a page and 1636 members a page, and the od readings showed the flags and the ids separately."
+    why: "That is 20 bytes a group, 409 groups a page and 1636 members a page, and the od readings showed the flags and the ids separately."
   - text: "As five byte entries of a flag byte and an id"
     why: "That would be 1638 a page. The real layout groups the flags together, which is why the arithmetic uses 20 bytes for four members."
   - text: "As four byte ids with the mode in the offsets file"
@@ -530,7 +530,7 @@ question: "The two lockers end. What happens to the multixact in the row?"
 options:
   - text: "It stays there, with its members still listed, until a vacuum freezes the row"
     correct: true
-    explain: "The row still read multixact 1 with two members, and the cluster may not forget that multixact while the row refers to it."
+    why: "The row still read multixact 1 with two members, and the cluster may not forget that multixact while the row refers to it."
   - text: "The server clears xmax when the last locker finishes"
     why: "Nothing goes back to rewrite the row. That is a vacuum's job, as it is for every other hint and id in a tuple header."
   - text: "The row becomes invisible, because its lockers are gone"
@@ -545,7 +545,7 @@ question: "Which ordinary workload generates multixacts without anybody writing 
 options:
   - text: "Inserting children while their parent rows are updated, because the foreign key check takes a key share lock on the parent"
     correct: true
-    explain: "The update had to allocate a multixact holding the check's keysh and its own nokeyupd, which is the pair that appears in production by the million."
+    why: "The update had to allocate a multixact holding the check's keysh and its own nokeyupd, which is the pair that appears in production by the million."
   - text: "Long running read only transactions"
     why: "A reader takes no row locks at all and never appears in an xmax."
   - text: "Heavy use of savepoints"
@@ -560,7 +560,7 @@ question: "Why does the multixact counter need freezing settings of its own?"
 options:
   - text: "Because it is a separate 32 bit counter that wraps around, and the member slots are a second 32 bit space that can run out first"
     correct: true
-    explain: "The four settings are the same four names as the transaction versions with multixact in the middle, watched against relminmxid and datminmxid."
+    why: "The four settings are the same four names as the transaction versions with multixact in the middle, watched against relminmxid and datminmxid."
   - text: "Because multixacts are stored in the commit log, which fills up"
     why: "They have two directories of their own, and the commit log holds two bits per transaction id and nothing else."
   - text: "Because a multixact holds locks that have to be released eventually"
@@ -575,7 +575,7 @@ question: "Where do the other two engines keep the lockers of a row?"
 options:
   - text: "MySQL in a lock table in memory, readable only with the performance schema on, and SQLite nowhere because the unit of locking is the file"
     correct: true
-    explain: "The row in InnoDB carries one transaction id and the three hidden columns, and the three tables that could list lockers reported nothing with the performance schema off."
+    why: "The row in InnoDB carries one transaction id and the three hidden columns, and the three tables that could list lockers reported nothing with the performance schema off."
   - text: "Both of them in the row, as this server does"
     why: "Neither has a field for a set of lockers, which is why neither has a second counter to wrap around."
   - text: "MySQL in the undo log and SQLite in the write ahead log"
@@ -610,7 +610,6 @@ MySQL keeps row locks in memory with nothing in the row, and SQLite has no row l
 id: p-mx-two-lockers
 title: "Two lockers, one field and a multixact"
 folder: /home/learner/lab/mx-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mx-t1
   cd /home/learner/lab/mx-t1
@@ -707,7 +706,6 @@ checks:
 id: p-mx-by-hand
 title: "The two files of pg_multixact, read by hand"
 folder: /home/learner/lab/mx-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mx-t2
   cd /home/learner/lab/mx-t2
@@ -802,7 +800,6 @@ checks:
 id: p-mx-foreign-keys
 title: "Where multixacts come from, and the other two engines"
 folder: /home/learner/lab/mx-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mx-t3
   cd /home/learner/lab/mx-t3

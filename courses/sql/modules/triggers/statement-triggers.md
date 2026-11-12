@@ -1335,7 +1335,7 @@ question: A trigger is created with no FOR EACH clause at all. What level is it?
 options:
   - text: Statement, because that is the default
     correct: true
-    explain: The catalogue reading shows the trigger created without the clause carrying a type column of 4, with the row bit clear, while its twin created with FOR EACH ROW carries 5. The server prints the level back explicitly in either case, so the definition read back says FOR EACH STATEMENT. This is the opposite of the assumption most people bring, and the opposite of MySQL where the clause is mandatory.
+    why: The catalogue reading shows the trigger created without the clause carrying a type column of 4, with the row bit clear, while its twin created with FOR EACH ROW carries 5. The server prints the level back explicitly in either case, so the definition read back says FOR EACH STATEMENT. This is the opposite of the assumption most people bring, and the opposite of MySQL where the clause is mandatory.
   - text: Row, because that is what a trigger is normally for
     why: The row bit is the first bit of the type column and it is clear on the trigger that said nothing. The default is the statement level.
   - text: It depends on whether the body reads NEW
@@ -1350,7 +1350,7 @@ question: An update statement matches no rows. What happens to an AFTER UPDATE s
 options:
   - text: It fires exactly once
     correct: true
-    explain: The reading runs an insert whose select returns nothing, an update whose condition matches nothing and a delete whose condition matches nothing, and all three statement triggers fire. A statement trigger records that a statement ran, not that something changed, which makes it the right place for an audit record of an attempt and the wrong place for a count.
+    why: The reading runs an insert whose select returns nothing, an update whose condition matches nothing and a delete whose condition matches nothing, and all three statement triggers fire. A statement trigger records that a statement ran, not that something changed, which makes it the right place for an audit record of an attempt and the wrong place for a count.
   - text: It does not fire, because there is nothing to fire for
     why: That is the behaviour of a row trigger, which runs once per row and therefore not at all. A statement trigger runs once for the statement.
   - text: It fires once per row the condition examined
@@ -1365,7 +1365,7 @@ question: A body written for a row trigger reads NEW and is attached as a statem
 options:
   - text: Null, with no error of any kind
     correct: true
-    explain: The reading puts the same body at both levels on one update. The row-level call reports the row, and the statement-level call reports null for both NEW and OLD. Nothing complains, which is why the mistake survives review. The one door the server does close is a WHEN condition mentioning a column, which is refused at creation with a message saying a statement trigger's WHEN condition cannot reference column values.
+    why: The reading puts the same body at both levels on one update. The row-level call reports the row, and the statement-level call reports null for both NEW and OLD. Nothing complains, which is why the mistake survives review. The one door the server does close is a WHEN condition mentioning a column, which is refused at creation with a message saying a statement trigger's WHEN condition cannot reference column values.
   - text: An error saying the record is not assigned yet
     why: That is what a procedural body gets for an unassigned record variable elsewhere. In a statement trigger the row variables are null records and reading a field of one gives null.
   - text: The first row the statement touched
@@ -1380,7 +1380,7 @@ question: A BEFORE INSERT statement trigger returns null. What does the insert d
 options:
   - text: It goes ahead and writes every row
     correct: true
-    explain: The reading shows the tag INSERT 0 1 and the row present afterwards. A return value cancels a write only in a before row trigger, where there is a row to cancel. At statement level the value is ignored, so the only way for a statement trigger to stop a statement is to raise an error, which the next reading does with nothing written and the function and line in the context.
+    why: The reading shows the tag INSERT 0 1 and the row present afterwards. A return value cancels a write only in a before row trigger, where there is a row to cancel. At statement level the value is ignored, so the only way for a statement trigger to stop a statement is to raise an error, which the next reading does with nothing written and the function and line in the context.
   - text: It is cancelled silently with a row count of zero
     why: That is the before row trigger behaviour from the module's first lesson. At statement level the return value does nothing.
   - text: It fails with an error naming the trigger
@@ -1395,7 +1395,7 @@ question: One insert of two rows runs against a table carrying a trigger at each
 options:
   - text: Before statement once, before row twice, after row twice, after statement once
     correct: true
-    explain: The reading shows exactly that sequence of notices. It is the reason a before statement trigger is the place to set something up that the row triggers will use and an after statement trigger the place to act on what they left behind. Within one timing and one level the order is still alphabetical by trigger name.
+    why: The reading shows exactly that sequence of notices. It is the reason a before statement trigger is the place to set something up that the row triggers will use and an after statement trigger the place to act on what they left behind. Within one timing and one level the order is still alphabetical by trigger name.
   - text: Before statement, before row, after row, before statement again, and so on per row
     why: The statement triggers run once each for the whole statement. They do not repeat per row.
   - text: All four before triggers, then all four after triggers, in creation order
@@ -1410,7 +1410,7 @@ question: A MERGE statement naming an update branch, an insert branch and a dele
 options:
   - text: All six, one for each timing and each of the three events
     correct: true
-    explain: The reading shows the before triggers firing insert, update, delete and the after triggers firing delete, update, insert, although only the update branch ran. The server fires the statement triggers for every action the command mentions. A body that assumes its operation describes something that happened is therefore wrong on any table people merge into.
+    why: The reading shows the before triggers firing insert, update, delete and the after triggers firing delete, update, insert, although only the update branch ran. The server fires the statement triggers for every action the command mentions. A body that assumes its operation describes something that happened is therefore wrong on any table people merge into.
   - text: Only the update pair, because that is the branch that ran
     why: The notices show all six. The firing is decided by the actions the command names, not by the actions it performed.
   - text: Only the insert pair, because a merge is an insert statement
@@ -1425,7 +1425,7 @@ question: Which of these transition table declarations is accepted?
 options:
   - text: An AFTER INSERT statement trigger naming a new table
     correct: true
-    explain: The one accepted shape is an after trigger for a single event. The four refusals read in the lesson are a transition table on a before trigger, a trigger covering more than one event, a new table on a delete, and a transition table on a truncate, and a fifth refusal comes from giving the old table and the new table the same name.
+    why: The one accepted shape is an after trigger for a single event. The four refusals read in the lesson are a transition table on a before trigger, a trigger covering more than one event, a new table on a delete, and a transition table on a truncate, and a fifth refusal comes from giving the old table and the new table the same name.
   - text: A BEFORE INSERT statement trigger naming a new table
     why: Refused with a message saying a transition table name can only be specified for an AFTER trigger. Before the statement there are no rows to collect.
   - text: An AFTER INSERT OR UPDATE statement trigger naming a new table
@@ -1440,7 +1440,7 @@ question: A trigger body factors its work into a helper function and the helper 
 options:
   - text: The call fails saying the relation does not exist
     correct: true
-    explain: The transition table is a name in scope only for queries in the trigger function's own body. The helper is compiled and executed on its own and the name means nothing there, so the error names the relation and the context stack shows both functions. The same reading also shows that the transition table cannot be the target of a modifying statement, and that the name means nothing in an ordinary session.
+    why: The transition table is a name in scope only for queries in the trigger function's own body. The helper is compiled and executed on its own and the name means nothing there, so the error names the relation and the context stack shows both functions. The same reading also shows that the transition table cannot be the target of a modifying statement, and that the name means nothing in an ordinary session.
   - text: The helper sees the rows, since it was called from the trigger
     why: Being called from the trigger is not enough. The name is attached to the queries in the trigger function's own body.
   - text: The helper sees an empty table rather than an error
@@ -1455,7 +1455,7 @@ question: Two hundred thousand rows are inserted into a table with a per-row aud
 options:
   - text: Two hundred thousand calls against one
     correct: true
-    explain: The reading shows the per-row function at 200000 calls and the per-statement one at 1, with 200000 audit rows against 1 summary row. The timing beside it shows the per-row trigger costing more than three times the plain insert and more than twice what the per-statement one costs. The statement trigger is also the only one that leaves a record of a statement that changed nothing.
+    why: The reading shows the per-row function at 200000 calls and the per-statement one at 1, with 200000 audit rows against 1 summary row. The timing beside it shows the per-row trigger costing more than three times the plain insert and more than twice what the per-statement one costs. The statement trigger is also the only one that leaves a record of a statement that changed nothing.
   - text: Two hundred thousand against two hundred thousand, since both bodies run per row
     why: The per-statement trigger runs once for the statement. That is the measurement.
   - text: One against one, since the function is called once per statement either way
@@ -1468,7 +1468,6 @@ options:
 id: p-st-levels
 title: "The level, the statements that changed nothing, and the order"
 folder: /home/learner/lab/st-levels
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-levels
   rm -f /home/learner/lab/st-levels/level.txt /home/learner/lab/st-levels/nothing.txt /home/learner/lab/st-levels/ignored.txt /home/learner/lab/st-levels/order.txt
@@ -1693,7 +1692,6 @@ checks:
 id: p-st-transition
 title: "A transition table, and the five ways it is refused"
 folder: /home/learner/lab/st-transition
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-transition
   rm -f /home/learner/lab/st-transition/see.txt /home/learner/lab/st-transition/refuse.txt /home/learner/lab/st-transition/both.txt /home/learner/lab/st-transition/scope.txt
@@ -1890,7 +1888,6 @@ checks:
 id: p-st-cost
 title: "What it buys, the places it cannot go, and the other two engines"
 folder: /home/learner/lab/st-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-cost
   rm -f /home/learner/lab/st-cost/calls.txt /home/learner/lab/st-cost/spill.txt /home/learner/lab/st-cost/places.txt /home/learner/lab/st-cost/engines.txt

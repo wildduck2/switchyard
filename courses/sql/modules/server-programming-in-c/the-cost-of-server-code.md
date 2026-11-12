@@ -1087,7 +1087,7 @@ question: A backend is spinning in a loop inside a C function. What does pg_term
 options:
   - text: It sets a flag and sends a signal, and nothing more happens until the backend looks at the flag
     correct: true
-    explain: The function returns true because the request was delivered. The loop has to reach a check for anything to come of it, which is why the connection only drops once the function returns.
+    why: The function returns true because the request was delivered. The loop has to reach a check for anything to come of it, which is why the connection only drops once the function returns.
   - text: It kills the process, and the cluster recovers
     why: That is what a signal nine would do, and it would cost a crash recovery. The server never does that to a backend of its own on request.
   - text: It raises an error inside the function
@@ -1101,7 +1101,7 @@ question: What makes a long loop in server side C cancellable?
 options:
   - text: A CHECK_FOR_INTERRUPTS in the loop, which is where the server collects every pending request
     correct: true
-    explain: One macro per iteration, or per batch of iterations if they are very short. A cancel, a terminate, a statement timeout and a shutdown all arrive through it.
+    why: One macro per iteration, or per batch of iterations if they are very short. A cancel, a terminate, a statement timeout and a shutdown all arrive through it.
   - text: A statement timeout on the session
     why: The timeout handler sets the same flag a cancel sets, and it is collected in the same place. A loop that does not check ignores it too.
   - text: Running the function in a parallel worker
@@ -1115,7 +1115,7 @@ question: An error leaves a module's static flag set. What clears it?
 options:
   - text: Nothing short of a new connection, unless the module restores it on the error path itself
     correct: true
-    explain: A static is per process and per session. A rollback and a reset of the session both leave it exactly as it was, which is how a pooled connection stays wedged for everybody who gets it next.
+    why: A static is per process and per session. A rollback and a reset of the session both leave it exactly as it was, which is how a pooled connection stays wedged for everybody who gets it next.
   - text: A rollback of the transaction
     why: The flag was never part of the transaction. The rollback undoes what the server knows about, and a variable in a shared library is not that.
   - text: DISCARD ALL
@@ -1129,7 +1129,7 @@ question: Where does a module put the code that restores its own state?
 options:
   - text: In a PG_FINALLY block, which runs on the way out whether the body finished or raised
     correct: true
-    explain: The error still propagates. The only thing the block changes is that the module's own variables are consistent when the next statement arrives.
+    why: The error still propagates. The only thing the block changes is that the module's own variables are consistent when the next statement arrives.
   - text: At the end of the function, after the work
     why: That line is never reached when something in the middle raises, which is the bug this lesson's first version has.
   - text: In a subtransaction, which rolls the state back
@@ -1143,7 +1143,7 @@ question: What belongs in the function manager's spare pointer?
 options:
   - text: Something that does not change while the query runs, worked out once and reused
     correct: true
-    explain: The structure is per function per expression per plan, so it survives from one row to the next. An answer that depends on an argument does not belong in it.
+    why: The structure is per function per expression per plan, so it survives from one row to the next. An answer that depends on an argument does not belong in it.
   - text: The result of the call, so the next row does not have to work it out
     why: That is the bug in this lesson, and it is right on the first row of every query and wrong on the rest.
   - text: Anything the module wants to keep for the life of the session
@@ -1157,7 +1157,7 @@ question: What is a leak in server side C?
 options:
   - text: An allocation in a context whose lifetime is longer than the thing it was for
     correct: true
-    explain: The pointer is not lost, it is right there in the context. Nothing resets that context while the connection is open, so the backend grows until somebody notices.
+    why: The pointer is not lost, it is right there in the context. Nothing resets that context while the connection is open, so the backend grows until somebody notices.
   - text: A pointer that was never freed
     why: Almost nothing in the server is freed by hand. The question is always which context the allocation went into.
   - text: Memory the operating system did not reclaim after the backend exited
@@ -1171,7 +1171,7 @@ question: What does REGRESS in a PGXS makefile give you?
 options:
   - text: make installcheck, which runs each named script against a cluster that is already up and compares its output with the expected file
     correct: true
-    explain: The scripts live in sql, the expected output in expected, and a failing run leaves a diff and a summary on disk for whoever reads it later.
+    why: The scripts live in sql, the expected output in expected, and a failing run leaves a diff and a summary on disk for whoever reads it later.
   - text: A unit test runner for the C functions in the module
     why: Nothing calls into the module's C directly. Every test is SQL run through a client.
   - text: A cluster of its own for the tests
@@ -1185,7 +1185,7 @@ question: Where is the judgement in a regression suite of this kind?
 options:
   - text: In the expected file, which a person writes to say what the module is supposed to print
     correct: true
-    explain: Copying the output of a run into the expected file turns the suite into a record of what the module does, which is worth something for spotting change but nothing for spotting a bug.
+    why: Copying the output of a run into the expected file turns the suite into a record of what the module does, which is worth something for spotting change but nothing for spotting a bug.
   - text: In the diff, which the runner produces
     why: The diff is mechanical. It only tells you two files differ, and which lines.
   - text: In the exit status, which continuous integration reads
@@ -1199,7 +1199,7 @@ question: Why can a loop in a MySQL stored procedure always be interrupted?
 options:
   - text: Because the server is executing it, statement by statement, and gets to look at its own flags between statements
     correct: true
-    explain: There is no way to write a loop there that the server is not running, which is the same reason there is no way to write anything there that runs inside the server as C.
+    why: There is no way to write a loop there that the server is not running, which is the same reason there is no way to write anything there that runs inside the server as C.
   - text: Because the engine runs every routine with a watchdog thread
     why: There is no watchdog. The cancellation is collected by the code that is already running the loop.
   - text: Because the loop is compiled to SQL first
@@ -1212,7 +1212,6 @@ options:
 id: p-cost-cancel
 title: "A loop nothing can stop"
 folder: /home/learner/lab/oc-t1
-timeout: 300
 setup: |
   pg_ctl -D /home/learner/lab/oc-t1/pgd -m fast stop > /dev/null 2>&1
   mkdir -p /home/learner/lab/oc-t1/sql /home/learner/lab/oc-t1/expected
@@ -1582,7 +1581,6 @@ checks:
 id: p-cost-state
 title: "State, a wrong answer and memory"
 folder: /home/learner/lab/oc-t2
-timeout: 300
 setup: |
   pg_ctl -D /home/learner/lab/oc-t2/pgd -m fast stop > /dev/null 2>&1
   mkdir -p /home/learner/lab/oc-t2/sql /home/learner/lab/oc-t2/expected
@@ -1997,7 +1995,6 @@ checks:
 id: p-cost-tests
 title: "A test suite, a diff and a fix"
 folder: /home/learner/lab/oc-t3
-timeout: 300
 setup: |
   pg_ctl -D /home/learner/lab/oc-t3/pgd -m fast stop > /dev/null 2>&1
   mkdir -p /home/learner/lab/oc-t3/sql /home/learner/lab/oc-t3/expected

@@ -545,63 +545,47 @@ solution: |
 id: matrix-product-is-multiplication
 question: "A job's matrix has three axes: `os` with 3 values, `node` with 4, and `flavour` with 2. Someone adds one more value to `node`. How many jobs does the push now start, and how many did the one edit add?"
 options:
-  - id: a
-    text: "30 jobs, 6 more than before, because the new value is multiplied by every combination of the other two axes"
+  - text: "30 jobs, 6 more than before, because the new value is multiplied by every combination of the other two axes"
     correct: true
-  - id: b
-    text: "25 jobs, one more than before, since adding a value adds a variant"
-  - id: c
-    text: "30 jobs, but the 6 new ones only run when the other axes are at their first values"
-  - id: d
-    text: "9 jobs either way, because the axes are matched position by position rather than multiplied"
-explanation: |
+  - text: "25 jobs, one more than before, since adding a value adds a variant"
+  - text: "30 jobs, but the 6 new ones only run when the other axes are at their first values"
+  - text: "9 jobs either way, because the axes are matched position by position rather than multiplied"
+explain: |
   The expansion is the cartesian product, so the count is the product of the axis lengths: three times four times two is twenty-four, and three times five times two is thirty. The edit added one line to one list and six jobs to every push, and that is the arithmetic worth having in your head before you type the line, because nothing in the file or the review warns you — a matrix is the one place in a workflow where a one-word change multiplies the bill. The other wrong answers are each a real misconception. Adding a value does not add a variant; it adds a variant for every combination of everything else. The axes are not zipped together position by position: there is no shortest-axis rule, and an axis with one value is not special, it simply multiplies by one. And every variant is a full, independent job — its own runner, its own empty workspace, its own checkout — so thirty variants is thirty machines started and thirty minutes of billing per minute of work, not one job looping thirty times. The ceiling the hosted service enforces is 256 variants per job, which sounds generous until you notice it is only four axes of four values each.
 ```
 ```quiz
 id: matrix-include-three-behaviours
 question: "A matrix has `fruit` with `plum` and `pear`, and `size` with `small` and `big`. An `include` entry reads `fruit: plum` with `note: ripe`. How many variants are there afterwards, and which carry the note?"
 options:
-  - id: a
-    text: "Still four, with the note added to the two variants whose `fruit` is already `plum`"
+  - text: "Still four, with the note added to the two variants whose `fruit` is already `plum`"
     correct: true
-  - id: b
-    text: "Five, because an include entry always appends one more variant to the list"
-  - id: c
-    text: "Two, because naming `fruit: plum` restricts the matrix to the combinations that match"
-  - id: d
-    text: "Four, but the note is added to every variant, since `include` applies its extra keys to the whole matrix"
-explanation: |
+  - text: "Five, because an include entry always appends one more variant to the list"
+  - text: "Two, because naming `fruit: plum` restricts the matrix to the combinations that match"
+  - text: "Four, but the note is added to every variant, since `include` applies its extra keys to the whole matrix"
+explain: |
   `include` does one of two things per entry, decided by whether the keys it shares with the base axes match anything. Here `fruit: plum` matches two existing combinations, so the entry adds its extra key — `note: ripe` — to both of them and creates nothing: four variants, two with a note. Had the entry read `fruit: fig` with `size: huge`, nothing would have matched and the whole entry would have been appended as a fifth variant. An entry that names no base keys at all, only extras, matches everything and adds its keys to every variant, which is answer **d**'s behaviour for a different entry than the one asked about. Three details make this usable. The order is fixed — product, then `exclude`, then `include` — which is why `exclude` can never remove something `include` added, and why an appended entry is immune to every exclusion in the file. A variant that an appended entry creates has only the keys that entry names, so an expression reading an axis it does not set gets the empty string. And `exclude` reads the other way round from `include`: naming both keys removes one combination, naming one key removes the whole row, and naming none would remove the matrix.
 ```
 ```quiz
 id: matrix-green-here-proves-one-platform
 question: "A matrix declares `os` with `ubuntu-latest`, `windows-latest` and `macos-latest`. Run locally, the workflow exits 0 and the log shows the Linux job passing and two lines about an unsupported platform. What has been established?"
 options:
-  - id: a
-    text: "That the Linux variant passes and the file expands to three variants; the other two platforms were never run and the zero exit says nothing about them"
+  - text: "That the Linux variant passes and the file expands to three variants; the other two platforms were never run and the zero exit says nothing about them"
     correct: true
-  - id: b
-    text: "That all three variants pass, since a variant that cannot start is counted as having nothing to fail"
-  - id: c
-    text: "That the two non-Linux variants are misconfigured, which is why the local runner declined to start them"
-  - id: d
-    text: "Nothing at all, because a run containing skipped variants is not a valid run of the workflow"
-explanation: |
+  - text: "That all three variants pass, since a variant that cannot start is counted as having nothing to fail"
+  - text: "That the two non-Linux variants are misconfigured, which is why the local runner declined to start them"
+  - text: "Nothing at all, because a run containing skipped variants is not a valid run of the workflow"
+explain: |
   Skipping is not passing, and the exit status is the trap: the local runner prints a line about the unsupported platform, declines to start those variants, and still exits 0, so a pipeline that gates on the exit status reports success for work that never happened. What the run does establish is real but narrow — the Linux variant's steps are correct, and the file parses and expands as you intended. What it cannot establish is anything that differs by platform, which is most of why you wanted a matrix: path separators, line endings, the shell (`pwsh` rather than `bash` by default on Windows), case-sensitivity of filenames, the tools present on the image, and the timing of everything. The honest local workflow is therefore two separate claims, and the lesson's expander exists to let you make the second one without lying: the steps are verified where they can run, and the *shape* — how many variants, which labels, which keys — is verified by arithmetic on the file, for every platform at once. `declared: 5 variants` and `runnable here: 2 of 5` is a true sentence about a repository; `all green` would not be.
 ```
 ```quiz
 id: matrix-scheduling-is-not-expansion
 question: "You want to know two things before pushing: how many variants the matrix produces, and whether `fail-fast: false` really lets the other variants finish after one fails. Which can you settle locally?"
 options:
-  - id: a
-    text: "The count, because expansion is arithmetic on the file; the failure policy is a scheduling decision and the local runner's accounting of it is not dependable"
+  - text: "The count, because expansion is arithmetic on the file; the failure policy is a scheduling decision and the local runner's accounting of it is not dependable"
     correct: true
-  - id: b
-    text: "Both, since the local runner implements the same strategy keys as the hosted service"
-  - id: c
-    text: "Neither, because both depend on runners that the local machine does not have"
-  - id: d
-    text: "The failure policy, by watching the log; the count needs the hosted service because it applies the per-job limit"
-explanation: |
+  - text: "Both, since the local runner implements the same strategy keys as the hosted service"
+  - text: "Neither, because both depend on runners that the local machine does not have"
+  - text: "The failure policy, by watching the log; the count needs the hosted service because it applies the per-job limit"
+explain: |
   Expansion and scheduling are different kinds of claim. Expansion is a pure function of the file: product, `exclude`, `include`, and the answer is the same everywhere, which is why a script can compute it and a test can pin it. Scheduling is a decision a system makes while it runs — what to cancel, what to start next, how many at once — and reproducing it needs the real scheduler. The local runner's handling of `fail-fast` illustrates the gap: run the same failing matrix twice and the tallies it reports differ, because the cancellation races the variants that are already in flight. Even the parts that do look stable are stable by accident, not by promise. So treat the policy keys as declarations you review rather than behaviour you test: `fail-fast: true` is the default and cancels the remaining variants on the first failure, which is what you want for a cheap signal and exactly wrong when you need to see which platforms are broken; `fail-fast: false` keeps them going and costs the full product; `max-parallel` caps how many run at once without changing how many run in total. What you can prove locally is that the file declares what you meant, which is the question that actually bites — a matrix almost never fails review because its cancellation policy was subtle, and often because it quietly declares thirty jobs.
 ```

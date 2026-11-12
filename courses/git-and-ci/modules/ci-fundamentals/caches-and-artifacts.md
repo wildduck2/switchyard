@@ -531,16 +531,12 @@ solution: |
 id: keep-two-contracts
 question: "A pipeline job restores a cache, builds, and saves the cache again. One morning the cache store has been emptied and the job fails on its restore step. What is wrong?"
 options:
-  - id: a
-    text: "The job: a cache is an optimisation, so every step that touches one has to work when it is missing, empty or stale"
+  - text: "The job: a cache is an optimisation, so every step that touches one has to work when it is missing, empty or stale"
     correct: true
-  - id: b
-    text: "The cache store, which should have been pruned by key rather than emptied"
-  - id: c
-    text: "The key, which must have been computed from something that changed overnight"
-  - id: d
-    text: "Nothing: a restore step is expected to fail on a cold cache, and the next run will pass"
-explanation: |
+  - text: "The cache store, which should have been pruned by key rather than emptied"
+  - text: "The key, which must have been computed from something that changed overnight"
+  - text: "Nothing: a restore step is expected to fail on a cold cache, and the next run will pass"
+explain: |
   A cache is a bet that recomputing something is more expensive than storing it, and the bet has to be allowed to lose. Stores get emptied, entries get evicted by age or total size, a new key has never been seen before, and a machine that has never run the pipeline starts cold every time — so a miss is a normal outcome, not an error. The contract is that the job does the work itself when the restore gives it nothing, which is why the real restore action reports a miss as an output rather than as a failure. An artifact store is the opposite contract: a job uploads because something downstream is waiting for the result, there is no local fallback for that, and a failed upload has to fail the job. Read somebody's pipeline with the two kept apart — a step that caches should never be load-bearing, and a step that uploads should never be best-effort.
 ```
 
@@ -548,16 +544,12 @@ explanation: |
 id: keep-addressed-by-run
 question: "A local runner is pointed at an empty directory as its artifact store. After one run that uploads an artifact named `app`, the directory holds `1/app/app.bin`. What does the leading `1` mean?"
 options:
-  - id: a
-    text: "The run id: an artifact belongs to a run, so a second run with the same id would write into the same place"
+  - text: "The run id: an artifact belongs to a run, so a second run with the same id would write into the same place"
     correct: true
-  - id: b
-    text: "The number of this artifact within the run, assigned in upload order"
-  - id: c
-    text: "The attempt number, which increases when a failed job is re-run"
-  - id: d
-    text: "The job's position in the dependency graph, so later jobs get higher numbers"
-explanation: |
+  - text: "The number of this artifact within the run, assigned in upload order"
+  - text: "The attempt number, which increases when a failed job is re-run"
+  - text: "The job's position in the dependency graph, so later jobs get higher numbers"
+explain: |
   An artifact is addressed by the run that produced it and the name the upload chose — not by the file's path, and not by the job. That is what makes the handover between jobs possible: a later job in the same run asks the artifact endpoint what this run has, gets the name back, and fetches the item path inside it. It is also the one place a local runner differs in a way that can mislead you, because locally the run id is always the same small number, so yesterday's artifact is still sitting exactly where today's run expects to write and a stale file can look like a successful download. On the hosted service every run gets its own id, so artifacts never collide between runs; what collides there is a name reused within one run, which the current upload action refuses outright. Clear the local store between runs when freshness matters.
 ```
 
@@ -565,16 +557,12 @@ explanation: |
 id: keep-hashfiles-empty
 question: "A workflow sets a cache key from `${{ hashFiles('deps.lock') }}` and the key comes out with nothing where the hash should be, although `deps.lock` is in the repository. What is the most likely cause?"
 options:
-  - id: a
-    text: "Nothing had checked the repository out, so the pattern matched no files in the workspace and the hash of no files is the empty string"
+  - text: "Nothing had checked the repository out, so the pattern matched no files in the workspace and the hash of no files is the empty string"
     correct: true
-  - id: b
-    text: "The expression needs the file's absolute path, since it is evaluated before the job has a working directory"
-  - id: c
-    text: "The function only accepts a glob, so a plain filename never matches"
-  - id: d
-    text: "The runner masked the value, because a file hash is treated as potentially sensitive"
-explanation: |
+  - text: "The expression needs the file's absolute path, since it is evaluated before the job has a working directory"
+  - text: "The function only accepts a glob, so a plain filename never matches"
+  - text: "The runner masked the value, because a file hash is treated as potentially sensitive"
+explain: |
   The function globs inside the job's workspace, and a workspace starts empty — it is a directory the runner makes, not your checkout — so a workflow that has not yet checked anything out hashes nothing and gets the empty string back. No error is raised, which is the dangerous part: the key is still a valid key, every run computes the same one, and the cache hits forever while the thing it holds goes stale. The same shape of mistake happens with a path that is right relative to the repository but wrong relative to the workspace. Two habits avoid it: put the restore step after the checkout, and look at the key the run actually logged rather than the expression you wrote. It is also worth remembering that expressions are the runner's work and not the shell's — the step receives a command with the value already substituted, which is why an empty hash leaves no trace of the function in the log at all.
 ```
 
@@ -582,15 +570,11 @@ explanation: |
 id: keep-what-the-server-provides
 question: "A job prints its environment and finds no variable naming an artifact server, although the same workflow uploads artifacts successfully on the hosted service. What follows?"
 options:
-  - id: a
-    text: "No artifact server is running for this run, so the upload action has no address to send its requests to and the step will fail"
+  - text: "No artifact server is running for this run, so the upload action has no address to send its requests to and the step will fail"
     correct: true
-  - id: b
-    text: "The upload will fall back to writing into the workspace, where a later job can pick it up"
-  - id: c
-    text: "The variables are hidden from `env` for security, and the action reads them through a different channel"
-  - id: d
-    text: "Artifacts are written straight to disk, and the variables matter only for downloads"
-explanation: |
+  - text: "The upload will fall back to writing into the workspace, where a later job can pick it up"
+  - text: "The variables are hidden from `env` for security, and the action reads them through a different channel"
+  - text: "Artifacts are written straight to disk, and the variables matter only for downloads"
+explain: |
   Uploading an artifact is an HTTP conversation with a server the run provides: one request to create a container under the run and the artifact's name, one or more to send the bytes with a content range, and one to commit the total size. The action is a client, and it finds the server's address and a per-run token in its environment. Take the server away and there is nothing for the client to do — no fallback, no local directory that the next job would know to look in, since the next job has a different filesystem. The cache server is the interesting contrast: it is addressed the same way, through a variable, and a step that cannot reach it is supposed to carry on regardless. So the same question — is the service there? — has two correct answers depending on which service you are asking about, and a pipeline that confuses them either fails for no reason or silently fails to deliver.
 ```

@@ -203,7 +203,7 @@ question: "A `statement_timeout`, a client `cancel()`, and `pg_cancel_backend()`
 options:
   - text: "All three raise `57014`; only the message differs, saying `statement timeout` or `user request`."
     correct: true
-    explain: "To the server all three are one event, an interrupt delivered to a running backend, so the code is shared and the cause is written only in the message."
+    why: "To the server all three are one event, an interrupt delivered to a running backend, so the code is shared and the cause is written only in the message."
   - text: "Each raises a distinct SQLSTATE, so branching on the code alone is enough to tell them apart."
     why: "They share `57014`. Branching on the code cannot distinguish a deliberate cancel from a server-imposed timeout; only the message can."
   - text: "`statement_timeout` raises `57014` but the two cancels raise `55P03`."
@@ -218,7 +218,7 @@ question: "Inside a transaction you run `SET LOCAL statement_timeout = '250ms'`.
 options:
   - text: "Back to whatever it was before the transaction; `SET LOCAL` only lasts until the transaction ends."
     correct: true
-    explain: "`SET LOCAL` is scoped to the current transaction, so the lower value disappears at commit or rollback and the session value returns."
+    why: "`SET LOCAL` is scoped to the current transaction, so the lower value disappears at commit or rollback and the session value returns."
   - text: "Still `250ms`, because `SET` of any kind changes the session until you change it back."
     why: "That describes plain `SET`. The `LOCAL` keyword restricts the change to the transaction, which is exactly why people are surprised when it reverts."
   - text: "`0`, because ending a transaction resets all timeouts to their defaults."
@@ -233,7 +233,7 @@ question: "Why is `idle_in_transaction_session_timeout` worth setting even thoug
 options:
   - text: "An open idle transaction holds its snapshot, which stops `VACUUM` from cleaning up dead rows anywhere in the cluster."
     correct: true
-    explain: "The snapshot defines what the session may still see, so no row version it might need can be removed; one forgotten `BEGIN` can bloat the whole database."
+    why: "The snapshot defines what the session may still see, so no row version it might need can be removed; one forgotten `BEGIN` can bloat the whole database."
   - text: "An idle transaction consumes CPU in a busy loop until it is closed."
     why: "An idle session uses no CPU; it is asleep waiting for the next command. The cost is the held snapshot and locks, not CPU."
   - text: "It is the only way to enforce `statement_timeout` on short queries."
@@ -248,7 +248,7 @@ question: "In the server log, one timeout is written at `ERROR` and another at `
 options:
   - text: "`ERROR` means the statement was cancelled but the connection lived; `FATAL` means the connection was terminated."
     correct: true
-    explain: "`statement_timeout` and `lock_timeout` cancel a statement and log `ERROR`; the idle and transaction timeouts close the session and log `FATAL`."
+    why: "`statement_timeout` and `lock_timeout` cancel a statement and log `ERROR`; the idle and transaction timeouts close the session and log `FATAL`."
   - text: "`FATAL` means the server itself crashed, while `ERROR` is a normal query failure."
     why: "A `FATAL` ends one session, not the server. The server keeps running and serving every other connection."
   - text: "`ERROR` and `FATAL` are the same severity with different spellings in different PostgreSQL versions."
@@ -263,7 +263,7 @@ question: "A query takes a tenth of a second to run but sits for two minutes beh
 options:
   - text: "`lock_timeout`, which bounds only the time spent waiting to acquire a lock."
     correct: true
-    explain: "`lock_timeout` counts waiting, not running, so it is the dial for a statement that is instant once it starts but blocks on a lock first."
+    why: "`lock_timeout` counts waiting, not running, so it is the dial for a statement that is instant once it starts but blocks on a lock first."
   - text: "`statement_timeout`, because the wait is part of the statement's total time."
     why: "`statement_timeout` would also fire, but it counts all time including the run; `lock_timeout` is the one that bounds the waiting specifically and can fail faster."
   - text: "`idle_in_transaction_session_timeout`, because the waiting session is idle."
@@ -278,7 +278,7 @@ question: "Your code catches a `57014` from a `statement_timeout` inside a trans
 options:
   - text: "It fails with `25P02`, `current transaction is aborted`, until you roll back."
     correct: true
-    explain: "A cancelled statement aborts its transaction; every later statement is refused with `25P02` until a `ROLLBACK` ends the block."
+    why: "A cancelled statement aborts its transaction; every later statement is refused with `25P02` until a `ROLLBACK` ends the block."
   - text: "It runs normally, because the connection is still open after a cancel."
     why: "The connection is open, but the transaction is aborted. An open connection is not the same as a usable transaction; the next query is refused."
   - text: "The connection is closed, so it raises a connection error."
@@ -293,7 +293,7 @@ question: "What is a client cancel, physically, when psycopg's `cancel()` stops 
 options:
   - text: "A second connection to the server carrying the query's backend pid and a secret cancel key, handled as a best-effort request."
     correct: true
-    explain: "The running connection is busy, so the cancel goes on a fresh connection keyed to the backend; the server acts on it when it can, and it is not guaranteed."
+    why: "The running connection is busy, so the cancel goes on a fresh connection keyed to the backend; the server acts on it when it can, and it is not guaranteed."
   - text: "A control message sent down the same connection the query is running on."
     why: "The running connection is blocked waiting for the query's result and cannot carry a second message. The cancel needs its own connection."
   - text: "A SQL statement the driver runs that tells the server to stop the previous one."
@@ -308,7 +308,7 @@ question: "An operator wants to stop one runaway query but keep the session's co
 options:
   - text: "`pg_cancel_backend`, which raises `57014`; `pg_terminate_backend` would close the connection with `57P01`."
     correct: true
-    explain: "Cancel stops the statement and leaves the session; terminate ends the whole session. The SQLSTATE afterwards records which was used."
+    why: "Cancel stops the statement and leaves the session; terminate ends the whole session. The SQLSTATE afterwards records which was used."
   - text: "`pg_terminate_backend`, because it is the gentler of the two."
     why: "Terminate is the harsher one: it drops the connection. Cancel is the one that stops only the statement."
   - text: "Either one; both stop the statement and keep the connection."
@@ -323,7 +323,7 @@ question: "A query has a `statement_timeout` of 100ms and a client schedules a `
 options:
   - text: "The timeout, because it reaches the backend first; the message `canceling statement due to statement timeout` records it."
     correct: true
-    explain: "The server obeys whichever interrupt arrives first; the later one finds nothing to stop. Since both raise `57014`, the message is the only record of which fired."
+    why: "The server obeys whichever interrupt arrives first; the later one finds nothing to stop. Since both raise `57014`, the message is the only record of which fired."
   - text: "The cancel, because an explicit client request always overrides a server timeout."
     why: "There is no override; it is a race. The 100ms timeout arrives long before the 2s cancel, so the timeout stops the query."
   - text: "Both, and the query is cancelled twice with two errors."
@@ -356,7 +356,6 @@ In the server log the distinction that matters is `ERROR` versus `FATAL`: `ERROR
 id: tc-t1
 title: "Bounding a statement on the server"
 folder: /home/learner/lab/tc-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tc-t1
@@ -457,7 +456,6 @@ checks:
 id: tc-t2
 title: "The timeouts that close the connection"
 folder: /home/learner/lab/tc-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tc-t2
@@ -554,7 +552,6 @@ checks:
 id: tc-t3
 title: "Cancelling, racing, and recovering"
 folder: /home/learner/lab/tc-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tc-t3

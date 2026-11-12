@@ -999,7 +999,7 @@ question: What does the pset command with no argument at all do?
 options:
   - text: Prints all twenty-two printing settings and their current values
     correct: true
-    explain: It is the listing, and reading it once is the fastest way to learn what the client can be told to do.
+    why: It is the listing, and reading it once is the fastest way to learn what the client can be told to do.
   - text: Resets every printing setting to its default
     why: Nothing in the command resets anything. There is no reset form at all.
   - text: Prints only the settings that have been changed in this session
@@ -1014,7 +1014,7 @@ question: The pset command given the name of a setting and no value does one of 
 options:
   - text: It reports the setting, unless the setting is a boolean, in which case it toggles it
     correct: true
-    explain: Border, format, columns and the line style report. Expanded, tuples-only and the pager toggle, which is the same trap the single-letter commands have.
+    why: Border, format, columns and the line style report. Expanded, tuples-only and the pager toggle, which is the same trap the single-letter commands have.
   - text: It always reports the setting without changing it
     why: The boolean settings toggle instead, which is how a script accidentally turns the expanded display on.
   - text: It always toggles, and a value is needed to report
@@ -1029,7 +1029,7 @@ question: Which of these produces a file in which a value containing a comma is 
 options:
   - text: The comma separated format, because it quotes a value containing the separator
     correct: true
-    explain: That is the whole difference between it and the unaligned format with the separator set to a comma, which writes the comma bare and turns one row into two fields downstream.
+    why: That is the whole difference between it and the unaligned format with the separator set to a comma, which writes the comma bare and turns one row into two fields downstream.
   - text: The unaligned format with the field separator set to a comma
     why: It writes the value exactly as it is, comma included, with no quoting at all.
   - text: The aligned format with the field separator set to a comma
@@ -1044,7 +1044,7 @@ question: A command line sets the field separator to a comma and nothing else. W
 options:
   - text: The ordinary aligned table, because the separator applies to the unaligned formats only
     correct: true
-    explain: The separator is silently ignored while the format has a frame, which is why the three-option incantation needs the unaligned option as well as the separator.
+    why: The separator is silently ignored while the format has a frame, which is why the three-option incantation needs the unaligned option as well as the separator.
   - text: Comma separated rows with a header
     why: That needs the format changed as well. A separator on its own changes nothing.
   - text: An error saying the separator cannot be used with the aligned format
@@ -1059,7 +1059,7 @@ question: The expanded display is set to its automatic value. When does the clie
 options:
   - text: When the row is wider than the target width, and the ordinary layout when it fits
     correct: true
-    explain: That is what makes it the value to leave on, since the decision is made per result rather than by hand.
+    why: That is what makes it the value to leave on, since the decision is made per result rather than by hand.
   - text: Always, since automatic means the expanded display is on
     why: Automatic means the client chooses. A row that fits is printed as an ordinary table.
   - text: When the result has more than one row
@@ -1074,7 +1074,7 @@ question: What does turning the tuples-only setting on remove?
 options:
   - text: The header, the footer and the title, all three
     correct: true
-    explain: It is the one setting to reach for when only the data is wanted, rather than turning the header and the footer off one at a time.
+    why: It is the one setting to reach for when only the data is wanted, rather than turning the header and the footer off one at a time.
   - text: The footer only, which is what the footer setting also does
     why: The footer setting does exactly that. The tuples-only one does more.
   - text: The header only
@@ -1089,7 +1089,7 @@ question: A psql invocation asks for comma separated output and then runs a copy
 options:
   - text: The server text format, tab separated and unquoted, because the copy formatted its own rows
     correct: true
-    explain: A copy formats in the server, so no client setting applies to it. Comma separated output from a copy has to be asked for in the statement.
+    why: A copy formats in the server, so no client setting applies to it. Comma separated output from a copy has to be asked for in the statement.
   - text: Comma separated output with the value containing a comma quoted
     why: That is what the statement produces only when the statement itself asks for the comma separated format.
   - text: Comma separated output with nothing quoted
@@ -1104,7 +1104,7 @@ question: In batch mode the MySQL client reads a value holding a tab. What reach
 options:
   - text: A backslash and the letter t, unless the raw option turns the escaping off
     correct: true
-    explain: The escaping exists so that one row is always one line and one field is always one field, which means a value in batch mode is not the bytes it holds.
+    why: The escaping exists so that one row is always one line and one field is always one field, which means a value in batch mode is not the bytes it holds.
   - text: The tab itself, since batch mode does no processing
     why: That is what the raw option gives. The default escapes it.
   - text: The value quoted, the way the comma separated format quotes
@@ -1119,7 +1119,7 @@ question: Which SQLite mode prints each value as the SQL literal it would be wri
 options:
   - text: The quoted mode, which writes a string in quotes, a null as the word and a number bare
     correct: true
-    explain: It is the only format in the lesson that is unambiguous about both a null and a string, and it prints the stored number rather than a rounded one.
+    why: It is the only format in the lesson that is unambiguous about both a null and a string, and it prints the stored number rather than a rounded one.
   - text: The insert mode, which is the one for literals
     why: That one writes whole insert statements, which is useful for a different job.
   - text: The list mode, since it writes the values with no decoration
@@ -1132,7 +1132,6 @@ options:
 id: of-formats
 title: Four formats and a null
 folder: /home/learner/lab/of-fmt
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/of-fmt
   rm -f /home/learner/lab/of-fmt/nine.txt /home/learner/lab/of-fmt/csv.txt /home/learner/lab/of-fmt/unaligned.txt /home/learner/lab/of-fmt/nulls.txt
@@ -1196,7 +1195,6 @@ checks:
 id: of-decorations
 title: The same two rows, four ways
 folder: /home/learner/lab/of-dec
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/of-dec
   rm -f /home/learner/lab/of-dec/narrow.txt /home/learner/lab/of-dec/wide.txt /home/learner/lab/of-dec/onlyrows.txt /home/learner/lab/of-dec/seps.txt
@@ -1265,7 +1263,6 @@ checks:
 id: of-clients
 title: A comma and a null in three clients
 folder: /home/learner/lab/of-cli
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/of-cli
   rm -f /home/learner/lab/of-cli/pg.csv /home/learner/lab/of-cli/my.txt /home/learner/lab/of-cli/sq.txt /home/learner/lab/of-cli/tabs.txt

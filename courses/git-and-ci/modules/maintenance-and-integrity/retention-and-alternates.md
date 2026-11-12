@@ -445,16 +445,12 @@ solution: |
 id: alt-shared-scope
 question: "A `--shared` clone is made of a repository that holds an unreachable commit left over from an abandoned branch. Can the clone read that commit?"
 options:
-  - id: a
-    text: "Yes — an alternates entry makes the donor's entire object directory readable, reachable or not"
+  - text: "Yes — an alternates entry makes the donor's entire object directory readable, reachable or not"
     correct: true
-  - id: b
-    text: "No — the clone can only read objects reachable from the refs it copied"
-  - id: c
-    text: "Only after `git fetch origin`, which imports the missing objects"
-  - id: d
-    text: "Only if the donor has run `git gc`, which moves unreachable objects into a cruft pack the clone can index"
-explanation: |
+  - text: "No — the clone can only read objects reachable from the refs it copied"
+  - text: "Only after `git fetch origin`, which imports the missing objects"
+  - text: "Only if the donor has run `git gc`, which moves unreachable objects into a cruft pack the clone can index"
+explain: |
   Alternates work at the store level, not the reachability level: Git looks for an object by name in its own directory and then in every alternate. That is why a borrowing repository can hand you an object it has no ref for, and why `git fsck` in one often reports dangling objects that belong to the donor.
 ```
 
@@ -462,16 +458,12 @@ explanation: |
 id: alt-local-clone-hardlinks
 question: "`git clone /path/to/repo copy` on the same filesystem finishes instantly and `copy` has no alternates file. What happened to the objects?"
 options:
-  - id: a
-    text: "The object files were hardlinked, so both repositories name the same inodes and neither depends on the other"
+  - text: "The object files were hardlinked, so both repositories name the same inodes and neither depends on the other"
     correct: true
-  - id: b
-    text: "They were copied; local clones are fast because there is no network"
-  - id: c
-    text: "They were borrowed through a `--shared` link that `git clone` writes by default for local paths"
-  - id: d
-    text: "They were symlinked, so deleting the original breaks the clone"
-explanation: |
+  - text: "They were copied; local clones are fast because there is no network"
+  - text: "They were borrowed through a `--shared` link that `git clone` writes by default for local paths"
+  - text: "They were symlinked, so deleting the original breaks the clone"
+explain: |
   A local clone hardlinks what it can. Both directory entries point at one copy of the data, deleting either name leaves the other working, and a later repack in one repository writes new files rather than modifying shared ones. `--no-hardlinks` forces real copies; `--shared` is the different, riskier thing this lesson measures.
 ```
 
@@ -479,16 +471,12 @@ explanation: |
 id: alt-cut-order
 question: "You remove `objects/info/alternates` from a borrowing repository and then run `git repack -a -d`. What is the result?"
 options:
-  - id: a
-    text: "A repository that cannot see most of its history — the repack had nothing to pack, because the link it needed was already gone"
+  - text: "A repository that cannot see most of its history — the repack had nothing to pack, because the link it needed was already gone"
     correct: true
-  - id: b
-    text: "The same as doing it in the other order; `git repack` rereads the donor path from the config"
-  - id: c
-    text: "An error from `git repack`, which refuses to run when refs point at missing objects"
-  - id: d
-    text: "A working repository, since `-a` re-fetches missing objects from `origin` before packing"
-explanation: |
+  - text: "The same as doing it in the other order; `git repack` rereads the donor path from the config"
+  - text: "An error from `git repack`, which refuses to run when refs point at missing objects"
+  - text: "A working repository, since `-a` re-fetches missing objects from `origin` before packing"
+explain: |
   The repack is what copies borrowed objects into the local store, and it can only read them while the alternates entry is still there. Pack first, then remove the file, then check with `git fsck`. If the order was wrong, restoring the alternates line puts everything back — the donor has not changed.
 ```
 
@@ -496,15 +484,11 @@ explanation: |
 id: alt-prune-damage
 question: "A donor prunes objects a `--shared` borrower was using. In which case is the borrower's loss permanent?"
 options:
-  - id: a
-    text: "When the borrower had its own commits built on the pruned objects — those parents exist nowhere else now"
+  - text: "When the borrower had its own commits built on the pruned objects — those parents exist nowhere else now"
     correct: true
-  - id: b
-    text: "Whenever `git fsck` exits non-zero in the borrower, since a non-zero status means objects were destroyed"
-  - id: c
-    text: "Only if the donor also deleted its reflogs; otherwise the objects are still recoverable from the borrower"
-  - id: d
-    text: "Never — the borrower can always re-fetch from the donor, which is still the authority for that history"
-explanation: |
+  - text: "Whenever `git fsck` exits non-zero in the borrower, since a non-zero status means objects were destroyed"
+  - text: "Only if the donor also deleted its reflogs; otherwise the objects are still recoverable from the borrower"
+  - text: "Never — the borrower can always re-fetch from the donor, which is still the authority for that history"
+explain: |
   If the only pointers into the hole were remote-tracking refs, `git remote prune` tidies them up and nothing of the borrower's own work is gone. If the borrower built on top of borrowed objects, those objects were never anywhere else, and a prune in a repository that did not know it had borrowers has destroyed them. That asymmetry is the reason to prefer `--dissociate`, or to cut the cord with `git repack -a -d` as soon as the borrower starts holding work of its own.
 ```

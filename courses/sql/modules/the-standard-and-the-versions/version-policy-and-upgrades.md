@@ -184,7 +184,7 @@ question: "You need to compare two server versions in code. Which value do you c
 options:
   - text: "server_version_num, because it is a single integer where a bigger number is a newer server."
     correct: true
-    explain: "The display string has dots and build text and is awkward to order; server_version_num is one integer built precisely for comparison."
+    why: "The display string has dots and build text and is awkward to order; server_version_num is one integer built precisely for comparison."
   - text: "The version() string, with a substring match."
     why: "version() is a human string full of build details; comparing it as text is fragile. server_version_num is the integer meant for comparison."
   - text: "server_version, compared after the decimal point like a fraction."
@@ -199,7 +199,7 @@ question: "A server reports server_version_num = 180006. What major and minor is
 options:
   - text: "Major 18, minor 6 -- because the number is major * 10000 + minor."
     correct: true
-    explain: "180006 / 10000 = 18 (the major) and 180006 % 10000 = 6 (the minor); the integer packs both."
+    why: "180006 / 10000 = 18 (the major) and 180006 % 10000 = 6 (the minor); the integer packs both."
   - text: "Major 180, minor 6."
     why: "Integer-dividing by 10000 gives 18, not 180; the major is 18 and the minor is 6."
   - text: "Major 18, minor 0006 meaning a pre-release."
@@ -214,7 +214,7 @@ question: "Since version 10, how do you read a version like `18.6`, and is `18.1
 options:
   - text: "Major 18, minor 6; and 18.10 is NEWER, because the minor is an integer, not a decimal place."
     correct: true
-    explain: "From version 10 on, the first number alone is the major and the second is the minor; minor 10 comes after minor 6."
+    why: "From version 10 on, the first number alone is the major and the second is the minor; minor 10 comes after minor 6."
   - text: "Major 18, minor 6; and 18.10 is older because .10 is less than .6 as a decimal."
     why: "The minor is an integer, so 10 is later than 6; 18.10 is newer than 18.6, not older."
   - text: "Major 1, minor 8; the digits are read separately."
@@ -229,7 +229,7 @@ question: "What does a minor release (18.6 to 18.7) change, and what does upgrad
 options:
   - text: "Only bug and security fixes, with no on-disk format change -- so you install the new binaries and restart, using the data directory unchanged."
     correct: true
-    explain: "A minor never changes the on-disk format (the catalog version is identical across minors), so there is no dump or conversion -- just new binaries and a restart."
+    why: "A minor never changes the on-disk format (the catalog version is identical across minors), so there is no dump or conversion -- just new binaries and a restart."
   - text: "New features and a new on-disk format, requiring pg_upgrade."
     why: "That describes a major release; a minor carries only fixes and never changes the on-disk format."
   - text: "Nothing meaningful -- minor releases are optional and can be ignored."
@@ -244,7 +244,7 @@ question: "Why does a major upgrade (18 to 19) need a conversion step that a min
 options:
   - text: "A major release can change the on-disk format, so the data must be converted; a different major's binaries will not open the old directory as-is."
     correct: true
-    explain: "The control file records a catalog version and control version that change with a major, which is exactly why the data needs pg_upgrade or dump-and-restore."
+    why: "The control file records a catalog version and control version that change with a major, which is exactly why the data needs pg_upgrade or dump-and-restore."
   - text: "A major upgrade changes the password format, so you must re-create all users."
     why: "The reason is the on-disk data format, recorded in the control file; user re-creation is not what makes a major upgrade a project."
   - text: "There is no real difference; a major upgrade is also just new binaries and a restart."
@@ -259,7 +259,7 @@ question: "What is in the data directory's `PG_VERSION` file, and what does the 
 options:
   - text: "The major version; the server checks it at startup and refuses to start if the binary's major does not match."
     correct: true
-    explain: "PG_VERSION stamps the directory with its major -- the one thing that must match the binaries -- so a mismatched major is caught rather than risking a format mismatch."
+    why: "PG_VERSION stamps the directory with its major -- the one thing that must match the binaries -- so a mismatched major is caught rather than risking a format mismatch."
   - text: "The full version including the minor, checked on every query."
     why: "It holds only the major, because the major is what must match; it is checked at startup, not per query."
   - text: "The server's uptime and last-modified time."
@@ -274,7 +274,7 @@ question: "How long is a PostgreSQL major version supported, and what happens af
 options:
   - text: "Five years from its release, with minor releases throughout; after that it is end-of-life and receives no more fixes, security fixes included."
     correct: true
-    explain: "The current major and the four before it are supported; an older one gets nothing, so a bug or vulnerability found after EOL is never fixed for you."
+    why: "The current major and the four before it are supported; an older one gets nothing, so a bug or vulnerability found after EOL is never fixed for you."
   - text: "Indefinitely, as long as you keep applying minor releases."
     why: "Support ends five years after release; after end-of-life there are no more minor releases at all, even for security."
   - text: "One year, matching the yearly major release cadence."
@@ -289,7 +289,7 @@ question: "You are told a cluster must move from 18.6 to 18.7. What does that up
 options:
   - text: "A minor upgrade: install the new binaries and restart -- no data conversion, since only the minor moved."
     correct: true
-    explain: "The first number (major 18) is unchanged and only the minor moved, so the on-disk format is the same and no conversion is needed."
+    why: "The first number (major 18) is unchanged and only the minor moved, so the on-disk format is the same and no conversion is needed."
   - text: "A major upgrade with pg_upgrade and a full test cycle."
     why: "Only the minor moved (18.6 to 18.7); a major upgrade is when the first number changes. This is a minor upgrade -- binaries and a restart."
   - text: "A dump and restore, to be safe."
@@ -304,7 +304,7 @@ question: "Why plan a major upgrade *before* a version reaches end-of-life rathe
 options:
   - text: "After end-of-life there are no more fixes, so a bug or vulnerability found then is never fixed for you -- exactly when you might most need one."
     correct: true
-    explain: "Staying on a supported major means security and bug fixes keep coming; past EOL you are on your own, so upgrade while still supported."
+    why: "Staying on a supported major means security and bug fixes keep coming; past EOL you are on your own, so upgrade while still supported."
   - text: "Upgrades are technically impossible once a version is end-of-life."
     why: "An EOL version can still be upgraded; the reason to go early is that you stop receiving fixes at EOL, not that upgrading becomes impossible."
   - text: "End-of-life deletes the data directory automatically."
@@ -325,7 +325,6 @@ Each major is supported for five years from release, receiving minor releases th
 id: vp-t1
 title: "Reading the version"
 folder: /home/learner/lab/vp-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/vp-t1
@@ -428,7 +427,6 @@ checks:
 id: vp-t2
 title: "Minor and major changes"
 folder: /home/learner/lab/vp-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/vp-t2
@@ -530,7 +528,6 @@ checks:
 id: vp-t3
 title: "Upgrading and support"
 folder: /home/learner/lab/vp-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/vp-t3

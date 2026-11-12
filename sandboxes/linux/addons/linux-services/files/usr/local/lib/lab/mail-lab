@@ -1,0 +1,130 @@
+#!/bin/sh
+# mail-lab: the email module's DNS, and the Postfix its later lessons start from, made in the lab
+# machine its setups boot.
+#
+# The lab has two mail domains: north.test, whose mail server is lab1, mail.north.test at
+# 10.200.1.2, and south.test, lab2's, mail.south.test at 10.200.2.2. A third, west.test, has no
+# machine of its own: its MX is lab1, which a lesson makes take its mail. A mail server finds where a
+# domain's mail goes by its MX record, which only DNS has, so each machine runs the lab's DNS
+# itself: dnsmasq on 127.0.0.2, as lab-dns.service, answering for .test and the lab's reverse names
+# and nothing else, with the same records on both machines. resolv.conf sends the machine's
+# lookups to it.
+#
+#   mail-lab           starts the lab's DNS, and looks users up in the files alone
+#   mail-lab postfix   also sets Postfix up for the machine's own domain, as the Postfix lesson
+#                      does: Ubuntu's main.cf with the domain's names in it, root's mail aliased
+#                      to learner, rsyslog writing /var/log/mail.log, and Postfix running
+#   mail-lab dovecot   and Dovecot after it, as the delivery lesson sets it up: each user's mail
+#                      in ~/Maildir, delivered by Dovecot's LMTP with Sieve, which Postfix's local
+#                      hands every user's mail to
+#
+# It runs as often as a setup likes: each run writes the same files again.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "mail-lab: run it in the lab machine, as lab run /usr/local/lib/lab/mail-lab does" >&2
+  exit 1
+}
+set -eu
+case $(hostname) in
+  lab1) d=north.test ;;
+  lab2) d=south.test ;;
+  *)
+    echo "mail-lab: lab1 and lab2 are the mail lab's machines, not $(hostname)" >&2
+    exit 1
+    ;;
+esac
+
+# SPF and DMARC records too, for the lesson that reads them
+cat >/etc/systemd/system/lab-dns.service <<'EOF'
+[Unit]
+Description=The mail lab's DNS: north.test and south.test
+[Service]
+Type=forking
+PIDFile=/run/lab-dns.pid
+ExecStart=/usr/sbin/dnsmasq --conf-file=/dev/null --pid-file=/run/lab-dns.pid --no-resolv --no-hosts \
+  --listen-address=127.0.0.2 --bind-interfaces --local=/test/ --local=/200.10.in-addr.arpa/ \
+  --mx-host=north.test,mail.north.test,10 --mx-host=south.test,mail.south.test,10 \
+  --mx-host=west.test,mail.north.test,10 \
+  --host-record=mail.north.test,10.200.1.2 --host-record=mail.south.test,10.200.2.2 \
+  "--txt-record=north.test,v=spf1 mx -all" "--txt-record=south.test,v=spf1 mx -all" \
+  "--txt-record=_dmarc.north.test,v=DMARC1; p=reject; rua=mailto:postmaster@north.test" \
+  "--txt-record=_dmarc.south.test,v=DMARC1; p=reject; rua=mailto:postmaster@south.test"
+EOF
+systemctl daemon-reload
+systemctl restart lab-dns
+cat >/etc/resolv.conf <<'EOF'
+# the mail lab's DNS, from mail-lab
+nameserver 127.0.0.2
+EOF
+# nsswitch.conf asks SSSD for users after the files, and with no SSSD running a user who is in
+# neither is a failed lookup, not a missing user: Postfix's local would defer their mail for five
+# days instead of bouncing it. Users come from the files alone, as on a machine without SSSD.
+sed -i -E '/^(passwd|group|shadow):/s/ sss//' /etc/nsswitch.conf
+
+mode=${1:-}
+case $mode in
+  '') exit 0 ;;
+  postfix | dovecot) ;;
+  *)
+    echo "mail-lab: no mode $mode: postfix or dovecot" >&2
+    exit 1
+    ;;
+esac
+
+printf '%s\n' "$d" >/etc/mailname
+cp /usr/share/postfix/main.cf.debian /etc/postfix/main.cf
+postconf -e "myhostname = mail.$d" "mydomain = $d" 'myorigin = /etc/mailname' \
+  'mydestination = $myhostname, $mydomain, localhost' 'alias_maps = hash:/etc/aliases'
+printf '%s\n' 'postmaster: root' 'root: learner' >/etc/aliases
+newaliases
+# the image has rsyslog off, and without it on, the syslog.service its enable links to it is
+# missing, which its socket needs: it would not start
+systemctl enable -q --now rsyslog
+systemctl enable -q postfix
+systemctl restart postfix
+i=0
+until ss -ltn | grep -q '0.0.0.0:25 '; do
+  i=$((i + 1))
+  [ $i -lt 100 ] || {
+    echo "mail-lab: Postfix is not listening on port 25" >&2
+    exit 1
+  }
+  sleep 0.1
+done
+
+[ "$mode" = dovecot ] || exit 0
+
+cat >/etc/dovecot/local.conf <<'EOF'
+mail_driver = maildir
+mail_path = ~/Maildir
+mail_inbox_path = ~/Maildir
+protocol lmtp {
+  mail_plugins {
+    sieve = yes
+  }
+}
+sieve_script personal {
+  driver = file
+  path = ~/sieve
+  active_path = ~/.dovecot.sieve
+}
+service lmtp {
+  unix_listener /var/spool/postfix/private/dovecot-lmtp {
+    user = postfix
+    group = postfix
+    mode = 0600
+  }
+}
+EOF
+systemctl enable -q dovecot
+systemctl restart dovecot
+i=0
+until [ -S /var/spool/postfix/private/dovecot-lmtp ]; do
+  i=$((i + 1))
+  [ $i -lt 100 ] || {
+    echo "mail-lab: Dovecot's LMTP socket is missing" >&2
+    exit 1
+  }
+  sleep 0.1
+done
+postconf -e 'mailbox_transport = lmtp:unix:private/dovecot-lmtp'
+postfix reload >/dev/null 2>&1

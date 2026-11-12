@@ -532,7 +532,7 @@ question: "Which of these gets a transaction id of its own?"
 options:
   - text: "A savepoint that writes a row"
     correct: true
-    explain: "The savepoint itself costs nothing. The write is what assigns an id, exactly as it is for a top level transaction."
+    why: "The savepoint itself costs nothing. The write is what assigns an id, exactly as it is for a top level transaction."
   - text: "Every savepoint, as soon as it is opened"
     why: "The counter moved by exactly one for a transaction that opened a savepoint and wrote nothing inside it."
   - text: "Only the top level transaction, with savepoints sharing its id"
@@ -547,7 +547,7 @@ question: "What does pg_current_xact_id() return inside a savepoint?"
 options:
   - text: "The top level transaction's id, always"
     correct: true
-    explain: "It reported 756 after a savepoint had already written a row carrying 757. No function shows a subtransaction id directly."
+    why: "It reported 756 after a savepoint had already written a row carrying 757. No function shows a subtransaction id directly."
   - text: "The subtransaction's id"
     why: "The reading shows otherwise, and the subtransaction ids only appeared in the rows."
   - text: "Null until the subtransaction writes"
@@ -562,7 +562,7 @@ question: "What happens to the savepoint when you roll back to it?"
 options:
   - text: "It is re-established, so the next write runs in a new subtransaction with a new id"
     correct: true
-    explain: "The row written after the rollback carried 761 while the abandoned one carried 760, both children of 759."
+    why: "The row written after the rollback carried 761 while the abandoned one carried 760, both children of 759."
   - text: "It is removed, and the next write belongs to the top level transaction"
     why: "The page shows a fifth id that is neither the top level one nor the aborted one."
   - text: "Nothing is written at all, so no id is used"
@@ -577,7 +577,7 @@ question: "What does pg_subtrans store?"
 options:
   - text: "Four bytes per transaction id holding the id of its parent, or zero for a top level transaction"
     correct: true
-    explain: "The entries read 756 for 757, 757 for 758, zero for 759, and 759 for both of its children."
+    why: "The entries read 756 for 757, 757 for 758, zero for 759, and 759 for both of its children."
   - text: "Two bits per transaction saying whether it committed"
     why: "That is the commit log, which is a different directory with different arithmetic."
   - text: "The savepoint names, so that rollback to a name can find its target"
@@ -592,7 +592,7 @@ question: "A savepoint is opened inside another savepoint and both write. What d
 options:
   - text: "The id of the outer savepoint, so the parents form a chain up to the top level transaction"
     correct: true
-    explain: "Entry 765 held 764, 764 held 763, and 763 held 762, which was the top level transaction and held zero."
+    why: "Entry 765 held 764, 764 held 763, and 763 held 762, which was the top level transaction and held zero."
   - text: "The id of the top level transaction, because that is the only parent that matters"
     why: "The reading shows one link per level, not a flat map."
   - text: "Zero, because only top level transactions get entries"
@@ -607,7 +607,7 @@ question: "Why are the entries gone after a restart?"
 options:
   - text: "The server zeroes the active page at startup, because every transaction in flight before a restart is aborted and nobody needs their parents"
     correct: true
-    explain: "The entries were still in the file after a clean stop and were zeros after the next checkpoint following the restart."
+    why: "The entries were still in the file after a clean stop and were zeros after the next checkpoint following the restart."
   - text: "The file is deleted at startup and recreated empty"
     why: "The file was there with the same size throughout. What changed was the contents of the page the counter is on."
   - text: "A checkpoint truncated it because the transactions had committed"
@@ -622,7 +622,7 @@ question: "A transaction opens seventy savepoints that each write. What does the
 options:
   - text: "64 and overflowed, while the lock table shows all seventy one ids"
     correct: true
-    explain: "The array in shared memory holds 64, and once it overflows other backends have to read pg_subtrans to resolve an id."
+    why: "The array in shared memory holds 64, and once it overflows other backends have to read pg_subtrans to resolve an id."
   - text: "70 and not overflowed, because the array grows as needed"
     why: "It is a fixed size array in shared memory, which is why there is an overflowed flag at all."
   - text: "1 and overflowed, because only the current savepoint is cached"
@@ -637,7 +637,7 @@ question: "What does the log record for a transaction with two subtransactions t
 options:
   - text: "One commit record naming both subtransaction ids"
     correct: true
-    explain: "Fifty bytes rather than thirty four, with the two ids in the description, which is what makes all three committed at once."
+    why: "Fifty bytes rather than thirty four, with the two ids in the description, which is what makes all three committed at once."
   - text: "Three commit records, one per transaction"
     why: "A subtransaction's commit is not a fact anybody outside the transaction may act on, so it is not logged."
   - text: "One record per savepoint statement, then one commit"
@@ -652,7 +652,7 @@ question: "A plpgsql loop over a million rows has an exception handler inside it
 options:
   - text: "A transaction id per iteration, and a dead row for every attempt that failed"
     correct: true
-    explain: "The four iteration function moved the counter by five and left two dead rows from the two inserts that raised a unique violation."
+    why: "The four iteration function moved the counter by five and left two dead rows from the two inserts that raised a unique violation."
   - text: "Nothing, because the handler only runs when there is an error"
     why: "The block is a savepoint whether or not it catches anything, and the counter moved for every iteration."
   - text: "One id for the whole loop, because it is one statement"
@@ -686,7 +686,6 @@ An error without a savepoint ends the transaction's useful life, which is the wh
 id: p-sb-ids-and-parents
 title: "The ids a savepoint uses and the parent map on disk"
 folder: /home/learner/lab/sb-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sb-t1
   cd /home/learner/lab/sb-t1
@@ -834,7 +833,6 @@ checks:
 id: p-sb-from-outside
 title: "A subtransaction from another session, and what it costs"
 folder: /home/learner/lab/sb-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sb-t2
   cd /home/learner/lab/sb-t2
@@ -944,7 +942,6 @@ checks:
 id: p-sb-exception-blocks
 title: "Exception blocks, errors and the other two engines"
 folder: /home/learner/lab/sb-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sb-t3
   cd /home/learner/lab/sb-t3

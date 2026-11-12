@@ -946,7 +946,7 @@ question: What is an extension, as files on disk?
 options:
   - text: A control file naming the version, one script file per version, and a makefile that copies them into the two directories the server reads
     correct: true
-    explain: Those three kinds of file are the whole of it. The control file carries the metadata, the script carries ordinary statements, and the makefile is five variables and an include.
+    why: Those three kinds of file are the whole of it. The control file carries the metadata, the script carries ordinary statements, and the makefile is five variables and an include.
   - text: A compiled shared library with an entry point the server calls when the extension is created
     why: A library is optional. The pinlist and vtag extensions in this lesson have no C in them at all, and an extension with a library still needs the control file and the script.
   - text: A row in a catalog table that you insert by hand
@@ -960,7 +960,7 @@ question: Why does every extension script start with a line that echoes a messag
 options:
   - text: So that running the file through psql by hand creates nothing, rather than creating every object with no extension row owning any of them
     correct: true
-    explain: The line is a psql meta-command, so it only has an effect when a client reads the file. Create extension reads the file itself and never sees it.
+    why: The line is a psql meta-command, so it only has an effect when a client reads the file. Create extension reads the file itself and never sees it.
   - text: So that the server can tell which version of the script it is reading
     why: The version comes from the file name and the control file. The guard carries no version information at all.
   - text: Because the server refuses a script that does not identify itself
@@ -974,7 +974,7 @@ question: An extension script writes MODULE_PATHNAME where a library path would 
 options:
   - text: The value from the control file, stored literally with its placeholder for the library directory still unexpanded
     correct: true
-    explain: The row holds a string like the one the control file gave, and the server expands the directory part when the library is first needed, which is what makes the same row work on a machine where the library lives elsewhere.
+    why: The row holds a string like the one the control file gave, and the server expands the directory part when the library is first needed, which is what makes the same row work on a machine where the library lives elsewhere.
   - text: The absolute path of the library as it was when the extension was created
     why: An absolute path would be the build machine's path. That is exactly what the placeholder exists to avoid, which is why every supplied module uses this form.
   - text: Nothing, because a C function's library is recorded in the extension row rather than the function row
@@ -988,7 +988,7 @@ question: What does make install do, and what does it need root for?
 options:
   - text: It copies the library, the control file and the script into the server's two directories, which belong to root
     correct: true
-    explain: No database is involved and nothing is compiled at that point. The server offers the new extension as soon as the control file exists, with no restart and nothing told to it.
+    why: No database is involved and nothing is compiled at that point. The server offers the new extension as soon as the control file exists, with no restart and nothing told to it.
   - text: It creates the extension in every database on the server
     why: Installing the files and creating the extension are two separate jobs. A freshly installed extension exists in no database until a statement creates it.
   - text: It compiles the source against the server headers, which live in a root owned directory
@@ -1002,7 +1002,7 @@ question: Dropping a function that belongs to an extension is refused. Why?
 options:
   - text: Because the object has a membership row saying it belongs to the extension, and the extension promises to recreate exactly the set it created
     correct: true
-    explain: The refusal names the extension and the hint says to drop the extension instead. Membership is a row in the dependency catalog, one per object the script created.
+    why: The refusal names the extension and the hint says to drop the extension instead. Membership is a row in the dependency catalog, one per object the script created.
   - text: Because the function is owned by root, like the files it came from
     why: Ownership is a role, and the function is owned by whoever created the extension. The refusal is about membership rather than privileges.
   - text: Because something else in the extension calls that function
@@ -1016,7 +1016,7 @@ question: What does alter extension drop function do to the function?
 options:
   - text: Nothing, it removes the membership row and leaves an ordinary function you may now drop or keep
     correct: true
-    explain: The member count falls by one and the function is still there. The pair of statements for taking an object out and putting one in is how a package adopts an object that existed before it, and disowns one it no longer carries.
+    why: The member count falls by one and the function is still there. The pair of statements for taking an object out and putting one in is how a package adopts an object that existed before it, and disowns one it no longer carries.
   - text: It drops the function, which is what the name says
     why: The statement is read as dropping the membership rather than the object. The function remained callable after it ran, and a separate statement was needed to drop it.
   - text: It marks the function so that a later drop of the extension will not remove it
@@ -1030,7 +1030,7 @@ question: What does marking a table as a configuration table change?
 options:
   - text: A dump stops carrying the statement that creates the table and starts carrying its rows
     correct: true
-    explain: Creating the extension creates the table, so the structure comes back that way, and the rows come back from the dump. Without the mark the rows would be silently lost on a restore.
+    why: Creating the extension creates the table, so the structure comes back that way, and the rows come back from the dump. Without the mark the rows would be silently lost on a restore.
   - text: It stops the table from being dropped when the extension is dropped
     why: Both tables went with the extension, marked or not. The mark changes what a dump keeps, not who owns the table.
   - text: It lets a user who is not a superuser write to the table
@@ -1044,7 +1044,7 @@ question: A control file says trusted. What does that allow?
 options:
   - text: A user who is not a superuser, with the right to create objects in the database, may create the extension
     correct: true
-    explain: Without the flag the same statement is refused with a hint saying a superuser is required. The role that created the trusted one owns it, and nothing else about it is different.
+    why: Without the flag the same statement is refused with a hint saying a superuser is required. The role that created the trusted one owns it, and nothing else about it is different.
   - text: The server will load the extension's library without checking its magic block
     why: The magic block is checked for every library regardless. Trusted is about who may run create extension.
   - text: The extension may be installed on the machine by a user who is not root
@@ -1058,7 +1058,7 @@ question: SQLite and MySQL both load compiled libraries by file name. What does 
 options:
   - text: Anything saying what was loaded, so there is no version, no member list and no dump that knows about it
     correct: true
-    explain: The SQLite database file carried nothing after a load attempt, and MySQL's component table is empty. In Postgres the extension is a row in the database, so a dump knows about it and a restore recreates it.
+    why: The SQLite database file carried nothing after a load attempt, and MySQL's component table is empty. In Postgres the extension is a row in the database, so a dump knows about it and a restore recreates it.
   - text: The path the library was loaded from, which is why both statements take a bare file name
     why: Both engines have a directory setting and MySQL's refusal prints the full path it tried. The path is not the thing that is missing.
   - text: The functions the library registered, which is why neither engine can resolve them
@@ -1071,7 +1071,6 @@ options:
 id: p-ex-build
 title: "Three files, built and installed"
 folder: /home/learner/lab/ex-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-1
   rm -f /home/learner/lab/ex-1/files.txt /home/learner/lab/ex-1/build.txt /home/learner/lab/ex-1/install.txt /home/learner/lab/ex-1/created.txt
@@ -1527,7 +1526,6 @@ checks:
 id: p-ex-members
 title: "An extension with no C in it"
 folder: /home/learner/lab/ex-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-2
   rm -f /home/learner/lab/ex-2/install.txt /home/learner/lab/ex-2/members.txt /home/learner/lab/ex-2/refuse.txt /home/learner/lab/ex-2/clean.txt
@@ -1664,7 +1662,6 @@ checks:
 id: p-ex-config
 title: "A configuration table, who may install it, and the other engines"
 folder: /home/learner/lab/ex-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ex-3
   rm -f /home/learner/lab/ex-3/config.txt /home/learner/lab/ex-3/who.txt /home/learner/lab/ex-3/engines.txt /home/learner/lab/ex-3/clean.txt

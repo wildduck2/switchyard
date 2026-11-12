@@ -1163,7 +1163,7 @@ question: In the extended query protocol, what makes one round trip?
 options:
   - text: One `Sync`, because the client writes the other messages into the same buffer and waits only for the reply to the `Sync`
     correct: true
-    explain: The `params` trace sent `Parse`, `Bind`, `Describe`, `Execute` and `Sync` and waited once, so a parameterized query costs the same single wait as a simple query. The named statement trace sent three `Sync` messages for one parse and two executions, which is three waits.
+    why: The `params` trace sent `Parse`, `Bind`, `Describe`, `Execute` and `Sync` and waited once, so a parameterized query costs the same single wait as a simple query. The named statement trace sent three `Sync` messages for one parse and two executions, which is three waits.
   - text: One message, so five frontend messages are five round trips
     why: All five went out before anything was read back. The trace shows them as five consecutive `F` lines with no `B` line between them.
   - text: One `Execute`, because that is the message that makes the server do work
@@ -1178,7 +1178,7 @@ question: Why does libpq send a `Describe` on the portal before every `Execute`?
 options:
   - text: Because `Execute` returns `DataRow` messages and nothing that names the columns, so the client has to ask
     correct: true
-    explain: In the simple protocol `RowDescription` arrives unasked. In the extended protocol it is the answer to a `Describe`, and `NoData` is the answer when the statement has no result columns. libpq asks on every execution because a statement's result shape can change between them.
+    why: In the simple protocol `RowDescription` arrives unasked. In the extended protocol it is the answer to a `Describe`, and `NoData` is the answer when the statement has no result columns. libpq asks on every execution because a statement's result shape can change between them.
   - text: Because the server refuses an `Execute` on a portal that has not been described
     why: Nothing in the protocol requires it. A driver that already knows the shape can skip the `Describe` and read the `DataRow` messages directly.
   - text: To learn how many rows the portal will return
@@ -1193,7 +1193,7 @@ question: After a parse error the trace showed one `ErrorResponse` and then `Rea
 options:
   - text: The server discards every message after an error until it reaches a `Sync`
     correct: true
-    explain: That rule is the reason `Sync` exists as a message of its own. It is the resynchronization point, which is why the simple query sent straight afterwards worked without any further recovery.
+    why: That rule is the reason `Sync` exists as a message of its own. It is the resynchronization point, which is why the simple query sent straight afterwards worked without any further recovery.
   - text: libpq noticed the error and never sent them
     why: They are in the trace as `F` lines, written before the server had a chance to object. libpq sends the whole batch in one write.
   - text: The server replied to all three and libpq hid the replies
@@ -1208,7 +1208,7 @@ question: A trace shows `ParseComplete` and then an `ErrorResponse` with sqlstat
 options:
   - text: The `Bind`, because the value supplied could not be converted to the parameter's type
     correct: true
-    explain: Conversion of a parameter happens at `Bind`. The reading that sent `x` for an integer parameter got exactly this shape, with a `W` context field naming the parameter.
+    why: Conversion of a parameter happens at `Bind`. The reading that sent `x` for an integer parameter got exactly this shape, with a `W` context field naming the parameter.
   - text: The `Parse`, because the statement was not valid
     why: A `ParseComplete` had already arrived, so the statement parsed. A parse failure has no `ParseComplete` before the error at all.
   - text: The `Execute`, because a value in the table could not be converted
@@ -1223,7 +1223,7 @@ question: The bind error's context field read `unnamed portal parameter $1 = '..
 options:
   - text: The server declining to repeat the value, because `log_parameter_max_length_on_error` is zero by default
     correct: true
-    explain: Raising that setting to 64 on one connection printed `$1 = 'x'` in the same field. A parameter is exactly where a password, a token or a customer's details would be, so the default keeps it out of the message.
+    why: Raising that setting to 64 on one connection printed `$1 = 'x'` in the same field. A parameter is exactly where a password, a token or a customer's details would be, so the default keeps it out of the message.
   - text: The value masked by `PQTRACE_REGRESS_MODE`
     why: Regress mode masks object ids, variable lengths and the `F`, `L` and `R` fields. This masking is the server's, and the raised setting proved it by making the value appear.
   - text: A value too long for the error message
@@ -1238,7 +1238,7 @@ question: Chunked rows mode asked libpq for results two at a time. What did `Exe
 options:
   - text: A row limit of zero, so the chunking happened in libpq after all the rows had arrived
     correct: true
-    explain: The trace reads `Execute "" 0`, and all five `DataRow` messages and the `CommandComplete` arrived in one stream. That is why `PortalSuspended` appears nowhere in this lesson, and why reaching it needs a driver that writes the protocol itself.
+    why: The trace reads `Execute "" 0`, and all five `DataRow` messages and the `CommandComplete` arrived in one stream. That is why `PortalSuspended` appears nowhere in this lesson, and why reaching it needs a driver that writes the protocol itself.
   - text: A row limit of two, answered with `PortalSuspended` between the chunks
     why: That is what the protocol allows, and it is not what libpq does. The trace shows a limit of zero and no `PortalSuspended`.
   - text: A row limit of two, answered with one `CommandComplete` per chunk
@@ -1253,7 +1253,7 @@ question: What is different about the sixth execution of a prepared statement?
 options:
   - text: The server builds a generic plan and weighs its cost against the average of the five custom plans it has recorded
     correct: true
-    explain: The counters read zero generic and five custom, then one generic and five custom, then two generic and five custom. Once the generic plan is kept, later executions reuse it and the planner stops running.
+    why: The counters read zero generic and five custom, then one generic and five custom, then two generic and five custom. Once the generic plan is kept, later executions reuse it and the planner stops running.
   - text: Nothing changes, because a prepared statement is planned once when it is parsed
     why: Parsing and planning are separate. The first five executions are planned with the actual values, which is what the `custom_plans` counter counts.
   - text: The statement is re-parsed, which is what the `generic_plans` counter counts
@@ -1268,7 +1268,7 @@ question: The view `pg_prepared_statements` shows `from_sql` as `f` for one row 
 options:
   - text: Which door created the statement, and nothing about which door can remove or run it
     correct: true
-    explain: A `DEALLOCATE`, which is SQL, removed a statement created by a `Parse` message, and `\bind_named`, which sends a `Bind`, executed one created by `PREPARE`. There is one per session namespace with two ways in.
+    why: A `DEALLOCATE`, which is SQL, removed a statement created by a `Parse` message, and `\bind_named`, which sends a `Bind`, executed one created by `PREPARE`. There is one per session namespace with two ways in.
   - text: Whether the statement can be executed with `EXECUTE`
     why: Both can. The namespace is shared, so a protocol level statement is reachable from SQL by name.
   - text: Whether the statement survives the end of the transaction
@@ -1283,7 +1283,7 @@ question: In the file based engine, a parameter was bound, used, cleared, and th
 options:
   - text: The statement ran, matched nothing and returned zero rows, because an unbound parameter is null
     correct: true
-    explain: Clearing the binding left `$id` as null, and `id = null` is never true. Neither server engine allows this, which makes it the sharpest edge in the lesson.
+    why: Clearing the binding left `$id` as null, and `id = null` is never true. Neither server engine allows this, which makes it the sharpest edge in the lesson.
   - text: The statement failed, because the parameter had no value
     why: That is what the other two engines do. Here it is not an error at all, which is why a missing binding is a bug you find in the results rather than in an error message.
   - text: The statement reused the previous value, because the binding is remembered until it is replaced
@@ -1323,7 +1323,6 @@ options:
 id: p-xq-five-messages-and-a-named-statement
 title: "Five messages, and a named statement"
 folder: /home/learner/lab/xq-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/xq-t1
   cd /home/learner/lab/xq-t1
@@ -1667,7 +1666,6 @@ checks:
 id: p-xq-where-a-statement-fails-and-the-catalogue
 title: "Where a statement fails, and the catalogue"
 folder: /home/learner/lab/xq-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/xq-t2
   cd /home/learner/lab/xq-t2
@@ -1979,7 +1977,6 @@ checks:
 id: p-xq-the-plan-cache-a-driver-and-the-other-engines
 title: "The plan cache, a driver, and the other engines"
 folder: /home/learner/lab/xq-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/xq-t3
   cd /home/learner/lab/xq-t3

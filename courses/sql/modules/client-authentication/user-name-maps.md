@@ -873,7 +873,6 @@ checks:
     run: cd /home/learner/lab/um-lab/peer && test -s self.txt && cat self.txt
     expect: |
       FATAL:  Peer authentication failed for user "learner"
-timeout: 300
 solution: |
   cd /home/learner/lab/um-lab/peer
   rm -f view.txt who.txt log.txt self.txt
@@ -934,7 +933,6 @@ checks:
     run: cd /home/learner/lab/um-lab/cert && test -s log.txt && cat log.txt
     expect: |
       LOG:  no match in usermap "mx" for user "oth" authenticated as "rep@example.net"
-timeout: 300
 solution: |
   cd /home/learner/lab/um-lab/cert
   rm -f subject.txt nomap.txt who.txt log.txt
@@ -1008,7 +1006,6 @@ checks:
     expect: |
       auth_socket 1
       mt@localhost
-timeout: 300
 solution: |
   cd /home/learner/lab/um-lab/files
   rm -f errors.txt files.txt stale.txt mysql.txt

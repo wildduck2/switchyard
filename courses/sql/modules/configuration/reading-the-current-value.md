@@ -1112,7 +1112,6 @@ checks:
     run: cd /home/learner/lab/cv-lab/five && test -s nosrv.txt && cat nosrv.txt
     expect: |
       23552
-timeout: 300
 solution: |
   cd /home/learner/lab/cv-lab/five
   rm -f show.txt raw.txt file.txt nosrv.txt
@@ -1167,7 +1166,6 @@ checks:
     run: cd /home/learner/lab/cv-lab/files && test -s pending.txt && cat pending.txt
     expect: |
       t
-timeout: 300
 solution: |
   cd /home/learner/lab/cv-lab/files
   rm -f before.txt dup.txt bad.txt pending.txt
@@ -1228,7 +1226,6 @@ checks:
     run: cd /home/learner/lab/cv-lab/blind && test -s mysql.txt && cat mysql.txt
     expect: |
       GLOBAL|/etc/mysql/conf.d/sandbox.cnf
-timeout: 300
 solution: |
   cd /home/learner/lab/cv-lab/blind
   rm -f db.txt custom.txt other.txt mysql.txt

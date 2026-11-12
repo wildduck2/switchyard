@@ -316,7 +316,12 @@ export class RunnerClient {
     })
   }
 
-  /* ---------- terminals: one per node ---------- */
+  /* ---------- terminals: one per node and shell ---------- */
+  /** the shell the open lesson names, which Run types into; undefined for the profile's */
+  private shell: string | undefined
+  setShell(shell: string | undefined) {
+    this.shell = shell
+  }
   onData(term: string, l: (d: string) => void) {
     return this.terms.onData(term, l)
   }
@@ -339,10 +344,10 @@ export class RunnerClient {
   resize(term: string, cols: number, rows: number) {
     this.terms.resize(term, cols, rows)
   }
-  /** type a command into a node's shell and run it; the learner's next keys go there too */
+  /** type a command into a node's shell, the one the lesson names, and run it; the learner's next keys go there too */
   run(cmd: string, node = 1) {
     window.dispatchEvent(new CustomEvent("switchyard:terminal", { detail: { node } }))
-    const term = termId(node)
+    const term = termId(node, this.shell)
     terminalFocus.ask(term)
     this.startTerminal(term)
     // Ctrl-U clears whatever is half typed, then the command

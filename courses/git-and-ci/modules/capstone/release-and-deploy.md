@@ -1187,19 +1187,15 @@ solution: |
 id: release-why-the-origin-names-its-own-keyring
 question: "The tag rule in `pre-receive` verifies the pushed object by running `git verify-tag --raw` with `GNUPGHOME` set to the origin's own `release-keys` directory. Why name a keyring on the command instead of letting gpg use the one it would find?"
 options:
-  - id: a
-    text: "Because a push over a local transport runs the hook with the pusher's environment, so an inherited `GNUPGHOME` would be the keyring of the person being checked"
+  - text: "Because a push over a local transport runs the hook with the pusher's environment, so an inherited `GNUPGHOME` would be the keyring of the person being checked"
     correct: true
-  - id: b
-    text: "Because `git verify-tag` cannot read a keyring unless `GNUPGHOME` is set explicitly"
+  - text: "Because `git verify-tag` cannot read a keyring unless `GNUPGHOME` is set explicitly"
     correct: false
-  - id: c
-    text: "Because the origin is a bare repository, and bare repositories have no home directory"
+  - text: "Because the origin is a bare repository, and bare repositories have no home directory"
     correct: false
-  - id: d
-    text: "Because the keys have to live inside the repository for `git push` to send them with the tag"
+  - text: "Because the keys have to live inside the repository for `git push` to send them with the tag"
     correct: false
-explanation: |
+explain: |
   A hook is a program the receiving side runs, but over a local transport it is started by the pushing process and inherits that process's environment — `GNUPGHOME` included. A hook that let gpg find its own keyring would be asking the person it is checking which keys to trust, which is no check at all. Naming the origin's own `release-keys` directory on the command is what makes the verification the origin's.
 
   B is wrong: gpg has a default home, and `git verify-tag` works fine without the variable — that default is the problem here, not a limitation. C is wrong for the same reason: a bare repository is a directory like any other and the process still has a home; the issue is *whose* home it would be. D is wrong because keys are never sent by a push: the origin holds its copy of the public keys because somebody put them there, and the push carries only objects and refs.
@@ -1209,19 +1205,15 @@ explanation: |
 id: release-why-the-merge-needed-a-run
 question: "The contribution's commit carried a green pipeline note, and the origin had already used that note to let `main` move onto the merge. Why did the origin still refuse the release tag for want of evidence?"
 options:
-  - id: a
-    text: "Because the tag names the merge commit, which is a different commit with a different tree, and nothing had ever run against that combination"
+  - text: "Because the tag names the merge commit, which is a different commit with a different tree, and nothing had ever run against that combination"
     correct: true
-  - id: b
-    text: "Because a pipeline note expires, and the one on the contribution was already too old to release from"
+  - text: "Because a pipeline note expires, and the one on the contribution was already too old to release from"
     correct: false
-  - id: c
-    text: "Because notes do not follow a merge, so the evidence was lost when `main` moved"
+  - text: "Because notes do not follow a merge, so the evidence was lost when `main` moved"
     correct: false
-  - id: d
-    text: "Because the tag was signed, and a signed tag needs its own signed evidence note"
+  - text: "Because the tag was signed, and a signed tag needs its own signed evidence note"
     correct: false
-explanation: |
+explain: |
   Evidence in this project is attached to one commit by id, and the merge is its own commit: the first object in which the contribution's code and `main`'s code exist together. No run had ever seen that tree. The answer is the one the lesson takes — run the pipeline on `main` after the merge lands, publish it, and cut the release from a commit whose run has arrived.
 
   B is wrong: nothing in the hook or the readers looks at a note's age. C sounds right but is not what happened — the note on the contribution is exactly where it was, and `git notes --ref=pipeline list` still finds it; the merge simply never had one. D is wrong because the hook asks nothing about the evidence note's signature; it asks whether a note exists for that commit and whether `check-evidence.py` says it is green.
@@ -1231,19 +1223,15 @@ explanation: |
 id: release-why-promote-by-digest
 question: "`tools/promote.sh` reads a digest out of the release note and points the environment at `yard/app@<digest>`, rather than at `yard/app:0.1.0`. What does the lesson's rebuild show about the difference?"
 options:
-  - id: a
-    text: "The same commit rebuilt produced different bytes and a different digest, and pushing it moved the `0.1.0` name, while production kept serving the digest the release recorded"
+  - text: "The same commit rebuilt produced different bytes and a different digest, and pushing it moved the `0.1.0` name, while production kept serving the digest the release recorded"
     correct: true
-  - id: b
-    text: "A tag reference is slower to resolve than a digest reference, so promotion by name would delay the deployment"
+  - text: "A tag reference is slower to resolve than a digest reference, so promotion by name would delay the deployment"
     correct: false
-  - id: c
-    text: "The registry refuses to serve an image by tag once that tag has been overwritten, so a name-based deployment would break"
+  - text: "The registry refuses to serve an image by tag once that tag has been overwritten, so a name-based deployment would break"
     correct: false
-  - id: d
-    text: "Promotion by name would have rebuilt the image in the environment, while promotion by digest copies the one that was tested"
+  - text: "Promotion by name would have rebuilt the image in the environment, while promotion by digest copies the one that was tested"
     correct: false
-explanation: |
+explain: |
   A tag in a registry is a mutable pointer, and the rebuild proved it: the same commit and the same build arguments produced `sha256:ad98115a...` where the release had recorded `sha256:fef0d7e8...`, and pushing it as `0.1.0` made that name mean something the project never released. Production was promoted to the digest, so it kept serving the released bytes, and `tools/deployed.sh` could still name the release it was serving.
 
   B is about speed, which is not the point and not true in any way that matters. C is wrong: the registry served `0.1.0` perfectly well after the overwrite — it just served something else, which is worse than breaking. D is wrong because `crane tag` never builds anything: promotion by either reference only adds a name, and the difference is whether that name can later be made to point elsewhere.
@@ -1253,19 +1241,15 @@ explanation: |
 id: release-two-layers-of-written-once
 question: "After moving the local tag, `git push origin v0.1.0` was rejected without the origin's hook saying anything, and only `git push --force origin v0.1.0` produced the policy refusal. What does that tell you?"
 options:
-  - id: a
-    text: "Git's own client refuses to update an existing remote tag, which is a convention `--force` overrides; the origin's refusal is the rule that cannot be overridden"
+  - text: "Git's own client refuses to update an existing remote tag, which is a convention `--force` overrides; the origin's refusal is the rule that cannot be overridden"
     correct: true
-  - id: b
-    text: "The first push never contacted the origin because the tag object was already there, so there was nothing to send"
+  - text: "The first push never contacted the origin because the tag object was already there, so there was nothing to send"
     correct: false
-  - id: c
-    text: "`pre-receive` does not run for tag pushes unless the push is forced"
+  - text: "`pre-receive` does not run for tag pushes unless the push is forced"
     correct: false
-  - id: d
-    text: "The hook refused the first push too, but git hides a hook's output unless the push was forced"
+  - text: "The hook refused the first push too, but git hides a hook's output unless the push was forced"
     correct: false
-explanation: |
+explain: |
   Two layers, two different kinds of thing. The client knows a tag is meant to be a name that does not move, so it rejects the update itself with `! [rejected] (already exists)` and a hint — and `--force` is how you tell it you meant it. That forced push does reach the origin, where the hook compares the old value against zero, finds the tag already exists, and refuses. The convention lives in your copy of git; the rule lives at the origin.
 
   B is wrong: the local tag pointed at a new commit, so there was certainly something to send — the client declined to send it. C is wrong because `pre-receive` runs for every ref a push updates, tags included, as the four earlier refusals in this lesson show. D is wrong because a hook's `remote:` output is printed whenever a hook produces it, which is exactly how every other refusal in this lesson was read.

@@ -1286,7 +1286,7 @@ question: One supplied type module installs twenty seven functions and another i
 options:
   - text: Combinations rather than ideas, because the larger module defines eight types that all compare against and convert into each other
     correct: true
-    explain: The small module defines one type, so it needs one set of comparison functions, one set of operators and one operator class per access method. The large one defines eight types, each of which has to compare against the others and cast to them, so the function and operator and cast counts are products rather than sums. Nothing about the problem it solves is eight times harder.
+    why: The small module defines one type, so it needs one set of comparison functions, one set of operators and one operator class per access method. The large one defines eight types, each of which has to compare against the others and cast to them, so the function and operator and cast counts are products rather than sums. Nothing about the problem it solves is eight times harder.
   - text: That the larger module is eight times more useful
     why: The counts say nothing about usefulness. The larger module solves one narrow problem, validating product numbering standards, and the smaller one solves a different narrow problem. Both are on the shelf because somebody needed them, not because of how many functions they took.
   - text: That the larger module is eight times slower to install
@@ -1300,7 +1300,7 @@ question: A path column holds a dotted list of labels. What does ordering by tha
 options:
   - text: Nothing, because the nesting order is exactly what an ordinary comparison label by label gives, and that is the one thing a text column with dots in it also does
     correct: true
-    explain: Ordering by a path puts every child after its parent and keeps subtrees together, and that comes from comparing label by label, which is what a B-tree operator class on text does too. The things the type adds live elsewhere, in the containment test in both directions, the depth and ancestor functions, and the pattern language. It is worth knowing which half of the type you are using, because the ordering half is free without it.
+    why: Ordering by a path puts every child after its parent and keeps subtrees together, and that comes from comparing label by label, which is what a B-tree operator class on text does too. The things the type adds live elsewhere, in the containment test in both directions, the depth and ancestor functions, and the pattern language. It is worth knowing which half of the type you are using, because the ordering half is free without it.
   - text: An ordering that is independent of the collation
     why: The labels are compared with the database collation like any other text, so a path ordering is as collation dependent as a text ordering. The type does not define its own comparison rules for the characters inside a label.
   - text: An ordering that puts the deepest paths first
@@ -1314,7 +1314,7 @@ question: With a GiST index and a B-tree index both on a path column, the GiST i
 options:
   - text: That the B-tree had nothing to offer for a containment test, so the planner used the plan it was told not to use
     correct: true
-    explain: Switching sequential scans off raises their cost rather than forbidding them, and when no other path exists the planner takes the expensive one and marks it disabled in the plan. The containment operator is in the GiST class and not in the B-tree class, so with only a B-tree present the test can only be a filter applied to every row. The same query with the GiST index in place puts the operator in an index condition.
+    why: Switching sequential scans off raises their cost rather than forbidding them, and when no other path exists the planner takes the expensive one and marks it disabled in the plan. The containment operator is in the GiST class and not in the B-tree class, so with only a B-tree present the test can only be a filter applied to every row. The same query with the GiST index in place puts the operator in an index condition.
   - text: That the index was corrupt and needs rebuilding
     why: Nothing about the index is wrong. The operator the query used is simply not one the B-tree class contains, so the planner has no way to use the index for it.
   - text: That the setting had no effect
@@ -1328,7 +1328,7 @@ question: Three lquery patterns end a label with a star, a percent sign and an a
 options:
   - text: A prefix match, a match on underscore separated words inside the label, and a case insensitive comparison
     correct: true
-    explain: A star after a label matches every label beginning with those characters, which found astrophysics as well as astronomy. A percent sign matches words inside a label where the words are separated by underscores, which found the label built from two words from its first word. An at sign makes the comparison case insensitive, so a pattern written in lower case matched a label that is capitalised. They go on the end of a label, which is different from a bare star standing in place of a whole label.
+    why: A star after a label matches every label beginning with those characters, which found astrophysics as well as astronomy. A percent sign matches words inside a label where the words are separated by underscores, which found the label built from two words from its first word. An at sign makes the comparison case insensitive, so a pattern written in lower case matched a label that is capitalised. They go on the end of a label, which is different from a bare star standing in place of a whole label.
   - text: Any number of labels, any single character, and the end of the path
     why: Any number of labels is a bare star in place of a label, not a modifier on one. There is no single character wildcard in the language, and no end anchor, because a pattern that names fewer labels than the path simply does not match unless a star covers the rest.
   - text: Three spellings of the same thing, kept for compatibility
@@ -1342,7 +1342,7 @@ question: A plan for a query asking the five nearest rows to a point shows an in
 options:
   - text: Because the ordering asked for is by distance from a value the index does not store, and only an access method that can order its entries by a distance function can walk the index in that order
     correct: true
-    explain: A B-tree is ordered by the values in it, so it can answer a query ordered by that column, and nothing else. The distance from an arbitrary query point is a different ordering for every query, and GiST supports it by keeping a priority queue of index entries ordered by the distance from the query to each entry's bounding box. The limit then stops the scan after five rows without visiting the rest of the table, which is why there is no sort above the scan.
+    why: A B-tree is ordered by the values in it, so it can answer a query ordered by that column, and nothing else. The distance from an arbitrary query point is a different ordering for every query, and GiST supports it by keeping a priority queue of index entries ordered by the distance from the query to each entry's bounding box. The limit then stops the scan after five rows without visiting the rest of the table, which is why there is no sort above the scan.
   - text: Because a B-tree cannot index the type at all
     why: The type has a default B-tree operator class, so a B-tree index on the column is perfectly legal and answers equality and ordering by the column itself. What it cannot do is order by a distance from a query value.
   - text: Because the plan would need a sort, and sorts are not allowed under a limit
@@ -1356,7 +1356,7 @@ question: Three seg values are entered as six point three, six point three zero 
 options:
   - text: How many significant digits the input had, which is a claim about the precision of a measurement
     correct: true
-    explain: The three values are numerically equal and the type prints each one with the digits it was given, because for a measurement the number of digits written is information, since six point three zero zero claims a precision that six point three does not. No other type in the course keeps that. The functions that read the ends of a seg return floats, so the moment you call one the information is gone.
+    why: The three values are numerically equal and the type prints each one with the digits it was given, because for a measurement the number of digits written is information, since six point three zero zero claims a precision that six point three does not. No other type in the course keeps that. The functions that read the ends of a seg return floats, so the moment you call one the information is gone.
   - text: The declared scale of the column, as numeric would
     why: Nothing was declared. The three values were literals cast to the type in one select, with no column and no scale anywhere, and the digits came from the literals themselves.
   - text: Nothing; the difference in the output is an artefact of the display settings
@@ -1370,7 +1370,7 @@ question: A thirteen digit book number is cast to the ten digit book type and th
 options:
   - text: The ten digit standard has a different check digit computed over different digits, and the type recomputed it, where X stands for the value ten
     correct: true
-    explain: The two standards are related but not the same, since the thirteen digit form has a three digit prefix and a check digit computed one way, and the ten digit form drops the prefix and computes its check digit another way, with the value ten written as the letter X because a single digit cannot hold it. The cast is arithmetic over the significant digits rather than a reformatting of the string, which is the whole reason these are types and not text columns with constraints.
+    why: The two standards are related but not the same, since the thirteen digit form has a three digit prefix and a check digit computed one way, and the ten digit form drops the prefix and computes its check digit another way, with the value ten written as the letter X because a single digit cannot hold it. The cast is arithmetic over the significant digits rather than a reformatting of the string, which is the whole reason these are types and not text columns with constraints.
   - text: The cast failed and returned a placeholder
     why: A failed cast is an error, and this one returned a value. The X is a legal check digit in the ten digit standard, which is the only standard of the eight that can produce one.
   - text: The X marks the number as invalid
@@ -1384,7 +1384,7 @@ question: The weak setting is turned on, a number with a wrong check digit is ac
 options:
   - text: Loading somebody else's data, where a few numbers are wrong and the load should not fail but the bad rows must be findable afterwards
     correct: true
-    explain: With the setting off, a wrong check digit is an error, which is what you want from an application inserting one row at a time. A bulk load of a supplier's catalogue is a different problem, since failing the whole load because four numbers in ten thousand are wrong leaves you with nothing, and quietly accepting them leaves you unable to tell which. The setting is per session, so it is turned on for the length of the load, and the validity function finds the marked rows afterwards.
+    why: With the setting off, a wrong check digit is an error, which is what you want from an application inserting one row at a time. A bulk load of a supplier's catalogue is a different problem, since failing the whole load because four numbers in ten thousand are wrong leaves you with nothing, and quietly accepting them leaves you unable to tell which. The setting is per session, so it is turned on for the length of the load, and the validity function finds the marked rows afterwards.
   - text: Turning off validation permanently for a database that cannot be trusted
     why: The setting is a session variable. A new session gets the default, which is off, so nothing about it is permanent and nothing about it is per database.
   - text: Making the type faster by skipping the check digit arithmetic
@@ -1398,7 +1398,7 @@ question: In MySQL, a check constraint on a product number column accepts both a
 options:
   - text: That it is doing something tedious rather than something impossible, since the check digit arithmetic can be written as an expression and somebody then has to maintain it
     correct: true
-    explain: The constraint tested the shape of the string with a pattern, and a pattern cannot compute a weighted sum over the digits and compare it to the last one. That arithmetic is writable as a generated column with a check over it, in any engine, in a dozen lines. The module is not adding a capability the engine lacks; it is adding one careful implementation, in C, that every database on the machine can use and nobody has to review again.
+    why: The constraint tested the shape of the string with a pattern, and a pattern cannot compute a weighted sum over the digits and compare it to the last one. That arithmetic is writable as a generated column with a check over it, in any engine, in a dozen lines. The module is not adding a capability the engine lacks; it is adding one careful implementation, in C, that every database on the machine can use and nobody has to review again.
   - text: That MySQL cannot validate product numbers
     why: It can, with a generated column computing the check digit and a constraint comparing it. The example simply used a pattern, which is what most schemas do, and a pattern is the wrong tool for a checksum.
   - text: That the check constraint was not enforced
@@ -1411,7 +1411,6 @@ options:
 id: p-dt-ltree
 title: "Four modules and a tree in one column"
 folder: /home/learner/lab/types-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/types-1
   cd /home/learner/lab/types-1
@@ -1681,7 +1680,6 @@ checks:
 id: p-dt-cube
 title: "A point, a box and a measurement with error bars"
 folder: /home/learner/lab/types-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/types-2
   cd /home/learner/lab/types-2
@@ -1863,7 +1861,6 @@ checks:
 id: p-dt-isn
 title: "Numbers that check themselves, and the same question elsewhere"
 folder: /home/learner/lab/types-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/types-3
   cd /home/learner/lab/types-3

@@ -948,7 +948,7 @@ question: A colleague says that turning wal_level up to logical made their write
 options:
   - text: An ordinary insert writes the same records at both levels, so the extra cost falls on transactions that change the catalog
     correct: true
-    explain: The same insert on both clusters produced a heap insert, an index insert, a prune and a commit. The difference showed up only in a transaction that created a table, as thirteen new command id records and an invalidation.
+    why: The same insert on both clusters produced a heap insert, an index insert, a prune and a commit. The difference showed up only in a transaction that created a table, as thirteen new command id records and an invalidation.
   - text: Every insert writes an extra record at the logical level to identify the row
     why: Nothing extra was written. An insert carries the whole row already, so a decoder needs nothing more to describe it.
   - text: The cost is only paid once a slot exists
@@ -963,7 +963,7 @@ question: What is the practical difference between a physical slot and a logical
 options:
   - text: A logical slot names a database and an output plugin, and a physical slot has neither
     correct: true
-    explain: A physical slot is a position in the log. A logical slot has to know which database's catalog to read and which library turns records into output, so both columns are filled in.
+    why: A physical slot is a position in the log. A logical slot has to know which database's catalog to read and which library turns records into output, so both columns are filled in.
   - text: A physical slot holds back the log and a logical slot does not
     why: Both hold the log from their restart position. A logical slot holds back the catalog as well, which is the extra thing it does.
   - text: A logical slot can only be created by a replication connection
@@ -978,7 +978,7 @@ question: A long transaction inserts a row and then stays open for a minute. A s
 options:
   - text: Only the second row, because nothing is released until a transaction commits
     correct: true
-    explain: The reading taken while the background transaction was still sleeping returned one transaction, and it was the one that started later. The other row was not visible in any form.
+    why: The reading taken while the background transaction was still sleeping returned one transaction, and it was the one that started later. The other row was not visible in any form.
   - text: Both rows, with the first marked as uncommitted
     why: There is no such marking. A consumer is never shown a change it might have to take back.
   - text: Only the first row, because it was written first
@@ -993,7 +993,7 @@ question: A team adds a column on the publisher, sees nothing arrive on the cons
 options:
   - text: Data definition decodes to an empty transaction, so no schema change has ever travelled through a logical slot
     correct: true
-    explain: The CREATE TABLE in this lesson produced a begin and a commit with nothing between them, and the plugin has an option that hides those entirely.
+    why: The CREATE TABLE in this lesson produced a begin and a commit with nothing between them, and the plugin has an option that hides those entirely.
   - text: Schema changes travel but need a refresh on the consumer first
     why: A refresh is about which tables a subscription synchronizes. The change itself is never decoded, so there is nothing to refresh into.
   - text: The change travels only if the publication includes the table
@@ -1008,7 +1008,7 @@ question: A WAL directory has grown to many times its usual size and will not sh
 options:
   - text: The oldest slot's restart position, and the segment it names, which is still on disk
     correct: true
-    explain: The server will not remove any segment from a slot's restart position onwards. The segment named by that position was still present here after a checkpoint, and the directory only cleared once the slot's position moved.
+    why: The server will not remove any segment from a slot's restart position onwards. The segment named by that position was still present here after a checkpoint, and the directory only cleared once the slot's position moved.
   - text: The checkpoint interval, which must be too long
     why: A checkpoint ran and removed nothing. The limit was not when the cleanup happened but how far back it was allowed to go.
   - text: The keep size setting, which must be too high
@@ -1023,7 +1023,7 @@ question: A catalog table bloats, autovacuum runs on it repeatedly, and nothing 
 options:
   - text: The catalog position of every logical slot, because vacuum's cutoff on a catalog table is that number
     correct: true
-    explain: The cutoff printed by a verbose vacuum of the catalog table was equal to the slot's catalog position exactly, and forty dead rows it had refused to remove were removable in the next run once the slot was dropped.
+    why: The cutoff printed by a verbose vacuum of the catalog table was equal to the slot's catalog position exactly, and forty dead rows it had refused to remove were removable in the next run once the slot was dropped.
   - text: The oldest open transaction, because only a transaction can hold a cutoff
     why: A transaction can, and so can a slot, and a slot survives a restart. That is what makes it the harder one to find.
   - text: The table's own autovacuum settings, which must be disabled for catalog tables
@@ -1038,7 +1038,7 @@ question: A consumer is reading a feed and the slot's spill count rises every da
 options:
   - text: Transactions are too large for the decoder's work memory and are being written to disk, so raise the memory or make the transactions smaller
     correct: true
-    explain: The reorder buffer holds a whole transaction until it commits. Sixty thousand rows decoded through a sixty four kilobyte limit spilled, and the slot's statistics counted the transaction, the events and the bytes.
+    why: The reorder buffer holds a whole transaction until it commits. Sixty thousand rows decoded through a sixty four kilobyte limit spilled, and the slot's statistics counted the transaction, the events and the bytes.
   - text: The consumer is too slow, so the changes are queued on disk until it catches up
     why: A slow consumer leaves the log unconsumed, which moves the restart position rather than the spill counters. Spilling is about one transaction's size against the memory limit.
   - text: The work memory is per server, so the fix is more memory on the machine
@@ -1053,7 +1053,7 @@ question: Why does MySQL need no equivalent of logical decoding, and what does t
 options:
   - text: Its binary log is already row changes, and it is written on every server whether anybody reads it or not
     correct: true
-    explain: The log format is rows by default, the row image is full, and the statement text is not even recorded. There is nothing to decode, and the price is paid by every transaction on every server.
+    why: The log format is rows by default, the row image is full, and the statement text is not even recorded. There is nothing to decode, and the price is paid by every transaction on every server.
   - text: It decodes in the replica rather than in the source
     why: Nothing decodes anywhere. The row events in the log are what a replica applies, as they are.
   - text: It has no write-ahead log, so the question does not arise
@@ -1068,7 +1068,7 @@ question: A SQLite changeset recorded an insert of a row and a later delete of t
 options:
   - text: Nothing, because a changeset is the net difference between two states rather than a stream of changes
     correct: true
-    explain: The second row was inserted and deleted inside the recording and left nothing behind, and an insert followed by an update collapsed into one insert of the final value. A slot would have reported all four statements in order.
+    why: The second row was inserted and deleted inside the recording and left nothing behind, and an insert followed by an update collapsed into one insert of the final value. A slot would have reported all four statements in order.
   - text: An insert and a delete, in the order they happened
     why: That is what a slot gives. The changeset was thirty eight bytes and held one table name, one operation and one value.
   - text: A delete, since that was the last statement
@@ -1081,7 +1081,6 @@ options:
 id: ld-levels
 title: One insert at both log levels
 folder: /home/learner/lab/ld-levels
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ld-levels
   rm -f /home/learner/lab/ld-levels/levels.txt /home/learner/lab/ld-levels/same.txt /home/learner/lab/ld-levels/catalog.txt /home/learner/lab/ld-levels/refused.txt
@@ -1159,7 +1158,6 @@ checks:
 id: ld-stream
 title: What comes out of a slot
 folder: /home/learner/lab/ld-stream
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ld-stream
   rm -f /home/learner/lab/ld-stream/changes.txt /home/learner/lab/ld-stream/empty.txt /home/learner/lab/ld-stream/order.txt /home/learner/lab/ld-stream/truncate.txt
@@ -1230,7 +1228,6 @@ checks:
 id: ld-holds
 title: What a slot holds back
 folder: /home/learner/lab/ld-holds
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ld-holds
   rm -f /home/learner/lab/ld-holds/wal.txt /home/learner/lab/ld-holds/drained.txt /home/learner/lab/ld-holds/catalog.txt /home/learner/lab/ld-holds/dropped.txt

@@ -1113,7 +1113,6 @@ checks:
     run: cd /home/learner/lab/cc-lab/find && test -s version.txt && cat version.txt
     expect: |
       1
-timeout: 300
 solution: |
   cd /home/learner/lab/cc-lab/find
   rm -f error.txt failures.txt bad.txt version.txt
@@ -1176,7 +1175,6 @@ checks:
     run: cd /home/learner/lab/cc-lab/read && test -s again.txt && cat again.txt
     expect: |
       1
-timeout: 300
 solution: |
   cd /home/learner/lab/cc-lab/read
   rm -f ignored.txt zeroed.txt warned.txt again.txt
@@ -1241,7 +1239,6 @@ checks:
     run: cd /home/learner/lab/cc-lab/repair && test -s survived.txt && cat survived.txt
     expect: |
       315
-timeout: 300
 solution: |
   cd /home/learner/lab/cc-lab/repair
   rm -f rows.txt moved.txt bad.txt survived.txt

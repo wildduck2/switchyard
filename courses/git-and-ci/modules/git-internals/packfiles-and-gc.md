@@ -475,16 +475,12 @@ solution: |
 id: pack-what-gc-changes
 question: "After `git gc`, every object name in the repository is still the same. Why?"
 options:
-  - id: a
-    text: "An object's name is the hash of its contents, and packing changes only where and how the bytes are stored"
+  - text: "An object's name is the hash of its contents, and packing changes only where and how the bytes are stored"
     correct: true
-  - id: b
-    text: "`git gc` rewrites the names but keeps a translation table in the `.idx` file"
-  - id: c
-    text: "Only unreferenced objects are renamed during packing"
-  - id: d
-    text: "The names change, but `git rev-parse` hides it by reading the `.rev` file"
-explanation: |
+  - text: "`git gc` rewrites the names but keeps a translation table in the `.idx` file"
+  - text: "Only unreferenced objects are renamed during packing"
+  - text: "The names change, but `git rev-parse` hides it by reading the `.rev` file"
+explain: |
   Storage and identity are separate. The name is computed from the object's type, length and content, and a packed object has the same type, length and content as it did loose — it just lives at an offset inside a bigger file, possibly as a delta that has to be reconstructed first. Nothing above the object store can tell the difference, which is exactly why the format can change.
 ```
 
@@ -492,16 +488,12 @@ explanation: |
 id: pack-prune-now-did-nothing
 question: "You orphan a commit, run `git gc --prune=now`, and `git cat-file -t` still reports it. What is holding it?"
 options:
-  - id: a
-    text: "A reflog entry still names it, and reflog entries count as reachable"
+  - text: "A reflog entry still names it, and reflog entries count as reachable"
     correct: true
-  - id: b
-    text: "`--prune=now` only applies to loose objects, and this one is packed"
-  - id: c
-    text: "The commit is still in the index"
-  - id: d
-    text: "Pruning is asynchronous; the object disappears on the next `git gc`"
-explanation: |
+  - text: "`--prune=now` only applies to loose objects, and this one is packed"
+  - text: "The commit is still in the index"
+  - text: "Pruning is asynchronous; the object disappears on the next `git gc`"
+explain: |
   Reachability for garbage collection includes the reflogs, which is the whole point of them: they are the record of where your branches have been, and they keep the objects alive long enough for you to change your mind. `git reflog expire --expire-unreachable=now --all` removes that hold, and only then does pruning have anything to do.
 ```
 
@@ -509,16 +501,12 @@ explanation: |
 id: pack-delta-direction
 question: "A file's newest version is stored whole in the pack and the older ones as deltas against it. Why that way round?"
 options:
-  - id: a
-    text: "Recent objects are read most often, and reading a stored-whole object is cheaper than walking a delta chain"
+  - text: "Recent objects are read most often, and reading a stored-whole object is cheaper than walking a delta chain"
     correct: true
-  - id: b
-    text: "A delta can only describe removing content, never adding it"
-  - id: c
-    text: "Older objects are more likely to be pruned, so they are stored cheaply"
-  - id: d
-    text: "The pack format requires objects in reverse chronological order"
-explanation: |
+  - text: "A delta can only describe removing content, never adding it"
+  - text: "Older objects are more likely to be pruned, so they are stored cheaply"
+  - text: "The pack format requires objects in reverse chronological order"
+explain: |
   Deltas work in either direction; the packer chooses. It biases towards making recent objects the bases because checkouts, diffs and logs touch the tip of the history far more than its beginning, and every link in a chain is another object to read and apply. `git verify-pack -v`'s chain length histogram is where you see how deep that got.
 ```
 
@@ -526,15 +514,11 @@ explanation: |
 id: pack-two-runs-two-packs
 question: "`git gc` run twice on the same repository produces packs with different names and slightly different chain histograms. What does that tell you?"
 options:
-  - id: a
-    text: "Delta selection is a heuristic search, split across threads, so the packing is not reproducible even though the objects are identical"
+  - text: "Delta selection is a heuristic search, split across threads, so the packing is not reproducible even though the objects are identical"
     correct: true
-  - id: b
-    text: "The second run included objects the first one missed"
-  - id: c
-    text: "The pack name includes a timestamp"
-  - id: d
-    text: "The repository is corrupt; identical input must give an identical pack"
-explanation: |
+  - text: "The second run included objects the first one missed"
+  - text: "The pack name includes a timestamp"
+  - text: "The repository is corrupt; identical input must give an identical pack"
+explain: |
   The packer sorts objects by type, path and size, then searches a window of nearby candidates for a good base — and it does that search in parallel, so which candidate wins can depend on thread timing. The result is always correct and always the same set of objects; the bytes are just arranged differently, and the pack's name, being a hash of those bytes, follows.
 ```

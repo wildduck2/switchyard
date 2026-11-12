@@ -1319,7 +1319,7 @@ question: A cluster has a physical replication slot called reporting that has ne
 options:
   - text: If it reserved the log when it was created it is holding every segment from that moment onward, and the primary will never remove any of them
     correct: true
-    explain: A slot does not need a connection to do its job. That is exactly what makes a forgotten slot dangerous, because it is state on disk, it survives restarts, and it will hold the log until the disk is full or somebody drops it.
+    why: A slot does not need a connection to do its job. That is exactly what makes a forgotten slot dangerous, because it is state on disk, it survives restarts, and it will hold the log until the disk is full or somebody drops it.
   - text: Nothing, because a slot only holds the log while a standby is connected to it
     why: The connection is what advances a slot. Its absence is what makes it stop advancing, which is the opposite of harmless.
   - text: Nothing, because a slot with no connection is removed automatically after a timeout
@@ -1334,7 +1334,7 @@ question: Two slots are created one after the other, the second with an extra ar
 options:
   - text: The second reserved the log immediately, and the first will not reserve anything until something connects to it
     correct: true
-    explain: pg_create_physical_replication_slot takes an immediately_reserve argument. Without it the slot exists as a name and starts holding log when a consumer arrives, which is why its restart position and its log status are both empty.
+    why: pg_create_physical_replication_slot takes an immediately_reserve argument. Without it the slot exists as a name and starts holding log when a consumer arrives, which is why its restart position and its log status are both empty.
   - text: The second is a logical slot and the first is physical
     why: A logical slot is made by a different function and needs a plugin name. Both of these are physical.
   - text: The second is temporary and the first is persistent
@@ -1349,7 +1349,7 @@ question: max_wal_size is 64MB. A slot with no standby has been left behind, a h
 options:
   - text: max_wal_size is the point at which a checkpoint tries to recycle, not a limit on the directory, and a slot is allowed to hold the log past it without limit
     correct: true
-    explain: The setting is a target for how much log the cluster keeps when nothing is holding any. A slot overrides it, which is why wal_status moved to extended, a word that means the slot is keeping log beyond what the cluster would otherwise keep.
+    why: The setting is a target for how much log the cluster keeps when nothing is holding any. A slot overrides it, which is why wal_status moved to extended, a word that means the slot is keeping log beyond what the cluster would otherwise keep.
   - text: Two checkpoints is not enough and the directory would shrink after a third
     why: A checkpoint cannot recycle a segment a slot still needs, so a hundred checkpoints would make no difference.
   - text: The setting only applies when archiving is turned on
@@ -1364,7 +1364,7 @@ question: wal_status on a slot reads unreserved. What does that mean, and what s
 options:
   - text: The log the slot needs is still present but is past the cap and no longer protected, so the next checkpoint may remove it
     correct: true
-    explain: The four values in order of increasing trouble are reserved, extended, unreserved and lost. unreserved is the only one that is a warning rather than a statement, and it is the moment to reconnect the standby or raise the cap.
+    why: The four values in order of increasing trouble are reserved, extended, unreserved and lost. unreserved is the only one that is a warning rather than a statement, and it is the moment to reconnect the standby or raise the cap.
   - text: The slot has been dropped and this row is what is left of it
     why: A dropped slot has no row at all. This slot still exists and still has a position.
   - text: The log the slot needs has already been removed and the slot is useless
@@ -1379,7 +1379,7 @@ question: max_slot_wal_keep_size is left at its default on a busy primary with o
 options:
   - text: Nothing stops the log growing, because the default is -1, which means no limit at all
     correct: true
-    explain: The default is to keep the log for ever rather than to break a standby, so the growth continues until the filesystem fills, at which point the primary itself cannot write. Setting the cap is the decision to lose the standby instead.
+    why: The default is to keep the log for ever rather than to break a standby, so the growth continues until the filesystem fills, at which point the primary itself cannot write. Setting the cap is the decision to lose the standby instead.
   - text: The slot is invalidated once the log passes max_wal_size
     why: max_wal_size is a recycling target, and a slot overrides it. Only max_slot_wal_keep_size can invalidate a slot.
   - text: The slot is invalidated after a week, because there is a default retention of seven days
@@ -1394,7 +1394,7 @@ question: Three standbys stream from a primary and three slots are in use. Which
 options:
   - text: A join of pg_replication_slots to pg_stat_replication on the slot's active_pid against the view's pid
     correct: true
-    explain: The slot view has no application name and the replication view has no slot name, so the walsender's process id is the only column the two share. It is worth keeping that join in a file.
+    why: The slot view has no application name and the replication view has no slot name, so the walsender's process id is the only column the two share. It is worth keeping that join in a file.
   - text: A select of slot_name and application_name from pg_stat_replication
     why: There is no slot_name column in pg_stat_replication, which is exactly why the join is needed.
   - text: A select of application_name from pg_replication_slots
@@ -1409,7 +1409,7 @@ question: A standby was down for an hour, its slot passed max_slot_wal_keep_size
 options:
   - text: Up, in recovery, answering queries with rows that are an hour old, logging that it can no longer access the slot, and recoverable only from a new base backup
     correct: true
-    explain: That is the trade the cap makes in full. The server is running and its answers are wrong, there is no error any client sees, and the log it would need to close the gap no longer exists, so recreating the slot would not help.
+    why: That is the trade the cap makes in full. The server is running and its answers are wrong, there is no error any client sees, and the log it would need to close the gap no longer exists, so recreating the slot would not help.
   - text: Refusing to start, because a standby whose slot is gone cannot enter recovery
     why: It starts normally. Recovery of the log it already has is unaffected by the state of a slot on another server.
   - text: Caught up, because invalidating a slot does not remove any log
@@ -1424,7 +1424,7 @@ question: What is a temporary slot for?
 options:
   - text: Work that needs the log kept for exactly as long as one connection lasts, such as a base backup streaming its own log
     correct: true
-    explain: A temporary slot is removed when its session ends, cleanly or otherwise, which makes it impossible to forget. That also makes it wrong for a standby, which must survive a disconnection without losing its place.
+    why: A temporary slot is removed when its session ends, cleanly or otherwise, which makes it impossible to forget. That also makes it wrong for a standby, which must survive a disconnection without losing its place.
   - text: A standby that will only be used for a few days
     why: A few days is many disconnections. The slot would be gone after the first one, and the standby would be told its segment had been removed.
   - text: Reducing the disk a slot uses, because a temporary slot holds less log
@@ -1439,7 +1439,7 @@ question: A MySQL replica is stopped for a week while the source rotates and exp
 options:
   - text: Because there is nothing to do it with. The source keeps a thread while a replica is connected and forgets it completely when it disconnects, so retention is a clock and nothing records what a replica still needs
     correct: true
-    explain: A query of the source while the replica is stopped finds no dump thread and no record of the replica at all. The expiry is the only retention rule there is, so the replica has to be provisioned again from a backup, which is what the error text says.
+    why: A query of the source while the replica is stopped finds no dump thread and no record of the replica at all. The expiry is the only retention rule there is, so the replica has to be provisioned again from a backup, which is what the error text says.
   - text: Because the replica forgot its position while it was stopped
     why: The replica knows exactly which transactions it has. The error even quotes them. It is the source that no longer has the log.
   - text: Because binary logs can only be read by a replica that is already connected
@@ -1452,7 +1452,6 @@ options:
 id: rs-hold
 title: "Leave a slot behind and then cap it"
 folder: /home/learner/lab/rs-hold
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-hold
   rm -f /home/learner/lab/rs-hold/held.txt /home/learner/lab/rs-hold/grown.txt /home/learner/lab/rs-hold/capped.txt /home/learner/lab/rs-hold/recycled.txt
@@ -1520,7 +1519,6 @@ checks:
 id: rs-standby
 title: "Join a slot to the standby using it"
 folder: /home/learner/lab/rs-standby
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-standby
   rm -f /home/learner/lab/rs-standby/joined.txt /home/learner/lab/rs-standby/refused.txt /home/learner/lab/rs-standby/frozen.txt /home/learner/lab/rs-standby/back.txt
@@ -1586,7 +1584,6 @@ checks:
 id: rs-logical
 title: "A logical slot and what it holds"
 folder: /home/learner/lab/rs-logical
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-logical
   rm -f /home/learner/lab/rs-logical/refused.txt /home/learner/lab/rs-logical/made.txt /home/learner/lab/rs-logical/changes.txt /home/learner/lab/rs-logical/consumed.txt

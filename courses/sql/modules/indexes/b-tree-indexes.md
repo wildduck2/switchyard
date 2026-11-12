@@ -319,13 +319,13 @@ question: A statement creates an index on one text column and names no index typ
 options:
   - text: "A B-tree, which is the default and is written into the stored definition"
     correct: true
-    explain: "The definition the catalog stores reads USING btree even though the statement did not say so."
+    why: "The definition the catalog stores reads USING btree even though the statement did not say so."
   - text: "No type is chosen until the first query, when the planner decides"
-    explain: "The structure is built at creation time and cannot change afterwards."
+    why: "The structure is built at creation time and cannot change afterwards."
   - text: "A hash index, because the column is text"
-    explain: "Hash is never the default and must be asked for by name."
+    why: "Hash is never the default and must be asked for by name."
   - text: "Whichever type the column's data type declares as its preferred one"
-    explain: "A data type has operator classes rather than a preferred index type."
+    why: "A data type has operator classes rather than a preferred index type."
 ```
 
 ```quiz
@@ -334,13 +334,13 @@ question: A B-tree on half a million rows reports a tree level of 2. How many in
 options:
   - text: "Three, the root and one internal page and one leaf"
     correct: true
-    explain: "The tree level counts the levels below the root, so a level of 2 is three pages of descent."
+    why: "The tree level counts the levels below the root, so a level of 2 is three pages of descent."
   - text: "Two, because the tree level is the number of pages read"
-    explain: "The tree level excludes the root, which is also read."
+    why: "The tree level excludes the root, which is also read."
   - text: "One, because the root holds pointers straight to the leaves"
-    explain: "That is only true of a tree one level deep."
+    why: "That is only true of a tree one level deep."
   - text: "It depends on the value, since common values are higher in the tree"
-    explain: "A B-tree stores values only in the leaves and every lookup descends the full height."
+    why: "A B-tree stores values only in the leaves and every lookup descends the full height."
 ```
 
 ```quiz
@@ -349,13 +349,13 @@ question: How many operators does a B-tree operator family on text contain, and 
 options:
   - text: "Five: less than, less than or equal, equal, greater than or equal, greater than"
     correct: true
-    explain: "Those five are the whole contract, and a condition built from anything else cannot use the index."
+    why: "Those five are the whole contract, and a condition built from anything else cannot use the index."
   - text: "Six, the five comparisons plus the prefix form of LIKE"
-    explain: "LIKE is never in the family; a prefix search is rewritten into two comparisons when the operator class allows it."
+    why: "LIKE is never in the family; a prefix search is rewritten into two comparisons when the operator class allows it."
   - text: "Three: less than, equal and greater than, with the others derived"
-    explain: "The family lists five strategy numbers and the catalog shows all five."
+    why: "The family lists five strategy numbers and the catalog shows all five."
   - text: "As many as the data type defines operators for, including inequality"
-    explain: "Inequality is specifically absent, because it matches nearly every row."
+    why: "Inequality is specifically absent, because it matches nearly every row."
 ```
 
 ```quiz
@@ -364,13 +364,13 @@ question: An open-ended range on an indexed column gives a Bitmap Heap Scan rath
 options:
   - text: "The index was used, and the matching rows are fetched in physical order rather than index order"
     correct: true
-    explain: "The server builds a bitmap of pages from the index entries and then reads those pages once each."
+    why: "The server builds a bitmap of pages from the index entries and then reads those pages once each."
   - text: "The index was ignored and the table was read end to end"
-    explain: "A sequential scan would say so; the bitmap index scan under it names the index."
+    why: "A sequential scan would say so; the bitmap index scan under it names the index."
   - text: "A second index was built in memory for this query"
-    explain: "The bitmap is a set of page numbers, not an index."
+    why: "The bitmap is a set of page numbers, not an index."
   - text: "The range was too wide, so the server returned an approximate answer"
-    explain: "The result is exact; the recheck condition under the node is what makes it exact."
+    why: "The result is exact; the recheck condition under the node is what makes it exact."
 ```
 
 ```quiz
@@ -379,13 +379,13 @@ question: A query reads five rows ordered by an indexed column and the plan has 
 options:
   - text: "The index is already in that order, so the server reads the first five entries and stops"
     correct: true
-    explain: "Sortedness is the property the whole index type is built on, and an ORDER BY that matches it is free."
+    why: "Sortedness is the property the whole index type is built on, and an ORDER BY that matches it is free."
   - text: "Five rows is below the threshold at which the server bothers to sort"
-    explain: "There is no such threshold; a sort of five rows from an unindexed column still appears in the plan."
+    why: "There is no such threshold; a sort of five rows from an unindexed column still appears in the plan."
   - text: "The rows happened to be inserted in that order"
-    explain: "Physical order in the heap is never relied on by the planner."
+    why: "Physical order in the heap is never relied on by the planner."
   - text: "The limit was applied before the sort, so the sort had nothing to do"
-    explain: "A limit above a sort still requires the sort to run over all candidate rows."
+    why: "A limit above a sort still requires the sort to run over all candidate rows."
 ```
 
 ```quiz
@@ -394,13 +394,13 @@ question: Why does MIN and MAX over an indexed column produce two InitPlans with
 options:
   - text: "The smallest and largest values are the first and last entries of a sorted index, so each is a one-row lookup"
     correct: true
-    explain: "One scan runs forward and one backward, each with a limit of one above it."
+    why: "One scan runs forward and one backward, each with a limit of one above it."
   - text: "The server caches the extremes of every indexed column"
-    explain: "Nothing of the sort is cached; the values are read from the index at query time."
+    why: "Nothing of the sort is cached; the values are read from the index at query time."
   - text: "Aggregates are always rewritten into InitPlans"
-    explain: "Only MIN and MAX over an indexed expression with no grouping are rewritten this way."
+    why: "Only MIN and MAX over an indexed expression with no grouping are rewritten this way."
   - text: "The planner estimated that two scans are cheaper than one"
-    explain: "The point is that each scan reads a single entry, not that two scans beat one."
+    why: "The point is that each scan reads a single entry, not that two scans beat one."
 ```
 
 ```quiz
@@ -409,13 +409,13 @@ question: A query counts rows where a nullable indexed column IS NULL, and the p
 options:
   - text: "A B-tree stores an entry for a row whose indexed value is empty, and IS NULL is a condition it can answer"
     correct: true
-    explain: "Some other database systems leave empty values out of the index; PostgreSQL does not."
+    why: "Some other database systems leave empty values out of the index; PostgreSQL does not."
   - text: "The index was rebuilt to include the empty values when the query ran"
-    explain: "Indexes are not rebuilt by queries."
+    why: "Indexes are not rebuilt by queries."
   - text: "The planner fell back to the index because the table has no other access path"
-    explain: "A sequential scan is always available and was not chosen."
+    why: "A sequential scan is always available and was not chosen."
   - text: "The column must have a NOT NULL constraint for this to happen"
-    explain: "The column is nullable; that is the point of the query."
+    why: "The column is nullable; that is the point of the query."
 ```
 
 ```quiz
@@ -424,13 +424,13 @@ question: Why can a B-tree not serve a not-equal condition?
 options:
   - text: "The operator is not in the family, and a condition that excludes one value matches nearly every row anyway"
     correct: true
-    explain: "Both halves matter: there is no strategy number for it, and reading almost the whole table through an index is worse than scanning it."
+    why: "Both halves matter: there is no strategy number for it, and reading almost the whole table through an index is worse than scanning it."
   - text: "Not-equal is rewritten into two range conditions, which the planner refuses"
-    explain: "No such rewrite happens; the condition stays as a filter on a sequential scan."
+    why: "No such rewrite happens; the condition stays as a filter on a sequential scan."
   - text: "It would require scanning the index backwards and forwards at once"
-    explain: "A B-tree can be walked in either direction; direction is not the obstacle."
+    why: "A B-tree can be walked in either direction; direction is not the obstacle."
   - text: "The index would have to store a second copy of the column"
-    explain: "Nothing about not-equal needs a second copy."
+    why: "Nothing about not-equal needs a second copy."
 ```
 
 ```quiz
@@ -439,13 +439,13 @@ question: What does an operator class decide?
 options:
   - text: "How two values of the column's type are ordered, and therefore which comparisons the index can answer"
     correct: true
-    explain: "The default class for text follows the collation while the pattern classes compare byte by byte."
+    why: "The default class for text follows the collation while the pattern classes compare byte by byte."
   - text: "Which index type is used for the column"
-    explain: "The index type is chosen separately, and each type has its own set of classes."
+    why: "The index type is chosen separately, and each type has its own set of classes."
   - text: "How much of the column is stored in the index"
-    explain: "The whole value is stored regardless of the class."
+    why: "The whole value is stored regardless of the class."
   - text: "Whether the index is allowed to contain duplicate values"
-    explain: "That is what the unique keyword decides."
+    why: "That is what the unique keyword decides."
 ```
 
 ```mistakes

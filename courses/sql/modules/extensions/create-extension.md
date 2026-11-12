@@ -849,7 +849,7 @@ question: A database nobody has touched reports sixty available extensions and o
 options:
   - text: The procedural language, which initdb puts into every new database before anybody asks for it
     correct: true
-    explain: The one installed row is plpgsql at version 1.0, in the system catalogue schema, and marked as not relocatable. Every database made from the standard template has it, which is why a trigger function in that language works in a brand new database with no setup. Availability is the sixty control files on disk and is a property of the machine; installation is a row in one database and is a property of that database.
+    why: The one installed row is plpgsql at version 1.0, in the system catalogue schema, and marked as not relocatable. Every database made from the standard template has it, which is why a trigger function in that language works in a brand new database with no setup. Availability is the sixty control files on disk and is a property of the machine; installation is a row in one database and is a property of that database.
   - text: The extension the server was compiled with, which is part of the binary rather than a package
     why: Nothing about the row says it is compiled in. It has a control file and scripts in the share directory exactly like the other fifty nine, and it can be dropped.
   - text: A placeholder the catalogue keeps so the view is never empty
@@ -863,7 +863,7 @@ question: A control file carries a line saying the extension is trusted. What do
 options:
   - text: Install it, provided they hold the right to create objects in the database and in the schema it is going into
     correct: true
-    explain: Twenty five of the sixty control files on this server say trusted. With create on the database and create on the target schema, a plain login role installs one of those and becomes its owner, which the lesson measures by installing citext as a role created for the purpose. The same role asking for an extension with no trusted line is refused, and the hint says a superuser is needed.
+    why: Twenty five of the sixty control files on this server say trusted. With create on the database and create on the target schema, a plain login role installs one of those and becomes its owner, which the lesson measures by installing citext as a role created for the purpose. The same role asking for an extension with no trusted line is refused, and the hint says a superuser is needed.
   - text: Move it to another schema after it has been installed
     why: That is the relocatable line, which is a different key and answers a different question. Seven of the sixty say they cannot be moved.
   - text: Drop it even though another role owns it
@@ -877,7 +877,7 @@ question: There are eight scripts for hstore on disk, the only base script is th
 options:
   - text: The base script for 1.4 and then the four upgrade scripts in order up to 1.8
     correct: true
-    explain: Installing 1.4 on purpose gives fifty seven functions. Updating with no target walks the chain to the default and leaves sixty, which are the three the upgrade scripts added. That is the whole mechanism, and it is why the share directory holds one base script and a chain of differences rather than one file per version.
+    why: Installing 1.4 on purpose gives fifty seven functions. Updating with no target walks the chain to the default and leaves sixty, which are the three the upgrade scripts added. That is the whole mechanism, and it is why the share directory holds one base script and a chain of differences rather than one file per version.
   - text: Only the base script, after which the version string is set to the default
     why: The function count would then be the one the base script produces. It is not; three more functions exist after the chain has run.
   - text: A base script for 1.8 built from the upgrade scripts while the statement runs
@@ -891,7 +891,7 @@ question: Asking an installed extension to move from 1.8 back to 1.4 fails with 
 options:
   - text: Moving between two versions needs a script whose name holds both of them, and there is no script from 1.8 to 1.4
     correct: true
-    explain: The update path function says the same thing for every pair. From 1.4 there is a path to 1.5, 1.6, 1.7 and 1.8, and no path at all to 1.1, 1.2 or 1.3, because those are older than the base script and nothing leads back to them. Nobody is obliged to ship a downgrade script, and in practice nobody does, which is why reading the paths before an upgrade is worth the one statement it takes.
+    why: The update path function says the same thing for every pair. From 1.4 there is a path to 1.5, 1.6, 1.7 and 1.8, and no path at all to 1.1, 1.2 or 1.3, because those are older than the base script and nothing leads back to them. Nobody is obliged to ship a downgrade script, and in practice nobody does, which is why reading the paths before an upgrade is worth the one statement it takes.
   - text: A downgrade needs cascade, because the objects the later versions added have to go first
     why: Cascade drops objects that depend on what is being dropped. It has no part in moving an extension between versions, and adding it does not change the message.
   - text: Only a superuser may move an extension backwards
@@ -905,7 +905,7 @@ question: With hstore installed in a schema that is not on the search path, cast
 options:
   - text: The operator is in that schema as well, and an operator written plainly is looked up on the search path
     correct: true
-    explain: The cast names the schema, so the type is found. The operator does not, so the server looks for it on the search path, does not find it, and reports that no operator matches those argument types. There is a spelling that qualifies an operator explicitly, but nobody writes expressions that way, so the practical answer is to put the schema on the search path, after which the unqualified spelling works.
+    why: The cast names the schema, so the type is found. The operator does not, so the server looks for it on the search path, does not find it, and reports that no operator matches those argument types. There is a spelling that qualifies an operator explicitly, but nobody writes expressions that way, so the practical answer is to put the schema on the search path, after which the unqualified spelling works.
   - text: The cast is the only object the extension put in that schema
     why: The extension put ninety five objects there, twenty of them operators. The catalogue lists them against the extension in one query.
   - text: The operator belongs to the type rather than to the extension, so it went to the public schema
@@ -919,7 +919,7 @@ question: A function of your own is added to an extension with alter extension a
 options:
   - text: It goes with the extension, because membership is what a drop follows
     correct: true
-    explain: Adding the function writes a dependency row saying the extension owns it, which the member count proves by going from sixty to sixty one. From that moment the function cannot be dropped on its own, and dropping the extension takes it with no warning. Taking the membership back with alter extension drop returns it to being an ordinary function, which is the only way to separate the two again.
+    why: Adding the function writes a dependency row saying the extension owns it, which the member count proves by going from sixty to sixty one. From that moment the function cannot be dropped on its own, and dropping the extension takes it with no warning. Taking the membership back with alter extension drop returns it to being an ordinary function, which is the only way to separate the two again.
   - text: It survives, because it was created separately and the extension only borrowed it
     why: The member count and the refusal to drop it on its own both say the relationship is the same one the extension has with its own functions.
   - text: The drop of the extension is refused until the membership is taken back
@@ -933,7 +933,7 @@ question: A table holds an id column and a column of an extension type. Dropping
 options:
   - text: The table with its id column, and no column of the extension type
     correct: true
-    explain: The notice names the column rather than the table, and the column count goes from two to one while the table is still listed. That is the right behaviour and it is also a quiet way to lose data, because the data in the dropped column is gone with it. It is the reason a cascade on an extension in a database with real tables is a statement to read twice rather than type.
+    why: The notice names the column rather than the table, and the column count goes from two to one while the table is still listed. That is the right behaviour and it is also a quiet way to lose data, because the data in the dropped column is gone with it. It is the reason a cascade on an extension in a database with real tables is a statement to read twice rather than type.
   - text: Nothing, because the cascade drops everything that depended on the extension, the table included
     why: The table itself does not depend on the extension. Only the one column does, and the cascade is exactly that narrow.
   - text: The table with both columns, the second one now holding text
@@ -947,7 +947,7 @@ question: earthdistance was installed with cascade, which brought cube in with i
 options:
   - text: The whole earthdistance extension, with every object in it
     correct: true
-    explain: The notice says the drop cascades to the extension, and the count of the two afterwards is zero. This is the same word doing something much larger than it did to a column, because the dependency recorded by the requires line is between two extensions rather than between an object and a type. It is a good reason to install packaged modules one at a time and read what each one brought.
+    why: The notice says the drop cascades to the extension, and the count of the two afterwards is zero. This is the same word doing something much larger than it did to a column, because the dependency recorded by the requires line is between two extensions rather than between an object and a type. It is a good reason to install packaged modules one at a time and read what each one brought.
   - text: Only the earthdistance functions whose arguments or results are cube values
     why: There is no partial state for an extension. The dependency is on the extension, so the extension goes.
   - text: Nothing beyond cube, because the requires line only matters while installing
@@ -961,7 +961,7 @@ question: In a database created a moment ago, the catalogue says citext is avail
 options:
   - text: The create extension statement has to be run in that database, because an installation is recorded per database
     correct: true
-    explain: Availability is the control file on the machine, so it is the same in every database in the cluster. Installation is a row in one database. That is why the extensions every database needs are usually installed into the template, and why a dump of a database carries the create extension statement rather than the objects it made.
+    why: Availability is the control file on the machine, so it is the same in every database in the cluster. Installation is a row in one database. That is why the extensions every database needs are usually installed into the template, and why a dump of a database carries the create extension statement rather than the objects it made.
   - text: The server has to be restarted so the new database can see the libraries
     why: The library is already loaded on demand by any database that installs the extension. Nothing about a new database requires a restart.
   - text: The role running the query has to be granted usage on the type
@@ -974,7 +974,6 @@ options:
 id: p-ce-available
 title: "What is available, what is installed, and what one statement adds"
 folder: /home/learner/lab/ce-avail
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ce-avail
   rm -f /home/learner/lab/ce-avail/one.txt /home/learner/lab/ce-avail/two.txt /home/learner/lab/ce-avail/three.txt /home/learner/lab/ce-avail/four.txt
@@ -1103,7 +1102,6 @@ checks:
 id: p-ce-version
 title: "The files on disk, the version in the catalogue, and the schema"
 folder: /home/learner/lab/ce-version
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ce-version
   rm -f /home/learner/lab/ce-version/one.txt /home/learner/lab/ce-version/two.txt /home/learner/lab/ce-version/three.txt /home/learner/lab/ce-version/four.txt
@@ -1243,7 +1241,6 @@ checks:
 id: p-ce-depends
 title: "Membership, dependents, privilege, and the other two engines"
 folder: /home/learner/lab/ce-deps
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ce-deps
   rm -f /home/learner/lab/ce-deps/one.txt /home/learner/lab/ce-deps/two.txt /home/learner/lab/ce-deps/three.txt /home/learner/lab/ce-deps/four.txt /home/learner/lab/ce-deps/cm.db

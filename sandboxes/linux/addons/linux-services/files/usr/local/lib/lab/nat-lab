@@ -1,0 +1,180 @@
+#!/bin/sh
+# nat-lab [router]: the NAT module's networks, made in the lab machine its setups boot. The
+# machine is the router between them.
+#
+# The LAN: a bridge, lan0, with the router at 192.168.10.1/24 and 2001:db8:10::1/64, and two PCs
+# on it, the network namespaces pc1 and pc2, each with one NIC: enp1s0 in pc1, 52:54:00:00:10:01,
+# and enp2s0 in pc2, 52:54:00:00:10:02. pc1 is at 192.168.10.11 and 2001:db8:10::11, pc2 at
+# 192.168.10.12 and 2001:db8:10::12, each routing through the router, and pc2 runs a web server
+# on port 80. The LAN's IPv4 network is private; its IPv6 prefix is global, as an ISP hands one out.
+#
+# The internet: a bridge, wan0, with the router's one public address, 198.51.100.2/24, and
+# 2001:db8:100::2/64, and the namespace outside, a machine out there, at 198.51.100.10 and
+# 2001:db8:100::10, which runs a web server on port 80 and a DNS server that knows
+# www.example.com. Like every machine on the internet it has no route to 192.168.10.0/24, as no
+# private network is routed there; 2001:db8:10::/64 it reaches through the router, as the ISP
+# that gave the prefix routes it to its customer.
+#
+# The DMZ: a bridge, dmz0, with the router at 172.16.0.1/24, and two web servers, the namespaces
+# web1 at 172.16.0.11 and web2 at 172.16.0.12, for a load balancer to share a service between.
+#
+# The router forwards IPv4 and IPv6. With router, the PCs have no address and wait for a DHCP
+# server and a router's advertisements, and forwarding is what the machine's own settings make it,
+# off as a stock Ubuntu starts: a router to set up. Each PC gets files of its own in /etc/netns,
+# which ip netns exec puts over the machine's, as dhcp-lab's clients do: an empty resolv.conf, for
+# its DHCP client to write, a /etc/dhcp and a dhcpcd.conf that send the PC's name and keep its DNS
+# servers to it.
+#
+# The servers are units, each in its namespace: nat-outside and nat-dns for outside, nat-pc2,
+# nat-web1 and nat-web2. It adds no rules and no virtual servers. Each run makes the namespaces,
+# their servers and the PCs' files again, with no lease a client remembers; the bridges stay, as
+# a server listening on one of their addresses would lose it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "nat-lab: run it in the lab machine, as lab run /usr/local/lib/lab/nat-lab does" >&2
+  exit 1
+}
+set -eu
+what=${1:-nat}
+case $what in
+nat | router) ;;
+*)
+  echo "usage: nat-lab [router]" >&2
+  exit 2
+  ;;
+esac
+
+# a namespace and everything running in it: a DHCP client too, and long enough gone that a new
+# dhcpcd finds no old one behind the pid file it names after the NIC
+gone() {
+  for n in "$@"; do
+    pids=$(ip netns pids "$n" 2>/dev/null) || continue
+    if [ -n "$pids" ]; then
+      # shellcheck disable=SC2086 # one PID a word
+      kill $pids 2>/dev/null || :
+      i=0
+      while [ -n "$(ip netns pids "$n" 2>/dev/null)" ] && [ $i -lt 50 ]; do
+        sleep 0.1
+        i=$((i + 1))
+      done
+      # shellcheck disable=SC2046 # one PID a word
+      kill -9 $(ip netns pids "$n" 2>/dev/null) 2>/dev/null || :
+    fi
+    # the cable first: a namespace's NICs go some time after the namespace, and a new one of the
+    # same name finds the old one in its way
+    ip link del "$n" 2>/dev/null || :
+    ip netns del "$n"
+    rm -rf "/etc/netns/$n"
+  done
+}
+
+# a bridge with the router's addresses on it, IPv4 and, when given, IPv6; nodad, so IPv6 works at once
+bridge() {
+  ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge
+  ip addr replace "$2/24" dev "$1"
+  if [ $# -gt 2 ]; then ip addr replace "$3/64" dev "$1" nodad; fi
+  ip link set "$1" up
+}
+
+# a namespace on a bridge: name, bridge, NIC and its MAC. The router's end of the cable is named
+# after the namespace
+host() {
+  ip netns add "$1"
+  ip link add "$1" type veth peer name "$3" netns "$1"
+  ip -n "$1" link set "$3" address "$4"
+  ip link set "$1" master "$2" up
+  ip -n "$1" link set lo up
+  ip -n "$1" link set "$3" up
+}
+
+# a namespace's addresses, IPv4 and, when given, IPv6, with its default routes through the
+# router, its network's .1 and ::1
+static() {
+  ip -n "$1" addr add "$3/24" dev "$2"
+  ip -n "$1" route add default via "${3%.*}.1"
+  if [ $# -gt 3 ]; then
+    ip -n "$1" addr add "$4/64" dev "$2" nodad
+    ip -n "$1" -6 route add default via "${4%:*}:1"
+  fi
+}
+
+# a PC's own files for its DHCP clients: name, MAC
+client() {
+  mkdir -p "/etc/netns/$1/dhcp"
+  : >"/etc/netns/$1/resolv.conf"
+  cp -a /etc/dhcp/dhclient.conf /etc/dhcp/debug /etc/dhcp/dhclient-enter-hooks.d /etc/dhcp/dhclient-exit-hooks.d \
+    "/etc/netns/$1/dhcp/"
+  rm -f "/etc/netns/$1/dhcp/dhclient-enter-hooks.d/resolved-enter" "/etc/netns/$1/dhcp/dhclient-exit-hooks.d/resolved"
+  sed -i "s/^send host-name = gethostname();/send host-name \"$1\";/" "/etc/netns/$1/dhcp/dhclient.conf"
+  # a DUID-LL: type 3, hardware type 1, Ethernet, and the MAC
+  sed -e "s/^hostname$/hostname $1/" -e "s/^duid$/duid 00:03:00:01:$2/" /etc/dhcpcd.conf >"/etc/netns/$1/dhcpcd.conf"
+  {
+    echo
+    echo "# this namespace's servers go into its own resolv.conf, not to the machine's resolvconf, resolved"
+    echo "env resolvconf=none"
+  } >>"/etc/netns/$1/dhcpcd.conf"
+}
+
+for u in nat-outside nat-dns nat-pc2 nat-web1 nat-web2; do
+  systemctl stop "$u" 2>/dev/null || :
+  systemctl reset-failed "$u" 2>/dev/null || :
+done
+gone pc1 pc2 outside web1 web2
+rm -f /var/lib/dhcp/dhclient*.leases /var/lib/dhcpcd/*.lease /var/lib/dhcpcd/*.lease6 /run/dhclient*.pid
+mkdir -p /run/nat-lab
+bridge lan0 192.168.10.1 2001:db8:10::1
+bridge wan0 198.51.100.2 2001:db8:100::2
+bridge dmz0 172.16.0.1
+host pc1 lan0 enp1s0 52:54:00:00:10:01
+host pc2 lan0 enp2s0 52:54:00:00:10:02
+client pc1 52:54:00:00:10:01
+client pc2 52:54:00:00:10:02
+host outside wan0 eth0 52:54:00:00:64:0a
+ip -n outside addr add 198.51.100.10/24 dev eth0
+ip -n outside addr add 2001:db8:100::10/64 dev eth0 nodad
+ip -n outside -6 route add 2001:db8:10::/64 via 2001:db8:100::2
+host web1 dmz0 eth0 52:54:00:00:16:0b
+host web2 dmz0 eth0 52:54:00:00:16:0c
+static web1 eth0 172.16.0.11
+static web2 eth0 172.16.0.12
+# with router, the PCs have only their link-local addresses, and take the router's advertisements
+# as a host does, which a new namespace does
+if [ "$what" = nat ]; then
+  static pc1 enp1s0 192.168.10.11 2001:db8:10::11
+  static pc2 enp2s0 192.168.10.12 2001:db8:10::12
+  sysctl -qw net.ipv4.ip_forward=1 net.ipv6.conf.all.forwarding=1
+else
+  # the machine's network copies its IPv4 settings from the first one the kernel made, where the
+  # machine that runs the sandbox turned forwarding on. An Ubuntu machine starts with it off: the
+  # kernel's default, in a file systemd-sysctl reads before /etc/sysctl.d at every boot, and every
+  # file's line for it applied now as a boot applies them, so a reboot shows what the machine's own
+  # settings do. Only that key: the rest would warn of switches the node's kernel lacks
+  printf '%s\n' '# nat-lab: the kernel'"'"'s default, which a stock Ubuntu machine starts with' \
+    'net.ipv4.ip_forward = 0' >/usr/lib/sysctl.d/10-nat-lab.conf
+  /usr/lib/systemd/systemd-sysctl --prefix=net.ipv4.ip_forward
+fi
+# Docker loads br_netfilter in the node's kernel, which would pass what a bridge switches, pc1 to
+# pc2, through forward and the other IP hooks as if the router routed it. A router has no such
+# module, and the switches are this network namespace's alone. A kernel without it has none.
+if [ -d /proc/sys/net/bridge ]; then
+  sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0
+fi
+
+systemd-run -q --unit=nat-outside --description="nat-lab's web server on the internet, in the namespace outside" -p NetworkNamespacePath=/run/netns/outside /usr/bin/python3 /usr/local/lib/lab/backend outside 80
+# outside's DNS server knows one name, and reads none of the machine's files, the router's own
+# dnsmasq's among them
+systemd-run -q --unit=nat-dns --description="nat-lab's DNS server on the internet, in the namespace outside" -p NetworkNamespacePath=/run/netns/outside /usr/sbin/dnsmasq -k --conf-file=/dev/null --no-hosts --no-resolv --bind-interfaces --listen-address=198.51.100.10 --host-record=www.example.com,198.51.100.10,2001:db8:100::10 --pid-file=/run/nat-lab/dns.pid
+systemd-run -q --unit=nat-pc2 --description="nat-lab's web server on pc2, in the namespace pc2" -p NetworkNamespacePath=/run/netns/pc2 /usr/bin/python3 /usr/local/lib/lab/backend pc2 80
+systemd-run -q --unit=nat-web1 --description="nat-lab's web server web1, in the DMZ" -p NetworkNamespacePath=/run/netns/web1 /usr/bin/python3 /usr/local/lib/lab/backend web1 80
+systemd-run -q --unit=nat-web2 --description="nat-lab's web server web2, in the DMZ" -p NetworkNamespacePath=/run/netns/web2 /usr/bin/python3 /usr/local/lib/lab/backend web2 80
+# listening before the lesson's next command asks them anything
+for s in outside:80 outside:53 pc2:80 web1:80 web2:80; do
+  i=0
+  until [ -n "$(ip netns exec "${s%:*}" ss -Hltn "sport = :${s#*:}")" ]; do
+    i=$((i + 1))
+    if [ $i -gt 100 ]; then
+      echo "nat-lab: nothing listens on $s after 10 seconds" >&2
+      exit 1
+    fi
+    sleep 0.1
+  done
+done

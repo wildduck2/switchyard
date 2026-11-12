@@ -329,13 +329,13 @@ question: An ordinary create index is running on a busy table. What happens to a
 options:
   - text: "It runs normally, because AccessShareLock does not conflict with the ShareLock the build holds"
     correct: true
-    explain: "Readers are unaffected. Writers queue behind the build."
+    why: "Readers are unaffected. Writers queue behind the build."
   - text: "It waits until the build finishes"
-    explain: "That is what a writer does, not a reader."
+    why: "That is what a writer does, not a reader."
   - text: "It fails with a lock error"
-    explain: "Nothing cancels it; a conflicting lock would make it wait, not fail."
+    why: "Nothing cancels it; a conflicting lock would make it wait, not fail."
   - text: "It reads a snapshot taken before the build started"
-    explain: "Every statement reads a snapshot, and the build does not change that."
+    why: "Every statement reads a snapshot, and the build does not change that."
 ```
 
 ```quiz
@@ -344,13 +344,13 @@ question: Which lock does create index concurrently hold on the table?
 options:
   - text: "ShareUpdateExclusiveLock"
     correct: true
-    explain: "It conflicts with itself, with ShareLock and with stronger modes, but not with the RowExclusiveLock writers take."
+    why: "It conflicts with itself, with ShareLock and with stronger modes, but not with the RowExclusiveLock writers take."
   - text: "AccessShareLock"
-    explain: "That is a reader's lock, and it would not stop a second build or a vacuum."
+    why: "That is a reader's lock, and it would not stop a second build or a vacuum."
   - text: "ShareLock"
-    explain: "That is the ordinary build's lock, and it is exactly what the concurrent form avoids."
+    why: "That is the ordinary build's lock, and it is exactly what the concurrent form avoids."
   - text: "No lock at all"
-    explain: "A build always registers a lock on the table; the question is which mode."
+    why: "A build always registers a lock on the table; the question is which mode."
 ```
 
 ```quiz
@@ -359,13 +359,13 @@ question: Why does a concurrent build take longer than an ordinary one?
 options:
   - text: "It scans the table twice and waits three times for transactions that started before each phase"
     correct: true
-    explain: "The second scan catches rows written during the first, and the waits make the phases safe."
+    why: "The second scan catches rows written during the first, and the waits make the phases safe."
   - text: "It builds the index one row at a time instead of sorting"
-    explain: "Both forms sort."
+    why: "Both forms sort."
   - text: "It runs with fewer parallel workers by design"
-    explain: "The difference is the extra scan and the waits, not the worker count."
+    why: "The difference is the extra scan and the waits, not the worker count."
   - text: "It writes the index to disk twice"
-    explain: "One index is written; it is the table that is read twice."
+    why: "One index is written; it is the table that is read twice."
 ```
 
 ```quiz
@@ -374,13 +374,13 @@ question: Why can create index concurrently not run inside a transaction block?
 options:
   - text: "It commits several times, once per phase, so it cannot be inside somebody else's transaction"
     correct: true
-    explain: "The waits between phases are only meaningful if the earlier phases are committed and visible."
+    why: "The waits between phases are only meaningful if the earlier phases are committed and visible."
   - text: "It takes a lock that transactions are not allowed to take"
-    explain: "The lock is weaker than the one the ordinary form takes, and that form works in a transaction."
+    why: "The lock is weaker than the one the ordinary form takes, and that form works in a transaction."
   - text: "It would be too slow to hold a transaction open"
-    explain: "Duration is not the restriction; the multiple commits are."
+    why: "Duration is not the restriction; the multiple commits are."
   - text: "It writes to the catalog, which is not transactional"
-    explain: "Catalog changes are transactional. The multiple commits are the reason."
+    why: "Catalog changes are transactional. The multiple commits are the reason."
 ```
 
 ```quiz
@@ -389,13 +389,13 @@ question: A failed concurrent build left an index with indisvalid false and indi
 options:
   - text: "Every write to the table maintains it and no query may use it"
     correct: true
-    explain: "It is the worst of both, which is why a leftover is worth finding rather than ignoring."
+    why: "It is the worst of both, which is why a leftover is worth finding rather than ignoring."
   - text: "Nothing at all until somebody revalidates it"
-    explain: "indisready true means writers are maintaining it."
+    why: "indisready true means writers are maintaining it."
   - text: "Queries use it but writers skip it, so it goes stale"
-    explain: "It is the other way round, and an index that queries used while writers skipped it would give wrong answers."
+    why: "It is the other way round, and an index that queries used while writers skipped it would give wrong answers."
   - text: "It is dropped automatically at the next vacuum"
-    explain: "Nothing removes it; it stays until somebody drops it."
+    why: "Nothing removes it; it stays until somebody drops it."
 ```
 
 ```quiz
@@ -404,13 +404,13 @@ question: How do you find every invalid index in a database?
 options:
   - text: "Select from pg_index where indisvalid is false"
     correct: true
-    explain: "Nothing else reports them. They do not appear in plans and are easy to miss in a table listing."
+    why: "Nothing else reports them. They do not appear in plans and are easy to miss in a table listing."
   - text: "Look for them in pg_stat_user_indexes, where their scan count is zero"
-    explain: "A scan count of zero is also true of plenty of perfectly valid indexes."
+    why: "A scan count of zero is also true of plenty of perfectly valid indexes."
   - text: "Run a reindex on the database and read the warnings"
-    explain: "That rebuilds everything to answer a question one select answers."
+    why: "That rebuilds everything to answer a question one select answers."
   - text: "Check the size, since an invalid index is always zero bytes"
-    explain: "Only if it failed before the build scan finished. A later failure leaves a full one."
+    why: "Only if it failed before the build scan finished. A later failure leaves a full one."
 ```
 
 ```quiz
@@ -419,13 +419,13 @@ question: What does reindex index concurrently do to the index it is rebuilding?
 options:
   - text: "It builds a second index, swaps the names and drops the original, so the result is a different file"
     correct: true
-    explain: "Which is why it needs room for both copies while it runs."
+    why: "Which is why it needs room for both copies while it runs."
   - text: "It rewrites the existing file in place, page by page"
-    explain: "That could not be done without blocking everything using the index."
+    why: "That could not be done without blocking everything using the index."
   - text: "It marks the pages reusable and lets the next vacuum compact them"
-    explain: "A vacuum never returns index pages to the file system."
+    why: "A vacuum never returns index pages to the file system."
   - text: "It drops the index and creates it again under the same name"
-    explain: "That would leave a window with no index at all; the swap avoids it."
+    why: "That would leave a window with no index at all; the swap avoids it."
 ```
 
 ```quiz
@@ -434,13 +434,13 @@ question: A table has an index named orders_note_idx_ccnew with indisvalid false
 options:
   - text: "The second copy left behind by a concurrent reindex of orders_note_idx that did not finish"
     correct: true
-    explain: "The original is untouched and still valid; the leftover can be dropped concurrently."
+    why: "The original is untouched and still valid; the leftover can be dropped concurrently."
   - text: "A partial index somebody created with an unfortunate name"
-    explain: "The suffix is generated by reindex, not chosen."
+    why: "The suffix is generated by reindex, not chosen."
   - text: "The old copy of the index, kept for rollback"
-    explain: "That one would be named with a ccold suffix."
+    why: "That one would be named with a ccold suffix."
   - text: "A temporary index the planner built for one query"
-    explain: "The planner never creates indexes."
+    why: "The planner never creates indexes."
 ```
 
 ```quiz
@@ -449,13 +449,13 @@ question: What does writing algorithm=inplace, lock=none on a MySQL alter table 
 options:
   - text: "The server refuses the statement rather than silently doing something more expensive"
     correct: true
-    explain: "The clauses are an assertion about what the change is allowed to do."
+    why: "The clauses are an assertion about what the change is allowed to do."
   - text: "It makes the operation faster than it would otherwise be"
-    explain: "It does not change how a supported operation is performed, only which ones are allowed."
+    why: "It does not change how a supported operation is performed, only which ones are allowed."
   - text: "It builds the index in the background and returns immediately"
-    explain: "The statement still runs to completion before it returns."
+    why: "The statement still runs to completion before it returns."
   - text: "It is required on every alter table in MySQL 8"
-    explain: "Both clauses are optional and default to whatever the server can manage."
+    why: "Both clauses are optional and default to whatever the server can manage."
 ```
 
 ```mistakes

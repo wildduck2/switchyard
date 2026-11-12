@@ -927,19 +927,15 @@ solution: |
 id: fix-why-the-merge-is-the-first-bad-commit
 question: "`git bisect run` tested both of the merge's parents and called them both good, then named the merge itself as the first bad commit. How can a commit that introduces no changes of its own be the one that broke the build?"
 options:
-  - id: a
-    text: "Because the merge is the first commit whose tree holds both changes at once, and the failure needs both of them"
+  - text: "Because the merge is the first commit whose tree holds both changes at once, and the failure needs both of them"
     correct: true
-  - id: b
-    text: "Because merges are tested differently, and the test picks up the merge commit's own metadata"
+  - text: "Because merges are tested differently, and the test picks up the merge commit's own metadata"
     correct: false
-  - id: c
-    text: "Because git resolved a conflict in the merge and chose the wrong side of it"
+  - text: "Because git resolved a conflict in the merge and chose the wrong side of it"
     correct: false
-  - id: d
-    text: "Because the second parent was never really good, and bisect reported it wrongly"
+  - text: "Because the second parent was never really good, and bisect reported it wrongly"
     correct: false
-explanation: |
+explain: |
   A merge introduces no patch, but it does introduce a tree, and that tree is the first place the two-line page and the one-line assertion exist together. Each side is correct about the world it was written in: the page change was written against a test that said nothing about line counts, and the assertion was written against a page that had one line. The merge is where those two worlds meet, which is exactly what makes it the first bad commit.
 
   B is wrong: the test reads files out of the working tree and knows nothing about commits. C is wrong and is worth being precise about — there was no conflict at all. The two changes touch different files, so the `ort` strategy had nothing to decide; a conflict git can see is the easy case, and this is the other one. D is wrong: the second parent genuinely passes, which you can see in the bisect log and reproduce by checking it out.
@@ -949,19 +945,15 @@ explanation: |
 id: fix-what-m1-reverts
 question: "The repair was `git revert --no-edit -m 1 <merge>`, and the commit it produced deleted a proposal file as well as the test assertion that caused the failure. What does `-m 1` select, and why did more come out than the one bad assertion?"
 options:
-  - id: a
-    text: "It names the parent to treat as the mainline, and the revert is the inverse of everything the merge brought in from the other parent"
+  - text: "It names the parent to treat as the mainline, and the revert is the inverse of everything the merge brought in from the other parent"
     correct: true
-  - id: b
-    text: "It reverts only the first file the merge changed, and the proposal file came out because it sorted first"
+  - text: "It reverts only the first file the merge changed, and the proposal file came out because it sorted first"
     correct: false
-  - id: c
-    text: "It reverts the merge one commit at a time, starting with the first commit of the merged branch"
+  - text: "It reverts the merge one commit at a time, starting with the first commit of the merged branch"
     correct: false
-  - id: d
-    text: "It selects the first of several revert strategies, and a different number would have left the proposal file in place"
+  - text: "It selects the first of several revert strategies, and a different number would have left the proposal file in place"
     correct: false
-explanation: |
+explain: |
   A merge has two parents, so the question what did this commit change has no answer until you say which side you are asking about. `-m 1` says: treat parent 1, the branch the merge was made on, as the mainline, and undo the difference between it and the merge. That difference is the whole of what came in from the other side — the assertion, the second assertion that was harmless, and the proposal file the contribution carried.
 
   B is wrong on both counts: `-m` has nothing to do with files, and nothing is sorted. C describes reverting each commit of the branch separately, which is a different thing you could do by hand and which would leave the merge commit in the history as a merge of changes that are no longer there. D is wrong: the only other value is `-m 2`, which would treat the contribution as the mainline and undo everything `main` had, which is almost never what anyone wants.
@@ -971,19 +963,15 @@ explanation: |
 id: fix-why-the-repair-needed-a-branch
 question: "The revert commit sat on `main` and the push was refused with the message that `main` advances by merging a contribution and this commit is not a merge. What did that refusal cost, and what did `git branch -f main origin/main` do about it?"
 options:
-  - id: a
-    text: "Nothing was lost — the commit stayed on the new contribution branch, and the force moved only the `main` ref back to the origin's value, leaving the working tree alone"
+  - text: "Nothing was lost — the commit stayed on the new contribution branch, and the force moved only the `main` ref back to the origin's value, leaving the working tree alone"
     correct: true
-  - id: b
-    text: "The revert commit was discarded and had to be made again on the branch"
+  - text: "The revert commit was discarded and had to be made again on the branch"
     correct: false
-  - id: c
-    text: "The working tree was reset to the origin's `main`, which is why the revert had to be committed first"
+  - text: "The working tree was reset to the origin's `main`, which is why the revert had to be committed first"
     correct: false
-  - id: d
-    text: "The force pushed `main` back to the origin, undoing the rejected push"
+  - text: "The force pushed `main` back to the origin, undoing the rejected push"
     correct: false
-explanation: |
+explain: |
   The order is the trick. `tools/propose.sh` creates the branch at the commit you are standing on, so by the time `main` is moved, the revert is already reachable from the contribution branch. `git branch -f` only writes a ref: `HEAD` was on the contribution branch, so neither the index nor the working tree is touched, and `main` simply goes back to pointing where the origin has it.
 
   B is wrong — nothing was discarded, which is the point of making the branch first. C describes `git reset --hard`, which does move the working tree and is the thing you reach for when `HEAD` is on the branch being moved. D is wrong because nothing was pushed: the rejected push never updated the origin, so there was nothing there to undo.
@@ -993,19 +981,15 @@ explanation: |
 id: fix-why-the-note-and-not-the-registry
 question: "Production and the registry's `0.1.0` tag both pointed at the same digest, and the release note for `v0.1.0` recorded a different one. Why is the note the thing to repair the deployment from?"
 options:
-  - id: a
-    text: "Because the note was written once by the run that published the image, while a registry tag is a pointer anybody can move at any time"
+  - text: "Because the note was written once by the run that published the image, while a registry tag is a pointer anybody can move at any time"
     correct: true
-  - id: b
-    text: "Because the registry had garbage collected the released image, so only the note still had a usable reference"
+  - text: "Because the registry had garbage collected the released image, so only the note still had a usable reference"
     correct: false
-  - id: c
-    text: "Because a digest in a note is signed, and a digest in a registry is not"
+  - text: "Because a digest in a note is signed, and a digest in a registry is not"
     correct: false
-  - id: d
-    text: "Because the registry's tag was pointing at an image from a different repository"
+  - text: "Because the registry's tag was pointing at an image from a different repository"
     correct: false
-explanation: |
+explain: |
   Two records disagreed, so the question is which one can be trusted, and the answer is the one nothing can quietly change. The release note was written by the release run, pushed to a notes ref the origin refuses to move backwards, and never touched again. The `0.1.0` tag in the registry is a name, and `crane tag` moves a name onto any digest in a second, which is exactly what happened here.
 
   B is wrong: the released image was still in the registry the whole time, which is why promoting by digest worked immediately. C is wrong — the note is not signed either, and what makes it worth believing is the append-only ref it lives on and the rule the origin enforces about it. D is wrong: both digests are in `yard/app`; one was built by the release run and the other by a later rebuild of the same commit.

@@ -1,0 +1,489 @@
+id: system-security-exam
+title: "[[system-security]] exam: System security"
+intro: |
+  The practical part asks you to give a contractor's account an end date and an ageing password, to find and fix files that anyone may write, and to read an AIDE report, removing an intruder's changes and keeping the team's own. All of it happens in the lab machine.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fr-perm-slash
+    question: 'What is the difference between `find / -perm /6000` and `find / -perm -6000`?'
+    options:
+      - text: '`/6000` finds files with either bit, setuid or setgid; `-6000` only files with both'
+        correct: true
+      - '`/6000` searches from the root and `-6000` from the current directory'
+      - '`-6000` finds files with neither bit'
+      - 'None: both find files with either bit'
+    explain: '`-perm /MODE` is any of the bits, `-perm -MODE` all of them, and `-perm MODE` exactly that mode.'
+
+  - id: e-fr-suid-cmd
+    kind: command
+    question: 'List every setuid or setgid regular file on the root filesystem, without going into other mounted filesystems.'
+    accept:
+      - 'find / -xdev -type f -perm /6000'
+      - 'find / -type f -perm /6000 -xdev'
+    pattern: '^(sudo )?find /(?=.* -xdev( |$))(?=.* -type f( |$))(?=.* -perm /(6000|u\+s,g\+s|g\+s,u\+s)( |$))( -xdev| -type f| -perm /(6000|u\+s,g\+s|g\+s,u\+s))+( 2>/dev/null)?$'
+    explain: '`-xdev` stays on one filesystem, so `/proc` and other mounts are left out. `-perm /6000` is either bit.'
+
+  - id: e-fr-nouser
+    question: 'Why is a file that belongs to no user a risk?'
+    options:
+      - text: 'The next account created with that UID owns it, with whatever it holds'
+        correct: true
+      - 'Anyone may write to it'
+      - 'The kernel can no longer read it'
+      - 'It is setuid root'
+    explain: '`find / -xdev \( -nouser -o -nogroup \)` finds them; give them to an owner or delete them.'
+
+  - id: e-fr-listen-cmd
+    kind: command
+    question: 'Show every listening TCP socket, with addresses and ports as numbers, and the process that has each.'
+    accept:
+      - 'ss -tlnp'
+      - 'ss -tlpn'
+    pattern: '^(sudo )?ss(?=( -[tlnp]+)*( -[tlnp]*t))(?=( -[tlnp]+)*( -[tlnp]*l))(?=( -[tlnp]+)*( -[tlnp]*n))(?=( -[tlnp]+)*( -[tlnp]*p))( -[tlnp]+)+$'
+    explain: '`-t` TCP, `-l` listening, `-n` numbers, `-p` the process, which needs root to see other users'' processes.'
+
+  - id: e-fr-backport
+    question: 'An advisory says a flaw in OpenSSH is fixed in 9.8, and Ubuntu''s package says 9.6. Where do you find out whether the server is safe?'
+    options:
+      - text: 'Ubuntu''s security notices and CVE tracker, since Ubuntu backports fixes and keeps the old version number'
+        correct: true
+      - 'Nowhere: 9.6 is older, so it is vulnerable'
+      - 'The OpenSSH release notes'
+      - '`ssh -V`'
+    explain: 'A distribution patches the version it shipped. Its USN, or its CVE page, names the package version that has the fix.'
+
+  - id: e-pam-requisite
+    question: 'In a PAM stack, how does a failing `requisite` module differ from a failing `required` one?'
+    options:
+      - text: '`requisite` ends the stack at once; `required` lets the rest run, and the stack fails at the end'
+        correct: true
+      - '`requisite` failures are ignored'
+      - '`required` ends the stack at once'
+      - 'There is no difference'
+    explain: 'Running the rest of a stack after a failure hides which module said no, so `required` is the usual choice.'
+
+  - id: e-pam-sufficient
+    question: 'A `sufficient` module succeeds, and no `required` module before it has failed. What happens?'
+    options:
+      - text: 'The stack succeeds at once, and the modules after it are not run'
+        correct: true
+      - 'The stack carries on, and its result depends on the rest'
+      - 'The stack fails'
+      - 'Only `optional` modules after it run'
+    explain: 'If a `required` module had already failed, the success would not be enough, and the stack would fail.'
+
+  - id: e-pam-account
+    question: 'Which PAM type decides whether an account may log in now, for instance whether it has expired, after the password has been checked?'
+    options:
+      - text: '`account`'
+        correct: true
+      - '`auth`'
+      - '`password`'
+      - '`session`'
+    explain: '`auth` proves who you are, `account` whether you may come in, `password` changes the secret, `session` sets up and tears down the login.'
+
+  - id: e-pam-test-cmd
+    kind: command
+    question: 'Run the `sshd` service''s account stack for the user `amira`, without logging in.'
+    accept:
+      - 'pamtester sshd amira acct_mgmt'
+    pattern: '^(sudo )?pamtester sshd amira acct_mgmt$'
+    explain: '`pamtester SERVICE USER OPERATION` runs one stack; `authenticate` asks for the password.'
+
+  - id: e-pam-auth-update
+    question: 'On Ubuntu, why do you add a module to the shared `common-auth` stack with a profile for `pam-auth-update`, rather than by editing the file?'
+    options:
+      - text: '`pam-auth-update` writes the `common-*` files, and an upgrade that runs it again would undo a hand edit'
+        correct: true
+      - 'The `common-*` files are read-only'
+      - 'PAM ignores lines added by hand'
+      - 'Editing it locks everyone out'
+    explain: 'A profile in `/usr/share/pam-configs` says where its lines go, and `pam-auth-update --enable` turns it on.'
+
+  - id: e-pl-enforce-root
+    question: '`pam_pwquality` refuses a short password from a user, and accepts it when root sets it. Why?'
+    options:
+      - text: 'For root it only warns, unless `enforce_for_root` is set'
+        correct: true
+      - 'Root is exempt from PAM'
+      - 'Root''s passwords are not checked at all'
+      - '`minlen` applies only to users with UIDs from 1000'
+    explain: '`enforce_for_root` in `pwquality.conf` makes the same rules refuse root.'
+
+  - id: e-pl-faillock
+    question: '`pam_faillock` appears twice in the `auth` stack. Why?'
+    options:
+      - text: '`preauth`, before the password check, refuses a locked account; `authfail`, after it, counts the failure'
+        correct: true
+      - 'Once for local logins and once for SSH'
+      - 'Once to lock and once to unlock'
+      - 'It is a mistake that does no harm'
+    explain: 'With `deny=` failures in a row, the account is locked for `unlock_time` seconds, or until `faillock --reset`.'
+
+  - id: e-pl-faillock-cmd
+    kind: command
+    question: 'Clear the failed logins that have locked out `tomas`.'
+    accept:
+      - 'faillock --user tomas --reset'
+      - 'faillock --reset --user tomas'
+    pattern: '^(sudo )?faillock(?=.* --user tomas( |$))(?=.* --reset( |$))( --user tomas| --reset)+$'
+    explain: '`faillock --user tomas` alone lists them.'
+
+  - id: e-pl-lock
+    question: 'kofi has left, and has an SSH key. Why is `passwd -l kofi` not enough?'
+    options:
+      - text: 'It locks only the password; a key login skips it, and only an expired account, such as with `usermod -e 1`, stops both'
+        correct: true
+      - 'It locks only until the next boot'
+      - 'It deletes the home directory'
+      - 'It is enough: it stops every login'
+    explain: 'The account stack checks expiry for every way in; the password check is only one of them.'
+
+  - id: e-pl-chage-cmd
+    kind: command
+    question: 'Make `dev`''s password last at most 90 days, with a warning 14 days before it expires.'
+    accept:
+      - 'chage -M 90 -W 14 dev'
+      - 'chage -W 14 -M 90 dev'
+    pattern: '^(sudo )?chage(?=.* (-M ?|--maxdays[ =])90( |$))(?=.* (-W ?|--warndays[ =])14( |$))( (-M ?|--maxdays[ =])90| (-W ?|--warndays[ =])14)+ dev$'
+    explain: '`chage -l dev` shows them; `-m` is the minimum, `-I` the days a password still works after it expires, `-E` the end of the account.'
+
+  - id: e-pl-nologin
+    question: 'What does a file called `/etc/nologin` do?'
+    options:
+      - text: 'Stops every login but root''s, and shows its text to those refused'
+        correct: true
+      - 'Lists the users who may not log in'
+      - 'Is the shell given to service accounts'
+      - 'Stops root from logging in'
+    explain: '`pam_nologin` reads it. `/usr/sbin/nologin` is the shell that refuses one account.'
+
+  - id: e-un-socket
+    question: '`systemctl stop ssh.service` prints that `ssh.socket` is still active. What happens at the next connection to port 22?'
+    options:
+      - text: 'systemd, which still listens, starts ssh.service again'
+        correct: true
+      - 'The connection is refused'
+      - 'systemd answers it itself'
+      - 'Nothing: ssh.service is stopped until a reboot'
+    explain: 'Stop and disable the socket and the service together: `systemctl disable --now ssh.socket ssh.service`.'
+
+  - id: e-un-disable-cmd
+    kind: command
+    question: 'Stop CUPS''s socket and service now, and keep both from starting at boot, in one command.'
+    accept:
+      - 'systemctl disable --now cups.socket cups.service'
+      - 'systemctl disable --now cups.service cups.socket'
+    pattern: '^(sudo )?systemctl (disable --now|--now disable)(?=.* cups\.socket( |$))(?=.* cups\.service( |$))( cups\.socket| cups\.service)+$'
+    explain: '`--now` stops what `disable` disables. `cups.path` is the third unit that can start it.'
+
+  - id: e-un-mask
+    question: 'What does `systemctl mask` add to `disable`?'
+    options:
+      - text: 'A link to `/dev/null`, so nothing can start the unit, by hand or as another''s dependency'
+        correct: true
+      - 'It stops the unit now'
+      - 'It deletes the unit file'
+      - 'Nothing: they are the same'
+    explain: 'A disabled unit can still be started; `unmask` removes the link.'
+
+  - id: e-un-wrappers
+    question: '`/etc/hosts.allow` has `daytime: 127.0.0.1` and `/etc/hosts.deny` has `daytime: ALL`. What happens to a daytime connection from 10.200.1.2, and to an SSH connection from it?'
+    options:
+      - text: 'daytime is refused; SSH is not affected, since sshd is not built with TCP wrappers'
+        correct: true
+      - 'Both are refused'
+      - 'Both are allowed, since hosts.allow is read first'
+      - 'daytime is allowed, since no line in hosts.allow names 10.200.1.2'
+    explain: 'The first match wins, `hosts.allow` before `hosts.deny`, and no match allows. Only programs linked with `libwrap` read the files.'
+
+  - id: e-ad-auid
+    question: 'amira logs in and runs `sudo rm /etc/motd`. Which user does the audit record''s `auid` name?'
+    options:
+      - text: 'amira, since the login ID is set at login and survives `sudo` and `su`'
+        correct: true
+      - 'root'
+      - 'Nobody: `sudo` clears it'
+      - 'The owner of `/etc/motd`'
+    explain: '`uid` and `euid` say root; `auid` is who logged in, which is why rules filter on it.'
+
+  - id: e-ad-arch
+    question: 'Why does a system call rule name `-F arch=b64`?'
+    options:
+      - text: 'System call numbers differ between 64-bit and 32-bit calls, so a rule matches one of them'
+        correct: true
+      - 'It makes the rule faster'
+      - 'auditd runs only on 64-bit machines'
+      - 'It records the full 64-bit arguments'
+    explain: 'A 32-bit program on a 64-bit kernel makes `b32` calls, so a thorough rule set has both.'
+
+  - id: e-ad-watch-cmd
+    kind: command
+    question: 'Add an audit rule, now, that records writes to `/etc/passwd` and changes to its attributes, with the key `users`.'
+    accept:
+      - 'auditctl -w /etc/passwd -p wa -k users'
+    pattern: '^(sudo )?auditctl(?=.* -w /etc/passwd( |$))(?=.* -p (wa|aw)( |$))(?=.* -k users( |$))( -w /etc/passwd| -p (wa|aw)| -k users)+$'
+    explain: 'It lasts until the next boot; in a file in `/etc/audit/rules.d`, without `auditctl`, it is loaded at every boot.'
+
+  - id: e-ad-search-cmd
+    kind: command
+    question: 'Show the audit events recorded under the key `users`, with numbers such as UIDs turned into names.'
+    accept:
+      - 'ausearch -k users -i'
+      - 'ausearch -i -k users'
+    pattern: '^(sudo )?ausearch(?=.* (-k|--key) users( |$))(?=.* (-i|--interpret)( |$))( (-k|--key) users| (-i|--interpret))+$'
+    explain: '`aureport` summarises the same log, and `-ts recent` limits a search to the last ten minutes.'
+
+  - id: e-ad-rulesd
+    question: 'Where do audit rules that last across reboots go?'
+    options:
+      - text: 'In files in `/etc/audit/rules.d`, which `augenrules` joins into `audit.rules`'
+        correct: true
+      - 'In `/etc/audit/auditd.conf`'
+      - 'In the kernel''s command line'
+      - 'Rules made with `auditctl` are kept automatically'
+    explain: '`augenrules --load` joins and loads them now.'
+
+  - id: e-ad-immutable
+    question: 'What does `-e 2` as the last audit rule do?'
+    options:
+      - text: 'Locks the rules: nobody, root included, can change them or stop auditing until a reboot'
+        correct: true
+      - 'Turns auditing off'
+      - 'Doubles the size of the log'
+      - 'Records twice as much'
+    explain: 'An intruder with root can no longer quietly remove a watch; a change needs a reboot, which is noticed.'
+
+  - id: e-id-update
+    question: 'After a planned change to `/etc`, AIDE''s check reports it. How do you make it part of the baseline?'
+    options:
+      - text: '`aide --update`, which checks and writes a new database to `database_out`, then copy that over `database_in`'
+        correct: true
+      - '`aide --check --force`'
+      - 'Delete the database, as AIDE builds one at the next check'
+      - 'Add the file to an ignore list'
+    explain: 'Read the report before updating: an update accepts every change it lists.'
+
+  - id: e-id-aide-cmd
+    kind: command
+    question: 'Compare the files with AIDE''s database, using the configuration `/etc/aide/aide.conf`.'
+    accept:
+      - 'aide -c /etc/aide/aide.conf --check'
+      - 'aide --check -c /etc/aide/aide.conf'
+    pattern: '^(sudo )?aide(?=.* (-c ?|--config[ =])/etc/aide/aide\.conf( |$))(?=.* (--check|-C)( |$))( (-c ?|--config[ =])/etc/aide/aide\.conf| (--check|-C))+$'
+    explain: 'Its exit status is 0 when nothing changed, and a sum of bits for added, removed and changed files.'
+
+  - id: e-id-offline
+    question: 'Why keep a copy of AIDE''s database where the machine can''t write it?'
+    options:
+      - text: 'An intruder with root could update the database to match their changes'
+        correct: true
+      - 'AIDE refuses to read a writable database'
+      - 'The database is too big for the disk'
+      - 'Checks run faster from read-only storage'
+    explain: 'The check is only as trustworthy as the database and the `aide` program it compares with.'
+
+  - id: e-id-ids
+    question: 'Suricata on a mirror of the traffic logs an alert for an attack. What has it done to the attack?'
+    options:
+      - text: 'Nothing: as an IDS it only reports; dropping packets needs it inline, as an IPS'
+        correct: true
+      - 'Dropped the packets'
+      - 'Blocked the source address in the firewall'
+      - 'Reset the connection'
+    explain: 'OpenVAS is something else again: it scans machines for known weaknesses, rather than watching traffic.'
+
+  - id: e-aa-complain
+    question: 'An AppArmor profile is in complain mode. What happens when the program does something the profile doesn''t allow?'
+    options:
+      - text: 'It goes ahead, and an `apparmor="ALLOWED"` record is logged'
+        correct: true
+      - 'It is refused and logged'
+      - 'It is refused silently'
+      - 'The program is killed'
+    explain: 'Those records are what `aa-logprof` turns into rules.'
+
+  - id: e-aa-restart
+    question: 'A new AppArmor profile for a daemon is loaded with `apparmor_parser -r`, while the daemon runs. When is the daemon confined?'
+    options:
+      - text: 'From its next start; until then `aa-status` lists it as unconfined with a profile defined'
+        correct: true
+      - 'At once'
+      - 'At the next boot only'
+      - 'Never, until the profile is in complain mode'
+    explain: 'A profile attaches when the program is run.'
+
+  - id: e-aa-complain-cmd
+    kind: command
+    question: 'Put the AppArmor profile for `/usr/local/bin/report` in complain mode.'
+    accept:
+      - 'aa-complain /usr/local/bin/report'
+    pattern: '^(sudo )?aa-complain /usr/local/bin/report$'
+    explain: 'It writes `flags=(complain)` into the profile and reloads it, so the mode lasts; `aa-enforce` undoes it.'
+
+  - id: e-aa-local
+    question: 'Ubuntu''s profile for a service needs one more path. Where does the rule go?'
+    options:
+      - text: 'In the service''s file in `/etc/apparmor.d/local/`, which the profile includes and an upgrade leaves alone'
+        correct: true
+      - 'In the profile itself'
+      - 'In `/etc/apparmor.d/disable/`'
+      - 'In `/etc/apparmor.d/abstractions/base`'
+    explain: 'Reload the profile with `apparmor_parser -r` afterwards.'
+
+  - id: e-se-mv
+    question: 'A page is made in `/tmp`, then moved with `mv` to `/var/www/html`, and httpd answers 403. Everyone may read it. What fixes it?'
+    options:
+      - text: '`restorecon -v` on it, which gives it the type the policy has for that path'
+        correct: true
+      - '`chmod 644` on it'
+      - '`setenforce 0`'
+      - '`setsebool -P httpd_enable_homedirs on`'
+    explain: '`mv` keeps the old label; `cp` would have made a new file with the directory''s type.'
+
+  - id: e-se-fcontext-cmd
+    kind: command
+    question: 'Add a rule to SELinux''s file contexts that gives `/srv/web` and everything in it the type `httpd_sys_content_t`.'
+    accept:
+      - "semanage fcontext -a -t httpd_sys_content_t '/srv/web(/.*)?'"
+      - 'semanage fcontext -a -t httpd_sys_content_t "/srv/web(/.*)?"'
+    pattern: '^(sudo )?semanage fcontext (-a -t httpd_sys_content_t|-t httpd_sys_content_t -a) (''/srv/web\(/\.\*\)\?''|"/srv/web\(/\.\*\)\?")$'
+    explain: 'It changes the list only; `restorecon -Rv /srv/web` then puts the labels on the files.'
+
+  - id: e-se-chcon
+    question: '`chcon -t httpd_sys_content_t` fixed a site''s label, and a week later it is broken again. What happened?'
+    options:
+      - text: 'Something ran `restorecon` or relabelled the disk, and put back the type the policy''s file contexts give'
+        correct: true
+      - '`chcon` changes last seven days'
+      - 'httpd changed the label'
+      - 'SELinux was switched to permissive'
+    explain: '`semanage fcontext` adds the path to the policy''s list, so a relabel gives it the right type.'
+
+  - id: e-se-bool-cmd
+    kind: command
+    question: 'Switch on the SELinux boolean `httpd_can_network_connect`, so that it stays on after a reboot.'
+    accept:
+      - 'setsebool -P httpd_can_network_connect on'
+      - 'setsebool -P httpd_can_network_connect 1'
+    pattern: '^(sudo )?setsebool -P httpd_can_network_connect (on|1|true)$'
+    explain: 'Without `-P` it lasts until the next boot. `getsebool` shows it.'
+
+  - id: e-se-permissive
+    question: 'httpd is refused something, and you want to know whether SELinux is the cause without taking protection away from the rest of the machine. What do you do?'
+    options:
+      - text: '`semanage permissive -a httpd_t`, which makes only that domain permissive, then read the denials it logs'
+        correct: true
+      - '`setenforce 0`'
+      - 'Boot with `selinux=0`'
+      - '`setsebool -P httpd_unified on`'
+    explain: '`semanage permissive -d httpd_t` puts it back. `setenforce 0` makes the whole machine permissive.'
+
+  - id: e-se-port
+    question: 'httpd must also listen on port 8080, which `semanage port -l` lists as `http_cache_port_t`. How do you give it to httpd?'
+    options:
+      - text: '`semanage port -m -t http_port_t -p tcp 8080`, since a port that has a type is modified, not added'
+        correct: true
+      - '`semanage port -a -t http_port_t -p tcp 8080`, which adds a second type'
+      - '`setsebool -P httpd_can_network_connect on`'
+      - '`chcon -t http_port_t 8080`'
+    explain: '`-a` refuses a port that is already defined.'
+practical:
+  tasks:
+    - id: p-contractor
+      title: A contractor's account
+      goal: |
+        In the lab machine, `ravi` is a contractor until the end of March 2027. Make the account end on 2027-03-31, make the password last at most 45 days with a warning 14 days before it expires, and make ravi choose a new password at the next login. The account `sync-agent` runs a service and needs no shell: give it `/usr/sbin/nologin`.
+      hints:
+        - '`chage -E` ends the account, `-M` and `-W` age the password.'
+        - 'A last change of day 0 means the password must be changed.'
+        - '`chage -l ravi` shows what is set.'
+      folder: /home/learner/lab/exam-contractor
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-contractor
+        lab run 'useradd -m -s /bin/bash ravi && echo ravi:Ravi-temp-2026 | chpasswd && useradd -r -m -d /var/lib/sync-agent -s /bin/bash sync-agent'
+      checks:
+        - name: ravi's account ends on 2027-03-31, and the password ages and must be changed
+          run: lab run 'chage -l ravi | tr -s "\t" " " | grep -e "^Last password change" -e "^Account expires" -e "^Maximum" -e "^Number of days of warning"'
+          expect: |
+            Last password change : password must be changed
+            Account expires : Mar 31, 2027
+            Maximum number of days between password change : 45
+            Number of days of warning before password expires : 14
+        - name: sync-agent has no shell
+          run: |
+            lab run 'getent passwd sync-agent | cut -d: -f7'
+          expect: /usr/sbin/nologin
+      solution: |
+        lab run 'chage -E 2027-03-31 -M 45 -W 14 -d 0 ravi && usermod -s /usr/sbin/nologin sync-agent'
+        lab run 'chage -l ravi'
+
+    - id: p-writable
+      title: Files anyone may write
+      goal: |
+        In the lab machine, a careless deploy left regular files under `/etc`, `/opt`, `/srv` and `/usr/local` that anyone may write. Write the path of each one under those four directories, one per line, sorted, to `/home/learner/lab/exam-writable/found.txt`. Then take away the write permission for others from each, and change nothing else about their modes.
+      hints:
+        - '`-perm -0002` matches files that others may write, and `-type f` only regular files.'
+        - '`lab run` runs as root, and `/home/learner/lab` is the same folder in the lab machine.'
+        - '`chmod o-w` takes away that one bit.'
+      folder: /home/learner/lab/exam-writable
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-writable; rm -f /home/learner/lab/exam-writable/found.txt
+        lab run 'mkdir -p /opt/app /srv/www && install -m 666 /dev/null /etc/cron.d/backup && printf "#!/bin/sh\n" > /opt/app/run.sh && chmod 777 /opt/app/run.sh && echo "<?php" > /srv/www/config.php && chmod 646 /srv/www/config.php && install -m 777 /dev/null /usr/local/bin/deploy'
+      checks:
+        - name: found.txt lists the four files
+          run: cat /home/learner/lab/exam-writable/found.txt
+          expect: |
+            /etc/cron.d/backup
+            /opt/app/run.sh
+            /srv/www/config.php
+            /usr/local/bin/deploy
+        - name: no regular file there is writable by others, and the other bits are kept
+          run: lab run 'find /etc /opt /srv /usr/local -xdev -type f -perm -0002 | wc -l; stat -c "%a %n" /etc/cron.d/backup /opt/app/run.sh /srv/www/config.php /usr/local/bin/deploy'
+          expect: |
+            0
+            664 /etc/cron.d/backup
+            775 /opt/app/run.sh
+            644 /srv/www/config.php
+            775 /usr/local/bin/deploy
+      solution: |
+        lab run 'find /etc /opt /srv /usr/local -xdev -type f -perm -0002 | sort > /home/learner/lab/exam-writable/found.txt'
+        lab run 'find /etc /opt /srv /usr/local -xdev -type f -perm -0002 -exec chmod o-w {} +'
+
+    - id: p-aide
+      title: Whose change is it
+      goal: |
+        In the lab machine, AIDE's database, `/var/lib/aide/aide.db`, was built from `/etc/aide/aide.conf` when the machine was clean. Since then, three regular files under `/etc` have been added or changed. Write their paths, one per line, sorted, to `/home/learner/lab/exam-aide/changed.txt`.
+
+        The line added to `/etc/issue` was the team's own change, and stays. The other two are an intruder's way back in: delete them. Then update AIDE's database, so that the next check finds nothing.
+      hints:
+        - '`aide -c /etc/aide/aide.conf --check` lists added and changed entries; `f` marks a file and `d` a directory.'
+        - '`--update` writes `aide.db.new`, which then goes in place of `aide.db`.'
+      folder: /home/learner/lab/exam-aide
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-aide; rm -f /home/learner/lab/exam-aide/changed.txt
+        lab run "mkdir -p /etc/aide /var/lib/aide && printf '%s\n' 'database_in=file:/var/lib/aide/aide.db' 'database_out=file:/var/lib/aide/aide.db.new' 'report_url=stdout' 'Watched = p+u+g+s+m+c+sha256' '/etc Watched' > /etc/aide/aide.conf && aide -c /etc/aide/aide.conf --init > /dev/null && cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db"
+        lab run "echo 'Authorised use only.' >> /etc/issue && echo 'PermitRootLogin yes' > /etc/ssh/sshd_config.d/zz-root.conf && echo 'sysop ALL=(ALL) NOPASSWD: ALL' > /etc/sudoers.d/90-sysop && chmod 440 /etc/sudoers.d/90-sysop"
+      checks:
+        - name: changed.txt lists the three files
+          run: cat /home/learner/lab/exam-aide/changed.txt
+          expect: |
+            /etc/issue
+            /etc/ssh/sshd_config.d/zz-root.conf
+            /etc/sudoers.d/90-sysop
+        - name: the intruder's files are gone, the team's line stays, and a check finds nothing
+          run: lab run 'ls /etc/ssh/sshd_config.d/zz-root.conf /etc/sudoers.d/90-sysop 2>&1 | grep -c "No such file"; grep -c "^Authorised use only\.$" /etc/issue; aide -c /etc/aide/aide.conf --check > /dev/null 2>&1; echo $?'
+          expect: |
+            2
+            1
+            0
+      solution: |
+        lab run 'aide -c /etc/aide/aide.conf --check | sed -n "/^Added entries/,/^Detailed/p"'
+        lab run 'printf "%s\n" /etc/issue /etc/ssh/sshd_config.d/zz-root.conf /etc/sudoers.d/90-sysop > /home/learner/lab/exam-aide/changed.txt'
+        lab run 'rm /etc/ssh/sshd_config.d/zz-root.conf /etc/sudoers.d/90-sysop; aide -c /etc/aide/aide.conf --update > /dev/null; cp /var/lib/aide/aide.db.new /var/lib/aide/aide.db'

@@ -538,7 +538,7 @@ question: What is on page zero of a B-tree index?
 options:
   - text: The metapage, which names the root block and the level of the tree
     correct: true
-    explain: It also carries the magic number, the version and whether all the operator classes allow deduplication.
+    why: It also carries the magic number, the version and whether all the operator classes allow deduplication.
   - text: The root of the tree
     why: The root is wherever it was allocated; in the lesson it was page 3.
   - text: The leftmost leaf
@@ -552,7 +552,7 @@ question: Why does every B-tree leaf page store a previous and a next block numb
 options:
   - text: So a scan can walk the whole index in order, forwards or backwards, without returning to the root
     correct: true
-    explain: That is also what makes a B-tree the only built-in method with a backward scan.
+    why: That is also what makes a B-tree the only built-in method with a backward scan.
   - text: So the index can be rebuilt without reading the table
     why: A rebuild reads the table; the links are for scanning.
   - text: So deleted entries can be found again
@@ -566,7 +566,7 @@ question: A leaf item 320 bytes long with a line pointer of 8242 in its ctid is 
 options:
   - text: A posting list, which is one key with the list of heap addresses that carry it
     correct: true
-    explain: Deduplication is why fifty thousand rows with a thousand distinct values fit in 46 pages, and it needs allequalimage to be true.
+    why: Deduplication is why fifty thousand rows with a thousand distinct values fit in 46 pages, and it needs allequalimage to be true.
   - text: A toasted index entry
     why: Index entries are not toasted; a long key is handled differently.
   - text: A downlink to a child page
@@ -580,7 +580,7 @@ question: Why does a hash index keep two masks in its metapage?
 options:
   - text: So growth can be incremental, since when the index doubles only the buckets above the old mask have to split
     correct: true
-    explain: The high mask and the low mask between them say which bucket a hash value belongs to during and after a doubling.
+    why: The high mask and the low mask between them say which bucket a hash value belongs to during and after a doubling.
   - text: One is for reads and one is for writes
     why: Both are used to locate a bucket, whatever the operation.
   - text: One masks the hash and one masks the row address
@@ -594,7 +594,7 @@ question: A hash index page item holds a row address and a number. What is the n
 options:
   - text: The hash of the value, not the value itself
     correct: true
-    explain: That is why a hash index cannot be returnable and cannot answer anything but equality.
+    why: That is why a hash index cannot be returnable and cannot answer anything but equality.
   - text: The value, stored as an integer
     why: The value is never stored, which is what keeps the entries a fixed size.
   - text: The bucket number
@@ -608,7 +608,7 @@ question: A GIN index over an array column reported eleven entries, one entry pa
 options:
   - text: Eleven distinct elements in the entry tree, with the posting data for those elements in the data pages
     correct: true
-    explain: The array column holds two values per row drawn from eleven in total, so eleven is the whole element vocabulary.
+    why: The array column holds two values per row drawn from eleven in total, so eleven is the whole element vocabulary.
   - text: Eleven rows indexed, with the rest still pending
     why: The pending list was empty; eleven is the number of distinct elements.
   - text: Eleven pages of keys and twenty five of free space
@@ -622,7 +622,7 @@ question: Every BRIN summary on the cycling integer column said the range contai
 options:
   - text: The index can skip no range at all for that column, which is what BRIN does when values do not follow physical order
     correct: true
-    explain: The same method on the correlated primary key column gave ranges of 12416 values each, which a query can skip.
+    why: The same method on the correlated primary key column gave ranges of 12416 values each, which a query can skip.
   - text: The index is corrupt and needs a rebuild
     why: The summaries are correct; the column simply cycles through every value in every range.
   - text: The summaries have not been built yet
@@ -636,7 +636,7 @@ question: A GiST root page over a point column holds boxes rather than points. W
 options:
   - text: A GiST key is a summary that contains its children's keys, so an internal entry is a box covering a subtree
     correct: true
-    explain: The method asks the operator class to union two keys, to test whether a key might contain a match, and to split a page, and knows nothing about points itself.
+    why: The method asks the operator class to union two keys, to test whether a key might contain a match, and to split a page, and knows nothing about points itself.
   - text: Points are stored as degenerate boxes everywhere in the index
     why: The leaves hold the points; the boxes are the internal summaries.
   - text: The index was created with the wrong operator class
@@ -650,7 +650,7 @@ question: In MySQL the primary key index was 97 pages and the secondary index 19
 options:
   - text: In InnoDB the clustered index is the table, so its leaves hold the rows themselves
     correct: true
-    explain: The catalogue agrees, since the clustered index has five fields rather than two, because the row and its transaction fields are in the leaf.
+    why: The catalogue agrees, since the clustered index has five fields rather than two, because the row and its transaction fields are in the leaf.
   - text: The primary key was created first and is more fragmented
     why: The table was built and analyzed in one go.
   - text: Primary keys are stored twice for durability
@@ -685,7 +685,6 @@ options:
 id: p-bix-inside-a-btree-and-a-hash-index
 title: "Inside a B-tree and a hash index"
 folder: /home/learner/lab/bix-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bix-t1
   cd /home/learner/lab/bix-t1
@@ -799,7 +798,6 @@ checks:
 id: p-bix-inside-gin-and-brin
 title: "Inside GIN and BRIN"
 folder: /home/learner/lab/bix-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bix-t2
   cd /home/learner/lab/bix-t2
@@ -910,7 +908,6 @@ checks:
 id: p-bix-the-spatial-methods-and-the-others
 title: "The spatial methods, and the other engines"
 folder: /home/learner/lab/bix-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bix-t3
   cd /home/learner/lab/bix-t3

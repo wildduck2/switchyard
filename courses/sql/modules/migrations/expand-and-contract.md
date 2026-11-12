@@ -168,7 +168,7 @@ question: "Renaming a column with `ALTER TABLE ... RENAME` is instant and barely
 options:
   - text: "During a rolling deploy old and new code run at once against one schema; the rename leaves one half querying a column that no longer exists, failing with `42703`."
     correct: true
-    explain: "The danger is the gap between schema and code, not the lock. A rename has no schema that both code versions can use, so one half breaks during the deploy."
+    why: "The danger is the gap between schema and code, not the lock. A rename has no schema that both code versions can use, so one half breaks during the deploy."
   - text: "Renaming a column rewrites the whole table under `AccessExclusiveLock`."
     why: "A rename is a catalogue change that rewrites nothing. The problem is code compatibility during the deploy, not a rewrite."
   - text: "The new name might collide with a reserved word and fail to parse."
@@ -183,7 +183,7 @@ question: "What is the defining property of the expand-migrate-contract sequence
 options:
   - text: "Every intermediate schema works with both the code before it and the code after it, so a rolling deploy never meets a schema it cannot use."
     correct: true
-    explain: "The sequence is built so adjacent code versions overlap on a compatible schema. That overlap is what the naive rename lacked."
+    why: "The sequence is built so adjacent code versions overlap on a compatible schema. That overlap is what the naive rename lacked."
   - text: "Each release is faster than the single change it replaces."
     why: "It is more total work spread over three releases, not faster. The point is compatibility at every step, not speed."
   - text: "It makes the change reversible by keeping a down migration for each release."
@@ -198,7 +198,7 @@ question: "Why is the expand release, adding the new nullable column, always the
 options:
   - text: "A new nullable column takes the lock for a moment, rewrites nothing, and old code does not know it exists, so it is compatible with the running code and the next release."
     correct: true
-    explain: "Adding a nullable column is the safest change there is, and old code ignores it. Expand can be deployed and left to sit with no risk."
+    why: "Adding a nullable column is the safest change there is, and old code ignores it. Expand can be deployed and left to sit with no risk."
   - text: "Because the new column is populated immediately, so there is nothing left to do."
     why: "The new column starts `NULL` for existing rows; populating it is the later migrate step. Expand is safe because it only adds, not because it fills."
   - text: "Because adding a column automatically copies the old column's values into it."
@@ -213,7 +213,7 @@ question: "In the migrate release, why set up dual-writing before backfilling th
 options:
   - text: "Once writes keep both columns in step, the rows missing `full_name` are a fixed set of pre-existing rows, so the backfill can fill them without racing new writes."
     correct: true
-    explain: "Dual-write stops the gap from growing; then the backfill has a bounded, unchanging set of rows to fix. Backfilling first would leave new rows unfilled."
+    why: "Dual-write stops the gap from growing; then the backfill has a bounded, unchanging set of rows to fix. Backfilling first would leave new rows unfilled."
   - text: "Because backfilling cannot run while the new column is nullable."
     why: "Backfilling a nullable column is fine. The ordering is about bounding the set of rows to fix, not about nullability."
   - text: "Because the trigger deletes rows that have no `full_name`, so it must run first."
@@ -228,7 +228,7 @@ question: "The backfill runs `update users set full_name = name where full_name 
 options:
   - text: "It touches only the rows that still need filling, so the backfill is safe to re-run and does not overwrite rows the dual-write already set correctly."
     correct: true
-    explain: "Scoping to the null rows makes the backfill idempotent and avoids fighting the dual-write over rows that are already correct."
+    why: "Scoping to the null rows makes the backfill idempotent and avoids fighting the dual-write over rows that are already correct."
   - text: "Without it the `UPDATE` would fail, because `full_name` is `NOT NULL`."
     why: "`full_name` is nullable at this stage. The clause is about which rows to touch, not about avoiding a constraint error."
   - text: "It forces the update to run in a single transaction."
@@ -243,7 +243,7 @@ question: "Why is `name` kept in the table even after the code has switched to r
 options:
   - text: "It is a safety net: if the new release must be rolled back, the old code reading `name` still works, because `name` was never removed or allowed to drift."
     correct: true
-    explain: "The risky read-switch happens while a tested fallback is still in place. Keeping `name` means a rollback is safe until contract removes it."
+    why: "The risky read-switch happens while a tested fallback is still in place. Keeping `name` means a rollback is safe until contract removes it."
   - text: "Because `full_name` is only a view over `name` and cannot exist without it."
     why: "`full_name` is a real, independent column holding its own copy of the data. `name` is kept as a rollback safety net, not as a backing store."
   - text: "Because dropping a column is impossible once a trigger references it."
@@ -258,7 +258,7 @@ question: "The contract release drops `name`. What must be true before it is dep
 options:
   - text: "Every deployed instance reads and writes `full_name` and nothing touches `name`, so removing it, the one irreversible step, breaks no running code."
     correct: true
-    explain: "Contract is the destructive step and comes last, only once the old column is truly unused. That precondition is what makes the drop safe."
+    why: "Contract is the destructive step and comes last, only once the old column is truly unused. That precondition is what makes the drop safe."
   - text: "The backfill must not have run yet, so no data is lost."
     why: "The backfill must have run, so `full_name` holds all the data before `name` is dropped. The precondition is that no code uses `name`, not that the backfill is pending."
   - text: "A down migration for the contract must be written and tested first."
@@ -273,7 +273,7 @@ question: "How does expand-and-contract widen a column's type, say `int` to `big
 options:
   - text: "Add a new `bigint` column, backfill it online under light locks, then in contract drop the old column and rename the new one into its place."
     correct: true
-    explain: "The same expand-migrate-contract shape spreads the writing out online, instead of `ALTER COLUMN TYPE` rewriting the whole table under `AccessExclusiveLock`."
+    why: "The same expand-migrate-contract shape spreads the writing out online, instead of `ALTER COLUMN TYPE` rewriting the whole table under `AccessExclusiveLock`."
   - text: "Run `ALTER COLUMN TYPE bigint`, which PostgreSQL optimises to a metadata-only change for integer widening."
     why: "`int` to `bigint` is a real rewrite under `AccessExclusiveLock`; it is not metadata-only. Expand-and-contract avoids that by using a new column."
   - text: "Change the type inside a transaction so the rewrite does not take a lock."
@@ -288,7 +288,7 @@ question: "What is the one-sentence rule of this lesson?"
 options:
   - text: "A breaking change is not a change but a sequence of compatible changes: expand adds, migrate fills and switches, contract removes once nothing uses the old thing."
     correct: true
-    explain: "Never change in place what deployed code depends on; stage it so every step has a schema both code versions can use, with the removal last."
+    why: "Never change in place what deployed code depends on; stage it so every step has a schema both code versions can use, with the removal last."
   - text: "Always wrap schema changes and code changes in the same deploy so they are atomic."
     why: "Coupling them is exactly what causes the incompatible window. The rule is to decouple them into compatible releases."
   - text: "Make every migration reversible with a down so any release can be rolled back."
@@ -309,7 +309,6 @@ The pattern is general: any change that would break code in place becomes an exp
 id: xc-t1
 title: "The rename that breaks, and the three releases"
 folder: /home/learner/lab/xc-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/xc-t1
@@ -402,7 +401,6 @@ checks:
 id: xc-t2
 title: "Migrate: backfill, read, and the overlap"
 folder: /home/learner/lab/xc-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/xc-t2
@@ -494,7 +492,6 @@ checks:
 id: xc-t3
 title: "The whole cycle, and a type change"
 folder: /home/learner/lab/xc-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/xc-t3

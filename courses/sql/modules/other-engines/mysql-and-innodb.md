@@ -220,7 +220,7 @@ question: "What storage engine does `create table t (...)` use on MySQL 8.4 if y
 options:
   - text: "InnoDB -- the transactional, row-locking, crash-safe engine, which has been MySQL's default since 5.5."
     correct: true
-    explain: "InnoDB is MySQL's default engine; you only get another, like MyISAM, by writing ENGINE= explicitly."
+    why: "InnoDB is MySQL's default engine; you only get another, like MyISAM, by writing ENGINE= explicitly."
   - text: "MyISAM, the original MySQL engine."
     why: "MyISAM was the old default but was replaced by InnoDB in 5.5; you now get it only by asking for it with ENGINE=MyISAM."
   - text: "MEMORY, because new tables are cached in RAM first."
@@ -235,7 +235,7 @@ question: "You insert rows with ids 3, 1, 2 into an InnoDB table and run `SELECT
 options:
   - text: "1, 2, 3 -- InnoDB stores the rows inside the primary-key index in key order, so that is the physical order."
     correct: true
-    explain: "The table is its clustered primary-key index, so rows are kept sorted by the key and return in key order without an ORDER BY."
+    why: "The table is its clustered primary-key index, so rows are kept sorted by the key and return in key order without an ORDER BY."
   - text: "3, 1, 2 -- the insertion order, as in a PostgreSQL heap."
     why: "PostgreSQL's heap would return insertion order, but InnoDB clusters the rows by primary key, so they come back 1, 2, 3."
   - text: "An undefined order that could be anything."
@@ -250,7 +250,7 @@ question: "What does a secondary index in InnoDB store as its reference to a row
 options:
   - text: "The primary-key value, which a lookup then resolves to the row in the clustered index -- a two-step lookup."
     correct: true
-    explain: "Because rows live in the clustered index and have no fixed position, a secondary index stores the primary key and resolves it against the clustered index."
+    why: "Because rows live in the clustered index and have no fixed position, a secondary index stores the primary key and resolves it against the clustered index."
   - text: "A direct physical pointer to the row's location on disk."
     why: "InnoDB rows have no fixed on-disk position (they move within the clustered index), so a secondary index stores the primary key instead of a physical pointer."
   - text: "A copy of the whole row, so no second lookup is needed."
@@ -265,7 +265,7 @@ question: "You create an InnoDB table with no primary key and no unique-not-null
 options:
   - text: "It builds a hidden clustered index called GEN_CLUST_INDEX on an internal 6-byte row id you cannot query."
     correct: true
-    explain: "InnoDB must cluster the rows somewhere, so with no usable key it creates its own hidden GEN_CLUST_INDEX on an internal counter."
+    why: "InnoDB must cluster the rows somewhere, so with no usable key it creates its own hidden GEN_CLUST_INDEX on an internal counter."
   - text: "It stores the table as an unordered heap, like PostgreSQL."
     why: "InnoDB has no heap storage; it always clusters, creating a hidden GEN_CLUST_INDEX when you declare no key."
   - text: "It refuses to create the table without a primary key."
@@ -280,7 +280,7 @@ question: "Why is a narrow, monotonic AUTO_INCREMENT integer the usual choice fo
 options:
   - text: "It appends new rows at the end of the clustered index and is copied cheaply into every secondary index, unlike a wide or random key."
     correct: true
-    explain: "A monotonic key avoids inserting into the middle of the clustered index, and a narrow key keeps every secondary index small, since each carries the primary key."
+    why: "A monotonic key avoids inserting into the middle of the clustered index, and a narrow key keeps every secondary index small, since each carries the primary key."
   - text: "Because InnoDB requires the primary key to be an integer."
     why: "InnoDB does not require an integer key; a narrow monotonic integer is chosen for performance, not because other types are forbidden."
   - text: "Because AUTO_INCREMENT keys are stored outside the clustered index."
@@ -295,7 +295,7 @@ question: "In InnoDB's default DYNAMIC row format, what happens to a very long T
 options:
   - text: "It is moved to overflow pages, with only a 20-byte pointer left inline in the row."
     correct: true
-    explain: "DYNAMIC keeps short rows inline and spills long variable-length columns off-page, leaving a small pointer, so scans of the other columns stay fast."
+    why: "DYNAMIC keeps short rows inline and spills long variable-length columns off-page, leaving a small pointer, so scans of the other columns stay fast."
   - text: "It is truncated to fit within the 16 KB page."
     why: "The value is not truncated; DYNAMIC moves it to overflow pages and keeps a pointer, so the full value is stored off-page."
   - text: "The whole row, including short columns, moves to overflow pages."
@@ -310,7 +310,7 @@ question: "You insert a book whose author_id has no matching row in authors, on 
 options:
   - text: "The insert is rejected with error 1452, a foreign-key constraint violation."
     correct: true
-    explain: "InnoDB enforces foreign keys, so a child row with no matching parent is refused with error 1452."
+    why: "InnoDB enforces foreign keys, so a child row with no matching parent is refused with error 1452."
   - text: "The insert succeeds; MySQL does not enforce foreign keys."
     why: "MyISAM ignores foreign keys, but InnoDB -- the default -- enforces them, so the orphan insert is rejected."
   - text: "The author row is created automatically to satisfy the key."
@@ -325,7 +325,7 @@ question: "In information_schema.innodb_indexes, a PRIMARY index shows type 3 an
 options:
   - text: "Type 3 is the clustered, unique primary key; type 0 is a plain secondary index."
     correct: true
-    explain: "The type's low bit marks a clustered index and the next bit marks unique, so 3 is the clustered unique primary key and 0 is a plain secondary index."
+    why: "The type's low bit marks a clustered index and the next bit marks unique, so 3 is the clustered unique primary key and 0 is a plain secondary index."
   - text: "Type 3 is a secondary index and type 0 is the primary key."
     why: "It is the reverse: the primary key is clustered and unique (type 3), while the plain secondary index is type 0."
   - text: "Both are clustered indexes; a table can have several."
@@ -340,7 +340,7 @@ question: "You declare a column `flag BOOLEAN` in MySQL. What type does SHOW CRE
 options:
   - text: "tinyint(1) -- MySQL has no real boolean type; BOOLEAN is an alias for TINYINT(1), stored as 0 or 1."
     correct: true
-    explain: "MySQL maps BOOLEAN to TINYINT(1); the column is an integer, which a port from PostgreSQL's real boolean must account for."
+    why: "MySQL maps BOOLEAN to TINYINT(1); the column is an integer, which a port from PostgreSQL's real boolean must account for."
   - text: "boolean, stored as a true/false bit."
     why: "MySQL does not keep a boolean type; BOOLEAN becomes TINYINT(1) and stores 0 or 1, as SHOW CREATE TABLE reveals."
   - text: "bit(1), MySQL's dedicated boolean type."
@@ -355,7 +355,6 @@ options:
 id: mi-t1
 title: "InnoDB and the same schema"
 folder: /home/learner/lab/mi-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mi-t1
@@ -470,7 +469,6 @@ checks:
 id: mi-t2
 title: "The clustered primary key"
 folder: /home/learner/lab/mi-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mi-t2
@@ -561,7 +559,6 @@ checks:
 id: mi-t3
 title: "Foreign keys, the catalog and the rule"
 folder: /home/learner/lab/mi-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mi-t3

@@ -534,16 +534,12 @@ solution: |
 id: fsp-filter-warnings
 question: "You run `git clone --filter=blob:none /srv/yard.git` and the clone has every blob in it. What happened?"
 options:
-  - id: a
-    text: "A clone from a path copies the object store instead of speaking the protocol, so the filter was ignored with a warning — `file://` would have used the protocol"
+  - text: "A clone from a path copies the object store instead of speaking the protocol, so the filter was ignored with a warning — `file://` would have used the protocol"
     correct: true
-  - id: b
-    text: "The filter only applies to fetches, never to clones"
-  - id: c
-    text: "The blobs were backfilled during the checkout, so the filter did work"
-  - id: d
-    text: "`blob:none` excludes only blobs larger than the pack window, and these were small"
-explanation: |
+  - text: "The filter only applies to fetches, never to clones"
+  - text: "The blobs were backfilled during the checkout, so the filter did work"
+  - text: "`blob:none` excludes only blobs larger than the pack window, and these were small"
+explain: |
   There are two ways to get a full repository from a filtered command, and both only warn: a local clone, which copies or hardlinks the objects, and a server with `uploadpack.allowFilter` turned off, which says `filtering not recognized by server, ignoring`. Since both exit 0, measure the object count rather than trusting the command line. A checkout does backfill blobs, which is a third reason to measure with `--no-checkout` or a bare fetch.
 ```
 
@@ -551,16 +547,12 @@ explanation: |
 id: fsp-promisor-config
 question: "A filtered fetch wrote `promisor = true` and `partialclonefilter = blob:none` under the remote. What do those two settings do?"
 options:
-  - id: a
-    text: "They record that objects may be missing and that this remote will supply them on demand, which is what makes a later `cat-file` fetch one object instead of failing"
+  - text: "They record that objects may be missing and that this remote will supply them on demand, which is what makes a later `cat-file` fetch one object instead of failing"
     correct: true
-  - id: b
-    text: "They are a note for the next fetch, so that it reuses the same filter; missing objects are an error either way"
-  - id: c
-    text: "They mark the repository as read-only until `git fetch --refetch` completes it"
-  - id: d
-    text: "They tell `git gc` not to prune the objects that were left out"
-explanation: |
+  - text: "They are a note for the next fetch, so that it reuses the same filter; missing objects are an error either way"
+  - text: "They mark the repository as read-only until `git fetch --refetch` completes it"
+  - text: "They tell `git gc` not to prune the objects that were left out"
+explain: |
   Without a promisor remote a missing object is corruption. With one it is a promise, and Git resolves it by fetching exactly what was asked for — the object count goes up by one, in a pack of its own. The repository format version is bumped to 1 at the same time, because an older Git must not read a repository whose objects may legitimately be absent.
 ```
 
@@ -568,16 +560,12 @@ explanation: |
 id: fsp-shallow-info
 question: "A deepening fetch came back with `shallow d8cb441…` and `unshallow 2f13535…` in its `shallow-info` section. What is the client being told?"
 options:
-  - id: a
-    text: "`d8cb441` is the new boundary, and `2f13535` is no longer one — it now has its parents, so remove it from `.git/shallow`"
+  - text: "`d8cb441` is the new boundary, and `2f13535` is no longer one — it now has its parents, so remove it from `.git/shallow`"
     correct: true
-  - id: b
-    text: "`d8cb441` was grafted onto `2f13535`, which has been rewritten"
-  - id: c
-    text: "`2f13535` could not be deepened and was skipped; `d8cb441` was sent instead"
-  - id: d
-    text: "Both commits are boundaries now, one per branch"
-explanation: |
+  - text: "`d8cb441` was grafted onto `2f13535`, which has been rewritten"
+  - text: "`2f13535` could not be deepened and was skipped; `d8cb441` was sent instead"
+  - text: "Both commits are boundaries now, one per branch"
+explain: |
   `.git/shallow` is a list of commits whose parents Git pretends do not exist. A deepening changes that list in both directions: new commits become boundaries and old boundaries stop being boundaries, so the server sends both kinds of line and the client rewrites the file. `--unshallow` ends with the file removed altogether.
 ```
 
@@ -585,15 +573,11 @@ explanation: |
 id: fsp-sideband-channels
 question: "In a packet trace, what are the lines labelled `sideband`?"
 options:
-  - id: a
-    text: "The multiplexed stream: channel 1 carries the pack, channel 2 the progress messages you see as `remote:`, channel 3 a fatal error"
+  - text: "The multiplexed stream: channel 1 carries the pack, channel 2 the progress messages you see as `remote:`, channel 3 a fatal error"
     correct: true
-  - id: b
-    text: "The second TCP connection Git opens for the pack, so that progress is not blocked"
-  - id: c
-    text: "Packets the trace could not parse, printed raw"
-  - id: d
-    text: "Keep-alive packets sent while the server counts objects"
-explanation: |
+  - text: "The second TCP connection Git opens for the pack, so that progress is not blocked"
+  - text: "Packets the trace could not parse, printed raw"
+  - text: "Keep-alive packets sent while the server counts objects"
+explain: |
   With `side-band-64k` every packet in the pack-transfer phase starts with a channel byte, which is how one pipe carries both the pack and the commentary. That is where the `remote:` lines come from, and why the last one before a hang tells you which phase the server was in.
 ```

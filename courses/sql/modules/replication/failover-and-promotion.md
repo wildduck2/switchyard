@@ -1177,7 +1177,7 @@ question: Which two things in a data directory make a server a standby rather th
 options:
   - text: A standby.signal file, and the server reporting that it is in recovery
     correct: true
-    explain: The signal file is what the postmaster reads at startup to decide to enter recovery, and pg_is_in_recovery is the state that follows from it. Promotion removes the file and ends the state, in that order.
+    why: The signal file is what the postmaster reads at startup to decide to enter recovery, and pg_is_in_recovery is the state that follows from it. Promotion removes the file and ends the state, in that order.
   - text: A primary_conninfo setting, and a replication slot on the other server
     why: Both are about where a standby streams from, not about whether it is one. A standby with no connection string at all is still a standby, replaying whatever its restore command can find.
   - text: The recovery_target_timeline setting being latest
@@ -1192,7 +1192,7 @@ question: A standby was streaming from a primary that has just been promoted som
 options:
   - text: Fetch the timeline history file, see that its own timeline ended at the fork position, and restart streaming on the new timeline
     correct: true
-    explain: Those are the log lines in order. The history file is how the standby learns a new timeline exists, and the fork position is how it knows its own has ended rather than been truncated.
+    why: Those are the log lines in order. The history file is how the standby learns a new timeline exists, and the fork position is how it knows its own has ended rather than been truncated.
   - text: Reconnect to whichever server is now the primary
     why: Nothing in Postgres discovers servers. The standby streams from the host in primary_conninfo and nowhere else, which is why repointing it is a manual change.
   - text: Replay the new primary's log from the beginning
@@ -1207,7 +1207,7 @@ question: Immediately after a promotion, pg_control_checkpoint still reports the
 options:
   - text: It reports the timeline of the last completed checkpoint, and the end of recovery checkpoint has not finished yet
     correct: true
-    explain: The control file is a record of the last checkpoint rather than of the server's current state. A checkpoint, or simply waiting for the one the promotion started, settles it.
+    why: The control file is a record of the last checkpoint rather than of the server's current state. A checkpoint, or simply waiting for the one the promotion started, settles it.
   - text: The promotion failed and the server is still in recovery
     why: pg_is_in_recovery answers that question directly, and it reads false the moment the promotion completes, whatever the control file says.
   - text: The control file is only updated on shutdown
@@ -1222,7 +1222,7 @@ question: A standby is repointed at a newly promoted primary by changing primary
 options:
   - text: That the replication slot it is asking for does not exist, about once a second
     correct: true
-    explain: primary_slot_name survives the change and still names the slot the old primary had for it. A base backup never copies the contents of pg_replslot, so the promoted standby has no slots at all and refuses every connection that asks for one.
+    why: primary_slot_name survives the change and still names the slot the old primary had for it. A base backup never copies the contents of pg_replslot, so the promoted standby has no slots at all and refuses every connection that asks for one.
   - text: That the timeline it wants is not a child of the primary's history
     why: That is the error for a standby whose own log has diverged, which is a rewind problem rather than a slot problem.
   - text: Nothing, because a connection string change needs a restart
@@ -1237,7 +1237,7 @@ question: A row inserted on the promoted primary gets an id thirty three higher 
 options:
   - text: Sequence values are written to the log in blocks, so the promoted standby resumed from the end of the last block rather than from the last id used
     correct: true
-    explain: Postgres logs a sequence every thirty two values to keep commits cheap, which means a crash or a promotion loses the unused remainder of the current block. The gap is expected and permanent.
+    why: Postgres logs a sequence every thirty two values to keep commits cheap, which means a crash or a promotion loses the unused remainder of the current block. The gap is expected and permanent.
   - text: The promotion reset the sequence to a safe value above every id in the table
     why: Nothing inspects the table. The value comes from the last sequence record in the log, which is why the size of the gap is the size of the log block.
   - text: The old primary and the new one both handed out ids, so they overlap
@@ -1252,7 +1252,7 @@ question: An old primary is started after another server has been promoted, and 
 options:
   - text: It exists on that one server only, and no replication will ever carry it anywhere
     correct: true
-    explain: The new primary's log forked before the row was written, so there is no stream that contains it. Recovering it means reading it out as data and applying it by hand, if anybody knows to look.
+    why: The new primary's log forked before the row was written, so there is no stream that contains it. Recovering it means reading it out as data and applying it by hand, if anybody knows to look.
   - text: It will be replicated once the old primary is pointed at the new one
     why: Pointing the old primary at the new one means rewinding it, which throws that row away. A standby sends nothing to its primary.
   - text: It will cause a conflict that stops replication until somebody resolves it
@@ -1267,7 +1267,7 @@ question: What does pg_rewind need before it will do anything, and what does it 
 options:
   - text: A cleanly shut down target, and afterwards the configuration it copied from the source, including the port and the slot name
     correct: true
-    explain: A running or crashed target is refused in one line, because the program has to read a consistent data directory. And because configuration files live in the data directory, the rewind copies the source's, which is how a rewound server comes back on another server's port still asking for a slot that does not exist.
+    why: A running or crashed target is refused in one line, because the program has to read a consistent data directory. And because configuration files live in the data directory, the rewind copies the source's, which is how a rewound server comes back on another server's port still asking for a slot that does not exist.
   - text: A base backup of the target taken beforehand, which it uses as the starting point
     why: The rewind works from the target's own files and the source's current state. A backup is worth taking first because the rewind discards the target's own history, but the program never reads one.
   - text: Nothing in particular, and it leaves a server ready to start as a standby
@@ -1282,7 +1282,7 @@ question: A client connection string lists the standby first and the primary sec
 options:
   - text: The client tries the standby, finds it will not take writes, and connects to the primary
     correct: true
-    explain: libpq tries the hosts in order and keeps the first one that matches what was asked for. read-write is the useful value in a failover because it is a question about what the application needs rather than about what role a server holds.
+    why: libpq tries the hosts in order and keeps the first one that matches what was asked for. read-write is the useful value in a failover because it is a question about what the application needs rather than about what role a server holds.
   - text: It connects to the standby, because it is first in the list
     why: That is what any does. read-write skips a server that reports itself read only.
   - text: It fails, because the first host in the list is not writable
@@ -1297,7 +1297,7 @@ question: In MySQL, what makes a failover safe that in Postgres comes for free f
 options:
   - text: super_read_only on every replica, because a MySQL replica accepts writes from anybody by default
     correct: true
-    explain: A write taken by a replica is an errant transaction. It exists under the replica's own identifier, can never be replicated anywhere, and makes every later failover involving that server a divergence. super_read_only refuses writes from everybody including the administrator, which is the behaviour a Postgres standby has without being configured.
+    why: A write taken by a replica is an errant transaction. It exists under the replica's own identifier, can never be replicated anywhere, and makes every later failover involving that server a divergence. super_read_only refuses writes from everybody including the administrator, which is the behaviour a Postgres standby has without being configured.
   - text: Running reset replica all before anything else, which locks the server against writes
     why: It forgets the connection details and nothing more. The server was already writable before it and is still writable after it.
   - text: Turning on GTID mode, which prevents a server from applying a transaction it has already seen
@@ -1310,7 +1310,6 @@ options:
 id: fo-promote
 title: A promotion, line by line
 folder: /home/learner/lab/fo-promote
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fo-promote
   rm -f /home/learner/lab/fo-promote/before.txt /home/learner/lab/fo-promote/promoted.txt /home/learner/lab/fo-promote/history.txt /home/learner/lab/fo-promote/refused.txt
@@ -1373,7 +1372,6 @@ checks:
 id: fo-follow
 title: The standby nobody told
 folder: /home/learner/lab/fo-follow
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fo-follow
   rm -f /home/learner/lab/fo-follow/stuck.txt /home/learner/lab/fo-follow/pointed.txt /home/learner/lab/fo-follow/followed.txt /home/learner/lab/fo-follow/slots.txt
@@ -1447,7 +1445,6 @@ checks:
 id: fo-rewind
 title: A split brain and its repair
 folder: /home/learner/lab/fo-rewind
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fo-rewind
   rm -f /home/learner/lab/fo-rewind/split.txt /home/learner/lab/fo-rewind/refused.txt /home/learner/lab/fo-rewind/diverged.txt /home/learner/lab/fo-rewind/streaming.txt

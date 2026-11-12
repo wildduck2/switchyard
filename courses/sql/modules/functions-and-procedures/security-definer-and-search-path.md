@@ -1720,7 +1720,7 @@ question: A role with no privilege on a table calls a SECURITY DEFINER function 
 options:
   - text: current_user became the function's owner and session_user is still the role that connected
     correct: true
-    explain: The clause swaps the role whose privileges are consulted, which is current_user, and current_role is an exact synonym of it. session_user is the role that opened the connection and a definer function cannot change it, which is why it is the one to log. Called by the owner all three agree, which is how this distinction stays invisible in development.
+    why: The clause swaps the role whose privileges are consulted, which is current_user, and current_role is an exact synonym of it. session_user is the role that opened the connection and a definer function cannot change it, which is why it is the one to log. Called by the owner all three agree, which is how this distinction stays invisible in development.
   - text: Both became the owner, because the function runs as if the owner had connected
     why: Only current_user and its synonym change. The readings show the invoker function reporting the caller and the definer function reporting the owner for current_user, while session_user says the connecting role in both.
   - text: session_user became the owner and current_user stayed the caller, because privileges follow the session
@@ -1735,7 +1735,7 @@ question: You create a function and grant nothing. Who may call it?
 options:
   - text: Everybody who can connect, because the access control list is null and the default for a function includes PUBLIC
     correct: true
-    explain: A null list means nobody has changed the defaults, and the default list for a function holds two entries, the owner and the empty grantee that stands for PUBLIC. A role that was granted nothing calls the fresh function and gets an answer. Combined with the definer clause that is a privilege handed to every role in the cluster, so a revoke of execute from PUBLIC belongs in the same script as the create.
+    why: A null list means nobody has changed the defaults, and the default list for a function holds two entries, the owner and the empty grantee that stands for PUBLIC. A role that was granted nothing calls the fresh function and gets an answer. Combined with the definer clause that is a privilege handed to every role in the cluster, so a revoke of execute from PUBLIC belongs in the same script as the create.
   - text: Only the owner, until an explicit grant of execute is made
     why: That is true of tables and not of functions. The readings show a role with no grant calling a brand new function successfully, and the list materialising with one entry only after the revoke.
   - text: Only roles that already hold a privilege on every object the body touches
@@ -1750,7 +1750,7 @@ question: Someone reviews your definer function and says the fix for the search_
 options:
   - text: The path resolves functions, operators, types and casts as well as tables, so a body with fully qualified table names still picks its function calls at run time
     correct: true
-    explain: The lab has two functions of the same name in two schemas, and the body that calls it by its bare name returns one answer on the default path and the other when the caller puts the second schema first. A body that qualifies every table and calls lower unqualified is still letting the caller choose its lower. That is why the fix is one clause on the function rather than discipline inside the body.
+    why: The lab has two functions of the same name in two schemas, and the body that calls it by its bare name returns one answer on the default path and the other when the caller puts the second schema first. A body that qualifies every table and calls lower unqualified is still letting the caller choose its lower. That is why the fix is one clause on the function rather than discipline inside the body.
   - text: Qualification is enough for tables, and tables are the only thing a definer function can be redirected on
     why: The reading contradicts it directly. The same body returned the public function's answer and then the other schema's answer with nothing changed but the caller's path.
   - text: Qualified names are still resolved through the path, because the schema name itself is looked up on it
@@ -1765,7 +1765,7 @@ question: Your search_path does not mention pg_catalog. Where is it searched?
 options:
   - text: First, ahead of everything you named, which is why a built in cannot be shadowed by accident
     correct: true
-    explain: The absolute value function answers five with a schema first on the path that contains its own abs taking an integer. Name pg_catalog explicitly in the middle of the path and the same call answers nine hundred and ninety nine, so the rule is not that the catalogue wins but that it sits where you put it, and at the front when you put it nowhere. current_schemas with its argument true is the function that shows the assembled path, as against show search_path which shows only what you set.
+    why: The absolute value function answers five with a schema first on the path that contains its own abs taking an integer. Name pg_catalog explicitly in the middle of the path and the same call answers nine hundred and ninety nine, so the rule is not that the catalogue wins but that it sits where you put it, and at the front when you put it nowhere. current_schemas with its argument true is the function that shows the assembled path, as against show search_path which shows only what you set.
   - text: Last, after everything you named, so a schema of your own can shadow a built in with no special syntax
     why: That is the behaviour the reading rules out. With the other schema first and pg_catalog unnamed the built in still won.
   - text: Not at all, so every call to a built in function must be qualified unless pg_catalog is named
@@ -1780,7 +1780,7 @@ question: Why does the recommended SET clause name pg_temp, when the point of th
 options:
   - text: Because the temporary schema is searched first when it is not named, so naming it last is the only way to demote it
     correct: true
-    explain: The clause is not making temporary tables available to the body, it is pushing them behind everything else. The assembled path inside a function with no clause begins with the temporary schema, and so does the path inside one whose clause names only public. Only the clause that names pg_temp explicitly, and last, moves it to the end. Since every role may create a temporary table with no grant of any kind, this is the shadowing route that careful schema permissions do not close.
+    why: The clause is not making temporary tables available to the body, it is pushing them behind everything else. The assembled path inside a function with no clause begins with the temporary schema, and so does the path inside one whose clause names only public. Only the clause that names pg_temp explicitly, and last, moves it to the end. Since every role may create a temporary table with no grant of any kind, this is the shadowing route that careful schema permissions do not close.
   - text: Because a procedural body cannot create its own temporary tables unless pg_temp is on its path
     why: Creation does not consult the path. A create temp table statement puts the table in the temporary schema whatever the path says.
   - text: Because pg_temp must be present for the server to clean the temporary schema up at disconnect
@@ -1795,7 +1795,7 @@ question: A definer function carries the clause that sets its path to public and
 options:
   - text: The temporary table, because naming public pinned the tail of the path and left the front of it to the caller
     correct: true
-    explain: The count comes back as one rather than three, the same as the function with no clause at all. This is the most dangerous of the three spellings because it looks like a fix and is recorded in the catalogue like a fix. Either name pg_temp last, or set the path to pg_catalog and pg_temp and qualify every name in the body, which is the form that cannot be broken by anybody creating anything anywhere.
+    why: The count comes back as one rather than three, the same as the function with no clause at all. This is the most dangerous of the three spellings because it looks like a fix and is recorded in the catalogue like a fix. Either name pg_temp last, or set the path to pg_catalog and pg_temp and qualify every name in the body, which is the form that cannot be broken by anybody creating anything anywhere.
   - text: Its own table in public, because the clause names public and a clause overrides the implicit entries
     why: A clause replaces the value of the parameter, not the rules for assembling it. The implicit entries are added to whatever the parameter holds.
   - text: Neither, because two candidates make the reference ambiguous and the statement is refused
@@ -1810,7 +1810,7 @@ question: Which two things resolve their names once, at creation, and therefore 
 options:
   - text: A standard body between begin atomic and end, and a view
     correct: true
-    explain: Both store a parse tree rather than text, so the name becomes an object identifier and a recorded dependency at creation. The lab reads the standard body function and the view with the other schema first on the caller's path and both answer three, with no SET clause on either. Note that both print their definitions back with unqualified names, which is the server reconstructing text for display rather than evidence of a late resolution.
+    why: Both store a parse tree rather than text, so the name becomes an object identifier and a recorded dependency at creation. The lab reads the standard body function and the view with the other schema first on the caller's path and both answer three, with no SET clause on either. Note that both print their definitions back with unqualified names, which is the server reconstructing text for display rather than evidence of a late resolution.
   - text: A function marked immutable, and one marked leakproof
     why: Neither mark affects name resolution. Both are promises about what the body computes and reveals, and a volatile string body and an immutable one resolve their names the same way.
   - text: A function with a SET search_path clause, and one owned by a superuser
@@ -1825,7 +1825,7 @@ question: A table has a row level security policy. A definer function owned by a
 options:
   - text: Declaring the table FORCE ROW LEVEL SECURITY, because a table's owner is exempt from its own policies by default
     correct: true
-    explain: A definer function does not bypass policies, it is evaluated against its own current_user, which is the owner, and the owner is exempt until the table is forced. Forcing it drops the function's answer from two rows to one, which is the one row the owner's own policy allows. The separate reading where the owner is a superuser gives the same number for a different reason, since a superuser is not subject to policies at all, and that is how this gets misdiagnosed.
+    why: A definer function does not bypass policies, it is evaluated against its own current_user, which is the owner, and the owner is exempt until the table is forced. Forcing it drops the function's answer from two rows to one, which is the one row the owner's own policy allows. The separate reading where the owner is a superuser gives the same number for a different reason, since a superuser is not subject to policies at all, and that is how this gets misdiagnosed.
   - text: Nothing, because row level security is checked against session_user and a definer function cannot change that
     why: Policies are written against current_user in the usual case and are evaluated against whatever the policy expression names. The reading shows the function's answer changing, so something clearly does.
   - text: Granting the function's owner the bypassrls attribute, which makes policies apply to it
@@ -1840,7 +1840,7 @@ question: What are the two biggest differences between this feature in MySQL and
 options:
   - text: DEFINER is the MySQL default rather than something you ask for, and an unqualified name in a MySQL routine body binds to the routine's own schema so there is no search_path problem at all
     correct: true
-    explain: A routine created with no security clause comes back from the catalogue as DEFINER, which means every routine written without thinking about it runs with its author's privileges. Against that, a routine called from a second database with a table of the same name still counted the rows in its own schema's table, so the caller cannot redirect it. The definer account is also resolved at call time rather than at creation, which the lab proves by naming an account that does not exist and getting error one four four nine only when the routine is called.
+    why: A routine created with no security clause comes back from the catalogue as DEFINER, which means every routine written without thinking about it runs with its author's privileges. Against that, a routine called from a second database with a table of the same name still counted the rows in its own schema's table, so the caller cannot redirect it. The definer account is also resolved at call time rather than at creation, which the lab proves by naming an account that does not exist and getting error one four four nine only when the routine is called.
   - text: MySQL has no definer concept for routines, and resolves names against the caller's default database
     why: Both halves are the reverse of the readings. The catalogue has a security type column with DEFINER in it, and the cross database call proved the routine's own schema wins.
   - text: MySQL checks the definer account at creation and refuses an account that does not exist, and has a per routine search path clause of its own
@@ -1853,7 +1853,6 @@ options:
 id: p-sd-kinds
 title: "A definer function and what comes with it for free"
 folder: /home/learner/lab/sd-kinds
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sd-kinds
   rm -f /home/learner/lab/sd-kinds/kinds.txt /home/learner/lab/sd-kinds/grants.txt /home/learner/lab/sd-kinds/identity.txt /home/learner/lab/sd-kinds/blocked.txt
@@ -2010,7 +2009,6 @@ checks:
 id: p-sd-path
 title: "Where the body gets its names from"
 folder: /home/learner/lab/sd-path
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sd-path
   rm -f /home/learner/lab/sd-path/shadow.txt /home/learner/lab/sd-path/paths.txt /home/learner/lab/sd-path/fixed.txt /home/learner/lab/sd-path/empty.txt
@@ -2175,7 +2173,6 @@ checks:
 id: p-sd-rls
 title: "Policies, views and the other two engines"
 folder: /home/learner/lab/sd-rls
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sd-rls
   rm -f /home/learner/lab/sd-rls/rls.txt /home/learner/lab/sd-rls/views.txt /home/learner/lab/sd-rls/mysql.txt /home/learner/lab/sd-rls/sqlite.txt

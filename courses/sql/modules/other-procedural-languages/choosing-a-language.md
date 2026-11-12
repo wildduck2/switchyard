@@ -776,7 +776,7 @@ question: A plan over a SQL function shows the arithmetic and never names the fu
 options:
   - text: The planner replaced the call with the body, so the function is not there to be called at run time
     correct: true
-    explain: A SQL body that is one statement can be substituted into the calling query, and the planner does that before it costs anything. What is left is an expression the planner can see through, which is why the output line shows the multiplication rather than the function name. A PL/pgSQL body cannot be substituted, because its text is not a query, so the call stays in the plan and happens once per row.
+    why: A SQL body that is one statement can be substituted into the calling query, and the planner does that before it costs anything. What is left is an expression the planner can see through, which is why the output line shows the multiplication rather than the function name. A PL/pgSQL body cannot be substituted, because its text is not a query, so the call stays in the plan and happens once per row.
   - text: The function was cached from an earlier call, so the plan reuses the result
     why: There is no result cache. The body was substituted at plan time, which is a rewrite rather than a cache.
   - text: The function was compiled into the backend when it was created
@@ -791,7 +791,7 @@ question: Which of these stops a one statement SQL body from being folded into t
 options:
   - text: Declaring it security definer, or giving it a clause that sets a parameter
     correct: true
-    explain: Both of those have to happen around the call rather than inside the query, so the call cannot be dissolved into it. Volatility and strictness do not stop the folding at all, which surprises people who expect volatile to mean the planner keeps its hands off.
+    why: Both of those have to happen around the call rather than inside the query, so the call cannot be dissolved into it. Volatility and strictness do not stop the folding at all, which surprises people who expect volatile to mean the planner keeps its hands off.
   - text: Declaring it volatile
     why: A volatile one statement SQL body is still folded. The label changes when the planner may evaluate an expression, not whether the body can be substituted.
   - text: Declaring it strict
@@ -806,7 +806,7 @@ question: A set returning PL/pgSQL function over a table of two thousand rows is
 options:
   - text: From the function's own row estimate, which defaults to a thousand and can be changed with one statement
     correct: true
-    explain: The planner has no idea what will come out of a function body, so it uses the number stored beside the function. The default is a thousand, and altering the function to say ten changes the estimate to ten. A folded SQL body needs none of this, because what gets planned is the underlying query with its real statistics.
+    why: The planner has no idea what will come out of a function body, so it uses the number stored beside the function. The default is a thousand, and altering the function to say ten changes the estimate to ten. A folded SQL body needs none of this, because what gets planned is the underlying query with its real statistics.
   - text: From the table's statistics, rounded to the nearest thousand
     why: The table has two thousand rows and its statistics are accurate. The thousand has nothing to do with them.
   - text: From a sample the planner takes by running the function once
@@ -821,7 +821,7 @@ question: With the function statistics switched on, a statement calls two functi
 options:
   - text: Because their bodies were folded into the query, so no function call ever happened to count
     correct: true
-    explain: The counter is incremented when a function is entered. A folded body is not entered, because there is no longer a function there. This is the reading to keep, since an empty row in that view is as likely to mean the function was dissolved into the query as to mean nobody called it.
+    why: The counter is incremented when a function is entered. A folded body is not entered, because there is no longer a function there. This is the reading to keep, since an empty row in that view is as likely to mean the function was dissolved into the query as to mean nobody called it.
   - text: Because the view only counts functions in languages that need a handler
     why: The language is not the test. A SQL body that cannot be folded does get counted.
   - text: Because the statistics are flushed asynchronously and two of them had not arrived yet
@@ -836,7 +836,7 @@ question: A count over a bare column gets a parallel plan. The same count throug
 options:
   - text: Because every new function is marked parallel unsafe, and the marking is consulted before the folding
     correct: true
-    explain: The default for a new function is unsafe, which is the safe assumption since the server has no way to know what a body does. That marking is read while the planner decides whether a parallel plan is allowed, which is before the body is substituted, so a folded function still costs the query its parallelism. Marking it parallel safe brings the gather back.
+    why: The default for a new function is unsafe, which is the safe assumption since the server has no way to know what a body does. That marking is read while the planner decides whether a parallel plan is allowed, which is before the body is substituted, so a folded function still costs the query its parallelism. Marking it parallel safe brings the gather back.
   - text: Because folding and parallel plans are mutually exclusive
     why: A folded function marked parallel safe gets a parallel plan. The folding is not the problem.
   - text: Because the function makes the query too cheap to be worth parallelising
@@ -851,7 +851,7 @@ question: The same one statement body is written twice, once as a quoted string 
 options:
   - text: A parsed tree and a dependency row on the table, so the table cannot be dropped while the function exists
     correct: true
-    explain: The parsed form is resolved when the function is created, which is why there is something to depend on and why the drop names the function as the reason it is refused. The quoted form stores text that nobody has looked at, so the drop goes through and the function fails at its first call afterwards with the relation not existing and a line number inside the body.
+    why: The parsed form is resolved when the function is created, which is why there is something to depend on and why the drop names the function as the reason it is refused. The quoted form stores text that nobody has looked at, so the drop goes through and the function fails at its first call afterwards with the relation not existing and a line number inside the body.
   - text: The text of the body, which the quoted form discards
     why: The quoted form is the one that keeps the text. The parsed form stores a tree and leaves the text column empty.
   - text: A plan for the body, so later calls skip planning
@@ -866,7 +866,7 @@ question: A division by zero inside a folded SQL function reports the error with
 options:
   - text: That there is nowhere in a SQL body to trap it, since a SQL body is one statement and has no exception block
     correct: true
-    explain: SQL bodies have no control flow of any kind, so a body that needs a condition, a loop or a trap has to be PL/pgSQL. The context line is the server saying where the failing expression came from, and the same work in a PL/pgSQL body with an exception block returns a value instead of failing.
+    why: SQL bodies have no control flow of any kind, so a body that needs a condition, a loop or a trap has to be PL/pgSQL. The context line is the server saying where the failing expression came from, and the same work in a PL/pgSQL body with an exception block returns a value instead of failing.
   - text: That the error can be trapped by declaring the function stable
     why: Volatility has nothing to do with error handling.
   - text: That inlining caused the error and a body that was not folded would succeed
@@ -881,7 +881,7 @@ question: A PL/pgSQL loop that updates two thousand rows one at a time takes mor
 options:
   - text: The two thousand separate statements, each planned and executed on its own
     correct: true
-    explain: The language is not the cost. Each iteration is a statement with its own plan and its own pass over the table, and two thousand of them cannot be as cheap as one. The same reading applies to a loop written in any language, including one in the application, which is why the advice is to write the set operation rather than to pick a faster language.
+    why: The language is not the cost. Each iteration is a statement with its own plan and its own pass over the table, and two thousand of them cannot be as cheap as one. The same reading applies to a loop written in any language, including one in the application, which is why the advice is to write the set operation rather than to pick a faster language.
   - text: PL/pgSQL being an interpreted language
     why: The interpreter is a small part of it. A loop in a compiled language making two thousand statements costs the same.
   - text: The overhead of entering the function two thousand times
@@ -896,7 +896,7 @@ question: Over two hundred thousand rows, a folded SQL function costs what the p
 options:
   - text: In the statement, or in a SQL body that the planner can fold into it
     correct: true
-    explain: A folded body is the expression, so it costs the same. A PL/pgSQL body is a call per row into an interpreter, which is the price of the control flow it offers and is wasted on arithmetic that needs none. The rule that follows is to reach for PL/pgSQL when the work needs something SQL cannot say, and to leave everything else where the planner can see it.
+    why: A folded body is the expression, so it costs the same. A PL/pgSQL body is a call per row into an interpreter, which is the price of the control flow it offers and is wasted on arithmetic that needs none. The rule that follows is to reach for PL/pgSQL when the work needs something SQL cannot say, and to leave everything else where the planner can see it.
   - text: In a PL/pgSQL function, since the per row cost is small in absolute terms
     why: It more than doubles the cost of the whole statement for work the statement could do itself.
   - text: In the application, where a real programming language is faster per row
@@ -909,7 +909,6 @@ options:
 id: p-cl-folding
 title: "What the planner does with each body"
 folder: /home/learner/lab/lang-folding
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lang-folding
   cd /home/learner/lab/lang-folding
@@ -1118,7 +1117,6 @@ checks:
 id: p-cl-bodies
 title: "The two shapes of a SQL body"
 folder: /home/learner/lab/lang-bodies
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lang-bodies
   cd /home/learner/lab/lang-bodies
@@ -1343,7 +1341,6 @@ checks:
 id: p-cl-shapes
 title: "Where the work belongs"
 folder: /home/learner/lab/lang-shapes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lang-shapes
   cd /home/learner/lab/lang-shapes

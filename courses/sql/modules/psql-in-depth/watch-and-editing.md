@@ -739,7 +739,7 @@ question: Where can the watch command be used?
 options:
   - text: Only where psql is reading its input, which means standard input or a file or a heredoc
     correct: true
-    explain: A monitoring script feeds it on standard input. In a command line SQL argument the text is handed to the server untouched.
+    why: A monitoring script feeds it on standard input. In a command line SQL argument the text is handed to the server untouched.
   - text: Anywhere, including a SQL argument on the command line
     why: That argument goes to the server as it stands, and the server reads the backslash as SQL and gives a syntax error.
   - text: Only in an interactive session, because it needs a terminal to repaint
@@ -753,7 +753,7 @@ question: What does the minimum rows parameter of the watch command do?
 options:
   - text: It stops the repetition as soon as a result comes back with fewer rows than that
     correct: true
-    explain: Over an empty queue the watch ran once and stopped, with a status of zero, which is how a watch becomes a wait.
+    why: Over an empty queue the watch ran once and stopped, with a status of zero, which is how a watch becomes a wait.
   - text: It waits, without printing anything, until a result has at least that many rows
     why: Every run is printed. The parameter decides when to stop, not when to start.
   - text: It limits how many rows each run prints
@@ -767,7 +767,7 @@ question: A watched statement fails on its second run. What does psql do, and wh
 options:
   - text: It prints the error, stops repeating, and exits zero
     correct: true
-    explain: So the status cannot tell a watch that ran its whole count from one that stopped on an error, which is worth knowing before a script branches on it.
+    why: So the status cannot tell a watch that ran its whole count from one that stopped on an error, which is worth knowing before a script branches on it.
   - text: It prints the error and carries on at the next interval
     why: The repetition stops at the error rather than retrying.
   - text: It prints the error and exits three, as a script with the stop variable does
@@ -781,7 +781,7 @@ question: The line of date and time above each run is the table's title. What fo
 options:
   - text: The quiet option keeps it and the comma separated format never prints it
     correct: true
-    explain: A watch in comma separated output has no date in it at all, and the repeated column header is the only sign that a second run happened.
+    why: A watch in comma separated output has no date in it at all, and the repeated column header is the only sign that a second run happened.
   - text: The quiet option removes it, like the command tags
     why: The quiet option removes the tags and leaves the title exactly where it was.
   - text: Every format prints it, since the client prints it before sending the query
@@ -795,7 +795,7 @@ question: Three readings of a query, once with the watch command and once with a
 options:
   - text: One for the whole watch and one per iteration for the loop
     correct: true
-    explain: The log counted one against three, and it is why a watch can read a temporary table, a session setting or an open transaction while a loop cannot.
+    why: The log counted one against three, and it is why a watch can read a temporary table, a session setting or an open transaction while a loop cannot.
   - text: One per iteration either way, since each run sends a new query
     why: The watch re-sends the buffer on the connection it already has.
   - text: One each way, because the loop reuses the connection through the socket
@@ -809,7 +809,7 @@ question: An editor hands back a statement that ends in a semicolon. When does i
 options:
   - text: The moment the editor exits
     correct: true
-    explain: There is no further keystroke, which is why an editor is not a safe place to leave a half-finished delete.
+    why: There is no further keystroke, which is why an editor is not a safe place to leave a half-finished delete.
   - text: At the next go command, since the client only fills the buffer
     why: The client reads the file back and then behaves as if the text had been typed, semicolon included.
   - text: Never, because text loaded from an editor is only kept in the buffer
@@ -823,7 +823,7 @@ question: The editor exits with a failure. What has happened to the buffer?
 options:
   - text: Nothing was sent, the buffer is empty, and nothing at all was said about it
     correct: true
-    explain: The status is still zero and the print command afterwards says the buffer is empty, which is the quietest way in the lesson to lose a statement.
+    why: The status is still zero and the print command afterwards says the buffer is empty, which is the quietest way in the lesson to lose a statement.
   - text: The buffer is kept as it was, since the edit was cancelled
     why: The buffer is emptied. A failing editor is not the same thing as an editor that changed nothing.
   - text: The client reports the editor's status and exits non-zero
@@ -837,7 +837,7 @@ question: What does the function form of the editor command put in front of the 
 options:
   - text: The body wrapped in a create or replace statement, with the language and the return type
     correct: true
-    explain: Which makes saving the edit the same thing as deploying it. A line number after the name needs the environment variable that holds the editor's line number option.
+    why: Which makes saving the edit the same thing as deploying it. A line number after the name needs the environment variable that holds the editor's line number option.
   - text: Only the body of the function, so the surrounding statement has to be typed
     why: The whole create or replace statement is there, which is the point of the command.
   - text: The source file the function was created from
@@ -851,7 +851,7 @@ question: A script runs the command that prints the history. What comes out?
 options:
   - text: Nothing at all, because the history belongs to readline and there is none without a terminal
     correct: true
-    explain: The command with a file name writes no file either, so the only way to keep a statement from a script is the write command.
+    why: The command with a file name writes no file either, so the only way to keep a statement from a script is the write command.
   - text: Every statement the session has sent so far
     why: The client does not keep that list. Readline does, and only when there is a terminal.
   - text: An error saying there is no history file
@@ -863,7 +863,6 @@ options:
 id: wa-watch
 title: One connection, three readings
 folder: /home/learner/lab/wa-watch
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-watch
   rm -f /home/learner/lab/wa-watch/watch.txt /home/learner/lab/wa-watch/wait.txt /home/learner/lab/wa-watch/refuse.txt /home/learner/lab/wa-watch/conns.txt
@@ -960,7 +959,6 @@ checks:
 id: wa-editor
 title: What the editor hands back
 folder: /home/learner/lab/wa-edit
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-edit
   rm -f /home/learner/lab/wa-edit/kept.txt /home/learner/lab/wa-edit/replaced.txt /home/learner/lab/wa-edit/cancelled.txt /home/learner/lab/wa-edit/fn.txt /home/learner/lab/wa-edit/edit-me.sql
@@ -1043,7 +1041,6 @@ checks:
 id: wa-clients
 title: Repeating and editing in three clients
 folder: /home/learner/lab/wa-cli
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-cli
   rm -f /home/learner/lab/wa-cli/pg.txt /home/learner/lab/wa-cli/my.txt /home/learner/lab/wa-cli/lite.txt /home/learner/lab/wa-cli/loop.txt /home/learner/lab/wa-cli/shop.db

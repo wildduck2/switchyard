@@ -461,7 +461,7 @@ question: "Why can a 32 bit transaction counter run out when it has four billion
 options:
   - text: "Because an id only reads as the past while it is within 2147483647 of the counter, so half the counter is unusable"
     correct: true
-    explain: "The comparison is modular, so an id further back than that would start to read as the future. That is why age() of an id two billion ahead came back negative."
+    why: "The comparison is modular, so an id further back than that would start to read as the future. That is why age() of an id two billion ahead came back negative."
   - text: "Because ids are never reused, so the four billionth transaction is the last one the cluster can run"
     why: "Ids are reused. Freezing is what makes the old ones reusable, which is the whole of this lesson."
   - text: "Because each row needs two ids, so a cluster really has two billion"
@@ -476,7 +476,7 @@ question: "What does a freeze change in a row version?"
 options:
   - text: "It sets both xmin bits, which together mean frozen, and leaves the id in t_xmin alone"
     correct: true
-    explain: "The three rows kept t_xmin 755 and went from 256 to 768. Freezing makes the id irrelevant rather than removing it."
+    why: "The three rows kept t_xmin 755 and went from 256 to 768. Freezing makes the id irrelevant rather than removing it."
   - text: "It writes the frozen id, 2, into t_xmin"
     why: "Old versions did exactly that. This server sets the bits instead, which is why a frozen row still shows you its inserting transaction."
   - text: "It removes the row and writes a fresh copy with no ids"
@@ -491,7 +491,7 @@ question: "What does a table's relfrozenxid record?"
 options:
   - text: "The id below which every row in that table is known frozen, so nothing older has to be looked up"
     correct: true
-    explain: "Its age is the distance the wraparound machinery watches, and a vacuum that freezes is what moves it."
+    why: "Its age is the distance the wraparound machinery watches, and a vacuum that freezes is what moves it."
   - text: "The id of the last transaction that wrote to the table"
     why: "That is not recorded anywhere. The horizon is about what has been frozen, not about what has been written."
   - text: "The oldest transaction currently running against the table"
@@ -506,7 +506,7 @@ question: "Which of the four settings makes autovacuum run whatever else it was 
 options:
   - text: "autovacuum_freeze_max_age, at 200000000"
     correct: true
-    explain: "A table past that age gets an aggressive vacuum even when autovacuum is off in the configuration, which is what the jumped cluster demonstrated."
+    why: "A table past that age gets an aggressive vacuum even when autovacuum is off in the configuration, which is what the jumped cluster demonstrated."
   - text: "vacuum_freeze_min_age, at 50000000"
     why: "That one only says how old an id must be before a freeze may replace it. It starts no vacuum."
   - text: "vacuum_freeze_table_age, at 150000000"
@@ -521,7 +521,7 @@ question: "A vacuum reports a removable cutoff three ids behind the counter. Wha
 options:
   - text: "Another session is holding a snapshot, and the vacuum may not freeze or remove anything newer than it"
     correct: true
-    explain: "The cutoff was 756, which was the open session's backend_xmin, and relfrozenxid stopped at exactly that number."
+    why: "The cutoff was 756, which was the open session's backend_xmin, and relfrozenxid stopped at exactly that number."
   - text: "The vacuum has not finished and the cutoff will move when it does"
     why: "The cutoff is decided before the scan and reported at the end. It does not move during the run."
   - text: "The table is too small for the vacuum to bother freezing"
@@ -536,7 +536,7 @@ question: "Why is a prepared transaction a worse wraparound risk than a long run
 options:
   - text: "It holds its id in the cluster rather than in a session, so it survives a restart and there is nothing to terminate"
     correct: true
-    explain: "It sits in pg_prepared_xacts with the id it holds until somebody commits or rolls it back, and until then no freeze can pass it."
+    why: "It sits in pg_prepared_xacts with the id it holds until somebody commits or rolls it back, and until then no freeze can pass it."
   - text: "It holds an exclusive lock on every table it touched"
     why: "It does hold its locks, but locks are not what stops a freeze. The id it keeps is."
   - text: "It consumes an id per statement rather than one per transaction"
@@ -551,7 +551,7 @@ question: "What does a logical replication slot's catalog_xmin pin?"
 options:
   - text: "The catalogue horizon, so a cluster wide freeze stops at that id until the slot is consumed or dropped"
     correct: true
-    explain: "The slot reported a null xmin and a catalog_xmin of 761, and the freeze afterwards left the database horizon at 761."
+    why: "The slot reported a null xmin and a catalog_xmin of 761, and the freeze afterwards left the database horizon at 761."
   - text: "Nothing, because a slot only holds write ahead log segments"
     why: "It holds segments as well, which is the disk space half of the problem. The horizon is the other half."
   - text: "The horizon of the table being decoded only"
@@ -566,7 +566,7 @@ question: "A cluster is started with its counter 2.1 billion ids past its oldest
 options:
   - text: "The launcher runs a round at startup anyway and aggressive vacuums bring every database back to age 0"
     correct: true
-    explain: "Every database read age 0 within seconds, more than a hundred tables were frozen, and the setting still said off."
+    why: "Every database read age 0 within seconds, more than a hundred tables were frozen, and the setting still said off."
   - text: "Nothing, because autovacuum is off and nothing else freezes"
     why: "The wraparound defence is not optional. The setting only governs the ordinary size and age driven vacuums."
   - text: "The server refuses to start until a vacuum is run in single-user mode"
@@ -581,7 +581,7 @@ question: "Where do the other two engines stand on wraparound?"
 options:
   - text: "Neither has it, because one has a wider id and purge instead of freezing and the other has no id in a row at all"
     correct: true
-    explain: "No setting and no table in the other server is named after a freeze or a wraparound, and SQLite has no pragma for one either."
+    why: "No setting and no table in the other server is named after a freeze or a wraparound, and SQLite has no pragma for one either."
   - text: "Both have it, under different names"
     why: "The catalogue of each was asked, and neither has anything of the kind."
   - text: "The other server has it and SQLite does not"
@@ -618,7 +618,6 @@ MySQL has no wraparound because its row ids are wider, and what it watches inste
 id: p-wa-horizons
 title: "The two horizons, and a freeze of your own"
 folder: /home/learner/lab/wa-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-t1
   cd /home/learner/lab/wa-t1
@@ -709,7 +708,6 @@ checks:
 id: p-wa-pinned
 title: "What stops a horizon from moving"
 folder: /home/learner/lab/wa-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-t2
   cd /home/learner/lab/wa-t2
@@ -799,7 +797,6 @@ checks:
 id: p-wa-near-the-end
 title: "A cluster near the end of the counter"
 folder: /home/learner/lab/wa-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wa-t3
   cd /home/learner/lab/wa-t3

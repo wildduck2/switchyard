@@ -1163,7 +1163,6 @@ practical:
           run: cd /home/learner/lab/exam-server/one && test -s los.txt && cat los.txt
           expect: |
             2 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-server/one
         rm -f made.txt ctl.txt win.txt los.txt
@@ -1221,7 +1220,6 @@ practical:
           expect: |
             external merge
             quicksort
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-server/two
         rm -f pend.txt clear.txt ctx.txt sort.txt
@@ -1281,7 +1279,6 @@ practical:
           run: cd /home/learner/lab/exam-server/three && test -s err.txt && cat err.txt
           expect: |
             26 18
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-server/three
         rm -f dest.txt ck.txt log.txt err.txt
@@ -1343,7 +1340,6 @@ practical:
           run: cd /home/learner/lab/exam-server/four && test -s link.txt && cat link.txt
           expect: |
             2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-server/four
         rm -f vol.txt skip.txt compat.txt link.txt

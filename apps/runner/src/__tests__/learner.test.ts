@@ -40,10 +40,18 @@ it("leaves no trace of root's lab in the base", () => {
 })
 
 it("prompts as Ubuntu does, with whoever is at it", () => {
-  const r = Bun.spawnSync(["/bin/sh", "-c", '. "$1"; printf %s "$PS1"', "sh", fileAt("etc/profile.d/switchyard.sh")], {
+  const r = Bun.spawnSync(["bash", "-c", '. "$1"; printf %s "$PS1"', "bash", fileAt("etc/profile.d/switchyard.sh")], {
     env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
   })
   expect(r.stdout.toString()).toBe("\\[\\e[01;32m\\]\\u@\\h\\[\\e[00m\\]:\\[\\e[01;34m\\]\\w\\[\\e[00m\\]\\$ ")
+})
+
+it("keeps bash's prompt in bash, so a shell started from it draws its own", () => {
+  // sh reads PS1 from the environment too, and would print bash's \u@\h escapes as they are
+  const r = Bun.spawnSync(["bash", "-c", '. "$1"; /usr/bin/env | /usr/bin/grep "^PS1=" || echo none', "bash", fileAt("etc/profile.d/switchyard.sh")], {
+    env: { PATH: "/usr/bin:/bin", SWITCHYARD_MOTD: "1" },
+  })
+  expect(r.stdout.toString()).toBe("none\n")
 })
 
 /** zsh, the Mac's, with the file sourced the way a login sources it, then `cmd` */
@@ -118,6 +126,21 @@ it("empties the learner's lab on a reset, and gives it back to them", () => {
 it("gives daemon.json back to root on a reset, since a copy moved over it with sudo mv stays the learner's", () => {
   const docker = linux().addons.find((a) => a.addon.name === "docker")?.addon
   expect(docker?.reset).toContain("chown root:root /etc/docker/daemon.json")
+})
+
+it("takes the startup files a shell lesson adds away on a reset, since bash -l reads ~/.bash_profile before ~/.profile", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  for (const f of [".bash_profile", ".bash_login", ".bash_aliases"]) expect(shell?.reset?.split(/\s+/)).toContain(f)
+})
+
+it("installs patch for the comparing lesson and takes it off again, since the base no longer has it", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  for (const step of [shell?.install, shell?.remove]) expect(step?.match(/^\s*packages (install|remove) .*$/m)?.[0].split(/\s+/)).toContain("patch")
+})
+
+it("takes a lesson's own completions away on a reset, since they sit on the ~/.local/share volume", () => {
+  const shell = linux().addons.find((a) => a.addon.name === "linux-shell")?.addon
+  expect(shell?.reset?.split(/\s+/)).toContain(".local/share/bash-completion")
 })
 
 it("keeps the learner's ~/.local/share on a volume of its own, where a rootless daemon's overlayfs can mount", () => {

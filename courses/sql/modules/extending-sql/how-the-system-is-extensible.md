@@ -1255,7 +1255,7 @@ question: Six hundred and twenty one types and three thousand four hundred and t
 options:
   - text: that a type is a name and a length and a handful of function names, and the functions are where all the behaviour is
     correct: true
-    explain: A type row names an input and an output and a receive and a send function, and everything else about the type is reached through other rows that name more functions.
+    why: A type row names an input and an output and a receive and a send function, and everything else about the type is reached through other rows that name more functions.
   - text: that most functions are not associated with any type
     why: Almost every function takes or returns a type, which is why the ratio is a ratio rather than two unrelated numbers.
   - text: that the server ships more functions than it needs
@@ -1269,7 +1269,7 @@ question: Two of the four languages have no call handler at all. Which two, and 
 options:
   - text: the internal and C languages, because a function in either is machine code the server calls directly, so there is nothing for a handler to do
     correct: true
-    explain: A handler exists to interpret a body, and those two bodies are a symbol name resolved to a function pointer.
+    why: A handler exists to interpret a body, and those two bodies are a symbol name resolved to a function pointer.
   - text: the SQL and plpgsql languages, because their bodies are parsed by the server
     why: plpgsql has a handler, which is the row that proves a procedural language needs one.
   - text: the internal and SQL languages, because both are built into the server
@@ -1283,7 +1283,7 @@ question: A composite type's row says it is a relation, and there is a row for i
 options:
   - text: that it is the same arrangement read from the other end, since a table also has a relation row with columns and a type row pointing back at it
     correct: true
-    explain: The two differ in one column of the relation row, which is the kind, and that is why every table has a usable row type.
+    why: The two differ in one column of the relation row, which is the kind, and that is why every table has a usable row type.
   - text: that a table's row type is a copy of the table's columns kept in step by the server
     why: There is no copy, since both the table and the composite type point at the same single list of attributes.
   - text: that a composite type is stored as a table with no rows
@@ -1297,7 +1297,7 @@ question: A shell type has the defined flag false and two placeholder functions 
 options:
   - text: breaking the circle between a base type and its input and output functions, since each has to name the other
     correct: true
-    explain: You create the shell, then the two functions whose signatures name it, then the type properly, which fills in the row that is already there.
+    why: You create the shell, then the two functions whose signatures name it, then the type properly, which fills in the row that is already there.
   - text: reserving a name so nobody else can take it
     why: Nothing in the server cares about a name being reserved, and a shell type that is never completed is only an error waiting to happen.
   - text: declaring a type whose representation is decided later at run time
@@ -1311,7 +1311,7 @@ question: A SQL function may not take an argument of the C string pseudo-type. W
 options:
   - text: the one thing in this module that cannot be done from SQL, which is the input and output pair of a base type with a representation of its own
     correct: true
-    explain: A composite and an enum and a domain and a range all use generic input and output functions, so a new scalar representation is the only case that needs C.
+    why: A composite and an enum and a domain and a range all use generic input and output functions, so a new scalar representation is the only case that needs C.
   - text: every user defined type, since all of them need an input function
     why: Four kinds of type need no input function of their own, which is why they can all be created from SQL.
   - text: operators, since an operator's function has to be written in C
@@ -1325,7 +1325,7 @@ question: A new enum has no operators and no operator class and no casts of its 
 options:
   - text: the six comparisons and the two default operator classes are declared over a pseudo-type that matches any enum, so the parser finds them for yours
     correct: true
-    explain: That is what first class means here, which is that the type arrived in a shape the server already knew how to handle rather than the server learning about it.
+    why: That is what first class means here, which is that the type arrived in a shape the server already knew how to handle rather than the server learning about it.
   - text: the server generates the operators for the type when the type is created
     why: The counts over the type itself are zero, which is the reading that rules this out.
   - text: the enum is compared as text by a fallback the server applies to any type
@@ -1339,7 +1339,7 @@ question: Adding one to a value of a domain over integer gives an integer, and t
 options:
   - text: the base type with a label and a list of constraints, so every operator and function and index class of the base type applies and returns the base type
     correct: true
-    explain: The constraint is checked when a value is cast or assigned into the domain and at no other moment, which is the whole of its behaviour.
+    why: The constraint is checked when a value is cast or assigned into the domain and at no other moment, which is the whole of its behaviour.
   - text: a new type whose operators are inherited by a mechanism in the catalogue
     why: There is no inheritance here, since the parser resolves the operator against the base type after the value is coerced.
   - text: a base type with a different input function and the same output function
@@ -1353,7 +1353,7 @@ question: An operator's row carries a commutator and a negator. What does the pl
 options:
   - text: uses the commutator to move the indexed column to the left of a condition, and the negator to push a negation down into one
     correct: true
-    explain: That is why a condition written with the constant first can still use an index, and getting either wrong on an operator of your own gives wrong answers rather than an error.
+    why: That is why a condition written with the constant first can still use an index, and getting either wrong on an operator of your own gives wrong answers rather than an error.
   - text: uses them to decide which of several overloaded operators you meant
     why: Resolution uses the argument types and the categories and the preferred flag, and not these two columns.
   - text: uses them to generate the missing operators automatically
@@ -1367,7 +1367,7 @@ question: One create extension statement for a case insensitive string added two
 options:
   - text: nothing beyond one dependency row per object naming the extension, since no table was created and no code was loaded at install time
     correct: true
-    explain: The library is mapped into the backend lazily the first time one of its C functions is called, which is why a module's settings only appear after a trivial call.
+    why: The library is mapped into the backend lazily the first time one of its C functions is called, which is why a module's settings only appear after a trivial call.
   - text: loaded the shared library into the server so the functions could be called
     why: The library is named in each function's row and mapped on first use, which is why the settings a module registers are missing until then.
   - text: created a schema of its own to hold the objects
@@ -1380,7 +1380,6 @@ options:
 id: p-hx-tables
 title: "The twelve tables and what a type is"
 folder: /home/learner/lab/extensible-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/extensible-1
   rm -f /home/learner/lab/extensible-1/tables.txt /home/learner/lab/extensible-1/type.txt /home/learner/lab/extensible-1/composite.txt /home/learner/lab/extensible-1/shell.txt
@@ -1526,7 +1525,6 @@ checks:
 id: p-hx-kinds
 title: "An enum, a domain and a range"
 folder: /home/learner/lab/extensible-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/extensible-2
   rm -f /home/learner/lab/extensible-2/enum.txt /home/learner/lab/extensible-2/first.txt /home/learner/lab/extensible-2/domain.txt /home/learner/lab/extensible-2/range.txt
@@ -1624,7 +1622,6 @@ checks:
 id: p-hx-rows
 title: "An operator, the methods, and what an install does"
 folder: /home/learner/lab/extensible-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/extensible-3
   rm -f /home/learner/lab/extensible-3/operator.txt /home/learner/lab/extensible-3/methods.txt /home/learner/lab/extensible-3/install.txt /home/learner/lab/extensible-3/engines.txt /home/learner/lab/extensible-3/ob.db

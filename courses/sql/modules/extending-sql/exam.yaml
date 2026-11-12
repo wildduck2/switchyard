@@ -1866,7 +1866,6 @@ practical:
             7
             0|0|0
             ls: cannot access '/var/tmp/ob1.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m52/one
         psql -w -X -q -d learner -c "drop table if exists ob_rel cascade" -c "drop type if exists ob_ver cascade" -c "drop type if exists ob_pair cascade" -c "drop type if exists ob_colour cascade" -c "drop domain if exists ob_small cascade" -c "drop type if exists ob_span cascade" > /dev/null 2>&1
@@ -2226,7 +2225,6 @@ practical:
             18
             0|0|0|0
             ls: cannot access '/var/tmp/ob2.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m52/two
         psql -w -X -q -d learner -c "drop table if exists ob_rel cascade" -c "drop operator family if exists ob_ver_ops using btree cascade" -c "drop type if exists ob_ver cascade" > /dev/null 2>&1
@@ -2358,7 +2356,6 @@ practical:
             0
             DROP FUNCTION
             0|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m52/three
         psql -w -X -q -d learner -c "drop aggregate if exists ob_total(int)" -c "drop aggregate if exists ob_zero(int)" -c "drop aggregate if exists ob_descr(int)" -c "drop aggregate if exists ob_cnt(*)" -c "drop aggregate if exists ob_msum(int)" -c "drop aggregate if exists ob_maxi(int)" -c "drop aggregate if exists ob_ro(int)" -c "drop aggregate if exists ob_rw(int)" -c "drop function if exists ob_same(int)" -c "drop function if exists ob_add(int, int)" -c "drop function if exists ob_inc(bigint)" -c "drop function if exists ob_wrong(int, int)" -c "drop function if exists ob_bigger(int, int)" -c "drop function if exists ob_state_add(ob_state, int)" -c "drop function if exists ob_state_out(ob_state)" -c "drop type if exists ob_state cascade" -c "drop table if exists ob_sales" > /dev/null 2>&1
@@ -2560,7 +2557,6 @@ practical:
             n
             0
             ls: cannot access '/usr/share/postgresql/18/extension/obx.control': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m52/four
         psql -w -X -q -d learner -c "drop extension if exists oby cascade" -c "drop extension if exists obx cascade" > /dev/null 2>&1

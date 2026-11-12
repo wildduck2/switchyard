@@ -973,7 +973,7 @@ question: What is the difference between the single arrow and the double arrow?
 options:
   - text: The single arrow returns the value as a document and the double arrow returns it as text
     correct: true
-    explain: Both take the same key or index and both return a SQL null when there is nothing there. The only difference is the type, which the type function reports as jsonb for one and text for the other. For a string value the document form keeps the quotes that make it a JSON string and the text form is the characters inside them. The type is what decides whether the result can be handed to another arrow operator.
+    why: Both take the same key or index and both return a SQL null when there is nothing there. The only difference is the type, which the type function reports as jsonb for one and text for the other. For a string value the document form keeps the quotes that make it a JSON string and the text form is the characters inside them. The type is what decides whether the result can be handed to another arrow operator.
   - text: The single arrow reads keys and the double arrow reads array indexes
     why: Both read either. Each of the two operators has a catalogue row for a text argument and one for an integer argument.
   - text: The double arrow descends two levels at once
@@ -987,7 +987,7 @@ question: A key whose value is the JSON null and a key that is not there at all.
 options:
   - text: The single arrow, the shape function and the existence operator tell them apart, and the double arrow does not
     correct: true
-    explain: The single arrow gives a document whose shape is null for the first and a SQL null for the second, so testing the result for null answers the question. The shape function names the first null and returns a SQL null for the second. The existence operator answers whether the key is present whatever its value. The double arrow returns a SQL null for both, because the text of the JSON null is not a string the server will invent.
+    why: The single arrow gives a document whose shape is null for the first and a SQL null for the second, so testing the result for null answers the question. The shape function names the first null and returns a SQL null for the second. The existence operator answers whether the key is present whatever its value. The double arrow returns a SQL null for both, because the text of the JSON null is not a string the server will invent.
   - text: Only the shape function can tell them apart
     why: The single arrow and the existence operator both answer it too, and the existence operator is the cheapest of the three.
   - text: The double arrow returns the four characters of the word null for the first
@@ -1001,7 +1001,7 @@ question: Why does a chain like doc with a double arrow then a single arrow fail
 options:
   - text: The double arrow returned text, and there is no arrow operator that takes text on the left
     correct: true
-    explain: The error names it exactly, since the operator does not exist for text on the left. Every step of a chain but the last has to produce a document for the next operator to read, so every step but the last uses the single arrow and only the final step chooses the type it wants. The same mistake written with a path cannot happen, because a path takes all its steps at once.
+    why: The error names it exactly, since the operator does not exist for text on the left. Every step of a chain but the last has to produce a document for the next operator to read, so every step but the last uses the single arrow and only the final step chooses the type it wants. The same mistake written with a path cannot happen, because a path takes all its steps at once.
   - text: The key in the second step does not exist at that depth
     why: The failure is at parse time and is about types. A key that does not exist gives a null rather than an error.
   - text: The two operators have different precedence, so they bind in the wrong order
@@ -1015,7 +1015,7 @@ question: A path with a step that is not a number, pointed at an array. What hap
 options:
   - text: It returns a SQL null, like every other path that leads nowhere
     correct: true
-    explain: The four ways a path can fail are a first step that is not there, a path deeper than the document, a step that cannot be an array index, and a path that simply does not match, and all four give a SQL null. That makes a typo in a path produce no value and no complaint, which is the price of letting one query read documents of different shapes.
+    why: The four ways a path can fail are a first step that is not there, a path deeper than the document, a step that cannot be an array index, and a path that simply does not match, and all four give a SQL null. That makes a typo in a path produce no value and no complaint, which is the price of letting one query read documents of different shapes.
   - text: It raises an error naming the position of the step that is not an integer
     why: Nothing raises. The reading operators in this lesson answer a wrong question with a null.
   - text: It returns the whole document, as an empty path does
@@ -1029,7 +1029,7 @@ question: Why does ten sort before nine when the rows are ordered by the double 
 options:
   - text: The double arrow returns text, so the sort is a text sort and the character one comes before the character nine
     correct: true
-    explain: This is the most common wrong answer a document column gives. The operator returns text, text compares character by character, and nothing about the document says the value was a number. Casting the result makes the numbers sort as numbers. Sorting by the single arrow instead sorts documents against each other, which has its own fixed order in which the JSON null comes before every number.
+    why: This is the most common wrong answer a document column gives. The operator returns text, text compares character by character, and nothing about the document says the value was a number. Casting the result makes the numbers sort as numbers. Sorting by the single arrow instead sorts documents against each other, which has its own fixed order in which the JSON null comes before every number.
   - text: The rows are being sorted by the key name rather than by the value
     why: The order by names the value. The key name is the same for every row.
   - text: The document type stores numbers as strings
@@ -1043,7 +1043,7 @@ question: Containment finds a document whose value is ten when the literal is wr
 options:
   - text: Containment compares values, and inside a document those two literals are the same numeric, while the double arrow compares the characters the server prints
     correct: true
-    explain: A number in a document is a numeric, and the two spellings are equal as numerics, so the containment test matches. The double arrow produces the text of the stored value, and those characters are not the characters of the decimal spelling. The same difference turns up with every number that could have been written more than one way, which is most of them.
+    why: A number in a document is a numeric, and the two spellings are equal as numerics, so the containment test matches. The double arrow produces the text of the stored value, and those characters are not the characters of the decimal spelling. The same difference turns up with every number that could have been written more than one way, which is most of them.
   - text: Containment casts both sides to text first
     why: It does the opposite. The text comparison is the one that fails.
   - text: The double arrow rounds the value before comparing
@@ -1057,7 +1057,7 @@ question: What do the three existence operators look at?
 options:
   - text: Keys at the top level only, or the string elements of an array, and never the values
     correct: true
-    explain: A key nested inside another object is not found until a step has been taken down to it. Asked of an array, the operator tests whether the array holds that string, which is what makes a tag search a single operator, and a number in the array is not found even when the text looks the same. None of the three looks at the value of a pair, which is where containment differs, since existence says the key is there and containment says the pair is there.
+    why: A key nested inside another object is not found until a step has been taken down to it. Asked of an array, the operator tests whether the array holds that string, which is what makes a tag search a single operator, and a number in the array is not found even when the text looks the same. None of the three looks at the value of a pair, which is where containment differs, since existence says the key is there and containment says the pair is there.
   - text: Every key at every depth
     why: They do not descend. That is the reading the nested case in the lesson proves.
   - text: Keys and their values, which is why containment is redundant
@@ -1071,7 +1071,7 @@ question: A column of documents will be asked containment and existence question
 options:
   - text: The document type, since the type that stores text has the four reading operators and neither of the testing ones
     correct: true
-    explain: Six operators against twenty four is the whole difference, and the refusal for both the existence and the containment operator on the text type is that no such operator exists rather than a complaint about the document. Nobody wrote a containment operator for a type that would have to be parsed on every row. The text type can still be read with the two arrows and the two path operators, because the server is willing to parse on every call for a reading.
+    why: Six operators against twenty four is the whole difference, and the refusal for both the existence and the containment operator on the text type is that no such operator exists rather than a complaint about the document. Nobody wrote a containment operator for a type that would have to be parsed on every row. The text type can still be read with the two arrows and the two path operators, because the server is willing to parse on every call for a reading.
   - text: Either, since a cast in the query makes the operators available
     why: A cast works and costs a parse of every document on every query, which is the clearest sign the column wanted the other type.
   - text: The text type, because it keeps the document exactly as written
@@ -1085,7 +1085,7 @@ question: Without an index, what is the difference between filtering with the do
 options:
   - text: There is none worth having, since both produce the same sequential scan over the same rows
     correct: true
-    explain: Both plans in the lesson are a sequential scan with a filter, and both remove the same two thousand and three rows. The difference appears only once there is an index, because containment and existence are the operators a document index can serve while the double arrow needs an index on the expression. Choosing between the two spellings is therefore a decision about the index that will exist, not about the scan.
+    why: Both plans in the lesson are a sequential scan with a filter, and both remove the same two thousand and three rows. The difference appears only once there is an index, because containment and existence are the operators a document index can serve while the double arrow needs an index on the expression. Choosing between the two spellings is therefore a decision about the index that will exist, not about the scan.
   - text: Containment is always faster because it does not convert to text
     why: Both scan the whole table and the plans say the same thing. The saving is real only with an index.
   - text: The double arrow can use an ordinary index on the column
@@ -1097,7 +1097,6 @@ options:
 id: p-qj-reading
 title: "Reading a value out of a document"
 folder: /home/learner/lab/json-reading
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-reading
   cd /home/learner/lab/json-reading
@@ -1242,7 +1241,6 @@ checks:
 id: p-qj-testing
 title: "Casting, comparing and testing"
 folder: /home/learner/lab/json-testing
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-testing
   cd /home/learner/lab/json-testing
@@ -1393,7 +1391,6 @@ checks:
 id: p-qj-engines
 title: "Either filter, and the other two engines"
 folder: /home/learner/lab/json-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-engines
   cd /home/learner/lab/json-engines

@@ -1019,7 +1019,6 @@ checks:
     run: cd /home/learner/lab/ld-lab/file && test -s map.txt && cat map.txt
     expect: |
       only valid for authentication methods ident, peer, gssapi, sspi, cert, and oauth
-timeout: 300
 solution: |
   cd /home/learner/lab/ld-lab/file
   rm -f opts.txt mix.txt need.txt map.txt
@@ -1077,7 +1076,6 @@ checks:
     run: cd /home/learner/lab/ld-lab/bind && test -s auth.txt && cat auth.txt
     expect: |
       connection authenticated: identity="cn=app,dc=lab" method=ldap
-timeout: 300
 solution: |
   cd /home/learner/lab/ld-lab/bind
   rm -f who.txt wire.txt log.txt auth.txt ldap1.out
@@ -1138,7 +1136,6 @@ checks:
     run: cd /home/learner/lab/ld-lab/radius && test -s slow.txt && cat slow.txt
     expect: |
       LOG:  timeout waiting for RADIUS response from 127.0.0.1
-timeout: 300
 solution: |
   cd /home/learner/lab/ld-lab/radius
   rm -f who.txt seen.txt fail.txt slow.txt

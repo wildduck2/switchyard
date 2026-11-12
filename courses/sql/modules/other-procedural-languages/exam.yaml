@@ -1852,7 +1852,6 @@ practical:
             DROP EXTENSION
             what is left:
             4|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m47/one
         rm -f catalogue.txt install.txt writing.txt trusted.txt
@@ -2161,7 +2160,6 @@ practical:
             NOTICE:  drop cascades to 23 other objects
             what is left:
             4|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m47/two
         rm -f types.txt rows.txt queries.txt errors.txt
@@ -2596,7 +2594,6 @@ practical:
             1
             what is left:
             4|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m47/three
         rm -f both.txt values.txt spi.txt limits.txt
@@ -3081,7 +3078,6 @@ practical:
             211
             what is left:
             4|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m47/four
         rm -f call.txt queue.txt cfunc.txt shapes.txt requests.log listen.out nd.so nd.c ndbad.so ndbad.c nd.db

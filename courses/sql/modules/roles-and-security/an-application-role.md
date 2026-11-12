@@ -803,7 +803,7 @@ question: A role is refused with a message naming the schema rather than the tab
 options:
   - text: Usage on the schema, which is a separate privilege from anything on the table
     correct: true
-    explain: Reaching a table inside a schema needs two privileges and the message names whichever of the two is missing, so a refusal naming the schema means the table grant may already be there.
+    why: Reaching a table inside a schema needs two privileges and the message names whichever of the two is missing, so a refusal naming the schema means the table grant may already be there.
   - text: Select on the table, which the server reports against the schema
     why: A missing table privilege produces a message naming the table.
   - text: The connect privilege on the database
@@ -818,7 +818,7 @@ question: An application may insert into one table and is refused on another, an
 options:
   - text: The serial one, because it owns a separate sequence object the role needs usage on
     correct: true
-    explain: An identity column's sequence is reached through the column definition, which is not a privilege-checked path, so a schema written with identity columns needs no sequence grants at all.
+    why: An identity column's sequence is reached through the column definition, which is not a privilege-checked path, so a schema written with identity columns needs no sequence grants at all.
   - text: The identity one, because identity columns are checked more strictly
     why: An identity column needs no privilege beyond insert on the table.
   - text: Both, since every generated key draws from a sequence
@@ -833,7 +833,7 @@ question: A role holds select on a view and nothing on the table underneath it, 
 options:
   - text: The view, because a view's base tables are checked against the view's owner
     correct: true
-    explain: That is why granting a view is a way to hand out part of a table, and why granting execute on a plain function is not.
+    why: That is why granting a view is a way to hand out part of a table, and why granting execute on a plain function is not.
   - text: The function, because execute on it implies the privileges its body needs
     why: A plain function's body runs with the caller's privileges, so the caller needs every privilege the body uses.
   - text: Both, since in each case the object was granted
@@ -848,7 +848,7 @@ question: Why is granting all privileges on a schema to an application role the 
 options:
   - text: Because it is usage and create together, and create lets the role own the objects it makes
     correct: true
-    explain: An owned object puts the role on the far side of every ownership check, so it can then alter, drop and truncate that object while holding no privilege at all.
+    why: An owned object puts the role on the far side of every ownership check, so it can then alter, drop and truncate that object while holding no privilege at all.
   - text: Because it grants privileges on the tables in the schema as well
     why: A schema grant covers the schema only. Table privileges are granted separately.
   - text: Because it cannot be revoked afterwards
@@ -863,7 +863,7 @@ question: An application role is refused an alter table with a message about own
 options:
   - text: None, because alter is checked against ownership and no privilege grants it
     correct: true
-    explain: That is exactly why the arrangement puts the tables in a different role's name, since a role that owns nothing cannot reach alter, drop or a change of owner however much it is granted.
+    why: That is exactly why the arrangement puts the tables in a different role's name, since a role that owns nothing cannot reach alter, drop or a change of owner however much it is granted.
   - text: All privileges on the table
     why: All privileges is eight privileges and none of them is the right to alter the table.
   - text: Create on the schema the table is in
@@ -878,7 +878,7 @@ question: Default privileges have been set for the migration role in a schema, a
 options:
   - text: Because the default is attached to the role that creates the object, and that role was not the one named
     correct: true
-    explain: The first column of the default privileges row is the creating role, which is the column most configurations get wrong, and a cluster where four roles might create a table needs four rows.
+    why: The first column of the default privileges row is the creating role, which is the column most configurations get wrong, and a cluster where four roles might create a table needs four rows.
   - text: Because default privileges only apply to tables created by a migration tool
     why: Nothing about the mechanism knows what a migration tool is.
   - text: Because default privileges are not applied until the schema is reloaded
@@ -893,7 +893,7 @@ question: A role has been set to default to read-only transactions. Is that a bo
 options:
   - text: No, because it is a session default and the session can set it back
     correct: true
-    explain: It is a useful seatbelt against an accidental write on a reporting role, and the thing that actually stops a write is the privilege that was never granted.
+    why: It is a useful seatbelt against an accidental write on a reporting role, and the thing that actually stops a write is the privilege that was never granted.
   - text: Yes, because only a superuser can change it
     why: Any role can set the parameter in its own session.
   - text: Yes, because it is stored in a catalog rather than in the session
@@ -908,7 +908,7 @@ question: In MySQL, what is needed to let an account empty a table but not remov
 options:
   - text: Nothing will do it, because a truncate is checked against the drop privilege
     correct: true
-    explain: So the two cannot be separated in MySQL, which is a coarser boundary than the Postgres one where truncate is a privilege of its own.
+    why: So the two cannot be separated in MySQL, which is a coarser boundary than the Postgres one where truncate is a privilege of its own.
   - text: The truncate privilege, granted on that one table
     why: There is no truncate privilege in MySQL.
   - text: Delete on the table, since a truncate is a delete of every row
@@ -923,7 +923,7 @@ question: On a fresh cluster, which roles may open a connection to a newly creat
 options:
   - text: Every role that can log in, because connect is granted to everybody by default
     correct: true
-    explain: Which makes revoking connect from everybody and granting it to the roles that belong there the first statement of any arrangement meant to keep a database to itself.
+    why: Which makes revoking connect from everybody and granting it to the roles that belong there the first statement of any arrangement meant to keep a database to itself.
   - text: Only the database owner and superusers
     why: That is the default for a schema, not for a database.
   - text: Only roles explicitly granted connect
@@ -936,7 +936,6 @@ options:
 id: ar-build
 title: Built from four refusals
 folder: /home/learner/lab/ar-build
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ar-build
   rm -f /home/learner/lab/ar-build/schema.txt /home/learner/lab/ar-build/table.txt /home/learner/lab/ar-build/seq.txt /home/learner/lab/ar-build/works.txt
@@ -1007,7 +1006,6 @@ checks:
 id: ar-cannot
 title: The half that was never granted
 folder: /home/learner/lab/ar-cannot
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ar-cannot
   rm -f /home/learner/lab/ar-cannot/ownership.txt /home/learner/lab/ar-cannot/privilege.txt /home/learner/lab/ar-cannot/invariants.txt /home/learner/lab/ar-cannot/view.txt
@@ -1078,7 +1076,6 @@ checks:
 id: ar-next
 title: The table that arrives next, in both engines
 folder: /home/learner/lab/ar-next
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ar-next
   rm -f /home/learner/lab/ar-next/before.txt /home/learner/lab/ar-next/defaults.txt /home/learner/lab/ar-next/after.txt /home/learner/lab/ar-next/mysql.txt

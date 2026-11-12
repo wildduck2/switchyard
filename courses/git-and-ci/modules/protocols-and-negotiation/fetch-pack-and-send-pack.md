@@ -519,16 +519,12 @@ solution: |
 id: fp-what-fetch-pack-skips
 question: "`git fetch-pack ../srv.git refs/heads/main` succeeded, but `git log main` fails. Why?"
 options:
-  - id: a
-    text: "fetch-pack transfers objects and reports what it got; creating a local ref for them is the porcelain's job"
+  - text: "fetch-pack transfers objects and reports what it got; creating a local ref for them is the porcelain's job"
     correct: true
-  - id: b
-    text: "The objects arrived but are still in a quarantine directory until `git fsck` approves them"
-  - id: c
-    text: "The transfer only wrote the pack index, so the commits cannot be read until `git gc` runs"
-  - id: d
-    text: "fetch-pack created `FETCH_HEAD` instead, and `main` needs a second run with `--update-head-ok`"
-explanation: |
+  - text: "The objects arrived but are still in a quarantine directory until `git fsck` approves them"
+  - text: "The transfer only wrote the pack index, so the commits cannot be read until `git gc` runs"
+  - text: "fetch-pack created `FETCH_HEAD` instead, and `main` needs a second run with `--update-head-ok`"
+explain: |
   The objects are there — `git count-objects -v` shows them, and `git cat-file` reads them. What is missing is a name. `git fetch` would have applied a refspec and written `refs/remotes/origin/main`; the plumbing leaves that to you, which is why one `git update-ref` with the object name fetch-pack printed is enough to finish the job.
 ```
 
@@ -536,16 +532,12 @@ explanation: |
 id: fp-advertisement-difference
 question: "Why does `receive-pack`'s advertisement carry no `HEAD` line and no peeled tag, while `upload-pack`'s carries both?"
 options:
-  - id: a
-    text: "A push only needs to know the current value of the refs it might update; a fetch needs the default branch and what tags point at"
+  - text: "A push only needs to know the current value of the refs it might update; a fetch needs the default branch and what tags point at"
     correct: true
-  - id: b
-    text: "`receive-pack` hides `HEAD` so that a client cannot overwrite the default branch"
-  - id: c
-    text: "Peeled tags are only sent over protocol v2, which `receive-pack` does not speak"
-  - id: d
-    text: "`HEAD` is omitted because a bare repository has no `HEAD`"
-explanation: |
+  - text: "`receive-pack` hides `HEAD` so that a client cannot overwrite the default branch"
+  - text: "Peeled tags are only sent over protocol v2, which `receive-pack` does not speak"
+  - text: "`HEAD` is omitted because a bare repository has no `HEAD`"
+explain: |
   The advertisement tells the client what it needs for the job at hand. A fetch resolves `HEAD` to pick a default branch and peels tags to know which commits to want. A push compares each ref's advertised value with the old value in its update command, so names and values are all it needs — and the capabilities differ for the same reason.
 ```
 
@@ -553,16 +545,12 @@ explanation: |
 id: fp-atomic-outcome
 question: "One `send-pack` creates `newbr` and rewinds `main`, and the rewind is not a fast-forward. What do the atomic and non-atomic runs leave on the server?"
 options:
-  - id: a
-    text: "Atomic leaves three refs and rejects both; without it `newbr` is created, `main` is rejected, and the status is still 1"
+  - text: "Atomic leaves three refs and rejects both; without it `newbr` is created, `main` is rejected, and the status is still 1"
     correct: true
-  - id: b
-    text: "Both leave four refs; `--atomic` only changes the wording of the report"
-  - id: c
-    text: "Atomic retries the rejected ref until it succeeds, so both end up with four refs"
-  - id: d
-    text: "Without `--atomic` the whole push is refused, because one bad refspec aborts the command before anything is sent"
-explanation: |
+  - text: "Both leave four refs; `--atomic` only changes the wording of the report"
+  - text: "Atomic retries the rejected ref until it succeeds, so both end up with four refs"
+  - text: "Without `--atomic` the whole push is refused, because one bad refspec aborts the command before anything is sent"
+explain: |
   Without `--atomic` each ref is decided on its own and a partial push is the normal outcome — the non-zero status is the only sign that something was refused. With it, `receive-pack` puts every update in one transaction, names the ref that genuinely failed, and reports the others as `(atomic push failed)`.
 ```
 
@@ -570,15 +558,11 @@ explanation: |
 id: fp-server-invocation
 question: "The wrapper log shows one line per transfer, each reading `upload-pack ../srv3.git` or `receive-pack ../srv3.git`. What does that tell you about the server side?"
 options:
-  - id: a
-    text: "The client starts a server process per transfer and passes it the repository path; everything else is pkt-lines over the pipe between them"
+  - text: "The client starts a server process per transfer and passes it the repository path; everything else is pkt-lines over the pipe between them"
     correct: true
-  - id: b
-    text: "The wrappers are only consulted for local paths, since SSH and HTTP have no server process"
-  - id: c
-    text: "One long-lived server process handles both transfers, and the log shows it being reconfigured"
-  - id: d
-    text: "The path argument is the client's working directory, not the repository, which the server locates from the refspec"
-explanation: |
+  - text: "The wrappers are only consulted for local paths, since SSH and HTTP have no server process"
+  - text: "One long-lived server process handles both transfers, and the log shows it being reconfigured"
+  - text: "The path argument is the client's working directory, not the repository, which the server locates from the refspec"
+explain: |
   A directory on the command line and a bidirectional pipe is the whole server interface. That is why the same two programs work behind a local path, an SSH command and a CGI request — and why `--upload-pack` and `--receive-pack` exist at all, since a host that keeps `git` somewhere unusual needs the client to name a different program.
 ```

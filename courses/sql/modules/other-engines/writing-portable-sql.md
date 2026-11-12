@@ -200,7 +200,7 @@ question: "Which of these runs unchanged on PostgreSQL, MySQL and SQLite?"
 options:
   - text: "SELECT ... ORDER BY ... LIMIT n OFFSET m -- the shared core of SELECT, WHERE, JOIN, GROUP BY, ORDER BY and LIMIT/OFFSET."
     correct: true
-    explain: "The large core of SQL -- selection, joins, grouping, ordering and LIMIT n OFFSET m -- behaves identically on all three engines."
+    why: "The large core of SQL -- selection, joins, grouping, ordering and LIMIT n OFFSET m -- behaves identically on all three engines."
   - text: "An upsert written with ON CONFLICT ... DO UPDATE."
     why: "ON CONFLICT is PostgreSQL and SQLite syntax; MySQL uses ON DUPLICATE KEY UPDATE, so the upsert does not port unchanged."
   - text: "String concatenation written with the || operator."
@@ -215,7 +215,7 @@ question: "How do you write an insert-or-update on each of the three engines?"
 options:
   - text: "ON CONFLICT ... DO UPDATE on PostgreSQL and SQLite; ON DUPLICATE KEY UPDATE on MySQL."
     correct: true
-    explain: "PostgreSQL and SQLite share the ON CONFLICT clause, while MySQL has its own ON DUPLICATE KEY UPDATE; all three reach the same row."
+    why: "PostgreSQL and SQLite share the ON CONFLICT clause, while MySQL has its own ON DUPLICATE KEY UPDATE; all three reach the same row."
   - text: "ON CONFLICT ... DO UPDATE on all three engines."
     why: "MySQL does not support ON CONFLICT; it uses ON DUPLICATE KEY UPDATE, so the upsert cannot be written just once."
   - text: "MERGE on all three, as the SQL standard defines it."
@@ -230,7 +230,7 @@ question: "You want the generated id straight back from an INSERT. What works on
 options:
   - text: "RETURNING on PostgreSQL and SQLite; MySQL has no RETURNING and reads LAST_INSERT_ID() in a second statement."
     correct: true
-    explain: "PostgreSQL and SQLite support INSERT ... RETURNING; on MySQL that is a syntax error (1064), so you insert and then call LAST_INSERT_ID()."
+    why: "PostgreSQL and SQLite support INSERT ... RETURNING; on MySQL that is a syntax error (1064), so you insert and then call LAST_INSERT_ID()."
   - text: "RETURNING works on all three engines."
     why: "RETURNING is a syntax error on MySQL (1064); only PostgreSQL and SQLite support it."
   - text: "None of the three support RETURNING; all use LAST_INSERT_ID()."
@@ -245,7 +245,7 @@ question: "Which paging clause is portable across all three engines, and which i
 options:
   - text: "LIMIT n OFFSET m is portable; the SQL-standard OFFSET ... FETCH FIRST is a syntax error on MySQL."
     correct: true
-    explain: "All three accept LIMIT n OFFSET m, but the standard FETCH FIRST runs on PostgreSQL and is rejected by MySQL, so the portable form is not the standard one."
+    why: "All three accept LIMIT n OFFSET m, but the standard FETCH FIRST runs on PostgreSQL and is rejected by MySQL, so the portable form is not the standard one."
   - text: "FETCH FIRST is portable because it is the SQL standard."
     why: "Being standard does not make it portable here: MySQL rejects FETCH FIRST with a syntax error. LIMIT/OFFSET is the portable form."
   - text: "Neither is portable; each engine needs its own paging syntax."
@@ -260,7 +260,7 @@ question: "You declare a BOOLEAN column and store true. What type and value do y
 options:
   - text: "An integer: tinyint(1) storing 1 on MySQL, and a plain 0/1 integer on SQLite -- neither has a real boolean type."
     correct: true
-    explain: "Only PostgreSQL has a real boolean; MySQL maps BOOLEAN to tinyint(1) and SQLite stores 0/1 integers, so true reads back as 1."
+    why: "Only PostgreSQL has a real boolean; MySQL maps BOOLEAN to tinyint(1) and SQLite stores 0/1 integers, so true reads back as 1."
   - text: "A real boolean true on both, as on PostgreSQL."
     why: "Only PostgreSQL has a boolean type; MySQL stores tinyint(1) and SQLite an integer, both reading back as 1."
   - text: "A single bit on MySQL and a boolean on SQLite."
@@ -275,7 +275,7 @@ question: "What does 'a' || 'b' evaluate to on MySQL with default settings, and 
 options:
   - text: "0 -- on MySQL || is logical OR, so it is a silently wrong result rather than an error; use CONCAT() instead."
     correct: true
-    explain: "MySQL reads || as logical OR, casting both strings to 0, so 'a' || 'b' is 0 with no error; CONCAT() concatenates on all three."
+    why: "MySQL reads || as logical OR, casting both strings to 0, so 'a' || 'b' is 0 with no error; CONCAT() concatenates on all three."
   - text: "'ab' -- || concatenates on MySQL as it does elsewhere."
     why: "By default MySQL's || is logical OR, not concatenation, so the result is 0, not 'ab'."
   - text: "A syntax error, which is easy to catch in testing."
@@ -290,7 +290,7 @@ question: "On MySQL, a column is named order; you select it with order wrapped i
 options:
   - text: "The string 'order' for every row -- on MySQL a double-quoted name is a string literal, not an identifier; you must use `order` in backticks."
     correct: true
-    explain: "MySQL treats a double-quoted order as a string constant, so the query returns the literal text; the identifier quote on MySQL is the backtick."
+    why: "MySQL treats a double-quoted order as a string constant, so the query returns the literal text; the identifier quote on MySQL is the backtick."
   - text: "The values of the order column, as on PostgreSQL."
     why: "On MySQL double quotes make a string literal, not an identifier, so you get the text 'order', not the column. Use backticks."
   - text: "A syntax error, because order is a reserved word."
@@ -305,7 +305,7 @@ question: "How is an auto-incrementing primary key declared on PostgreSQL, MySQL
 options:
   - text: "GENERATED ALWAYS AS IDENTITY (or serial) on PostgreSQL, AUTO_INCREMENT on MySQL, and INTEGER PRIMARY KEY (the rowid alias) on SQLite."
     correct: true
-    explain: "The behaviour -- assigning 1, 2, 3 -- is identical, but each engine spells the key column differently, so the declaration is rewritten per engine."
+    why: "The behaviour -- assigning 1, 2, 3 -- is identical, but each engine spells the key column differently, so the declaration is rewritten per engine."
   - text: "AUTO_INCREMENT on all three engines."
     why: "AUTO_INCREMENT is MySQL-specific; PostgreSQL uses IDENTITY/serial and SQLite uses an INTEGER PRIMARY KEY rowid alias."
   - text: "All three use the SERIAL keyword."
@@ -320,7 +320,7 @@ question: "Which set of choices keeps the most SQL portable across the three eng
 options:
   - text: "CONCAT() over ||, LIMIT/OFFSET over FETCH FIRST, an explicit 0/1 integer for truth, and a key column rewritten per engine."
     correct: true
-    explain: "These are the portable forms at each edge; writing them keeps the shared core large and the engine-specific branches few."
+    why: "These are the portable forms at each edge; writing them keeps the shared core large and the engine-specific branches few."
   - text: "|| for concatenation, FETCH FIRST for paging, and a boolean type everywhere."
     why: "Each of these fails on MySQL: || is OR, FETCH FIRST is rejected, and there is no boolean type. They are the non-portable choices."
   - text: "Always use each engine's native syntax and never share any statement."
@@ -335,7 +335,6 @@ options:
 id: wp-t1
 title: "The portable core"
 folder: /home/learner/lab/wp-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/wp-t1
@@ -421,7 +420,6 @@ checks:
 id: wp-t2
 title: "Insert, update and read back"
 folder: /home/learner/lab/wp-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/wp-t2
@@ -507,7 +505,6 @@ checks:
 id: wp-t3
 title: "What cannot be shared"
 folder: /home/learner/lab/wp-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/wp-t3

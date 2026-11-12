@@ -874,7 +874,7 @@ question: "How does server side C free the memory it allocated?"
 options:
   - text: "It usually does not: the allocation belongs to a memory context, and something else resets or deletes that context"
     correct: true
-    explain: "The decision a function makes is which context to allocate in, not when to free. A per tuple context is reset after every row and a per query one at the end of the query, so most functions never free anything."
+    why: "The decision a function makes is which context to allocate in, not when to free. A per tuple context is reset after every row and a per query one at the end of the query, so most functions never free anything."
   - text: "With a free call matching every allocation, as in ordinary C"
     why: "There is a free, and it is used for large buffers, but the ordinary pattern is to let the context go away."
   - text: "The garbage collector reclaims anything the backend no longer points at"
@@ -888,7 +888,7 @@ question: "A function builds thousands of strings and wants none of them afterwa
 options:
   - text: "Create a context at the top of the call, switch to it, allocate everything in it, switch back and delete it"
     correct: true
-    explain: "Three lines of bookkeeping and no frees. It is also correct if the function raises halfway through, because the context is a child of one the transaction abort will reset."
+    why: "Three lines of bookkeeping and no frees. It is also correct if the function raises halfway through, because the context is a child of one the transaction abort will reset."
   - text: "Allocate in the current context and free each string as soon as it is finished with"
     why: "That works and is what you would write outside the server, but every path through the function has to get it right, including the ones that raise."
   - text: "Allocate in the top context and delete it at the end of the session"
@@ -902,7 +902,7 @@ question: "What does a leak in server side C look like?"
 options:
   - text: "A named context in the backend's own view, growing, holding allocations whose context outlives what they were for"
     correct: true
-    explain: "Nothing is lost: the pointers are all in the context. The mistake is the lifetime, and because the context has a name you can see exactly which code did it."
+    why: "Nothing is lost: the pointers are all in the context. The mistake is the lifetime, and because the context has a name you can see exactly which code did it."
   - text: "A pointer nobody holds any more, invisible to the server"
     why: "That is a leak in ordinary C. Here the context holds every chunk, which is why the view can show you the total."
   - text: "A context that was deleted while something still pointed into it"
@@ -916,7 +916,7 @@ question: "A function is called once per row of a query and needs something expe
 options:
   - text: "In the context the function manager keeps for that function in that plan, with the pointer in the spare field beside it"
     correct: true
-    explain: "That structure lives as long as the query, so the first call computes and the rest reuse. A static would be per process and shared between unrelated queries; the per tuple context would be reset before the next row."
+    why: "That structure lives as long as the query, so the first call computes and the rest reuse. A static would be per process and shared between unrelated queries; the per tuple context would be reset before the next row."
   - text: "In a static variable, so it is computed once per process"
     why: "The arguments may be different in the next query, and a static is shared by every caller in the backend. That is a cache with no key."
   - text: "In the current memory context, recomputing it if the pointer is null"
@@ -930,7 +930,7 @@ question: "A module reports at the log level and the client sees nothing. Why?"
 options:
   - text: "Because a log report is for the server log, and whether it reaches the client is decided by a different setting from the one that governs notices"
     correct: true
-    explain: "Two settings decide where a report goes: one for the client and one for the file. The log level is above the usual client threshold and below the usual log threshold, which is exactly how a module leaves tracing in without talking to users."
+    why: "Two settings decide where a report goes: one for the client and one for the file. The log level is above the usual client threshold and below the usual log threshold, which is exactly how a module leaves tracing in without talking to users."
   - text: "Because the log level is below the debug level and nothing is ever shown"
     why: "The log level is high in the log's ordering and low in the client's, which is the oddity worth knowing about it."
   - text: "Because a report only reaches the client if it is an error"
@@ -944,7 +944,7 @@ question: "Why does a module make up its own five character SQLSTATE?"
 options:
   - text: "So that a caller can catch exactly that error by its code, rather than by matching its message text"
     correct: true
-    explain: "The code is the only part of an error a program should branch on. A plpgsql handler can name the module's code and catch nothing else, and the message stays free to change."
+    why: "The code is the only part of an error a program should branch on. A plpgsql handler can name the module's code and catch nothing else, and the message stays free to change."
   - text: "Because an error without one is refused by the server"
     why: "An error with no code gets a generic internal one. Making one up is for the caller's benefit."
   - text: "Because the code is what appears in the log and the message is not"
@@ -958,7 +958,7 @@ question: "A C function reports at the error level. What happens to the rest of 
 options:
   - text: "None of it runs: the stack unwinds past it to whatever started the statement, and the transaction aborts"
     correct: true
-    explain: "The report does not return, so there is no cleanup path to write after it. The abort releases the memory, the locks, the SPI connection and everything else the server handed out."
+    why: "The report does not return, so there is no cleanup path to write after it. The abort releases the memory, the locks, the SPI connection and everything else the server handed out."
   - text: "It runs to the end and the error is reported when it returns"
     why: "There is no deferred reporting. The longjmp happens inside the report."
   - text: "It stops, and the function has to free what it allocated in a handler"
@@ -972,7 +972,7 @@ question: "Why does catching an error in C need a subtransaction around it?"
 options:
   - text: "Because an abort is the only thing that puts back the state a failure left, and a subtransaction is the smallest abort there is"
     correct: true
-    explain: "A failure can leave a buffer pinned, a lock held, a catalogue change half made. Copying the message and carrying on without rolling anything back is only safe for a failure that touched nothing at all."
+    why: "A failure can leave a buffer pinned, a lock held, a catalogue change half made. Copying the message and carrying on without rolling anything back is only safe for a failure that touched nothing at all."
   - text: "Because the catch macros do not compile outside a transaction"
     why: "They compile anywhere. The requirement is about correctness after the catch, not about the macros."
   - text: "Because the error state cannot be cleared inside the outer transaction"
@@ -986,7 +986,7 @@ question: "Where does the context line in an error message come from?"
 options:
   - text: "From callbacks that running code pushed onto a stack, which the server calls while it builds the message"
     correct: true
-    explain: "Three lines install one: a structure with a function, an argument and the previous top of the stack. plpgsql installs one per frame, which is why its errors name the function and the line, and a module with none says nothing about where it was."
+    why: "Three lines install one: a structure with a function, an argument and the previous top of the stack. plpgsql installs one per frame, which is why its errors name the function and the line, and a module with none says nothing about where it was."
   - text: "From the server, which records the call stack of every error"
     why: "The server records the C file and line of the report, which is the location rather than the context. The context is whatever running code chose to describe."
   - text: "From the SQLSTATE, which maps to a description"
@@ -999,7 +999,6 @@ options:
 id: p-mem-lifetimes
 title: "The three lifetimes"
 folder: /home/learner/lab/mem-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mem-t1
   cd /home/learner/lab/mem-t1
@@ -1398,7 +1397,6 @@ checks:
 id: p-mem-levels
 title: "Every level, and the code"
 folder: /home/learner/lab/mem-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mem-t2
   cd /home/learner/lab/mem-t2
@@ -1814,7 +1812,6 @@ checks:
 id: p-mem-catch
 title: "Catching, and the other engines"
 folder: /home/learner/lab/mem-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/mem-t3
   cd /home/learner/lab/mem-t3

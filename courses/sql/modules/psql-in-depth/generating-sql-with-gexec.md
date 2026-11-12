@@ -1150,7 +1150,7 @@ question: A query returning two rows of one text column is sent with the execute
 options:
   - text: It runs each of the two values as a SQL statement and prints their results, not the values
     correct: true
-    explain: The result of the generating query is treated as code rather than data, which is the whole difference between this command and the ordinary one. The two rows that came back are never printed at all.
+    why: The result of the generating query is treated as code rather than data, which is the whole difference between this command and the ordinary one. The two rows that came back are never printed at all.
   - text: It prints the two values and then runs them
     why: Printing them is what the ordinary go command does. This command prints only what the generated statements returned.
   - text: It runs the first value and ignores the rest
@@ -1165,7 +1165,7 @@ question: The generating query returns two rows of two columns, so four statemen
 options:
   - text: The first row left to right, then the second row left to right
     correct: true
-    explain: Rows are visited in the order the query returned them and the columns of a row left to right, so the order clause of the generating query is the order the work happens in, which matters as soon as one generated statement depends on another.
+    why: Rows are visited in the order the query returned them and the columns of a row left to right, so the order clause of the generating query is the order the work happens in, which matters as soon as one generated statement depends on another.
   - text: The first column top to bottom, then the second column top to bottom
     why: Columns are not visited as columns. A row is finished before the next row starts.
   - text: In no defined order, since a result set is a set
@@ -1180,7 +1180,7 @@ question: The generating query returns one row whose three columns are a stateme
 options:
   - text: The two statements run and the null is skipped
     correct: true
-    explain: A null generates nothing, which is useful rather than a quirk, since a generating query can return null for the rows it has nothing to say about instead of filtering them out. A result with no rows at all behaves the same way and exits zero.
+    why: A null generates nothing, which is useful rather than a quirk, since a generating query can return null for the rows it has nothing to say about instead of filtering them out. A result with no rows at all behaves the same way and exits zero.
   - text: The two statements run and the null raises an error
     why: Nothing is raised. The null is simply not sent.
   - text: The command stops at the null and the second statement never runs
@@ -1195,7 +1195,7 @@ question: A generating query produces the text of a backslash command. What happ
 options:
   - text: The text is sent to the server as SQL and the server reports a syntax error at the backslash
     correct: true
-    explain: By the time the value exists the client has finished reading its input, so there is nothing left to interpret a meta-command. What is generated is SQL and only SQL, and no option changes that.
+    why: By the time the value exists the client has finished reading its input, so there is nothing left to interpret a meta-command. What is generated is SQL and only SQL, and no option changes that.
   - text: The client carries out the meta-command as if it had been typed
     why: The client reads meta-commands from its input, not from query results.
   - text: The client skips it silently, the way it skips a null
@@ -1210,7 +1210,7 @@ question: The generating query was typed with a semicolon on the end, so it has 
 options:
   - text: It finds the query buffer empty, re-sends the previous query, and runs its result
     correct: true
-    explain: That is the look-before-you-leap idiom. Send the generating query with the ordinary go command, read the statements it produced, then type the execute-result command on its own line to run exactly what you just read.
+    why: That is the look-before-you-leap idiom. Send the generating query with the ordinary go command, read the statements it produced, then type the execute-result command on its own line to run exactly what you just read.
   - text: Nothing, because the buffer is empty
     why: An empty buffer makes this command re-send the previous query, as the go command does.
   - text: It runs the statements that were printed, without sending the generating query again
@@ -1225,7 +1225,7 @@ question: A generated statement has to name a table that was created with a capi
 options:
   - text: The identifier conversion for the name and the literal conversion for the value
     correct: true
-    explain: The identifier conversion adds double quotes when the name needs them, and the literal conversion adds single quotes and doubles any apostrophe inside the value. The relation-name cast is an alternative for the name and also schema-qualifies it.
+    why: The identifier conversion adds double quotes when the name needs them, and the literal conversion adds single quotes and doubles any apostrophe inside the value. The relation-name cast is an alternative for the name and also schema-qualifies it.
   - text: The plain conversion for both, since the text is already correct
     why: The plain conversion produces a statement that breaks on the space in the name and ends the literal early at the apostrophe.
   - text: The literal conversion for the name and the identifier conversion for the value
@@ -1240,7 +1240,7 @@ question: The same work can be done by a generated run or by a block inside the 
 options:
   - text: A generated run can send a statement that refuses to run inside a transaction, such as the concurrent index form, and a block cannot
     correct: true
-    explain: Each generated statement is sent on its own with autocommit on, while a block is part of the statement that called it, so the server refuses those statements with a message about not being executable from a function. It is also why a generated run of them cannot use the single-transaction option.
+    why: Each generated statement is sent on its own with autocommit on, while a block is part of the statement that called it, so the server refuses those statements with a message about not being executable from a function. It is also why a generated run of them cannot use the single-transaction option.
   - text: Neither can send such a statement, since both run inside a transaction
     why: A generated run has no transaction around it unless one is asked for, which is what makes the concurrent form work.
   - text: Both can, since the restriction is about functions rather than blocks
@@ -1255,7 +1255,7 @@ question: One of several generated statements fails. Which pairing of setting an
 options:
   - text: By default the rest still run and the status is zero, with the stop-on-error variable the run stops with status three, and with the single-transaction option as well nothing is applied
     correct: true
-    explain: Generated statements are ordinary statements, so the three answers of the previous lesson apply unchanged. Half-applied work is the default, which for a generated grant or a generated drop is usually the worst of the three.
+    why: Generated statements are ordinary statements, so the three answers of the previous lesson apply unchanged. Half-applied work is the default, which for a generated grant or a generated drop is usually the worst of the three.
   - text: By default the run stops at the failure, and the stop-on-error variable makes it carry on
     why: That is the pairing the other way round, and the default in MySQL rather than in psql.
   - text: By default everything is rolled back, since the generated statements are one unit
@@ -1270,7 +1270,7 @@ question: How is the same job done in the other two engines?
 options:
   - text: In both by piping a query result back into the client, and in MySQL also by a prepared statement in the server for one statement or a cursor in a procedure for a statement per row
     correct: true
-    explain: Neither client has a command like this one, so the generating query is the same and the running of it is a pipe. SQLite has no dynamic SQL in the language at all, so the pipe or a generated file is the only way.
+    why: Neither client has a command like this one, so the generating query is the same and the running of it is a pipe. SQLite has no dynamic SQL in the language at all, so the pipe or a generated file is the only way.
   - text: In MySQL with the same backslash command, and in SQLite with a dot-command of the same name
     why: Neither client has such a command. The MySQL one has no listing commands either, for the same reason.
   - text: In both by a prepared statement in the server
@@ -1283,7 +1283,6 @@ options:
 id: ge-generate
 title: Statements from the catalog
 folder: /home/learner/lab/ge-generate
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ge-generate
   rm -f /home/learner/lab/ge-generate/names.txt /home/learner/lab/ge-generate/grants.txt /home/learner/lab/ge-generate/added.txt /home/learner/lab/ge-generate/broken.txt
@@ -1352,7 +1351,6 @@ checks:
 id: ge-failures
 title: When a generated statement fails
 folder: /home/learner/lab/ge-failures
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ge-failures
   rm -f /home/learner/lab/ge-failures/plain.txt /home/learner/lab/ge-failures/stop.txt /home/learner/lab/ge-failures/both.txt /home/learner/lab/ge-failures/concurrent.txt
@@ -1426,7 +1424,6 @@ checks:
 id: ge-clients
 title: The same generated job in three clients
 folder: /home/learner/lab/ge-clients
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ge-clients
   rm -f /home/learner/lab/ge-clients/pg.txt /home/learner/lab/ge-clients/my.txt /home/learner/lab/ge-clients/lite.txt /home/learner/lab/ge-clients/prep.txt

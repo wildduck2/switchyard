@@ -641,16 +641,12 @@ solution: |
 id: cra-why-the-split-matters
 question: "A script parses the output of `git status --short`. A colleague says it should use `git status --porcelain=v2` instead. What does the porcelain and plumbing split actually promise?"
 options:
-  - id: a
-    text: "The interface of the low-level commands is meant to be far more stable than the porcelain layer, whose output may change to improve the experience of people reading it"
+  - text: "The interface of the low-level commands is meant to be far more stable than the porcelain layer, whose output may change to improve the experience of people reading it"
     correct: true
-  - id: b
-    text: "Plumbing commands are faster, because they skip the formatting the porcelain layer does"
-  - id: c
-    text: "Porcelain commands require a working tree and plumbing commands do not"
-  - id: d
-    text: "Plumbing output is guaranteed never to change, while porcelain output changes with every release"
-explanation: |
+  - text: "Plumbing commands are faster, because they skip the formatting the porcelain layer does"
+  - text: "Porcelain commands require a working tree and plumbing commands do not"
+  - text: "Plumbing output is guaranteed never to change, while porcelain output changes with every release"
+explain: |
   The manual puts it plainly: the low-level commands are sufficient to support development of alternative porcelains, and their interface — input, output, options and semantics — is meant to be a lot more stable, because they are primarily for scripted use, while the porcelain interface is subject to change in order to improve the end user experience. Nothing is frozen forever, and plumbing output does occasionally gain fields, but the direction of the promise is clear. The named porcelain formats such as `--porcelain=v2` are the third category: stable output from a porcelain command, versioned so that a new format can be added without breaking the old one. `git help -a` tells you which category a command is in, under a heading.
 ```
 
@@ -658,16 +654,12 @@ explanation: |
 id: cra-how-externals-work
 question: "You write an executable called `git-tally`, put its directory on `$PATH`, and `git tally` works. What did Git do?"
 options:
-  - id: a
-    text: "It looked for a built-in called `tally`, then for `git-tally` in its exec path, then for `git-tally` on `$PATH`, and ran the one it found with the remaining arguments"
+  - text: "It looked for a built-in called `tally`, then for `git-tally` in its exec path, then for `git-tally` on `$PATH`, and ran the one it found with the remaining arguments"
     correct: true
-  - id: b
-    text: "It read a registry of installed extensions written by the package manager"
-  - id: c
-    text: "It matched the name against `alias.tally` in your configuration"
-  - id: d
-    text: "It copied the script into the exec path the first time it ran"
-explanation: |
+  - text: "It read a registry of installed extensions written by the package manager"
+  - text: "It matched the name against `alias.tally` in your configuration"
+  - text: "It copied the script into the exec path the first time it ran"
+explain: |
   The whole extension mechanism is a naming convention plus a search. Any executable called `git-<something>` that Git can find becomes `git <something>`, which is how `git-lfs` and `git-filter-repo` appear as subcommands without Git knowing anything about them. `git --exec-path` prints the directory Git searches first, which holds its own helpers. External commands found this way are listed in the last section of `git help -a`, and `--no-external-commands` leaves that section out. A name that matches nothing at all is reported rather than guessed at: `git: 'nosuchcmd' is not a git command`.
 ```
 
@@ -675,16 +667,12 @@ explanation: |
 id: cra-the-missing-aliases
 question: "`git help -a` shows no `Command aliases` section, yet `git loc` runs and prints a log. How?"
 options:
-  - id: a
-    text: "The alias is set in the repository's own config, and the listing only reports aliases from the global and system files"
+  - text: "The alias is set in the repository's own config, and the listing only reports aliases from the global and system files"
     correct: true
-  - id: b
-    text: "The alias section is only printed when `--verbose` is given"
-  - id: c
-    text: "`git loc` is finding an external `git-loc` on `$PATH` rather than an alias"
-  - id: d
-    text: "Aliases whose expansion is another Git command are run but not listed"
-explanation: |
+  - text: "The alias section is only printed when `--verbose` is given"
+  - text: "`git loc` is finding an external `git-loc` on `$PATH` rather than an alias"
+  - text: "Aliases whose expansion is another Git command are run but not listed"
+explain: |
   Aliases work from any config scope, but the listing does not show the repository's. Move the same alias into a global file — `GIT_CONFIG_GLOBAL` will point Git at one for a single command — and it appears under `Command aliases` with its expansion beside it, and `--no-aliases` takes it away again. The lesson for debugging is that `git help -a` is a catalogue of what is installed, not an inventory of what the next command will do. When a command behaves unexpectedly, `git config get --all --show-origin --regexp "^alias\."` is the question you actually wanted to ask.
 ```
 
@@ -692,15 +680,11 @@ explanation: |
 id: cra-which-help-surface
 question: "Someone asks for the syntax of the file that sets per-path behaviour, such as end-of-line handling. Which part of the help system lists it?"
 options:
-  - id: a
-    text: "`git help --user-interfaces`, which lists the file and command interfaces — attributes, hooks, ignore, mailmap, modules, the repository layout and the revision syntax"
+  - text: "`git help --user-interfaces`, which lists the file and command interfaces — attributes, hooks, ignore, mailmap, modules, the repository layout and the revision syntax"
     correct: true
-  - id: b
-    text: "`git help -a`, under Ancillary Commands, since the file is read by a command"
-  - id: c
-    text: "`git help -c`, which lists every configuration variable including the ones read from that file"
-  - id: d
-    text: "`git help -g`, which lists the concept guides and includes every file format"
-explanation: |
+  - text: "`git help -a`, under Ancillary Commands, since the file is read by a command"
+  - text: "`git help -c`, which lists every configuration variable including the ones read from that file"
+  - text: "`git help -g`, which lists the concept guides and includes every file format"
+explain: |
   Git's documentation has four lists and they hold different things. `git help -a` is commands. `git help -g` is the concept guides — tutorials, the glossary, the FAQ, everyday Git. `git help -c` is configuration variable names and nothing else, an index to `git-config(1)` rather than documentation in itself. And `git help --user-interfaces` is the one people miss: the formats you are expected to write by hand, with `attributes` among them. There is a fifth for the formats you are not — `git help --developer-interfaces` has the index, pack and bundle formats.
 ```

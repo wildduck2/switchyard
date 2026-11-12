@@ -176,7 +176,7 @@ question: "In the pipeline, what does the `migrate` step do, and what decides wh
 options:
   - text: "It applies the migrations the `schema_migrations` ledger has not yet recorded, then records each; the ledger decides what is pending."
     correct: true
-    explain: "The step asks the ledger what has run and applies only the missing versions, so the same command does the right thing on every environment."
+    why: "The step asks the ledger what has run and applies only the missing versions, so the same command does the right thing on every environment."
   - text: "It applies every migration file every time, relying on `IF NOT EXISTS` to skip the ones already done."
     why: "The step consults the ledger and applies only unrecorded versions; it does not re-run every migration and lean on each statement being a no-op."
   - text: "It applies whichever migrations changed in the latest commit, by comparing file timestamps."
@@ -191,7 +191,7 @@ question: "The pipeline deploys the new code before the migration that adds `ful
 options:
   - text: "The migration must run before the code that depends on it, so the expand migration precedes the code that reads the new column."
     correct: true
-    explain: "Code and schema move in a fixed order: the schema change lands first, then the code that uses it. `42703` is the column not existing yet."
+    why: "Code and schema move in a fixed order: the schema change lands first, then the code that uses it. `42703` is the column not existing yet."
   - text: "The new code and its migration must be deployed together in one atomic step."
     why: "They are deliberately separated and ordered, migration first, precisely because a rolling deploy cannot apply both at the same instant everywhere."
   - text: "`full_email` must be added with a default so the query never fails."
@@ -206,7 +206,7 @@ question: "The migrator takes a session advisory lock before running: deploy A's
 options:
   - text: "So only one deploy applies migrations at a time; B backs off instead of racing A, and the migrations apply exactly once."
     correct: true
-    explain: "Two deploys can fire at once; the lock turns that race into a queue, so the same migration is never applied twice in parallel."
+    why: "Two deploys can fire at once; the lock turns that race into a queue, so the same migration is never applied twice in parallel."
   - text: "Because migrations cannot run inside a transaction without an advisory lock."
     why: "Migrations run in transactions without any advisory lock. The lock is about serialising concurrent deploys, not about enabling transactions."
   - text: "The lock prevents the application from reading the tables while migrations run."
@@ -221,7 +221,7 @@ question: "Running the migrate step a second time applies nothing. Why is that e
 options:
   - text: "A deploy can be retried or run across many environments with one command; because the step reads the ledger each time, a re-run just does the missing work, which may be none."
     correct: true
-    explain: "Idempotence from the ledger lets the pipeline re-run a failed deploy and run the same deploy everywhere, with no special cases."
+    why: "Idempotence from the ledger lets the pipeline re-run a failed deploy and run the same deploy everywhere, with no special cases."
   - text: "Applying nothing the second time proves the first run was rolled back."
     why: "The first run's migrations are recorded and kept; the second applies nothing because they are already done, not because they were undone."
   - text: "It means the migrations are stored in the pipeline's memory between runs."
@@ -236,7 +236,7 @@ question: "Beyond ordering the migrate step before the rollout, the app checks t
 options:
   - text: "A deploy can be partial; the boot gate stops new code from serving a request against a schema that is missing the change it needs."
     correct: true
-    explain: "It is the belt to the migrate step's braces: even if code starts against a stale schema, it will not serve until its migration is recorded."
+    why: "It is the belt to the migrate step's braces: even if code starts against a stale schema, it will not serve until its migration is recorded."
   - text: "The boot check applies the missing migration itself, so the app is self-healing."
     why: "The boot check only reads the ledger and refuses; it does not apply migrations. Applying them is the migrate step's job, run before rollout."
   - text: "It replaces the need to run the migrate step at all."
@@ -251,7 +251,7 @@ question: "A migration that is correct on its own can still break a deploy. The 
 options:
   - text: "A pipeline migration must be compatible with the code already running, so migrations stay additive and the destructive step waits for a later deploy."
     correct: true
-    explain: "During a rolling deploy both code versions run at once, so the schema must serve both; additive changes do, an in-place rename does not."
+    why: "During a rolling deploy both code versions run at once, so the schema must serve both; additive changes do, an in-place rename does not."
   - text: "In-place renames are fine as long as the migrate step holds an advisory lock."
     why: "The advisory lock serialises migrators; it does nothing for the running old code, which still loses the column the instant the rename commits."
   - text: "The rename is safe if the app's boot gate requires the new version."
@@ -266,7 +266,7 @@ question: "Migration `004` fails with `42P01`, the ledger stays at `003`, and th
 options:
   - text: "The pipeline halts, leaving the old code on the intact old schema; a corrected `004` ships in the next deploy, forward-only."
     correct: true
-    explain: "Transactional DDL rolled `004` back cleanly, so the system keeps running; the fix is a new forward migration, never an edit to an already-run one."
+    why: "Transactional DDL rolled `004` back cleanly, so the system keeps running; the fix is a new forward migration, never an edit to an already-run one."
   - text: "Edit migration `004` in place to fix the SQL and let the pipeline re-run it."
     why: "A migration that has run on any environment is history; editing it in place diverges environments. The forward-only fix is a new migration."
   - text: "Manually insert `004` into the ledger so the pipeline moves past it."
@@ -281,7 +281,7 @@ question: "Why does a backfill over a large table run as a separate job rather t
 options:
   - text: "The deploy step must stay fast; the deploy runs only the quick DDL, and the slow, batched, resumable backfill runs off the critical path on its own schedule."
     correct: true
-    explain: "A deploy the pipeline and a human wait on cannot block for a long backfill; the fast schema change ships and the data catches up behind it."
+    why: "A deploy the pipeline and a human wait on cannot block for a long backfill; the fast schema change ships and the data catches up behind it."
   - text: "A backfill cannot run in the same database as the deploy's migrations."
     why: "It runs in the same database; it is just kept off the deploy's critical path. The reason is time, not a database boundary."
   - text: "The deploy step cannot run `UPDATE` statements, only DDL."
@@ -296,7 +296,7 @@ question: "A single breaking change is delivered as four deploys: expand migrati
 options:
   - text: "Each is an independent, forward-only deploy, and the system is fully working between every pair, so the change can pause or roll back to the previous deploy."
     correct: true
-    explain: "The expand-and-contract dance is operationally just four ordinary deploys, each leaving a usable system; none needs the others to be undone."
+    why: "The expand-and-contract dance is operationally just four ordinary deploys, each leaving a usable system; none needs the others to be undone."
   - text: "The four must run in one pipeline invocation to be atomic."
     why: "They are deliberately separate deploys over time, so the code can catch up between them. One atomic run would reintroduce the incompatible window."
   - text: "Each deploy must be reversible with a down migration before the next can run."
@@ -317,7 +317,6 @@ Two more rules make the whole thing practical. Every migration must be compatibl
 id: pl-t1
 title: "The migrate step, ordered and gated"
 folder: /home/learner/lab/pl-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pl-t1
@@ -411,7 +410,6 @@ checks:
 id: pl-t2
 title: "Safe under automation"
 folder: /home/learner/lab/pl-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pl-t2
@@ -505,7 +503,6 @@ checks:
 id: pl-t3
 title: "Compatible, split, and sequenced"
 folder: /home/learner/lab/pl-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pl-t3

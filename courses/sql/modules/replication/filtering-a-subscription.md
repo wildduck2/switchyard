@@ -1469,7 +1469,7 @@ question: A publication has a row filter on a column that is not part of the tab
 options:
   - text: UPDATE and DELETE on that table, on the publisher, as soon as the publication exists
     correct: true
-    explain: The check runs in the publisher's executor before the statement touches a row, so it fails whether or not anything is subscribed. INSERT keeps working, because an insert carries the whole new row and there is no old row whose filter value has to be known.
+    why: The check runs in the publisher's executor before the statement touches a row, so it fails whether or not anything is subscribed. INSERT keeps working, because an insert carries the whole new row and there is no old row whose filter value has to be known.
   - text: Nothing, until a subscription is created
     why: A publication is a catalog row and the check reads it. No connection or subscriber is involved.
   - text: The apply worker on the subscriber, which stops with an error
@@ -1484,7 +1484,7 @@ question: A row is updated on the publisher from an amount of 20 to an amount of
 options:
   - text: It inserts the row
     correct: true
-    explain: The filter is evaluated against both versions of the row. Old false and new true means the change is transformed into an insert, because there is nothing on the subscriber to update. The reverse case, old true and new false, is transformed into a delete.
+    why: The filter is evaluated against both versions of the row. Old false and new true means the change is transformed into an insert, because there is nothing on the subscriber to update. The reverse case, old true and new false, is transformed into a delete.
   - text: It updates the row and reports an update_missing conflict
     why: That is what would happen if the update were sent as an update. The transformation exists precisely so that it is not.
   - text: Nothing, because the row was not in the subset when the update began
@@ -1499,7 +1499,7 @@ question: A publication's filter is widened from amount over 200 to amount over 
 options:
   - text: Nothing ever brings them, and no error says so
     correct: true
-    explain: REFRESH PUBLICATION compares the list of tables, not the contents of them, and a table already in pg_subscription_rel is not re-copied. Changes from then on do follow the new filter, so the subscription looks healthy and has a permanent hole the size of the rows the old filter excluded.
+    why: REFRESH PUBLICATION compares the list of tables, not the contents of them, and a table already in pg_subscription_rel is not re-copied. Changes from then on do follow the new filter, so the subscription looks healthy and has a permanent hole the size of the rows the old filter excluded.
   - text: The refresh copies them, which is what a refresh is for
     why: A refresh copies tables that are new to the subscription. An existing table is left exactly as it is.
   - text: They arrive the next time each of them is updated
@@ -1514,7 +1514,7 @@ question: A subscriber's table is missing a column that the publication's column
 options:
   - text: The apply worker errors with a line naming the missing replicated column, and the subscription stops making progress
     correct: true
-    explain: The error is logged on the subscriber with the CONTEXT line every apply error has, the worker exits and retries, and nothing else in that subscription is applied in the meantime. Adding the column back repairs it within one retry interval with no other action.
+    why: The error is logged on the subscriber with the CONTEXT line every apply error has, the worker exits and retries, and nothing else in that subscription is applied in the meantime. Adding the column back repairs it within one retry interval with no other action.
   - text: The column is silently dropped and the rest of the row is applied
     why: That is what MySQL does with a replica whose table has fewer columns. Postgres refuses the row.
   - text: The publisher stops publishing the table
@@ -1529,7 +1529,7 @@ question: Two publications in a subscription both publish the same table. One ha
 options:
   - text: All of them, because the filters are combined with OR and no filter is always true
     correct: true
-    explain: Filters for one table across the publications a subscription names are ORed, so the publication without one makes the other irrelevant. There is no AND form, so two conditions have to be written into one filter.
+    why: Filters for one table across the publications a subscription names are ORed, so the publication without one makes the other irrelevant. There is no AND form, so two conditions have to be written into one filter.
   - text: Only the rows matching the filter, because the strictest condition wins
     why: Nothing in logical replication intersects filters. The permissive publication decides the outcome.
   - text: The subscription is refused, because the two publications disagree
@@ -1544,7 +1544,7 @@ question: What does an UPDATE to a column that is NOT in the publication's colum
 options:
   - text: It performs an update that writes the columns it already had, and counts it
     correct: true
-    explain: A column list limits what is sent, not which changes are sent. Every update to a published row produces a record, and the subscriber applies the listed columns, so n_tup_upd rises for a write that changed nothing.
+    why: A column list limits what is sent, not which changes are sent. Every update to a published row produces a record, and the subscriber applies the listed columns, so n_tup_upd rises for a write that changed nothing.
   - text: Nothing at all, because no published column changed
     why: There is no change detection. The decoder does not compare the old and new values of the listed columns.
   - text: It errors, because the change mentions a column the subscriber was not sent
@@ -1559,7 +1559,7 @@ question: A migration tries to drop a column on the publisher and the DDL is ref
 options:
   - text: Change the publication's column list so it no longer names the column, then drop it
     correct: true
-    explain: A column list is a recorded dependency, like a view's. ALTER PUBLICATION SET TABLE with a list that leaves the column out removes the dependency, and the DDL then runs. Doing it in that order also means the subscriber stops being sent a column that is about to vanish.
+    why: A column list is a recorded dependency, like a view's. ALTER PUBLICATION SET TABLE with a list that leaves the column out removes the dependency, and the DDL then runs. Doing it in that order also means the subscriber stops being sent a column that is about to vanish.
   - text: Use DROP COLUMN with CASCADE, as the hint suggests
     why: The CASCADE drops the publication, which on a server with a subscriber attached is a much larger event than the column drop.
   - text: Drop the subscription first, since the dependency comes from it
@@ -1574,7 +1574,7 @@ question: A MySQL replica is filtering a table out with CHANGE REPLICATION FILTE
 options:
   - text: They match exactly, because a filtered transaction is still received and recorded as executed
     correct: true
-    explain: MySQL filters on the receiving side, so the bytes cross the network, the transaction is recorded under the source's identifier, and the rows are applied as nothing. Comparing the two servers' transaction sets therefore says nothing about whether their data matches.
+    why: MySQL filters on the receiving side, so the bytes cross the network, the transaction is recorded under the source's identifier, and the rows are applied as nothing. Comparing the two servers' transaction sets therefore says nothing about whether their data matches.
   - text: The replica is behind by one transaction for every filtered change
     why: Nothing is left outstanding. A filtered transaction is complete as far as the applier is concerned.
   - text: The source never records transactions a replica will filter
@@ -1589,7 +1589,7 @@ question: A publication has a row filter, and somebody runs TRUNCATE on the publ
 options:
   - text: Empty, including the rows the filter would never have sent
     correct: true
-    explain: A truncate is a statement about the table rather than a row change, so there are no rows for the decoder to evaluate the filter against. If the subscriber's table is a subset you care about, a truncate on the publisher takes all of it.
+    why: A truncate is a statement about the table rather than a row change, so there are no rows for the decoder to evaluate the filter against. If the subscriber's table is a subset you care about, a truncate on the publisher takes all of it.
   - text: Only the rows matching the filter are removed
     why: The filter is never consulted. There is no row-by-row decision to make.
   - text: Unchanged, because a truncate is not published
@@ -1602,7 +1602,6 @@ options:
 id: fs-filter
 title: A publication that carries some of the rows
 folder: /home/learner/lab/fs-filter
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fs-filter
   rm -f /home/learner/lab/fs-filter/filter.txt /home/learner/lab/fs-filter/copied.txt /home/learner/lab/fs-filter/refused.txt /home/learner/lab/fs-filter/moved.txt
@@ -1672,7 +1671,6 @@ checks:
 id: fs-columns
 title: A publication that carries some of the columns
 folder: /home/learner/lab/fs-columns
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fs-columns
   rm -f /home/learner/lab/fs-columns/list.txt /home/learner/lab/fs-columns/default.txt /home/learner/lab/fs-columns/refused.txt /home/learner/lab/fs-columns/missing.txt
@@ -1744,7 +1742,6 @@ checks:
 id: fs-change
 title: Changing a filter, and what that does not fix
 folder: /home/learner/lab/fs-change
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fs-change
   rm -f /home/learner/lab/fs-change/narrowed.txt /home/learner/lab/fs-change/hole.txt /home/learner/lab/fs-change/truncated.txt /home/learner/lab/fs-change/ored.txt

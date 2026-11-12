@@ -82,7 +82,8 @@ function RecentLog() {
  * stays a single line, and the dock has no link to the page it is on.
  *
  * `req` is the sandbox of the lesson around the dock: "Open the sandbox page" carries it there, so
- * the page starts that sandbox and leads back to the lesson.
+ * the page starts that sandbox and leads back to the lesson. When it names a shell, the dock shows
+ * that shell's terminals, one per node.
  */
 export function TerminalDock({
   onClose,
@@ -103,7 +104,9 @@ export function TerminalDock({
   const [tab, setTab] = useState(() => savedNode())
   const nodes = sb.sandbox.nodes.map((n) => n.n)
   const node = nodes.includes(tab) ? tab : 1
-  const term = termId(node)
+  // the shell the lesson names has a terminal of its own; the profile's stays open behind it
+  const shell = req?.shell
+  const term = termId(node, shell)
   const busy = sb.sandbox.phase === "resetting" || sb.sandbox.phase === "starting" || sb.sandbox.phase === "building"
   const reset = (mode: "soft" | "hard") => runner.reset(mode).catch(() => {})
   const copy = resetCopy(sb.profile, !!sb.sandbox.addons?.some((a) => a.name === "docker"))
@@ -112,7 +115,7 @@ export function TerminalDock({
     setTab(n)
     saveNode(n)
     editorStore.hide()
-    terminalFocus.ask(termId(n))
+    terminalFocus.ask(termId(n, shell))
   }
 
   // "Run" on a code block switches to the node it runs on, whose terminal it types into

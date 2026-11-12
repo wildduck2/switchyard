@@ -1135,7 +1135,7 @@ question: "What does an operator class contain?"
 options:
   - text: "A statement of which operators play which roles for one access method, and which support functions it may call, with no code of its own"
     correct: true
-    explain: "The class is a set of catalog rows. Everything it points at was written beforehand as an ordinary operator or function."
+    why: "The class is a set of catalog rows. Everything it points at was written beforehand as an ordinary operator or function."
   - text: "The comparison code the index method calls while walking a page"
     why: "The comparison is a separate function that already existed. The class only says which function it is."
   - text: "A copy of the operators it names, specialised for the index method"
@@ -1149,7 +1149,7 @@ question: "What is a strategy number?"
 options:
   - text: "A role defined by the access method, which the class fills with one of your operators"
     correct: true
-    explain: "For a btree the five roles are the five comparisons in order. Another method defines its own roles and its own numbers."
+    why: "For a btree the five roles are the five comparisons in order. Another method defines its own roles and its own numbers."
   - text: "A fixed meaning across all index methods, so number three is always equality"
     why: "Only within one method. The same number means something different to GiST or SP-GiST."
   - text: "The order in which the index evaluates the operators in a condition"
@@ -1163,7 +1163,7 @@ question: "Why does a btree class name a comparison function as well as five ope
 options:
   - text: "The operators are how a query is matched to the index, and the function is what the method calls to do the comparing"
     correct: true
-    explain: "Comparing two keys with three operators would be three calls where one three way comparison will do."
+    why: "Comparing two keys with three operators would be three calls where one three way comparison will do."
   - text: "The function is a fallback for when the operators are missing"
     why: "Both are required. They do different jobs rather than standing in for each other."
   - text: "The function is what the planner reads to estimate how many rows will match"
@@ -1177,7 +1177,7 @@ question: "Why could the statistics collector not gather a histogram for the col
 options:
   - text: "Building a histogram means sorting a sample, and the collector looks for the comparison in an operator class"
     correct: true
-    explain: "It recorded the null fraction and the average width, which need no comparison, and nothing else."
+    why: "It recorded the null fraction and the average width, which need no comparison, and nothing else."
   - text: "The column had no index, and statistics are gathered from indexes"
     why: "Statistics are gathered from the table. The index was a consequence of the class, not the cause."
   - text: "The type was too new for the collector to have seen it"
@@ -1191,7 +1191,7 @@ question: "The class is in place and a built in maximum over the type is still r
 options:
   - text: "A minimum and a maximum are aggregates, and the server does not derive one from a class"
     correct: true
-    explain: "You write the aggregate yourself. What the class buys is that the aggregate can then name a sort operator and be rewritten as an index scan."
+    why: "You write the aggregate yourself. What the class buys is that the aggregate can then name a sort operator and be rewritten as an index scan."
   - text: "The class is missing the support function a maximum needs"
     why: "No support function produces an aggregate. The aggregate is a separate object."
   - text: "The operators are over the wrong pair of types for an aggregate"
@@ -1205,7 +1205,7 @@ question: "After the class existed, a range over the type was still estimated at
 options:
   - text: "A restriction estimator on the operator, which is a separate promise from the class"
     correct: true
-    explain: "The class made the histogram possible. Reading it is the estimator job, and with no estimator the planner falls back to half."
+    why: "The class made the histogram possible. Reading it is the estimator job, and with no estimator the planner falls back to half."
   - text: "A second analyze, because the statistics were stale"
     why: "The histogram was already there. Nothing was reading it."
   - text: "A support function for estimating, which belongs in the class"
@@ -1219,7 +1219,7 @@ question: "The equality was declared able to be the condition of a hash join, an
 options:
   - text: "A hash operator class, because the promise was that a hash function exists and only a hash class provides one"
     correct: true
-    explain: "A btree class carries a three way comparison. Hashing is a different method with a different support function."
+    why: "A btree class carries a three way comparison. Hashing is a different method with a different support function."
   - text: "Removing the hash declaration from the operator"
     why: "That would avoid the failure by giving up the hash join, not fix it."
   - text: "Adding the equality to the btree family a second time"
@@ -1233,7 +1233,7 @@ question: "A class is created with less than and greater than in each other role
 options:
   - text: "Nothing is refused, and a scan through that class returns no rows where the real answer is hundreds"
     correct: true
-    explain: "The server can check that your operators exist and that their types line up. What they mean is beyond it."
+    why: "The server can check that your operators exist and that their types line up. What they mean is beyond it."
   - text: "The create statement is refused, because the server verifies the operators against the comparison function"
     why: "There is no such verification. The statement is accepted as written."
   - text: "The index is built in the wrong order, so it has to be rebuilt"
@@ -1247,7 +1247,7 @@ question: "What does an operator family hold that a class does not?"
 options:
   - text: "Operators and support functions for pairs of types, including types no class in the family mentions"
     correct: true
-    explain: "That is how an index over one integer width answers a condition against another, with no cast on the column."
+    why: "That is how an index over one integer width answers a condition against another, with no cast on the column."
   - text: "The default flag that decides which class an index uses"
     why: "That flag is a column on the class row."
   - text: "The access method the comparison belongs to"
@@ -1260,7 +1260,6 @@ options:
 id: p-oc-class
 title: "An operator class as one statement"
 folder: /home/learner/lab/opc-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/opc-1
   rm -f /home/learner/lab/opc-1/before.txt /home/learner/lab/opc-1/class.txt /home/learner/lab/opc-1/works.txt /home/learner/lab/opc-1/stats.txt
@@ -1538,7 +1537,6 @@ checks:
 id: p-oc-estimates
 title: "Estimates, joins and a class that lies"
 folder: /home/learner/lab/opc-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/opc-2
   rm -f /home/learner/lab/opc-2/est.txt /home/learner/lab/opc-2/joins.txt /home/learner/lab/opc-2/wrong.txt /home/learner/lab/opc-2/clean.txt
@@ -1820,7 +1818,6 @@ checks:
 id: p-oc-families
 title: "Families, a cross type comparison and the other engines"
 folder: /home/learner/lab/opc-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/opc-3
   rm -f /home/learner/lab/opc-3/family.txt /home/learner/lab/opc-3/support.txt /home/learner/lab/opc-3/cross.txt /home/learner/lab/opc-3/engines.txt

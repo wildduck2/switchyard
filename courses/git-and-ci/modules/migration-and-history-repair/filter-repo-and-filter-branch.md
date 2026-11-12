@@ -662,16 +662,12 @@ solution: |
 id: frb-why-a-fresh-clone
 question: "`git filter-repo` refuses to rewrite the repository it is run in unless that repository is a fresh clone. What is the refusal actually protecting?"
 options:
-  - id: a
-    text: "The old history: a rewrite writes new objects and deletes the originals, so the only reliable undo is the repository the clone came from, which still exists untouched"
+  - text: "The old history: a rewrite writes new objects and deletes the originals, so the only reliable undo is the repository the clone came from, which still exists untouched"
     correct: true
-  - id: b
-    text: "The remote: without the check a rewrite would push its new history to `origin` automatically"
-  - id: c
-    text: "Performance: filter-repo needs a freshly packed repository to run at the speed it advertises, and refuses rather than run slowly"
-  - id: d
-    text: "The index: a rewrite cannot run while a working tree has uncommitted changes, and a fresh clone is the simplest way to guarantee there are none"
-explanation: |
+  - text: "The remote: without the check a rewrite would push its new history to `origin` automatically"
+  - text: "Performance: filter-repo needs a freshly packed repository to run at the speed it advertises, and refuses rather than run slowly"
+  - text: "The index: a rewrite cannot run while a working tree has uncommitted changes, and a fresh clone is the simplest way to guarantee there are none"
+explain: |
   The check is about recovery. A rewrite in place destroys the original objects, and the usual safety nets — the reflog, the stash, other worktrees, a second remote — are either destroyed with them or are exactly what makes a repository not a fresh clone. By insisting on a clone, filter-repo guarantees there is an untouched copy to compare against and to start over from. It also removes the `origin` remote afterwards, which is the opposite of pushing automatically: republication is a separate, deliberate step. `--force` overrides the check and is reasonable only in a repository you made minutes ago for this purpose.
 ```
 
@@ -679,16 +675,12 @@ explanation: |
 id: frb-the-tag-that-pins
 question: "After `git filter-branch`, deleting every ref under `refs/original`, expiring all reflogs and running `git gc --prune=now`, `data/big.bin` is still reachable and the pack has not shrunk. Why?"
 options:
-  - id: a
-    text: "The annotated tag was not rewritten, so it still points at a pre-rewrite commit, and that commit's ancestry keeps every old object reachable"
+  - text: "The annotated tag was not rewritten, so it still points at a pre-rewrite commit, and that commit's ancestry keeps every old object reachable"
     correct: true
-  - id: b
-    text: "`git gc` never removes blobs that were ever part of a pack, only loose objects"
-  - id: c
-    text: "The index filter removed the path from the trees but left the blob attached to the commits themselves, where no cleanup can reach it"
-  - id: d
-    text: "Reflog expiry does not apply to remote-tracking refs, and the clone's `origin/main` still holds the old history"
-explanation: |
+  - text: "`git gc` never removes blobs that were ever part of a pack, only loose objects"
+  - text: "The index filter removed the path from the trees but left the blob attached to the commits themselves, where no cleanup can reach it"
+  - text: "Reflog expiry does not apply to remote-tracking refs, and the clone's `origin/main` still holds the old history"
+explain: |
   Garbage collection removes what nothing points at, and something still points at the old history: `refs/tags/v1`. filter-branch rewrote the commit the tag names but not the tag object, which it warns about in two lines buried among the progress output and which `--tag-name-filter cat` would have fixed. One unrewritten ref is enough to keep an entire ancestry — and every blob in it — alive. Walking `--branches --remotes` finds the capture file zero times while walking `v1` finds it once, which is how you locate the ref that is holding on.
 ```
 
@@ -696,16 +688,12 @@ explanation: |
 id: frb-reading-the-analysis
 question: "`path-all-sizes.txt` reports `data/big.bin` at 200000 unpacked and 200074 packed, deleted 2026-05-19. What do those numbers promise about a rewrite that removes the path?"
 options:
-  - id: a
-    text: "Nothing exact: they describe the accumulated size of every version of that path under the current packing, and the report's own caveats explain that removing one blob can change how others are stored"
+  - text: "Nothing exact: they describe the accumulated size of every version of that path under the current packing, and the report's own caveats explain that removing one blob can change how others are stored"
     correct: true
-  - id: b
-    text: "That the repository will shrink by exactly 200074 bytes, which is why the packed figure is given separately"
-  - id: c
-    text: "That the path is currently in the working tree at 200000 bytes and would be deleted from it"
-  - id: d
-    text: "That the blob is stored uncompressed, since the packed figure is larger than the unpacked one"
-explanation: |
+  - text: "That the repository will shrink by exactly 200074 bytes, which is why the packed figure is given separately"
+  - text: "That the path is currently in the working tree at 200000 bytes and would be deleted from it"
+  - text: "That the blob is stored uncompressed, since the packed figure is larger than the unpacked one"
+explain: |
   The report ranks candidates; it does not forecast. Packed size is what the current packing happens to produce, and this blob is a chain of digests that does not compress, which is why its packed figure is slightly larger than its contents. Deleting a blob can make another blob that was stored as a delta against it bigger, and de-duplication means the sum of the packed sizes can exceed the repository. The date column is the useful part for choosing: `<present>` means the path is still at some tip, and a date means nothing refers to it any more, which makes it the cheapest kind of thing to remove.
 ```
 
@@ -713,15 +701,11 @@ explanation: |
 id: frb-why-filter-branch-is-slow
 question: "The manual calls filter-branch's performance glacially slow and says a backward-compatible implementation can never be fast. What is the structural reason, and why does the manual treat it as a safety problem too?"
 options:
-  - id: a
-    text: "It checks out every commit as it existed, so the cost scales with commits times files rather than with the blobs that actually differ — and a rewrite that takes days is one nobody can afford to verify carefully and run again"
+  - text: "It checks out every commit as it existed, so the cost scales with commits times files rather than with the blobs that actually differ — and a rewrite that takes days is one nobody can afford to verify carefully and run again"
     correct: true
-  - id: b
-    text: "It is written in shell, and rewriting it in C would make it as fast as filter-repo without changing its interface"
-  - id: c
-    text: "It recompresses the pack after every commit, which is unavoidable because the commits must be written in order"
-  - id: d
-    text: "It is slow only with tree filters; an index filter is as fast as filter-repo and carries none of the hazards"
-explanation: |
+  - text: "It is written in shell, and rewriting it in C would make it as fast as filter-repo without changing its interface"
+  - text: "It recompresses the pack after every commit, which is unavoidable because the commits must be written in order"
+  - text: "It is slow only with tree filters; an index filter is as fast as filter-repo and carries none of the hazards"
+explain: |
   The manual's own example is 10^5 files and 10^5 commits producing 10^10 modifications even when each commit touched five files. The interface is the cause — a filter is a shell snippet applied to a checked-out tree — so no reimplementation that keeps the interface can avoid the cost. An index filter avoids the checkout and is much faster, which is why this lesson used one, but it is still a shell snippet with all the quoting and portability hazards the SAFETY section lists. The two problems compound: when a rewrite takes a weekend, a mistake discovered afterwards is one almost nobody repeats the work to fix.
 ```

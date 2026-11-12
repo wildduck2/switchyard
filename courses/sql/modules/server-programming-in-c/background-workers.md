@@ -1042,7 +1042,7 @@ question: What is a background worker?
 options:
   - text: A process the postmaster starts, running a function from a library of yours, with no client and no statement
     correct: true
-    explain: The process starts in your function and ends when it returns. Autovacuum, the logical replication launcher and parallel query workers are all of this kind.
+    why: The process starts in your function and ends when it returns. Autovacuum, the logical replication launcher and parallel query workers are all of this kind.
   - text: A thread inside a backend that runs while the backend waits
     why: The server has no threads. A worker is a separate process with its own memory and its own connection.
   - text: A connection the server opens to itself
@@ -1056,7 +1056,7 @@ question: Where may a worker be registered so that it exists for the life of the
 options:
   - text: In the entry point, while the postmaster is loading the libraries named in shared_preload_libraries
     correct: true
-    explain: That is the only place RegisterBackgroundWorker is legal, which is why such a worker needs the library in the preload setting and a restart.
+    why: That is the only place RegisterBackgroundWorker is legal, which is why such a worker needs the library in the preload setting and a restart.
   - text: In any session, with a function call
     why: A function call can register a dynamic worker, but a dynamic worker lasts as long as the worker does. The static registration is refused outside the postmaster.
   - text: With a row in a catalogue table
@@ -1070,7 +1070,7 @@ question: What are the first things a worker does before any other work?
 options:
   - text: Install handlers for the shutdown and reload signals, then unblock signals
     correct: true
-    explain: A worker starts with every signal blocked. Until it unblocks them nothing can interrupt it, including a request to shut down, and the handlers have to be in place before that happens.
+    why: A worker starts with every signal blocked. Until it unblocks them nothing can interrupt it, including a request to shut down, and the handlers have to be in place before that happens.
   - text: Connect to a database
     why: The connection comes after the signals. A worker that connects with signals still blocked cannot be asked to stop while it does it.
   - text: Start a transaction
@@ -1084,7 +1084,7 @@ question: Why does a worker have to call StartTransactionCommand and push a snap
 options:
   - text: Because a worker has no outer statement, so there is no transaction or snapshot to inherit
     correct: true
-    explain: A backend opens the transaction and takes the snapshot before our code is reached. A worker is reached first, so it makes them itself.
+    why: A backend opens the transaction and takes the snapshot before our code is reached. A worker is reached first, so it makes them itself.
   - text: Because SPI refuses to run without an explicit transaction
     why: SPI is happy inside the caller's transaction. The point is that a worker has no caller.
   - text: Because a worker runs as a different role
@@ -1098,7 +1098,7 @@ question: What does bgw_restart_time control?
 options:
   - text: How long the postmaster waits before starting the worker again after it exits with a status other than zero
     correct: true
-    explain: It is what happens after a failure, not a schedule. A worker that exits with zero has finished and is never restarted whatever the interval says.
+    why: It is what happens after a failure, not a schedule. A worker that exits with zero has finished and is never restarted whatever the interval says.
   - text: How often the worker is started, as a timetable
     why: Nothing in the structure is a timetable. A worker that wants to do something every two seconds writes the loop itself.
   - text: How long the worker may run before the postmaster stops it
@@ -1112,7 +1112,7 @@ question: A worker is terminated with pg_terminate_backend and its restart inter
 options:
   - text: It shuts down cleanly and is not started again
     correct: true
-    explain: The signal sets the shutdown flag, the loop sees it, and the worker exits with a status of zero. A clean exit means finished, so the interval does not apply.
+    why: The signal sets the shutdown flag, the loop sees it, and the worker exits with a status of zero. A clean exit means finished, so the interval does not apply.
   - text: It is started again five seconds later
     why: That is what happens after a crash. A terminated worker that handles the signal exits with zero, which the postmaster reads as finished.
   - text: It keeps running, because a worker cannot be terminated that way
@@ -1126,7 +1126,7 @@ question: What does max_worker_processes count?
 options:
   - text: Every background worker slot in the cluster, including the server's own workers and parallel query
     correct: true
-    explain: It is one fixed array sized at startup. The logical replication launcher holds one of them before any module registers anything.
+    why: It is one fixed array sized at startup. The logical replication launcher holds one of them before any module registers anything.
   - text: Workers per module
     why: There is no per module limit. One module can fill every slot.
   - text: Workers per database
@@ -1140,7 +1140,7 @@ question: What does a function that registers a worker at run time have to do th
 options:
   - text: Check whether a slot was free, and wait for the worker to start
     correct: true
-    explain: The dynamic registration returns false when every slot is taken, and it only puts the worker in a slot, so the function waits on the handle to turn it into a running process.
+    why: The dynamic registration returns false when every slot is taken, and it only puts the worker in a slot, so the function waits on the handle to turn it into a running process.
   - text: Load the library first
     why: The postmaster resolves the library and the symbol when it starts the worker. The registering backend needs neither.
   - text: Create the worker's database
@@ -1154,7 +1154,7 @@ question: What does MySQL have in place of a background worker?
 options:
   - text: The event scheduler, which runs SQL bodies on a timetable with no code of yours in the server
     correct: true
-    explain: An event is a row in a catalogue with an interval and a status. The scheduler is a thread in the server that runs the bodies that are due.
+    why: An event is a row in a catalogue with an interval and a status. The scheduler is a thread in the server that runs the bodies that are due.
   - text: A plugin interface for worker processes
     why: Its plugin interfaces are a fixed set, and none of them is a process of your own. There is no equivalent of registering a worker.
   - text: Nothing at all
@@ -1167,7 +1167,6 @@ options:
 id: p-bgw-worker
 title: "A worker of your own"
 folder: /home/learner/lab/bgw-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bgw-t1
   cd /home/learner/lab/bgw-t1
@@ -1662,7 +1661,6 @@ checks:
 id: p-bgw-slots
 title: "One job, and the slots"
 folder: /home/learner/lab/bgw-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bgw-t2
   cd /home/learner/lab/bgw-t2
@@ -2095,7 +2093,6 @@ checks:
 id: p-bgw-stop
 title: "Stopping, starting, and the other engines"
 folder: /home/learner/lab/bgw-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/bgw-t3
   cd /home/learner/lab/bgw-t3

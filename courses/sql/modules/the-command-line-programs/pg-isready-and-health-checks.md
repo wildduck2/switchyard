@@ -835,7 +835,7 @@ question: A check prints a line ending in the words rejecting connections. What 
 options:
   - text: One, and the server is up and answered the question, but it is not taking connections yet or any more
     correct: true
-    explain: Status one is the only answer that means the server itself said no, which happens while it is starting up and while it is shutting down, and it is the answer a load balancer should act on.
+    why: Status one is the only answer that means the server itself said no, which happens while it is starting up and while it is shutting down, and it is the answer a load balancer should act on.
   - text: Two, because a refusal is a kind of no answer
     why: Two is no answer at all, which is what a wrong port or a wrong socket directory gives while the server is perfectly healthy.
   - text: Three, because the check could not be completed
@@ -850,7 +850,7 @@ question: A probe reports status two against a machine where the server is runni
 options:
   - text: The socket directory given does not hold the server socket, or the port given is not even a number
     correct: true
-    explain: Status two means nobody answered, and the program validates nothing about the port, so a port of abc prints that word where the number goes and reports no response exactly as a dead server would.
+    why: Status two means nobody answered, and the program validates nothing about the port, so a port of abc prints that word where the number goes and reports no response exactly as a dead server would.
   - text: The role named on the command line does not exist on that server
     why: A complaint about the role is still an answer, so the check reports accepting connections and exits zero.
   - text: The database named on the command line does not exist on that server
@@ -865,7 +865,7 @@ question: Why does a check work against a cluster you have no account on?
 options:
   - text: Because it reads only the server reply to the startup packet, and an error about the role or the database is already proof a server is taking connections
     correct: true
-    explain: The program never gets as far as needing a password, which is what makes it safe in a health check with no credentials, and also why the role and database options can name things that were never created.
+    why: The program never gets as far as needing a password, which is what makes it safe in a health check with no credentials, and also why the role and database options can name things that were never created.
   - text: Because it connects as the operating system user, which every cluster trusts for local connections
     why: Local trust is a rule in the authentication file of this lab cluster and not a property of the program. The check works just as well where that rule does not exist.
   - text: Because it asks the postmaster rather than a backend, and the postmaster does not authenticate
@@ -880,7 +880,7 @@ question: A cluster with nothing wrong with it has millions of fatal lines in it
 options:
   - text: The check names no database, so the libraries ask for one named after the user, which does not exist, and naming an existing database such as postgres fixes it
     correct: true
-    explain: The failure arrives after the server has already made it clear it is taking connections, so the check succeeds and the log grows a line, which is why every health check should name a database that exists.
+    why: The failure arrives after the server has already made it clear it is taking connections, so the check succeeds and the log grows a line, which is why every health check should name a database that exists.
   - text: The check is being refused by the authentication file, and a rule for it fixes it
     why: Authentication succeeds. The log line is about the database, and it is written after the connection has been authenticated.
   - text: The quiet option suppresses the error on the client but not in the server, and dropping it fixes it
@@ -895,7 +895,7 @@ question: With connection logging set to log everything, one successful check le
 options:
   - text: The authorisation line carries the application name of the program, so checks can be counted and separated from application connections
     correct: true
-    explain: The program sets its own application name like any other client, which is how you find the monitoring box that is checking forty times a second because somebody wrote the interval in milliseconds.
+    why: The program sets its own application name like any other client, which is how you find the monitoring box that is checking forty times a second because somebody wrote the interval in milliseconds.
   - text: The first line names the role the check authenticated as, which is the role the check ran its query as
     why: There is no query. The program throws the connection away as soon as it has its answer.
   - text: The last line gives the time the server spent on the check, which is stable enough to alert on
@@ -910,7 +910,7 @@ question: A cluster has ten connection slots with three reserved for superusers,
 options:
   - text: Accepting connections, with status zero, while every further connection from the ordinary role is refused
     correct: true
-    explain: The reserved slots are what make this possible, and it is the reason a successful check is not a statement that the application can connect.
+    why: The reserved slots are what make this possible, and it is the reason a successful check is not a statement that the application can connect.
   - text: Rejecting connections, with status one, because the server is at its limit
     why: Status one is for a server that is starting up or shutting down. A full server still accepts connections, from whoever has a slot left.
   - text: No response, with status two, because the connection cannot be made
@@ -925,7 +925,7 @@ question: During a shutdown the check says rejecting connections while the contr
 options:
   - text: Neither, because one asks over the network what the server will accept and the other reads the pidfile in the data directory
     correct: true
-    explain: A load balancer wants the network answer so that it stops sending traffic, and a script waiting to start a new server wants the local one so that it knows when the directory is free.
+    why: A load balancer wants the network answer so that it stops sending traffic, and a script waiting to start a new server wants the local one so that it knows when the directory is free.
   - text: The control program, because it reads a pidfile that is only removed later and should not be trusted
     why: The pidfile is removed when the postmaster exits, and until then the postmaster really is running and finishing its work.
   - text: The check, because a server that is still running is still up
@@ -940,7 +940,7 @@ question: What is the one thing a wait loop around this program must have?
 options:
   - text: A bound, either a timeout around the loop or a counter inside it
     correct: true
-    explain: An unbounded loop against a server that will never come up is a job that hangs until somebody notices, and the check has its own timeout of three seconds that is part of every iteration as well.
+    why: An unbounded loop against a server that will never come up is a job that hangs until somebody notices, and the check has its own timeout of three seconds that is part of every iteration as well.
   - text: A sleep of at least five seconds between checks, so the server is not overloaded
     why: A check is one connection. The interval matters for log volume rather than for load, and the loop can be as tight as you like.
   - text: The quiet option, because the loop cannot read the status otherwise
@@ -955,7 +955,7 @@ question: What is the trap in using the SQLite shell as a health check for a dat
 options:
   - text: A query against a path that does not exist creates the file and reports success, so a typo in the path is a check that passes for ever
     correct: true
-    explain: Creating the file is what the library does when asked to open one that is not there, so the read only option is what a health check needs, and it refuses with a status of one and leaves nothing behind.
+    why: Creating the file is what the library does when asked to open one that is not there, so the read only option is what a health check needs, and it refuses with a status of one and leaves nothing behind.
   - text: The shell exits zero even when the file is corrupt, so the status cannot be trusted
     why: The integrity pragmas report what they find and the shell reports a real error on a file it cannot read.
   - text: A read only connection cannot run the integrity pragmas
@@ -968,7 +968,6 @@ options:
 id: ir-four
 title: The four answers and the noise
 folder: /home/learner/lab/ir-four
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ir-four
   rm -f /home/learner/lab/ir-four/status.txt /home/learner/lab/ir-four/noise.txt /home/learner/lab/ir-four/fatal.txt /home/learner/lab/ir-four/logged.txt
@@ -1053,7 +1052,6 @@ checks:
 id: ir-limits
 title: What a yes does not prove
 folder: /home/learner/lab/ir-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ir-limits
   rm -f /home/learner/lab/ir-limits/full.txt /home/learner/lab/ir-limits/ready.txt /home/learner/lab/ir-limits/count.txt /home/learner/lab/ir-limits/state.txt
@@ -1115,7 +1113,6 @@ checks:
 id: ir-down
 title: A shutdown, and two other engines
 folder: /home/learner/lab/ir-down
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ir-down
   rm -f /home/learner/lab/ir-down/down.txt /home/learner/lab/ir-down/gone.txt /home/learner/lab/ir-down/up.txt /home/learner/lab/ir-down/others.txt

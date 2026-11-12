@@ -1690,7 +1690,6 @@ practical:
             TRUNCATE TABLE
             exit 0
             0|2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-tr/one
         rm -f catalogue.txt returns.txt rowvars.txt limits.txt
@@ -1943,7 +1942,6 @@ practical:
             s_part_a|0
             s_part_b|0
             2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-tr/two
         rm -f level.txt nothing.txt transition.txt order.txt
@@ -2247,7 +2245,6 @@ practical:
             CONTEXT:  PL/pgSQL function v_guard() line 3 at RAISE
             exit 1
             3
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-tr/three
         rm -f writable.txt instead.txt returned.txt audit.txt
@@ -2668,7 +2665,6 @@ practical:
             ALTER TABLE public.x_src DISABLE TRIGGER ALL;
             ALTER TABLE public.x_src ENABLE TRIGGER ALL;
             50|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-tr/four
         rm -f deferral.txt rule.txt

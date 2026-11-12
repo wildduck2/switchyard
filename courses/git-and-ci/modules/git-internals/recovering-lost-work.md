@@ -437,16 +437,12 @@ solution: |
 id: lost-what-reset-destroys
 question: "`git reset --hard` is routinely called dangerous, yet the two commits it dropped here came back in one command. What does it actually destroy?"
 options:
-  - id: a
-    text: "Uncommitted changes in the working tree and index — the commits survive, because they are objects the reflog still names"
+  - text: "Uncommitted changes in the working tree and index — the commits survive, because they are objects the reflog still names"
     correct: true
-  - id: b
-    text: "The commits, which is why the reflog has to rebuild them"
-  - id: c
-    text: "Nothing at all; `--hard` only moves the branch pointer"
-  - id: d
-    text: "The reflog entries for the branch, which is why you must act quickly"
-explanation: |
+  - text: "The commits, which is why the reflog has to rebuild them"
+  - text: "Nothing at all; `--hard` only moves the branch pointer"
+  - text: "The reflog entries for the branch, which is why you must act quickly"
+explain: |
   A commit is an object, and `reset` only writes a new value into a branch file — the object is untouched and the reflog records where the branch was. Uncommitted work is different in kind: it was never written to the object store, so there is nothing to recover and no record that it existed. That is the real danger, and committing turns it into the safe case.
 ```
 
@@ -454,16 +450,12 @@ explanation: |
 id: lost-no-reflogs-flag
 question: "Why does `git fsck --unreachable` need `--no-reflogs` to be useful here?"
 options:
-  - id: a
-    text: "Without it, reflog entries count as reachable, so anything the reflog still names is left out of the list"
+  - text: "Without it, reflog entries count as reachable, so anything the reflog still names is left out of the list"
     correct: true
-  - id: b
-    text: "Without it, `fsck` refuses to run on a repository with reflogs"
-  - id: c
-    text: "`--no-reflogs` makes the search faster by skipping log files"
-  - id: d
-    text: "It deletes the reflogs first, which is what exposes the objects"
-explanation: |
+  - text: "Without it, `fsck` refuses to run on a repository with reflogs"
+  - text: "`--no-reflogs` makes the search faster by skipping log files"
+  - text: "It deletes the reflogs first, which is what exposes the objects"
+explain: |
   Reachability includes the reflogs by default, and that is usually what you want — it is why `git gc` does not eat a commit you orphaned this morning. When you are hunting for lost work, it hides the answer instead, because the thing you are looking for is often still named by a reflog entry. `--no-reflogs` asks the stricter question; it changes nothing on disk.
 ```
 
@@ -471,16 +463,12 @@ explanation: |
 id: lost-stash-shape
 question: "You have two unreachable commits from a dropped stash. How do you tell the stash commit from the index commit?"
 options:
-  - id: a
-    text: "The stash commit has two parents and a subject beginning `On <branch>:`; the index commit has one parent and a subject beginning `index on`"
+  - text: "The stash commit has two parents and a subject beginning `On <branch>:`; the index commit has one parent and a subject beginning `index on`"
     correct: true
-  - id: b
-    text: "The stash commit is the newer of the two by committer date"
-  - id: c
-    text: "The index commit has no tree"
-  - id: d
-    text: "Only the stash commit is listed by `git fsck`; the index commit is hidden"
-explanation: |
+  - text: "The stash commit is the newer of the two by committer date"
+  - text: "The index commit has no tree"
+  - text: "Only the stash commit is listed by `git fsck`; the index commit is hidden"
+explain: |
   `git stash push` writes a commit for the index as it stood, then a commit whose first parent is HEAD and whose second parent is that index commit — and that two-parent shape is what `git stash store` checks when it decides whether a commit is "stash-like". The subjects are a quicker tell, and `git show --stat` confirms you have the one with your work in it.
 ```
 
@@ -488,15 +476,11 @@ explanation: |
 id: lost-dangling-vs-unreachable
 question: "`git fsck` reports four unreachable objects but only one dangling commit. What is the difference?"
 options:
-  - id: a
-    text: "Dangling means unreachable and not reached by any other unreachable object — the roots of the lost graph, rather than everything in it"
+  - text: "Dangling means unreachable and not reached by any other unreachable object — the roots of the lost graph, rather than everything in it"
     correct: true
-  - id: b
-    text: "Dangling objects are corrupt; unreachable ones are merely unused"
-  - id: c
-    text: "Dangling counts only commits; unreachable counts only blobs and trees"
-  - id: d
-    text: "Dangling objects are already scheduled for deletion; unreachable ones are not"
-explanation: |
+  - text: "Dangling objects are corrupt; unreachable ones are merely unused"
+  - text: "Dangling counts only commits; unreachable counts only blobs and trees"
+  - text: "Dangling objects are already scheduled for deletion; unreachable ones are not"
+explain: |
   Both describe perfectly valid objects nothing names. "Unreachable" is the whole set, including the trees and blobs hanging under a lost commit; "dangling" is the subset you would actually start from, which is why `git fsck --lost-found` writes those and not the rest. Neither word means damaged — `fsck` reports corruption separately, and loudly.
 ```

@@ -863,7 +863,6 @@ checks:
     run: cd /home/learner/lab/sc-lab/count && test -s rows.txt && cat rows.txt
     expect: |
       1000
-timeout: 300
 solution: |
   cd /home/learner/lab/sc-lab/count
   rm -f ctx.txt on.txt off.txt rows.txt
@@ -923,7 +922,6 @@ checks:
     run: cd /home/learner/lab/sc-lab/scope && test -s bad.txt && cat bad.txt
     expect: |
       invalid value for parameter "synchronous_commit": "bogus"
-timeout: 300
 solution: |
   cd /home/learner/lab/sc-lab/scope
   rm -f tx.txt role.txt db.txt bad.txt
@@ -979,7 +977,6 @@ checks:
     run: cd /home/learner/lab/sc-lab/wait && test -s after.txt && cat after.txt
     expect: |
       1
-timeout: 300
 solution: |
   cd /home/learner/lab/sc-lab/wait
   rm -f stand.txt wait.txt warn.txt after.txt ins.out

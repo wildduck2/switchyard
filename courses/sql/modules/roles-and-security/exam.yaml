@@ -1707,7 +1707,6 @@ practical:
           run: cd /home/learner/lab/exam-rs/one && test -s dropped.txt && cat dropped.txt
           expect: |
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rs/one
         rm -f nologin.txt inherit.txt blocked.txt dropped.txt pg.log
@@ -1779,7 +1778,6 @@ practical:
           expect: |
             2
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rs/two
         rm -f acl.txt cols.txt count.txt revoked.txt pg.log
@@ -1851,7 +1849,6 @@ practical:
             5
             0
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rs/three
         rm -f empty.txt each.txt widened.txt trunc.txt pg.log
@@ -1932,7 +1929,6 @@ practical:
           expect: |
             0
             1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rs/four
         rm -f refusals.txt invariants.txt audit.txt rolled.txt pg.log b1.log

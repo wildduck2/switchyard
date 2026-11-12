@@ -1,0 +1,20 @@
+name: linux-logins
+title: Login records
+description: >-
+  wtmpdb and lastlog2, for the Linux course's login records lesson: `last`, `wtmpdb` and `lastlog2`,
+  and the PAM modules that write each login into their databases, which Ubuntu 26.04 leaves out.
+  The lab machine boots with wtmpdb's boot record on. Under 1 MB on disk.
+install: |
+  echo "Installing wtmpdb and lastlog2"
+  # 26.04 has no last, lastb or lastlog: the wtmp and lastlog files gave way to wtmpdb's and
+  # lastlog2's SQLite databases, which are in universe and in no task. Their PAM modules write each
+  # interactive login, and wtmpdb-update-boot.service each boot, in the lab machine. Their installs
+  # add the modules' lines to /etc/pam.d/common-session through pam-auth-update, which their
+  # removes take out again, and enable that service, which the node's PID 1 never runs
+  packages install wtmpdb libpam-wtmpdb lastlog2 libpam-lastlog2
+remove: |
+  # lastlog2's purge leaves its database, and with it the folder it is in, so the database goes
+  # first; libwtmpdb0's purge deletes wtmpdb's
+  rm -f /var/lib/lastlog/lastlog2.db
+  packages remove wtmpdb libpam-wtmpdb lastlog2 libpam-lastlog2
+ready: { run: 'command -v last && command -v lastlog2', timeout: 60 }

@@ -317,13 +317,13 @@ question: An index exists on `email` and the query says `WHERE lower(email) = 'a
 options:
   - text: "The index holds the values of the column and the condition is about the values of a function of the column"
     correct: true
-    explain: "Those are different sets of values, so there is nothing in the index to look up."
+    why: "Those are different sets of values, so there is nothing in the index to look up."
   - text: "The function makes the comparison case-insensitive, which no index supports"
-    explain: "An index over the lowercased value supports it perfectly."
+    why: "An index over the lowercased value supports it perfectly."
   - text: "The planner estimated too many matching rows"
-    explain: "The index is not a candidate at all here."
+    why: "The index is not a candidate at all here."
   - text: "The index would need to be rebuilt first"
-    explain: "The index is current; it simply holds the wrong values for this question."
+    why: "The index is current; it simply holds the wrong values for this question."
 ```
 
 ```quiz
@@ -332,13 +332,13 @@ question: What does a query need for an index on `lower(email)` to apply?
 options:
   - text: "The same expression in the query, compared on its parsed form"
     correct: true
-    explain: "Whitespace does not matter, but the function and its arguments must be the same."
+    why: "Whitespace does not matter, but the function and its arguments must be the same."
   - text: "Any function applied to the same column"
-    explain: "An index over one function says nothing about another."
+    why: "An index over one function says nothing about another."
   - text: "The expression written with identical text, character for character"
-    explain: "Matching is on the parsed expression, so formatting is irrelevant."
+    why: "Matching is on the parsed expression, so formatting is irrelevant."
   - text: "A condition on the column itself, which the server rewrites"
-    explain: "Nothing rewrites a condition on the column into a condition on the function."
+    why: "Nothing rewrites a condition on the column into a condition on the function."
 ```
 
 ```quiz
@@ -347,13 +347,13 @@ question: Why must an index expression be immutable?
 options:
   - text: "The value is computed when the row is written and never recomputed, so an expression that could change its answer would leave the index wrong"
     correct: true
-    explain: "Nothing would detect the disagreement; queries would simply return wrong results."
+    why: "Nothing would detect the disagreement; queries would simply return wrong results."
   - text: "Immutable functions are faster"
-    explain: "Speed is not the reason; correctness is."
+    why: "Speed is not the reason; correctness is."
   - text: "The planner cannot cost a volatile function"
-    explain: "It can, and does, for functions in an ordinary condition."
+    why: "It can, and does, for functions in an ordinary condition."
   - text: "Only immutable functions can be inlined"
-    explain: "Inlining depends on the function body, not the volatility label."
+    why: "Inlining depends on the function body, not the volatility label."
 ```
 
 ```quiz
@@ -362,13 +362,13 @@ question: Why is `created_at::timestamptz` refused in an index expression while 
 options:
   - text: "The first uses the session time zone, which makes it stable rather than immutable; the second consults nothing outside the row"
     correct: true
-    explain: "Stable means constant within one statement, which is a weaker promise than immutable."
+    why: "Stable means constant within one statement, which is a weaker promise than immutable."
   - text: "Casts to a time zone aware type are never indexable"
-    explain: "A column already of that type can be indexed directly."
+    why: "A column already of that type can be indexed directly."
   - text: "The first produces a larger value"
-    explain: "Size has nothing to do with it."
+    why: "Size has nothing to do with it."
   - text: "The second is not really a function call"
-    explain: "It is; it is simply an immutable one."
+    why: "It is; it is simply an immutable one."
 ```
 
 ```quiz
@@ -377,13 +377,13 @@ question: What else does creating an expression index give you?
 options:
   - text: "Statistics for the expression, stored under the index name, which replace a fixed guess in the planner's estimates"
     correct: true
-    explain: "That can change plans elsewhere in the query, not only the access path."
+    why: "That can change plans elsewhere in the query, not only the access path."
   - text: "Nothing; statistics are only ever collected for columns"
-    explain: "The lesson reads them out of the statistics view by index name."
+    why: "The lesson reads them out of the statistics view by index name."
   - text: "A cached result for each distinct value"
-    explain: "There is no result cache involved."
+    why: "There is no result cache involved."
   - text: "Automatic rewriting of conditions on the column into conditions on the expression"
-    explain: "No such rewriting happens."
+    why: "No such rewriting happens."
 ```
 
 ```quiz
@@ -392,13 +392,13 @@ question: What does a unique index on `lower(email)` enforce?
 options:
   - text: "That no two rows have the same email once lowercased"
     correct: true
-    explain: "Which is the usual meaning of two accounts may not differ only by capitalisation."
+    why: "Which is the usual meaning of two accounts may not differ only by capitalisation."
   - text: "That every email is stored in lower case"
-    explain: "The stored value is untouched; only the key is lowercased."
+    why: "The stored value is untouched; only the key is lowercased."
   - text: "That the email column is not empty"
-    explain: "Empty values do not collide in a unique index."
+    why: "Empty values do not collide in a unique index."
   - text: "Nothing, since a unique constraint is needed for that"
-    explain: "A unique constraint cannot express this at all; the index can."
+    why: "A unique constraint cannot express this at all; the index can."
 ```
 
 ```quiz
@@ -407,13 +407,13 @@ question: An index exists on the text extracted from a JSON field. Which conditi
 options:
   - text: "An equality on that same extraction expression"
     correct: true
-    explain: "The containment operator asks a different question and gets a sequential scan."
+    why: "The containment operator asks a different question and gets a sequential scan."
   - text: "A containment test against a document with that field"
-    explain: "That needs a different index type, which the next module covers."
+    why: "That needs a different index type, which the next module covers."
   - text: "Any condition mentioning the document column"
-    explain: "The index knows one extracted field and nothing else."
+    why: "The index knows one extracted field and nothing else."
   - text: "An equality on a different field of the same document"
-    explain: "That is a different expression."
+    why: "That is a different expression."
 ```
 
 ```quiz
@@ -422,13 +422,13 @@ question: The plan for a query on a custom immutable SQL function shows the func
 options:
   - text: "The server inlines simple SQL functions during planning, and it inlines the index expression the same way, so the two still match"
     correct: true
-    explain: "Both sides end up in the same shape, which is why the index is used."
+    why: "Both sides end up in the same shape, which is why the index is used."
   - text: "The index stored the body instead of the call"
-    explain: "The catalog shows the call; the inlining happens at planning time."
+    why: "The catalog shows the call; the inlining happens at planning time."
   - text: "The function was rewritten when it was marked immutable"
-    explain: "The volatility label does not change the body."
+    why: "The volatility label does not change the body."
   - text: "The plan always prints the definition of any function it calls"
-    explain: "A function that is not inlined appears by name."
+    why: "A function that is not inlined appears by name."
 ```
 
 ```quiz
@@ -437,13 +437,13 @@ question: What does MySQL require that PostgreSQL does not?
 options:
   - text: "A second pair of parentheses around the expression in the index definition"
     correct: true
-    explain: "Without them the parser reads the expression as a column name and fails."
+    why: "Without them the parser reads the expression as a column name and fails."
   - text: "A generated column, since expressions cannot be indexed directly"
-    explain: "Functional key parts have existed since 8.0.13."
+    why: "Functional key parts have existed since 8.0.13."
   - text: "The expression to be marked deterministic explicitly"
-    explain: "That is SQLite's vocabulary, and it is checked rather than declared."
+    why: "That is SQLite's vocabulary, and it is checked rather than declared."
   - text: "An ANALYZE before the index can be used"
-    explain: "Good practice, but not a requirement."
+    why: "Good practice, but not a requirement."
 ```
 
 ```mistakes

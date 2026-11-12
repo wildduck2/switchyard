@@ -1025,7 +1025,6 @@ checks:
   - name: the floor under the slot
     run: cd /home/learner/lab/av-lab/counting && test -s size.txt && cat size.txt
     match: 'ERROR: +64 B is outside the valid range for parameter "track_activity_query_size" \(100 B \.\. 1048576 B\)'
-timeout: 300
 solution: |
   cd /home/learner/lab/av-lab/counting
   rm -f dead.txt frozen.txt func.txt size.txt
@@ -1094,7 +1093,6 @@ checks:
     run: cd /home/learner/lab/av-lab/thresholds && test -s ins.txt && cat ins.txt
     expect: |
       0|1
-timeout: 300
 solution: |
   cd /home/learner/lab/av-lab/thresholds
   rm -f fires.txt cap.txt count.txt ins.txt
@@ -1161,7 +1159,6 @@ checks:
     expect: |
       autovacuum_max_workers|sighup
       autovacuum_worker_slots|postmaster
-timeout: 300
 solution: |
   cd /home/learner/lab/av-lab/onetable
   rm -f opts.txt cluster.txt warn.txt ctx.txt

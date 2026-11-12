@@ -635,16 +635,12 @@ solution: |
 id: srp-rotate-before-rewriting
 question: "A credential has been committed and pushed. The manual's first instruction is to revoke and rotate it before rewriting anything. Why is that the first step rather than the last?"
 options:
-  - id: a
-    text: "A rewrite only removes the credential from this repository; every clone, backup, log and cached page still has it, and revoking is the only action that makes the value useless"
+  - text: "A rewrite only removes the credential from this repository; every clone, backup, log and cached page still has it, and revoking is the only action that makes the value useless"
     correct: true
-  - id: b
-    text: "filter-repo refuses to rewrite a repository while the credential it is removing is still valid"
-  - id: c
-    text: "Rotating changes the length of the string, which is what lets the replacement filter find every occurrence"
-  - id: d
-    text: "The rewrite cannot be force-pushed until the server has been told the old credential is dead"
-explanation: |
+  - text: "filter-repo refuses to rewrite a repository while the credential it is removing is still valid"
+  - text: "Rotating changes the length of the string, which is what lets the replacement filter find every occurrence"
+  - text: "The rewrite cannot be force-pushed until the server has been told the old credential is dead"
+explain: |
   The manual puts it plainly: if the sensitive data is a token, password, credential or secret, it is important to revoke and rotate it first, because once it is revoked it can no longer be used for access — and rotating may resolve the problem without the heavy-handed action of rewriting and purging history. A rewrite is tidying, not containment. By the time you notice, the value has been in everybody's clone, in the CI logs and probably in a backup, and no amount of filtering reaches those. Rotate first; then decide at leisure whether the history rewrite is worth what it costs everyone.
 ```
 
@@ -652,16 +648,12 @@ explanation: |
 id: srp-content-is-not-everything
 question: "After `git filter-repo --replace-text`, `git grep` over every commit finds nothing and the pickaxe reports zero commits — but a scan of every object still finds the key once. Where is it?"
 options:
-  - id: a
-    text: "In a commit message: `--replace-text` rewrites file content, and a message is part of the commit object, which neither `git grep` nor the pickaxe looks at"
+  - text: "In a commit message: `--replace-text` rewrites file content, and a message is part of the commit object, which neither `git grep` nor the pickaxe looks at"
     correct: true
-  - id: b
-    text: "In an unreachable blob left over from before the rewrite, which the next garbage collection will remove"
-  - id: c
-    text: "In the reflog, which records the old branch tip's content alongside its id"
-  - id: d
-    text: "In `.git/filter-repo/commit-map`, which keeps a copy of everything that was replaced"
-explanation: |
+  - text: "In an unreachable blob left over from before the rewrite, which the next garbage collection will remove"
+  - text: "In the reflog, which records the old branch tip's content alongside its id"
+  - text: "In `.git/filter-repo/commit-map`, which keeps a copy of everything that was replaced"
+explain: |
   `git grep` searches trees, so it only ever sees file content; the pickaxe counts commits where the number of occurrences of a string in the *diff* changed, so it is equally blind to messages. The key was in the subject of the commit that announced the rotation, and `--replace-message` — same file, same syntax — is what removes it. This is why the verification pass ends with `git cat-file --batch-all-objects --batch`: it reads every object in the store, commits and tags included, and is the only one of the three checks that would have caught this.
 ```
 
@@ -669,16 +661,12 @@ explanation: |
 id: srp-the-server-after-the-push
 question: "You force-pushed the rewritten history with `--mirror`, the server's `main` is the new commit, and a scan of the server's objects still finds the key three times. What is the state, and what finishes the job?"
 options:
-  - id: a
-    text: "The old objects are unreachable but not deleted, and anyone who knows an id can still fetch them; the server has to expire its reflogs and run a garbage collection that prunes regardless of age"
+  - text: "The old objects are unreachable but not deleted, and anyone who knows an id can still fetch them; the server has to expire its reflogs and run a garbage collection that prunes regardless of age"
     correct: true
-  - id: b
-    text: "The push did not take; repeat it with `--force --mirror` until the scan comes back empty"
-  - id: c
-    text: "The three matches are in the server's reflog text rather than in objects, and will age out on their own in thirty days"
-  - id: d
-    text: "The scan is reporting the new objects, which still contain the replacement text and match the same pattern"
-explanation: |
+  - text: "The push did not take; repeat it with `--force --mirror` until the scan comes back empty"
+  - text: "The three matches are in the server's reflog text rather than in objects, and will age out on their own in thirty days"
+  - text: "The scan is reporting the new objects, which still contain the replacement text and match the same pattern"
+explain: |
   Pushing moves refs. It does not delete anything, and an object that nothing points at is still an object that `git cat-file` will hand over by id. Two commits with the key in a blob and one with it in a message stay in the store until `git reflog expire --expire=now --all` releases the last references to them and `git gc --prune=now` removes them regardless of age. On a hosting service you cannot run either command, which is exactly why filter-repo's printed instructions say to contact the server admins and give them the first changed commit — and why forks and pull-request refs on such a service need asking about too.
 ```
 
@@ -686,15 +674,11 @@ explanation: |
 id: srp-fetching-is-not-cleaning
 question: "A colleague has a clone made before the rewrite. They run `git fetch --prune`, see `origin/main` move to the new commit, and report that they are clean. Are they?"
 options:
-  - id: a
-    text: "No: fetching adds objects and removes none, and their local `main`, `ORIG_HEAD` and reflog still reference the old commits; they need a hard reset onto the fetched history, a reflog expiry and a pruning collection — or a fresh clone"
+  - text: "No: fetching adds objects and removes none, and their local `main`, `ORIG_HEAD` and reflog still reference the old commits; they need a hard reset onto the fetched history, a reflog expiry and a pruning collection — or a fresh clone"
     correct: true
-  - id: b
-    text: "Yes: `--prune` deletes any object the server no longer has, which is what the option is for"
-  - id: c
-    text: "Yes, as soon as they also run `git pull`, which replaces the local history with the remote one"
-  - id: d
-    text: "No, and nothing can be done locally; the directory has to be deleted, because a clone cannot drop objects it already has"
-explanation: |
+  - text: "Yes: `--prune` deletes any object the server no longer has, which is what the option is for"
+  - text: "Yes, as soon as they also run `git pull`, which replaces the local history with the remote one"
+  - text: "No, and nothing can be done locally; the directory has to be deleted, because a clone cannot drop objects it already has"
+explain: |
   `--prune` removes remote-tracking refs for branches the server has deleted. It does not touch objects, and the old history is still anchored by the local branch, by `ORIG_HEAD` and by every reflog entry. The cleanup is the same three moves as on the server — `git reset --hard origin/main`, `git reflog expire --expire=now --all`, `git gc --prune=now` — and the simpler advice, which filter-repo's instructions give first, is to discard the clone and clone again. Either way it has to be done deliberately, and before anyone pushes from that clone: a force push from a stale copy puts the whole old history, key included, straight back on the server.
 ```

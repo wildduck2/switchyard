@@ -486,7 +486,7 @@ question: "What is the difference between a hook and a custom scan provider?"
 options:
   - text: "A hook is a function pointer a loaded module overwrites and sees every statement; a custom scan provider is a path the planner costs for the relations it was asked about"
     correct: true
-    explain: "That asymmetry is the whole reason to prefer the second when both would work."
+    why: "That asymmetry is the whole reason to prefer the second when both would work."
   - text: "A hook is written in SQL and a custom scan in C"
     why: "Both are C. Neither can be written in SQL."
   - text: "A hook is catalogued and a custom scan is not"
@@ -501,7 +501,7 @@ question: "Which setting loads a library into every session without restarting t
 options:
   - text: "session_preload_libraries, which is read when a session starts"
     correct: true
-    explain: "Its context is superuser, so it can be set and reloaded, and the next connection picks it up."
+    why: "Its context is superuser, so it can be set and reloaded, and the next connection picks it up."
   - text: "shared_preload_libraries, which is read by the postmaster"
     why: "That one needs a restart, which the server says in so many words when you try to set it."
   - text: "local_preload_libraries, which any user may set"
@@ -516,7 +516,7 @@ question: "Three of the shipped libraries have no control file. What does that t
 options:
   - text: "They are not extensions, so there is nothing to create; loading the library is the whole installation"
     correct: true
-    explain: "A control file is what CREATE EXTENSION reads. No control file means no catalogue objects and no statement to run."
+    why: "A control file is what CREATE EXTENSION reads. No control file means no catalogue objects and no statement to run."
   - text: "They are broken installs"
     why: "They work, and the lesson loads all three."
   - text: "They are deprecated"
@@ -531,7 +531,7 @@ question: "LOAD added thirteen settings mid-session and the next session had non
 options:
   - text: "The library was loaded into that one backend process, and its settings are registered by its loader"
     correct: true
-    explain: "A backend is a process. Loading a library into one of them changes nothing anywhere else."
+    why: "A backend is a process. Loading a library into one of them changes nothing anywhere else."
   - text: "The settings were temporary because they were not written to the configuration file"
     why: "Writing them to a file would not load the library, and loading the library is what registers them."
   - text: "The next session needed a reload to see them"
@@ -546,7 +546,7 @@ question: "An EXPLAIN option that was an error became valid after a LOAD. What d
 options:
   - text: "The server has a hook for it, so a module can add options and extra output without the core knowing"
     correct: true
-    explain: "Which also means a tool depending on such an option has to load the module first, in every session."
+    why: "Which also means a tool depending on such an option has to load the module first, in every session."
   - text: "The option existed all along and was hidden"
     why: "It was rejected as unrecognised, which is what an unregistered option gets."
   - text: "EXPLAIN re-reads its grammar from the catalogue"
@@ -561,7 +561,7 @@ question: "A condition disappeared from the local plan and showed up in the wrap
 options:
   - text: "The planner asked the wrapper which qualifications it could evaluate itself, and removed the ones it claimed"
     correct: true
-    explain: "That negotiation is the part of the custom scan interface the planner participates in, and it is why an aggregate can go too."
+    why: "That negotiation is the part of the custom scan interface the planner participates in, and it is why an aggregate can go too."
   - text: "The wrapper rewrote the statement after planning"
     why: "The plan already shows the condition gone, so the decision was made during planning."
   - text: "The executor sent the condition because it could not evaluate it"
@@ -576,7 +576,7 @@ question: "Nothing in the catalogue records that the password check exists. What
 options:
   - text: "The behaviour of CREATE ROLE now depends on a line in a configuration file, which is the price of the mechanism"
     correct: true
-    explain: "A hook is invisible from SQL. That is exactly why a custom scan is preferable whenever it would do."
+    why: "A hook is invisible from SQL. That is exactly why a custom scan is preferable whenever it would do."
   - text: "The check can be bypassed by any user"
     why: "It is called for every password change. Invisible is not optional."
   - text: "The check only applies to new sessions"
@@ -591,7 +591,7 @@ question: "Why can a module log a plan with its real row counts when SQL cannot?
 options:
   - text: "A hook at the end of execution is the one place where the plan and the duration both exist"
     correct: true
-    explain: "By the time a statement is known to be slow it has finished, so nothing you could have written in advance would have asked for its plan."
+    why: "By the time a statement is known to be slow it has finished, so nothing you could have written in advance would have asked for its plan."
   - text: "The module runs EXPLAIN ANALYZE on the statement a second time"
     why: "Running it again would be a different execution with different numbers."
   - text: "The server keeps every plan in shared memory"
@@ -606,7 +606,7 @@ question: "What does SQLite's plan line naming a module and an index number tell
 options:
   - text: "The module was asked what it could do with the available conditions and answered with a number of its own choosing"
     correct: true
-    explain: "The number is meaningful only to the module, which is why the plan prints it raw and gives no cost."
+    why: "The number is meaningful only to the module, which is why the plan prints it raw and gives no cost."
   - text: "The number is the index the module used from the schema"
     why: "A virtual table has no indexes in the schema; its shadow tables are its own business."
   - text: "The number is the module's position in the module list"
@@ -652,7 +652,6 @@ The file based engine has one mechanism, the virtual table, and implements its o
 id: p-cs-where-a-module-comes-from
 title: "Where a module comes from"
 folder: /home/learner/lab/cs-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cs-t1
   cd /home/learner/lab/cs-t1
@@ -780,7 +779,6 @@ checks:
 id: p-cs-scans-somebody-else-provides
 title: "Scans somebody else provides"
 folder: /home/learner/lab/cs-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cs-t2
   cd /home/learner/lab/cs-t2
@@ -898,7 +896,6 @@ checks:
 id: p-cs-hooks-and-the-other-engines
 title: "Hooks, and the other engines"
 folder: /home/learner/lab/cs-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cs-t3
   cd /home/learner/lab/cs-t3

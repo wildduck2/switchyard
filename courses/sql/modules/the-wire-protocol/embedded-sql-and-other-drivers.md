@@ -1247,7 +1247,7 @@ question: A C file holding `EXEC SQL SELECT 1 INTO :n;` was handed to gcc, which
 options:
   - text: That an embedded-SQL file is not C until a preprocessor has rewritten it, because `EXEC SQL` and `:n` are syntax the C grammar has no rule for
     correct: true
-    explain: At the start of a declaration the compiler expects a type name, and `EXEC` is not one, so it reports the only thing it can. Nothing is wrong with the file - `ecpg` is what turns it into C that calls a runtime library, and the compile step comes after that.
+    why: At the start of a declaration the compiler expects a type name, and `EXEC` is not one, so it reports the only thing it can. Nothing is wrong with the file - `ecpg` is what turns it into C that calls a runtime library, and the compile step comes after that.
   - text: That the file is missing an include, and `EXEC` is a macro defined in one of the headers
     why: No header defines it, and no header could - a macro cannot introduce a statement form that spans a semicolon and carries a host-variable reference. The rewriting is a separate program, not a macro expansion.
   - text: That embedded SQL needs a C++ compiler rather than a C one
@@ -1261,7 +1261,7 @@ question: A Python driver reported `psycopg.pq.__impl__` as `python`, with `find
 options:
   - text: From libpq, which the driver loads through `ctypes` and calls rather than framing any messages of its own
     correct: true
-    explain: The implementation named `python` is the pure-Python one, and pure here means no compiled extension - not no C library. It still needs `libpq.so.5` on disk, which is why the module's own comment says it requires the system libpq installed, and why the connection hands over a real `PGconn`.
+    why: The implementation named `python` is the pure-Python one, and pure here means no compiled extension - not no C library. It still needs `libpq.so.5` on disk, which is why the module's own comment says it requires the system libpq installed, and why the connection hands over a real `PGconn`.
   - text: From Python code in the driver that writes version-3 messages with the `struct` module
     why: That is the other driver in the same node, for the other engine. All three of this driver's implementations call libpq, and none of them speaks the protocol - the choice between them is only how the call is made.
   - text: From a compiled extension shipped inside the driver's wheel
@@ -1275,7 +1275,7 @@ question: A driver for the other server engine had eleven Python modules, no sha
 options:
   - text: That this driver reimplements the engine's protocol in Python and links no client library at all
     correct: true
-    explain: With no shared object there is nothing compiled to call, and `struct` is the standard library's byte-layout function - so the packet headers and command bytes are built in Python. The engine's own `mysql` client in the same node links no library by that name either, and both of its configuration programs are absent, so a C program could not be compiled against it here. The Python driver works anyway.
+    why: With no shared object there is nothing compiled to call, and `struct` is the standard library's byte-layout function - so the packet headers and command bytes are built in Python. The engine's own `mysql` client in the same node links no library by that name either, and both of its configuration programs are absent, so a C program could not be compiled against it here. The Python driver works anyway.
   - text: That it loads the engine's client library through `ctypes`, as the other driver does
     why: A `ctypes` driver would need the library present, and would have no reason to pack packet headers itself. The seventeen `struct` calls are the protocol layer.
   - text: That the seventeen `struct` calls are for converting column values, not for framing
@@ -1289,7 +1289,7 @@ question: Both Python drivers report a paramstyle of `pyformat`, so both take `%
 options:
   - text: The Postgres driver turns it into `$1` and sends the value as a `Bind` parameter, while the other driver escapes the value and builds the final SQL text
     correct: true
-    explain: The trace proves the first - the `Parse` carried `select $1::int as n` and the `Bind` carried two binary bytes. The second driver's own mogrify output was the complete statement with the value already in it and a quote escaped by hand, because its protocol has no `Bind` message to put a parameter in.
+    why: The trace proves the first - the `Parse` carried `select $1::int as n` and the `Bind` carried two binary bytes. The second driver's own mogrify output was the complete statement with the value already in it and a quote escaped by hand, because its protocol has no `Bind` message to put a parameter in.
   - text: Nothing is different - both build the final SQL text in the client
     why: The first driver has a separate cursor class for that, and choosing it changes the trace from one `Query`, one `Parse` and one `Bind` to two `Query` messages and no `Parse` at all. Its default cursor parameterizes.
   - text: Nothing is different - both send the value separately from the statement
@@ -1303,7 +1303,7 @@ question: In `protocol.h`, six message bytes are defined twice and one of those,
 options:
   - text: Because the five doubled bytes are one frontend message and one backend message each, so direction separates them, while all four `'p'` messages travel from the client and only the connection's authentication state tells them apart
     correct: true
-    explain: A reader always knows which side wrote the byte it is looking at, so the two directions are independent namespaces and the alphabet gets used twice. The four `'p'` definitions are `GSSResponse`, `PasswordMessage`, `SASLInitialResponse` and `SASLResponse`, all frontend, all identical on the wire. The server knows which one it is because it knows what it asked for.
+    why: A reader always knows which side wrote the byte it is looking at, so the two directions are independent namespaces and the alphabet gets used twice. The four `'p'` definitions are `GSSResponse`, `PasswordMessage`, `SASLInitialResponse` and `SASLResponse`, all frontend, all identical on the wire. The server knows which one it is because it knows what it asked for.
   - text: Because the four `'p'` messages carry no length prefix, so a reader cannot find their boundaries
     why: Every message in version 3 carries a four-byte length. Finding the boundary is never the problem - knowing what is inside it is.
   - text: Because the five doubled bytes are distinguished by their length, and the `'p'` messages all have the same length
@@ -1317,7 +1317,7 @@ question: The standard library's SQLite driver reported no socket attribute on i
 options:
   - text: That none of the module applies to it, because the engine is in the program's own address space and there is no connection for a protocol to exist on
     correct: true
-    explain: A driver for a server frames statements into messages and parses answers back out of a byte stream. Here a statement is a C function call and a value is a pointer, so there is nothing to frame. The same arrangement holds for that engine's own shell, which is why the shell and an application are not different in kind.
+    why: A driver for a server frames statements into messages and parses answers back out of a byte stream. Here a statement is a C function call and a value is a pointer, so there is nothing to frame. The same arrangement holds for that engine's own shell, which is why the shell and an application are not different in kind.
   - text: That it uses a unix-domain socket, which the driver simply does not expose as an attribute
     why: There is no server process to connect to. The database is a file the library reads and writes directly.
   - text: That the protocol exists but is internal to the shared object
@@ -1331,7 +1331,7 @@ question: Three functions in three procedural languages ran `select 1 union all 
 options:
   - text: Because a query run through the server programming interface never arrives as a protocol message, so there is no statement for the server to log as one
     correct: true
-    explain: The three calls `plpy.execute`, `spi_exec_query` and `spi_exec` are thin wrappers over `SPI_execute`, a C function in the server. The query goes straight into the executor - it was never a `Query` message and never a `Parse` - and `log_statement` logs what arrived on a connection. The two lines that do mention the query are the `create function` bodies, where it is text inside a string.
+    why: The three calls `plpy.execute`, `spi_exec_query` and `spi_exec` are thin wrappers over `SPI_execute`, a C function in the server. The query goes straight into the executor - it was never a `Query` message and never a `Parse` - and `log_statement` logs what arrived on a connection. The two lines that do mention the query are the `create function` bodies, where it is text inside a string.
   - text: Because the three functions were created but the log was written before they ran
     why: The log was read after all three ran, and the `create function` lines that mention the query text are in the same file.
   - text: Because `log_statement` set to `all` excludes queries in procedural code by design, and a different value would include them
@@ -1345,7 +1345,7 @@ question: A PL/Perl function whose body called `open` was refused with `'open' t
 options:
   - text: That the restriction is applied by the interpreter when the body is compiled, so a trusted language refuses the dangerous operation before the function can even be created
     correct: true
-    explain: The `CONTEXT` line says compilation, and the function does not exist afterwards, so this is not a check that fires when something is called. The trusted interpreter runs with an operation mask that removes those opcodes. It is why an unprivileged role may create functions in `plperl` and needs a superuser for `plperlu` - and why the two have different call handlers although they are the same interpreter.
+    why: The `CONTEXT` line says compilation, and the function does not exist afterwards, so this is not a check that fires when something is called. The trusted interpreter runs with an operation mask that removes those opcodes. It is why an unprivileged role may create functions in `plperl` and needs a superuser for `plperlu` - and why the two have different call handlers although they are the same interpreter.
   - text: That the server checks the function body for forbidden words before handing it to the interpreter
     why: The server has no idea what Perl means. The error text and the opcode name come from the interpreter, which is the only thing that could produce them.
   - text: That the function was created and would have failed when called
@@ -1359,7 +1359,7 @@ question: The same duplicate-key violation raised an `IntegrityError` in all thr
 options:
   - text: The exception hierarchy and the connect-cursor-execute-fetch shape, and nothing about what went wrong
     correct: true
-    explain: All three implement all ten of the standard's exception names, so catching `IntegrityError` works against any of them without knowing the engine. Past that the vocabularies share no namespace - a five-character sqlstate, an engine-specific integer and a symbolic constant - so code that wants to know which constraint failed has to speak the engine's own language.
+    why: All three implement all ten of the standard's exception names, so catching `IntegrityError` works against any of them without knowing the engine. Past that the vocabularies share no namespace - a five-character sqlstate, an engine-specific integer and a symbolic constant - so code that wants to know which constraint failed has to speak the engine's own language.
   - text: The error codes, which all three report in the same form
     why: One is a string of five characters defined by the standard, one is an integer defined by that engine, and one is a symbolic name defined by that library. No two of them could be compared.
   - text: Nothing - the three drivers have no interface in common
@@ -1430,7 +1430,6 @@ options:
 id: p-es-embedded-sql-and-the-header
 title: "Embedded SQL, and the header"
 folder: /home/learner/lab/es-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/es-t1
   cd /home/learner/lab/es-t1
@@ -1693,7 +1692,6 @@ checks:
 id: p-es-three-drivers
 title: "Three drivers, three answers"
 folder: /home/learner/lab/es-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/es-t2
   cd /home/learner/lab/es-t2
@@ -2243,7 +2241,6 @@ checks:
 id: p-es-a-language-inside-the-server
 title: "A language inside the server"
 folder: /home/learner/lab/es-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/es-t3
   cd /home/learner/lab/es-t3

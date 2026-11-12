@@ -1178,7 +1178,7 @@ question: A query passes the string quick brown to to_tsquery and the server ans
 options:
   - text: Nothing is wrong with the string, but to_tsquery parses the operator language, so a plain sentence needs plainto_tsquery or websearch_to_tsquery instead
     correct: true
-    explain: to_tsquery expects an expression, which means the words have to be joined by an operator such as the ampersand. Two bare words with a space between them are not an expression. There are four builders and three of them take plain text, so the fix is choosing the one that matches the input rather than escaping anything.
+    why: to_tsquery expects an expression, which means the words have to be joined by an operator such as the ampersand. Two bare words with a space between them are not an expression. There are four builders and three of them take plain text, so the fix is choosing the one that matches the input rather than escaping anything.
   - text: The words have to be quoted individually before to_tsquery will accept them
     why: Quoting does not help. The function wants an operator between the words, and no amount of quoting supplies one.
   - text: The configuration name is missing, and with it the string would parse
@@ -1192,7 +1192,7 @@ question: A document is the text Cafe cafe CAFE. The length function on its tsve
 options:
   - text: The length is the number of distinct lexemes, and one lexeme can carry several positions
     correct: true
-    explain: Case folding happens before the lexeme is stored, so the three spellings became the single lexeme cafe with positions one, two and three. The length of a tsvector is never the number of words in the document, which matters as soon as somebody tries to use it as a word count.
+    why: Case folding happens before the lexeme is stored, so the three spellings became the single lexeme cafe with positions one, two and three. The length of a tsvector is never the number of words in the document, which matters as soon as somebody tries to use it as a word count.
   - text: Two of the three words were dropped as stop words
     why: Nothing was dropped. The printed vector shows the lexeme with all three positions.
   - text: The length function counts only the positions that carry a weight other than the default
@@ -1206,7 +1206,7 @@ question: A table stores a stripped tsvector to save space. Every phrase query a
 options:
   - text: Stripping removes the positions, and a phrase query is a question about positions
     correct: true
-    explain: The proof in the lesson is one document written twice. The vector with positions answers true to the phrase and the stripped one answers false, because there is nothing left in it to say which lexeme came first. Stripping is the right choice only when nothing will ever ask about adjacency, and the cost of getting it wrong is a query that quietly returns no rows.
+    why: The proof in the lesson is one document written twice. The vector with positions answers true to the phrase and the stripped one answers false, because there is nothing left in it to say which lexeme came first. Stripping is the right choice only when nothing will ever ask about adjacency, and the cost of getting it wrong is a query that quietly returns no rows.
   - text: Stripping also removes the lexemes that appear only once
     why: Every lexeme survives stripping. The printed stripped vector in the lesson has the same six lexemes as the one it came from.
   - text: A stripped vector can only be compared with a stripped query, and there is no such thing
@@ -1220,7 +1220,7 @@ question: An application passes the string quick | brown to plainto_tsquery, int
 options:
   - text: to_tsquery, which parses the operator language, or websearch_to_tsquery, which reads the word or
     correct: true
-    explain: plainto_tsquery treats everything that is not a word as punctuation and joins what is left with and, so the bar was thrown away rather than rejected. That is a wrong answer with no error attached to it, which makes the choice of builder worth knowing for every query an application sends.
+    why: plainto_tsquery treats everything that is not a word as punctuation and joins what is left with and, so the bar was thrown away rather than rejected. That is a wrong answer with no error attached to it, which makes the choice of builder worth knowing for every query an application sends.
   - text: plainto_tsquery with the operator escaped as two bars
     why: plainto_tsquery has no operators at all, so there is nothing an escape could reach.
   - text: phraseto_tsquery, which keeps the order of the words
@@ -1234,7 +1234,7 @@ question: The text the cat and the dog becomes a vector in which cat is at posit
 options:
   - text: The stop words were parsed and numbered before being discarded, so they used up their positions
     correct: true
-    explain: The parser cuts the text into tokens and numbers them, and the dictionary then returns nothing for the stop words. The numbers that were spent are not reclaimed. That is what lets a phrase search span a stop word, and it is also why the positions in a vector cannot be used to rebuild the document.
+    why: The parser cuts the text into tokens and numbers them, and the dictionary then returns nothing for the stop words. The numbers that were spent are not reclaimed. That is what lets a phrase search span a stop word, and it is also why the positions in a vector cannot be used to rebuild the document.
   - text: Positions start at two because position one is reserved for the document itself
     why: Positions start at one. The first reading in the lesson has a lexeme at position two because the article took position one.
   - text: The two lexemes were stored in alphabetical order and the positions follow that order
@@ -1248,7 +1248,7 @@ question: A title is converted and weighted A, then concatenated with the conver
 options:
   - text: It shifts every position of the right hand side up by the length of the left hand side, and each position keeps its own weight
     correct: true
-    explain: The reading in the lesson is a title of two words concatenated with a body of two, giving a shared word at position two with weight A and position four with the default. That is how a document made of several parts becomes one vector in which a query can still insist on a part, and it is the reason the parts have to be concatenated rather than converted together.
+    why: The reading in the lesson is a title of two words concatenated with a body of two, giving a shared word at position two with weight A and position four with the default. That is how a document made of several parts becomes one vector in which a query can still insist on a part, and it is the reason the parts have to be concatenated rather than converted together.
   - text: It renumbers both sides from one, so the positions no longer mean anything
     why: Only the right hand side moves. The left hand side keeps the positions it had.
   - text: It drops the weights of the right hand side so that the result has one weight throughout
@@ -1262,7 +1262,7 @@ question: A very long document is stored as a single tsvector. Phrase searches w
 options:
   - text: No position above sixteen thousand three hundred and eighty three is recorded, so the later lexemes are in the vector without positions
     correct: true
-    explain: The measurement in the lesson stores twenty thousand lexemes and finds the highest position is sixteen thousand three hundred and eighty three. The lexemes past that point are still there and still match a word query, which is exactly what makes the failure quiet. A document long enough to reach that limit belongs in several rows.
+    why: The measurement in the lesson stores twenty thousand lexemes and finds the highest position is sixteen thousand three hundred and eighty three. The lexemes past that point are still there and still match a word query, which is exactly what makes the failure quiet. A document long enough to reach that limit belongs in several rows.
   - text: The vector was truncated at one megabyte and the end of the document is missing
     why: There is a size limit on a vector, but the measurement here kept all twenty thousand lexemes. The positions are what ran out.
   - text: The later words were dropped as too long to be indexed
@@ -1276,7 +1276,7 @@ question: An application builds a query from user input and the user types only 
 options:
   - text: An empty query, which prints as the empty string and is not null, with a notice on the standard error stream
     correct: true
-    explain: The reading in the lesson shows the notice about a query containing only stop words, and then a length of zero with the null test answering false. A test for a null will not catch this and a test for the length will, which is the check to put in front of a search box unless an empty result for a common word is acceptable.
+    why: The reading in the lesson shows the notice about a query containing only stop words, and then a length of zero with the null test answering false. A test for a null will not catch this and a test for the length will, which is the check to put in front of a search box unless an empty result for a common word is acceptable.
   - text: A null query, which the operator then treated as unknown
     why: The null test on the printed query answered false. The value is the empty string.
   - text: A query for the lexeme the, which simply appears in no document
@@ -1290,7 +1290,7 @@ question: The same three documents are loaded into Postgres, MySQL and SQLite. A
 options:
   - text: Postgres stems both the document and the query, while MySQL and the default SQLite tokenizer index the words as written
     correct: true
-    explain: In Postgres both foxes and fox become the lexeme fox, so either spelling finds both documents. In the other two engines the singular finds only the document that contains the singular and the plural only the document that contains the plural. SQLite can be told to stem with a tokenizer named when the table is created, and MySQL has no stemming at all, which is the single most important difference between the three.
+    why: In Postgres both foxes and fox become the lexeme fox, so either spelling finds both documents. In the other two engines the singular finds only the document that contains the singular and the plural only the document that contains the plural. SQLite can be told to stem with a tokenizer named when the table is created, and MySQL has no stemming at all, which is the single most important difference between the three.
   - text: The two other engines dropped the plural as a stop word
     why: MySQL has thirty six stop words and none of them is a noun, and the default SQLite tokenizer has no stop words at all.
   - text: The Postgres search used a prefix query and the others did not
@@ -1303,7 +1303,6 @@ options:
 id: p-tv-vectors
 title: "A vector, its weights, and the four query builders"
 folder: /home/learner/lab/text-vectors
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-vectors
   cd /home/learner/lab/text-vectors
@@ -1424,7 +1423,6 @@ checks:
 id: p-tv-parsing
 title: "The parser, the limits, and a table of documents"
 folder: /home/learner/lab/text-parsing
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-parsing
   cd /home/learner/lab/text-parsing
@@ -1547,7 +1545,6 @@ checks:
 id: p-tv-engines
 title: "The same search in MySQL and SQLite"
 folder: /home/learner/lab/text-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-engines
   cd /home/learner/lab/text-engines

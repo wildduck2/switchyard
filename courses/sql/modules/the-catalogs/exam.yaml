@@ -1846,7 +1846,6 @@ practical:
             DROP TABLE
             DROP TABLE
             0|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m54/one
         Q="psql -w -X -d learner"
@@ -2080,7 +2079,6 @@ practical:
 
             t
             0|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m54/two
         Q="psql -w -X -d learner"
@@ -2376,7 +2374,6 @@ practical:
 
             1
             1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m54/three
         D=/home/learner/lab/exam-m54/three
@@ -2738,7 +2735,6 @@ practical:
             0
             ok
             ls: cannot access 'ct4.db': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m54/four
         Q="psql -w -X -d learner"

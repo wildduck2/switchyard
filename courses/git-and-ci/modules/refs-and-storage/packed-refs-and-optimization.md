@@ -516,16 +516,12 @@ solution: |
 id: packed-default-tags
 question: "Why does `git pack-refs` with no options pack only the tags?"
 options:
-  - id: a
-    text: "Tags do not move, so packing them is permanent; a branch would be written loose again on its next update"
+  - text: "Tags do not move, so packing them is permanent; a branch would be written loose again on its next update"
     correct: true
-  - id: b
-    text: "Branches cannot be stored in `packed-refs` at all"
-  - id: c
-    text: "Because tags are usually the most numerous refs in any repository"
-  - id: d
-    text: "Because packing a branch would break `git branch`"
-explanation: |
+  - text: "Branches cannot be stored in `packed-refs` at all"
+  - text: "Because tags are usually the most numerous refs in any repository"
+  - text: "Because packing a branch would break `git branch`"
+explain: |
   Packing a ref that is about to move buys nothing: the next update writes a loose file, and the packed line becomes dead weight until the next repack. Tags are written once, so packing them is a one-time win. `--all` exists for when there are enough branches that enumeration is the cost that matters, and `git gc` passes it.
 ```
 
@@ -533,16 +529,12 @@ explanation: |
 id: packed-loose-precedence
 question: "A ref has a loose file *and* a line in `packed-refs`, with different object names. Which one does Git use?"
 options:
-  - id: a
-    text: "The loose file, always — the packed line is ignored while a loose file for that name exists"
+  - text: "The loose file, always — the packed line is ignored while a loose file for that name exists"
     correct: true
-  - id: b
-    text: "The packed one, since the packed file is written later"
-  - id: c
-    text: "Whichever has the newer modification time"
-  - id: d
-    text: "Neither; Git reports the ref as corrupt"
-explanation: |
+  - text: "The packed one, since the packed file is written later"
+  - text: "Whichever has the newer modification time"
+  - text: "Neither; Git reports the ref as corrupt"
+explain: |
   Loose always wins, which is what makes an update to a packed ref cheap: write one small file and stop. It is also the trap behind deleting a ref with `rm`. Removing the loose file uncovers the packed line, and the branch reappears at whatever value it had when it was last packed. `git update-ref -d` removes both.
 ```
 
@@ -550,16 +542,12 @@ explanation: |
 id: packed-peel-lines
 question: "What is a line beginning with `^` in `packed-refs`?"
 options:
-  - id: a
-    text: "The commit that the annotated tag on the line above peels to, precomputed so readers need not open the tag object"
+  - text: "The commit that the annotated tag on the line above peels to, precomputed so readers need not open the tag object"
     correct: true
-  - id: b
-    text: "A ref that has been deleted but not yet pruned"
-  - id: c
-    text: "The previous value of the ref above it"
-  - id: d
-    text: "A comment"
-explanation: |
+  - text: "A ref that has been deleted but not yet pruned"
+  - text: "The previous value of the ref above it"
+  - text: "A comment"
+explain: |
   It is a cache of `%(*objectname)`. The header's `fully-peeled` promises that every tag object in the file has one, so a reader can take the absence of a `^` line to mean the ref is not an annotated tag, instead of opening the object to find out. For a repository with tens of thousands of tags that is the difference between one file read and tens of thousands of object reads.
 ```
 
@@ -567,15 +555,11 @@ explanation: |
 id: packed-refs-optimize
 question: "What is the advantage of `git refs optimize --all` over `git pack-refs --all`?"
 options:
-  - id: a
-    text: "It means the same thing to every ref backend, so the command does not change when the store is reftable rather than files"
+  - text: "It means the same thing to every ref backend, so the command does not change when the store is reftable rather than files"
     correct: true
-  - id: b
-    text: "It is faster, because it skips the peel lines"
-  - id: c
-    text: "It optimizes the object store as well"
-  - id: d
-    text: "It is the only one that can be run automatically"
-explanation: |
+  - text: "It is faster, because it skips the peel lines"
+  - text: "It optimizes the object store as well"
+  - text: "It is the only one that can be run automatically"
+explain: |
   `pack-refs` is named after what the files backend does. `refs optimize` is named after what is wanted, and each backend decides what that means — writing `packed-refs` here, compacting tables under reftable. Both take `--auto`, which is the form `git gc` and `git maintenance` use so that nothing is rewritten unless the store has drifted enough to be worth it.
 ```

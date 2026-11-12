@@ -312,13 +312,13 @@ question: What does a hash index store for each row?
 options:
   - text: "A hash of the indexed value and a pointer to the row"
     correct: true
-    explain: "Fixed width whatever the column holds, which is where the space saving comes from."
+    why: "Fixed width whatever the column holds, which is where the space saving comes from."
   - text: "The indexed value and a pointer to the row"
-    explain: "That is a B-tree leaf entry. A hash index never keeps the value."
+    why: "That is a B-tree leaf entry. A hash index never keeps the value."
   - text: "A hash of the whole row"
-    explain: "Only the indexed expression is hashed, and the rest of the row is not involved."
+    why: "Only the indexed expression is hashed, and the rest of the row is not involved."
   - text: "A bitmap of the pages the value appears on"
-    explain: "No access method in PostgreSQL stores that; a bitmap is built at query time."
+    why: "No access method in PostgreSQL stores that; a bitmap is built at query time."
 ```
 
 ```quiz
@@ -327,13 +327,13 @@ question: A hash index is the only index on a text column. What plan does a cond
 options:
   - text: "A sequential scan, because the hashes are in no useful order"
     correct: true
-    explain: "The index cannot narrow the search at all, so reading the table is the cheaper of the two."
+    why: "The index cannot narrow the search at all, so reading the table is the cheaper of the two."
   - text: "An index scan that reads every entry and filters"
-    explain: "That would cost the index read plus a scattered fetch per row, which is strictly worse than the scan."
+    why: "That would cost the index read plus a scattered fetch per row, which is strictly worse than the scan."
   - text: "An error saying the operator is not supported"
-    explain: "The query is perfectly legal; it simply does not use the index."
+    why: "The query is perfectly legal; it simply does not use the index."
   - text: "An index scan, because the hash preserves the ordering of the input"
-    explain: "No useful hash function does that. If it did it would leak the values."
+    why: "No useful hash function does that. If it did it would leak the values."
 ```
 
 ```quiz
@@ -342,13 +342,13 @@ question: Which of these does CREATE INDEX accept for a hash index?
 options:
   - text: "A WHERE clause making it partial"
     correct: true
-    explain: "The predicate is applied before the entry is made and has nothing to do with the access method."
+    why: "The predicate is applied before the entry is made and has nothing to do with the access method."
   - text: "Two columns in the key"
-    explain: "Refused: the access method does not support multicolumn indexes."
+    why: "Refused: the access method does not support multicolumn indexes."
   - text: "An INCLUDE clause"
-    explain: "Refused: there is nowhere in a hash leaf entry to carry a passenger."
+    why: "Refused: there is nowhere in a hash leaf entry to carry a passenger."
   - text: "The word UNIQUE"
-    explain: "Refused: deciding uniqueness needs the values, and the index does not keep them."
+    why: "Refused: deciding uniqueness needs the values, and the index does not keep them."
 ```
 
 ```quiz
@@ -357,13 +357,13 @@ question: Why is a hash index much smaller than a B-tree on a ninety-six charact
 options:
   - text: "The entry holds a fixed-width hash rather than the token itself"
     correct: true
-    explain: "Entry width is what index size is made of, and the hash is the same width for any input."
+    why: "Entry width is what index size is made of, and the hash is the same width for any input."
   - text: "It indexes only a sample of the rows"
-    explain: "Every row gets an entry, exactly as in a B-tree."
+    why: "Every row gets an entry, exactly as in a B-tree."
   - text: "It compresses the tokens"
-    explain: "There is no compression involved; the value is simply not stored."
+    why: "There is no compression involved; the value is simply not stored."
   - text: "It has fewer levels in the tree"
-    explain: "A hash index is not a tree, but the saving comes from entry width rather than from structure."
+    why: "A hash index is not a tree, but the saving comes from entry width rather than from structure."
 ```
 
 ```quiz
@@ -372,13 +372,13 @@ question: A column holds two hundred thousand copies of one value. Which index o
 options:
   - text: "The B-tree, because it stores the key once with a list of pointers"
     correct: true
-    explain: "Deduplication makes the B-tree several times smaller than the hash index on this data."
+    why: "Deduplication makes the B-tree several times smaller than the hash index on this data."
   - text: "The hash index, because its entries are narrower"
-    explain: "Narrower entries lose to two hundred thousand of them in one bucket against one deduplicated key."
+    why: "Narrower entries lose to two hundred thousand of them in one bucket against one deduplicated key."
   - text: "They are the same size"
-    explain: "The measurement in the lesson is about seven to one in favour of the B-tree."
+    why: "The measurement in the lesson is about seven to one in favour of the B-tree."
   - text: "Neither index can be built on a column with duplicates"
-    explain: "Both are fine with duplicates; only a unique index would object."
+    why: "Both are fine with duplicates; only a unique index would object."
 ```
 
 ```quiz
@@ -387,13 +387,13 @@ question: Why can a query asking only for the indexed column not be answered out
 options:
   - text: "The index holds a hash, and a hash cannot be turned back into the value"
     correct: true
-    explain: "The returnable property is false for a hash index column, so the table is always opened."
+    why: "The returnable property is false for a hash index column, so the table is always opened."
   - text: "The visibility map is not maintained for hash indexes"
-    explain: "The visibility map belongs to the table and applies to any access method."
+    why: "The visibility map belongs to the table and applies to any access method."
   - text: "Index-only scans require a multicolumn index"
-    explain: "A single column B-tree can produce one perfectly well."
+    why: "A single column B-tree can produce one perfectly well."
   - text: "The INCLUDE clause was not used"
-    explain: "The column in question is the key column, and adding it twice would change nothing."
+    why: "The column in question is the key column, and adding it twice would change nothing."
 ```
 
 ```quiz
@@ -402,13 +402,13 @@ question: What happens when the indexed value is twelve thousand characters of i
 options:
   - text: "The B-tree refuses it with a maximum size error and the hash index takes it"
     correct: true
-    explain: "A B-tree key has to fit in a page with room to spare; a hash entry is four bytes whatever arrives."
+    why: "A B-tree key has to fit in a page with room to spare; a hash entry is four bytes whatever arrives."
   - text: "Both refuse it"
-    explain: "Only the B-tree has a key size limit."
+    why: "Only the B-tree has a key size limit."
   - text: "Both take it, with a warning"
-    explain: "The B-tree raises an error, not a warning, and nothing is created."
+    why: "The B-tree raises an error, not a warning, and nothing is created."
   - text: "The B-tree truncates the key to the maximum length"
-    explain: "PostgreSQL has no prefix index; the statement fails instead."
+    why: "PostgreSQL has no prefix index; the statement fails instead."
 ```
 
 ```quiz
@@ -417,13 +417,13 @@ question: Why is a partial hash index over five hundred rows of a half-million r
 options:
   - text: "The bucket array is sized from the table row count, not from the predicate"
     correct: true
-    explain: "Which is why the partial index advice from the B-tree module does not carry over here."
+    why: "Which is why the partial index advice from the B-tree module does not carry over here."
   - text: "The predicate is stored with every entry"
-    explain: "The predicate is stored once in the catalog."
+    why: "The predicate is stored once in the catalog."
   - text: "A partial hash index indexes every row and marks the rest"
-    explain: "Only matching rows get entries, as with any partial index."
+    why: "Only matching rows get entries, as with any partial index."
   - text: "The minimum size of any PostgreSQL index is several megabytes"
-    explain: "The lesson builds a forty-eight kilobyte hash index on one row."
+    why: "The lesson builds a forty-eight kilobyte hash index on one row."
 ```
 
 ```quiz
@@ -432,13 +432,13 @@ question: You write USING HASH on an index of an InnoDB table. What do you get?
 options:
   - text: "A B-tree, with the catalog reporting BTREE"
     correct: true
-    explain: "The clause is parsed and ignored, which is why the catalog is the only place that tells you."
+    why: "The clause is parsed and ignored, which is why the catalog is the only place that tells you."
   - text: "A hash index"
-    explain: "InnoDB has no hash index. Only the MEMORY engine does."
+    why: "InnoDB has no hash index. Only the MEMORY engine does."
   - text: "A syntax error"
-    explain: "That is SQLite, which does not know the word at all."
+    why: "That is SQLite, which does not know the word at all."
   - text: "A warning saying the clause was ignored"
-    explain: "There is no warning; the statement succeeds silently."
+    why: "There is no warning; the statement succeeds silently."
 ```
 
 ```mistakes

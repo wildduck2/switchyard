@@ -432,7 +432,7 @@ question: "What does PREPARE TRANSACTION make durable?"
 options:
   - text: "Everything except the decision, so that the transaction can no longer fail for any reason the server controls"
     correct: true
-    explain: "The work is flushed and the locks are held, but the commit log says in progress and the rows are invisible until somebody decides."
+    why: "The work is flushed and the locks are held, but the commit log says in progress and the rows are invisible until somebody decides."
   - text: "Nothing, because it is only a declaration of intent"
     why: "It writes a log record of 250 bytes and flushes it, which is why the transaction survives a crash."
   - text: "The commit, which is why the rows become visible"
@@ -447,7 +447,7 @@ question: "A prepared transaction is sitting there. Which of these is true?"
 options:
   - text: "It holds its locks and its transaction id with no process attached to it"
     correct: true
-    explain: "Both of its locks reported a null pid, and no row appeared in the activity view."
+    why: "Both of its locks reported a null pid, and no row appeared in the activity view."
   - text: "The session that prepared it still owns it until it disconnects"
     why: "The session was free immediately, and the transaction survived the session ending and the server restarting."
   - text: "It appears in the activity view as an idle session"
@@ -462,7 +462,7 @@ question: "When does a file appear in pg_twophase?"
 options:
   - text: "At the next checkpoint, because before that the log record is the durable copy"
     correct: true
-    explain: "The directory was empty right after the prepare and held one 228 byte file after a checkpoint."
+    why: "The directory was empty right after the prepare and held one 228 byte file after a checkpoint."
   - text: "As soon as PREPARE TRANSACTION returns"
     why: "The reading just after the prepare counted zero files."
   - text: "Only when the server is shut down"
@@ -477,7 +477,7 @@ question: "A file in pg_twophase is called 00000000000002F4. What is that?"
 options:
   - text: "The transaction id in hexadecimal, padded to sixteen digits"
     correct: true
-    explain: "0x2F4 is 756, which is the id the prepared transaction got and the id the header repeats inside the file."
+    why: "0x2F4 is 756, which is the id the prepared transaction got and the id the header repeats inside the file."
   - text: "The gid the client chose"
     why: "The gid was orders-7, and it is inside the file as a string rather than in its name."
   - text: "A log sequence number"
@@ -492,7 +492,7 @@ question: "Which records does a prepared transaction that commits write to the l
 options:
   - text: "A PREPARE record when it prepares and a COMMIT_PREPARED record when it is committed"
     correct: true
-    explain: "250 bytes for the first and 42 for the second, both from the Transaction resource manager."
+    why: "250 bytes for the first and 42 for the second, both from the Transaction resource manager."
   - text: "One ordinary COMMIT record, at the end"
     why: "Then a crash between the prepare and the commit would lose the prepared transaction entirely."
   - text: "Nothing until the commit, because a prepare is only in shared memory"
@@ -507,7 +507,7 @@ question: "The server is killed while two transactions are prepared. What happen
 options:
   - text: "Recovery replays the log, finds both of them, and leaves them prepared"
     correct: true
-    explain: "The log said it was recovering each prepared transaction, and both were in the view afterwards holding four locks between them."
+    why: "The log said it was recovering each prepared transaction, and both were in the view afterwards holding four locks between them."
   - text: "Both are aborted, like every transaction in flight at a crash"
     why: "That is what happens to an ordinary open transaction. A prepared one is the exception, which is the point of preparing it."
   - text: "Both are committed, because the work was already flushed"
@@ -522,7 +522,7 @@ question: "Who may run COMMIT PREPARED for a given prepared transaction?"
 options:
   - text: "The role that prepared it, or a superuser"
     correct: true
-    explain: "Another login role got permission denied, with a hint naming exactly those two cases."
+    why: "Another login role got permission denied, with a hint naming exactly those two cases."
   - text: "Any role that can connect to the database"
     why: "Finishing somebody else's prepared transaction means deciding the outcome of work you did not do, so it is restricted."
   - text: "Only a superuser"
@@ -537,7 +537,7 @@ question: "max_prepared_transactions is 2 and two transactions are prepared. Wha
 options:
   - text: "Fails with the maximum number of prepared transactions reached, because the slots are in shared memory and finite"
     correct: true
-    explain: "The hint named the setting and its current value, and this is a hard limit rather than the sizing hint the lock table has."
+    why: "The hint named the setting and its current value, and this is a hard limit rather than the sizing hint the lock table has."
   - text: "Waits until a slot is free"
     why: "There is no queue for a prepare. It is refused immediately."
   - text: "Succeeds, because the limit grows into spare shared memory"
@@ -552,7 +552,7 @@ question: "Where does MySQL keep a prepared transaction?"
 options:
   - text: "In the engine, listed by the XA RECOVER statement rather than by a table you can query"
     correct: true
-    explain: "It also shows up in the open transaction list, and any session may commit or roll it back because no owner is recorded."
+    why: "It also shows up in the open transaction list, and any session may commit or roll it back because no owner is recorded."
   - text: "In a directory of state files, like this server"
     why: "There is no such directory there, and nothing to decode by hand."
   - text: "It does not have prepared transactions"
@@ -589,7 +589,6 @@ MySQL has the same feature under the XA names, with `XA RECOVER` as a statement 
 id: p-tp-prepare-one-and-read-it
 title: "Prepare one, and read it out of the file"
 folder: /home/learner/lab/tp-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tp-t1
   cd /home/learner/lab/tp-t1
@@ -683,7 +682,6 @@ checks:
 id: p-tp-what-an-abandoned-one-holds
 title: "What an abandoned prepared transaction holds"
 folder: /home/learner/lab/tp-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tp-t2
   cd /home/learner/lab/tp-t2
@@ -793,7 +791,6 @@ checks:
 id: p-tp-across-a-link-and-the-others
 title: "Across a replication link, and the other two engines"
 folder: /home/learner/lab/tp-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tp-t3
   cd /home/learner/lab/tp-t3

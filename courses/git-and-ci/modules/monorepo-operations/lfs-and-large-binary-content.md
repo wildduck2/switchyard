@@ -681,16 +681,12 @@ solution: |
 id: lfs-what-is-committed
 question: "A colleague asks why the repository is only a few megabytes when it contains four hundred megabytes of photographs. What is in the commits?"
 options:
-  - id: a
-    text: "A three-line pointer per file, naming the oid and size of the real bytes"
+  - text: "A three-line pointer per file, naming the oid and size of the real bytes"
     correct: true
-  - id: b
-    text: "The photographs, compressed by LFS before they are stored"
-  - id: c
-    text: "A symbolic link into the LFS object store"
-  - id: d
-    text: "Nothing; the files are listed in `.gitattributes` and fetched on demand"
-explanation: |
+  - text: "The photographs, compressed by LFS before they are stored"
+  - text: "A symbolic link into the LFS object store"
+  - text: "Nothing; the files are listed in `.gitattributes` and fetched on demand"
+explain: |
   The pointer is an ordinary blob holding ordinary text, which is why every Git command that walks history stays cheap: packing, diffing and cloning all deal with a hundred and thirty bytes per version. The real bytes are addressed by the `oid sha256:` line and live wherever the client was told to put them.
 ```
 
@@ -698,16 +694,12 @@ explanation: |
 id: lfs-fresh-clone-pointers
 question: "You clone an LFS repository onto a new build machine and the build fails reading a `.bin` file that turns out to contain the text `version https://git-lfs.github.com/spec/v1`. What happened?"
 options:
-  - id: a
-    text: "LFS is not installed in that clone, so the smudge filter never ran and the pointers were written out as-is"
+  - text: "LFS is not installed in that clone, so the smudge filter never ran and the pointers were written out as-is"
     correct: true
-  - id: b
-    text: "The clone was interrupted and the files are truncated"
-  - id: c
-    text: "The repository was pushed without running `git lfs push` first"
-  - id: d
-    text: "`.gitattributes` is missing from the commit that was checked out"
-explanation: |
+  - text: "The clone was interrupted and the files are truncated"
+  - text: "The repository was pushed without running `git lfs push` first"
+  - text: "`.gitattributes` is missing from the commit that was checked out"
+explain: |
   The filter settings live in `.git/config`, and `.git/config` is not cloned — so a machine where `git lfs install` has never run checks out pointers and says nothing about it. Option d describes a real failure too, but it produces the same text for a different reason, which is why `git lfs env` and `git config get filter.lfs.smudge` are the first two things to check.
 ```
 
@@ -715,16 +707,12 @@ explanation: |
 id: lfs-fetch-versus-checkout
 question: "`git lfs fetch` finished without an error, and `photo.bin` in your working tree is still a hundred and thirty bytes. What is the state?"
 options:
-  - id: a
-    text: "The objects are in `.git/lfs/objects`; nothing has written them over the working-tree pointers yet"
+  - text: "The objects are in `.git/lfs/objects`; nothing has written them over the working-tree pointers yet"
     correct: true
-  - id: b
-    text: "The fetch silently failed and the objects are not there"
-  - id: c
-    text: "The file is excluded by an `lfs.fetchexclude` pattern"
-  - id: d
-    text: "The working tree is correct; a hundred and thirty bytes is the stored size"
-explanation: |
+  - text: "The fetch silently failed and the objects are not there"
+  - text: "The file is excluded by an `lfs.fetchexclude` pattern"
+  - text: "The working tree is correct; a hundred and thirty bytes is the stored size"
+explain: |
   Fetch fills the local object store, exactly as `git fetch` does for Git objects, and leaves the working tree alone. `git lfs checkout` is the step that reads each pointer and writes the content in its place, and `git lfs pull` is the two of them in one command.
 ```
 
@@ -732,15 +720,11 @@ explanation: |
 id: lfs-backups-and-fsck
 question: "You restore a repository from last night's bundle onto a fresh machine. `git fsck` is clean and `git lfs fsck --pointers` is clean, but `git lfs fsck` reports `openError … no such file or directory` for half the files. What do you conclude?"
 options:
-  - id: a
-    text: "The history is intact and the content is not; the object store was never part of that backup"
+  - text: "The history is intact and the content is not; the object store was never part of that backup"
     correct: true
-  - id: b
-    text: "The bundle is corrupt and has to be taken again"
-  - id: c
-    text: "The pointers were committed before the objects were uploaded"
-  - id: d
-    text: "The restore used a different LFS version and the oids no longer match"
-explanation: |
+  - text: "The bundle is corrupt and has to be taken again"
+  - text: "The pointers were committed before the objects were uploaded"
+  - text: "The restore used a different LFS version and the oids no longer match"
+explain: |
   A bundle, a clone or a tarball of a bare repository carries commits, trees and pointer blobs — everything Git knows about. The LFS objects are a separate store with a separate backup, and the split between `git lfs fsck --pointers` and `git lfs fsck` is exactly the split between the two. Restoring is then a file copy, because the objects are named by their own hashes.
 ```

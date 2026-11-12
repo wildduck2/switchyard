@@ -774,63 +774,47 @@ solution: |
 id: dep-what-rolling-costs
 question: "During the rolling deploy, a run of ten requests came back as `5 app 1.0.0` and `5 app v1.1.0`. The service never returned an error and the deploy was a success. What has this strategy actually committed you to?"
 options:
-  - id: a
-    text: "Both versions serving real traffic at the same time for as long as the roll takes, so every change must be compatible with the one before it, and the service must work with one slot's worth of capacity while the other is replaced"
+  - text: "Both versions serving real traffic at the same time for as long as the roll takes, so every change must be compatible with the one before it, and the service must work with one slot's worth of capacity while the other is replaced"
     correct: true
-  - id: b
-    text: "A brief outage between the two slot replacements, which the probe happened to miss because ten requests is too small a sample"
-  - id: c
-    text: "Nothing in particular — the mixture is an artifact of the lab's single worker, and a real router sends every request to the newest slot it knows about"
-  - id: d
-    text: "Twice the resources of blue-green, because both slots run the new version while the old one is kept on standby for the rollback"
-explanation: |
+  - text: "A brief outage between the two slot replacements, which the probe happened to miss because ten requests is too small a sample"
+  - text: "Nothing in particular — the mixture is an artifact of the lab's single worker, and a real router sends every request to the newest slot it knows about"
+  - text: "Twice the resources of blue-green, because both slots run the new version while the old one is kept on standby for the rollback"
+explain: |
   The mixture is not a flaw in the lab; it is what rolling *is*. Requests are being answered by two different builds of the software, chosen by whichever upstream the router picks next, and that is fine only if the two builds agree about everything a client can observe: the shape of the response, the meaning of the data, the schema underneath. The lesson's two versions differ by one character on the front page, so nothing breaks — a changed response format, a migration only one version understands, or state kept in a slot's memory would break for half the requests, intermittently, which is the worst kind of broken. The second commitment is capacity: for the length of the roll one slot carries everything. Answer **b** describes what rolling exists to avoid; the probe shows no failures because there were none. Answer **c** is wrong twice: the worker count affects how evenly the split lands, not whether there is one, and a router has no idea which slot is "newest" — it has an upstream list. Answer **d** has the resource story backwards: rolling needs no spare slot, and blue-green is the one paying for a second copy.
 ```
 ```quiz
 id: dep-why-a-digest-not-a-tag
 question: "`slot.sh` refuses anything that is not a digest: `slot: 1.3.0 is not a digest; a slot is never deployed from a tag`. The registry has `app:1.3.0` and it resolves correctly. Why refuse the tag?"
 options:
-  - id: a
-    text: "A tag is a mutable pointer, so a slot started from one is a slot nobody can describe afterwards: what it is running depends on when it started, and the record of the deployment would name something that may since have changed"
+  - text: "A tag is a mutable pointer, so a slot started from one is a slot nobody can describe afterwards: what it is running depends on when it started, and the record of the deployment would name something that may since have changed"
     correct: true
-  - id: b
-    text: "Because pulling by tag always goes to the network while pulling by digest can be served from the local store, so a tag would make the deploy slower and less reliable"
-  - id: c
-    text: "Because a tag can name a multi-platform index rather than an image, and a container can only be started from a single manifest"
-  - id: d
-    text: "Because tags are not available over plain HTTP registries, so `127.0.0.1:5000` can only be addressed by digest"
-explanation: |
+  - text: "Because pulling by tag always goes to the network while pulling by digest can be served from the local store, so a tag would make the deploy slower and less reliable"
+  - text: "Because a tag can name a multi-platform index rather than an image, and a container can only be started from a single manifest"
+  - text: "Because tags are not available over plain HTTP registries, so `127.0.0.1:5000` can only be addressed by digest"
+explain: |
   The previous lesson moved a tag on purpose and watched the old image stay reachable by digest, and this is the consequence drawn out. `1.3.0` answers today; the question a deployment has to survive is "what is slot green running?", asked next week by someone holding only the ledger. If the ledger says a tag, the honest answer is "whatever `1.3.0` meant at the time", which is not an answer. If it says a digest, the answer is a specific set of bytes that the registry can still produce — which is what makes the rollback in this lesson one command and no rebuild. Answer **b** gets the mechanics wrong: both forms consult the registry, and a digest pull is not faster. Answer **c** describes a real thing that Docker handles by selecting a matching manifest from the index automatically; it is not why the tool refuses. Answer **d** is simply false — tags work fine here, which is how `crane digest` resolves one in the very next command.
 ```
 ```quiz
 id: dep-what-a-reload-is
 question: "`route.sh` runs `nginx -t` before `nginx -s reload`, and then waits for the number of worker processes to come back to one. What are those two steps protecting against?"
 options:
-  - id: a
-    text: "The test catches a configuration the router cannot load — a slot that does not exist, say — while the old one is still serving; the wait exists because a reload is not instant, and until the old worker exits it can still answer requests with the configuration being replaced"
+  - text: "The test catches a configuration the router cannot load — a slot that does not exist, say — while the old one is still serving; the wait exists because a reload is not instant, and until the old worker exits it can still answer requests with the configuration being replaced"
     correct: true
-  - id: b
-    text: "The test checks the configuration's syntax and the wait is for nginx to reopen its log files, which is what the reload signal actually does"
-  - id: c
-    text: "Both guard against the same thing: a reload replaces the master process, so the test makes sure the new master can start and the wait makes sure the old one has released the port"
-  - id: d
-    text: "Neither is necessary with a single worker; they are there so the script behaves the same way when the worker count is raised"
-explanation: |
+  - text: "The test checks the configuration's syntax and the wait is for nginx to reopen its log files, which is what the reload signal actually does"
+  - text: "Both guard against the same thing: a reload replaces the master process, so the test makes sure the new master can start and the wait makes sure the old one has released the port"
+  - text: "Neither is necessary with a single worker; they are there so the script behaves the same way when the worker count is raised"
+explain: |
   `nginx -t` loads the configuration and reports what it finds without disturbing the running service, which is why the refused `route.sh to purple` leaves the probe answering normally — nginx never accepted the bad file, and the script put the old one back on disk so the file still describes what is running. The reload is the subtler half: the master keeps running and keeps the listening socket, starts a worker with the new configuration, and asks the old worker to finish its in-flight work and exit. Both are briefly alive, so a probe fired immediately after the reload measures a router in two minds — which is exactly how a weighted split comes out 7 to 3 instead of 5 to 5 and makes a lesson irreproducible. Answer **b** describes a different signal; `reload` is `SIGHUP` and reopening logs is `SIGUSR1`. Answer **c** invents a master replacement that does not happen, which is precisely why a reload has no downtime. Answer **d** is wrong in both directions: the race exists with one worker too, and the test has nothing to do with worker count.
 ```
 ```quiz
 id: dep-what-job-selects
 question: "The workflow has `build` and `deploy`, with `needs: build` on the deploy. `act push --job deploy` printed `Job succeeded` twice and the build's output appeared first. What does `--job` select?"
 options:
-  - id: a
-    text: "A job to run, together with everything that job needs: `needs` is part of the graph, so selecting a node selects the path to it, and there is no option that would run a job while skipping its dependencies"
+  - text: "A job to run, together with everything that job needs: `needs` is part of the graph, so selecting a node selects the path to it, and there is no option that would run a job while skipping its dependencies"
     correct: true
-  - id: b
-    text: "A job to run instead of the whole workflow, with dependencies ignored; the build ran because `act` always runs stage 0 before anything else"
-  - id: c
-    text: "A filter on the output rather than on execution: every job always runs, and `--job` only decides which one's logs are printed"
-  - id: d
-    text: "The job to run last; earlier jobs run because they are earlier in the file, and reordering the two jobs would have run only the deploy"
-explanation: |
+  - text: "A job to run instead of the whole workflow, with dependencies ignored; the build ran because `act` always runs stage 0 before anything else"
+  - text: "A filter on the output rather than on execution: every job always runs, and `--job` only decides which one's logs are printed"
+  - text: "The job to run last; earlier jobs run because they are earlier in the file, and reordering the two jobs would have run only the deploy"
+explain: |
   `needs` is not documentation. It is the statement that this job's inputs are produced by another job, and a runner that honoured a request to skip it would be running a workflow whose arrows mean nothing — so `--job deploy` runs the build and then the deploy, and the digest the deploy promotes is the one the build just published. `act push -l` shows why in one line each: build is stage 0, deploy is stage 1. Answer **b** gets the right behaviour for the wrong reason, and the reason matters: a job in stage 0 that nothing in the selection depends on is not run. Answer **c** describes something no runner does — jobs cost real time and money, and nothing runs them speculatively to decide what to print. Answer **d** confuses file order with dependency order; jobs in a workflow file are a set, not a sequence, which is the whole reason `needs` exists.
 ```

@@ -849,63 +849,47 @@ solution: |
 id: ver-why-the-signature-gate-is-first
 question: "Two characters of the manifest's `image` digest were changed and the verifier answered `verify: the manifest for 1.1.0 is not signed by anyone this project trusts` — it never reached the digest check. Why are the gates in that order, and why is there a digest check at all?"
 options:
-  - id: a
-    text: "Because every later check reads its expected value out of the manifest, so the manifest's authenticity has to be settled before any of those values mean anything; the digest check survives because the registry is outside the signature — a genuine manifest can name a digest the registry no longer serves under that tag"
+  - text: "Because every later check reads its expected value out of the manifest, so the manifest's authenticity has to be settled before any of those values mean anything; the digest check survives because the registry is outside the signature — a genuine manifest can name a digest the registry no longer serves under that tag"
     correct: true
-  - id: b
-    text: "Because signature verification is the cheapest of the checks, and a gate should run its cheapest test first; the digest check is a redundant second opinion kept for diagnostics"
-  - id: c
-    text: "Because the signature covers the digest, which makes the digest check redundant for signed releases — it exists only for releases published before the project started signing manifests"
-  - id: d
-    text: "Because `ssh-keygen` locks the file while verifying, so running it later would race with the other checks reading the manifest"
-explanation: |
+  - text: "Because signature verification is the cheapest of the checks, and a gate should run its cheapest test first; the digest check is a redundant second opinion kept for diagnostics"
+  - text: "Because the signature covers the digest, which makes the digest check redundant for signed releases — it exists only for releases published before the project started signing manifests"
+  - text: "Because `ssh-keygen` locks the file while verifying, so running it later would race with the other checks reading the manifest"
+explain: |
   The order is not an optimisation, it is the structure of the argument. Gates two to six all ask "does the world match what the manifest says?", and that question is worth asking only once you know the manifest is the one the release signed. Put `sha256sum -c` first and you have a verifier reading hashes out of a document of unknown provenance — it would faithfully confirm that the artifacts match whatever an attacker wrote. The digest check then covers the one claim the signature cannot: the signature fixes the *text*, including the digest, but it says nothing about what the registry is serving under the tag `1.1.0` today. The previous lesson produced exactly that situation by rebuilding a version, where nothing is forged and everything is wrong. Answer **b** gets the reason backwards — the policy check is far cheaper than a signature verification, and it is last — and demotes a real check to a nicety. Answer **c** is the mistake the lesson is built to prevent: the signature binds the manifest's claim about the digest, not the registry's behaviour. Answer **d** invents a locking problem; nothing here writes to the manifest while it is being read.
 ```
 ```quiz
 id: ver-what-the-sums-line-is-for
 question: "The manifest contains `sums 17cdbc654487...`, the SHA-256 of `release/app-1.0.0.sums`, which is itself a list of hashes of the tarball and the SBOM. Why not sign the checksum file directly and drop a link from the chain?"
 options:
-  - id: a
-    text: "Either arrangement can work, but something has to bind the checksum file to the release: with the `sums` line, one signature covers the manifest, the manifest covers the checksum file by hash, and the checksum file covers the artifacts — remove the binding and anyone can substitute a checksum file that matches artifacts of their choosing"
+  - text: "Either arrangement can work, but something has to bind the checksum file to the release: with the `sums` line, one signature covers the manifest, the manifest covers the checksum file by hash, and the checksum file covers the artifacts — remove the binding and anyone can substitute a checksum file that matches artifacts of their choosing"
     correct: true
-  - id: b
-    text: "Because `sha256sum` cannot read a file that has a detached signature beside it, so the checksum file has to be left unsigned"
-  - id: c
-    text: "Because a signature over the checksum file would only cover the hashes and not the file names, which is the part an attacker would change"
-  - id: d
-    text: "Because the manifest has to be signed anyway for the tag check, and signing two files with one key would make both signatures invalid"
-explanation: |
+  - text: "Because `sha256sum` cannot read a file that has a detached signature beside it, so the checksum file has to be left unsigned"
+  - text: "Because a signature over the checksum file would only cover the hashes and not the file names, which is the part an attacker would change"
+  - text: "Because the manifest has to be signed anyway for the tag check, and signing two files with one key would make both signatures invalid"
+explain: |
   The lesson's arrangement is one of several that work; what matters is that no link is missing. Here the chain is signature → manifest → checksum file → artifacts, and every step is a hash or a signature. Imagine dropping the `sums` line: the manifest is still signed, the artifacts are still checksummed, and the file holding those checksums is now covered by nothing — so an attacker replaces both the artifacts and the checksum file, `sha256sum -c` reports two cheerful `OK` lines, and the signature over the manifest still verifies, because the manifest never mentioned the file that was swapped. The verifier would pass. That is why `verify.sh` spends a whole gate on a hash comparison that looks like bookkeeping. Answer **b** is simply false — a detached signature is a separate file and changes nothing about reading the original. Answer **c** misstates what a signature covers: it covers the file's bytes, names included. Answer **d** invents a rule about key reuse; the same key signs the tag and the manifest in this very lesson, in different namespaces, and both verify.
 ```
 ```quiz
 id: ver-why-keep-the-sbom-you-published
 question: "The SBOM was generated twice from the same image digest. The sorted component lists were byte-identical and the two documents were not: each carried a different `serialNumber`. What does that mean for how a release stores its SBOM?"
 options:
-  - id: a
-    text: "The release must keep the exact file it published and record that file's checksum, because the bill of materials is reproducible while the document is not — regenerating it later would produce a correct SBOM that fails the release's own integrity check"
+  - text: "The release must keep the exact file it published and record that file's checksum, because the bill of materials is reproducible while the document is not — regenerating it later would produce a correct SBOM that fails the release's own integrity check"
     correct: true
-  - id: b
-    text: "The SBOM should be left out of the checksum file, since a document that cannot be reproduced cannot meaningfully be checksummed"
-  - id: c
-    text: "The serial number should be stripped before hashing, which is what makes SBOM checksums portable between tools"
-  - id: d
-    text: "Nothing in particular: the difference is a bug in the scanner, and a correct tool would produce identical bytes for identical input"
-explanation: |
+  - text: "The SBOM should be left out of the checksum file, since a document that cannot be reproduced cannot meaningfully be checksummed"
+  - text: "The serial number should be stripped before hashing, which is what makes SBOM checksums portable between tools"
+  - text: "Nothing in particular: the difference is a bug in the scanner, and a correct tool would produce identical bytes for identical input"
+explain: |
   A CycloneDX document identifies itself with a serial number, and a fresh one is generated per run; a timestamp usually varies too. So "the SBOM of this digest" is a stable fact and "the SBOM file" is not, which means the only file whose checksum belongs in the release is the one that actually went out. Lose it and you cannot restore it from the same inputs — you can produce an equally true document that hashes differently, and your own verifier will refuse it. That is an argument for keeping published artifacts, not for trusting regeneration. Answer **b** gives up the thing worth having: an SBOM outside the integrity chain is a document anybody can swap, which the lesson's chain of custody exists to prevent. Answer **c** describes a normalisation step that no tool in this pipeline performs, and inventing one locally would mean your hashes agree with nobody else's. Answer **d** calls a deliberate feature a bug: the serial number is there to identify this document among several, and the specification asks for it.
 ```
 ```quiz
 id: ver-why-a-component-floor
 question: "The policy's first rule is `min-components 20`, a floor on how many components the SBOM must list. There is no vulnerability threshold anywhere in it. What is the floor for?"
 options:
-  - id: a
-    text: "To catch a scan that silently failed: a tool that could not read the package database still writes a valid document, and an almost empty report is indistinguishable from a clean one unless something asserts that the report has content"
+  - text: "To catch a scan that silently failed: a tool that could not read the package database still writes a valid document, and an almost empty report is indistinguishable from a clean one unless something asserts that the report has content"
     correct: true
-  - id: b
-    text: "To stop releases of images too small to be worth deploying, which is a proxy for someone having built from a scratch base by mistake"
-  - id: c
-    text: "To bound the cost of the policy checks, since every rule is evaluated against every component and an enormous SBOM would make the gate slow"
-  - id: d
-    text: "To satisfy the SBOM specification, which requires at least twenty components for a document to be considered complete"
-explanation: |
+  - text: "To stop releases of images too small to be worth deploying, which is a proxy for someone having built from a scratch base by mistake"
+  - text: "To bound the cost of the policy checks, since every rule is evaluated against every component and an enormous SBOM would make the gate slow"
+  - text: "To satisfy the SBOM specification, which requires at least twenty components for a document to be considered complete"
+explain: |
   The dangerous output of any scanner is not a finding, it is silence. A tool that cannot read the package database, or that was pointed at the wrong layer, or that ran before the image was pulled, emits a well-formed document listing almost nothing — and every rule applied to that document passes, because the rules look for things and there is nothing there. A floor is the cheapest possible assertion that the scan happened: this image has seventy-three components, and a report claiming four is not a lean image, it is a broken scan. The missing vulnerability threshold is the same honesty applied to this machine: a vulnerability database is a network resource there is none of here, and a scanner with no database finds nothing in everything — so the lesson refuses to perform the check rather than perform it emptily. An air-gapped pipeline mirrors the advisory feed and then applies thresholds exactly where `policy.sh` sits. Answer **b** turns a self-check into a size preference. Answer **c** has the economics inverted: the floor is a lower bound, so it never limits anything's cost. Answer **d** invents a requirement; neither CycloneDX nor the SBOM minimum-elements guidance says anything of the kind.
 ```

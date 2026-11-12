@@ -918,7 +918,6 @@ checks:
     run: cd /home/learner/lab/dv-lab/presets && test -s refused.txt && cat refused.txt
     expect: |
       ERROR:  parameter "block_size" cannot be changed
-timeout: 300
 solution: |
   cd /home/learner/lab/dv-lab/presets
   rm -f sizes.txt version.txt ident.txt refused.txt
@@ -976,7 +975,6 @@ checks:
     expect: |
       ERROR:  permission denied: "pg_class" is a system catalog
       CREATE INDEX
-timeout: 300
 solution: |
   cd /home/learner/lab/dv-lab/devopts
   rm -f plans.txt backend.txt tblspc.txt catalog.txt
@@ -1039,7 +1037,6 @@ checks:
     run: cd /home/learner/lab/dv-lab/engines && test -s counts.txt && cat counts.txt
     expect: |
       66
-timeout: 300
 solution: |
   cd /home/learner/lab/dv-lab/engines
   rm -f mysql.txt trace.txt sqlite.txt counts.txt g.db

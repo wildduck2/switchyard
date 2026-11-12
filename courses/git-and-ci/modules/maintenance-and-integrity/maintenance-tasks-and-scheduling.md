@@ -508,16 +508,12 @@ solution: |
 id: maint-loose-two-runs
 question: "`git maintenance run --task=loose-objects` has just run, and the twelve loose objects are still there — but there is a new pack. What happened?"
 options:
-  - id: a
-    text: "The task packed them this run and deletes them on the next one, so that nothing is deleted in the run that packed it"
+  - text: "The task packed them this run and deletes them on the next one, so that nothing is deleted in the run that packed it"
     correct: true
-  - id: b
-    text: "The task failed halfway; the exit status will be non-zero"
-  - id: c
-    text: "The objects are unreachable, so the task packed copies and left the originals for `git prune`"
-  - id: d
-    text: "The pack is unrelated: loose objects are only ever removed by `git gc`"
-explanation: |
+  - text: "The task failed halfway; the exit status will be non-zero"
+  - text: "The objects are unreachable, so the task packed copies and left the originals for `git prune`"
+  - text: "The pack is unrelated: loose objects are only ever removed by `git gc`"
+explain: |
   The task does two things in a fixed order: first delete loose objects that a pack already holds, then pack up to fifty thousand of the loose objects that remain. On the first run there was nothing to delete, so it only packed. The second run finds those objects packed and deletes the loose copies. One run never deletes what it just wrote, which is what makes the task safe to schedule.
 ```
 
@@ -525,16 +521,12 @@ explanation: |
 id: maint-cadence-includes
 question: "A scheduled weekly run executes, and the repository's loose objects get packed. The incremental strategy lists loose-objects as a daily task. Why did the weekly run do it?"
 options:
-  - id: a
-    text: "A cadence includes every task scheduled more frequently than itself, so the weekly run does the daily and hourly work too"
+  - text: "A cadence includes every task scheduled more frequently than itself, so the weekly run does the daily and hourly work too"
     correct: true
-  - id: b
-    text: "Because the daily run had not happened yet, and Git queues missed runs"
-  - id: c
-    text: "Because loose-objects ignores the schedule and runs on every invocation"
-  - id: d
-    text: "It did not: the weekly run only packs refs, and something else packed the objects"
-explanation: |
+  - text: "Because the daily run had not happened yet, and Git queues missed runs"
+  - text: "Because loose-objects ignores the schedule and runs on every invocation"
+  - text: "It did not: the weekly run only packs refs, and something else packed the objects"
+explain: |
   `git maintenance run --schedule=weekly` runs the tasks due weekly and everything due more often, which is why a weekly run in the lesson packed the refs and also did the daily loose-object and incremental-repack passes. Nothing is queued or replayed; each run simply does the work its cadence covers.
 ```
 
@@ -542,16 +534,12 @@ explanation: |
 id: maint-register-keys
 question: "You register a repository with `git maintenance register --config-file ./mconf`, then unregister it. What is left?"
 options:
-  - id: a
-    text: "`mconf` is empty again, and the repository keeps `maintenance.auto = false` and `maintenance.strategy = incremental` in its own config"
+  - text: "`mconf` is empty again, and the repository keeps `maintenance.auto = false` and `maintenance.strategy = incremental` in its own config"
     correct: true
-  - id: b
-    text: "Nothing at all: unregistering reverses everything registering did"
-  - id: c
-    text: "`mconf` keeps the repository path, since unregistering only stops the scheduler"
-  - id: d
-    text: "The repository keeps `maintenance.repo` and loses the strategy"
-explanation: |
+  - text: "Nothing at all: unregistering reverses everything registering did"
+  - text: "`mconf` keeps the repository path, since unregistering only stops the scheduler"
+  - text: "The repository keeps `maintenance.repo` and loses the strategy"
+explain: |
   Registration writes the repository path as `maintenance.repo` into the config file the scheduler reads, and writes `maintenance.auto = false` and `maintenance.strategy = incremental` into the repository's own config. Unregistering removes only the path. The two local keys stay, so a repository that was registered once has foreground maintenance disabled until somebody sets it back.
 ```
 
@@ -559,15 +547,11 @@ explanation: |
 id: maint-start-fails
 question: "`git maintenance start --scheduler=systemd-timer` exits 128 with a fatal error about systemctl. What has it done to the repository?"
 options:
-  - id: a
-    text: "Nothing — it looks for a usable scheduler before it registers anything, so an untouched repository still has no `maintenance` keys afterwards"
+  - text: "Nothing — it looks for a usable scheduler before it registers anything, so an untouched repository still has no `maintenance` keys afterwards"
     correct: true
-  - id: b
-    text: "It registered the repository first, so the config keys are set even though no schedule exists"
-  - id: c
-    text: "It installed the timer files and only failed to enable them, so maintenance will start after a reboot"
-  - id: d
-    text: "It fell back to cron, which is why the error mentions a scheduler that is not available"
-explanation: |
+  - text: "It registered the repository first, so the config keys are set even though no schedule exists"
+  - text: "It installed the timer files and only failed to enable them, so maintenance will start after a reboot"
+  - text: "It fell back to cron, which is why the error mentions a scheduler that is not available"
+explain: |
   `start` is `register` plus installing a platform schedule, and the scheduler check comes first: the lesson runs it in a copy with no `maintenance` config and the keys are still absent after the fatal error. That ordering is what keeps a machine without cron or systemd from collecting half-configured repositories. `git maintenance stop` is still safe to run, since removing a schedule that was never installed is not an error.
 ```

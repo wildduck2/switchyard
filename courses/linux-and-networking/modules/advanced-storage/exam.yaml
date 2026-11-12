@@ -1,0 +1,462 @@
+id: advanced-storage-exam
+title: "[[advanced-storage]] exam: Advanced storage"
+intro: |
+  The practical part works on filesystems in files: grow one to fill a bigger container, shrink one and then its container in the right order, and get one ready for shared storage with multi-mount protection.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-extent
+    question: 'What is an extent, in LVM?'
+    options:
+      - text: 'The unit a volume group is divided into, 4 MiB by default; a logical volume is a list of extents, from any of the group''s disks'
+        correct: true
+      - 'A partition on a physical volume'
+      - 'The space a filesystem keeps for its journal'
+      - 'A copy of the LVM metadata'
+    explain: '`vgdisplay` shows the PE size and how many are free; `lvs -o +devices` shows where each LV''s extents are.'
+  - id: e-mapper-dash
+    question: 'What is the device-mapper name of the logical volume `web-snap` in the volume group `data`?'
+    options:
+      - text: '`/dev/mapper/data-web--snap`'
+        correct: true
+      - '`/dev/mapper/data-web-snap`'
+      - '`/dev/mapper/web-snap`'
+      - '`/dev/data-web--snap`'
+    explain: 'The group and the volume are joined with one `-`, so a `-` inside either name is doubled. `/dev/data/web-snap` is the same device.'
+  - id: e-linear-loss
+    question: 'A volume group spans two disks, and a logical volume has extents on both. One disk dies. What happens to the volume?'
+    options:
+      - text: 'It''s lost: an ordinary logical volume has no copies, and part of it was on the dead disk'
+        correct: true
+      - 'LVM rebuilds it from the other disk'
+      - 'It shrinks to the extents that are left'
+      - 'Nothing, LVM mirrors every volume by default'
+    explain: 'Plain LVM pools disks, it doesn''t protect them. Redundancy comes from RAID under it, or `lvcreate --type raid1`.'
+  - id: e-lvm-backup
+    question: 'Where does LVM keep a copy of each volume group''s metadata, and what restores it?'
+    options:
+      - text: '`/etc/lvm/backup` and `/etc/lvm/archive`, written after every change; `vgcfgrestore` puts one back'
+        correct: true
+      - '`/var/log/lvm.log`; `lvm restore` reads it'
+      - 'In `/etc/fstab`; `mount -a` restores it'
+      - 'Nowhere: metadata lives only on the disks'
+    explain: 'The `seqno` in the file counts the changes. The same metadata is also on every physical volume.'
+  - id: e-grow-order
+    question: 'An ext4 filesystem on a logical volume is full. In what order do you grow it?'
+    options:
+      - text: 'The logical volume first, then the filesystem; or both at once with `lvextend -r`'
+        correct: true
+      - 'The filesystem first, then the logical volume'
+      - 'Unmount it, recreate it bigger, then restore'
+      - 'Only the logical volume: ext4 notices by itself'
+    explain: 'A filesystem can only grow into space its device already has. ext4 and XFS both grow while mounted.'
+  - id: e-shrink-order
+    question: 'Shrinking an ext4 filesystem on a logical volume: what order, and why?'
+    options:
+      - text: 'Check it, shrink the filesystem, then the logical volume; shrinking the volume first cuts off the end of the filesystem'
+        correct: true
+      - 'The logical volume first, so the filesystem has less to move'
+      - 'Either order works'
+      - 'Both at the same moment, or the data is lost'
+    explain: '`lvreduce -r` does it in the right order for you, after `e2fsck`. ext4 shrinks only when unmounted.'
+  - id: e-xfs-shrink
+    question: 'An XFS filesystem is too big for its volume group. How do you make it smaller?'
+    options:
+      - text: 'You can''t: XFS doesn''t shrink. Back it up, make a smaller one and restore'
+        correct: true
+      - '`xfs_growfs -D` with a smaller size'
+      - '`resize2fs` with a smaller size'
+      - '`lvreduce -r`, which shrinks XFS first'
+    explain: '`xfs_growfs` only grows. `xfsdump` and `xfsrestore` are the tools for the copy.'
+  - id: e-pvmove
+    question: 'A disk in a volume group is failing, and there''s room on the others. How do you take it out without stopping anything?'
+    options:
+      - text: '`pvmove` moves its extents to the other disks while the volumes are in use, then `vgreduce` and `pvremove` release it'
+        correct: true
+      - '`vgreduce` alone, which moves the data first'
+      - 'Unmount everything, copy with `dd`, then `vgreduce`'
+      - '`pvremove --force` while it''s still in the group'
+    explain: '`vgreduce` refuses a disk that still holds extents.'
+  - id: e-cow
+    question: 'What does a classic LVM snapshot store?'
+    options:
+      - text: 'Only the original version of each block changed since it was taken, copied out just before the change'
+        correct: true
+      - 'A full copy of the volume, taken at once'
+      - 'Only the blocks that were added since'
+      - 'A list of changed file names'
+    explain: 'That''s copy on write. When the snapshot''s space fills, the snapshot becomes invalid and is useless.'
+  - id: e-snap-backup
+    question: 'Why isn''t an LVM snapshot a backup?'
+    options:
+      - text: 'It lives on the same disks as the volume and needs the volume to make sense, so losing the disks loses both'
+        correct: true
+      - 'It can''t be mounted'
+      - 'It is deleted at the next reboot'
+      - 'It can''t be read while the volume is in use'
+    explain: 'A snapshot gives a backup a stable copy to read from; the backup goes somewhere else.'
+  - id: e-thin-full
+    question: 'Thin volumes of 3 GiB each have been made in a 1 GiB thin pool. What is the risk?'
+    options:
+      - text: 'If they write more than the pool holds, the pool fills and writes start failing; watch its Data% and grow it in time'
+        correct: true
+      - 'None: thin volumes compress their data'
+      - 'LVM refuses to create them'
+      - 'The volumes are read-only until the pool is grown'
+    explain: 'That''s overprovisioning: cheap and flexible, as long as someone watches the pool.'
+  - id: e-merge-wait
+    question: '`lvconvert --merge data/before` is run while the origin is mounted. What happens?'
+    options:
+      - text: 'The merge is set up and starts the next time the origin is activated, after it''s closed'
+        correct: true
+      - 'It fails until the snapshot is removed'
+      - 'The origin is rolled back at once, under the mounted filesystem'
+      - 'The snapshot is deleted without merging'
+    explain: 'Unmounting and `lvchange -an` and `-ay`, or a reboot, starts it.'
+  - id: e-raid5-capacity
+    question: 'Four 1 TB disks are made into a RAID 5 array. How much can it hold, and how many disks can fail?'
+    options:
+      - text: '3 TB, and one disk'
+        correct: true
+      - '4 TB, and one disk'
+      - '2 TB, and two disks'
+      - '1 TB, and three disks'
+    explain: 'One disk''s worth of space goes to parity. RAID 6 gives 2 TB and survives two.'
+  - id: e-raid-not-backup
+    question: 'Why isn''t RAID a backup?'
+    options:
+      - text: 'It copies every change at once, including deletions, corruption and mistakes, so it guards against a failed disk and nothing else'
+        correct: true
+      - 'It''s too slow to restore from'
+      - 'Its copies can''t be read separately'
+      - 'Only RAID 0 is a backup'
+    explain: 'A backup is a copy from the past, kept apart.'
+  - id: e-mdstat-down
+    question: '`/proc/mdstat` shows `md0 : active raid1 vdb[0]` and `[2/1] [U_]`. What does it mean?'
+    options:
+      - text: 'The mirror is degraded: it should have two members and has one; the second is missing or failed'
+        correct: true
+      - 'The array is being built for the first time'
+      - 'The second disk is a spare'
+      - 'The array is stopped'
+    explain: '`mdadm --manage /dev/md0 --add` with a new disk starts a recovery, shown with a progress bar.'
+  - id: e-mdadm-conf
+    question: 'Why record an array in `mdadm.conf` and update the initramfs?'
+    options:
+      - text: 'So it''s assembled at boot with its own name, such as `/dev/md0`, rather than as `/dev/md127`'
+        correct: true
+      - 'So `mdadm` can read the disks'
+      - 'Because the array is lost without it'
+      - 'So the array is built faster'
+    explain: '`mdadm --detail --scan` prints the `ARRAY` lines. The data is safe either way: each member carries its own superblock.'
+  - id: e-luks-remove
+    question: 'A LUKS disk has a passphrase in slot 0 and another in slot 1. You remove the one in slot 0. What changes?'
+    options:
+      - text: 'Only that passphrase stops working: the volume key, and so the data, is unchanged, and slot 1 still opens it'
+        correct: true
+      - 'The data is reencrypted with a new key'
+      - 'The disk can no longer be opened'
+      - 'Slot 1 moves to slot 0'
+    explain: 'Each slot holds the same volume key, encrypted with a different passphrase. Changing the volume key itself is `cryptsetup reencrypt`.'
+  - id: e-luks-header
+    question: 'The first 16 MiB of a LUKS2 disk are overwritten. What then?'
+    options:
+      - text: 'The header with every key slot is gone, so the data can''t be decrypted unless there''s a `luksHeaderBackup` to restore'
+        correct: true
+      - 'The passphrase still works'
+      - '`fsck` repairs it'
+      - 'LUKS2 keeps a second header, so nothing is lost'
+    explain: 'LUKS2 does keep a second copy of its metadata, but in the same area at the start of the disk. Keep a header backup off the disk.'
+  - id: e-luks-protects
+    question: 'What does LUKS protect against?'
+    options:
+      - text: 'Someone reading the disk while it''s locked: a stolen laptop or a disk thrown away. Once opened, the running system reads it like any other'
+        correct: true
+      - 'Malware on the running system'
+      - 'Other users on the same machine reading files'
+      - 'A failing disk'
+    explain: 'Permissions protect files from other users; LUKS protects the disk when nothing has unlocked it.'
+  - id: e-subvolume
+    question: 'How does a Btrfs subvolume differ from a folder?'
+    options:
+      - text: 'It''s a tree of its own: it can be snapshotted, mounted on its own with `subvol=`, and given its own settings'
+        correct: true
+      - 'It has a size limit set when it''s made'
+      - 'It lives on a partition of its own'
+      - 'It can''t hold other folders'
+    explain: 'It looks like a folder in `ls`, and `btrfs subvolume list` shows it with its ID.'
+  - id: e-btrfs-raid1
+    question: 'What does Btrfs RAID1 over three disks keep?'
+    options:
+      - text: 'Two copies of each block, on two different disks, chosen block group by block group'
+        correct: true
+      - 'Three copies of each block, one per disk'
+      - 'One copy, striped across the three'
+      - 'Data on two disks and parity on the third'
+    explain: 'Btrfs RAID1 is always two copies, however many disks; `raid1c3` keeps three.'
+  - id: e-btrfs-scrub
+    question: 'What does `btrfs scrub start` do?'
+    options:
+      - text: 'Reads every block and checks it against its checksum, and rewrites a bad copy from a good one where there are two'
+        correct: true
+      - 'Deletes old snapshots'
+      - 'Moves data to balance the disks'
+      - 'Compresses every file'
+    explain: 'With one copy, scrub can only report what''s bad. That''s why metadata is kept twice, DUP, even on one disk.'
+  - id: e-iscsi-roles
+    question: 'In iSCSI, which side is the target and which the initiator?'
+    options:
+      - text: 'The target is the server that exports disks; the initiator is the client that logs in and uses them as `/dev/sd*`'
+        correct: true
+      - 'The target is the client; the initiator is the server'
+      - 'Both are names for the network switch'
+      - 'The target is the disk; the initiator is the filesystem'
+    explain: 'Each side is named by an IQN, such as `iqn.2026-11.lab.example:storage`.'
+  - id: e-wwid-names
+    question: 'Why mount an iSCSI disk by UUID or WWID and not as `/dev/sdb`?'
+    options:
+      - text: '`/dev/sdX` names follow the order disks appear, which changes from one boot or login to the next; a UUID or WWID doesn''t'
+        correct: true
+      - '`/dev/sdb` can''t be used for network disks'
+      - 'The WWID is faster'
+      - 'iSCSI disks have no `/dev/sd*` name'
+    explain: '`/dev/disk/by-id/` holds links by WWID and serial, and `/dev/disk/by-path/` by portal and LUN.'
+  - id: e-netdev-why
+    question: 'What does `_netdev` in an `/etc/fstab` line do?'
+    options:
+      - text: 'Marks the filesystem as needing the network, so systemd mounts it after the network and iSCSI are up'
+        correct: true
+      - 'Mounts it over NFS'
+      - 'Makes it read-only'
+      - 'Shares it with other machines'
+    explain: 'Without it, the boot tries to mount the disk before it exists and can stop at an emergency shell.'
+  - id: e-nvme-scheduler
+    question: 'Which I/O scheduler is the usual choice for an NVMe drive?'
+    options:
+      - text: '`none`, since the drive has many deep queues and does best with requests passed straight through'
+        correct: true
+      - '`mq-deadline`'
+      - '`bfq`'
+      - '`cfq`'
+    explain: '`mq-deadline` suits spinning disks, and `bfq` desktops on slow disks. It''s set in `/sys/block/DEV/queue/scheduler`.'
+  - id: e-trim-thin
+    question: 'Why run `fstrim` on a filesystem on thin storage?'
+    options:
+      - text: 'Deleted files'' blocks stay allocated in the pool until the filesystem tells the device they''re free'
+        correct: true
+      - 'It checks the filesystem for errors'
+      - 'It compresses the free space'
+      - 'It defragments the files'
+    explain: 'The same discards let an SSD erase ahead of time. `fstrim.timer` runs it weekly.'
+  - id: e-hdparm-sas
+    question: '`hdparm -I` on a SAS disk fails with an error about sense data. What do you use instead?'
+    options:
+      - text: '`sdparm`, which speaks SCSI and reads the disk''s mode pages'
+        correct: true
+      - '`hdparm -I -f`'
+      - '`nvme id-ctrl`'
+      - '`blkdiscard`'
+    explain: '`hdparm` sends ATA commands, which a SCSI disk doesn''t understand.'
+
+  - id: e-cmd-pvcreate
+    kind: command
+    question: 'Make `/dev/vdb` and `/dev/vdc` LVM physical volumes, in one command.'
+    accept:
+      - 'pvcreate /dev/vdb /dev/vdc'
+    pattern: '^(sudo )?pvcreate /dev/vdb /dev/vdc$'
+    explain: '`pvs` lists them, with no volume group yet.'
+  - id: e-cmd-vgcreate
+    kind: command
+    question: 'Make a volume group called `data` from `/dev/vdb` and `/dev/vdc`.'
+    accept:
+      - 'vgcreate data /dev/vdb /dev/vdc'
+    pattern: '^(sudo )?vgcreate data /dev/vdb /dev/vdc$'
+    explain: '`vgcreate` makes physical volumes of disks that aren''t yet.'
+  - id: e-cmd-lvcreate
+    kind: command
+    question: 'Make a 2 GiB logical volume called `web` in the volume group `data`.'
+    accept:
+      - 'lvcreate -n web -L 2G data'
+      - 'lvcreate -L 2G -n web data'
+    pattern: '^(sudo )?lvcreate (-n web -L 2G|-L 2G -n web|--name web --size 2G|--size 2G --name web) data$'
+    explain: '`-l 100%FREE` takes every free extent instead.'
+  - id: e-cmd-lvextend
+    kind: command
+    question: 'Grow `data/web` by 1 GiB and the filesystem on it, in one command.'
+    accept:
+      - 'lvextend -r -L +1G data/web'
+      - 'lvextend -L +1G -r data/web'
+    pattern: '^(sudo )?lvextend (-r -L \+1G|-L \+1G -r|--resizefs -L \+1G|-L \+1G --resizefs|-r --size \+1G) (data/web|/dev/data/web|/dev/mapper/data-web)$'
+    explain: '`-r` runs `resize2fs` or `xfs_growfs` after growing the volume.'
+  - id: e-cmd-snapshot
+    kind: command
+    question: 'Take a classic snapshot of `data/web` called `web-snap`, with 512 MiB for changes.'
+    accept:
+      - 'lvcreate -s -n web-snap -L 512M data/web'
+    pattern: '^(sudo )?lvcreate (-s|--snapshot) (-n web-snap -L 512M|-L 512M -n web-snap) (data/web|/dev/data/web)$'
+    explain: 'Without `-L`, in a thin pool, the same command makes a thin snapshot.'
+  - id: e-cmd-mdadm-create
+    kind: command
+    question: 'Make a RAID 1 array `/dev/md0` from `/dev/vdb` and `/dev/vdc`.'
+    accept:
+      - 'mdadm --create /dev/md0 --level=1 --raid-devices=2 /dev/vdb /dev/vdc'
+      - 'mdadm -C /dev/md0 -l 1 -n 2 /dev/vdb /dev/vdc'
+    pattern: '^(sudo )?mdadm (--create|-C) /dev/md0 (--level=1|--level=raid1|-l ?1|-l raid1) (--raid-devices=2|-n ?2) /dev/vdb /dev/vdc$'
+    explain: '`cat /proc/mdstat` shows it syncing.'
+  - id: e-cmd-mdstat
+    kind: command
+    question: 'Show the state of every software RAID array, as the kernel reports it.'
+    accept:
+      - 'cat /proc/mdstat'
+    pattern: '^(sudo )?cat /proc/mdstat$'
+    explain: '`mdadm --detail /dev/md0` gives one array at length.'
+  - id: e-cmd-cryptopen
+    kind: command
+    question: 'Open the LUKS disk `/dev/vdb` as `/dev/mapper/secret`.'
+    accept:
+      - 'cryptsetup open /dev/vdb secret'
+      - 'cryptsetup luksOpen /dev/vdb secret'
+    pattern: '^(sudo )?cryptsetup (open|luksOpen|open --type luks2?) /dev/vdb secret$'
+    explain: '`cryptsetup close secret` locks it again.'
+  - id: e-cmd-btrfs-snap
+    kind: command
+    question: 'Make a read-only snapshot of the Btrfs subvolume `/data/home` at `/data/.snapshots/home-1`.'
+    accept:
+      - 'btrfs subvolume snapshot -r /data/home /data/.snapshots/home-1'
+    pattern: '^(sudo )?btrfs (subvolume|subvol|sub) snapshot -r /data/home /data/\.snapshots/home-1$'
+    explain: 'Without `-r` the snapshot is writable, which is how a rollback starts.'
+  - id: e-cmd-discovery
+    kind: command
+    question: 'Ask the iSCSI portal at `192.168.1.20` which targets it has.'
+    accept:
+      - 'iscsiadm -m discovery -t sendtargets -p 192.168.1.20'
+      - 'iscsiadm -m discovery -t st -p 192.168.1.20'
+    pattern: '^(sudo )?iscsiadm (-m|--mode) discovery (-t|--type) (sendtargets|st) (-p|--portal) 192\.168\.1\.20(:3260)?$'
+    explain: 'Discovery also writes a node record for each target, which `--login` uses.'
+  - id: e-cmd-fstrim
+    kind: command
+    question: 'Discard the free blocks of every mounted filesystem that supports it, saying how much each trimmed.'
+    accept:
+      - 'fstrim -av'
+      - 'fstrim -a -v'
+    pattern: '^(sudo )?fstrim (-av|-va|-a -v|-v -a|--all --verbose|--verbose --all)$'
+    explain: '`fstrim.timer` runs the same weekly.'
+  - id: e-cmd-getsize
+    kind: command
+    question: 'Print the size of `/dev/vdb` in bytes.'
+    accept:
+      - 'blockdev --getsize64 /dev/vdb'
+    pattern: '^(sudo )?blockdev --getsize64 /dev/vdb$'
+    explain: '`--getsz` gives 512-byte sectors, and `lsblk -b` sizes in bytes too.'
+
+practical:
+  tasks:
+    - id: p-grow
+      title: 'Grow a filesystem to fill its container'
+      goal: |
+        `/home/learner/lab/exam-grow/disk.img` is a 64 MiB file holding an ext4 filesystem, as a logical volume holds one. In `/home/learner/lab/exam-grow/`:
+
+        - Make `disk.img` 96 MiB, and grow the filesystem in it to fill it.
+        - Write the filesystem's new block count, alone, to `blocks.txt`.
+
+        Its file `/index.html` must still be there, and the filesystem must check clean.
+      hints:
+        - '`truncate -s` sets a file''s size, as `lvextend` sets a volume''s.'
+        - '`resize2fs` with no size fills the device or file.'
+        - '`dumpe2fs -h` prints the block count.'
+      folder: /home/learner/lab/exam-grow
+      setup: |
+        [ -d /home/learner/lab/exam-grow ] || { mkdir -p /home/learner/lab/exam-grow && cd /home/learner/lab/exam-grow && truncate -s 64M disk.img && mkfs.ext4 -q -L web disk.img && printf 'version 1\n' > index.html && debugfs -w -R "write index.html index.html" disk.img > /dev/null 2>&1 && rm index.html; }
+      checks:
+        - name: disk.img is 96 MiB
+          run: stat -c %s /home/learner/lab/exam-grow/disk.img 2>&1
+          expect: "100663296"
+        - name: the filesystem fills it
+          run: |
+            cd /home/learner/lab/exam-grow && c=$(dumpe2fs -h disk.img 2> /dev/null | sed -n 's/^Block count: *//p') && s=$(dumpe2fs -h disk.img 2> /dev/null | sed -n 's/^Block size: *//p') && [ -n "$c" ] && [ -n "$s" ] && echo $((c * s))
+          expect: "100663296"
+        - name: blocks.txt holds the block count
+          run: |
+            cd /home/learner/lab/exam-grow && test -s blocks.txt && [ "$(cat blocks.txt)" = "$(dumpe2fs -h disk.img 2> /dev/null | sed -n 's/^Block count: *//p')" ] && echo same
+          expect: same
+        - name: it checks clean and index.html is there
+          run: |
+            cd /home/learner/lab/exam-grow && e2fsck -fn disk.img > /dev/null 2>&1 && debugfs -R "cat /index.html" disk.img 2> /dev/null
+          expect: version 1
+      solution: |
+        cd ~/lab/exam-grow
+        truncate -s 96M disk.img
+        resize2fs disk.img
+        dumpe2fs -h disk.img | sed -n 's/^Block count: *//p' > blocks.txt
+    - id: p-shrink
+      title: 'Shrink a filesystem, then its container'
+      goal: |
+        `/home/learner/lab/exam-shrink/disk.img` is a 128 MiB file holding an ext4 filesystem. Make it a 48 MiB file holding the same filesystem, shrunk to fill it exactly, as you would shrink a logical volume.
+
+        Its file `/data.txt` must still be there, and the filesystem must check clean.
+      hints:
+        - 'The filesystem first, then the container: cutting the file first cuts off the end of the filesystem.'
+        - '`e2fsck -f`, then `resize2fs disk.img 48M`, then `truncate -s 48M`.'
+      folder: /home/learner/lab/exam-shrink
+      setup: |
+        [ -d /home/learner/lab/exam-shrink ] || { mkdir -p /home/learner/lab/exam-shrink && cd /home/learner/lab/exam-shrink && truncate -s 128M disk.img && mkfs.ext4 -q -L db disk.img && printf 'rows 1500\n' > data.txt && debugfs -w -R "write data.txt data.txt" disk.img > /dev/null 2>&1 && rm data.txt; }
+      checks:
+        - name: disk.img is 48 MiB
+          run: stat -c %s /home/learner/lab/exam-shrink/disk.img 2>&1
+          expect: "50331648"
+        - name: the filesystem fills it exactly
+          run: |
+            cd /home/learner/lab/exam-shrink && c=$(dumpe2fs -h disk.img 2> /dev/null | sed -n 's/^Block count: *//p') && s=$(dumpe2fs -h disk.img 2> /dev/null | sed -n 's/^Block size: *//p') && [ -n "$c" ] && [ -n "$s" ] && echo $((c * s))
+          expect: "50331648"
+        - name: it checks clean and data.txt is there
+          run: |
+            cd /home/learner/lab/exam-shrink && e2fsck -fn disk.img > /dev/null 2>&1 && debugfs -R "cat /data.txt" disk.img 2> /dev/null
+          expect: rows 1500
+      solution: |
+        cd ~/lab/exam-shrink
+        e2fsck -f -y disk.img
+        resize2fs disk.img 48M
+        truncate -s 48M disk.img
+    - id: p-mmp
+      title: 'A filesystem for shared storage'
+      goal: |
+        In `/home/learner/lab/exam-mmp/`:
+
+        - Make `shared.img`, a 64 MiB file holding an ext4 filesystem with the label `san`.
+        - Turn on multi-mount protection, with an update interval of 10 seconds.
+        - Write the number of its MMP block, alone, to `block.txt`.
+
+        `e2mmpstatus` must say it's safe to mount, and the filesystem must check clean.
+      hints:
+        - '`tune2fs -O mmp`, and `-E mmp_update_interval=10`.'
+        - '`dumpe2fs -h` prints the MMP block number and interval.'
+      folder: /home/learner/lab/exam-mmp
+      setup: |
+        [ -d /home/learner/lab/exam-mmp ] || { mkdir -p /home/learner/lab/exam-mmp; }
+      checks:
+        - name: labelled san, with MMP on
+          run: |
+            cd /home/learner/lab/exam-mmp && dumpe2fs -h shared.img 2> /dev/null | sed -n 's/^Filesystem volume name: *//p'; dumpe2fs -h shared.img 2> /dev/null | sed -n 's/^Filesystem features: *//p' | tr ' ' '\n' | grep -x mmp
+          expect: |
+            san
+            mmp
+        - name: the update interval is 10 seconds
+          run: |
+            dumpe2fs -h /home/learner/lab/exam-mmp/shared.img 2> /dev/null | sed -n 's/^MMP update interval: *//p'
+          expect: "10"
+        - name: block.txt holds the MMP block number
+          run: |
+            cd /home/learner/lab/exam-mmp && test -s block.txt && [ "$(cat block.txt)" = "$(dumpe2fs -h shared.img 2> /dev/null | sed -n 's/^MMP block number: *//p')" ] && echo same
+          expect: same
+        - name: safe to mount, and clean
+          run: |
+            cd /home/learner/lab/exam-mmp && e2mmpstatus shared.img > /dev/null 2>&1 && e2fsck -fn shared.img > /dev/null 2>&1 && echo clean
+          expect: clean
+      solution: |
+        cd ~/lab/exam-mmp
+        truncate -s 64M shared.img
+        mkfs.ext4 -q -L san shared.img
+        tune2fs -O mmp -E mmp_update_interval=10 shared.img
+        dumpe2fs -h shared.img | sed -n 's/^MMP block number: *//p' > block.txt

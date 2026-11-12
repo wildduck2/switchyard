@@ -1,0 +1,634 @@
+id: dhcp-and-autoconfiguration-exam
+title: "[[dhcp-and-autoconfiguration]] exam: DHCP and address autoconfiguration"
+intro: |
+  The practical part asks you to serve the network behind `r1` from Kea, through a relay that runs as a service; to name a LAN's machines with dnsmasq, one of them by the name its own client sends; and to number a LAN in IPv6 with SLAAC while Kea delegates a prefix to a router on it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hdw-ports
+    question: 'The Kea machine''s firewall lets UDP port 68 in, and nothing else. No client on the LAN gets a lease. Why?'
+    options:
+      - text: 'Servers listen on UDP port 67; clients send from port 68 to it'
+        correct: true
+      - 'Clients send to port 546, which the firewall drops'
+      - 'DHCP runs over TCP port 67'
+      - 'Broadcasts to `255.255.255.255` never reach a firewall'
+    explain: 'DHCP kept BOOTP''s ports: a client sends from 68 to a server''s 67, and the server answers to 68. The firewall has to let 67 in. 546 and 547 are DHCPv6''s.'
+
+  - id: e-hdw-rebind
+    question: 'A client''s lease is 120 seconds long, with T1 at 60 and T2 at 105. The server that lent it went down at 50 seconds. What does the client do at 105 seconds?'
+    options:
+      - text: 'It broadcasts a DHCPREQUEST, for any server that can extend the lease'
+        correct: true
+      - 'It sends a DHCPDISCOVER, and takes any address offered'
+      - 'It removes the address'
+      - 'It sends a DHCPREQUEST to the server that lent it, as at T1'
+    explain: 'From T1 the client renews with the server that lent the address; from T2 it rebinds, broadcasting the REQUEST for any server. Only at 120 seconds, with no answer at all, does it remove the address and start over with a DISCOVER.'
+
+  - id: e-hdw-nak
+    question: 'A laptop back from another network broadcasts a DHCPREQUEST for `192.168.99.7`, with a `Requested-IP` and no `Server-ID`. Kea, which serves `192.168.10.0/24`, holds a lease for the laptop. What happens?'
+    options:
+      - text: 'Kea answers with a DHCPNAK, and the laptop starts over with a DISCOVER'
+        correct: true
+      - 'Kea answers with a DHCPACK for `192.168.99.7`'
+      - 'Kea ignores it, and the laptop keeps `192.168.99.7`'
+      - 'Kea answers with a DHCPOFFER for the laptop''s address on the LAN'
+    explain: 'A REQUEST with a `Requested-IP` and no `Server-ID` is an INIT-REBOOT. Kea, which holds a lease for the client, NAKs an address it should not have, and the client drops the lease it remembered. For a client it holds no lease for, a Kea that is not `authoritative` would not answer at all.'
+
+  - id: e-hdw-decline
+    question: 'Kea''s lease file has a row for `192.168.10.101` with no MAC, `state` 1 and a `valid_lifetime` of 86400. What happened?'
+    options:
+      - text: 'A client was offered the address, found another machine using it, and declined it; Kea lends it to nobody for a day'
+        correct: true
+      - 'A client released the address, and Kea keeps it for a day in case the client comes back'
+      - 'The lease expired, and Kea reclaimed the address'
+      - 'Kea reserved the address for a day, for a client that sent no MAC'
+    explain: 'State 1 is declined. A client that probes an offered address with ARP and gets an answer sends a DHCPDECLINE; Kea keeps the address out of use for its probation period, a day, in case whoever has it keeps it. A release is state 3, with a lifetime of 0.'
+
+  - id: e-hdw-inform
+    question: 'A printer has `192.168.10.50`, set by hand, and wants the DNS servers and the domain from the DHCP server. What does it send?'
+    options:
+      - text: 'A DHCPINFORM, from its address; the server''s DHCPACK carries the options and lends nothing'
+        correct: true
+      - 'A DHCPDISCOVER, with `192.168.10.50` as its `Requested-IP`'
+      - 'A DHCPREQUEST, with a `Server-ID` and its address'
+      - 'Nothing: a server sends options only with a lease'
+    explain: 'A DHCPINFORM has the address in `ciaddr`, and no `Requested-IP`. The ACK to it has no lease time and no T1 or T2. `dhcpcd -s` sends one.'
+
+  - id: e-hdw-release-cmd
+    kind: command
+    question: 'In the lab machine, `pc1`''s `dhclient` holds a lease on `enp1s0`. Give the address back to the server, so that Kea records it as released.'
+    accept:
+      - 'sudo ip netns exec pc1 dhclient -r enp1s0'
+      - 'sudo ip netns exec pc1 dhclient -r'
+    pattern: '^(?:sudo )?ip netns exec pc1 dhclient -r(?: enp1s0)?$'
+    explain: '`-r` sends a DHCPRELEASE, removes the address and stops the running `dhclient`. `-x` stops it and removes the address without a word to the server, which holds the lease until it runs out. A release gets no answer; Kea''s lease file shows it, with a lifetime of 0 and state 3.'
+
+  - id: e-ads-check-cmd
+    kind: command
+    question: 'In the lab machine, check `/etc/kea/kea-dhcp4.conf` the way Kea''s DHCPv4 server would read it, without starting a server.'
+    accept:
+      - 'sudo kea-dhcp4 -t /etc/kea/kea-dhcp4.conf'
+    pattern: '^(?:sudo )?kea-dhcp4 -t /etc/kea/kea-dhcp4\.conf$'
+    explain: '`-t` reads the file, says what it understood and what is wrong, and exits with 0 when the server would start with it. `/etc/kea` is `_kea`''s, with mode `750`, so the command takes `sudo`.'
+
+  - id: e-ads-reload-fail
+    question: 'Kea runs. You change `routers` to `router` in its file by mistake, and send `config-reload` on its control socket. What does Kea do?'
+    options:
+      - text: 'It refuses the file, and keeps running with the configuration it had'
+        correct: true
+      - 'It stops, and systemd starts it again with the old file'
+      - 'It loads the file without the option'
+      - 'It loads the file, and stops answering clients'
+    explain: 'A file that fails `config-reload` leaves the running configuration as it was: the answer''s `result` is not 0, and its `text` says why. On a restart, the same file would keep Kea from starting at all; `kea-dhcp4 -t` first finds the mistake either way.'
+
+  - id: e-ads-lfc
+    question: 'Some time after Kea started, with an `lfc-interval` set, `/var/lib/kea` has `kea-leases4.csv` and `kea-leases4.csv.2`. Where are the leases in use?'
+    options:
+      - text: 'In the two files together, where the last row for each address counts; `lease4-get-all` asks the server'
+        correct: true
+      - 'In `kea-leases4.csv` alone; `.2` is a backup'
+      - 'In `kea-leases4.csv.2` alone'
+      - 'In memory only; neither file holds leases'
+    explain: 'The cleanup, `kea-lfc`, writes the last row of each lease still in use into `.2`, while Kea writes new rows to a new `kea-leases4.csv`. Kea, starting, reads `.2`, then `.1` if a cleanup was cut off, then the CSV file, and the last row for an address wins.'
+
+  - id: e-ads-interfaces
+    question: 'A machine has two networks, and `dhcpd.conf` has a `subnet` block for each. `/etc/default/isc-dhcp-server` has `INTERFACESv4=""`. What does `dhcpd` serve?'
+    options:
+      - text: 'Both networks: every interface with an address in one of its subnets'
+        correct: true
+      - 'Neither: it serves no interface until one is named'
+      - 'Only the interface with the default route'
+      - 'Only the first subnet in the file'
+    explain: 'With no interface named, `dhcpd` looks at all of them, serves those with an address in a subnet it was given, and says why it skips the rest. Naming the interfaces in `INTERFACESv4` keeps it to them.'
+
+  - id: e-ads-fixed
+    question: '`pc1` has a `host` block in `dhcpd.conf` with `fixed-address 192.168.10.10;`, and has that address. Where is its lease in `/var/lib/dhcp/dhcpd.leases`?'
+    options:
+      - text: 'Nowhere: a fixed address is no lease to `dhcpd`; its log shows the DISCOVER and the ACK'
+        correct: true
+      - 'In a `lease` block with `binding state active`'
+      - 'In a `host` block that `dhcpd` writes there'
+      - 'In `dhclient.leases`, in the same directory'
+    explain: '`dhcpd` keeps lease blocks for addresses lent from a `range` only. `dhcp-lease-list` lists those, and the reserved client is not among them.'
+
+  - id: e-ads-pinged
+    question: '`dhcpd` logs `Abandoning IP address 192.168.10.100: pinged before offer`. What is going on?'
+    options:
+      - text: 'A machine answers on that address, most likely one set by hand inside the range; `dhcpd` offers the next address instead'
+        correct: true
+      - 'The client declined the address after its ARP probe'
+      - 'The lease expired while the client was away'
+      - 'The address is outside the subnet'
+    explain: 'With `ping-check`, on unless `dhcpd.conf` turns it off, `dhcpd` pings an address before it first offers it. When something answers, it marks the address abandoned, and lends it again only when the range has no other address left.'
+
+  - id: e-dsq-test-cmd
+    kind: command
+    question: 'In the lab machine, check the dnsmasq configuration that Ubuntu''s unit would start with: `/etc/dnsmasq.conf` and the files in `/etc/dnsmasq.d`.'
+    accept:
+      - 'dnsmasq --test --conf-dir=/etc/dnsmasq.d'
+      - 'sudo dnsmasq --test --conf-dir=/etc/dnsmasq.d'
+    pattern: '^(?:sudo )?dnsmasq(?=.* --test(?: |$))(?=.* --conf-dir=/etc/dnsmasq\.d/?(?: |$))(?: (?:--test|--conf-dir=/etc/dnsmasq\.d/?)){2}$'
+    explain: 'The packaged `/etc/dnsmasq.conf` has its `conf-dir` lines commented out, and only the unit names the directory, from `CONFIG_DIR` in `/etc/default/dnsmasq`. `dnsmasq --test` alone checks `/etc/dnsmasq.conf`, and says OK.'
+
+  - id: e-dsq-hostsfile
+    question: 'dnsmasq''s reservations change every week, and dnsmasq is not to restart for them. Where do they go?'
+    options:
+      - text: 'In a `dhcp-hostsfile`, one a line, which `systemctl reload dnsmasq` reads again'
+        correct: true
+      - 'In `/etc/dnsmasq.d/lan.conf`, as `dhcp-host` lines, with `systemctl reload dnsmasq`'
+      - 'In `/var/lib/misc/dnsmasq.leases`, edited by hand'
+      - 'In `/etc/default/dnsmasq`, as `DNSMASQ_OPTS`'
+    explain: 'A reload sends HUP, which rereads `/etc/hosts`, `addn-hosts` files and the data files, `dhcp-hostsfile` and `dhcp-optsfile`, and not the configuration: a `dhcp-host` line in `dnsmasq.d` takes a restart. One restart adds the `dhcp-hostsfile` line; from then on a reload is enough.'
+
+  - id: e-dsq-bind
+    question: 'dnsmasq, with `interface=lan0` and no `bind-interfaces`, fails to start on a machine where systemd-resolved runs. Why?'
+    options:
+      - text: 'Without `bind-interfaces` it takes port 53 on every address at once, which clashes with resolved'''
+        correct: true
+      - 'It needs `no-resolv` to run beside resolved'
+      - 'An `interface=` line needs a `listen-address=` line too'
+      - 'resolved holds port 67'
+    explain: '`bind-interfaces` makes dnsmasq listen on the addresses of its interfaces only, beside resolved''s `127.0.0.53`. Without it, dnsmasq listens on the wildcard address, and picks the packets of its interfaces itself.'
+
+  - id: e-dsq-ttl
+    question: '`dig @192.168.10.1 pc2.lan.test` gets its answer from dnsmasq, with a TTL of 0. Why?'
+    options:
+      - text: 'dnsmasq gives the names it holds, from leases, `/etc/hosts` and its configuration, a TTL of 0 by default, since a lease can end at any moment'
+        correct: true
+      - 'The lease has expired'
+      - 'The answer came from an upstream server''s cache'
+      - '`dig` shows a TTL of 0 for every authoritative answer'
+    explain: 'A TTL of 0 tells resolvers not to keep the answer. `local-ttl` sets another.'
+
+  - id: e-dsq-hash
+    question: 'dnsmasq''s range is `192.168.10.100` to `192.168.10.149`, and the first client to ask, `pc2`, gets `192.168.10.120`. Why not `.100`?'
+    options:
+      - text: 'dnsmasq picks an address from a hash of the MAC, so that a machine tends to get the same one again'
+        correct: true
+      - 'dnsmasq keeps the first twenty addresses of a range for reservations'
+      - 'Another server lent `.100` to `.119`'
+      - 'dnsmasq lends from the middle of a range'
+    explain: '`dhcp-sequential-ip` lends them in order instead.'
+
+  - id: e-dsq-range
+    question: 'A dnsmasq file has `interface=lan0`, `domain=lan.test` and two `dhcp-option` lines, and no `dhcp-range`. A client on `lan0` sends a DHCPDISCOVER. What happens?'
+    options:
+      - text: 'Nothing: without a range, dnsmasq serves DNS only'
+        correct: true
+      - 'dnsmasq lends an address from anywhere in `lan0`''s subnet'
+      - 'dnsmasq answers with the options, and no address'
+      - 'dnsmasq refuses to start'
+    explain: 'A `dhcp-range` turns DHCP on, for its network.'
+
+  - id: e-dcl-reconfigure-cmd
+    kind: command
+    question: 'In the lab machine, you changed `[DHCPv4]` in `wan0`''s `.network` file and ran `networkctl reload`, and the ISP''s server still knows the machine by the old client ID. Have networkd drop the lease and start the DHCP client on `wan0` over.'
+    accept:
+      - 'sudo networkctl reconfigure wan0'
+    pattern: '^(?:sudo )?networkctl reconfigure wan0$'
+    explain: '`networkctl reload` rereads the files, but a DHCP client that runs keeps its lease, and the server hears nothing new. `reconfigure` configures the link from scratch, with a new DISCOVER and the settings networkd has loaded.'
+
+  - id: e-dcl-down
+    question: 'networkd has a lease on `wan0`. You run `networkctl down wan0` and delete `wan0`''s `.network` file. What does the ISP''s server know of it?'
+    options:
+      - text: 'Nothing: networkd sent no DHCPRELEASE, and the lease stays lent until it runs out'
+        correct: true
+      - 'It got a DHCPRELEASE, and the address is free'
+      - 'It got a DHCPDECLINE'
+      - 'It sends a DHCPNAK to `wan0`'
+    explain: 'networkd took the address off without a word to the server. `networkctl up` would have asked for the same address again, with an INIT-REBOOT.'
+
+  - id: e-dcl-prepend
+    question: '`pc1`''s `dhclient.conf` gets `prepend domain-name-servers 192.0.2.53;`, and Kea sends `192.168.10.1` as the DNS server. What does `pc1`''s `resolv.conf` get, and what does Kea''s lease say?'
+    options:
+      - text: '`192.0.2.53`, then `192.168.10.1`; Kea''s lease is unchanged'
+        correct: true
+      - '`192.0.2.53` alone; Kea''s lease is unchanged'
+      - '`192.0.2.53`, then `192.168.10.1`; Kea records both'
+      - '`192.168.10.1` alone: the server''s value wins'
+    explain: '`prepend` puts its value before the server''s, `append` after it, and `supersede` replaces it. All three change what `dhclient-script` is given; the server never hears of them.'
+
+  - id: e-dcl-oneshot
+    question: '`dhcpcd -1` gets `pc2` a lease of one minute and exits, and `persistent` leaves the address. What happens a minute later?'
+    options:
+      - text: 'The kernel takes the address off: dhcpcd gave it the lease''s lifetimes, and no dhcpcd is left to renew'
+        correct: true
+      - 'The address stays until the interface goes down'
+      - 'The kernel renews the lease'
+      - 'Kea sends a DHCPNAK, and the address goes'
+    explain: 'The address is `dynamic`, with a `valid_lft` from the lease. `-1` is for a script that needs an address for a while, not for a machine that stays up.'
+
+  - id: e-dcl-signals
+    question: 'dhcpcd runs for `enp2s0` in `pc2`, and you have changed its `dhcpcd.conf`. Which command has it read the file again and ask the server again, without giving the address back?'
+    options:
+      - text: '`dhcpcd -n enp2s0`, which sends it HUP'
+        correct: true
+      - '`dhcpcd -k enp2s0`, which sends it ALRM'
+      - '`dhcpcd -x enp2s0`'
+      - '`dhcpcd -U enp2s0`'
+    explain: 'A second `dhcpcd` for the same interface signals the one that runs: `-n` rereads the configuration and asks again, `-k` releases and exits, `-x` exits without a release, and `-U` prints the lease.'
+
+  - id: e-dcl-twoclients
+    question: '`dhclient enp1s0` runs in `pc1`, and you start `dhclient enp2s0` in `pc2`, both with the default files. What happens?'
+    options:
+      - text: 'The second stops the first, through `/run/dhclient.pid`, and both write `/var/lib/dhcp/dhclient.leases`'
+        correct: true
+      - 'Both run: each namespace has a `/run` of its own'
+      - 'The second refuses to start'
+      - 'Both run, each with a lease file named after its interface'
+    explain: '`ip netns exec` gives a namespace files of its own in `/etc` only, not in `/run` or `/var/lib`. `-pf` and `-lf` give each `dhclient` its own PID file and lease file.'
+
+  - id: e-rly-fields
+    question: '`dhcrelay` runs with its interfaces and a server, and no other options. Which fields of a client''s DHCPDISCOVER does it change before it sends it on to the server?'
+    options:
+      - text: '`hops`, which it raises by one, and `giaddr`, which it sets to its own address on the client''s network'
+        correct: true
+      - 'The source MAC and `chaddr`, to its own'
+      - '`ciaddr`, to its own address'
+      - 'None: it changes only the IP header'
+    explain: 'The client''s MAC and options stay as the client sent them. `giaddr` tells the server which subnet the client is on and where to send the reply; `hops` stops a loop of relays at `-c`, 10 by default.'
+
+  - id: e-rly-swap
+    question: 'In `r1`, `eth1` faces the clients and `eth0` the server, and the relay runs as `dhcrelay -4 -id eth0 -iu eth1 192.168.10.1`. What happens to `pc3`''s DISCOVERs?'
+    options:
+      - text: 'None is relayed: the relay takes requests only on `eth0`, where there are no clients, and the clients time out'
+        correct: true
+      - 'They are relayed: the relay listens on both interfaces'
+      - 'They are relayed, and the replies are lost'
+      - 'The relay refuses to start'
+    explain: '`-id` names the downstream interfaces, where requests come in, and `-iu` the upstream ones, where the servers'' replies come in. `-i` makes an interface both.'
+
+  - id: e-rly-where
+    question: 'Kea and `dhcrelay` both run on the Kea machine, on the LAN, and `r1` routes between the LAN and the far network. `pc3`, on the far network, gets no lease. Why?'
+    options:
+      - text: 'Its broadcasts end at `r1`, and never reach the relay; a relay runs on `r1`, or on a machine of the far network'
+        correct: true
+      - 'Kea drops relayed messages that come from its own machine'
+      - '`r1` has to have `ip_forward` off'
+      - 'The relay needs `-a`, to add option 82'
+    explain: 'A router does not pass on the limited broadcast, `255.255.255.255`. The relay has to hear the clients'' broadcasts, so it sits on their network, usually on the router itself.'
+
+  - id: e-rly-option82
+    question: '`dhcrelay -a` adds relay agent information, option 82, with the interface''s name as the circuit ID. Where does a capture find it?'
+    options:
+      - text: 'In the relayed request and in Kea''s reply, on the server''s side; not on the client''s side'
+        correct: true
+      - 'In every message, on both sides'
+      - 'Only in the client''s DISCOVER'
+      - 'Only in Kea''s lease file'
+    explain: 'The server copies option 82 into its reply, as RFC 3046 asks, and the relay takes it out before it passes the reply on to the client.'
+
+  - id: e-rly-servers
+    question: '`systemctl start isc-dhcp-relay` fails, and its journal says `No servers specified.` What fixes it?'
+    options:
+      - text: 'Naming the server in `SERVERS`, in `/etc/default/isc-dhcp-relay`'
+        correct: true
+      - 'Adding `-iu eth0` to `OPTIONS`'
+      - 'Starting Kea first'
+      - 'A drop-in with `After=kea-dhcp4-server.service`'
+    explain: 'The unit reads `/etc/default/isc-dhcp-relay`, turns each name in `INTERFACES` into an `-i`, and puts `OPTIONS` and then `SERVERS` on `dhcrelay`''s command line. As shipped, all three are empty.'
+
+  - id: e-rly-renew
+    question: 'The far network''s relay runs on `relay1`, a machine of that network, and a firewall in front of Kea lets DHCP in only from `relay1`. Clients get leases, but their renewals at T1 get no answer. Why?'
+    options:
+      - text: 'A renewal goes from the client''s own address straight to the server, by routing, and not through the relay'
+        correct: true
+      - 'A relay does not carry renewals'
+      - 'Kea answers renewals on port 68 only'
+      - 'Renewals are broadcast, and stop at the router'
+    explain: 'At T1 the client sends its REQUEST by unicast to the server in its lease. These clients get their answer at T2, when they rebind with a broadcast, which the relay carries. The firewall has to let the clients'' own addresses reach the server too.'
+
+  - id: e-slaac-sendadvert
+    question: '`radvd --configtest` passes and radvd runs, and the hosts on `lan0` get no advertisement. The file''s block for `lan0` has a `prefix` and an `RDNSS`, and nothing else. What is missing?'
+    options:
+      - text: '`AdvSendAdvert on;`: it is off by default, and radvd advertises nothing on that interface'
+        correct: true
+      - '`AdvAutonomous on;`, in the prefix block'
+      - '`AdvManagedFlag on;`'
+      - '`MaxRtrAdvInterval`, which has no default'
+    explain: 'With `AdvSendAdvert` off, radvd neither sends advertisements nor answers solicitations. `AdvOnLink` and `AdvAutonomous` are on by default, and `MaxRtrAdvInterval` is 600 seconds unless the file says otherwise.'
+
+  - id: e-slaac-prefixlen
+    question: 'radvd announces `fd00:10::/80`, with `AdvAutonomous on`. What address do hosts with the kernel''s defaults make in it?'
+    options:
+      - text: 'None: SLAAC makes 64-bit interface IDs, and hosts ignore an autonomous prefix of another length'
+        correct: true
+      - 'An address with a 48-bit interface ID'
+      - 'An address in `fd00:10::/64`, with a 64-bit interface ID'
+      - 'A temporary address only'
+    explain: 'SLAAC on Ethernet needs a /64. A network that wants other lengths uses DHCPv6, or sets addresses by hand.'
+
+  - id: e-slaac-valid
+    question: 'To take the hosts off a prefix at once, radvd announces it with `AdvValidLifetime 60;`. Their addresses in it had a day of valid lifetime left. What happens?'
+    options:
+      - text: 'The hosts cut the valid lifetime to two hours, not to 60 seconds; a preferred lifetime of 0 would have deprecated the addresses at once'
+        correct: true
+      - 'The addresses go after 60 seconds'
+      - 'The addresses go at once'
+      - 'Nothing changes until the day is up'
+    explain: 'RFC 4862 has hosts keep at least two hours of an existing prefix''s valid lifetime, whatever an advertisement says, so that a forged one cannot take their addresses away at once. A deprecated address stays for the connections that use it, and new ones use other addresses.'
+
+  - id: e-slaac-stable
+    question: '`addr_gen_mode` is 3 on a server''s interface, and nothing is written to its `stable_secret`. The server restarts. What happens to its SLAAC address?'
+    options:
+      - text: 'It changes: the kernel picked a random secret when it started, and picks another'
+        correct: true
+      - 'It stays: the secret is made from the MAC'
+      - 'It stays: a stable private address never changes on the same network'
+      - 'It becomes an EUI-64 address'
+    explain: 'A stable private interface ID comes from a secret, the prefix and the interface. With mode 2 the secret is the one written to `stable_secret`, which a sysctl file can set at every boot, and the address stays the same across restarts.'
+
+  - id: e-slaac-temp-cmd
+    kind: command
+    question: 'In the lab machine, have the kernel make temporary addresses on `pc1`''s `enp1s0`, and prefer them for the connections `pc1` opens.'
+    accept:
+      - 'sudo ip netns exec pc1 sysctl -w net.ipv6.conf.enp1s0.use_tempaddr=2'
+      - 'sudo ip netns exec pc1 sysctl net.ipv6.conf.enp1s0.use_tempaddr=2'
+    pattern: '^(?:sudo )?ip netns exec pc1 sysctl(?: -q)?(?: -w)?(?: -q)? net[./]ipv6[./]conf[./]enp1s0[./]use_tempaddr=2$'
+    explain: '1 makes temporary addresses and still prefers the stable one; 2 makes them and prefers them. A new value applies to the addresses made after it, so the link goes down and up.'
+
+  - id: e-v6-interface
+    question: 'Kea''s DHCPv6 server serves `lan0`, with a subnet `fd00:10::/64`, a pool, and no `"interface"` in the subnet. The clients'' Solicits reach it, and nothing comes back. Why?'
+    options:
+      - text: 'Kea cannot tell that the subnet is on `lan0`: its clients talk from link-local addresses; `"interface": "lan0"` tells it'
+        correct: true
+      - 'The subnet needs `pd-pools` beside its pool'
+      - 'Kea answers only clients with a reservation'
+      - 'Kea answers only relayed messages'
+    explain: 'A DHCPv4 server picks the subnet by its own address on the interface a request came in on; a DHCPv6 server may have only a link-local address there. At its default log level, Kea logs nothing about these clients.'
+
+  - id: e-v6-tentative
+    question: 'A script brings `lan0` up and starts `kea-dhcp6-server` at once. Kea logs `DHCPSRV_NO_SOCKETS_OPEN` and answers no one, though its file is right. What happened?'
+    options:
+      - text: '`lan0`''s link-local address was still tentative, in duplicate address detection, and Kea opened no socket on it'
+        correct: true
+      - '`radvd` holds port 547'
+      - 'The file has no `control-socket`'
+      - 'Kea needs IPv6 forwarding on'
+    explain: 'For a second or so after a link comes up, its address cannot be used. A restart once the address is no longer `tentative` fixes it; `service-sockets-max-retries`, in `interfaces-config`, has Kea try again by itself.'
+
+  - id: e-v6-ports
+    question: 'Where does a DHCPv6 client on `lan0` send its Solicit?'
+    options:
+      - text: 'From its link-local address, port 546, to `ff02::1:2`, port 547'
+        correct: true
+      - 'From `::`, port 68, to `ff02::1`, port 67'
+      - 'From its link-local address to the router''s, port 547'
+      - 'From `::`, port 546, to `ff02::2`, port 547'
+    explain: '`ff02::1:2` is the group of all DHCPv6 relay agents and servers. A client has its link-local address before it asks, so it does not send from an address that means none, as a DHCPv4 DISCOVER does.'
+
+  - id: e-v6-noserver
+    question: 'radvd sets the M flag and `AdvAutonomous off`, and no DHCPv6 server runs on the link. What do the hosts there get in the prefix?'
+    options:
+      - text: 'No address: the flag sends them to DHCPv6, and the prefix is not for SLAAC'
+        correct: true
+      - 'An address made by SLAAC, as a fallback'
+      - 'An address from the router''s neighbour table'
+      - 'A temporary address'
+    explain: 'They still get the on-link route and the default route from the advertisement, and keep their link-local addresses.'
+
+  - id: e-v6-pd-cmd
+    kind: command
+    question: 'In the lab machine, have `dhclient` in `pc1` ask Kea''s DHCPv6 server for an address and for a delegated prefix, on `enp1s0`.'
+    accept:
+      - 'sudo ip netns exec pc1 dhclient -6 -N -P enp1s0'
+      - 'sudo ip netns exec pc1 dhclient -N -P enp1s0'
+    pattern: '^(?:sudo )?ip netns exec pc1 dhclient(?=(?: -[6NP])* -N(?: |$))(?=(?: -[6NP])* -P(?: |$))(?: -[6NP]){2,3} enp1s0$'
+    explain: '`-N` asks for an address, in an IA_NA, and `-P` for a prefix, in an IA_PD; each implies `-6`. `-P` alone asks for the prefix only. A delegated prefix is for a router, to number the networks behind it.'
+
+practical:
+  tasks:
+    - id: p-branch
+      title: The branch behind r1
+      goal: |
+        In the lab machine, Kea serves `lan0`'s `192.168.10.0/24`. Have it serve the network behind `r1`, `192.168.20.0/24`, too: addresses from `192.168.20.100` to `192.168.20.199`, `192.168.20.1` as the router, and always `192.168.20.10` for `pc3`, whose MAC is `52:54:00:00:20:03`. Keep the rest of Kea's file as it is. Carry the far network's messages to Kea with ISC's relay agent, run as the service `isc-dhcp-relay`, in `r1`'s network namespace. Then get `pc3` a lease with `dhcpcd`, in IPv4 mode.
+      hints:
+        - 'A second subnet goes in `subnet4`, with an `id` of its own and a reservation by `hw-address`. `sudo kea-dhcp4 -t /etc/kea/kea-dhcp4.conf` checks the file before a restart.'
+        - 'The service reads `SERVERS`, `INTERFACES` and `OPTIONS` from `/etc/default/isc-dhcp-relay`. In `r1`, `eth1` faces `pc3`, and `eth0` the LAN.'
+        - 'A drop-in for `isc-dhcp-relay.service` with `NetworkNamespacePath=/run/netns/r1` runs it in `r1`; `systemctl daemon-reload` reads the drop-in.'
+      folder: /home/learner/lab/exam-branch
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-branch
+        lab run '/usr/local/lib/lab/dhcp-lab far' >/dev/null 2>&1
+        lab run 'cat > /etc/kea/kea-dhcp4.conf' <<'EOF'
+        {
+        "Dhcp4": {
+            "interfaces-config": { "interfaces": [ "lan0" ] },
+            "control-socket": { "socket-type": "unix", "socket-name": "kea4-ctrl-socket" },
+            "lease-database": { "type": "memfile" },
+            "valid-lifetime": 3600,
+            "subnet4": [
+                {
+                    "id": 1,
+                    "subnet": "192.168.10.0/24",
+                    "pools": [ { "pool": "192.168.10.100 - 192.168.10.199" } ],
+                    "option-data": [ { "name": "routers", "data": "192.168.10.1" } ]
+                }
+            ]
+        }
+        }
+        EOF
+        lab run 'systemctl start kea-dhcp4-server' >/dev/null 2>&1
+      checks:
+        - name: Kea and the relay's service run
+          run: |
+            lab run 'systemctl is-active kea-dhcp4-server isc-dhcp-relay'
+          expect: |
+            active
+            active
+        - name: the relay's service runs in r1
+          run: |
+            lab run 'p=$(systemctl show -p MainPID --value isc-dhcp-relay); [ "$p" -gt 0 ] && ip netns identify "$p"'
+          expect: r1
+        - name: Kea serves both subnets
+          run: |
+            lab run 'echo "{ \"command\": \"config-get\" }" | socat - UNIX-CONNECT:/run/kea/kea4-ctrl-socket | jq -r ".arguments.Dhcp4.subnet4[].subnet"' | sort
+          expect: |
+            192.168.10.0/24
+            192.168.20.0/24
+        - name: pc3 has 192.168.20.10, with r1 as its router
+          run: |
+            lab run 'for i in $(seq 1 40); do ip -n pc3 -4 addr show enp3s0 | grep -q "inet 192.168.20.10/24" && break; sleep 0.5; done; ip -n pc3 -4 addr show enp3s0 | grep -o "inet 192.168.20.10/24"; ip -n pc3 route show default | cut -d " " -f 1-3'
+          expect: |
+            inet 192.168.20.10/24
+            default via 192.168.20.1
+        - name: Kea lent it to pc3
+          run: |
+            lab run 'grep "^192.168.20.10," /var/lib/kea/kea-leases4.csv' | cut -d, -f2 | sort -u
+          expect: 52:54:00:00:20:03
+      solution: |
+        cd ~/lab/exam-branch
+        lab run 'cat > /etc/kea/kea-dhcp4.conf' <<'EOF'
+        {
+        "Dhcp4": {
+            "interfaces-config": { "interfaces": [ "lan0" ] },
+            "control-socket": { "socket-type": "unix", "socket-name": "kea4-ctrl-socket" },
+            "lease-database": { "type": "memfile" },
+            "valid-lifetime": 3600,
+            "subnet4": [
+                {
+                    "id": 1,
+                    "subnet": "192.168.10.0/24",
+                    "pools": [ { "pool": "192.168.10.100 - 192.168.10.199" } ],
+                    "option-data": [ { "name": "routers", "data": "192.168.10.1" } ]
+                },
+                {
+                    "id": 2,
+                    "subnet": "192.168.20.0/24",
+                    "pools": [ { "pool": "192.168.20.100 - 192.168.20.199" } ],
+                    "option-data": [ { "name": "routers", "data": "192.168.20.1" } ],
+                    "reservations": [ { "hw-address": "52:54:00:00:20:03", "ip-address": "192.168.20.10" } ]
+                }
+            ]
+        }
+        }
+        EOF
+        lab run 'cat > /etc/default/isc-dhcp-relay' <<'EOF'
+        SERVERS="192.168.10.1"
+        INTERFACES="eth0 eth1"
+        OPTIONS=""
+        EOF
+        lab run 'mkdir -p /etc/systemd/system/isc-dhcp-relay.service.d'
+        lab run 'cat > /etc/systemd/system/isc-dhcp-relay.service.d/r1.conf' <<'EOF'
+        [Service]
+        NetworkNamespacePath=/run/netns/r1
+        EOF
+        lab run 'kea-dhcp4 -t /etc/kea/kea-dhcp4.conf >/dev/null && systemctl restart kea-dhcp4-server; systemctl daemon-reload; systemctl start isc-dhcp-relay; ip netns exec pc3 dhcpcd -4 enp3s0' >/dev/null 2>&1
+
+    - id: p-names
+      title: Names on a small LAN
+      goal: |
+        In the lab machine, serve `lan0` with dnsmasq, from a file of your own in `/etc/dnsmasq.d`: addresses from `192.168.10.200` to `192.168.10.249`, leases of two hours, the lab machine as router and DNS server, and the DNS domain `home.test`, whose names dnsmasq answers itself. The NAS, set by hand at `192.168.10.5`, is to be found as `nas.home.test`, through `/etc/hosts`. `pc2` is to be called `laptop2`: change the name its `dhcpcd` sends, in the `dhcpcd.conf` the lab gave it, not in dnsmasq's configuration. Then get `pc2` a lease with `dhcpcd`, in IPv4 mode, so that `laptop2.home.test` and its address find each other at `192.168.10.1`.
+      hints:
+        - '`dhcp-range` takes the first and the last address, the mask and the length of a lease, such as `2h`. `local=/home.test/` keeps the domain''s names dnsmasq''s own.'
+        - '`expand-hosts` gives the names in `/etc/hosts` the domain. `dnsmasq --test --conf-dir=/etc/dnsmasq.d` checks the files the unit reads.'
+        - '`pc2`''s `dhcpcd.conf` is `/etc/netns/pc2/dhcpcd.conf`, in the lab machine; its `hostname` line sets the name it sends.'
+      folder: /home/learner/lab/exam-names
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-names
+        lab run '/usr/local/lib/lab/dhcp-lab lan' >/dev/null 2>&1
+      checks:
+        - name: dnsmasq runs
+          run: |
+            lab run 'systemctl is-active dnsmasq'
+          expect: active
+        - name: pc2 has a lease of two hours, from the range
+          run: |
+            lab run 'for i in $(seq 1 40); do ip -n pc2 -4 addr show enp2s0 | grep -q "inet 192.168.10.2[0-4][0-9]/24" && break; sleep 0.5; done; ip -n pc2 -4 addr show enp2s0; ip netns exec pc2 dhcpcd -4 -U enp2s0 2>/dev/null' | grep -E -o 'inet 192\.168\.10\.2[0-4][0-9]/24|^dhcp_lease_time=.*' | sed 's#^inet .*#an address from the range#'
+          expect: |
+            an address from the range
+            dhcp_lease_time=7200
+        - name: pc2's dhcpcd sends laptop2, and dnsmasq lent it the address by that name
+          run: |
+            lab run 'grep -E "^hostname" /etc/netns/pc2/dhcpcd.conf; grep -c -E " 192\.168\.10\.2[0-4][0-9] laptop2 " /var/lib/misc/dnsmasq.leases'
+          expect: |
+            hostname laptop2
+            1
+        - name: laptop2.home.test is pc2's address, and the address is laptop2.home.test
+          run: |
+            lab run 'a=$(ip -n pc2 -4 addr show enp2s0 | grep -o "inet [0-9.]*" | cut -d " " -f 2); [ -n "$a" ] && [ "$(dig +short +timeout=2 +tries=1 @192.168.10.1 laptop2.home.test)" = "$a" ] && echo "laptop2.home.test is pc2"; [ -n "$a" ] && dig +short +timeout=2 +tries=1 @192.168.10.1 -x "$a"'
+          expect: |
+            laptop2.home.test is pc2
+            laptop2.home.test.
+        - name: nas.home.test is 192.168.10.5
+          run: |
+            lab run 'dig +short +timeout=2 +tries=1 @192.168.10.1 nas.home.test'
+          expect: 192.168.10.5
+      solution: |
+        cd ~/lab/exam-names
+        lab run 'cat > /etc/dnsmasq.d/home.conf' <<'EOF'
+        interface=lan0
+        bind-interfaces
+        no-resolv
+        domain=home.test
+        local=/home.test/
+        expand-hosts
+        dhcp-range=192.168.10.200,192.168.10.249,255.255.255.0,2h
+        dhcp-option=option:router,192.168.10.1
+        dhcp-option=option:dns-server,192.168.10.1
+        EOF
+        lab run 'echo "192.168.10.5 nas" >> /etc/hosts'
+        lab run 'sed -i "s/^hostname pc2$/hostname laptop2/" /etc/netns/pc2/dhcpcd.conf'
+        lab run 'dnsmasq --test --conf-dir=/etc/dnsmasq.d && systemctl restart dnsmasq; ip netns exec pc2 dhcpcd -4 enp2s0' >/dev/null 2>&1
+
+    - id: p-ipv6
+      title: SLAAC, and a prefix for a router
+      goal: |
+        In the lab machine, the hosts on `lan0` are to get IPv6 from router advertisements, sent by radvd: they make their own addresses in `fd00:10::/64`, and the advertisements carry `fd00:10::1` as the DNS server and `lan.test` as the search domain. They send no host to DHCPv6. `pc1` is a router, with networks of its own behind it: Kea's DHCPv6 server is to delegate it a `/56` from `fd00:20::/48`. Run radvd and Kea as services, and get `pc1` its prefix with `dhclient`.
+      hints:
+        - '`RDNSS` and `DNSSL` blocks go in the interface''s block of `/etc/radvd.conf`, beside the `prefix`, and `AdvSendAdvert on;` makes radvd send anything at all. `sudo ip netns exec pc2 rdisc6 enp2s0` shows the advertisement as a host sees it.'
+        - 'A `subnet6` for `fd00:10::/64` needs `"interface": "lan0"`; its `pd-pools` take a `prefix`, a `prefix-len` and a `delegated-len`.'
+        - '`dhclient -P` asks for a prefix, in an IA_PD. Kea''s lease file marks a delegated prefix with a `lease_type` of 2.'
+      folder: /home/learner/lab/exam-ipv6
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-ipv6
+        lab run '/usr/local/lib/lab/dhcp-lab lan' >/dev/null 2>&1
+        lab run 'for i in $(seq 1 40); do t=$(ip -6 addr show tentative; ip -n pc1 -6 addr show tentative; ip -n pc2 -6 addr show tentative); [ -z "$t" ] && break; sleep 0.25; done'
+      checks:
+        - name: radvd and Kea's DHCPv6 server run
+          run: |
+            lab run 'systemctl is-active radvd kea-dhcp6-server'
+          expect: |
+            active
+            active
+        - name: the advertisement says SLAAC, with no DHCPv6, and carries the DNS settings
+          run: |
+            lab run 'ip netns exec pc2 rdisc6 -1 enp2s0' | grep -E '^ *(Stateful address conf\.|Stateful other conf\.|Autonomous address conf\.|Recursive DNS server|DNS search list) *:' | sed 's/  */ /g; s/^ //; s/ $//'
+          expect: |
+            Stateful address conf. : No
+            Stateful other conf. : No
+            Autonomous address conf.: Yes
+            Recursive DNS server : fd00:10::1
+            DNS search list : lan.test
+        - name: pc2 made its own address
+          run: |
+            lab run 'for i in $(seq 1 40); do ip -n pc2 -6 addr show enp2s0 scope global | grep -q "inet6 fd00:10::.*/64" && break; sleep 0.5; done; ip -n pc2 -6 addr show enp2s0 scope global' | grep -Eo 'inet6 fd00:10::[0-9a-f:]+/(64|128)' | sed -E 's#.*/64$#an address it made#; s#.*/128$#a lease#' | sort -u
+          expect: an address it made
+        - name: "Kea delegated pc1 a /56 from fd00:20::/48"
+          run: |
+            lab run 'cut -d, -f1,7,9,13,14 /var/lib/kea/kea-leases6.csv' | grep -E '^fd00:20:[0-9a-f:]*,2,56,52:54:00:00:10:01,0$' | head -n 1 | sed 's#.*#a /56 for pc1#'
+          expect: a /56 for pc1
+      solution: |
+        cd ~/lab/exam-ipv6
+        lab run 'cat > /etc/radvd.conf' <<'EOF'
+        interface lan0
+        {
+            AdvSendAdvert on;
+            MinRtrAdvInterval 3;
+            MaxRtrAdvInterval 10;
+            prefix fd00:10::/64
+            {
+                AdvOnLink on;
+                AdvAutonomous on;
+            };
+            RDNSS fd00:10::1
+            {
+            };
+            DNSSL lan.test
+            {
+            };
+        };
+        EOF
+        lab run 'cat > /etc/kea/kea-dhcp6.conf' <<'EOF'
+        {
+        "Dhcp6": {
+            "interfaces-config": { "interfaces": [ "lan0" ] },
+            "lease-database": { "type": "memfile" },
+            "subnet6": [
+                {
+                    "id": 1,
+                    "subnet": "fd00:10::/64",
+                    "interface": "lan0",
+                    "pd-pools": [ { "prefix": "fd00:20::", "prefix-len": 48, "delegated-len": 56 } ]
+                }
+            ]
+        }
+        }
+        EOF
+        lab run 'sysctl -q -w net.ipv6.conf.all.forwarding=1; systemctl start radvd kea-dhcp6-server; ip netns exec pc1 dhclient -P enp1s0' >/dev/null 2>&1

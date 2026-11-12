@@ -384,7 +384,7 @@ question: "A session that has only read holds one lock besides the relation lock
 options:
   - text: "An exclusive lock on its own virtual transaction id"
     correct: true
-    explain: "A read only transaction gets no real transaction id, so the virtual id is the only name another session can wait on."
+    why: "A read only transaction gets no real transaction id, so the virtual id is the only name another session can wait on."
   - text: "An exclusive lock on its real transaction id"
     why: "It has no real transaction id until it writes something, which is why the virtual one exists."
   - text: "A share lock on the database"
@@ -399,7 +399,7 @@ question: "What goes on the fast path?"
 options:
   - text: "A weak relation lock, when nothing strong is held on that relation and the backend has a slot free"
     correct: true
-    explain: "The three weak relation modes qualify. The lock is written into an array in the backend's own slot, with no shared memory touched."
+    why: "The three weak relation modes qualify. The lock is written into an array in the backend's own slot, with no shared memory touched."
   - text: "Every lock a backend takes"
     why: "The transaction id lock in this lesson had fastpath false, and nothing but a relation lock is ever on it."
   - text: "Any lock taken by a read only transaction"
@@ -414,7 +414,7 @@ question: "A reader's fast path lock shows fastpath false a moment later and nob
 options:
   - text: "Somebody asked for a strong lock on that relation, and the request moved every fast path lock on it into the shared table"
     correct: true
-    explain: "A conflict can only be seen in the shared table, so the strong locker transfers everybody else's locks before its request can be judged."
+    why: "A conflict can only be seen in the shared table, so the strong locker transfers everybody else's locks before its request can be judged."
   - text: "The reader's transaction ended and started again"
     why: "The lock was still granted to the same session in the same transaction throughout."
   - text: "The fast path array filled up"
@@ -429,7 +429,7 @@ question: "A row of pg_locks has locktype of tuple. Which columns of the tag are
 options:
   - text: "database, relation, page and tuple"
     correct: true
-    explain: "A tuple lock names a row, so it needs the relation, the page inside it and the line pointer, with the database above all three."
+    why: "A tuple lock names a row, so it needs the relation, the page inside it and the line pointer, with the database above all three."
   - text: "Only tuple"
     why: "A line pointer number means nothing without the page and relation it sits in."
   - text: "classid, objid and objsubid"
@@ -444,7 +444,7 @@ question: "Which answers the question of who is blocking a waiting session?"
 options:
   - text: "pg_blocking_pids on the waiter's pid"
     correct: true
-    explain: "It walks the lock's queue and reports only the pids actually in the way, which a join against pg_locks will not do for you."
+    why: "It walks the lock's queue and reports only the pids actually in the way, which a join against pg_locks will not do for you."
   - text: "The granted column of pg_locks on its own"
     why: "That tells you the session is waiting and on what, but not which of the holders is in the way."
   - text: "The wait_event column of the activity view"
@@ -459,7 +459,7 @@ question: "What does lock_timeout do?"
 options:
   - text: "Cancels a statement that has waited that long for a lock"
     correct: true
-    explain: "Our select was cancelled after two hundred milliseconds with an error naming the lock timeout, which turns an unbounded wait into a failure a script can retry."
+    why: "Our select was cancelled after two hundred milliseconds with an error naming the lock timeout, which turns an unbounded wait into a failure a script can retry."
   - text: "Cancels any statement that runs that long"
     why: "That is statement_timeout. This one counts only time spent waiting for a lock."
   - text: "Sets how long the deadlock detector waits before looking for a cycle"
@@ -474,7 +474,7 @@ question: "Two transactions deadlock. Which one is aborted?"
 options:
   - text: "The one whose wait completed the cycle, because the detector runs in the waiting backend that finds it"
     correct: true
-    explain: "The other transaction never noticed and committed normally, which is why both rows ended up with its value."
+    why: "The other transaction never noticed and committed normally, which is why both rows ended up with its value."
   - text: "The older of the two"
     why: "Age does not come into it. The backend that detects the cycle is the one that aborts itself."
   - text: "Both of them"
@@ -489,7 +489,7 @@ question: "What is an SIRead lock for?"
 options:
   - text: "Recording that a serializable transaction read something, so that a later writer can discover the conflict"
     correct: true
-    explain: "It conflicts with nothing and blocks nobody. It is evidence for the serialization check rather than a lock in the ordinary sense."
+    why: "It conflicts with nothing and blocks nobody. It is evidence for the serialization check rather than a lock in the ordinary sense."
   - text: "Blocking writers out of rows a serializable transaction has read"
     why: "Then serializable would behave like repeatable read with share locks, which is exactly what this server avoids."
   - text: "Holding a snapshot open"
@@ -504,7 +504,7 @@ question: "A transaction fails with out of shared memory and a hint about max_lo
 options:
   - text: "It needed more lock entries than the table was sized for plus whatever shared memory was spare"
     correct: true
-    explain: "250 relation locks fitted a table sized for 200 because the hash table grows into the spare memory, and 5000 advisory locks did not."
+    why: "250 relation locks fitted a table sized for 200 because the hash table grows into the spare memory, and 5000 advisory locks did not."
   - text: "It took more than max_locks_per_transaction locks, which is a hard per transaction limit"
     why: "The setting is a sizing hint. Our transaction held 250 locks against a setting of 10 without an error."
   - text: "It ran out of memory in the backend"
@@ -541,7 +541,6 @@ A transaction that needs more lock entries than the table was sized for plus the
 id: p-lk-what-a-session-holds
 title: "What a session holds, and the fast path"
 folder: /home/learner/lab/lk-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lk-t1
   cd /home/learner/lab/lk-t1
@@ -638,7 +637,6 @@ checks:
 id: p-lk-who-blocks-whom
 title: "Who blocks whom, and what the log says"
 folder: /home/learner/lab/lk-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lk-t2
   cd /home/learner/lab/lk-t2
@@ -732,7 +730,6 @@ checks:
 id: p-lk-running-out-of-room
 title: "Running out of room in the lock table"
 folder: /home/learner/lab/lk-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lk-t3
   cd /home/learner/lab/lk-t3

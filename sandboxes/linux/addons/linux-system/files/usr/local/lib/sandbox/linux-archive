@@ -1,0 +1,78 @@
+#!/bin/sh
+# linux-archive DIR PACKAGE...: a copy of part of Ubuntu's archive in DIR, for the lab machine, which
+# has no network: each PACKAGE from every pocket of the snapshot that has it, at the version that
+# pocket has, at its own path in the pool, indexed by apt-ftparchive and signed with a key made here.
+# The downloads stay in $SANDBOX_CACHE/archive, so a rebuild fetches only what changed
+set -eu
+dir=$1
+shift
+cache=${SANDBOX_CACHE:?}
+arch=$(dpkg --print-architecture)
+suites="resolute resolute-updates resolute-security"
+components="main universe"
+# the package lists packages install fetched, in the add-on's cache
+o="-o Dir::Cache::archives=$cache/apt/ -o Dir::State::Lists=$cache/lists/"
+mkdir -p "$cache/archive"
+rm -rf "$dir"
+mkdir -p "$dir"
+work=$(mktemp -d)
+touch "$work/start"
+for p in "$@"; do
+  # "nginx | 1.28.3-2ubuntu1.11 | https://snapshot.ubuntu.com/ubuntu/... resolute-updates/main arm64 Packages"
+  apt-cache $o madison "$p" | awk -F' [|] ' '{ split($3, w, " "); print $2, w[2] }' >"$work/madison"
+  [ -s "$work/madison" ] || { echo "linux-archive: $p is not in the snapshot" >&2; exit 1; }
+  while read -r v sc; do
+    s=${sc%/*}
+    c=${sc#*/}
+    f=$(apt-cache $o show "$p=$v" | awk '/^Filename: / { print $2; exit }')
+    # apt-get download names the file with the version's epoch, xinetd_1%3a2.3.15…, and the pool's
+    # name has none: the download is moved to the pool's name. An empty copy is fetched again
+    if [ ! -s "$cache/archive/${f##*/}" ]; then
+      rm -rf "$cache/download"
+      mkdir -p "$cache/download"
+      (cd "$cache/download" && apt-get $o download -q "$p=$v")
+      mv "$cache/download/"*.deb "$cache/archive/${f##*/}"
+      rmdir "$cache/download"
+    fi
+    touch "$cache/archive/${f##*/}"
+    mkdir -p "$dir/${f%/*}"
+    [ -f "$dir/$f" ] || cp "$cache/archive/${f##*/}" "$dir/$f"
+    echo "$f" >>"$work/$s-$c"
+  done <"$work/madison"
+done
+# the downloads no package named now uses
+find "$cache/archive" -type f ! -newer "$work/start" -delete
+cd "$dir"
+for c in $components; do
+  if [ -d "pool/$c" ]; then apt-ftparchive packages "pool/$c" >"$work/all-$c"; else : >"$work/all-$c"; fi
+done
+for s in $suites; do
+  for c in $components; do
+    d=dists/$s/$c/binary-$arch
+    mkdir -p "$d"
+    touch "$work/$s-$c"
+    # the stanzas of the files this pocket has, out of every one in the pool
+    awk -v keep="$work/$s-$c" 'BEGIN { while ((getline l < keep) > 0) k[l] = 1; RS = ""; ORS = "\n\n" }
+      { n = split($0, f, "\n"); for (i = 1; i <= n; i++) if (f[i] ~ /^Filename: /) { if (substr(f[i], 11) in k) print; break } }' \
+      "$work/all-$c" >"$d/Packages"
+    gzip -9nk "$d/Packages"
+  done
+  apt-ftparchive -o APT::FTPArchive::Release::Origin=Ubuntu -o APT::FTPArchive::Release::Label=Ubuntu \
+    -o APT::FTPArchive::Release::Suite="$s" -o APT::FTPArchive::Release::Codename=resolute \
+    -o APT::FTPArchive::Release::Version=26.04 -o APT::FTPArchive::Release::Architectures="$arch" \
+    -o APT::FTPArchive::Release::Components="$components" \
+    -o APT::FTPArchive::Release::Description="Part of Ubuntu 26.04's archive, from its snapshot" \
+    release "dists/$s" >"$work/Release"
+  mv "$work/Release" "dists/$s/Release"
+done
+# the key signs the indexes here and nowhere else: its secret half goes with $work
+export GNUPGHOME="$work/gnupg"
+mkdir -m 700 "$GNUPGHOME"
+gpg --batch -q --pinentry-mode loopback --passphrase '' --quick-gen-key 'Switchyard local archive <archive@switchyard.invalid>' ed25519 sign never
+gpg --batch -q --export >/usr/share/keyrings/switchyard-archive-keyring.gpg
+for s in $suites; do
+  gpg --batch -q --yes --clearsign -o "dists/$s/InRelease" "dists/$s/Release"
+  gpg --batch -q --yes -abs -o "dists/$s/Release.gpg" "dists/$s/Release"
+done
+gpgconf --kill all
+rm -rf "$work"

@@ -1125,7 +1125,7 @@ question: A foreign table in this server needs four catalogue objects. What does
 options:
   - text: Which remote credentials one local role uses on that server, one row per local role per server
     correct: true
-    explain: That is the whole security model - two local roles can reach the same server as two different remote users, and a local role with no mapping cannot use it at all.
+    why: That is the whole security model - two local roles can reach the same server as two different remote users, and a local role with no mapping cannot use it at all.
   - text: The host and port to connect to
     why: Those are the server's options; the mapping holds only the identity used on it.
   - text: The remote schema and table name to read
@@ -1139,7 +1139,7 @@ question: A plan reads `Foreign Scan on public.orders` and a Remote SQL line hol
 options:
   - text: The wrapper, through a callback that splits the conditions into the ones it will send and the ones it hands back
     correct: true
-    explain: The planner then puts whatever came back above the node as a Filter - it never decides what the far end can evaluate.
+    why: The planner then puts whatever came back above the node as a Filter - it never decides what the far end can evaluate.
   - text: The planner, which sends every condition it can write as SQL
     why: The planner does not know what the far end supports; it asks the wrapper.
   - text: The remote server, which rewrote the statement on arrival
@@ -1153,7 +1153,7 @@ question: The condition `where amount::text like '9%'` left a local Filter and t
 options:
   - text: The local filter needs the value, so the wrapper fetched the inputs of the expression it could not send
     correct: true
-    explain: A condition the wrapper will not send is applied locally, and the price is that every row crossed the wire.
+    why: A condition the wrapper will not send is applied locally, and the price is that every row crossed the wire.
   - text: postgres_fdw always selects every column of the foreign table
     why: It selects only the columns the query needs, which is why earlier plans fetched two columns out of four.
   - text: The cast forced a full column fetch for type resolution
@@ -1167,7 +1167,7 @@ question: Both `explain` outputs for the same statement began at `cost=100.00`. 
 options:
   - text: A flat startup cost postgres_fdw charges for establishing and using a connection, independent of your data
     correct: true
-    explain: It is why a foreign scan loses to a local scan on small tables and wins on large ones.
+    why: It is why a foreign scan loses to a local scan on small tables and wins on large ones.
   - text: The estimated number of rows before analyze ran
     why: The row estimate was printed separately, as rows=8 and then rows=40.
   - text: The number of pages the far end reported
@@ -1181,7 +1181,7 @@ question: With no statistics the join was a local Merge Join over two foreign sc
 options:
   - text: Cost - a pushed-down join is a path like any other, and with default row guesses the planner costed the local join as cheaper
     correct: true
-    explain: The wrapper was willing the whole time; a plain inner join on an equality is something postgres_fdw can certainly deparse.
+    why: The wrapper was willing the whole time; a plain inner join on an equality is something postgres_fdw can certainly deparse.
   - text: The wrapper cannot deparse a join until it has local statistics
     why: Deparsing does not depend on statistics; the plan it produced afterwards is the same SQL it could have written before.
   - text: Foreign tables cannot be joined remotely unless they were imported together
@@ -1195,7 +1195,7 @@ question: The aggregate over the pushed-down join stayed local until `use_remote
 options:
   - text: The wrapper sends EXPLAIN to the far end at plan time and uses the costs that come back
     correct: true
-    explain: That is a round trip per path considered, which is why it is off by default and right when the far end is a real database with statistics of its own.
+    why: That is a round trip per path considered, which is why it is off by default and right when the far end is a real database with statistics of its own.
   - text: It allows aggregates to be deparsed, which is otherwise forbidden
     why: An aggregate over a single table pushed down with the option off.
   - text: It makes analyze fetch its sample from the far end
@@ -1209,7 +1209,7 @@ question: One update produced a `Foreign Update` node and one produced `UPDATE r
 options:
   - text: Whether the whole update can be one remote statement - if a condition has to be applied locally, the wrapper fetches rows with their remote ctid and updates them one at a time
     correct: true
-    explain: A wrapper whose rows have no stable address cannot do the second shape at all, which is why the interface has a callback for a row identifier.
+    why: A wrapper whose rows have no stable address cannot do the second shape at all, which is why the interface has a callback for a row identifier.
   - text: Whether the target column is indexed at the far end
     why: Indexes affect how the far end runs the statement, not which shape the wrapper builds.
   - text: Whether batch_size is set on the server
@@ -1223,7 +1223,7 @@ question: The wrapper `dblink_fdw` has a dash in the handler column and a valida
 options:
   - text: Nothing can scan through it, but its options are still checked - a scan gets "foreign-data wrapper has no handler"
     correct: true
-    explain: The handler answers queries and the validator answers DDL, so a wrapper with only a validator can still police the options of a server created on it.
+    why: The handler answers queries and the validator answers DDL, so a wrapper with only a validator can still police the options of a server created on it.
   - text: The extension is installed but its library failed to load
     why: The library loaded; the wrapper simply ships without a handler by design.
   - text: It falls back to postgres_fdw's handler at query time
@@ -1237,7 +1237,7 @@ question: In the other server engine, `CREATE SERVER ... FOREIGN DATA WRAPPER no
 options:
   - text: Here a wrapper is a catalogue row, so the name must resolve, and its validator then checks the options before anything is stored
     correct: true
-    explain: There the wrapper name is a string in a column of mysql.servers, with no catalogue of wrappers behind it and no validator to call.
+    why: There the wrapper name is a string in a column of mysql.servers, with no catalogue of wrappers behind it and no validator to call.
   - text: Here the statement would be a syntax error, because wrapper names are in the grammar
     why: The name is resolved as a catalogue object, which is why a new wrapper can be created at runtime.
   - text: There the engine validated it and found a built-in wrapper of that name
@@ -1280,7 +1280,6 @@ options:
 id: p-fdw-the-four-objects-and-the-scans
 title: "The four objects, the scans, and what the wrapper pushed down"
 folder: /home/learner/lab/fdw-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fdw-t1
   cd /home/learner/lab/fdw-t1
@@ -1423,7 +1422,6 @@ checks:
 id: p-fdw-joins-connections-and-writes
 title: "Joins, connections and writes"
 folder: /home/learner/lab/fdw-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fdw-t2
   cd /home/learner/lab/fdw-t2
@@ -1644,7 +1642,6 @@ checks:
 id: p-fdw-definitions-other-wrappers-and-the-other-engines
 title: "Definitions, other wrappers, and the other engines"
 folder: /home/learner/lab/fdw-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fdw-t3
   cd /home/learner/lab/fdw-t3

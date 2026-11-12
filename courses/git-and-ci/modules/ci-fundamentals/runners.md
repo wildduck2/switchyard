@@ -556,16 +556,12 @@ solution: |
 id: run-what-runs-on-names
 question: "A workflow says `runs-on: ubuntu-latest` and a local run of it executes as your own account, on your own machine, with your own files visible. Nothing in the workflow was changed. What made that happen?"
 options:
-  - id: a
-    text: "The label was resolved to the host itself, by a `-P ubuntu-latest=-self-hosted` mapping in the runner's configuration"
+  - text: "The label was resolved to the host itself, by a `-P ubuntu-latest=-self-hosted` mapping in the runner's configuration"
     correct: true
-  - id: b
-    text: "The runner could not find an image called `ubuntu-latest`, so it fell back to running the steps locally"
-  - id: c
-    text: "`runs-on` is advisory, and a local runner ignores it unless the job also sets a container"
-  - id: d
-    text: "The label matched the local machine because its operating system is Ubuntu, so no container was needed"
-explanation: |
+  - text: "The runner could not find an image called `ubuntu-latest`, so it fell back to running the steps locally"
+  - text: "`runs-on` is advisory, and a local runner ignores it unless the job also sets a container"
+  - text: "The label matched the local machine because its operating system is Ubuntu, so no container was needed"
+explain: |
   `runs-on` names a **label**, not a machine and not an image. On GitHub the label selects from a pool — hosted runners carry labels for their operating system, self-hosted runners carry labels you give them — and the workflow never says where the job will go. Something has to resolve the label, and locally that is `-P label=value`: the value is either a container image or the literal `-self-hosted`, which means run the steps on this machine with no container at all. That mapping usually lives in a configuration file rather than on the command line, which is exactly why a run can look like it is ignoring `runs-on` when it is in fact obeying a default you did not type. Read the configuration before concluding anything about where a job ran.
 ```
 
@@ -573,16 +569,12 @@ explanation: |
 id: run-same-path-different-dir
 question: "Two jobs of one workflow run in containers and both report `GITHUB_WORKSPACE=/home/you/project`. The first writes a file there; the second cannot find it. Why?"
 options:
-  - id: a
-    text: "Each job got its own container with its own empty volume mounted at that path: the same path is not the same directory"
+  - text: "Each job got its own container with its own empty volume mounted at that path: the same path is not the same directory"
     correct: true
-  - id: b
-    text: "The second job ran before the first, because `needs` orders the log output rather than the jobs"
-  - id: c
-    text: "The file was written outside the workspace, since a relative path in a step resolves against the repository instead"
-  - id: d
-    text: "The runner deletes files created by a step once that step's shell exits, so only the step that wrote it could see it"
-explanation: |
+  - text: "The second job ran before the first, because `needs` orders the log output rather than the jobs"
+  - text: "The file was written outside the workspace, since a relative path in a step resolves against the repository instead"
+  - text: "The runner deletes files created by a step once that step's shell exits, so only the step that wrote it could see it"
+explain: |
   A workspace path tells you where a job is working, never which filesystem it is working on. Each job gets a fresh one: in a container, a new container with a new volume mounted at that path; on a local host executor, a different directory per job. Either way nothing a job writes to its workspace survives into another job, which is also exactly how hosted runners behave, since there the second job may well be on a different machine. The practical rule is that a file is the wrong way to pass anything between jobs — handing work over has to be deliberate, with an artifact, an output or a cache, and a pipeline that happens to work because of a leftover file is a pipeline that will stop working for reasons nobody can see.
 ```
 
@@ -590,16 +582,12 @@ explanation: |
 id: run-exit-one-two-seven
 question: "A step fails and the runner reports `exitcode '127'`. What does that number tell you?"
 options:
-  - id: a
-    text: "No program of yours returned it: the shell could not find the command at all, so the image is missing a tool the workflow assumes"
+  - text: "No program of yours returned it: the shell could not find the command at all, so the image is missing a tool the workflow assumes"
     correct: true
-  - id: b
-    text: "The program ran and chose to return 127, which conventionally means a failed assertion"
-  - id: c
-    text: "The runner timed out waiting for the step and substituted its own status"
-  - id: d
-    text: "The step was skipped, since the runner uses statuses above 100 for jobs it did not start"
-explanation: |
+  - text: "The program ran and chose to return 127, which conventionally means a failed assertion"
+  - text: "The runner timed out waiting for the step and substituted its own status"
+  - text: "The step was skipped, since the runner uses statuses above 100 for jobs it did not start"
+explain: |
   127 comes from the shell, not from your code: it is what a POSIX shell returns when the command named cannot be found. In a pipeline that almost always means the image is thinner than the workflow assumes — a bare distribution image carries a package manager, a shell and very little else, while a hosted runner image carries hundreds of preinstalled tools and is measured in gigabytes because of it. Keep the three kinds of status apart when reading a failed run: a number your program chose, a number a tool like `cat` returned because it could not do its job, and 127, which means the job never got as far as running anything. Whatever the step returned, the runner's own exit status is simply non-zero, and that is the only part another program needs.
 ```
 
@@ -607,15 +595,11 @@ explanation: |
 id: run-what-failure-leaves
 question: "A containerised local run fails, and afterwards the container is still running. What is that for, and what would stop it happening?"
 options:
-  - id: a
-    text: "It is kept so you can inspect the state the job failed in; `--rm` makes the runner remove containers and volumes after a failure instead"
+  - text: "It is kept so you can inspect the state the job failed in; `--rm` makes the runner remove containers and volumes after a failure instead"
     correct: true
-  - id: b
-    text: "The container leaked because the run was interrupted, and only a daemon restart will reliably clear it"
-  - id: c
-    text: "It is being reused by the next run, so removing it would force every image to be pulled again"
-  - id: d
-    text: "Containers are always kept, and the ones from successful runs are removed by a periodic prune rather than by the runner"
-explanation: |
+  - text: "The container leaked because the run was interrupted, and only a daemon restart will reliably clear it"
+  - text: "It is being reused by the next run, so removing it would force every image to be pulled again"
+  - text: "Containers are always kept, and the ones from successful runs are removed by a periodic prune rather than by the runner"
+explain: |
   A successful job's container is removed as part of the job's own teardown; a failed job's is deliberately left behind, along with the workspace directory it was using, so the state at the moment of failure is still there to look at. That is a local-runner luxury worth knowing about and worth cleaning up after, since failures accumulate: list them by the name prefix the runner gives them and remove them, or pass `--rm` and give up the inspection. A hosted runner offers nothing comparable — the machine goes away when the job ends — which is why anything you want to keep from a hosted run has to be uploaded while the run is still alive.
 ```

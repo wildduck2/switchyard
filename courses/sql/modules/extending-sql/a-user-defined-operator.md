@@ -941,7 +941,7 @@ question: What is an operator, beyond the function it names?
 options:
   - text: a catalog row giving the function a spelling plus a handful of columns of promises the planner reads
     correct: true
-    explain: The function already worked before the operator existed; the row is what makes the server use it for a condition, and the promises are what it does with it.
+    why: The function already worked before the operator existed; the row is what makes the server use it for a condition, and the promises are what it does with it.
   - text: a compiled entry point the parser dispatches to directly
     why: Nothing about an operator is compiled, and the implementation here was in plpgsql.
   - text: a function with a shorter name
@@ -955,7 +955,7 @@ question: An operator is created naming a negator that does not exist. What happ
 options:
   - text: a shell operator is created for the negator, a row with no code and no result type, which refuses to be used
     correct: true
-    explain: Operators come in pairs that point at each other and one of the pair has to be written first, so the server makes an incomplete row for the reference to point at.
+    why: Operators come in pairs that point at each other and one of the pair has to be written first, so the server makes an incomplete row for the reference to point at.
   - text: the create statement is refused until the negator exists
     why: Then there would be no way to create either half of any pair.
   - text: the negator column is left empty and a notice is printed
@@ -969,7 +969,7 @@ question: A shell is filled in by a create statement that does not name a commut
 options:
   - text: one half of the pair says its commutator is the other and the other says it has none, and nothing refuses that
     correct: true
-    explain: The only symptom is a rewrite the planner could have done and did not, which is why both halves should name both promises.
+    why: The only symptom is a rewrite the planner could have done and did not, which is why both halves should name both promises.
   - text: the backlink the shell carried is kept, so the pair stays consistent
     why: The catalog read after the statement showed a zero where the link had been.
   - text: the statement is refused because the shell already declared a commutator
@@ -983,7 +983,7 @@ question: A query says not (v = x) and the plan shows v <> x. What did that?
 options:
   - text: the planner read the negator column of the equality operator and replaced the negation with a single operator
     correct: true
-    explain: A negation wrapped around a condition cannot be estimated or pushed into an index; the same condition as one operator can be both.
+    why: A negation wrapped around a condition cannot be estimated or pushed into an index; the same condition as one operator can be both.
   - text: the parser normalised the expression before planning
     why: The parser keeps what was written; this is a planner rewrite driven by a catalog column.
   - text: the plpgsql function was rewritten to return the opposite
@@ -997,7 +997,7 @@ question: The plan for a condition with the constant on the left keeps it on the
 options:
   - text: matching a condition against an index, which needs the indexed column on the left, so it does nothing until there is an operator class
     correct: true
-    explain: The integer case is the control, which proves the behaviour is not about the new type, and the column is only read on the index matching path.
+    why: The integer case is the control, which proves the behaviour is not about the new type, and the column is only read on the index matching path.
   - text: nothing, and it can be left out
     why: It is read whenever an index could answer the condition, which is the next lesson but one.
   - text: deciding which argument the selectivity estimator looks at
@@ -1011,7 +1011,7 @@ question: A new operator with no restriction estimator, used in a condition over
 options:
   - text: with no estimator the planner assumes half the rows pass, which is what it does for any condition it knows nothing about
     correct: true
-    explain: Naming the server's own equality estimator replaced that with a real guess of half a percent, which was twenty times closer.
+    why: Naming the server's own equality estimator replaced that with a real guess of half a percent, which was twenty times closer.
   - text: because the table has no statistics at all
     why: Analyze had run, and the integer column beside it had a distinct count and a histogram.
   - text: because the function is in plpgsql and the planner cannot see into it
@@ -1025,7 +1025,7 @@ question: Attaching the server's inequality estimator to a less than operator ch
 options:
   - text: an operator class, because the estimator needs a histogram and the statistics collector needs a class to build one
     correct: true
-    explain: The statistics for the column had a null fraction and an average width and nothing else, while the integer column beside it had a histogram.
+    why: The statistics for the column had a null fraction and an average width and nothing else, while the integer column beside it had a histogram.
   - text: a vacuum, because the statistics were stale
     why: Analyze had just run; the collector gathered what it could and what it could was two columns.
   - text: a commutator, because the estimator has to normalise the clause first
@@ -1039,7 +1039,7 @@ question: Declaring hashes on an operator with no hash operator class gives an e
 options:
   - text: the planner checks the operator families before choosing a merge join and trusts the flag before choosing a hash join
     correct: true
-    explain: The merge path quietly found nothing and used a nested loop; the hash path believed the promise, chose the plan, and then had nothing to hash with.
+    why: The merge path quietly found nothing and used a nested loop; the hash path believed the promise, chose the plan, and then had nothing to hash with.
   - text: a merge join does not need an operator class and a hash join does
     why: Both need one; only one of them checks before committing to the plan.
   - text: the merge flag is advisory and the hash flag is mandatory
@@ -1053,7 +1053,7 @@ question: An operator whose implementation is a single expression SQL function v
 options:
   - text: the operator's own estimators and join flags are never consulted, because by planning time there is no operator left
     correct: true
-    explain: What you gain is a condition the planner can see into, which an expression index could answer; what you lose is every promise the row carried.
+    why: What you gain is a condition the planner can see into, which an expression index could answer; what you lose is every promise the row carried.
   - text: nothing, because the inlined body is equivalent
     why: It is equivalent in what it computes and not in what the planner knows about it.
   - text: the function can no longer be called by name
@@ -1066,7 +1066,6 @@ options:
 id: p-ov-rows
 title: "An operator as a row, and the shell that comes with it"
 folder: /home/learner/lab/udo-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udo-1
   rm -f /home/learner/lab/udo-1/before.txt /home/learner/lab/udo-1/operator.txt /home/learner/lab/udo-1/shell.txt /home/learner/lab/udo-1/four.txt
@@ -1300,7 +1299,6 @@ checks:
 id: p-ov-planner
 title: "What the planner does with them"
 folder: /home/learner/lab/udo-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udo-2
   rm -f /home/learner/lab/udo-2/rewrite.txt /home/learner/lab/udo-2/rows.txt /home/learner/lab/udo-2/joins.txt /home/learner/lab/udo-2/refused.txt
@@ -1611,7 +1609,6 @@ checks:
 id: p-ov-names
 title: "Inlining, names and the other engines"
 folder: /home/learner/lab/udo-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udo-3
   rm -f /home/learner/lab/udo-3/inline.txt /home/learner/lab/udo-3/names.txt /home/learner/lab/udo-3/taken.txt /home/learner/lab/udo-3/engines.txt

@@ -720,7 +720,7 @@ question: What does a logical slot that nobody is reading cost the server
 options:
   - text: Every log file from its restart position onwards has to be kept, so the log directory grows without any bound until the slot is read or dropped
     correct: true
-    explain: That is the whole of the subject. A slot is a promise, and the server keeps it by refusing to recycle anything the slot might still need, whatever that does to the disk.
+    why: That is the whole of the subject. A slot is a promise, and the server keeps it by refusing to recycle anything the slot might still need, whatever that does to the disk.
   - text: Nothing at all until a consumer connects to it
     why: The slot in the lesson was never connected to by anything and still took the log directory from eight files to twenty-one. The promise is made when the slot is created, not when somebody reads it.
   - text: A small fixed amount of shared memory and nothing else
@@ -735,7 +735,7 @@ question: A slot reports a wal_status of extended. What has happened
 options:
   - text: The slot still needs log older than max_wal_size, so files a checkpoint would otherwise have recycled are being kept for it
     correct: true
-    explain: Extended means exactly that the normal size target has been exceeded on this slot's behalf. Nothing is wrong yet and nothing has been lost, but the directory is bigger than max_wal_size because of the slot.
+    why: Extended means exactly that the normal size target has been exceeded on this slot's behalf. Nothing is wrong yet and nothing has been lost, but the directory is bigger than max_wal_size because of the slot.
   - text: The slot has gone past max_slot_wal_keep_size and may be invalidated at the next checkpoint
     why: That is unreserved, the next word along. Extended says the normal target has been passed, not that a limit has been.
   - text: The slot has been invalidated and can no longer be read
@@ -750,7 +750,7 @@ question: A slot's safe_wal_size reads as a negative number of bytes. What does 
 options:
   - text: The slot is already that far past the limit, so there is no room left at all and the next checkpoint may invalidate it
     correct: true
-    explain: The column answers how much more log may be written before this slot is in danger. Once the answer is negative the danger is now, and the slot is waiting for a checkpoint to notice.
+    why: The column answers how much more log may be written before this slot is in danger. Once the answer is negative the danger is now, and the slot is waiting for a checkpoint to notice.
   - text: The column is only meaningful for physical slots and reads as a negative number for logical ones
     why: It was negative for a logical slot and would read the same way for a physical one. Nothing about the column depends on the kind of slot.
   - text: Twelve megabytes of log may still be written safely
@@ -765,7 +765,7 @@ question: How does a consumer find out that its slot has been invalidated
 options:
   - text: Its next read of the slot fails with an error saying the slot can no longer be accessed, and the detail line names the reason
     correct: true
-    explain: There is no softer version of this. The slot is still in the catalog, it still has its name, and reading it is an error with wal_removed or idle_timeout in the detail.
+    why: There is no softer version of this. The slot is still in the catalog, it still has its name, and reading it is an error with wal_removed or idle_timeout in the detail.
   - text: The read returns no rows, exactly as a slot with nothing new to offer would
     why: That would be the worst possible behaviour, because a consumer would carry on believing it was up to date. The server raises an error instead.
   - text: A warning is written to the consumer's connection and the read goes ahead
@@ -780,7 +780,7 @@ question: A slot is lost with an invalidation reason of wal_removed. Does restar
 options:
   - text: No. The status stays lost and the reason stays recorded, because the log the slot needed has been deleted from the disk
     correct: true
-    explain: The invalidation is a fact about files that no longer exist, so there is nothing a restart could recover. A lost slot is only ever dropped and recreated, and the consumer starts again from wherever the new slot is put.
+    why: The invalidation is a fact about files that no longer exist, so there is nothing a restart could recover. A lost slot is only ever dropped and recreated, and the consumer starts again from wherever the new slot is put.
   - text: Yes, because restart_lsn is recomputed from the log that is present at startup
     why: It was measured after a restart and read as lost with restart_lsn still null. Nothing recomputes it.
   - text: Yes, as long as max_slot_wal_keep_size is raised before the restart
@@ -795,7 +795,7 @@ question: What does idle_replication_slot_timeout catch that max_slot_wal_keep_s
 options:
   - text: A slot nobody is reading on a server that is writing so little that the log never grows enough to cross a size limit
     correct: true
-    explain: A size limit only fires when there is enough traffic to reach it. On a quiet server an abandoned slot can sit there for months holding log nobody will ever read, and the time limit is what notices.
+    why: A size limit only fires when there is enough traffic to reach it. On a quiet server an abandoned slot can sit there for months holding log nobody will ever read, and the time limit is what notices.
   - text: A slot whose consumer is connected but applying changes more slowly than they arrive
     why: A connected consumer is not idle, however slowly it reads. Only a size limit bounds that case.
   - text: A slot belonging to a database other than the one the setting was changed in
@@ -810,7 +810,7 @@ question: What is the difference between wal_keep_size and the log a slot holds
 options:
   - text: wal_keep_size keeps a fixed amount of log for anybody who might want it with no record of any consumer, while a slot keeps exactly what one named consumer has not confirmed
     correct: true
-    explain: That is why they fail differently. wal_keep_size is bounded by its own value and can be wrong by being too small, and a slot is bounded by nothing and can be wrong by being forgotten.
+    why: That is why they fail differently. wal_keep_size is bounded by its own value and can be wrong by being too small, and a slot is bounded by nothing and can be wrong by being forgotten.
   - text: They are two names for the same mechanism, one per cluster and one per slot
     why: The lesson kept sixteen files with wal_keep_size and no slot in existence anywhere. The two work independently and either can be the reason a file is still there.
   - text: wal_keep_size only has an effect when at least one slot exists
@@ -825,7 +825,7 @@ question: A physical slot is created and no standby ever streams from it. What h
 options:
   - text: It is held exactly as a logical slot would hold it, and the slot's status goes through the same values as it falls behind
     correct: true
-    explain: The mechanism is one mechanism. A physical slot has no plugin and no database and holds the log for the same reason, which is that something asked the server to keep it.
+    why: The mechanism is one mechanism. A physical slot has no plugin and no database and holds the log for the same reason, which is that something asked the server to keep it.
   - text: Nothing is held, because a physical slot only reserves log once a standby connects to it
     why: It was created with the reserve argument and reported reserved immediately, then went to extended as the log grew, with no standby anywhere.
   - text: The slot is invalidated automatically after a short grace period
@@ -840,7 +840,7 @@ question: A consumer is reading the log and the oldest file it is in the middle 
 options:
   - text: MySQL purged the file with the reader attached and reported no error to anybody, while PostgreSQL refused to drop a slot a consumer still held
     correct: true
-    explain: It is the same difference as everywhere else in the module. The slot is the server's record of a consumer, so the server can protect it and can refuse to remove it. MySQL has no such record, so a purge is a purge.
+    why: It is the same difference as everywhere else in the module. The slot is the server's record of a consumer, so the server can protect it and can refuse to remove it. MySQL has no such record, so a purge is a purge.
   - text: Both servers refused, because both know a reader is attached
     why: The purge succeeded with the reader attached and the reader's error output stayed empty. The server knew about the connection and did not treat it as a reason to refuse.
   - text: Both succeeded, because neither server tracks a consumer
@@ -853,7 +853,6 @@ options:
 id: fd-grow
 title: A slot nobody is reading
 folder: /home/learner/lab/fd-grow
-timeout: 300
 setup: |
   d=/home/learner/lab/fd-grow
   mkdir -p "$d"
@@ -913,7 +912,6 @@ checks:
 id: fd-lost
 title: Bounding it, and losing it
 folder: /home/learner/lab/fd-lost
-timeout: 300
 setup: |
   d=/home/learner/lab/fd-lost
   mkdir -p "$d"
@@ -981,7 +979,6 @@ checks:
 id: fd-idle
 title: The other way it happens, and the one drop that is refused
 folder: /home/learner/lab/fd-idle
-timeout: 300
 setup: |
   d=/home/learner/lab/fd-idle
   mkdir -p "$d"

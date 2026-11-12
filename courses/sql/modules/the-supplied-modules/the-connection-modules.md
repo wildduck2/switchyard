@@ -1142,7 +1142,7 @@ question: A superuser calls the module's main function with the connection strin
 options:
   - text: The string named no user, so libpq used the operating system account of the process making the connection, which is the account the server runs as
     correct: true
-    explain: The connection is made by a backend of the server, and a backend runs as the account that started the server, which on this installation is postgres. With no user option in the string, libpq defaults the role to that account name, and the local socket's peer authentication is satisfied because the two match. This is why the module is not trusted and why a non-superuser calling it must supply a password.
+    why: The connection is made by a backend of the server, and a backend runs as the account that started the server, which on this installation is postgres. With no user option in the string, libpq defaults the role to that account name, and the local socket's peer authentication is satisfied because the two match. This is why the module is not trusted and why a non-superuser calling it must supply a password.
   - text: The module always connects as the role that owns the extension
     why: Nothing about the owner of the extension is consulted. Name a user in the string or in a user mapping and that is the role the connection asks for, which is what the mapping section of the lesson shows failing.
   - text: The connection was made with the superuser variant of the connect function, which escalates
@@ -1156,7 +1156,7 @@ question: One function in the module has an access control list in the catalogue
 options:
   - text: The variant whose name ends in u, because it is the one that does not require a non-superuser to supply a password
     correct: true
-    explain: The plain connect function refuses a caller with no superuser attribute unless the connection string carries a password, which stops that caller borrowing the server's own operating system account. The unrestricted variant skips that check, so it is revoked from the public and executable only by the role that installed the module. Granting it is then a decision a superuser makes about a role they have thought about.
+    why: The plain connect function refuses a caller with no superuser attribute unless the connection string carries a password, which stops that caller borrowing the server's own operating system account. The unrestricted variant skips that check, so it is revoked from the public and executable only by the role that installed the module. Granting it is then a decision a superuser makes about a role they have thought about.
   - text: The plain connect function, because it is the one that can open a connection at all
     why: It has no access control list, so the default applies and every role may execute it. What protects it is the check it makes on the caller at run time, not a catalogue entry.
   - text: The function that runs a statement at the other end, because that is the one that writes
@@ -1170,7 +1170,7 @@ question: A transaction opens, runs an insert at the other end with the module's
 options:
   - text: The row, because the remote statement ran in its own transaction on its own connection and committed when it finished
     correct: true
-    explain: The connection is a separate session with a transaction of its own. The local rollback undoes local work and knows nothing about the other end. There is no two phase commit in the module, so a procedure that writes in both places has two transactions and an error between them leaves the remote half committed.
+    why: The connection is a separate session with a transaction of its own. The local rollback undoes local work and knows nothing about the other end. There is no two phase commit in the module, so a procedure that writes in both places has two transactions and an error between them leaves the remote half committed.
   - text: Nothing, because the module joins the remote statement to the local transaction
     why: Nothing in the module does that. Joining two servers into one transaction needs a prepared transaction on each and a coordinator to commit them, which the module neither provides nor pretends to.
   - text: Nothing, because the rollback closed the connection and discarded the queued statement
@@ -1184,7 +1184,7 @@ question: An explain of a query through the module's main function reports a cos
 options:
   - text: Nothing, because the planner can only see a function call with two string arguments and has no way to learn anything about the remote query
     correct: true
-    explain: The thousand rows and the cost of ten are the defaults for a set returning function with no estimate of its own. The planner cannot parse the query string, cannot ask the other end about it, and has no statistics to fall back on. The foreign table form is the one that gets a real estimate, because the catalogue knows which remote table it reads and analyze can collect statistics for it.
+    why: The thousand rows and the cost of ten are the defaults for a set returning function with no estimate of its own. The planner cannot parse the query string, cannot ask the other end about it, and has no statistics to fall back on. The foreign table form is the one that gets a real estimate, because the catalogue knows which remote table it reads and analyze can collect statistics for it.
   - text: Running analyze on the local table named in the remote query
     why: The local table is not what the query reads. The remote server reads its own copy, and the local statistics play no part in the estimate for a function scan.
   - text: Declaring the function's row estimate with a support function
@@ -1198,7 +1198,7 @@ question: A query is sent asynchronously, the busy flag reads one, the result is
 options:
   - text: The connection became free when the result was read rather than when the query finished, and a result can only be collected once
     correct: true
-    explain: The busy flag reports whether there is an uncollected result, not whether the remote query is still running. Reading the result both collects the rows and clears the state, which is why the flag goes to zero only after the read. The second read returning an empty set rather than an error is the libpq convention showing through, where a null result means there is nothing more to collect.
+    why: The busy flag reports whether there is an uncollected result, not whether the remote query is still running. Reading the result both collects the rows and clears the state, which is why the flag goes to zero only after the read. The second read returning an empty set rather than an error is the libpq convention showing through, where a null result means there is nothing more to collect.
   - text: The second read failed silently because the connection had already been closed
     why: The connection was still open, and the disconnect that followed in the same block succeeded. An empty result is not a failure.
   - text: The result was cached locally, and the cache was invalidated by the busy flag going to zero
@@ -1212,7 +1212,7 @@ question: A session opens a connection called a, then calls the main function wi
 options:
   - text: The first argument is either a connection name or a connection string, and a name that was never opened is tried as a string
     correct: true
-    explain: Most functions in the module accept both forms in the same argument and have no way to tell them apart except by looking for an open connection with that name. When there is none, the value is passed to libpq as a connection string, and libpq reports the parse failure. The detail line naming your connection name as the word it wanted an equals sign after is the only clue that the name was the problem.
+    why: Most functions in the module accept both forms in the same argument and have no way to tell them apart except by looking for an open connection with that name. When there is none, the value is passed to libpq as a connection string, and libpq reports the parse failure. The detail line naming your connection name as the word it wanted an equals sign after is the only clue that the name was the problem.
   - text: The connection name must contain an equals sign, which the module uses as a separator
     why: Connection names are ordinary identifiers, as the names one and two in the lesson show. The equals sign belongs to the key value syntax of a connection string.
   - text: The connection called a was still open and the module refuses a second connection in one session
@@ -1226,7 +1226,7 @@ question: The wrapper the module adds has a validator and no handler. A foreign 
 options:
   - text: Reading the table fails at execution with a complaint that the wrapper has no handler
     correct: true
-    explain: The create statement checks that the wrapper and server exist and passes the options to the validator, all of which succeed. The handler is what produces a plan and fetches rows, and it is only looked for when the table is read. So the catalogue accepts a table that can never be queried, and the wrapper's real purpose is to hold a connection string for the connect function rather than to carry a table at all.
+    why: The create statement checks that the wrapper and server exist and passes the options to the validator, all of which succeed. The handler is what produces a plan and fetches rows, and it is only looked for when the table is read. So the catalogue accepts a table that can never be queried, and the wrapper's real purpose is to hold a connection string for the connect function rather than to carry a table at all.
   - text: Reading the table returns no rows, because there is no handler to produce any
     why: An absent handler is an error, not an empty result. The server has no way to scan the table and says so.
   - text: Reading the table falls back to the module's main function with the server's options
@@ -1240,7 +1240,7 @@ question: A trigger from the notification module fires on an update and the payl
 options:
   - text: The row itself, which is why the module suits cache invalidation rather than copying data
     correct: true
-    explain: The notification names the changed row and nothing more. A listening client that wants the new values has to connect and read them, which is exactly what a cache wants to be told to do. It also explains the one requirement the function has, which is a primary key, since without one there is no way to name the row. A notification has a length limit and a row does not.
+    why: The notification names the changed row and nothing more. A listening client that wants the new values has to connect and read them, which is exactly what a cache wants to be told to do. It also explains the one requirement the function has, which is a primary key, since without one there is no way to name the row. A notification has a length limit and a row does not.
   - text: The name of the role that made the change, which the module leaves out for privacy
     why: Nothing about privacy is involved and no role name is omitted deliberately. The payload is the table, the operation and the key, by design.
   - text: The old values, which are available in a second notification sent after the first
@@ -1254,7 +1254,7 @@ question: A session runs a bare load of the password checking library and the ne
 options:
   - text: The library is only in the backend that loaded it, so any session that does not load it is unaffected
     correct: true
-    explain: A bare load maps the library into one backend. The hook it installs is therefore in that backend only, and a role that can set a password can simply open a session and not load it. The only useful place for the library is the preload setting, which puts it in every backend from the start and leaves no session able to be without it. That setting needs a restart, which is the cost of a policy that actually holds.
+    why: A bare load maps the library into one backend. The hook it installs is therefore in that backend only, and a role that can set a password can simply open a session and not load it. The only useful place for the library is the preload setting, which puts it in every backend from the start and leaves no session able to be without it. That setting needs a restart, which is the cost of a policy that actually holds.
   - text: The check only inspects the password's length, which any attacker can satisfy
     why: The length is what this library's one setting controls, and a longer password is genuinely better. The problem with the arrangement is where the library is loaded, not what it checks.
   - text: The refusal happened after the role was created, so the weak password was stored anyway
@@ -1267,7 +1267,6 @@ options:
 id: p-cn-module
 title: "The module, a connection, and who you are at the other end"
 folder: /home/learner/lab/conn-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/conn-1
   cd /home/learner/lab/conn-1
@@ -1410,7 +1409,6 @@ checks:
 id: p-cn-async
 title: "A statement, a cursor and four functions that do not wait"
 folder: /home/learner/lab/conn-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/conn-2
   cd /home/learner/lab/conn-2
@@ -1535,7 +1533,6 @@ checks:
 id: p-cn-server
 title: "A server, a notification and the other engines"
 folder: /home/learner/lab/conn-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/conn-3
   cd /home/learner/lab/conn-3

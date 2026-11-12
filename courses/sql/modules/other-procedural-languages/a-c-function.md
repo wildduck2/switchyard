@@ -862,7 +862,7 @@ question: Why does the C language row have no call handler?
 options:
   - text: Because a symbol in a shared library is already a function the function manager can call
     correct: true
-    explain: A PL language needs a handler because the body is text and somebody has to understand it. A C function is compiled against the server headers and reached through the same function manager that reaches every built in function, so there is nothing to hand it to. The only one of the three functions the language needs is the validator, which checks the symbol exists.
+    why: A PL language needs a handler because the body is text and somebody has to understand it. A C function is compiled against the server headers and reached through the same function manager that reaches every built in function, so there is nothing to hand it to. The only one of the three functions the language needs is the validator, which checks the symbol exists.
   - text: Because C functions are run by the operating system rather than by the server
     why: They run inside the backend process, as part of the statement. There is no separate process anywhere.
   - text: Because the handler for C is compiled into the server and so does not need a catalogue row
@@ -877,7 +877,7 @@ question: A role that may create objects, and is not a superuser, is refused a C
 options:
   - text: That it has usage, because the privileges are at their default and the default is usage to everybody
     correct: true
-    explain: The refusal is not about the privilege. It is a test of superuser status that happens before the privilege is consulted, so the privilege function says yes to a role that cannot write a single function. The grant that would fix a real privilege problem cannot even be written, because grants are not allowed on an untrusted language.
+    why: The refusal is not about the privilege. It is a test of superuser status that happens before the privilege is consulted, so the privilege function says yes to a role that cannot write a single function. The grant that would fix a real privilege problem cannot even be written, because grants are not allowed on an untrusted language.
   - text: That it has no usage, which is what the refusal was about
     why: It has usage. That is exactly why reading the privilege is not reading the answer.
   - text: That the privileges are unset, which means nobody has usage
@@ -892,7 +892,7 @@ question: Declaring a function against a library in the builder's own home direc
 options:
   - text: Because the backend runs as the account the server was started as, and that account cannot get into a private home directory
     correct: true
-    explain: A home directory is readable by its owner and nobody else, and the server does not run as its owner. The fix is to install the library where the server already looks, which needs root, and that is the first sign that a C function is not only a database decision.
+    why: A home directory is readable by its owner and nobody else, and the server does not run as its owner. The fix is to install the library where the server already looks, which needs root, and that is the first sign that a C function is not only a database decision.
   - text: Because the server refuses to load a library from outside its own library directory
     why: It will load an absolute path quite happily. The refusal came from the file system, not from a policy.
   - text: Because the library was built by a different compiler than the server
@@ -907,7 +907,7 @@ question: What are the two strings after the word AS in a C function declaration
 options:
   - text: The library and the symbol inside it
     correct: true
-    explain: Every other language in the course puts one string there, which is the body. Here the first names the shared library, written either as an absolute path or with the placeholder that expands to the server library directory, and the second names the symbol the function manager will call.
+    why: Every other language in the course puts one string there, which is the body. Here the first names the shared library, written either as an absolute path or with the placeholder that expands to the server library directory, and the second names the symbol the function manager will call.
   - text: The symbol and the library it is in, in that order
     why: The order is the other way round. The library comes first and the symbol second, and the catalogue keeps them in the binary and source columns respectively.
   - text: The source file and the function name
@@ -922,7 +922,7 @@ question: The library is moved aside after the function is created. What happens
 options:
   - text: The next call fails, because the catalogue records no dependency on the file
     correct: true
-    explain: The only dependency row a C function has is on its schema. Nothing in the database knows the file exists, so nothing can warn when it goes away, and the declaration stays exactly as it was. Keeping the declaration and the file together is somebody's job and not the server's, which is what packaging the library as an extension is for.
+    why: The only dependency row a C function has is on its schema. Nothing in the database knows the file exists, so nothing can warn when it goes away, and the declaration stays exactly as it was. Keeping the declaration and the file together is somebody's job and not the server's, which is what packaging the library as an extension is for.
   - text: The function is dropped automatically, because its library is gone
     why: Nothing is dropped. The catalogue row is untouched and the failure arrives at the next call.
   - text: The function keeps working, because the library was loaded into the backend when it was created
@@ -937,7 +937,7 @@ question: What does the magic block in a library do?
 options:
   - text: It records the version and the compile time choices the library was built with, so the server can refuse a library built against something else
     correct: true
-    explain: The server reads it before it loads anything else, and a library without one is refused with a hint naming the macro. This is the check that stops a library built for one major version being loaded into the next, which is the most common way a C extension breaks across an upgrade.
+    why: The server reads it before it loads anything else, and a library without one is refused with a hint naming the macro. This is the check that stops a library built for one major version being loaded into the next, which is the most common way a C extension breaks across an upgrade.
   - text: It tells the server which calling convention the functions use
     why: That is the information macro, which is generated beside each function rather than once per library.
   - text: It registers the library's functions with the server so they can be called
@@ -952,7 +952,7 @@ question: A library has the magic block but one function is missing the informat
 options:
   - text: At creation, when the validator loads the library and cannot find the structure beside the symbol
     correct: true
-    explain: The library loads and the symbol is found, and the server still refuses, because without that small structure it has a pointer to a function and no idea how to call it. The hint names the macro and the exact spelling it expects, which is the function name in brackets.
+    why: The library loads and the symbol is found, and the server still refuses, because without that small structure it has a pointer to a function and no idea how to call it. The hint names the macro and the exact spelling it expects, which is the function name in brackets.
   - text: At the first call, since nothing about the declaration is wrong
     why: The validator runs at creation and looks for the information as well as the symbol, so the function is never created.
   - text: At compile time, because the macro is required by the headers
@@ -967,7 +967,7 @@ question: What does the setting that skips the checking of function bodies do fo
 options:
   - text: Nothing, because the symbol lookup is the only check there is and the validator does it either way
     correct: true
-    explain: The setting exists so a restore can load a PL body that refers to something not yet created. For a C function there is no body to check, only a library and a symbol, so skipping the lookup would leave a declaration not worth having. Setting it off and creating a function against a symbol that is not there gives the same refusal.
+    why: The setting exists so a restore can load a PL body that refers to something not yet created. For a C function there is no body to check, only a library and a symbol, so skipping the lookup would leave a declaration not worth having. Setting it off and creating a function against a symbol that is not there gives the same refusal.
   - text: It allows the function to be created and moves the error to the first call
     why: That is what happens for a PL body. The C function is still refused at creation.
   - text: It skips the magic block check as well
@@ -982,7 +982,7 @@ question: A C function writes through a null pointer. What does it cost?
 options:
   - text: Every session in the cluster is terminated and the cluster runs a crash recovery, while committed data survives
     correct: true
-    explain: The calling session loses its connection rather than getting an error, and the postmaster terminates every other backend because the one that died may have left the shared memory in an inconsistent state. The cluster tears itself down, replays its write ahead log and comes back. Nothing committed is lost, and the function that caused it is still declared, waiting for the next call.
+    why: The calling session loses its connection rather than getting an error, and the postmaster terminates every other backend because the one that died may have left the shared memory in an inconsistent state. The cluster tears itself down, replays its write ahead log and comes back. Nothing committed is lost, and the function that caused it is still declared, waiting for the next call.
   - text: Only the calling session is lost, with the error reported to it as an ordinary failure
     why: The calling session gets no error at all, and it is not the only one lost. Every backend in the cluster is terminated.
   - text: The transaction is aborted and the session carries on, as it would for any other error
@@ -995,7 +995,6 @@ options:
 id: p-cf-basics
 title: "The language with no handler, and who may use it"
 folder: /home/learner/lab/c-basics
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/c-basics
   cd /home/learner/lab/c-basics
@@ -1153,7 +1152,6 @@ checks:
 id: p-cf-values
 title: "Values, messages and the four refusals"
 folder: /home/learner/lab/c-values
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/c-values
   cd /home/learner/lab/c-values
@@ -1442,7 +1440,6 @@ checks:
 id: p-cf-crash
 title: "The file, the process and what a crash costs"
 folder: /home/learner/lab/c-crash
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/c-crash
   cd /home/learner/lab/c-crash

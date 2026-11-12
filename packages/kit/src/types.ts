@@ -5,7 +5,7 @@
 import type { SandboxReq } from "./protocol"
 
 /** what a course, module or lesson asks for: "none", or fields that override the level above */
-export type SandboxSpec = "none" | { profile?: string; nodes?: number; memory?: number; addons?: string[] }
+export type SandboxSpec = "none" | { profile?: string; nodes?: number; memory?: number; addons?: string[]; shell?: string }
 
 export interface Source {
   title: string
@@ -117,6 +117,8 @@ export interface ExerciseItem {
   /** run in the sandbox right before the checks, for example to create containers the file acts on */
   before?: string
   checks: Check[]
+  /** shown one at a time, as a task's are */
+  hints: string[]
   solution?: string
   setup?: string
   /** the node the file is written to (default 1) */

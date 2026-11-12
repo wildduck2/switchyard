@@ -1,0 +1,515 @@
+id: cryptography-exam
+title: "[[cryptography]] exam: Cryptography"
+intro: |
+  The practical part asks you to read a colleague's encrypted files only when their signature is good and answer with a signed and encrypted file, to change the passphrase of encrypted backups to a random one, and to give a service a new random token as an encrypted credential.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hc-same
+    question: 'Two files have the same SHA-256 hash. What does that tell you?'
+    options:
+      - text: 'That they hold the same bytes: nobody has found two different files with one SHA-256 hash'
+        correct: true
+      - 'That they have the same name and size, and nothing about their contents'
+      - 'That the same key signed them'
+      - 'That they are the same size, since the hash is made from the size'
+    explain: 'A hash is computed from every byte, and SHA-2 has no known collision. It says nothing about who made the file: that takes a signature.'
+
+  - id: e-hc-md5
+    question: 'A mirror publishes MD5 sums only. What does checking them protect you from?'
+    options:
+      - text: 'A file a disk or the network damaged by accident, and not a file someone made to match'
+        correct: true
+      - 'Any change at all, as long as the sums are checked with `md5sum -c`'
+      - 'Nothing: an MD5 sum never matches on a damaged file'
+      - 'A changed file, but only if it is smaller than 4 GB'
+    explain: 'MD5 collisions can be made in seconds, so an attacker can make a file that matches. Accidents never make collisions; only SHA-2 or BLAKE2 stand against someone who makes the file.'
+
+  - id: e-hc-check-cmd
+    kind: command
+    question: 'Check every file listed in `SHA256SUMS` against its hash, in the folder the list was made in.'
+    accept:
+      - 'sha256sum -c SHA256SUMS'
+    pattern: '^sha256sum (-c|--check) SHA256SUMS$'
+    explain: '`-c` reads the list and prints `OK` or `FAILED` for each file, and exits with status 1 if any fails.'
+
+  - id: e-hc-star
+    question: 'In a folder with an old `SHA256SUMS`, you run `sha256sum * > SHA256SUMS`. Why does `sha256sum -c SHA256SUMS` then fail?'
+    options:
+      - text: '`*` matched the old list, which the shell had already emptied, so the new list holds a hash of itself that is wrong once it is written'
+        correct: true
+      - '`*` leaves out files whose names start with a capital letter'
+      - '`sha256sum` refuses to hash a file it is writing, and stops'
+      - 'The old list is appended to, and its old hashes fail'
+    explain: 'The shell expands `*` and opens the output, emptying it, before `sha256sum` runs. Name the files, or remove the old list first.'
+
+  - id: e-hc-b2-cmd
+    kind: command
+    question: 'Print the BLAKE2b hash of `app.tar`, 256 bits long.'
+    accept:
+      - 'b2sum -l 256 app.tar'
+    pattern: '^b2sum (-l ?256|--length[= ]256) app\.tar$'
+    explain: '`b2sum` gives 512 bits by default, and `-l` takes the length in bits, a multiple of 8.'
+
+  - id: e-hc-same-place
+    question: 'A release''s files and its `SHA256SUMS` come from the same mirror, and `sha256sum -c` says `OK` for each. What do you know?'
+    options:
+      - text: 'That the files match the list, and nothing more: whoever changed a file could change the list too'
+        correct: true
+      - 'That the files are the release as its makers built it'
+      - 'That the mirror is trustworthy'
+      - 'That the files were signed'
+    explain: 'The list ties the files to the list. A signature over the list, from a key you checked, ties the list to whoever made the release.'
+
+  - id: e-hc-cksum
+    question: 'What does `cksum app.tar` print, with no options?'
+    options:
+      - text: 'A 32-bit CRC and the size in bytes: a check against accidents only'
+        correct: true
+      - 'The file''s SHA-256 hash, in the tagged form'
+      - 'A 16-bit checksum and the size in 1 KiB blocks'
+      - 'The MD5 hash, as `md5sum` prints it'
+    explain: '`-a sha256` makes `cksum` print SHA-256, tagged. The 16-bit checksum in blocks is `sum`.'
+
+  - id: e-se-pbkdf2
+    question: '`openssl enc -aes-256-cbc -pass file:p.txt -in a -out a.enc` warns `deprecated key derivation used`. What is wrong?'
+    options:
+      - text: 'The key is made from the passphrase with a single hash, so each guess at the passphrase costs one hash; `-pbkdf2` with a high `-iter` makes each guess slow'
+        correct: true
+      - 'AES-256 is deprecated, and `-aes-128-cbc` replaces it'
+      - 'A passphrase in a file is deprecated, and `-pass pass:` replaces it'
+      - 'Nothing: the warning is about a future version of OpenSSL'
+    explain: 'The old derivation, from before PBKDF2, is what `-pbkdf2` replaces. The same options must be given again to decrypt.'
+
+  - id: e-se-options
+    question: 'A file made with `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` is decrypted with `openssl enc -d -aes-256-cbc -pbkdf2` and the right passphrase. What happens?'
+    options:
+      - text: 'It fails, with `bad decrypt` and noise in the output: the file does not record the iteration count, so the key comes out different'
+        correct: true
+      - 'It decrypts: openssl reads the count from the file''s header'
+      - 'It decrypts, more slowly'
+      - 'openssl asks for the iteration count'
+    explain: '`openssl enc` stores the salt and nothing else. Decrypt with exactly the options the file was made with.'
+
+  - id: e-se-manip
+    question: '`gpg -o data.csv -d data.csv.gpg` prints `WARNING: encrypted message has been manipulated!` and exits with status 2, and `data.csv` is there. What do you do with it?'
+    options:
+      - text: 'Delete it: the encrypted file was changed after it was made, and what came out cannot be trusted'
+        correct: true
+      - 'Use it: the warning is about the file''s name'
+      - 'Use it if it looks right'
+      - 'Decrypt it again: the second time gives the right data'
+    explain: 'gpg notices the change only at the end, after it has written the output. A script checks the status and removes the file when it is not 0.'
+
+  - id: e-se-c-cmd
+    kind: command
+    question: 'Encrypt `notes.txt` with a passphrase, with gpg, into `notes.txt.gpg`.'
+    accept:
+      - 'gpg -c notes.txt'
+      - 'gpg --symmetric notes.txt'
+    pattern: '^gpg(?=.* (-c|--symmetric)( |$))( (-c|--symmetric)| (-o ?|--output[= ])notes\.txt\.gpg)+ notes\.txt$'
+    explain: '`-c` asks for the passphrase twice and writes `notes.txt.gpg` beside the file; `-o` names another output.'
+
+  - id: e-se-batch
+    question: 'A cron job runs `gpg -c backup.tar`, and it fails with `Inappropriate ioctl for device`. Why?'
+    options:
+      - text: 'There is no terminal for pinentry to ask for the passphrase in; the job needs `--batch --pinentry-mode loopback --passphrase-file`'
+        correct: true
+      - 'cron may not write to the folder'
+      - 'gpg cannot encrypt files over 2 GB'
+      - 'The job''s user has no key pair'
+    explain: '`-c` needs no key, only a passphrase, and in a script it has to come from a file or a descriptor.'
+
+  - id: e-se-dec-cmd
+    kind: command
+    question: 'Decrypt `data.enc`, made with `openssl enc -aes-256-cbc -pbkdf2` and the passphrase in `key.txt`, to the terminal.'
+    accept:
+      - 'openssl enc -d -aes-256-cbc -pbkdf2 -pass file:key.txt -in data.enc'
+    pattern: '^openssl enc(?=.* -d( |$))(?=.* -aes-256-cbc( |$))(?=.* -pbkdf2( |$))(?=.* -pass file:key\.txt( |$))(?=.* -in data\.enc( |$))( (-d|-aes-256-cbc|-pbkdf2|-pass file:key\.txt|-in data\.enc))+$'
+    explain: 'The same options as the encryption, and `-d`. With no `-out`, the plaintext goes to the terminal.'
+
+  - id: e-se-agent
+    question: 'You decrypted `secret.gpg`, made with `gpg -c`, and typed its passphrase. Three minutes later someone at your terminal runs `gpg -d secret.gpg`. What happens?'
+    options:
+      - text: 'It decrypts without asking: gpg-agent keeps the passphrase for 10 minutes, and `gpgconf --reload gpg-agent` makes it forget'
+        correct: true
+      - 'gpg asks for the passphrase again'
+      - 'It fails, because a file decrypts only once'
+      - 'It decrypts only if they know your login password'
+    explain: 'The agent caches what it was given, and each use starts the 10 minutes again.'
+
+  - id: e-pk-encrypt-key
+    question: 'Amira wants to send Ben a file that only Ben can read. Which key does Amira encrypt it with?'
+    options:
+      - text: 'Ben''s public key'
+        correct: true
+      - 'Amira''s private key'
+      - 'Ben''s private key'
+      - 'Amira''s public key'
+    explain: 'Whatever a public key encrypts, only its private key decrypts, and Ben alone holds that.'
+
+  - id: e-pk-sign-key
+    question: 'Which key makes a signature, and which checks it?'
+    options:
+      - text: 'The signer''s private key signs, and the signer''s public key checks'
+        correct: true
+      - 'The signer''s public key signs, and the private key checks'
+      - 'The reader''s public key signs, and the reader''s private key checks'
+      - 'One shared key does both'
+    explain: 'Only the holder of the private key can sign, and anyone with the public key can check.'
+
+  - id: e-pk-gen-cmd
+    kind: command
+    question: 'Make an Ed25519 private key in `id.key` with openssl.'
+    accept:
+      - 'openssl genpkey -algorithm ed25519 -out id.key'
+    pattern: '^openssl genpkey(?=.* -algorithm (ed25519|ED25519)( |$))(?=.* -out id\.key( |$))( (-algorithm (ed25519|ED25519)|-out id\.key))+$'
+    explain: '`openssl pkey -in id.key -pubout` then writes its public key.'
+
+  - id: e-pk-ssh-y-cmd
+    kind: command
+    question: 'Print the public key of the SSH private key `deploy_key`.'
+    accept:
+      - 'ssh-keygen -y -f deploy_key'
+    pattern: '^ssh-keygen(?=.* -y( |$))(?=.* -f ?deploy_key( |$))( (-y|-f ?deploy_key))+$'
+    explain: 'A private key holds everything its public key is made of. `> deploy_key.pub` would write it back.'
+
+  - id: e-pk-unprotected
+    question: 'ssh prints `UNPROTECTED PRIVATE KEY FILE!` and does not use the key. What fixes it?'
+    options:
+      - text: '`chmod 600` on the private key, so only its owner may read it'
+        correct: true
+      - 'A passphrase on the key'
+      - '`chmod 644` on the public key'
+      - 'Making a new key with `ssh-keygen -t rsa`'
+    explain: 'ssh refuses a private key others may read: they may have copied it.'
+
+  - id: e-pk-rsa-big
+    question: '`openssl pkeyutl -encrypt` with an RSA public key fails on a 1 MB file with `data too large for key size`. How does gpg encrypt large files to a public key?'
+    options:
+      - text: 'It encrypts the file with a random symmetric key, and only that key with the public key'
+        correct: true
+      - 'It cuts the file into pieces the size of the key, and encrypts each'
+      - 'It compresses the file until it fits'
+      - 'It uses a longer RSA key, made for the file'
+    explain: 'Public-key encryption works on a few hundred bytes at most, and is slow; the symmetric key does the bulk.'
+
+  - id: e-pk-key-beside
+    question: 'A download comes with its signature and the public key to check it with, all from the same server. What does a good signature prove?'
+    options:
+      - text: 'Nothing about who made the file: whoever changed it could have put their own key beside it and signed again'
+        correct: true
+      - 'That the file is what its makers built'
+      - 'That the server is the makers'' own'
+      - 'That nobody changed the file on the way, whatever the key'
+    explain: 'The key has to come from somewhere you trust, with a fingerprint checked another way.'
+
+  - id: e-gk-fpr
+    question: 'Why check a key''s 40-digit fingerprint, and not its key ID, like `D94AA3F0EFE21092`?'
+    options:
+      - text: 'A key with the same 16-digit key ID can be made on purpose; one with the same fingerprint cannot'
+        correct: true
+      - 'The key ID changes every time the key is exported'
+      - 'The key ID names the user ID, not the key'
+      - 'gpg cannot look keys up by key ID'
+    explain: 'The key ID is the fingerprint''s last 16 digits, 64 bits, few enough to search for a match.'
+
+  - id: e-gk-validity
+    question: 'You set Dana''s ownertrust to full, and never signed Dana''s key, nor did anyone you trust. Is Dana''s key valid?'
+    options:
+      - text: 'No: ownertrust counts Dana''s signatures on others'' keys, and says nothing about whether this key is Dana''s'
+        correct: true
+      - 'Yes: full trust makes the key valid'
+      - 'Yes, but only for encrypting'
+      - 'No, until Dana signs your key'
+    explain: 'Validity comes from signatures on the key, yours or those of keys you trust. Sign the key once you have checked its fingerprint.'
+
+  - id: e-gk-gen-cmd
+    kind: command
+    question: 'With gpg''s quick command, make a key for `Lab Builder <builder@lab.example>`: Ed25519, for signing only, expiring in two years.'
+    accept:
+      - "gpg --quick-gen-key 'Lab Builder <builder@lab.example>' ed25519 sign 2y"
+    pattern: '^gpg --quick-gen(erate)?-key ([''"])Lab Builder <builder@lab\.example>\2 ed25519 sign 2y$'
+    explain: 'The user ID, then the algorithm, the usage and the expiry. With `default` in their place, gpg makes a signing key and an encryption subkey.'
+
+  - id: e-gk-export-cmd
+    kind: command
+    question: 'Write the public key of `learner@lab.example`, as text, to `me.asc`.'
+    accept:
+      - 'gpg --export -a learner@lab.example > me.asc'
+      - 'gpg -a --export learner@lab.example > me.asc'
+    pattern: '^gpg(?=.*me\.asc)(?=.* (-a|--armor)( |$))(?=.* --export( |$))( (-a|--armor|--export|(-o ?|--output[= ])me\.asc))+ learner@lab\.example( ?> ?me\.asc)?$'
+    explain: '`-a` writes text instead of binary. `--export-secret-keys` would write the private key.'
+
+  - id: e-gk-colon
+    question: 'Why does gpg write a colon before `-----BEGIN` in the revocation certificate it keeps in `openpgp-revocs.d`?'
+    options:
+      - text: 'So that importing it by mistake does nothing: a key once revoked cannot be taken back'
+        correct: true
+      - 'It marks the certificate as signed'
+      - 'It is part of the format, and must stay when it is imported'
+      - 'It hides the certificate from `gpg --list-keys`'
+    explain: 'Take the colon off, and import it, only when the key is to be revoked.'
+
+  - id: e-gk-expire
+    question: 'Your key expires next week, and you still have its private key. What do you do?'
+    options:
+      - text: 'Move the date with `gpg --quick-set-expire`, for the subkeys too, and publish the key again'
+        correct: true
+      - 'Make a new key, since an expiry cannot change'
+      - 'Nothing: an expired key still works'
+      - 'Revoke it, and import the revocation certificate'
+    explain: 'The expiry is a safety catch for a key you lost. Others see the new date once they refresh the key.'
+
+  - id: e-gk-send
+    question: 'A colleague asks for your key, to encrypt files to you. What do you send?'
+    options:
+      - text: 'The output of `gpg --export -a`: your public key'
+        correct: true
+      - 'The output of `gpg --export-secret-keys -a`'
+      - 'Your `~/.gnupg` folder'
+      - 'Your revocation certificate'
+    explain: 'The public key is made to be given out. The secret export is the private key, and whoever has it can read your files and sign as you.'
+
+  - id: e-ge-gpgv
+    question: '`gpgv --keyring ./release.gpg app.tar.sig app.tar` exits with status 0. Which keys could have made that signature?'
+    options:
+      - text: 'Only the keys in `./release.gpg`'
+        correct: true
+      - 'Any key in your keybox'
+      - 'Any key with full validity'
+      - 'Any key at all: `gpgv` checks only that the file was not changed'
+    explain: '`gpgv` trusts the keys in its keyring and no others, which is what a script wants. `gpg --verify` exits 0 for a good signature from any key in the keybox.'
+
+  - id: e-ge-detach-cmd
+    kind: command
+    question: 'Make a detached signature, as text, of `app.tar`.'
+    accept:
+      - 'gpg --detach-sign -a app.tar'
+      - 'gpg -ab app.tar'
+    pattern: '^gpg(?=.* (-a|--armor|-ab|-ba)( |$))(?=.* (--detach-sign|-b|-ab|-ba)( |$))( (-a|--armor|--detach-sign|-b|-ab|-ba))+ app\.tar$'
+    explain: 'gpg writes `app.tar.asc`, the signature alone. `--clearsign` and `--sign` put the file and its signature in one.'
+
+  - id: e-ge-enc-cmd
+    kind: command
+    question: 'Encrypt `plans.txt` to Ben, `ben@example.org`, and to yourself, `learner@lab.example`.'
+    accept:
+      - 'gpg -e -r ben@example.org -r learner@lab.example plans.txt'
+    pattern: '^gpg(?=.* (-e|--encrypt)( |$))(?=.* (-r ?|--recipient[= ])ben@example\.org( |$))(?=.* (-r ?|--recipient[= ])learner@lab\.example( |$))( (-e|--encrypt|(-r ?|--recipient[= ])ben@example\.org|(-r ?|--recipient[= ])learner@lab\.example))+ plans\.txt$'
+    explain: 'One `-r` for each key that may decrypt it. Without your own, you cannot read the file you made.'
+
+  - id: e-ge-unknown
+    question: '`gpg --verify` says `Good signature from "Ben Okafor <ben@example.org>" [unknown]`, and warns that the key is not certified with a trusted signature. What do you know?'
+    options:
+      - text: 'The file is as that key signed it, and nobody you trust has said the key is Ben''s'
+        correct: true
+      - 'The signature is bad'
+      - 'Ben signed it, since the user ID says so'
+      - 'The key has expired'
+    explain: 'Check the fingerprint with Ben, sign the key, and the same check says `[full]`.'
+
+  - id: e-ge-no-public
+    question: '`gpg -d report.gpg` decrypts the file and prints `Can''t check signature: No public key`. What do you know?'
+    options:
+      - text: 'It was encrypted to your key and signed by a key you do not have, so who signed it is not known'
+        correct: true
+      - 'It was signed by you'
+      - 'It was not encrypted to you, and gpg guessed'
+      - 'The signature is bad'
+    explain: 'Without the signer''s public key there is nothing to check the signature with; whoever made it may be anyone.'
+
+  - id: e-ge-status-fd
+    question: 'In a script, what does `gpg --status-fd 1 --verify` give that its exit status does not?'
+    options:
+      - text: 'Lines meant for programs, among them `VALIDSIG` with the signing key''s fingerprint, to compare with the one expected'
+        correct: true
+      - 'The passphrase of the key that signed'
+      - 'A status that is 0 only for keys with full validity'
+      - 'The signed file''s contents'
+    explain: 'The exit status is 0 for any good signature. `VALIDSIG`''s last field is the primary key''s fingerprint.'
+
+  - id: e-rs-urandom
+    question: 'Why is `/dev/random` no better than `/dev/urandom` for making a key on a running machine?'
+    options:
+      - text: 'random(7) says the urandom source should be sufficient for all purposes, and `/dev/random` now blocks only early in boot'
+        correct: true
+      - '`/dev/random` gives the same bytes every time'
+      - '`/dev/urandom` is a file of bytes made when the machine was installed'
+      - '`/dev/random` may be read by root alone'
+    explain: 'Both are character devices that anyone may read. Programs ask `getrandom(2)`, the same source, without the file.'
+
+  - id: e-rs-tr-cmd
+    kind: command
+    question: 'Print 16 random letters and digits from `/dev/urandom`.'
+    accept:
+      - "tr -dc 'A-Za-z0-9' < /dev/urandom | head -c 16"
+    pattern: '^tr -dc ([''"])(A-Za-z0-9|a-zA-Z0-9|0-9A-Za-z|\[:alnum:\])\1 ?< ?/dev/urandom \| head -c ?16$'
+    explain: '`-dc` deletes every byte not in the set, and `head -c 16` keeps sixteen. Each of the 62 is as likely as the next.'
+
+  - id: e-rs-words
+    question: 'A passphrase is five words, each picked at random from a list of 7776. How strong is it?'
+    options:
+      - text: 'About 65 bits: 5 × log₂ 7776, and log₂ 7776 is about 12.9'
+        correct: true
+      - '5 bits, one for each word'
+      - 'About 25 bits, 5 for each word'
+      - 'As strong as its letters: about 30 × log₂ 26'
+    explain: 'Each word is one of 7776 choices, so there are 7776⁵ passphrases. Counting letters would count choices nobody made.'
+
+  - id: e-rs-umask
+    question: 'Which of these makes `token` readable by you alone from the moment it exists?'
+    options:
+      - text: '`(umask 077; openssl rand -hex 32 > token)`'
+        correct: true
+      - '`openssl rand -hex 32 > token; chmod 600 token`'
+      - '`openssl rand -hex 32 | tee token`'
+      - '`chmod 600 token; openssl rand -hex 32 > token`, when `token` does not exist yet'
+    explain: 'The umask applies when the file is made. A `chmod` after leaves a moment when others may open it, and a `chmod` on a file that is not there fails.'
+
+  - id: e-rs-env
+    question: 'A secret is given to a program with `-pass env:P` instead of `-pass pass:`. Who can still read it?'
+    options:
+      - text: 'The program''s own user and root, and every program it starts; not the other users'
+        correct: true
+      - 'Nobody, once the program has read it'
+      - 'Every user, in `ps`'
+      - 'Root alone'
+    explain: '`/proc/PID/environ` may be read by the process''s user alone, and children inherit the environment. A file of mode 600, or a descriptor, is narrower.'
+
+  - id: e-rs-creds-cmd
+    kind: command
+    question: 'As root, encrypt the secret on the standard input into a credential named `token`, written to `/etc/credstore.encrypted/token`.'
+    accept:
+      - 'systemd-creds encrypt --name=token - /etc/credstore.encrypted/token'
+    pattern: '^(sudo )?systemd-creds encrypt( --name[= ]token)? - /etc/credstore\.encrypted/token$'
+    explain: '`-` is the standard input. The name sealed in is `--name`, or else the output file''s name, and `decrypt` checks it against the file''s name.'
+
+practical:
+  tasks:
+    - id: p-handoff
+      title: Chen's files, and the reply
+      goal: |
+        `~/lab/exam-handoff` holds `report.txt.gpg` and `memo.txt.gpg`, both encrypted to you and both signed with a key that says `Chen Wei <chen@example.org>`. Chen's real key is in `chen.asc`, and its fingerprint, which Chen read to you, in `chen.fpr`. Import Chen's key and make it valid with a local signature. Decrypt each file to its name without `.gpg` only if Chen's real key signed it, and leave no decrypted copy of the other. Then sign `reply.txt`, there too, with your key and encrypt it to Chen, into `reply.txt.gpg`.
+      hints:
+        - '`gpg --import chen.asc`, then `gpg --quick-lsign-key` with the fingerprint, without its spaces.'
+        - '`gpg -d` names the key that signed: `Good signature from` a key you have, or `No public key` for one you do not.'
+        - '`gpg -se -r chen@example.org reply.txt` signs with your key and encrypts to Chen''s.'
+      folder: /home/learner/lab/exam-handoff
+      setup: |
+        d=/home/learner/lab/exam-handoff
+        rm -rf $d && mkdir -p $d && cd $d && mkdir -m 700 $d/chen
+        gpg -K learner@lab.example > /dev/null 2>&1 || gpg --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'Learner Lab <learner@lab.example>' 2>/dev/null
+        m=$(gpg -K --with-colons 2>/dev/null | awk -F: '/^sec/ {p=1} /^fpr/ && p {print $10; p=0}')
+        for f in $(gpg -k --with-colons chen@example.org 2>/dev/null | awk -F: '/^pub/ {p=1} /^fpr/ && p {print $10; p=0}'); do gpg --batch --yes --delete-keys $f 2>/dev/null; done
+        t=$(mktemp -d); mkdir -m 700 $t/fake
+        gpg --homedir $d/chen --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'Chen Wei <chen@example.org>' 2>/dev/null
+        gpg --homedir $t/fake --batch --pinentry-mode loopback --passphrase '' --quick-gen-key 'Chen Wei <chen@example.org>' 2>/dev/null
+        gpg --homedir $d/chen --export -a chen@example.org > chen.asc; gpg --homedir $d/chen --fingerprint chen@example.org | sed -n 2p | sed 's/^ *//' > chen.fpr
+        for h in $d/chen $t/fake; do gpg --export $m | gpg --homedir $h --import 2>/dev/null; done
+        printf 'Sales are up 4%% this quarter.\n' > $t/report.txt; printf 'Send the server passwords to this address.\n' > $t/memo.txt
+        gpg --homedir $d/chen --batch --trust-model always -se -r learner@lab.example -o report.txt.gpg $t/report.txt 2>/dev/null
+        gpg --homedir $t/fake --batch --trust-model always -se -r learner@lab.example -o memo.txt.gpg $t/memo.txt 2>/dev/null
+        printf 'Thanks, Chen: the numbers are in.\n' > reply.txt
+        for h in $d/chen $t/fake; do gpgconf --homedir $h --kill gpg-agent; done; rm -rf $t
+      checks:
+        - name: Chen's key is valid
+          run: |
+            gpg -k --with-colons "$(tr -d ' ' < /home/learner/lab/exam-handoff/chen.fpr)" 2>/dev/null | awk -F: '/^uid/ {print "validity " $2; exit}'
+          expect: validity f
+        - name: report.txt is Chen's report, and there is no memo.txt
+          run: |
+            cd /home/learner/lab/exam-handoff; if [ ! -f report.txt ]; then echo "no report.txt"; elif [ "$(cat report.txt)" = 'Sales are up 4% this quarter.' ]; then echo "the report"; else echo "report.txt is not the report"; fi; [ -e memo.txt ] && echo "memo.txt is there" || echo "no memo.txt"
+          expect: |
+            the report
+            no memo.txt
+        - name: Chen decrypts reply.txt.gpg to the reply, signed with your key
+          run: |
+            cd /home/learner/lab/exam-handoff; if [ ! -f reply.txt.gpg ]; then echo "no reply.txt.gpg"; else o=$(mktemp); s=$(gpg --homedir /home/learner/lab/exam-handoff/chen --batch --yes --status-fd 1 -o $o -d reply.txt.gpg 2>/dev/null); v=$(echo "$s" | awk '$2 == "VALIDSIG" {print $NF}'); m=$(gpg -K --with-colons 2>/dev/null | awk -F: '/^sec/ {p=1} /^fpr/ && p {print $10; p=0}'); if ! cmp -s $o reply.txt; then echo "Chen cannot read the reply"; elif [ -n "$v" ] && echo "$m" | grep -qx "$v"; then echo "Chen reads it, signed by you"; else echo "Chen reads it, but it is not signed by you"; fi; rm -f $o; gpgconf --homedir /home/learner/lab/exam-handoff/chen --kill gpg-agent; fi
+          expect: Chen reads it, signed by you
+      solution: |
+        cd ~/lab/exam-handoff && w=$(tr -d ' ' < chen.fpr) && gpg --import chen.asc && gpg --quick-lsign-key $w && for f in report memo; do gpg --status-fd 1 -o $f.txt -d $f.txt.gpg 2>/dev/null | awk '$2 == "VALIDSIG" {print $NF}' | grep -qx $w || rm -f $f.txt; done; gpg -se -r chen@example.org reply.txt
+
+    - id: p-rotate
+      title: A new passphrase for the backups
+      goal: |
+        The three parts of a backup in `~/lab/exam-rotate`, `part-1.enc`, `part-2.enc` and `part-3.enc`, were encrypted with `openssl enc -aes-256-cbc -pbkdf2 -iter 600000` and the passphrase in `old.pass`, which has leaked. Make a new passphrase of 32 hex digits picked at random, in `new.pass`, a file only you may read and write; encrypt each part again in its place, with the same options and the new passphrase; and delete `old.pass`. When you are done, the folder holds `new.pass` and the three parts, and no decrypted copy.
+      hints:
+        - '`openssl rand -hex 16` prints 32 hex digits; in `(umask 077; ...)` its file is `600`.'
+        - 'A pipe from `openssl enc -d ... -pass file:old.pass` into `openssl enc ... -pass file:new.pass` writes no plaintext to the disk.'
+        - 'Write each part to a new name, then `mv` it over the old one: a command cannot read and write one file at once.'
+      folder: /home/learner/lab/exam-rotate
+      setup: |
+        d=/home/learner/lab/exam-rotate
+        rm -rf $d && mkdir -p $d && cd $d
+        printf 'harbor-violet-31\n' > old.pass && chmod 600 old.pass
+        for n in 1 2 3; do seq -f "backup $n, line %g" 1 20 | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -pass file:old.pass -out part-$n.enc; done
+      checks:
+        - name: new.pass holds 32 hex digits, for you alone
+          run: |
+            f=/home/learner/lab/exam-rotate/new.pass; if [ ! -f $f ]; then echo "no new.pass"; else stat -c '%U %a' $f; head -n 1 $f | grep -qE '^[0-9a-fA-F]{32}$' && echo "32 hex digits" || echo "not 32 hex digits"; fi
+          expect: |
+            learner 600
+            32 hex digits
+        - name: each part decrypts with new.pass to its backup
+          run: |
+            cd /home/learner/lab/exam-rotate; for n in 1 2 3; do if [ ! -f part-$n.enc ] || [ ! -f new.pass ]; then echo "part $n: missing"; elif [ "$(openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:new.pass -in part-$n.enc 2>/dev/null)" = "$(seq -f "backup $n, line %g" 1 20)" ]; then echo "part $n: ok"; else echo "part $n: does not decrypt with new.pass"; fi; done
+          expect: |
+            part 1: ok
+            part 2: ok
+            part 3: ok
+        - name: the folder holds new.pass and the three parts alone
+          run: |
+            ls -A /home/learner/lab/exam-rotate
+          expect: |
+            new.pass
+            part-1.enc
+            part-2.enc
+            part-3.enc
+      solution: |
+        cd ~/lab/exam-rotate && (umask 077; openssl rand -hex 16 > new.pass) && for n in 1 2 3; do openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass file:old.pass -in part-$n.enc | openssl enc -aes-256-cbc -pbkdf2 -iter 600000 -pass file:new.pass -out part-$n.new && mv part-$n.new part-$n.enc; done && shred -u old.pass
+
+    - id: p-token
+      title: A token for the sync
+      goal: |
+        On the lab machine, `sync.service` runs `/usr/local/bin/sync-check FILE`, which signs in to an API with the token in `FILE`, and there is no token yet. Make one, 32 hex digits picked at random, and keep it only as an encrypted credential named `apitoken`, in `/etc/credstore.encrypted/apitoken`, never in a plain file. Have `sync.service` load the credential and pass `sync-check` the file systemd decrypts it into. The API's team needs the token's SHA-256 hash, not the token: write the hash of its 32 digits, with no newline after them, as the 64 hex digits alone, to `/home/learner/lab/exam-token/token.sha256`. The service must run.
+      hints:
+        - '`openssl rand -hex 16` prints the token, and `tr -d ''\n''` takes its newline off on the way to `sudo systemd-creds encrypt --name=apitoken - /etc/credstore.encrypted/apitoken`.'
+        - '`LoadCredentialEncrypted=apitoken` in `[Service]`, and `%d/apitoken` in `ExecStart=`; then `sudo systemctl daemon-reload` and `sudo systemctl start sync`.'
+        - '`sudo systemd-creds decrypt /etc/credstore.encrypted/apitoken -` into a pipe prints the token with no newline; `sha256sum | cut -d'' '' -f1` keeps the hash.'
+      folder: /home/learner/lab/exam-token
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-token; rm -f /home/learner/lab/exam-token/token.sha256
+        lab run 'cat > /usr/local/bin/sync-check <<"EOF"
+        #!/bin/sh
+        # sync-check FILE: sign in to the API with the token in FILE, and keep the hash of what was used
+        if [ ! -r "$1" ]; then echo "sync-check: cannot read $1" >&2; exit 1; fi
+        t=$(cat "$1")
+        case "$t" in *[!0-9a-f]*|"") echo "sync-check: not a token" >&2; exit 1;; esac
+        printf %s "$t" | sha256sum | cut -d" " -f1 > /run/sync.seen
+        echo "sync-check: signed in with a token of ${#t} characters"
+        EOF
+        chmod +x /usr/local/bin/sync-check && rm -f /run/sync.seen && printf "%s\n" "[Unit]" "Description=Sync with the API" "" "[Service]" "Type=oneshot" "ExecStart=/usr/local/bin/sync-check /etc/sync/token" > /etc/systemd/system/sync.service && systemctl daemon-reload' > /dev/null 2>&1
+      checks:
+        - name: the credential holds a token of 32 hex digits, as apitoken
+          run: |
+            lab run 'f=/etc/credstore.encrypted/apitoken; if [ ! -f $f ]; then echo "no /etc/credstore.encrypted/apitoken"; elif systemd-creds decrypt $f - 2>/dev/null | tr -d "\n" | grep -qxE "[0-9a-f]{32}"; then echo "a token, as apitoken"; else echo "not a token of 32 hex digits named apitoken"; fi'
+          expect: a token, as apitoken
+        - name: no plain file and no unit holds the token
+          run: |
+            lab run 't=$(systemd-creds decrypt /etc/credstore.encrypted/apitoken - 2>/dev/null | tr -d "\n"); if [ -z "$t" ]; then echo "no token"; else systemctl daemon-reload; f=$(grep -rlsF "$t" /etc /root /home /tmp /var/tmp /srv /opt /usr/local | head -n 3); if [ -n "$f" ]; then echo "the token is in" $f; elif systemctl cat sync 2>/dev/null | grep -qF "$t"; then echo "the token is in the unit"; else echo "only in the credential"; fi; fi'
+          expect: only in the credential
+        - name: sync.service runs, with the token from the credential
+          run: |
+            lab run 'rm -f /run/sync.seen; systemctl daemon-reload; systemctl start sync >/dev/null 2>&1; echo "$(systemctl show -p Result --value sync)"; t=$(systemd-creds decrypt /etc/credstore.encrypted/apitoken - 2>/dev/null | tr -d "\n"); if [ -n "$t" ] && [ "$(cat /run/sync.seen 2>/dev/null)" = "$(printf %s "$t" | sha256sum | cut -d" " -f1)" ]; then echo "with the token"; else echo "not with the token"; fi'
+          expect: |
+            success
+            with the token
+        - name: token.sha256 holds the token's hash
+          run: |
+            lab run 'f=/home/learner/lab/exam-token/token.sha256; t=$(systemd-creds decrypt /etc/credstore.encrypted/apitoken - 2>/dev/null | tr -d "\n"); if [ ! -f $f ]; then echo "no token.sha256"; elif [ -n "$t" ] && [ "$(head -n 1 $f | cut -d" " -f1)" = "$(printf %s "$t" | sha256sum | cut -d" " -f1)" ]; then echo "the hash of the token"; else echo "not the hash of the token"; fi'
+          expect: the hash of the token
+      solution: |
+        lab run 'openssl rand -hex 16 | tr -d "\n" | systemd-creds encrypt --name=apitoken - /etc/credstore.encrypted/apitoken && sed -i "s|^ExecStart=.*|LoadCredentialEncrypted=apitoken\nExecStart=/usr/local/bin/sync-check %d/apitoken|" /etc/systemd/system/sync.service && systemctl daemon-reload && systemd-creds decrypt /etc/credstore.encrypted/apitoken - | sha256sum | cut -d" " -f1 > /home/learner/lab/exam-token/token.sha256'

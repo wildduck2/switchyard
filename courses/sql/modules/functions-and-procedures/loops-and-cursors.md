@@ -2022,7 +2022,7 @@ question: A loop is written as for i in reverse 5..1 by 2 loop. Which values doe
 options:
   - text: Five, three and one
     correct: true
-    explain: The word reverse makes the loop count down, the bounds are still written low to high, and the by clause is the step size rather than a signed increment. So the loop starts at five, subtracts two each pass, and stops when it would pass one.
+    why: The word reverse makes the loop count down, the bounds are still written low to high, and the by clause is the step size rather than a signed increment. So the loop starts at five, subtracts two each pass, and stops when it would pass one.
   - text: One, three and five
     why: That is what the loop would do without the word reverse. The bounds are written in the same order either way, which is exactly what makes this form easy to misread.
   - text: Nothing, because the bounds are the wrong way round for a reverse loop
@@ -2037,7 +2037,7 @@ question: A query loop over a table finds no rows. What is the value of found im
 options:
   - text: False, and it would be true if the loop had run at least once
     correct: true
-    explain: A query loop sets found to say whether it ran at all. Zero passes leaves it false and one or more passes leaves it true. The value is overwritten by the next statement that sets it, so it has to be read immediately or copied.
+    why: A query loop sets found to say whether it ran at all. Zero passes leaves it false and one or more passes leaves it true. The value is overwritten by the next statement that sets it, so it has to be read immediately or copied.
   - text: Null, because nothing was fetched
     why: found is a boolean that is always either true or false after a statement that sets it. It is never null.
   - text: True, because the query itself succeeded
@@ -2052,7 +2052,7 @@ question: A for loop walks the five rows of a table and inserts a sixth row on i
 options:
   - text: Five, because the loop reads the result the query had when it started
     correct: true
-    explain: The loop is reading rows from a result that was fixed when its query began, so a row written afterwards is not in it. This holds for the loop's own writes as much as anybody else's, which is usually what you wanted and is occasionally a surprise.
+    why: The loop is reading rows from a result that was fixed when its query began, so a row written afterwards is not in it. This holds for the loop's own writes as much as anybody else's, which is usually what you wanted and is occasionally a surprise.
   - text: Six, because the insert committed before the loop reached the end
     why: Nothing committed, and even a committed insert would not appear. The result the loop walks was determined when the query started.
   - text: It loops for ever, because each pass adds a row
@@ -2067,7 +2067,7 @@ question: A cursor is declared without the words for update, and the body runs a
 options:
   - text: The update succeeds, because where current of only needs the cursor to be positioned on a row
     correct: true
-    explain: What for update adds is the row lock, not the ability to name the current row. The update works either way, and leaving the clause out means another transaction can change the row between the fetch and the update.
+    why: What for update adds is the row lock, not the ability to name the current row. The update works either way, and leaving the clause out means another transaction can change the row between the fetch and the update.
   - text: It is refused, because where current of requires for update
     why: That is a common belief and the probe disproves it. The two clauses answer different questions.
   - text: It silently updates nothing
@@ -2082,7 +2082,7 @@ question: A function fetches from a cursor variable it never opened. Which name 
 options:
   - text: The variable, because without an open there is no portal to name
     correct: true
-    explain: A bound cursor variable holds nothing until open puts a portal in it, so the message says the cursor variable is null. Every other cursor error in a function names the portal instead, printed as an unnamed portal with a number, and the context line is what traces that back to a variable.
+    why: A bound cursor variable holds nothing until open puts a portal in it, so the message says the cursor variable is null. Every other cursor error in a function names the portal instead, printed as an unnamed portal with a number, and the context line is what traces that back to a variable.
   - text: The portal, printed as an unnamed portal with a number
     why: That is the name used by the errors that happen after an open. Before the open there is no portal in existence to be named.
   - text: The query the cursor was declared for
@@ -2097,7 +2097,7 @@ question: A cursor selects two columns and a fetch names one target variable. Wh
 options:
   - text: It assigns the first column and discards the second, with no message of any kind
     correct: true
-    explain: This is the one cursor mistake that is entirely silent. There is no warning and no setting that produces one for a fetch, so a query that grows a column will quietly start filling the variable with a different value. Counting the targets is the only defence.
+    why: This is the one cursor mistake that is entirely silent. There is no warning and no setting that produces one for a fetch, so a query that grows a column will quietly start filling the variable with a different value. Counting the targets is the only defence.
   - text: It refuses the fetch, naming the number of variables
     why: That is what MySQL does, and the comparison in this lesson is the one place where MySQL is the stricter engine. Postgres takes the first column and says nothing.
   - text: It assigns a composite value holding both columns
@@ -2112,7 +2112,7 @@ question: A cursor is declared with hold, one row is fetched, and the transactio
 options:
   - text: They come from a result the server computed and stored at commit, so later writes do not appear in them
     correct: true
-    explain: Holding a cursor across a commit means materialising whatever is left of its result at commit time. That makes it immune to writes made afterwards and it also makes it no longer cheap, because the work the cursor was deferring has all been done.
+    why: Holding a cursor across a commit means materialising whatever is left of its result at commit time. That makes it immune to writes made afterwards and it also makes it no longer cheap, because the work the cursor was deferring has all been done.
   - text: They are read from the table as the fetch runs, so later writes do appear
     why: That would make a held cursor see a different database from the one it started in. The server avoids it by computing the rest of the result at commit.
   - text: The cursor is gone at commit, so there are no rows to fetch
@@ -2127,7 +2127,7 @@ question: A query planned plainly gets a sequential scan and a sort. Declared as
 options:
   - text: A cursor is planned on the assumption that only a fraction of the rows will be fetched, so a plan whose first rows arrive quickly can win
     correct: true
-    explain: The fraction is a setting any user can change, and its default is one tenth. A plain query is planned for the cheapest total cost because every row is assumed to be wanted; a cursor is planned for the cheapest cost of the first tenth. Setting the fraction to one gives the plain plan back.
+    why: The fraction is a setting any user can change, and its default is one tenth. A plain query is planned for the cheapest total cost because every row is assumed to be wanted; a cursor is planned for the cheapest cost of the first tenth. Setting the fraction to one gives the plain plan back.
   - text: A cursor cannot sort, so the planner has to find an ordered path
     why: A cursor can sort perfectly well, and one of the plans in this lesson has a sort inside it.
   - text: Declaring a cursor refreshes the statistics on the table
@@ -2142,7 +2142,7 @@ question: A MySQL procedure opens a cursor, fetches in a loop, and declares no h
 options:
   - text: The call fails with a no data error and nothing after the fetch runs
     correct: true
-    explain: MySQL raises the standard no-data condition at the end of the rows rather than setting a flag, so a cursor loop needs a continue handler for not found that sets a variable of your own. That one line of boilerplate is why every MySQL cursor example carries it.
+    why: MySQL raises the standard no-data condition at the end of the rows rather than setting a flag, so a cursor loop needs a continue handler for not found that sets a variable of your own. That one line of boilerplate is why every MySQL cursor example carries it.
   - text: The loop ends quietly, the same way a Postgres fetch sets found to false
     why: That is the Postgres behaviour. In MySQL the end of the rows is a condition that has to be handled.
   - text: The fetch leaves the target variables unchanged and the loop runs for ever
@@ -2155,7 +2155,6 @@ options:
 id: p-lo-loops
 title: "Every loop the language has"
 folder: /home/learner/lab/lo-loops
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lo-loops
   rm -f /home/learner/lab/lo-loops/loops.txt /home/learner/lab/lo-loops/rows.txt /home/learner/lab/lo-loops/grow.txt /home/learner/lab/lo-loops/refuse.txt
@@ -2400,7 +2399,6 @@ checks:
 id: p-lo-cursor
 title: "A cursor in a function, and its five mistakes"
 folder: /home/learner/lab/lo-cursor
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lo-cursor
   rm -f /home/learner/lab/lo-cursor/walk.txt /home/learner/lab/lo-cursor/current.txt /home/learner/lab/lo-cursor/refuse.txt /home/learner/lab/lo-cursor/silent.txt
@@ -2658,7 +2656,6 @@ checks:
 id: p-lo-sql
 title: "Cursors at the SQL level, the plan, and the other engines"
 folder: /home/learner/lab/lo-sql
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lo-sql
   rm -f /home/learner/lab/lo-sql/fetch.txt /home/learner/lab/lo-sql/hold.txt /home/learner/lab/lo-sql/plan.txt /home/learner/lab/lo-sql/other.txt

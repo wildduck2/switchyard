@@ -490,78 +490,58 @@ solution: |
 id: tag-two-kinds
 question: "`git cat-file -t release-1` prints `commit`. What kind of tag is `release-1`?"
 options:
-  - id: a
-    text: "Annotated, and the commit is its message"
-  - id: b
-    text: "Lightweight: the reference points straight at the commit"
+  - text: "Annotated, and the commit is its message"
+  - text: "Lightweight: the reference points straight at the commit"
     correct: true
-  - id: c
-    text: "Annotated, but the tag object has been pruned"
-  - id: d
-    text: "Neither: it is a branch"
-explanation: "An annotated tag points at a tag object, so `git cat-file -t` would print `tag`. A lightweight tag is just a reference under `refs/tags/` holding a commit's name, with no object of its own and therefore no tagger, date or message."
+  - text: "Annotated, but the tag object has been pruned"
+  - text: "Neither: it is a branch"
+explain: "An annotated tag points at a tag object, so `git cat-file -t` would print `tag`. A lightweight tag is just a reference under `refs/tags/` holding a commit's name, with no object of its own and therefore no tagger, date or message."
 ```
 
 ```quiz
 id: tag-points-vs-contains
 question: "Which option answers 'which releases include this fix?'"
 options:
-  - id: a
-    text: "`git tag --points-at <commit>`"
-  - id: b
-    text: "`git tag --contains <commit>`"
+  - text: "`git tag --points-at <commit>`"
+  - text: "`git tag --contains <commit>`"
     correct: true
-  - id: c
-    text: "`git tag -l <commit>`"
-  - id: d
-    text: "`git describe --abbrev=0 <commit>`"
-explanation: "`--contains` lists the tags from which the commit can be reached, which is exactly the set of releases carrying it. `--points-at` only finds tags sitting on that one commit, and `git describe --abbrev=0` names the nearest tag behind it, not the releases ahead."
+  - text: "`git tag -l <commit>`"
+  - text: "`git describe --abbrev=0 <commit>`"
+explain: "`--contains` lists the tags from which the commit can be reached, which is exactly the set of releases carrying it. `--points-at` only finds tags sitting on that one commit, and `git describe --abbrev=0` names the nearest tag behind it, not the releases ahead."
 ```
 
 ```quiz
 id: tag-describe-parts
 question: "A build stamps itself `v2.3.0-7-gab12cd3`. What does the `7` mean?"
 options:
-  - id: a
-    text: "The seventh release after `v2.3.0`"
-  - id: b
-    text: "Seven commits have been made since `v2.3.0`"
+  - text: "The seventh release after `v2.3.0`"
+  - text: "Seven commits have been made since `v2.3.0`"
     correct: true
-  - id: c
-    text: "Seven files changed since `v2.3.0`"
-  - id: d
-    text: "The build ran seven times"
-explanation: "`git describe` names a commit as the nearest reachable tag, the number of commits between that tag and here, and the commit's own abbreviated name with a `g` in front. A string with no dashes means the commit is exactly on a tag."
+  - text: "Seven files changed since `v2.3.0`"
+  - text: "The build ran seven times"
+explain: "`git describe` names a commit as the nearest reachable tag, the number of commits between that tag and here, and the commit's own abbreviated name with a `g` in front. A string with no dashes means the commit is exactly on a tag."
 ```
 
 ```quiz
 id: tag-always
 question: "A build script runs `git describe --tags` in a fresh repository with no tags in it. What happens?"
 options:
-  - id: a
-    text: "It prints the abbreviated commit name"
-  - id: b
-    text: "It prints nothing and succeeds"
-  - id: c
-    text: "It fails, saying no tags can describe the commit"
+  - text: "It prints the abbreviated commit name"
+  - text: "It prints nothing and succeeds"
+  - text: "It fails, saying no tags can describe the commit"
     correct: true
-  - id: d
-    text: "It prints `v0.0.0`"
-explanation: "With nothing to describe from, `git describe` reports a failure rather than inventing a name. `--always` is the flag that makes it fall back to the abbreviated commit name, which is what a build script wants so that it never has no version at all."
+  - text: "It prints `v0.0.0`"
+explain: "With nothing to describe from, `git describe` reports a failure rather than inventing a name. `--always` is the flag that makes it fall back to the abbreviated commit name, which is what a build script wants so that it never has no version at all."
 ```
 
 ```quiz
 id: tag-version-sort
 question: "`git tag -l` lists `v1.10.0` before `v1.2.0`. Why?"
 options:
-  - id: a
-    text: "The tags were made in that order"
-  - id: b
-    text: "The default order compares the names as text, where `1` comes before `2`"
+  - text: "The tags were made in that order"
+  - text: "The default order compares the names as text, where `1` comes before `2`"
     correct: true
-  - id: c
-    text: "`v1.10.0` points at an older commit"
-  - id: d
-    text: "Annotated tags are listed before lightweight ones"
-explanation: "The default is alphabetical by reference name, and alphabetically `v1.1` is a prefix of `v1.10`, which sorts before `v1.2`. `--sort=v:refname` compares the dotted pieces as numbers instead."
+  - text: "`v1.10.0` points at an older commit"
+  - text: "Annotated tags are listed before lightweight ones"
+explain: "The default is alphabetical by reference name, and alphabetically `v1.1` is a prefix of `v1.10`, which sorts before `v1.2`. `--sort=v:refname` compares the dotted pieces as numbers instead."
 ```

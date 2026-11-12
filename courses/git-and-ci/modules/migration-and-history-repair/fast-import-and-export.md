@@ -697,16 +697,12 @@ solution: |
 id: fie-counted-or-delimited
 question: "The hand-written stream uses `data <<EOT` eight times out of nine; the stream `git fast-export` produced uses a byte count nine times out of nine. What does the manual say about the two forms?"
 options:
-  - id: a
-    text: "Real frontends intended for production conversions should always use the exact byte count, which is more robust and performs better; the delimited form is intended primarily for testing"
+  - text: "Real frontends intended for production conversions should always use the exact byte count, which is more robust and performs better; the delimited form is intended primarily for testing"
     correct: true
-  - id: b
-    text: "The two are equivalent, and the delimited form is preferred because it survives content with unusual byte counts"
-  - id: c
-    text: "The byte count form is older and kept only for compatibility with streams written before delimiters existed"
-  - id: d
-    text: "The delimited form is required whenever the content contains a newline, which is why hand-written streams use it"
-explanation: |
+  - text: "The two are equivalent, and the delimited form is preferred because it survives content with unusual byte counts"
+  - text: "The byte count form is older and kept only for compatibility with streams written before delimiters existed"
+  - text: "The delimited form is required whenever the content contains a newline, which is why hand-written streams use it"
+explain: |
   A count tells the reader exactly how many bytes to take, so nothing in the content can be mistaken for the end of the data and no searching is needed; a delimiter has to be scanned for and can in principle appear in the content. The delimited form exists so that a stream can be written and read by a person, which is the one case this lesson is in. Anything generated — by a conversion tool, by a script of yours — should count its bytes, as Git's own exporter does.
 ```
 
@@ -714,16 +710,12 @@ explanation: |
 id: fie-head-after-import
 question: "A stream imports cleanly into a freshly initialised repository: `git for-each-ref` lists `main`, `rota` and `v1`. But `git status` says it is on branch `master` with no commits yet, and the directory is empty. What happened?"
 options:
-  - id: a
-    text: "fast-import writes objects and the refs the stream names, and touches neither `HEAD` nor the index — `HEAD` still points at the branch name `git init` chose, which the stream never created"
+  - text: "fast-import writes objects and the refs the stream names, and touches neither `HEAD` nor the index — `HEAD` still points at the branch name `git init` chose, which the stream never created"
     correct: true
-  - id: b
-    text: "The import silently failed and the refs it reports come from the stream file rather than the repository"
-  - id: c
-    text: "The branches are there but unborn until the first `git commit`, which is what the status message means"
-  - id: d
-    text: "`git status` needs a `git fsck` first to notice refs that were written by a tool other than commit"
-explanation: |
+  - text: "The import silently failed and the refs it reports come from the stream file rather than the repository"
+  - text: "The branches are there but unborn until the first `git commit`, which is what the status message means"
+  - text: "`git status` needs a `git fsck` first to notice refs that were written by a tool other than commit"
+explain: |
   Nothing is wrong with the import. `git init` pointed `HEAD` at its default branch name, the stream created `main` and `rota` instead, and fast-import never updates `HEAD` or the working tree. Point `HEAD` at a branch that exists with `git symbolic-ref HEAD refs/heads/main` and the staged deletions appear — the index is empty against a `HEAD` that now has files — then `git reset --hard` fills in the index and the working tree. The habit that avoids the confusion entirely is to import into a bare repository and clone from it.
 ```
 
@@ -731,16 +723,12 @@ explanation: |
 id: fie-what-a-mark-is
 question: "The import's marks file maps `:11` to the second commit; the export's maps that same commit to `:7`, and has four lines where the import's had six. What is a mark?"
 options:
-  - id: a
-    text: "A handle for an object within one stream, chosen by whoever writes it — not an identity, not stored in the repository, and renumbered freely by the next tool"
+  - text: "A handle for an object within one stream, chosen by whoever writes it — not an identity, not stored in the repository, and renumbered freely by the next tool"
     correct: true
-  - id: b
-    text: "A short name for a commit that Git records alongside the object id, which is why two tools disagree about it"
-  - id: c
-    text: "A sequence number for the order commits were created in, which the export recomputes from the dates"
-  - id: d
-    text: "An abbreviation of the object id, with the colon marking how many characters were kept"
-explanation: |
+  - text: "A short name for a commit that Git records alongside the object id, which is why two tools disagree about it"
+  - text: "A sequence number for the order commits were created in, which the export recomputes from the dates"
+  - text: "An abbreviation of the object id, with the colon marking how many characters were kept"
+explain: |
   Marks exist so that later commands in the same stream can refer to objects earlier commands produced, before any object id is known. Nothing about them survives into the repository. The two files differ in length as well as numbering because the exporter dumps marks only for revisions and ignores blobs, while the importer's table held both blobs and commits. Their real use is incremental work: a run can load the previous run's marks with `--import-marks`, refer to what it already sent, and emit only what is new.
 ```
 
@@ -748,15 +736,11 @@ explanation: |
 id: fie-date-format-mismatch
 question: "`--date-format=now` refuses the stream outright, while `--date-format=rfc2822` accepts it and produces a tip commit with the same id and the same date as the raw import. What should a conversion plan take from that?"
 options:
-  - id: a
-    text: "A mismatched date format is not guaranteed to be an error, so the dates in the imported history have to be checked against the inventory rather than inferred from the flag that was passed"
+  - text: "A mismatched date format is not guaranteed to be an error, so the dates in the imported history have to be checked against the inventory rather than inferred from the flag that was passed"
     correct: true
-  - id: b
-    text: "The three date formats are interchangeable, so the option can be left off any stream"
-  - id: c
-    text: "rfc2822 is the safest format to pass, because it accepts everything the other two do"
-  - id: d
-    text: "The identical object ids prove the option is ignored unless the stream contains a `feature date-format` command"
-explanation: |
+  - text: "The three date formats are interchangeable, so the option can be left off any stream"
+  - text: "rfc2822 is the safest format to pass, because it accepts everything the other two do"
+  - text: "The identical object ids prove the option is ignored unless the stream contains a `feature date-format` command"
+explain: |
   The `now` format demands the literal word, so the epoch seconds in the stream are rejected and nothing is imported — a loud, safe failure. The rfc2822 parser accepted the epoch seconds and produced identical ids, which is a quiet success that happens to be right here and might not be elsewhere. Raw is fast-import's default anyway; passing `--date-format=raw` records the contract in the command line for the next reader, and the actual verification is the one from the previous lesson, comparing dates in `git log` against the old system's inventory.
 ```

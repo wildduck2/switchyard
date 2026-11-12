@@ -1021,7 +1021,7 @@ question: What do the fields of a `CopyOutResponse` tell a client before any dat
 options:
   - text: The overall format, the number of columns, and a format code per column, which is why the text response was 11 bytes for two columns and the binary one 9 bytes for one
     correct: true
-    explain: The text copy answered `\x00 2 0 0` and the binary copy `\x01 1 1`. Four bytes of length, one of overall format, two of column count and two per column account for both lengths exactly.
+    why: The text copy answered `\x00 2 0 0` and the binary copy `\x01 1 1`. Four bytes of length, one of overall format, two of column count and two per column account for both lengths exactly.
   - text: How many rows will follow, so that a client can size a buffer
     why: No count is sent at the start. The row count arrives at the end, in the `CommandComplete` tag, which read `COPY 3`.
   - text: The number of bytes the stream will carry
@@ -1036,7 +1036,7 @@ question: The first copy trace ends with a `CommandComplete` and no `ReadyForQue
 options:
   - text: The program stopped calling `PQgetResult` and closed the connection, so libpq never read the message and the trace never printed it
     correct: true
-    explain: A trace records what the client processed, which is not the same as what crossed the wire. The `IDENTIFY_SYSTEM` block ran its result to completion, and its trace does show `B 5 ReadyForQuery I`.
+    why: A trace records what the client processed, which is not the same as what crossed the wire. The `IDENTIFY_SYSTEM` block ran its result to completion, and its trace does show `B 5 ReadyForQuery I`.
   - text: A copy ends the statement without one, because the `CopyDone` takes its place
     why: A `CopyDone` ends the data, not the statement. The simple query protocol sends a ready message after every statement, copies included.
   - text: The copy failed, and a failed statement gets no ready message
@@ -1051,7 +1051,7 @@ question: One binary row arrived as two `CopyData` messages, of 29 bytes and 2 b
 options:
   - text: A 19-byte file header plus a 10-byte row, and then the two-byte trailer, because the binary format is a file format rather than a row format
     correct: true
-    explain: The dump shows eleven signature bytes, four of flags and four of header extension length, then a field count, a field length and four bytes of value, and `377 377` at the end, which is a field count of -1.
+    why: The dump shows eleven signature bytes, four of flags and four of header extension length, then a field count, a field length and four bytes of value, and `377 377` at the end, which is a field count of -1.
   - text: Two rows, since the query returned two
     why: The query had a `limit 1`. One row went out, and the text version of the same query sent one `CopyData` of 8 bytes.
   - text: The row, and then a checksum of it
@@ -1066,7 +1066,7 @@ question: A copy in sent one row and then a `CopyFail`. How many rows did the ta
 options:
   - text: Two, which were the rows an earlier copy had loaded, because the abandoned copy was one statement and rolled back
     correct: true
-    explain: The count read 2 both before and after. The server answered the `CopyFail` with sqlstate 57014, which is `query_canceled` rather than a complaint about the data.
+    why: The count read 2 both before and after. The server answered the `CopyFail` with sqlstate 57014, which is `query_canceled` rather than a complaint about the data.
   - text: Three, since the row had already been sent and accepted
     why: Sending is not committing. That row belonged to the copy's own statement, and abandoning the statement discarded it.
   - text: Zero, because the failure rolled back the session's earlier work as well
@@ -1081,7 +1081,7 @@ question: A binary copy file read back with `(format csv)` failed with `invalid 
 options:
   - text: The format is a claim the client makes in the statement, and the server parses the bytes according to the claim without checking them against it
     correct: true
-    explain: The file begins with a signature that says it is a binary copy file, and the server read that signature as the first CSV field of the first line.
+    why: The file begins with a signature that says it is a binary copy file, and the server read that signature as the first CSV field of the first line.
   - text: The file was damaged by the round trip through disk
     why: The same file loaded five rows when it was read as binary, in the statement immediately before.
   - text: CSV cannot represent an integer
@@ -1096,7 +1096,7 @@ question: What is the difference between `copy t from '<file>'` and psql's `\cop
 options:
   - text: The first is read by the server from its own filesystem, and the second is read by psql, which then sends the bytes as a copy from stdin
     correct: true
-    explain: Writing with `copy u to '<path>'` produced a file the server owned and `pg_read_file` could read, while `\copy t from client.tsv` resolved the path on the client and needed no server privilege.
+    why: Writing with `copy u to '<path>'` produced a file the server owned and `pg_read_file` could read, while `\copy t from client.tsv` resolved the path on the client and needed no server privilege.
   - text: The second is faster, because it skips the protocol
     why: It uses more of the protocol, not less. psql sends `CopyData` messages exactly as the tracer did.
   - text: They are the same statement, and the backslash is psql's spelling of it
@@ -1111,7 +1111,7 @@ question: In a replication stream, what is the first byte of each `CopyData` pay
 options:
   - text: A message type belonging to the replication protocol, so `w` is a block of log and `k` is a keepalive from the primary
     correct: true
-    explain: The physical stream returned `CopyData 'w' of 121 bytes` and then `CopyData 'k' of 18 bytes`, which is a second framing inside the payload of the first.
+    why: The physical stream returned `CopyData 'w' of 121 bytes` and then `CopyData 'k' of 18 bytes`, which is a second framing inside the payload of the first.
   - text: The first byte of the log record itself
     why: The record starts after the frame. An `XLogData` payload carries the type byte and three eight-byte fields before anything from the log.
   - text: A length prefix for the rest of the payload
@@ -1126,7 +1126,7 @@ question: The tracer read five messages from slot `s1`, and `pg_recvlogical` the
 options:
   - text: A slot's position moves only when a client confirms a flush, and the tracer confirmed nothing
     correct: true
-    explain: Transaction 764 was the tracer's two inserts, and `pg_recvlogical` printed it along with 765. An unconfirmed read changes no server-side state at all.
+    why: Transaction 764 was the tracer's two inserts, and `pg_recvlogical` printed it along with 765. An unconfirmed read changes no server-side state at all.
   - text: The slot was peeked rather than read, and a peek never consumes
     why: Peek and get are the SQL functions. The tracer used `START_REPLICATION`, which is the streaming path, and it consumed nothing either.
   - text: pg_recvlogical re-decoded the log from the beginning because it was given `0/0`
@@ -1141,7 +1141,7 @@ question: The plugin `test_decoding` printed every column for an insert and an u
 options:
   - text: The default replica identity is the primary key, so the key is all the log records for a delete
     correct: true
-    explain: The relation message `pgoutput` sent says the same thing, with a replica identity of `d` and the key flag set on the first column only.
+    why: The relation message `pgoutput` sent says the same thing, with a replica identity of `d` and the key flag set on the first column only.
   - text: The plugin abbreviates a delete, because the other values are not interesting
     why: It prints what it is given. The log record for a delete carries the row's identity and nothing else.
   - text: The other columns were already null by the time the change was decoded
@@ -1187,7 +1187,6 @@ options:
 id: p-cp-one-copy-in-each-direction
 title: "One copy in each direction"
 folder: /home/learner/lab/cp-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cp-t1
   cd /home/learner/lab/cp-t1
@@ -1512,7 +1511,6 @@ checks:
 id: p-cp-skipped-rows-and-a-replication-connection
 title: "Skipped rows, and a replication connection"
 folder: /home/learner/lab/cp-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cp-t2
   cd /home/learner/lab/cp-t2
@@ -1819,7 +1817,6 @@ checks:
 id: p-cp-a-logical-slot-a-plugin-and-the-other-engines
 title: "A logical slot, a plugin, and the other engines"
 folder: /home/learner/lab/cp-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cp-t3
   cd /home/learner/lab/cp-t3

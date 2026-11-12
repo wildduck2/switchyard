@@ -637,7 +637,7 @@ question: "A transaction runs three selects and nothing else, then commits. What
 options:
   - text: "None, because a transaction that writes nothing has nothing other transactions need to decide about"
     correct: true
-    explain: "pg_current_xact_id_if_assigned returned null for a read only transaction in the lesson, and the first write in the next reading assigned one. An id exists so that readers can judge your writes."
+    why: "pg_current_xact_id_if_assigned returned null for a read only transaction in the lesson, and the first write in the next reading assigned one. An id exists so that readers can judge your writes."
   - text: "One id, assigned when the transaction began"
     why: "BEGIN assigns nothing. In the lesson a BEGIN followed by a select still reported no id, and the id appeared at the create table."
   - text: "Three ids, one per statement"
@@ -652,7 +652,7 @@ question: "Why does a tuple header carry a four byte id while every function rep
 options:
   - text: "The header is 23 bytes and the extra four would be paid on every row, so the row keeps 32 bits and the eight byte form adds an epoch for the functions"
     correct: true
-    explain: "The lesson read 4 and 8 from pg_column_size and from pg_type. The high 32 bits of an xid8 count how many times the 32 bit counter has wrapped, which was 0 on this young cluster."
+    why: "The lesson read 4 and 8 from pg_column_size and from pg_type. The high 32 bits of an xid8 count how many times the 32 bit counter has wrapped, which was 0 on this young cluster."
   - text: "The functions return a different kind of id that has nothing to do with the one in the row"
     why: "The low 32 bits of the xid8 are exactly the value a row carries. Casting pg_current_xact_id to xid in the lesson gave the same number."
   - text: "The eight byte form is a newer type and the row will use it in a later release"
@@ -667,7 +667,7 @@ question: "What does the commit log store for one transaction?"
 options:
   - text: "Two bits: in progress, committed, aborted, or sub committed"
     correct: true
-    explain: "Two bits a transaction, four to a byte, 32768 to a page. The lesson decoded one transaction's bits out of byte 189 of pg_xact/0000 and got the same answer pg_xact_status gave."
+    why: "Two bits a transaction, four to a byte, 32768 to a page. The lesson decoded one transaction's bits out of byte 189 of pg_xact/0000 and got the same answer pg_xact_status gave."
   - text: "The transaction id, its start time and its commit time"
     why: "Commit timestamps are a separate structure that is off by default. Turning track_commit_timestamp on in the lesson needed a restart and created a page in a different cache."
   - text: "A row per statement the transaction ran"
@@ -682,7 +682,7 @@ question: "An insert is rolled back. What is on the page afterwards?"
 options:
   - text: "The row, with a line pointer, an xmin whose clog entry says aborted, and the invalid hint bit set in its header"
     correct: true
-    explain: "The lesson read three line pointers after one rollback: two with infomask 256 and one with 512. A rollback writes nothing to the page, so the row stays until a vacuum removes it."
+    why: "The lesson read three line pointers after one rollback: two with infomask 256 and one with 512. A rollback writes nothing to the page, so the row stays until a vacuum removes it."
   - text: "Nothing, because the rollback removed the row"
     why: "A rollback does not revisit the pages the transaction touched. That is what makes it cheap, and it is why a rolled back bulk insert costs space until a vacuum runs."
   - text: "The row with its xmax set to the rolling back transaction"
@@ -697,7 +697,7 @@ question: "Why does the server write a hint bit into a tuple header after readin
 options:
   - text: "So the next reader of that row does not have to look the transaction up again"
     correct: true
-    explain: "A header with 256 set means xmin committed and the clog is not consulted. It is the reason a clog lookup almost never reaches the disk, which the SLRU view showed as 3909 hits against two reads."
+    why: "A header with 256 set means xmin committed and the clog is not consulted. It is the reason a clog lookup almost never reaches the disk, which the SLRU view showed as 3909 hits against two reads."
   - text: "Because the clog pages are deleted after a checkpoint and the answer would be lost"
     why: "Clog pages are removed only when a vacuum has frozen every id they cover. A checkpoint writes them out rather than deleting them."
   - text: "To record the time the row became visible"
@@ -712,7 +712,7 @@ question: "Transaction 759 is recorded in which byte of pg_xact/0000, and where 
 options:
   - text: "Byte 189, shifted left by six bits, because four transactions share a byte"
     correct: true
-    explain: "759 divided by 4 is 189 and the remainder 3 times 2 is 6. The lesson read byte 189 as 85, shifted it right by six, masked two bits and got 1, which is committed."
+    why: "759 divided by 4 is 189 and the remainder 3 times 2 is 6. The lesson read byte 189 as 85, shifted it right by six, masked two bits and got 1, which is committed."
   - text: "Byte 759, one byte per transaction"
     why: "A byte holds four transactions, which is why a page of 8192 bytes covers 32768 of them and a 256 kB segment covers 1048576."
   - text: "Byte 95, because eight transactions share a byte"
@@ -727,7 +727,7 @@ question: "What makes a transaction committed, in the sense that a crash cannot 
 options:
   - text: "Its commit record reaching the disk, after which a recovery can set the clog bits again"
     correct: true
-    explain: "The commit record in the lesson was 34 bytes whatever the transaction wrote. The clog bits are derived from it, which is why they are not themselves logged."
+    why: "The commit record in the lesson was 34 bytes whatever the transaction wrote. The clog bits are derived from it, which is why they are not themselves logged."
   - text: "The two clog bits being written to pg_xact"
     why: "Those bits are in shared memory until a checkpoint, and a crash before that checkpoint loses them. The recovery rebuilds them from the commit record."
   - text: "The rows it wrote reaching their pages on disk"
@@ -742,7 +742,7 @@ question: "A transaction has inserted a row and not committed when the server is
 options:
   - text: "Aborted, because a recovery marks every transaction that was in flight as aborted before it accepts connections"
     correct: true
-    explain: "The lesson read aborted for the crashed transaction and aborted for an ordinary rollback in the same row. Afterwards the two are indistinguishable, which is what having four states rather than five means."
+    why: "The lesson read aborted for the crashed transaction and aborted for an ordinary rollback in the same row. Afterwards the two are indistinguishable, which is what having four states rather than five means."
   - text: "In progress, because the transaction never finished"
     why: "That is what the function says about a live transaction asking about itself. After the restart there is no such transaction, and leaving the entry at in progress would stall every reader of its rows."
   - text: "Nothing, because the id is in the future after the counter came back"
@@ -757,7 +757,7 @@ question: "Where do the other two engines keep the answer to whether a row is vi
 options:
   - text: "InnoDB overwrites the row and keeps old versions in an undo log, and SQLite has one writer so a row needs no id at all"
     correct: true
-    explain: "The lesson found no table anywhere in MySQL that answers whether transaction N committed, two undo tablespaces, and a SQLite table with no hidden columns beside the two it declared."
+    why: "The lesson found no table anywhere in MySQL that answers whether transaction N committed, two undo tablespaces, and a SQLite table with no hidden columns beside the two it declared."
   - text: "Both keep a two bit per transaction file like this one, under a different name"
     why: "Nine MySQL tables mention transactions and all nine are performance schema event tables. SQLite has no transaction ids to record."
   - text: "InnoDB keeps old versions in the page like this server, and SQLite uses a commit log in its header"
@@ -798,7 +798,6 @@ InnoDB keeps old row versions in an undo log and has no equivalent file to ask. 
 id: p-tx-counter
 title: "The counter and the ids in your rows"
 folder: /home/learner/lab/tx-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tx-t1
   cd /home/learner/lab/tx-t1
@@ -896,7 +895,6 @@ checks:
 id: p-tx-clog
 title: "The commit log on disk, byte by byte"
 folder: /home/learner/lab/tx-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tx-t2
   cd /home/learner/lab/tx-t2
@@ -1010,7 +1008,6 @@ checks:
 id: p-tx-crash
 title: "A crash of your own, and the other two engines"
 folder: /home/learner/lab/tx-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tx-t3
   cd /home/learner/lab/tx-t3

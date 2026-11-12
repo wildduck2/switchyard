@@ -644,63 +644,47 @@ solution: |
 id: services-label-not-the-mapping
 question: "A job runs in a container and declares a service with `ports: 8080:80`. The job's first request to `http://127.0.0.1:8080/` is refused, and a request to the service's name on port 80 succeeds. What does the mapping actually do?"
 options:
-  - id: a
-    text: "It publishes the port on the machine running the engine, which the job container is not"
+  - text: "It publishes the port on the machine running the engine, which the job container is not"
     correct: true
-  - id: b
-    text: "Nothing at all: a port mapping on a service is ignored wherever the job runs"
-  - id: c
-    text: "It maps the port into the job container, but only once the service reports itself healthy"
-  - id: d
-    text: "It renames the service so that the job must use the published port instead of the name"
-explanation: |
+  - text: "Nothing at all: a port mapping on a service is ignored wherever the job runs"
+  - text: "It maps the port into the job container, but only once the service reports itself healthy"
+  - text: "It renames the service so that the job must use the published port instead of the name"
+explain: |
   Publishing binds the port on the host of the engine — the runner machine on GitHub, the sandbox here — so processes on that machine can reach the service. The lesson proves it both ways in one run: from inside the job container the mapped port is refused, and from the machine itself the same port serves the welcome page. The job container has its own loopback address and its own address on the network the runner made for this job, and on that network the service answers to the key it was given, which is why the name works. So which half of the rule applies depends on where the job runs: a job in a container uses the service name and ignores the mapping, and a job on the runner itself has no name to use and must use the published port. Answer **b** is the tempting overcorrection — the mapping is not useless, it is simply not for a containerised job, and a runner-hosted job depends on it. Answer **c** invents a relationship between health and networking that does not exist: health gates when the first step starts, not what the job can reach.
 ```
 ```quiz
 id: services-silent-on-the-local-runner
 question: "A workflow declares a job on `ubuntu-latest` with no `container:` and one service. Run locally, the job passes. What happened to the service?"
 options:
-  - id: a
-    text: "It was never created, and nothing in the run said so"
+  - text: "It was never created, and nothing in the run said so"
     correct: true
-  - id: b
-    text: "It was created on the engine and the job reached it on the loopback address, as it would on GitHub"
-  - id: c
-    text: "It was skipped with a warning that the local runner does not support services"
-  - id: d
-    text: "It was created but left unreachable, so the job passed only because its requests were retried"
-explanation: |
+  - text: "It was created on the engine and the job reached it on the loopback address, as it would on GitHub"
+  - text: "It was skipped with a warning that the local runner does not support services"
+  - text: "It was created but left unreachable, so the job passed only because its requests were retried"
+explain: |
   The local runner implements services for a job that runs in a container and does nothing for a job that runs on itself: no pull, no create, no network, and no message. Searching an entire run of such a workflow for the name of the service image finds zero lines, the engine has no containers, and the job finishes green. That matters more than any other fact in this lesson, because it is the one place where a green local run and a green hosted run do not mean the same thing. On GitHub that job gets a real service and reaches it through the published port; locally it gets nothing, and any test that quietly skips itself when it cannot find a database — or any readiness loop that breaks out instead of failing — will report success for a reason unrelated to the code. There are two defences. Put a job that needs a service in a container, which is the shape both runners agree on, and keep a check over the metadata that refuses the other shape, because the mistake is invisible in the log and obvious in the file.
 ```
 ```quiz
 id: services-health-and-the-wait
 question: "A service entry carries health options whose command pings the service. A second service, in the same job, carries none. What is true of the first step of that job?"
 options:
-  - id: a
-    text: "It starts once the first service is reported healthy, and may race the second"
+  - text: "It starts once the first service is reported healthy, and may race the second"
     correct: true
-  - id: b
-    text: "It starts once both services are reported healthy, since the runner waits for every service it created"
-  - id: c
-    text: "It starts immediately, because health options describe the container and not the job"
-  - id: d
-    text: "It starts once the second service exits its starting state, which an image without a health command does at once"
-explanation: |
+  - text: "It starts once both services are reported healthy, since the runner waits for every service it created"
+  - text: "It starts immediately, because health options describe the container and not the job"
+  - text: "It starts once the second service exits its starting state, which an image without a health command does at once"
+explain: |
   Health options are passed through to the container, so the runner can poll them: the lesson's log shows a service reported as starting and then as healthy, and only then does the first step run. A service with no health command is never reported unhealthy, because there is nothing to report — the runner starts the container and moves on. The practical consequence is that the first step races every service that has no check, which is why the fixture waits for the service's port in a loop that counts, bounds itself and fails loudly rather than carrying on. Answer **d** is the subtle one: the starting state exists only for containers that have a health command, so an image without one has no state to leave and provides no gate at all. Two further cautions are worth keeping. A health command is only as good as what it asks: a port probe says nothing about whether a database finished loading its data. And a fixed sleep is not a substitute for either mechanism — it is a bet about the slowest machine that will ever run the job, paid for on every run that did not need it.
 ```
 ```quiz
 id: services-cleanup-and-what-survives
 question: "A local run with a job container and a service container is killed outright, rather than being allowed to finish. What is on the engine afterwards?"
 options:
-  - id: a
-    text: "Both containers, still running, and the network the runner named after that job"
+  - text: "Both containers, still running, and the network the runner named after that job"
     correct: true
-  - id: b
-    text: "Nothing: the containers are children of the runner process and die with it"
-  - id: c
-    text: "The service container only, because the job container stops when its step is interrupted"
-  - id: d
-    text: "Both containers, stopped but not removed, and no network"
-explanation: |
+  - text: "Nothing: the containers are children of the runner process and die with it"
+  - text: "The service container only, because the job container stops when its step is interrupted"
+  - text: "Both containers, stopped but not removed, and no network"
+explain: |
   Cleanup is something the runner does as a run unwinds — it logs removing the job container, then the services, then the network, and after a run that was allowed to finish the engine has no containers and only the three networks it was born with. A run that is killed never reaches that code, and containers are not children of the process that created them: they are the engine's, so they keep running. The lesson shows exactly that, and then sweeps up with a script worth copying for its precision rather than its cleverness — it removes containers and networks whose names carry the runner's own prefix and nothing else, because a machine usually has other containers on it that someone is using, and a cleanup that removes everything is a cleanup that will one day remove something that mattered. The per-run hash in the network name is why leftovers are harmless to the next run and still worth clearing: each run builds its own network beside the orphans, so nothing collides, and the only cost is a growing list of containers holding ports and addresses.
 ```

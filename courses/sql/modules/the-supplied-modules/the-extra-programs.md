@@ -1115,7 +1115,7 @@ question: "You are handed a program from the PostgreSQL install directory and to
 options:
   - text: Whether the help lists a dbname option, which is the sign that the program is going to open a connection and ask the catalogue something
     correct: true
-    explain: "Of the five in this lesson, pg_test_fsync and pg_test_timing print a single usage line with no options beyond their own, and pg_archivecleanup has none either. oid2name and vacuumlo both carry a Connection options block with dbname, host, port and username in it. That block is the whole division: the three without it work on files and can run before initdb, the two with it cannot run at all until there is a server to talk to."
+    why: "Of the five in this lesson, pg_test_fsync and pg_test_timing print a single usage line with no options beyond their own, and pg_archivecleanup has none either. oid2name and vacuumlo both carry a Connection options block with dbname, host, port and username in it. That block is the whole division: the three without it work on files and can run before initdb, the two with it cannot run at all until there is a server to talk to."
   - text: Whether the program name begins with pg_, since the pg_ prefix is reserved for programs that talk to a server
     why: "The prefix is a naming convention and nothing more. pg_test_fsync begins with it and needs no server; oid2name and vacuumlo do not begin with it and both need one."
   - text: Whether dpkg reports it as part of the server package rather than a contrib package
@@ -1129,7 +1129,7 @@ question: "A pg_test_fsync run prints five method names in its first column and 
 options:
   - text: Four of them are the four values the wal_sync_method setting accepts, and the fifth is a method that does not exist on Linux
     correct: true
-    explain: "The setting's enumvals are fsync, fdatasync, open_sync and open_datasync, and those four are exactly the names with rates beside them. fsync_writethrough prints n/a because the call behind it is not a Linux call. That correspondence is the point of the program: it measures each of the choices you are actually allowed to make and leaves you to set the fastest one, with a reload rather than a restart since the setting is sighup."
+    why: "The setting's enumvals are fsync, fdatasync, open_sync and open_datasync, and those four are exactly the names with rates beside them. fsync_writethrough prints n/a because the call behind it is not a Linux call. That correspondence is the point of the program: it measures each of the choices you are actually allowed to make and leaves you to set the fastest one, with a reload rather than a restart since the setting is sighup."
   - text: The five system calls the server uses to write the write ahead log, in the order it tries them
     why: "They are names of sync strategies rather than calls, and the server does not try them in order. It uses the one single method named in the setting. The order in the output is the preference order the documentation suggests, which is a different thing."
   - text: The five filesystems the program detected, with the sync rate each one managed
@@ -1143,7 +1143,7 @@ question: "The last section of a pg_test_fsync run reports non-synced eight kilo
 options:
   - text: It is the ceiling, so the distance between it and the synced rates is what durability costs on this disk
     correct: true
-    explain: "Every rate above it is a write plus a sync. That last line is the same write with the sync left out, which is what the server would do with fsync off. The gap is the price of the guarantee, measured rather than assumed, and the reason to run the program before anybody proposes turning the setting off to make a benchmark look better."
+    why: "Every rate above it is a write plus a sync. That last line is the same write with the sync left out, which is what the server would do with fsync off. The gap is the price of the guarantee, measured rather than assumed, and the reason to run the program before anybody proposes turning the setting off to make a benchmark look better."
   - text: It is the rate the server will achieve once the write ahead log is on a battery backed controller
     why: "A controller with a battery makes the synced rates approach the unsynced one, which is a reasonable thing to infer, but the last line is not a prediction about hardware you do not have. It is this machine's write rate with no sync, today."
   - text: It is a calibration run the program uses to normalise the rates in the sections above it
@@ -1157,7 +1157,7 @@ question: "pg_test_timing reports a per loop time of tens of nanoseconds on this
 options:
   - text: Because explain with analyze reads the clock twice per node per loop, so a slow clock makes the measurement most of the query
     correct: true
-    explain: "A nested loop over a hundred thousand rows means two hundred thousand clock readings. At tens of nanoseconds that is a few milliseconds and the timings can be trusted. On a clock that costs a microsecond it is a fifth of a second of pure instrument, which both inflates the total and distorts which node looks expensive. That is the whole reason the timing off option exists and the reason the setting that times every block read is off by default."
+    why: "A nested loop over a hundred thousand rows means two hundred thousand clock readings. At tens of nanoseconds that is a few milliseconds and the timings can be trusted. On a clock that costs a microsecond it is a fifth of a second of pure instrument, which both inflates the total and distorts which node looks expensive. That is the whole reason the timing off option exists and the reason the setting that times every block read is off by default."
   - text: Because the server uses that clock to order transactions, so a slow clock limits the commit rate
     why: "Transaction ordering uses transaction ids and log positions, not the wall clock. The clock the program measures is the one used for timing measurements and for the now function, neither of which limits a commit rate."
   - text: Because the number is the resolution of the clock, so anything shorter cannot be measured at all
@@ -1171,7 +1171,7 @@ question: "An archive directory holds eight WAL segments, two backup history fil
 options:
   - text: The fifth segment and later, both backup history files, and the timeline history file
     correct: true
-    explain: "Four segments older than the cutoff go. A backup history file is left alone unless you pass -b, so both of them survive this run, and passing -b afterwards removes only the one belonging to a segment older than the cutoff. The timeline history file, whose name is a timeline number and nothing else, is removed by no combination of options at all: there is one per timeline switch, they are tiny, and recovery needs them."
+    why: "Four segments older than the cutoff go. A backup history file is left alone unless you pass -b, so both of them survive this run, and passing -b afterwards removes only the one belonging to a segment older than the cutoff. The timeline history file, whose name is a timeline number and nothing else, is removed by no combination of options at all: there is one per timeline switch, they are tiny, and recovery needs them."
   - text: The fifth segment and later and nothing else, since the cutoff applies to every file in the directory
     why: "The cutoff is compared against segment names. A backup history file has a segment name with a suffix on it and is treated as a separate class, and the timeline history file has no segment name in it at all."
   - text: Only the files newer than the cutoff, because the named file is itself removed as the boundary
@@ -1185,7 +1185,7 @@ question: "The pg_archivecleanup help ends with a line showing the program in ar
 options:
   - text: A standby replaces the placeholder with the segment it has replayed up to and runs the program itself, so the archive is trimmed as recovery proceeds
     correct: true
-    explain: "The server in recovery knows how far it has got, and that is exactly the oldest file it could still need. Substituting it into the command makes the cleanup self maintaining with nobody logged in. The setting is sighup, so it can be changed with a reload, and a non zero exit status in the server log is how you find out the path was wrong."
+    why: "The server in recovery knows how far it has got, and that is exactly the oldest file it could still need. Substituting it into the command makes the cleanup self maintaining with nobody logged in. The setting is sighup, so it can be changed with a reload, and a non zero exit status in the server log is how you find out the path was wrong."
   - text: The primary replaces the placeholder with the current log position and cleans the archive after each successful archive command
     why: "The setting is applied by a server in recovery, which means a standby or a cluster replaying a restore. The primary's side of the arrangement is the archive command that puts files there in the first place."
   - text: The placeholder is expanded by the shell from an environment variable the server exports before running the command
@@ -1199,7 +1199,7 @@ question: "You note that the big file in a base directory is the one oid2name sa
 options:
   - text: The number was a filenode, and a rewrite of the table gave it a new one while the catalogue OID stayed the same
     correct: true
-    explain: "A filenode is the name of the file on disk; an OID is the catalogue's name for the table. They start out equal, which is why the difference goes unnoticed for a long time, and then a vacuum full, a reindex, a cluster or an alter that changes a column type writes a new file and swaps it in. Every number in a directory listing under base is a filenode, so a note of one is only good until the next rewrite."
+    why: "A filenode is the name of the file on disk; an OID is the catalogue's name for the table. They start out equal, which is why the difference goes unnoticed for a long time, and then a vacuum full, a reindex, a cluster or an alter that changes a column type writes a new file and swaps it in. Every number in a directory listing under base is a filenode, so a note of one is only good until the next rewrite."
   - text: The table was dropped and recreated, which is the only thing that changes the number
     why: "A drop and recreate would change it, but so does any rewrite of the existing table, and a rewrite leaves the OID alone while a recreate does not. That is the distinction the lesson turns on."
   - text: The database was dumped and restored, so every OID in it is new
@@ -1213,7 +1213,7 @@ question: "A script runs oid2name with a table name to check whether that table 
 options:
   - text: No output and an exit status of zero, which is the same thing it gets for a filenode that does not exist
     correct: true
-    explain: "The program treats the table argument as a pattern and prints a row per match, so no matches is an empty result rather than an error. A filenode that matches nothing behaves the same way. The only thing that makes it exit non zero is the connection failing, so a script that wants to know whether something was found has to count lines."
+    why: "The program treats the table argument as a pattern and prints a row per match, so no matches is an empty result rather than an error. A filenode that matches nothing behaves the same way. The only thing that makes it exit non zero is the connection failing, so a script that wants to know whether something was found has to count lines."
   - text: An error on standard error and an exit status of one, like every other program in this group
     why: "That is what a bad database name gives. A missing table is not an error at all, which is the trap: the two cases look completely different from a script's point of view."
   - text: A row with the name and an empty filenode column
@@ -1227,7 +1227,7 @@ question: "A table stores large object numbers in a bigint column. You run vacuu
 options:
   - text: It removes those objects, because it only reads columns whose type is oid and a bigint column is invisible to it
     correct: true
-    explain: "The program works out which columns could hold a reference by looking at their type, reads every value in those columns, and removes every object whose number it did not see. A column of another type is never read, so the numbers in it protect nothing and the rows are left pointing at objects that no longer exist. The same arithmetic runs the other way: a column of type oid holding numbers that are not large object references protects whatever objects they collide with."
+    why: "The program works out which columns could hold a reference by looking at their type, reads every value in those columns, and removes every object whose number it did not see. A column of another type is never read, so the numbers in it protect nothing and the rows are left pointing at objects that no longer exist. The same arithmetic runs the other way: a column of type oid holding numbers that are not large object references protects whatever objects they collide with."
   - text: It leaves them alone, because it reads every integer column in every table and finds the numbers there
     why: "That would be an expensive and dangerous way to work, since any integer anywhere could collide with an object number. The documented contract is the oid type, and the verbose output names each column it decided to check."
   - text: It refuses to run, reporting that the database contains a column type it cannot interpret
@@ -1240,7 +1240,6 @@ options:
 id: p-ep-measure
 title: "Five programs, and the two things they measure"
 folder: /home/learner/lab/programs-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/programs-1
   cd /home/learner/lab/programs-1
@@ -1391,7 +1390,6 @@ checks:
 id: p-ep-archive
 title: "An archive of pretend files, cleaned"
 folder: /home/learner/lab/programs-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/programs-2
   cd /home/learner/lab/programs-2
@@ -1521,7 +1519,6 @@ checks:
 id: p-ep-files
 title: "A file mapped to a table, and objects nobody references"
 folder: /home/learner/lab/programs-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/programs-3
   cd /home/learner/lab/programs-3

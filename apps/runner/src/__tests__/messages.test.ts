@@ -37,6 +37,19 @@ describe("parseClientMsg", () => {
     })
   })
 
+  it("opens the shell a lesson names in a terminal of its own, named for it", () => {
+    expect(p(j({ t: "term.start", term: "node1-bash", node: 1, cols: 80, rows: 24, shell: "bash" }))).toEqual({
+      t: "term.start",
+      term: "node1-bash",
+      node: 1,
+      cols: 80,
+      rows: 24,
+      shell: "bash",
+    })
+    for (const m of [{ term: "node1", shell: "bash" }, { term: "node1-bash" }, { term: "node1-bash", shell: "zsh" }, { term: "node1-x", shell: "/bin/x" }])
+      expect(p(j({ t: "term.start", node: 1, cols: 80, rows: 24, ...m }))).toBeNull()
+  })
+
   it("drops unknown keys", () => {
     expect(p(j({ t: "term.close", term: "node1", extra: 1 }))).toEqual({ t: "term.close", term: "node1" })
     expect(p(j({ t: "sandbox.ensure", id: 1, req: { profile: "docker", nodes: 1, image: "evil" } }))).toEqual({

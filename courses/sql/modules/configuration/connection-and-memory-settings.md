@@ -833,7 +833,6 @@ checks:
     run: cd /home/learner/lab/cm-lab/slots && test -s semis.txt && cat semis.txt
     expect: |
       100
-timeout: 300
 solution: |
   cd /home/learner/lab/cm-lab/slots
   rm -f full.txt out.txt slots.txt semis.txt
@@ -898,7 +897,6 @@ checks:
     run: cd /home/learner/lab/cm-lab/memory && test -s worst.txt && cat worst.txt
     expect: |
       200 MB
-timeout: 300
 solution: |
   cd /home/learner/lab/cm-lab/memory
   rm -f two.txt batches.txt temp.txt worst.txt
@@ -956,7 +954,6 @@ checks:
     run: cd /home/learner/lab/cm-lab/reserve && test -s killed.txt && cat killed.txt
     expect: |
       t
-timeout: 300
 solution: |
   cd /home/learner/lab/cm-lab/reserve
   rm -f refused.txt vip.txt idle.txt killed.txt

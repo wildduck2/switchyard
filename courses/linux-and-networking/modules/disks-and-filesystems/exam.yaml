@@ -1,0 +1,473 @@
+id: disks-and-filesystems-exam
+title: "[[disks-and-filesystems]] exam: Disks and filesystems"
+intro: |
+  The practical part asks you to make and tune a filesystem in a file, find what uses space and make a swap file, and bring a filesystem with a damaged superblock back and get a file out of it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-var-split
+    question: 'Why is `/var` often given a filesystem of its own on a server?'
+    options:
+      - text: 'Logs, spools and caches that grow without limit fill it, not `/`, so the system keeps working'
+        correct: true
+      - 'Programs in `/var` run faster on their own filesystem'
+      - 'The boot loader has to read `/var`'
+      - 'It has to be FAT for the firmware'
+    explain: 'A full `/` can stop logins and services. A full `/var` is a problem, not an outage.'
+  - id: e-esp
+    question: 'Why is the EFI System Partition formatted as FAT?'
+    options:
+      - text: 'The firmware reads it before any operating system is running, and FAT is what UEFI firmware understands'
+        correct: true
+      - 'FAT is the fastest filesystem for small files'
+      - 'Linux can only boot from FAT'
+      - 'FAT has no permissions, which the kernel needs at boot'
+    explain: 'The firmware loads the boot loader from it, so it has to be a filesystem the firmware can read itself.'
+  - id: e-boot-separate
+    question: 'Why might `/boot` be a separate, plain filesystem?'
+    options:
+      - text: 'The boot loader has to read the kernel from it, and it may not be able to read the root filesystem, if that is encrypted or on a volume it does not understand'
+        correct: true
+      - 'The kernel refuses to start from the root filesystem'
+      - 'It has to be mounted read-only all the time'
+      - 'It keeps the swap area'
+    explain: 'GRUB reads `/boot` before the kernel and initramfs exist to unlock or assemble anything.'
+  - id: e-gpt-mbr
+    question: 'Which is true of GPT and MBR?'
+    options:
+      - text: 'MBR holds four primary partitions and reaches about 2 TiB; GPT holds 128 entries by default and much larger disks'
+        correct: true
+      - 'GPT works only on SSDs'
+      - 'MBR keeps a backup of its table at the end of the disk'
+      - 'GPT has no partition types'
+    explain: 'GPT also keeps a backup header and table at the end of the disk, which MBR does not.'
+  - id: e-protective
+    question: 'An old tool that only knows MBR looks at a GPT disk. What does it see, and why?'
+    options:
+      - text: 'One partition covering the whole disk, the protective MBR, so it treats the disk as full rather than empty'
+        correct: true
+      - 'An empty disk, ready to partition'
+      - 'The same partitions GPT holds, as primary partitions'
+      - 'A read error on sector 0'
+    explain: 'The protective MBR is there so an old tool does not format a disk it does not understand.'
+  - id: e-partuuid
+    question: 'You run `mkfs.ext4` again on `/dev/vdb1`. Which identifier stays the same?'
+    options:
+      - text: 'The PARTUUID, which belongs to the partition table entry'
+        correct: true
+      - 'The UUID, which belongs to the partition'
+      - 'The filesystem label'
+      - 'None of them'
+    explain: 'The UUID is written by `mkfs` into the filesystem. The PARTUUID is in the partition table, which `mkfs` does not touch.'
+  - id: e-wipefs
+    question: 'What does `wipefs -a /dev/vdb1` remove?'
+    options:
+      - text: 'The signatures, the magic bytes tools use to recognise a filesystem or table, and not the data'
+        correct: true
+      - 'Every byte of the partition'
+      - 'The partition itself from the table'
+      - 'Only the journal'
+    explain: 'It is quick because it erases a few bytes. Data after them is still there, which matters before giving a disk away.'
+  - id: e-inode-count
+    question: 'How do you get more inodes on an existing ext4 filesystem?'
+    options:
+      - text: 'You cannot: the count is fixed by `mkfs`, with `-N` or `-i`, so the filesystem has to be made again'
+        correct: true
+      - '`tune2fs -N`'
+      - '`e2fsck -I`'
+      - 'Delete files, which adds inodes'
+    explain: 'Deleting files frees inodes but does not add any. XFS and Btrfs make inodes as they need them.'
+  - id: e-reserve
+    question: 'What does `mkfs.ext4 -m 1` change?'
+    options:
+      - text: 'The share of blocks only root may use, from the default 5% to 1%'
+        correct: true
+      - 'The block size, to 1 KiB'
+      - 'The number of journal blocks'
+      - 'The maximum mount count'
+    explain: '`tune2fs -m` changes the same thing later.'
+  - id: e-mkfs-frontend
+    question: 'What does `mkfs -t xfs /dev/vdb2` run?'
+    options:
+      - text: '`mkfs.xfs /dev/vdb2`: `mkfs` is a front end that runs `mkfs.TYPE`'
+        correct: true
+      - 'Its own XFS code'
+      - '`mke2fs -t xfs`'
+      - '`xfs_repair` with a new superblock'
+    explain: 'Each filesystem has its own program; `mkfs` only picks it.'
+  - id: e-xfs-shrink
+    question: 'Which is true of XFS?'
+    options:
+      - text: 'It can grow while mounted, and can never shrink'
+        correct: true
+      - 'It can shrink when unmounted'
+      - 'It is checked with `fsck.xfs`'
+      - 'It needs `-N` to set the inode count'
+    explain: '`fsck.xfs` does nothing. XFS is checked and repaired with `xfs_repair`.'
+  - id: e-fstab-pass
+    question: 'In `/etc/fstab`, what does the sixth field, `0`, `1` or `2`, set?'
+    options:
+      - text: 'The order `fsck` checks filesystems at boot: 1 for `/`, 2 for the others, 0 for never'
+        correct: true
+      - 'Whether the filesystem is mounted at boot'
+      - 'How many times it may be mounted before a check'
+      - 'Whether `dump` backs it up'
+    explain: 'The fifth field is the old `dump` flag.'
+  - id: e-nofail
+    question: 'A USB disk is in `/etc/fstab`, and the machine waits at boot and then drops to emergency mode when it is unplugged. Which option fixes it?'
+    options:
+      - text: '`nofail`'
+        correct: true
+      - '`noauto,nouser`'
+      - '`errors=continue`'
+      - '`sync`'
+    explain: 'With `nofail`, a missing device does not hold up boot. `noauto` would stop it mounting at boot at all.'
+  - id: e-mtab
+    question: 'What is `/etc/mtab` on a current Linux system?'
+    options:
+      - text: 'A link to `/proc/self/mounts`, the kernel''s own list of what is mounted'
+        correct: true
+      - 'A file `mount` writes each time it mounts something'
+      - 'A copy of `/etc/fstab` made at boot'
+      - 'The list of filesystems to mount at boot'
+    explain: 'It used to be a file `mount` kept up to date, and was wrong after a crash. Now the kernel is the only record.'
+  - id: e-busy
+    question: '`umount /srv` says `target is busy`. What do you run to see why?'
+    options:
+      - text: '`fuser -vm /srv`, which lists the processes with files open or a working folder there'
+        correct: true
+      - '`umount -f /srv`'
+      - '`sync`'
+      - '`findmnt --verify`'
+    explain: 'A shell whose working folder is under `/srv` is enough. `lsof /srv` answers too.'
+  - id: e-automount
+    question: 'What does `x-systemd.automount` in an `/etc/fstab` line do?'
+    options:
+      - text: 'systemd watches the mount point and mounts the filesystem the first time something uses it'
+        correct: true
+      - 'It mounts the filesystem as soon as the device is plugged in'
+      - 'It mounts it again if it is unmounted'
+      - 'It lets ordinary users mount it'
+    explain: 'The generator makes an automount unit as well as the mount unit. Boot does not wait for the filesystem.'
+  - id: e-fsck-mounted
+    question: 'Why should `e2fsck` not repair a mounted filesystem?'
+    options:
+      - text: 'The kernel keeps changing it and caching parts of it, so the repairs and the kernel overwrite each other and make it worse'
+        correct: true
+      - 'It would be too slow'
+      - 'It needs the journal, which is closed when mounted'
+      - 'It cannot read a mounted device'
+    explain: '`e2fsck` refuses unless forced. Unmount first, or boot from something else for `/`.'
+  - id: e-exit-4
+    question: '`fsck` exits with status 4. What does that mean?'
+    options:
+      - text: 'Errors were left uncorrected'
+        correct: true
+      - 'Errors were corrected'
+      - 'The system should be rebooted'
+      - 'The filesystem was clean'
+    explain: '0 is clean, 1 corrected, 2 corrected and reboot, 4 left uncorrected, 8 an operational error. The values add up.'
+  - id: e-backup-sb
+    question: '`e2fsck` says the superblock is bad. What do you try next?'
+    options:
+      - text: 'A backup superblock: find where they are with `mke2fs -n` and give one to `e2fsck -b`'
+        correct: true
+      - '`mkfs.ext4` again, which keeps the files'
+      - '`tune2fs -O ^has_journal`'
+      - '`wipefs -a` and then mount'
+    explain: 'ext4 keeps copies of the superblock in several groups. `mke2fs -n` prints where it would put them, without writing.'
+  - id: e-xfs-log
+    question: '`xfs_repair` refuses because the log is dirty. What should you do first?'
+    options:
+      - text: 'Mount and unmount the filesystem, so the kernel replays the log, then run `xfs_repair`'
+        correct: true
+      - 'Run `xfs_repair -L` at once'
+      - 'Run `fsck.xfs`'
+      - 'Run `xfs_db -x` and clear the log'
+    explain: '`-L` zeroes the log and throws away the last changes. It is for a filesystem that cannot be mounted at all.'
+  - id: e-swap-holes
+    question: 'Why is a swap file made with `fallocate` or `dd` and not with `truncate`?'
+    options:
+      - text: 'A file from `truncate` is sparse, all holes, and `swapon` refuses a file with holes'
+        correct: true
+      - '`truncate` cannot make files that large'
+      - '`truncate` makes the file executable'
+      - '`swapon` needs the file to be full of zeros'
+    explain: 'The kernel writes swap by block address, so every block has to exist on the disk.'
+  - id: e-swap-prio
+    question: 'Two swap areas have the same priority. How does the kernel use them?'
+    options:
+      - text: 'It spreads pages across both, round-robin'
+        correct: true
+      - 'It fills the first one listed, then the second'
+      - 'It uses the larger one only'
+      - 'It refuses to turn on the second'
+    explain: 'With different priorities, the higher one fills first.'
+  - id: e-du-df
+    question: '`df` shows `/srv` 90% used, and `du -sh /srv` finds a fraction of that. Nothing is mounted under `/srv`. What is the likeliest cause?'
+    options:
+      - text: 'A deleted file that a process still has open'
+        correct: true
+      - 'Sparse files, which `df` counts at their full length'
+      - 'Hard links, which `df` counts twice'
+      - 'A damaged filesystem'
+    explain: 'The blocks are freed only when the last process closes it. `lsof -a +L1 /srv` finds it.'
+  - id: e-inodes-full
+    question: 'Creating a file fails with `No space left on device`, and `df -h` shows 2% used. What does `df -i` most likely show?'
+    options:
+      - text: '`IUse%` at 100%: every inode is in use'
+        correct: true
+      - 'The same 2%'
+      - 'A negative number of free inodes'
+      - 'The root reserve at 100%'
+    explain: 'Each file needs an inode, however small it is.'
+  - id: e-sparse
+    question: '`ls -l` says a file is 50G, and `du -h` says it uses 2.0G. What is going on?'
+    options:
+      - text: 'It is sparse: the ranges never written are holes that take no blocks'
+        correct: true
+      - '`du` is counting a compressed copy'
+      - 'Half the file is on another filesystem'
+      - 'The file is corrupt'
+    explain: '`du --apparent-size` shows the length, as `ls` does.'
+  - id: e-soft-grace
+    question: 'What happens when a user stays over a quota''s soft limit for longer than the grace period?'
+    options:
+      - text: 'The soft limit acts as a hard limit: new writes fail until they are back under it'
+        correct: true
+      - 'Their oldest files are deleted'
+      - 'The hard limit is raised'
+      - 'Nothing: soft limits are only warnings'
+    explain: 'Getting back under the soft limit resets the grace period.'
+  - id: e-quota-root
+    question: 'You test a user''s quota by writing a large file as root, and it succeeds. Why?'
+    options:
+      - text: 'Root is not held to quota limits, and the file counts against root anyway, not the user'
+        correct: true
+      - 'Quotas only apply after a reboot'
+      - 'The grace period had not started'
+      - 'Root''s writes go to the reserved blocks'
+    explain: 'Test as the user, with `runuser -u NAME --` or `sudo -u NAME`.'
+  - id: e-quota-feature
+    question: 'What is the advantage of the ext4 `quota` feature over `aquota.user` and `aquota.group` files?'
+    options:
+      - text: 'The totals are kept through the journal, so they are correct after a crash without running `quotacheck`'
+        correct: true
+      - 'It allows group quotas'
+      - 'It allows inode limits'
+      - 'It needs no mount options to enforce limits'
+    explain: 'With the feature, accounting is always on, and `usrquota` and `grpquota` add enforcement.'
+
+  - id: e-cmd-lsblk
+    kind: command
+    question: 'List the block devices with each one''s filesystem type, label, UUID and mount point.'
+    accept:
+      - 'lsblk -f'
+    pattern: '^(sudo )?lsblk (-f|--fs)$'
+    explain: '`lsblk -o` picks columns of your own.'
+  - id: e-cmd-blkid
+    kind: command
+    question: 'Print the UUID of the filesystem on `/dev/vdb1`, the value alone.'
+    accept:
+      - 'blkid -o value -s UUID /dev/vdb1'
+    pattern: '^(sudo )?blkid (-o value -s UUID|-s UUID -o value) /dev/vdb1$'
+    explain: '`-s` picks the tag, and `-o value` drops the name.'
+  - id: e-cmd-sfdisk-dump
+    kind: command
+    question: 'Save the partition table of `/dev/vdb` with `sfdisk` to the file `vdb.table`, in a form `sfdisk` can read back.'
+    accept:
+      - 'sfdisk -d /dev/vdb > vdb.table'
+    pattern: '^(sudo )?sfdisk (-d|--dump) /dev/vdb ?> ?vdb\.table$'
+    explain: '`sfdisk /dev/vdb < vdb.table` writes it back.'
+  - id: e-cmd-mkfs
+    kind: command
+    question: 'Make an ext4 filesystem with the label `data` on `/dev/vdb1`.'
+    accept:
+      - 'mkfs.ext4 -L data /dev/vdb1'
+      - 'mkfs -t ext4 -L data /dev/vdb1'
+    pattern: '^(sudo )?(mkfs\.ext4|mkfs -t ext4|mke2fs -t ext4) -L data /dev/vdb1$'
+    explain: '`e2label` or `tune2fs -L` change a label later.'
+  - id: e-cmd-remount
+    kind: command
+    question: 'Make the filesystem mounted at `/srv` read-only, without unmounting it.'
+    accept:
+      - 'mount -o remount,ro /srv'
+    pattern: '^(sudo )?mount -o (remount,ro|ro,remount) /srv$'
+    explain: '`remount,rw` turns it back.'
+  - id: e-cmd-verify
+    kind: command
+    question: 'Check `/etc/fstab` for mistakes without mounting anything.'
+    accept:
+      - 'findmnt --verify'
+    pattern: '^(sudo )?findmnt (--verify|-x)( --verbose)?$'
+    explain: 'It checks that sources exist, mount points are folders and types are known.'
+  - id: e-cmd-fsck
+    kind: command
+    question: 'Check the unmounted ext4 filesystem on `/dev/vdb1` even though it is marked clean, answering no to every question so nothing changes.'
+    accept:
+      - 'e2fsck -fn /dev/vdb1'
+    pattern: '^(sudo )?(e2fsck|fsck\.ext4|fsck) (-fn|-nf|-f -n|-n -f) /dev/vdb1$'
+    explain: 'Without `-f`, `e2fsck` stops at the clean flag.'
+  - id: e-cmd-tune2fs
+    kind: command
+    question: 'Set `/dev/vdb1` to be checked at boot after every 30 mounts.'
+    accept:
+      - 'tune2fs -c 30 /dev/vdb1'
+    pattern: '^(sudo )?tune2fs -c 30 /dev/vdb1$'
+    explain: '`-i` sets a time instead, and `-c 0` turns the count off.'
+  - id: e-cmd-swapon
+    kind: command
+    question: 'Show the swap areas in use, with their sizes, use and priorities.'
+    accept:
+      - 'swapon --show'
+      - 'cat /proc/swaps'
+    pattern: '^((sudo )?swapon (--show|-s)|cat /proc/swaps)$'
+    explain: '`free -h` shows the total only.'
+  - id: e-cmd-du
+    kind: command
+    question: 'Print one line: how much disk space `/var/log` uses, in human units.'
+    accept:
+      - 'du -sh /var/log'
+    pattern: '^(sudo )?du (-sh|-hs|-s -h|-h -s) /var/log/?$'
+    explain: '`du -h -d1 /var/log | sort -h` shows each folder in it.'
+  - id: e-cmd-lsof
+    kind: command
+    question: 'List open files that have no name left, on the filesystem mounted at `/srv` only.'
+    accept:
+      - 'lsof -a +L1 /srv'
+    pattern: '^(sudo )?lsof (-a \+L1|\+L1 -a) /srv$'
+    explain: 'Without `-a`, `lsof` lists deleted files anywhere or any file on `/srv`.'
+  - id: e-cmd-setquota
+    kind: command
+    question: 'Give the user `kim` a block soft limit of 1 GiB and a hard limit of 2 GiB on `/home`, with no inode limits.'
+    accept:
+      - 'setquota -u kim 1G 2G 0 0 /home'
+    pattern: '^(sudo )?setquota (-u )?kim (1G|1048576) (2G|2097152) 0 0 /home$'
+    explain: 'Bare numbers are KiB; `edquota -u kim` does the same in an editor.'
+
+practical:
+  tasks:
+    - id: p-image
+      title: 'A filesystem in a file'
+      goal: |
+        In `/home/learner/lab/exam-image/`:
+
+        - Make `data.img`, a 64 MiB file holding an ext4 filesystem with the label `archive`, exactly 4096 inodes, and 1% of its blocks reserved for root.
+        - Set it to be checked after every 20 mounts.
+        - Write its UUID, alone, to `uuid.txt`.
+
+        The filesystem must check clean.
+      hints:
+        - '`truncate` makes the file; `mkfs.ext4` works on a file as well as a device.'
+        - '`-L`, `-N` and `-m` at `mkfs` time; `tune2fs -c` afterwards.'
+        - '`blkid -o value -s UUID`.'
+      folder: /home/learner/lab/exam-image
+      setup: |
+        [ -d /home/learner/lab/exam-image ] || { mkdir -p /home/learner/lab/exam-image; }
+      checks:
+        - name: label, inode count and mount count
+          run: |
+            dumpe2fs -h /home/learner/lab/exam-image/data.img 2>&1 | sed -n 's/^Filesystem volume name: *//p; s/^Inode count: *//p; s/^Maximum mount count: *//p'
+          expect: |
+            archive
+            4096
+            20
+        - name: 1% reserved for root
+          run: |
+            cd /home/learner/lab/exam-image && r=$(dumpe2fs -h data.img 2> /dev/null | sed -n 's/^Reserved block count: *//p') && t=$(dumpe2fs -h data.img 2> /dev/null | sed -n 's/^Block count: *//p') && [ -n "$t" ] && echo $(((r * 100 + t / 2) / t))
+          expect: "1"
+        - name: uuid.txt holds its UUID
+          run: |
+            cd /home/learner/lab/exam-image && test -s uuid.txt && [ "$(cat uuid.txt)" = "$(blkid -o value -s UUID data.img)" ] && echo same
+          expect: same
+        - name: it checks clean
+          run: |
+            e2fsck -fn /home/learner/lab/exam-image/data.img > /dev/null 2>&1 && echo clean
+          expect: clean
+      solution: |
+        cd ~/lab/exam-image
+        truncate -s 64M data.img
+        mkfs.ext4 -q -L archive -N 4096 -m 1 data.img
+        tune2fs -c 20 data.img
+        blkid -o value -s UUID data.img > uuid.txt
+    - id: p-space
+      title: 'Where the space goes, and a swap file'
+      goal: |
+        `/home/learner/lab/exam-space/store` holds three folders. In `/home/learner/lab/exam-space/`:
+
+        - Write to `biggest.txt` the name alone of the folder in `store` that uses the most disk space.
+        - Write to `apparent.txt` the name alone of the folder in `store` whose files add up to the largest size, as `ls` reports sizes.
+        - Make `swap.img`, a 16 MiB swap file with the label `scratch` that `swapon` would accept: every block allocated, and readable by its owner only.
+      hints:
+        - '`du -s store/*`, with and without `--apparent-size`.'
+        - '`fallocate` allocates blocks, where `truncate` leaves holes.'
+        - '`chmod 600`, then `mkswap -L`.'
+      folder: /home/learner/lab/exam-space
+      setup: |
+        [ -d /home/learner/lab/exam-space ] || { mkdir -p /home/learner/lab/exam-space/store/video /home/learner/lab/exam-space/store/logs /home/learner/lab/exam-space/store/cache && cd /home/learner/lab/exam-space/store && truncate -s 200M video/film.raw && dd if=/dev/zero of=logs/app.log bs=1M count=6 status=none && fallocate -l 4M cache/blob; }
+      checks:
+        - name: the folder that uses the most disk
+          run: cat /home/learner/lab/exam-space/biggest.txt 2>&1
+          expect: logs
+        - name: the folder with the largest apparent size
+          run: cat /home/learner/lab/exam-space/apparent.txt 2>&1
+          expect: video
+        - name: swap.img is labelled swap
+          run: |
+            cd /home/learner/lab/exam-space && blkid -o value -s LABEL -s TYPE swap.img 2>&1
+          expect: |
+            scratch
+            swap
+        - name: mode, size and every block allocated
+          run: |
+            cd /home/learner/lab/exam-space && echo $(stat -c '%a %s' swap.img 2>&1) $(du -k swap.img 2>&1 | cut -f1)
+          expect: 600 16777216 16384
+      solution: |
+        cd ~/lab/exam-space
+        du -s store/* | sort -n | tail -1 | cut -f2 | sed 's|.*/||' > biggest.txt
+        du -s --apparent-size store/* | sort -n | tail -1 | cut -f2 | sed 's|.*/||' > apparent.txt
+        fallocate -l 16M swap.img
+        chmod 600 swap.img
+        mkswap -L scratch swap.img
+    - id: p-repair
+      title: 'A damaged superblock'
+      goal: |
+        `/home/learner/lab/exam-repair/disk.img` is an ext4 filesystem whose primary superblock has been overwritten with zeros. In `/home/learner/lab/exam-repair/`:
+
+        - Write to `backups.txt` the block numbers of its backup superblocks, one per line, in order.
+        - Repair the filesystem so that it checks clean.
+        - Write its label, alone, to `label.txt`.
+        - Copy the file `/notes.txt` out of the filesystem to `notes.txt`, without mounting it.
+      hints:
+        - '`mke2fs -n` prints where `mke2fs` would put the backups, without writing anything.'
+        - '`e2fsck -b BLOCK -B 4096`.'
+        - '`debugfs -R "cat /notes.txt"` reads a file from an unmounted filesystem.'
+      folder: /home/learner/lab/exam-repair
+      setup: |
+        [ -d /home/learner/lab/exam-repair ] || { mkdir -p /home/learner/lab/exam-repair && cd /home/learner/lab/exam-repair && truncate -s 1G disk.img && mkfs.ext4 -q -L ledger disk.img && printf 'balance 4200\n' > notes.txt && debugfs -w -R "write notes.txt notes.txt" disk.img > /dev/null 2>&1 && rm notes.txt && dd if=/dev/zero of=disk.img bs=1024 seek=1 count=1 conv=notrunc status=none; }
+      checks:
+        - name: backups.txt lists the backup superblocks
+          run: cat /home/learner/lab/exam-repair/backups.txt 2>&1
+          expect: |
+            32768
+            98304
+            163840
+            229376
+        - name: the filesystem checks clean
+          run: |
+            e2fsck -fn /home/learner/lab/exam-repair/disk.img > /dev/null 2>&1 && echo clean
+          expect: clean
+        - name: label.txt holds its label
+          run: cat /home/learner/lab/exam-repair/label.txt 2>&1
+          expect: ledger
+        - name: notes.txt was copied out
+          run: cat /home/learner/lab/exam-repair/notes.txt 2>&1
+          expect: balance 4200
+      solution: |
+        cd ~/lab/exam-repair
+        mke2fs -n disk.img | sed -n '/backups/{n;p}' | tr -d '\t ' | tr ',' '\n' > backups.txt
+        e2fsck -fy -b 32768 -B 4096 disk.img
+        e2label disk.img > label.txt
+        debugfs -R "cat /notes.txt" disk.img > notes.txt

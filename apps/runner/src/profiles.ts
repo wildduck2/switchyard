@@ -60,7 +60,8 @@ function readFiles(dir: string): ProfileFile[] {
   if (!fs.existsSync(dir)) throw new Error(`${dir}: the profile's files folder does not exist`)
   const out: ProfileFile[] = []
   for (const e of fs.readdirSync(dir, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile()) continue
+    // a Syncthing conflict copy keeps its extension: a stale profile.d script would run at every login
+    if (!e.isFile() || e.name.includes(".sync-conflict-")) continue
     const full = path.join(e.parentPath, e.name)
     // executable or not: the checkout's umask must not change the image
     const mode = fs.statSync(full).mode & 0o111 ? 0o755 : 0o644

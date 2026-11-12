@@ -492,62 +492,46 @@ solution: |
 id: moves-sync-why
 question: "`.gitmodules` has been corrected to the dependency's new URL and committed, but fetching in the submodule still tries the old one. Why?"
 options:
-  - id: a
-    text: "The commit has not been pushed yet."
-  - id: b
-    text: "`.gitmodules` is only read when a submodule is initialised; the URL in use is the copy in `.git/config`, which `git submodule sync` refreshes."
+  - text: "The commit has not been pushed yet."
+  - text: "`.gitmodules` is only read when a submodule is initialised; the URL in use is the copy in `.git/config`, which `git submodule sync` refreshes."
     correct: true
-  - id: c
-    text: "The submodule has to be deinitialised and initialised again."
-  - id: d
-    text: "Relative URLs cannot be changed after the submodule is added."
-explanation: "The tracked file is the project's statement of where the dependency lives; `.git/config` is this clone's working copy of that answer, made once at init time. `git submodule sync` re-copies it, into the local config and into the submodule's own `origin`, and every other clone has to run it too."
+  - text: "The submodule has to be deinitialised and initialised again."
+  - text: "Relative URLs cannot be changed after the submodule is added."
+explain: "The tracked file is the project's statement of where the dependency lives; `.git/config` is this clone's working copy of that answer, made once at init time. `git submodule sync` re-copies it, into the local config and into the submodule's own `origin`, and every other clone has to run it too."
 ```
 
 ```quiz
 id: moves-name-vs-path
 question: "After `git mv deps/yardlib vendor/yardlib`, what is the submodule's repository directory called?"
 options:
-  - id: a
-    text: "`.git/modules/vendor/yardlib`, renamed along with the path."
-  - id: b
-    text: "`.git/modules/deps/yardlib`, because the name was fixed when the submodule was added and does not move with the path."
+  - text: "`.git/modules/vendor/yardlib`, renamed along with the path."
+  - text: "`.git/modules/deps/yardlib`, because the name was fixed when the submodule was added and does not move with the path."
     correct: true
-  - id: c
-    text: "`.git/modules/yardlib`, which is the basename."
-  - id: d
-    text: "It has no directory until the next `git submodule update`."
-explanation: "Name and path are different things that usually start out equal. `git mv` changes the path — in the index, in `.gitmodules` and on disk — and leaves the name alone, which is why the `.git` file still points at the old-looking directory. `git submodule add --name` is what chooses a name that differs from the start."
+  - text: "`.git/modules/yardlib`, which is the basename."
+  - text: "It has no directory until the next `git submodule update`."
+explain: "Name and path are different things that usually start out equal. `git mv` changes the path — in the index, in `.gitmodules` and on disk — and leaves the name alone, which is why the `.git` file still points at the old-looking directory. `git submodule add --name` is what chooses a name that differs from the start."
 ```
 
 ```quiz
 id: moves-deinit-keeps
 question: "What does `git submodule deinit <path>` leave in place?"
 options:
-  - id: a
-    text: "Nothing; it is a complete removal."
-  - id: b
-    text: "The gitlink, the `.gitmodules` entry and the repository under `.git/modules` — only the checkout and the local config entry go."
+  - text: "Nothing; it is a complete removal."
+  - text: "The gitlink, the `.gitmodules` entry and the repository under `.git/modules` — only the checkout and the local config entry go."
     correct: true
-  - id: c
-    text: "Only the `.gitmodules` entry."
-  - id: d
-    text: "The checkout, but not the configuration."
-explanation: "`deinit` is the exact opposite of `init`: it removes this clone's decision to carry the submodule, and the files that decision produced. The project still records the submodule, and the history is still on disk — which is why putting it back needs no network."
+  - text: "Only the `.gitmodules` entry."
+  - text: "The checkout, but not the configuration."
+explain: "`deinit` is the exact opposite of `init`: it removes this clone's decision to carry the submodule, and the files that decision produced. The project still records the submodule, and the history is still on disk — which is why putting it back needs no network."
 ```
 
 ```quiz
 id: moves-found-locally
 question: "`git submodule add` refuses with `A git directory for 'deps/benchkit' is found locally`. What happened?"
 options:
-  - id: a
-    text: "The path already has a checked-out submodule."
-  - id: b
-    text: "A previous removal left `.git/modules/deps/benchkit` behind, and Git will not silently reuse or destroy it."
+  - text: "The path already has a checked-out submodule."
+  - text: "A previous removal left `.git/modules/deps/benchkit` behind, and Git will not silently reuse or destroy it."
     correct: true
-  - id: c
-    text: "The URL is wrong."
-  - id: d
-    text: "`.gitmodules` still has an entry for the path."
-explanation: "`git rm` removes the gitlink and the `.gitmodules` section but never touches `.git/modules`, deliberately — that directory may hold unpushed commits. Adding the same name again finds it and stops. `--force` reuses it, `--name` sidesteps it, and `rm -rf` of that directory is the clean slate."
+  - text: "The URL is wrong."
+  - text: "`.gitmodules` still has an entry for the path."
+explain: "`git rm` removes the gitlink and the `.gitmodules` section but never touches `.git/modules`, deliberately — that directory may hold unpushed commits. Adding the same name again finds it and stops. `--force` reuses it, `--name` sidesteps it, and `rm -rf` of that directory is the clean slate."
 ```

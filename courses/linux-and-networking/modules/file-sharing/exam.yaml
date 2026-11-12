@@ -1,0 +1,526 @@
+id: file-sharing-exam
+title: "[[file-sharing]] exam: File sharing"
+intro: |
+  The practical part asks you to export a project directory from lab1 over NFS and mount it from `/etc/fstab`; to share a finance directory with Samba for one group, with the right modes, and mount it on lab1 as one of its users; and to make an SFTP-only account, locked in a directory of its own, that logs in with a key.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ns-exports-line
+    question: 'Which `/etc/exports` line exports `/srv/data` read-write to `10.0.0.5` and read-only to everyone else in `10.0.0.0/24`?'
+    options:
+      - text: '`/srv/data 10.0.0.5(rw,no_subtree_check) 10.0.0.0/24(ro,no_subtree_check)`'
+        correct: true
+      - '`/srv/data 10.0.0.5 (rw) 10.0.0.0/24 (ro)`'
+      - '`/srv/data rw=10.0.0.5 ro=10.0.0.0/24`'
+      - '`/srv/data 10.0.0.0/24(ro) 10.0.0.5(rw)`, since the last match wins'
+    explain: 'Each client is followed by its options in brackets with no space between; a space makes the options apply to every host. The most specific client, the single address, wins over the subnet.'
+
+  - id: e-ns-reload-cmd
+    kind: command
+    question: 'You edited `/etc/exports`. Load it, unexporting what is no longer in it, without restarting the NFS server.'
+    accept:
+      - 'sudo exportfs -ra'
+    pattern: '^sudo exportfs (?:-ra|-ar|-r -a|-a -r|-r)$'
+    explain: '`-r` re-exports everything in `/etc/exports` and removes what is gone from it; `-a` is all of them. `exportfs -v` then shows what is exported, with every option.'
+
+  - id: e-ns-root-squash
+    question: 'An export has no squash options. Root on a client creates a file in it. Who owns the file on the server?'
+    options:
+      - text: '`nobody`, the anonymous user'
+        correct: true
+      - 'root'
+      - 'The owner of the export''s directory'
+      - 'The user who mounted the export'
+    explain: '`root_squash` is the default: requests from UID 0 become the anonymous user, 65534, or `anonuid` when it is set. `no_root_squash` keeps root as root.'
+
+  - id: e-ns-all-squash
+    question: 'What does `all_squash,anonuid=2000,anongid=2000` do on an export?'
+    options:
+      - text: 'Every request, root''s too, is made as user `2000` and group `2000`'
+        correct: true
+      - 'Only root''s requests become `2000`'
+      - 'Users with IDs below 2000 are refused'
+      - 'Files are created with mode `2000`'
+    explain: '`all_squash` maps every user to the anonymous user, and `anonuid` and `anongid` choose who that is, so every file written through the export is theirs.'
+
+  - id: e-ns-rpcinfo
+    question: '`rpcinfo -p` on an NFS server lists `portmapper` on 111, `nfs` on 2049, and `mountd` on a port that changes at each restart. Which clients need `mountd`?'
+    options:
+      - text: 'NFSv3 clients, which ask it for the export''s first file handle'
+        correct: true
+      - 'Only NFSv4 clients'
+      - 'Every client, for each file it opens'
+      - 'None: it is only for `showmount`'
+    explain: 'NFSv3 mounts in two steps, `mountd` then `nfsd`, and finds `mountd` through the portmapper. NFSv4 does everything on 2049. A fixed `mountd` port, in `nfs.conf`, lets a firewall open it.'
+
+  - id: e-ns-showmount-cmd
+    kind: command
+    question: 'List the exports of the NFS server `10.200.1.2`, and the clients each is exported to.'
+    accept:
+      - 'showmount -e 10.200.1.2'
+    pattern: '^showmount (?:-e|--exports) 10\.200\.1\.2$'
+    explain: '`showmount -e` asks the server''s `mountd`, which an NFSv4-only server may not run; it shows what NFSv3 would mount, by the paths on the server.'
+
+  - id: e-ns-fsid0
+    question: 'A server exports `/srv/nfs` with `fsid=0`, and `/srv/nfs/projects` under it. Which path does an NFSv4 client mount for `projects`?'
+    options:
+      - text: '`SERVER:/projects`'
+        correct: true
+      - '`SERVER:/srv/nfs/projects`'
+      - '`SERVER:/nfs/projects`'
+      - '`SERVER:fsid=0/projects`'
+    explain: 'The `fsid=0` export is the root of what NFSv4 clients see, so paths start below it. NFSv3 clients use the full path on the server.'
+
+  - id: e-ns-subtree
+    question: 'Why do current `exports` lines say `no_subtree_check`?'
+    options:
+      - text: 'Checking that each file is inside the exported directory costs a lookup and breaks file handles when files are renamed'
+        correct: true
+      - 'It lets clients mount any directory below the export'
+      - 'It turns off permission checks'
+      - 'It is needed for NFSv4'
+    explain: '`subtree_check` makes the server check, for each request, that the file is still under the export, and a file renamed while a client has it open can then fail with `Stale file handle`. `no_subtree_check` has been the default for years; lines say it to be plain.'
+
+  - id: e-nc-mount-cmd
+    kind: command
+    question: 'Mount the NFSv4 export `/projects` of `10.200.1.2` at `/mnt/projects`.'
+    accept:
+      - 'sudo mount -t nfs4 10.200.1.2:/projects /mnt/projects'
+      - 'sudo mount -t nfs -o vers=4 10.200.1.2:/projects /mnt/projects'
+    pattern: '^sudo mount (?:-t nfs4|-t nfs -o (?:vers|nfsvers)=4(?:\.[012])?|-o (?:vers|nfsvers)=4(?:\.[012])? -t nfs) 10\.200\.1\.2:/projects /mnt/projects$'
+    explain: '`-t nfs4`, or `-t nfs` with `vers=4`, runs `mount.nfs`. Without a version, it tries the highest the server has, so `mount -t nfs` alone works too, but may not give NFSv4.'
+
+  - id: e-nc-hard-soft
+    question: 'An NFS server stops answering. What does a program reading a file on a `hard` mount of it see?'
+    options:
+      - text: 'It waits, and goes on when the server is back'
+        correct: true
+      - 'An I/O error after `timeo` and `retrans`'
+      - '`Stale file handle`'
+      - 'The data from the client''s cache, until it runs out'
+    explain: '`hard`, the default, resends forever, so a program never gets an error it did not expect. `soft` returns `EIO` after its resends, which can lose writes.'
+
+  - id: e-nc-fstab
+    question: 'Which `/etc/fstab` options make boot wait for the network before an NFS mount, and go on if the mount fails?'
+    options:
+      - text: '`_netdev,nofail`'
+        correct: true
+      - '`auto,user`'
+      - '`soft,bg`'
+      - '`noauto,x-systemd.automount`'
+    explain: 'systemd orders NFS mounts after the network anyway, and `_netdev` says so for any type. `nofail` stops a failed mount from holding up boot. `x-systemd.automount` mounts on first use instead.'
+
+  - id: e-nc-nfsstat
+    question: 'Which command prints each NFS mount on a client with the options it really got from the server, such as `vers`, `rsize` and `timeo`?'
+    options:
+      - text: '`nfsstat -m`'
+        correct: true
+      - '`nfsstat -s`'
+      - '`showmount -a`'
+      - '`exportfs -v`'
+    explain: '`nfsstat -m` lists each NFS mount with the options in effect. `-s` is the server''s RPC counts, and `showmount` and `exportfs` the server''s side.'
+
+  - id: e-nc-automaster
+    question: 'The master map has `/mnt/auto /etc/auto.lab --timeout=60`, and `/etc/auto.lab` has `docs -ro 10.200.1.2:/public`. What happens at `ls /mnt/auto/docs`?'
+    options:
+      - text: 'autofs mounts `10.200.1.2:/public` at `/mnt/auto/docs`, read-only, and unmounts it after 60 seconds unused'
+        correct: true
+      - 'autofs mounts every key in `/etc/auto.lab` under `/mnt/auto`'
+      - 'Nothing, until `mount -a` runs'
+      - '`ls` fails: the directory `/mnt/auto/docs` has to exist first'
+    explain: 'The master map line names the directory autofs manages and the map; each map line is a key, its options and what to mount. autofs makes the key''s directory when it is used.'
+
+  - id: e-nc-busy
+    question: '`umount /mnt/projects` says `target is busy`. Which command shows what is using it?'
+    options:
+      - text: '`fuser -vm /mnt/projects`'
+        correct: true
+      - '`nfsstat -m`'
+      - '`df /mnt/projects`'
+      - '`umount -l /mnt/projects`'
+    explain: '`fuser -m` lists the processes with a file open or their working directory on the mount. `umount -l` detaches it lazily, leaving those processes with it.'
+
+  - id: e-nc-autofs-files
+    question: 'Where does Ubuntu''s `/etc/auto.master` read master map lines of your own from?'
+    options:
+      - text: 'Files ending in `.autofs` in `/etc/auto.master.d`'
+        correct: true
+      - 'Every file in `/etc/autofs/`'
+      - '`/etc/fstab`, with the `autofs` type'
+      - 'Only `/etc/auto.master` itself'
+    explain: 'Its `+dir:/etc/auto.master.d` line includes them, so a package or an administrator adds a map without editing the master map.'
+
+  - id: e-sm-smbpasswd-cmd
+    kind: command
+    question: 'The Linux user `dana` exists. Give them a Samba password, typed at the prompts.'
+    accept:
+      - 'sudo smbpasswd -a dana'
+    pattern: '^sudo smbpasswd -a dana$'
+    explain: '`-a` adds the user to the passdb and asks for the password twice; `-s` would read it from standard input. A user who is not a Linux user cannot be added.'
+
+  - id: e-sm-valid-at
+    question: 'A share has `valid users = staff`, and `staff` is a group. Who may connect?'
+    options:
+      - text: 'Only a user called `staff`'
+        correct: true
+      - 'Every member of the group `staff`'
+      - 'Everyone, since the group has no `@`'
+      - 'No one: `testparm` refuses the line'
+    explain: 'Groups in `valid users` need `@`, as `@staff`, or `+` for a Linux group alone. Without it, the name is a user''s.'
+
+  - id: e-sm-testparm
+    question: '`testparm -s` on a file says `Unknown parameter encountered: "wrtiable"` and then `Loaded services file OK.` What happened to the line?'
+    options:
+      - text: 'Samba skipped it, and the share keeps the default, read-only'
+        correct: true
+      - 'Samba read it as `writable`'
+      - 'The share was dropped'
+      - 'Samba will not start'
+    explain: 'An unknown parameter is ignored with a warning, so a typo quietly leaves a setting at its default. A value Samba cannot read, such as `read only = maybe`, does stop the file from loading.'
+
+  - id: e-sm-tree-connect
+    question: '`smbclient //srv/projects -U sam%right-password` says `tree connect failed: NT_STATUS_ACCESS_DENIED`. What does that say?'
+    options:
+      - text: 'The login worked, and the share turned `sam` away, by `valid users` or a similar rule'
+        correct: true
+      - 'The password was wrong'
+      - 'The server is not running'
+      - 'The share does not exist'
+    explain: 'The session setup is the login; the tree connect is connecting to the share. A wrong password fails earlier, with `NT_STATUS_LOGON_FAILURE`; a missing share is `NT_STATUS_BAD_NETWORK_NAME`.'
+
+  - id: e-sm-masks
+    question: 'A share has `create mask = 0660`. What is the most a new file''s mode can be?'
+    options:
+      - text: '`0660`'
+        correct: true
+      - '`0777`'
+      - '`0666`'
+      - '`0770`'
+    explain: 'Samba ands the mode it works out for a new file with `create mask`, so no bit outside `0660` is left. `force create mode` would then set bits on top.'
+
+  - id: e-sm-smbstatus
+    question: 'Which command on a Samba server lists the clients connected now, the shares they use and the files they have open?'
+    options:
+      - text: '`smbstatus`'
+        correct: true
+      - '`smbclient -L localhost`'
+      - '`testparm -v`'
+      - '`pdbedit -L`'
+    explain: '`smbstatus` prints the processes, the shares and the locked files; `-b`, `-S` and `-L` print one table each. `pdbedit -L` lists the users with passwords.'
+
+  - id: e-sm-logfile
+    question: 'With `log file = /var/log/samba/log.%m`, which file holds what the `smbd` serving the client `lab2` logged?'
+    options:
+      - text: '`/var/log/samba/log.lab2`'
+        correct: true
+      - '`/var/log/samba/log.smbd`'
+      - '`/var/log/samba/smbd.log`'
+      - '`/var/log/syslog`'
+    explain: '`%m` is the client''s NetBIOS name, or its address until it gives one. `log.smbd` is the main `smbd`''s, the one that listens.'
+
+  - id: e-sd-list-cmd
+    kind: command
+    question: 'As the Samba user `alex`, with the password `Blue-river7`, list the shares of the server `10.200.1.2`.'
+    accept:
+      - 'smbclient -L //10.200.1.2 -U alex%Blue-river7'
+      - 'smbclient -L 10.200.1.2 -U alex%Blue-river7'
+    pattern: '^smbclient (?:-L (?://)?10\.200\.1\.2 -U alex%Blue-river7|-U alex%Blue-river7 -L (?://)?10\.200\.1\.2)$'
+    explain: '`-L` lists the shares, with `IPC$`, through which the list itself is asked for. `-A FILE` would keep the password off the command line.'
+
+  - id: e-sd-cifs-uid
+    question: 'Root mounts a share with `-o credentials=/root/.cred,uid=alex`. As whom does the server decide whether a write through the mount is allowed?'
+    options:
+      - text: 'The user in `/root/.cred`; `uid=alex` only sets who the files belong to on the client'
+        correct: true
+      - '`alex`, as the server knows them'
+      - 'root'
+      - 'Each client user, as themselves'
+    explain: 'Every request through the mount is the one login''s. `uid=` and `gid=` are what the client''s own permission checks see; `multiuser` would make each client user log in as themselves.'
+
+  - id: e-sd-cred-format
+    question: 'A credentials file has `username = alex` and `password = Blue-river7`. `smbclient -A` logs in with it, and `mount -t cifs` with `credentials=` fails with `Permission denied`. Why?'
+    options:
+      - text: '`mount.cifs` does not take spaces around `=`'
+        correct: true
+      - 'The file needs a `domain` line for mounts'
+      - '`mount.cifs` needs the file in `/etc/samba`'
+      - 'The password is too short for the kernel'
+    explain: '`smbclient` takes `name = value` lines, and `mount.cifs` wants `name=value`: with the spaces, its login fails. `username=alex` works for both.'
+
+  - id: e-sd-wins
+    question: 'Two networks with a router between them run Samba with NetBIOS on. Why does `nmblookup NAME` find nothing for a machine on the other network?'
+    options:
+      - text: 'It asks by broadcast, which the router does not pass; a WINS server is needed'
+        correct: true
+      - 'NetBIOS names are case-sensitive'
+      - 'NetBIOS needs IPv6'
+      - '`nmblookup` only finds names in `lmhosts`'
+    explain: 'Without `-U`, `nmblookup` broadcasts on UDP 137. `nmblookup -U WINS --recursion NAME` asks a WINS server, which every machine registers its names with.'
+
+  - id: e-sd-security
+    question: 'What does `security = ads` need beside it to make a Samba server a member of an Active Directory domain?'
+    options:
+      - text: '`realm`, `workgroup`, an `idmap config` range, and `net ads join`'
+        correct: true
+      - 'Only `net ads join`'
+      - '`samba-tool domain provision`'
+      - '`security = share` for the shares'
+    explain: '`testparm` refuses `ads` without `realm`, and `winbindd` needs a range to give domain users numbers from. `samba-tool domain provision` makes a domain controller, not a member.'
+
+  - id: e-sd-idmap
+    question: 'Three Samba member servers serve the same NFS-exported disk. Which `winbindd` ID mapping backend gives a domain user a different number on each?'
+    options:
+      - text: '`tdb`'
+        correct: true
+      - '`rid`'
+      - '`ad`'
+      - 'None: every backend gives the same numbers'
+    explain: '`tdb` hands out numbers in the order each server first sees a user. `rid` computes the number from the user''s RID, and `ad` reads it from AD, so both agree on every server.'
+
+  - id: e-ff-modes
+    question: 'In passive FTP, who opens the data connection, and to where?'
+    options:
+      - text: 'The client, to a port the server named in its `227` or `229` reply'
+        correct: true
+      - 'The server, from port 20, to a port the client named'
+      - 'The client, to port 20'
+      - 'Nobody: data goes over the control connection'
+    explain: 'In passive mode the server listens and the client connects, which a client''s firewall or NAT allows. In active mode the server connects back from port 20, which they stop.'
+
+  - id: e-ff-oops
+    question: 'vsftpd, with `chroot_local_user=YES`, answers a login with `500 OOPS: vsftpd: refusing to run with writable root inside chroot()`. What is the safer fix?'
+    options:
+      - text: 'Make the user''s home unwritable for them, with a directory inside it they can write in'
+        correct: true
+      - 'Set `allow_writeable_chroot=YES`'
+      - 'Turn off `chroot_local_user`'
+      - 'Set `write_enable=NO`'
+    explain: 'A user who can write in the chroot''s `/` can plant files a program inside it trusts. `allow_writeable_chroot` accepts that risk; the other two give up the chroot or the writes.'
+
+  - id: e-ff-pasv-range
+    question: 'A firewall in front of a vsftpd server opens TCP 21. Passive listings fail. What else does it need?'
+    options:
+      - text: 'The passive range, fixed with `pasv_min_port` and `pasv_max_port`'
+        correct: true
+      - 'UDP 21'
+      - 'TCP 20, inbound'
+      - 'TCP 22'
+    explain: 'Each passive data connection goes to a port the server picks, any port unless a range is set. Port 20 is the server''s side of active mode.'
+
+  - id: e-ff-pure-options
+    question: 'How do you see the options a Debian or Ubuntu Pure-FTPd server runs with?'
+    options:
+      - text: '`pure-ftpd-wrapper --show-options`'
+        correct: true
+      - '`ps -o args -C pure-ftpd`'
+      - '`cat /etc/pure-ftpd.conf`'
+      - '`systemctl cat pure-ftpd`'
+    explain: 'The wrapper builds the options from the files in `/etc/pure-ftpd/conf/`, one per option, and `pure-ftpd` rewrites its process title, so `ps` shows `pure-ftpd (SERVER)`.'
+
+  - id: e-ff-sshd-t-cmd
+    kind: command
+    question: 'Check the OpenSSH server''s configuration for errors, without restarting it.'
+    accept:
+      - 'sudo sshd -t'
+    pattern: '^sudo (?:/usr/sbin/)?sshd -t$'
+    explain: '`sshd -t` prints nothing when the configuration is good. `sshd -T` prints every setting, and `-C user=...` the settings one connection would get.'
+
+  - id: e-ff-sftp-chroot
+    question: 'An SFTP-only account''s logins close at once, and the journal says `bad ownership or modes for chroot directory`. What is wrong?'
+    options:
+      - text: 'The `ChrootDirectory`, or a directory above it, is not root''s, or others can write in it'
+        correct: true
+      - '`ForceCommand` is not `internal-sftp`'
+      - 'The user has no shell'
+      - 'The chroot has no `/bin/sh`'
+    explain: 'OpenSSH requires the chroot and every directory above it to be owned by root and writable by no one else. The user writes in a directory inside it. `internal-sftp` needs no programs in the chroot.'
+
+  - id: e-ff-forcecommand
+    question: 'In a `Match Group sftponly` block, what does `ForceCommand internal-sftp` do?'
+    options:
+      - text: 'Gives the group''s users SFTP whatever they ask for, a shell or a command'
+        correct: true
+      - 'Lets them use SFTP as well as a shell'
+      - 'Runs `sftp-server` from the chroot'
+      - 'Turns off password logins for them'
+    explain: 'It replaces whatever the client asked to run, so `ssh user@host command` gets `This service allows sftp connections only.` `internal-sftp` runs inside `sshd`, with no program needed in the chroot.'
+
+  - id: e-ia-numbers
+    question: 'Two NFS clients mount the same export with `sec=sys`. `alex` is 1001 on one and 1002 on the other. What goes wrong?'
+    options:
+      - text: 'Each client sends its own number, so `alex` on one client cannot change the files `alex` wrote from the other'
+        correct: true
+      - 'The server refuses the second client'
+      - 'The files show as `nobody` on both'
+      - 'Nothing: NFSv4 maps the names'
+    explain: 'AUTH_SYS carries numbers, and the disk keeps them. With `sec=sys`, Linux''s NFSv4 sends the owner as the number too, so the names do not help.'
+
+  - id: e-ia-idmapd
+    question: 'When does NFSv4 on Linux send owners as `user@domain` names, mapped with `/etc/idmapd.conf`?'
+    options:
+      - text: 'With Kerberos, `sec=krb5`; with `sec=sys` it sends numbers, as `nfs4_disable_idmapping` is `Y`'
+        correct: true
+      - 'Always'
+      - 'Only with NFSv4.2'
+      - 'Only when `manage-gids` is set'
+    explain: 'The kernel''s default sends the number as a string for `sec=sys`. With Kerberos the names are mapped by `rpc.idmapd` on the server and `nfsidmap` on the client, and both sides need the same `Domain`.'
+
+  - id: e-ia-find-cmd
+    kind: command
+    question: 'List every file on the root file system, without going into other file systems, whose owner no user on the machine has.'
+    accept:
+      - 'sudo find / -xdev -nouser'
+    pattern: '^(?:sudo )?find / (?:-xdev -nouser|-nouser -xdev|-mount -nouser|-nouser -mount)(?: -ls| -print)?$'
+    explain: '`-nouser` matches numbers with no user, and `-nogroup` the same for groups. `-xdev` keeps `find` out of `/proc` and NFS mounts, whose files are another machine''s to fix.'
+
+  - id: e-ia-usermod
+    question: '`usermod -u 2001 alex` and `groupmod -g 2001 alex` succeeded. What still needs doing?'
+    options:
+      - text: 'Giving `alex`''s files outside their home the new user, and every file the new group'
+        correct: true
+      - 'Nothing'
+      - 'Running `pwconv`'
+      - 'Restarting the NFS server'
+    explain: '`usermod -u` changes the owner of the files in the home directory alone, and `groupmod -g` no file''s. `find -uid OLD` and `find -gid OLD` with `chown` and `chgrp` do the rest.'
+
+  - id: e-ia-smb
+    question: 'Why do the user numbers on an SMB client not matter to a Samba server?'
+    options:
+      - text: 'The client logs in with a name and a password, and `smbd` acts as the server''s own user of that name'
+        correct: true
+      - 'Samba squashes every user to `nobody`'
+      - 'SMB sends the numbers as names'
+      - 'Samba stores no owners on the disk'
+    explain: 'The numbers on the disk are the server''s. On a CIFS mount, the owners the client shows come from `uid=` and `gid=` at the mount.'
+
+practical:
+  tasks:
+    - id: p-nfs-projects
+      title: Projects over NFS
+      goal: |
+        On `lab1`, file-lab's disks are mounted at `/srv/nfs`, `/srv/nfs/projects` and `/srv/nfs/public`, and the NFS server runs with nothing exported. Export `/srv/nfs` as the NFSv4 root, read-only, `/srv/nfs/projects` read-write and `/srv/nfs/public` read-only with every user squashed, each to `10.200.0.0/16`, permanently. Then, on `lab1` itself, mount the NFSv4 export `/projects` from `10.200.1.2` at `/mnt/projects` from `/etc/fstab`, with a boot that waits for the network and goes on if it fails. The checks write from `lab2` too, which they boot on node 2 if it is not running.
+      hints:
+        - 'Three lines in `/etc/exports`: the root with `fsid=0`, then each disk, every client followed by its options in brackets with `no_subtree_check`.'
+        - '`sudo exportfs -ra` loads them, and `sudo exportfs -v` shows them.'
+        - 'The fstab line: `10.200.1.2:/projects /mnt/projects nfs4 _netdev,nofail 0 0`; then `sudo systemctl daemon-reload` and `sudo mount /mnt/projects`.'
+      folder: /home/learner/lab/exam-nfs
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-nfs
+        lab run '/usr/local/lib/lab/file-lab; : > /etc/exports; systemctl start nfs-server' >/dev/null 2>&1
+      checks:
+        - name: the three exports, as asked
+          run: |
+            lab run 'exportfs -s' | tr -d '\t' | sed -E 's/\(([^)]*)\)/ \1/' | while read -r d c o; do case ",$o," in *,ro,*) m=ro;; *,rw,*) m=rw;; esac; case ",$o," in *,fsid=0,*) f=" root";; *) f="";; esac; case ",$o," in *,all_squash,*) s=" squash";; *) s="";; esac; echo "$d $c $m$f$s"; done | sort
+          expect: |
+            /srv/nfs 10.200.0.0/16 ro root
+            /srv/nfs/projects 10.200.0.0/16 rw
+            /srv/nfs/public 10.200.0.0/16 ro squash
+        - name: the exports are in /etc/exports
+          run: |
+            lab run 'grep -c "^/srv/nfs" /etc/exports'
+          expect: "3"
+        - name: lab2 writes to projects over NFSv4
+          node: 2
+          timeout: 120
+          run: |
+            lab run 'mkdir -p /mnt/check; if mount -t nfs4 -o soft,timeo=30,retrans=2 10.200.1.2:/projects /mnt/check; then touch /mnt/check/.check && echo written; rm -f /mnt/check/.check; umount /mnt/check; fi'
+          expect: "written"
+        - name: lab1 mounts /projects at /mnt/projects from fstab
+          run: |
+            lab run 'findmnt -n -o SOURCE,FSTYPE /mnt/projects; findmnt --fstab -n -o OPTIONS /mnt/projects | tr "," "\n" | grep -E "^(_netdev|nofail)$" | sort | xargs'
+          expect: |
+            10.200.1.2:/projects nfs4
+            _netdev nofail
+      solution: |
+        cd ~/lab/exam-nfs
+        lab run 'printf "%s\n" "/srv/nfs 10.200.0.0/16(ro,fsid=0,no_subtree_check)" "/srv/nfs/projects 10.200.0.0/16(rw,no_subtree_check)" "/srv/nfs/public 10.200.0.0/16(ro,all_squash,no_subtree_check)" > /etc/exports; exportfs -ra'
+        lab run 'mkdir -p /mnt/projects; echo "10.200.1.2:/projects /mnt/projects nfs4 _netdev,nofail 0 0" >> /etc/fstab; systemctl daemon-reload; mount /mnt/projects'
+
+    - id: p-samba-finance
+      title: A share for finance
+      goal: |
+        On `lab1`, the Linux users `alex`, `sam` and `kim` exist, and the group `finance` has `alex` and `sam` in it; Samba is installed, and not started. Share `/srv/samba/finance` as `[finance]`, writable, for the members of `finance` alone, with new files mode `660` and new directories `2770`, and the directory itself root's, in `finance`, writable by the group alone. Give `alex`, `sam` and `kim` the Samba passwords `Blue-river7`, `Green-hill4` and `Gray-cloud3`, start Samba now and at every boot, and mount the share on `lab1` itself at `/mnt/finance`, logged in as `alex` with the credentials file `/root/.fincred`, readable by root alone, with its files shown as `alex`'s.
+      hints:
+        - 'The share''s lines: `path`, `read only = no`, `valid users = @finance`, `create mask = 0660`, `directory mask = 2770`; `testparm -s` checks them.'
+        - '`printf "%s\n" PASSWORD PASSWORD | sudo smbpasswd -s -a USER` for each user, and `sudo systemctl enable --now smbd`.'
+        - 'The credentials file has `username=alex` and `password=Blue-river7`, no spaces; mount with `-o credentials=/root/.fincred,uid=alex,gid=finance`.'
+      folder: /home/learner/lab/exam-samba
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-samba
+        lab run 'groupadd finance; useradd -m -G finance alex; useradd -m -G finance sam; useradd -m kim; mkdir -p /srv/samba/finance' >/dev/null 2>&1
+      checks:
+        - name: sam writes a file, with mode 660 in the group finance
+          timeout: 60
+          run: |
+            lab run 'rm -f /srv/samba/finance/check.txt; smbclient //10.200.1.2/finance -U sam%Green-hill4 -c "put /etc/hostname check.txt" >/dev/null 2>&1; stat -c "%U %G %a" /srv/samba/finance/check.txt'
+          expect: "sam finance 660"
+        - name: kim logs in with Gray-cloud3 and is turned away from the share
+          run: |
+            lab run 'smbclient //10.200.1.2/finance -U kim%Gray-cloud3 -c ls 2>&1 | grep -o "tree connect failed: NT_STATUS_ACCESS_DENIED"; smbclient -L //10.200.1.2 -U kim%Not-this9 2>&1 | grep -o NT_STATUS_LOGON_FAILURE'
+          expect: |
+            tree connect failed: NT_STATUS_ACCESS_DENIED
+            NT_STATUS_LOGON_FAILURE
+        - name: the directory is root's, in finance, writable by the group alone
+          run: |
+            lab run 'stat -c "%U %G %a" /srv/samba/finance; testparm -s --section-name=finance --parameter-name="directory mask" 2>/dev/null'
+          expect: |
+            root finance 2770
+            02770
+        - name: smbd starts at boot
+          run: |
+            lab run 'systemctl is-enabled smbd'
+          expect: "enabled"
+        - name: /mnt/finance is the share, as alex, with alex's files
+          run: |
+            lab run 'findmnt -n -o SOURCE,FSTYPE /mnt/finance; grep " /mnt/finance " /proc/mounts | tr "," "\n" | grep "^username="; stat -c %U /mnt/finance; stat -c "%U %a" /root/.fincred'
+          expect: |
+            //10.200.1.2/finance cifs
+            username=alex
+            alex
+            root 600
+      solution: |
+        cd ~/lab/exam-samba
+        lab run 'chgrp finance /srv/samba/finance; chmod 2770 /srv/samba/finance; printf "%s\n" "[finance]" "   path = /srv/samba/finance" "   read only = no" "   valid users = @finance" "   create mask = 0660" "   directory mask = 2770" >> /etc/samba/smb.conf'
+        lab run 'printf "%s\n" Blue-river7 Blue-river7 | smbpasswd -s -a alex; printf "%s\n" Green-hill4 Green-hill4 | smbpasswd -s -a sam; printf "%s\n" Gray-cloud3 Gray-cloud3 | smbpasswd -s -a kim; systemctl enable --now smbd' >/dev/null 2>&1
+        lab run 'printf "%s\n" username=alex password=Blue-river7 > /root/.fincred; chmod 600 /root/.fincred; mkdir -p /mnt/finance; mount -t cifs //10.200.1.2/finance /mnt/finance -o credentials=/root/.fincred,uid=alex,gid=finance'
+
+    - id: p-sftp-upload
+      title: An upload account for SFTP alone
+      goal: |
+        On `lab1`, make a user `upload`, with no shell, who may use SFTP and nothing else, locked in `/srv/sftp/upload` with a directory `in` inside it they can write in, and who logs in with the key whose public half is `/home/learner/.ssh/exam.pub`. Keep the SSH settings in a file of their own in `/etc/ssh/sshd_config.d/`, for a group `sftponly`, and have SSH running. The checks connect from `lab1` itself, at `10.200.1.2`.
+      hints:
+        - '`sudo groupadd sftponly`, `sudo useradd -m -G sftponly -s /usr/sbin/nologin upload`; the chroot is root''s, mode `755`, and `in` is `upload`''s.'
+        - 'A `Match Group sftponly` block with `ChrootDirectory /srv/sftp/%u`, `ForceCommand internal-sftp`, `AllowTcpForwarding no` and `X11Forwarding no`; `sudo sshd -t` checks it.'
+        - 'The key goes in `/home/upload/.ssh/authorized_keys`, `upload`''s, mode `600`, in a `.ssh` of mode `700`; then `sudo systemctl restart ssh`.'
+      folder: /home/learner/lab/exam-sftp
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-sftp
+        lab run 'install -d -o learner -g learner -m 700 /home/learner/.ssh; rm -f /home/learner/.ssh/exam /home/learner/.ssh/exam.pub; sudo -u learner ssh-keygen -q -t ed25519 -N "" -f /home/learner/.ssh/exam' >/dev/null 2>&1
+      checks:
+        - name: upload puts a file in in/ with the key, and is locked in the chroot
+          timeout: 60
+          run: |
+            lab run 'rm -f /srv/sftp/upload/in/check.txt; printf "%s\n" "put /etc/hostname in/check.txt" | sftp -b - -i /home/learner/.ssh/exam -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes upload@10.200.1.2 >/dev/null 2>&1; stat -c %U /srv/sftp/upload/in/check.txt; sshd -T -C user=upload,host=lab1,addr=10.200.1.2 | grep -E "^(chrootdirectory|forcecommand) " | sort'
+          expect: |
+            upload
+            chrootdirectory /srv/sftp/%u
+            forcecommand internal-sftp
+        - name: a command over ssh gets SFTP alone
+          run: |
+            lab run 'ssh -i /home/learner/.ssh/exam -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes upload@10.200.1.2 id 2>/dev/null'
+          expect: "This service allows sftp connections only."
+        - name: upload has no shell, and the settings are in sshd_config.d
+          run: |
+            lab run 'getent passwd upload | cut -d: -f7; grep -l -i "^\s*Match Group sftponly" /etc/ssh/sshd_config.d/*.conf | wc -l'
+          expect: |
+            /usr/sbin/nologin
+            1
+      solution: |
+        cd ~/lab/exam-sftp
+        lab run 'groupadd sftponly; useradd -m -G sftponly -s /usr/sbin/nologin upload; install -d -m 755 /srv/sftp/upload; install -d -o upload -g upload /srv/sftp/upload/in; install -d -o upload -g upload -m 700 /home/upload/.ssh; install -o upload -g upload -m 600 /home/learner/.ssh/exam.pub /home/upload/.ssh/authorized_keys' >/dev/null 2>&1
+        lab run 'printf "%s\n" "Match Group sftponly" "    ChrootDirectory /srv/sftp/%u" "    ForceCommand internal-sftp" "    AllowTcpForwarding no" "    X11Forwarding no" > /etc/ssh/sshd_config.d/sftponly.conf; sshd -t && systemctl restart ssh'

@@ -372,13 +372,13 @@ question: What does a GIN index keep for each distinct element it finds?
 options:
   - text: "One entry, with a list of the rows that element appears in behind it"
     correct: true
-    explain: "The list is a posting list, and it is why the index is smaller than the data it indexes."
+    why: "The list is a posting list, and it is why the index is smaller than the data it indexes."
   - text: "One entry per row the element appears in"
-    explain: "That would be a B-tree over the elements. GIN groups them."
+    why: "That would be a B-tree over the elements. GIN groups them."
   - text: "A hash of the element and a row pointer"
-    explain: "That is a hash index, which cannot answer anything about a collection."
+    why: "That is a hash index, which cannot answer anything about a collection."
   - text: "A bitmap over the pages the element appears on"
-    explain: "The bitmap in a GIN plan is built at query time from the posting lists."
+    why: "The bitmap in a GIN plan is built at query time from the posting lists."
 ```
 
 ```quiz
@@ -387,13 +387,13 @@ question: A text array column has a B-tree index on it. Why does a containment q
 options:
   - text: "The B-tree is ordered by whole arrays, which says nothing about what an array contains"
     correct: true
-    explain: "It answers equality and ordering of whole arrays, and that is all it can offer."
+    why: "It answers equality and ordering of whole arrays, and that is all it can offer."
   - text: "Arrays have no B-tree operator class"
-    explain: "They do, which is why the index builds without complaint."
+    why: "They do, which is why the index builds without complaint."
   - text: "The planner always prefers a sequential scan on an array column"
-    explain: "It prefers the GIN index when there is one."
+    why: "It prefers the GIN index when there is one."
   - text: "The array is stored out of line and the index holds only a pointer"
-    explain: "The index holds the array value; the problem is the ordering it imposes."
+    why: "The index holds the array value; the problem is the ordering it imposes."
 ```
 
 ```quiz
@@ -402,13 +402,13 @@ question: Why does the contained-by operator read more index entries than contai
 options:
   - text: "It must read the posting list of every element on the right and recheck each candidate row"
     correct: true
-    explain: "Its cost grows with the length of the list in the condition rather than with the result."
+    why: "Its cost grows with the length of the list in the condition rather than with the result."
   - text: "It scans the whole index because it cannot use any entry"
-    explain: "It does use entries, one per element of the condition."
+    why: "It does use entries, one per element of the condition."
   - text: "It is not an index condition at all"
-    explain: "The plan shows it as one; it is simply more work."
+    why: "The plan shows it as one; it is simply more work."
   - text: "It rebuilds the posting lists in memory first"
-    explain: "Nothing is rebuilt; the lists are read as they are."
+    why: "Nothing is rebuilt; the lists are read as they are."
 ```
 
 ```quiz
@@ -417,13 +417,13 @@ question: What does jsonb_path_ops give up compared with the default jsonb opera
 options:
   - text: "The three operators that ask whether a key is present"
     correct: true
-    explain: "It has no entry for a key on its own, only for a path together with its value."
+    why: "It has no entry for a key on its own, only for a path together with its value."
   - text: "The containment operator"
-    explain: "Containment is the operator it is built for."
+    why: "Containment is the operator it is built for."
   - text: "The two jsonpath operators"
-    explain: "It serves both of those."
+    why: "It serves both of those."
   - text: "Nothing; it is the same index with a different name"
-    explain: "It is smaller and serves three operators instead of six."
+    why: "It is smaller and serves three operators instead of six."
 ```
 
 ```quiz
@@ -432,13 +432,13 @@ question: Which index serves a condition comparing an extracted JSON value with 
 options:
   - text: "A B-tree on the extraction expression"
     correct: true
-    explain: "The condition is on a function of the column, so it needs an index on that function."
+    why: "The condition is on a function of the column, so it needs an index on that function."
   - text: "A GIN index with the default operator class"
-    explain: "No GIN operator class covers the extraction operators."
+    why: "No GIN operator class covers the extraction operators."
   - text: "A GIN index with jsonb_path_ops"
-    explain: "That one serves even fewer operators than the default."
+    why: "That one serves even fewer operators than the default."
   - text: "Any GIN index, after an ANALYZE"
-    explain: "Statistics change estimates, not which operators an access method implements."
+    why: "Statistics change estimates, not which operators an access method implements."
 ```
 
 ```quiz
@@ -447,13 +447,13 @@ question: What does the btree_gin extension provide?
 options:
   - text: "GIN operator classes for ordinary scalar types, so a scalar column can join a GIN index"
     correct: true
-    explain: "Without it a GIN index on a text or integer column is refused for want of an operator class."
+    why: "Without it a GIN index on a text or integer column is refused for want of an operator class."
   - text: "A B-tree that can answer containment queries"
-    explain: "It works the other way round: it teaches GIN about scalars."
+    why: "It works the other way round: it teaches GIN about scalars."
   - text: "Faster GIN builds"
-    explain: "It adds operator classes and changes nothing about the build."
+    why: "It adds operator classes and changes nothing about the build."
   - text: "A combined index structure that is part B-tree and part GIN"
-    explain: "The index is an ordinary GIN index throughout."
+    why: "The index is an ordinary GIN index throughout."
 ```
 
 ```quiz
@@ -462,13 +462,13 @@ question: What is the pending list in a GIN index for?
 options:
   - text: "Collecting new entries sequentially so that an insert does not touch one page per element"
     correct: true
-    explain: "It trades scattered write work for a linear read until the list is merged."
+    why: "It trades scattered write work for a linear read until the list is merged."
   - text: "Holding entries for rows that are not yet visible"
-    explain: "Visibility is a property of the row and lives in the table."
+    why: "Visibility is a property of the row and lives in the table."
   - text: "Queueing index builds that could not take a lock"
-    explain: "Nothing about locking is involved."
+    why: "Nothing about locking is involved."
   - text: "Storing the entries that did not fit in a posting list"
-    explain: "A posting list has no size at which it stops accepting entries."
+    why: "A posting list has no size at which it stops accepting entries."
 ```
 
 ```quiz
@@ -477,13 +477,13 @@ question: A bulk load has just finished and queries against the GIN index are sl
 options:
   - text: "The new entries are still in the pending list, which every scan reads linearly"
     correct: true
-    explain: "A vacuum, the size limit, or the cleaning function merges them and the reads recover."
+    why: "A vacuum, the size limit, or the cleaning function merges them and the reads recover."
   - text: "The index has become invalid"
-    explain: "An invalid index would not be used at all."
+    why: "An invalid index would not be used at all."
   - text: "The statistics are out of date"
-    explain: "That changes the plan rather than the speed of the same plan."
+    why: "That changes the plan rather than the speed of the same plan."
   - text: "The posting lists have to be rebuilt after every insert"
-    explain: "They are updated in place, and the pending list exists so that they are not updated at once."
+    why: "They are updated in place, and the pending list exists so that they are not updated at once."
 ```
 
 ```quiz
@@ -492,13 +492,13 @@ question: What is a MySQL multi-valued index?
 options:
   - text: "A B-tree with one entry per element of an array produced by an expression"
     correct: true
-    explain: "Several entries point at the same row, which gets the same effect from the other direction."
+    why: "Several entries point at the same row, which gets the same effect from the other direction."
   - text: "An inverted index equivalent to GIN"
-    explain: "MySQL has no inverted index for JSON; the catalog reports this one as a B-tree."
+    why: "MySQL has no inverted index for JSON; the catalog reports this one as a B-tree."
   - text: "An index that may hold several columns of different types"
-    explain: "That is an ordinary multicolumn index."
+    why: "That is an ordinary multicolumn index."
   - text: "A full-text index over the JSON document"
-    explain: "Full text is a separate index type with its own syntax."
+    why: "Full text is a separate index type with its own syntax."
 ```
 
 ```mistakes

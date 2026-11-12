@@ -1,0 +1,596 @@
+#!/bin/sh
+# office-lab [desks|built|services|secured|watched] | office-lab break FAULT: the capstone's office,
+# made in the lab machine its lessons and setups boot, as it stands at the start of a lesson. Each
+# of the three machines has its part: lab1 is gw, the office's router; lab2 is www, the web server;
+# lab3 is ops, which keeps the files, the logs and the backups. Run it on all three.
+#
+# The plan the first lesson writes: the office's block is 10.20.0.0/22. The LAN is 10.20.0.0/24 on
+# gw's bridge lan0, with gw at .1 and DHCP handing out .100 to .199; 10.20.3.0/24 is the admin VPN,
+# WireGuard with gw at .1 as its hub, www at .2 and ops at .3. The zone is office.test, served by
+# dnsmasq on gw. The provider's network between the machines, 10.200.0.0/16, carries none of the
+# office's addresses, so each machine gets an unreachable route for 10.20.0.0/22, which its own
+# narrower routes go past: a packet for the office sent before its route is there stops here
+# rather than leaving through the node.
+#
+#   desks     what the office has before anyone configures it. gw: the bridge lan0, with no
+#             address, and two desks on it, the network namespaces pc1 and pc2, each with one NIC,
+#             enp1s0 and enp2s0, no address and DHCP clients' files of their own in /etc/netns;
+#             forwarding off, as a stock Ubuntu starts. ops: two disks, tmpfs each, as an export
+#             needs a filesystem NFS can hand out handles for: /srv/export with the website in
+#             /srv/export/www, and /srv/backup, empty
+#   built     the network lesson's end: gw's address on lan0, forwarding, masquerading in
+#             /etc/nftables.conf, dnsmasq handing out addresses and answering for office.test,
+#             both desks with a lease; www and ops asking gw for names
+#   services  the services lesson's end: ops exports the website over NFSv4 to www, keeps the
+#             office's CA and takes logs on TCP 514; www mounts the website, serves it with a
+#             backend behind nginx on HTTPS and sends its logs to ops, as gw does
+#   secured   the security lesson's end: a firewall on each machine that allows only the plan's
+#             traffic, the admin VPN, SSH over it with keys only, and learner's key on gw
+#   watched   the last lesson's start: ops backs up the website and the logs with restic every
+#             night, rotates the logs and checks every minute that the website answers
+#   break F   puts fault F into a machine at watched: on gw dhcp, dns or nat; on www backend,
+#             cert or vpn; on ops export or logs
+#
+# The keys and certificates are the lab's own, the same in every lab, in /usr/local/lib/lab/office:
+# printed in a course, so not secrets. The lessons make their own; the setups use these, as a
+# setup on one machine cannot reach another to move a file.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "office-lab: run it in the lab machine, as lab run /usr/local/lib/lab/office-lab does" >&2
+  exit 1
+}
+set -eu
+O=/usr/local/lib/lab/office
+usage() {
+  echo "usage: office-lab [desks|built|services|secured|watched] | office-lab break FAULT" >&2
+  exit 2
+}
+stage=${1:-desks}
+fault=
+case $stage in
+desks) level=1 ;;
+built) level=2 ;;
+services) level=3 ;;
+secured) level=4 ;;
+watched) level=5 ;;
+break)
+  level=5
+  fault=${2:-}
+  ;;
+*) usage ;;
+esac
+n=$(hostname)
+case $n in
+lab1) role=gw ;;
+lab2) role=www ;;
+lab3) role=ops ;;
+*)
+  echo "office-lab: runs in lab1, lab2 or lab3, and this is $n" >&2
+  exit 2
+  ;;
+esac
+if [ -n "$fault" ]; then
+  case $role:$fault in
+  gw:dhcp | gw:dns | gw:nat | www:backend | www:cert | www:vpn | ops:export | ops:logs) ;;
+  *)
+    echo "office-lab: no fault $fault on $role; gw has dhcp, dns and nat, www backend, cert and vpn, ops export and logs" >&2
+    exit 2
+    ;;
+  esac
+fi
+at() { [ "$level" -ge "$1" ]; }
+
+# a namespace and everything running in it, its DHCP client too, and its cable, which goes some
+# time after the namespace, and a new one of the same name would find the old one in its way
+gone() {
+  for ns in "$@"; do
+    pids=$(ip netns pids "$ns" 2>/dev/null) || continue
+    if [ -n "$pids" ]; then
+      # shellcheck disable=SC2086 # one PID a word
+      kill $pids 2>/dev/null || :
+      i=0
+      while [ -n "$(ip netns pids "$ns" 2>/dev/null)" ] && [ $i -lt 50 ]; do
+        sleep 0.1
+        i=$((i + 1))
+      done
+      # shellcheck disable=SC2046 # one PID a word
+      kill -9 $(ip netns pids "$ns" 2>/dev/null) 2>/dev/null || :
+    fi
+    ip link del "$ns" 2>/dev/null || :
+    ip netns del "$ns"
+    rm -rf "/etc/netns/$ns"
+  done
+}
+
+# a desk on lan0: name, NIC, MAC, with its own files for its DHCP clients, as dhcp-lab's are: an
+# empty resolv.conf for the client to write, and a dhclient.conf and dhcpcd.conf that send the
+# desk's name and keep its DNS servers to it. The machine's end of the cable is named after the desk
+desk() {
+  ip netns add "$1"
+  ip link add "$1" type veth peer name "$2" netns "$1"
+  ip -n "$1" link set "$2" address "$3"
+  ip link set "$1" master lan0 up
+  ip -n "$1" link set lo up
+  ip -n "$1" link set "$2" up
+  mkdir -p "/etc/netns/$1/dhcp"
+  : >"/etc/netns/$1/resolv.conf"
+  cp -a /etc/dhcp/dhclient.conf /etc/dhcp/debug /etc/dhcp/dhclient-enter-hooks.d /etc/dhcp/dhclient-exit-hooks.d \
+    "/etc/netns/$1/dhcp/"
+  rm -f "/etc/netns/$1/dhcp/dhclient-enter-hooks.d/resolved-enter" "/etc/netns/$1/dhcp/dhclient-exit-hooks.d/resolved"
+  sed -i "s/^send host-name = gethostname();/send host-name \"$1\";/" "/etc/netns/$1/dhcp/dhclient.conf"
+  sed -e "s/^hostname$/hostname $1/" -e "s/^duid$/duid 00:03:00:01:$3/" /etc/dhcpcd.conf >"/etc/netns/$1/dhcpcd.conf"
+  printf '\n%s\n%s\n' "# this namespace's servers go into its own resolv.conf, not to the machine's" \
+    "env resolvconf=none" >>"/etc/netns/$1/dhcpcd.conf"
+}
+
+# a tmpfs at DIR of SIZE, unless DIR is a mount already
+disk() {
+  mkdir -p "$1"
+  mountpoint -q "$1" || mount -t tmpfs -o "size=$2,mode=755" "$3" "$1"
+}
+
+# FILE MODE: standard input into FILE, with MODE, root's
+put() {
+  mkdir -p "$(dirname "$1")"
+  cat >"$1"
+  chmod "$2" "$1"
+}
+
+# restart UNIT, every time this script runs: systemd refuses a sixth start of a unit inside ten
+# seconds, and a fault put in and mended at once restarts the same few units that often
+restart() {
+  systemctl reset-failed "$1" 2>/dev/null || :
+  systemctl restart "$1"
+}
+
+# wait until COMMAND succeeds, for up to 20 seconds, or say what did not happen
+until_ok() {
+  what=$1
+  shift
+  i=0
+  until "$@" >/dev/null 2>&1; do
+    i=$((i + 1))
+    if [ $i -gt 200 ]; then
+      echo "office-lab: $what after 20 seconds" >&2
+      return 1
+    fi
+    sleep 0.1
+  done
+}
+
+ip route replace unreachable 10.20.0.0/22
+# Docker loads br_netfilter in the node's kernel, which would pass what lan0 switches through the
+# IP hooks as if gw routed it; a router has no such module. A kernel without it has none
+if [ -d /proc/sys/net/bridge ]; then
+  sysctl -qw net.bridge.bridge-nf-call-iptables=0 net.bridge.bridge-nf-call-ip6tables=0 net.bridge.bridge-nf-call-arptables=0
+fi
+
+# ---- desks
+case $role in
+gw)
+  gone pc1 pc2
+  rm -f /var/lib/dhcp/dhclient*.leases /var/lib/dhcpcd/*.lease /var/lib/dhcpcd/*.lease6 /run/dhclient*.pid
+  ip link show lan0 >/dev/null 2>&1 || ip link add lan0 address 52:54:00:00:20:fe type bridge
+  ip link set lan0 up
+  desk pc1 enp1s0 52:54:00:00:20:01
+  desk pc2 enp2s0 52:54:00:00:20:02
+  # the machine's network copies its IPv4 settings from the first one the kernel made, where the
+  # machine that runs the sandbox turned forwarding on; an Ubuntu machine starts with it off, as
+  # nat-lab router says
+  printf '%s\n' '# office-lab: the kernel'"'"'s default, which a stock Ubuntu machine starts with' \
+    'net.ipv4.ip_forward = 0' >/usr/lib/sysctl.d/10-office-lab.conf
+  /usr/lib/systemd/systemd-sysctl --prefix=net.ipv4.ip_forward
+  ;;
+ops)
+  disk /srv/export 64m export
+  disk /srv/backup 64m backup
+  mkdir -p /srv/export/www
+  put /srv/export/www/index.html 644 <<'EOF'
+<!doctype html>
+<title>The office</title>
+<h1>The office</h1>
+<p>Open Monday to Friday, nine to five. See <a href="team.html">the team</a>.</p>
+EOF
+  put /srv/export/www/team.html 644 <<'EOF'
+<!doctype html>
+<title>The team</title>
+<h1>The team</h1>
+<p>Four people, two desks and one coffee machine.</p>
+EOF
+  put /srv/export/www/robots.txt 644 <<'EOF'
+User-agent: *
+Disallow:
+EOF
+  ;;
+esac
+at 2 || exit 0
+
+# ---- built
+if [ "$role" = gw ]; then
+  put /etc/systemd/network/20-lan0.network 644 <<'EOF'
+[Match]
+Name=lan0
+
+[Network]
+Address=10.20.0.1/24
+ConfigureWithoutCarrier=yes
+EOF
+  networkctl reload
+  until_ok "lan0 has no 10.20.0.1" sh -c 'ip -4 -br addr show lan0 | grep -q 10.20.0.1/24'
+  put /etc/sysctl.d/90-router.conf 644 <<'EOF'
+# gw routes between the office LAN and the provider
+net.ipv4.ip_forward = 1
+EOF
+  sysctl -q -p /etc/sysctl.d/90-router.conf
+  put /etc/nftables.conf 755 <<'EOF'
+#!/usr/sbin/nft -f
+flush ruleset
+
+table ip nat {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "host0" ip saddr 10.20.0.0/24 masquerade
+	}
+}
+EOF
+  systemctl enable -q --now nftables
+  nft -f /etc/nftables.conf
+  put /etc/dnsmasq.d/office.conf 644 <<'EOF'
+# the office's DHCP and DNS: the LAN's addresses, and the names in office.test
+interface=lan0
+interface=host0
+bind-interfaces
+no-resolv
+domain=office.test
+local=/office.test/
+expand-hosts
+dhcp-authoritative
+dhcp-range=lan0,10.20.0.100,10.20.0.199,12h
+dhcp-option=lan0,option:router,10.20.0.1
+dhcp-option=lan0,option:dns-server,10.20.0.1
+host-record=gw.office.test,10.20.0.1
+host-record=www.office.test,10.200.2.2
+host-record=ops.office.test,10.200.3.2
+EOF
+  systemctl enable -q dnsmasq
+  restart dnsmasq
+  printf 'nameserver 127.0.0.1\nsearch office.test\n' >/etc/resolv.conf
+  for d in pc1:enp1s0 pc2:enp2s0; do
+    ip netns exec "${d%:*}" dhclient -1 "${d#*:}" >/dev/null 2>&1 \
+      || echo "office-lab: ${d%:*} got no lease" >&2
+  done
+else
+  printf 'nameserver 10.200.1.2\nsearch office.test\n' >/etc/resolv.conf
+fi
+at 3 || exit 0
+
+# ---- services
+trust() {
+  cp "$O/ca.crt" /usr/local/share/ca-certificates/office-ca.crt
+  update-ca-certificates >/dev/null 2>&1
+}
+forward() {
+  put /etc/rsyslog.d/90-forward.conf 644 <<'EOF'
+# everything to ops, over TCP, kept on disk while ops is away
+*.* action(type="omfwd" target="ops.office.test" port="514" protocol="tcp"
+           queue.type="LinkedList" queue.filename="forward" queue.saveOnShutdown="on"
+           action.resumeRetryCount="-1")
+EOF
+  systemctl enable -q rsyslog
+  restart rsyslog
+}
+case $role in
+gw)
+  trust
+  forward
+  ;;
+ops)
+  trust
+  put /etc/exports 644 <<'EOF'
+# the export disk, to www only, read-only, as the top of what NFSv4 shows it: www mounts ops:/www
+/srv/export 10.200.2.2(ro,fsid=0,no_subtree_check)
+EOF
+  systemctl enable -q nfs-server
+  restart nfs-server
+  install -d -m 700 /etc/office-ca
+  cp "$O/ca.key" "$O/ca.crt" /etc/office-ca/
+  chmod 600 /etc/office-ca/ca.key
+  install -d -o syslog -g adm -m 755 /var/log/remote
+  put /etc/rsyslog.d/10-remote.conf 644 <<'EOF'
+# logs from the office's machines, over TCP, one file a machine
+module(load="imtcp")
+template(name="perhost" type="string" string="/var/log/remote/%HOSTNAME:::secpath-replace%.log")
+ruleset(name="remote") {
+    action(type="omfile" dynaFile="perhost")
+}
+input(type="imtcp" port="514" ruleset="remote")
+EOF
+  systemctl enable -q rsyslog
+  restart rsyslog
+  ;;
+www)
+  trust
+  install -d -m 755 /etc/ssl/office
+  cp "$O/www.crt" /etc/ssl/office/www.crt
+  install -m 600 "$O/www.key" /etc/ssl/office/www.key
+  # mounted at boot once the network is up; soft, so a request ops doesn't answer fails once
+  # timeo and retrans run out, instead of waiting for ever. A lab machine has no automounts
+  mkdir -p /srv/www
+  grep -q ' /srv/www ' /etc/fstab 2>/dev/null \
+    || echo 'ops.office.test:/www /srv/www nfs4 ro,soft,timeo=30,retrans=2,_netdev,nofail 0 0' >>/etc/fstab
+  systemctl daemon-reload
+  systemctl start srv-www.mount
+  put /etc/systemd/system/office-site.service 644 <<'EOF'
+[Unit]
+Description=The office's website, the backend nginx sends requests to
+RequiresMountsFor=/srv/www
+
+[Service]
+ExecStart=/usr/bin/python3 -m http.server 8080 --bind 127.0.0.1 --directory /srv/www
+DynamicUser=yes
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+EOF
+  systemctl daemon-reload
+  systemctl enable -q --now office-site
+  rm -f /etc/nginx/sites-enabled/default
+  put /etc/nginx/sites-available/office 644 <<'EOF'
+server {
+    listen 80;
+    server_name www.office.test;
+    return 301 https://$host$request_uri;
+}
+
+server {
+    listen 443 ssl;
+    server_name www.office.test;
+    ssl_certificate     /etc/ssl/office/www.crt;
+    ssl_certificate_key /etc/ssl/office/www.key;
+    access_log syslog:server=unix:/dev/log,tag=nginx,nohostname;
+
+    location / {
+        proxy_pass http://127.0.0.1:8080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+}
+EOF
+  ln -sf ../sites-available/office /etc/nginx/sites-enabled/office
+  systemctl enable -q nginx
+  restart nginx
+  forward
+  ;;
+esac
+at 4 || exit 0
+
+# ---- secured
+peer() { printf '\n[Peer]\nPublicKey = %s\nAllowedIPs = %s\n' "$1" "$2"; }
+wgold=$(cat /etc/wireguard/wg0.conf 2>/dev/null || :)
+case $role in
+gw)
+  put /etc/nftables.conf 755 <<'EOF'
+#!/usr/sbin/nft -f
+flush ruleset
+
+table ip nat {
+	chain postrouting {
+		type nat hook postrouting priority srcnat; policy accept;
+		oifname "host0" ip saddr 10.20.0.0/24 masquerade
+	}
+}
+
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		ct state invalid drop
+		meta l4proto { icmp, ipv6-icmp } accept
+		iifname "lan0" udp dport { 53, 67 } accept
+		iifname "lan0" tcp dport 53 accept
+		iifname "host0" ip saddr { 10.200.2.2, 10.200.3.2 } meta l4proto { tcp, udp } th dport 53 accept
+		iifname "host0" udp dport 51820 accept
+		iifname "wg0" tcp dport 22 accept
+	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+		ct state established,related accept
+		ct state invalid drop
+		iifname "lan0" oifname "host0" accept
+		iifname "wg0" oifname "wg0" accept
+	}
+}
+EOF
+  {
+    printf '[Interface]\nAddress = 10.20.3.1/24\nListenPort = 51820\nPrivateKey = %s\n' "$(cat "$O/gw.wg")"
+    peer "$(cat "$O/www.wg.pub")" 10.20.3.2/32
+    peer "$(cat "$O/ops.wg.pub")" 10.20.3.3/32
+  } | put /etc/wireguard/wg0.conf 600
+  install -d -o learner -g learner -m 700 /home/learner/.ssh
+  install -o learner -g learner -m 600 "$O/learner.key" /home/learner/.ssh/id_ed25519
+  install -o learner -g learner -m 644 "$O/learner.key.pub" /home/learner/.ssh/id_ed25519.pub
+  printf '%s\n' 'Host www' '    HostName 10.20.3.2' 'Host ops' '    HostName 10.20.3.3' \
+    'Host www ops' '    StrictHostKeyChecking accept-new' | install -o learner -g learner -m 644 /dev/stdin /home/learner/.ssh/config
+  ;;
+www | ops)
+  if [ "$role" = www ]; then
+    a=2 open='tcp dport { 80, 443 } accept'
+  else
+    a=3 open='ip saddr 10.200.2.2 tcp dport 2049 accept
+		ip saddr { 10.200.1.2, 10.200.2.2 } tcp dport 514 accept'
+  fi
+  put /etc/nftables.conf 755 <<EOF
+#!/usr/sbin/nft -f
+flush ruleset
+
+table inet filter {
+	chain input {
+		type filter hook input priority filter; policy drop;
+		iif "lo" accept
+		ct state established,related accept
+		ct state invalid drop
+		meta l4proto { icmp, ipv6-icmp } accept
+		$open
+		iifname "wg0" tcp dport 22 accept
+	}
+}
+EOF
+  {
+    printf '[Interface]\nAddress = 10.20.3.%s/24\nPrivateKey = %s\n' "$a" "$(cat "$O/$role.wg")"
+    peer "$(cat "$O/gw.wg.pub")" 10.20.3.0/24
+    printf 'Endpoint = 10.200.1.2:51820\nPersistentKeepalive = 25\n'
+  } | put /etc/wireguard/wg0.conf 600
+  install -d -o learner -g learner -m 700 /home/learner/.ssh
+  install -o learner -g learner -m 600 "$O/learner.key.pub" /home/learner/.ssh/authorized_keys
+  ;;
+esac
+systemctl enable -q --now nftables
+nft -f /etc/nftables.conf
+put /etc/ssh/sshd_config.d/10-office.conf 644 <<'EOF'
+# keys only, and no one logs in as root
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+PermitRootLogin no
+EOF
+systemctl enable -q --now ssh
+systemctl enable -q wg-quick@wg0
+# a VPN already up with this configuration is left alone: a new wg0 knows no peer's address
+# until the peer next sends it a handshake, which can take half a minute
+if [ "$wgold" != "$(cat /etc/wireguard/wg0.conf)" ] || ! ip link show wg0 >/dev/null 2>&1; then
+  restart wg-quick@wg0
+fi
+at 5 || exit 0
+
+# ---- watched
+if [ "$role" = ops ]; then
+  install -d -m 700 /etc/restic
+  [ -s /etc/restic/password ] || printf '%s\n' 'the lab backup password' | put /etc/restic/password 600
+  [ -f /srv/backup/restic/config ] \
+    || restic -q -r /srv/backup/restic --password-file /etc/restic/password init >/dev/null
+  put /etc/systemd/system/office-backup.service 644 <<'EOF'
+[Unit]
+Description=Back up the website and the office's logs to /srv/backup
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/restic -r /srv/backup/restic --password-file /etc/restic/password backup --tag nightly /srv/export/www /var/log/remote
+ExecStart=/usr/bin/restic -r /srv/backup/restic --password-file /etc/restic/password forget --tag nightly --keep-daily 7 --keep-weekly 4 --prune
+EOF
+  put /etc/systemd/system/office-backup.timer 644 <<'EOF'
+[Unit]
+Description=Back up the office every night
+
+[Timer]
+OnCalendar=*-*-* 02:00
+Persistent=true
+RandomizedDelaySec=15m
+
+[Install]
+WantedBy=timers.target
+EOF
+  put /etc/logrotate.d/remote 644 <<'EOF'
+/var/log/remote/*.log {
+    daily
+    rotate 14
+    compress
+    delaycompress
+    missingok
+    notifempty
+    sharedscripts
+    postrotate
+        /usr/lib/rsyslog/rsyslog-rotate
+    endscript
+}
+EOF
+  put /usr/local/bin/check-office 755 <<'EOF'
+#!/bin/sh
+# check-office: does each of the office's services answer? One line a service, and a failure if one does not
+bad=0
+check() {
+  if "$@" >/dev/null 2>&1; then echo "ok    $what"; else echo "FAIL  $what"; bad=1; fi
+}
+what="dns: gw answers for www.office.test"
+check sh -c 'dig +short +time=2 +tries=1 @10.200.1.2 www.office.test | grep -qx 10.200.2.2'
+what="web: https://www.office.test/ answers 200"
+check curl -fsS --max-time 5 -o /dev/null https://www.office.test/
+what="nfs: the website is exported"
+check sh -c 'exportfs -s | grep -q "^/srv/export "'
+what="logs: rsyslog listens on 514"
+check sh -c 'ss -Hltn "sport = :514" | grep -q .'
+exit $bad
+EOF
+  put /etc/systemd/system/check-office.service 644 <<'EOF'
+[Unit]
+Description=Check that the office's services answer
+OnFailure=office-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/check-office
+EOF
+  put /etc/systemd/system/check-office.timer 644 <<'EOF'
+[Unit]
+Description=Check the office's services every minute
+
+[Timer]
+OnBootSec=1min
+OnUnitActiveSec=1min
+
+[Install]
+WantedBy=timers.target
+EOF
+  put /etc/systemd/system/office-alert@.service 644 <<'EOF'
+[Unit]
+Description=Tell the admins that %i failed
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/logger -p daemon.alert -t office-alert "%i failed: see journalctl -u %i"
+EOF
+  systemctl daemon-reload
+  systemctl enable -q --now office-backup.timer check-office.timer logrotate.timer
+fi
+[ -n "$fault" ] || exit 0
+
+# ---- break
+case $fault in
+dhcp)
+  sed -i 's/^dhcp-range=lan0,10.20.0.100,10.20.0.199,12h$/dhcp-range=lan0,10.20.1.100,10.20.1.199,12h/' /etc/dnsmasq.d/office.conf
+  restart dnsmasq
+  for d in pc1:enp1s0 pc2:enp2s0; do
+    ip netns exec "${d%:*}" dhclient -r "${d#*:}" >/dev/null 2>&1 || :
+    ip -n "${d%:*}" addr flush dev "${d#*:}"
+  done
+  ;;
+dns)
+  sed -i 's/^host-record=www.office.test,10.200.2.2$/host-record=www.office.test,10.200.2.20/' /etc/dnsmasq.d/office.conf
+  restart dnsmasq
+  ;;
+nat)
+  sed -i 's/oifname "host0" ip saddr 10.20.0.0\/24 masquerade/oifname "eth0" ip saddr 10.20.0.0\/24 masquerade/' /etc/nftables.conf
+  nft -f /etc/nftables.conf
+  ;;
+backend)
+  systemctl disable -q --now office-site
+  ;;
+cert)
+  cp "$O/www-expired.crt" /etc/ssl/office/www.crt
+  restart nginx
+  ;;
+vpn)
+  sed -i 's/^Endpoint = 10.200.1.2:51820$/Endpoint = 10.200.1.2:51280/' /etc/wireguard/wg0.conf
+  restart wg-quick@wg0
+  ;;
+export)
+  sed -i 's|^/srv/export 10.200.2.2(ro,fsid=0,no_subtree_check)$|/srv/export 10.200.2.20(ro,fsid=0,no_subtree_check)|' /etc/exports
+  exportfs -ra
+  ;;
+logs)
+  sed -i 's/tcp dport 514 accept/tcp dport 5514 accept/' /etc/nftables.conf
+  nft -f /etc/nftables.conf
+  # the senders' connections are established, which the firewall lets through: a restart ends them
+  restart rsyslog
+  ;;
+esac

@@ -946,7 +946,7 @@ question: A server nobody has configured reports one row in the parser catalogue
 options:
   - text: There are five kinds of dictionary, each implemented in C, and every dictionary anybody creates without writing C is one of those five with its options filled in
     correct: true
-    explain: A template is the code, a dictionary is a template plus its options, and a configuration is a mapping from a kind of token to a list of dictionaries. The thirty dictionaries on a stock server are almost all the snowball template with a different language, and the five templates are the real limit on what a dictionary can do.
+    why: A template is the code, a dictionary is a template plus its options, and a configuration is a mapping from a kind of token to a list of dictionaries. The thirty dictionaries on a stock server are almost all the snowball template with a different language, and the five templates are the real limit on what a dictionary can do.
   - text: Five of the thirty configurations are usable and the rest are samples
     why: Every one of the thirty configurations is usable. The five is the count of templates, which is a different catalogue.
   - text: There are five parsers to choose between and one of them is the default
@@ -960,7 +960,7 @@ question: Under the english configuration the lexize function answers an empty a
 options:
   - text: An empty array means the dictionary recognised the token as a stop word, and a null means it has nothing to say so the next dictionary in the list should be asked
     correct: true
-    explain: Those are two of the three answers a dictionary can give, the third being an array holding a lexeme. The distinction is the whole mechanism behind a chain of dictionaries, which is why an ispell or synonym dictionary needs the stemmer after it and a snowball dictionary is always last.
+    why: Those are two of the three answers a dictionary can give, the third being an array holding a lexeme. The distinction is the whole mechanism behind a chain of dictionaries, which is why an ispell or synonym dictionary needs the stemmer after it and a snowball dictionary is always last.
   - text: Both mean the token is not indexed, and the difference is only in how the function prints it
     why: The difference decides whether the next dictionary in the list is consulted. A stop word stops the chain and an unknown word continues it.
   - text: The null means the dictionary raised an error that the function swallowed
@@ -974,7 +974,7 @@ question: A configuration is copied from english and the mapping for ASCII words
 options:
   - text: The words are no longer stemmed, and the stop words are no longer dropped, because the simple dictionary has no stop word list
     correct: true
-    explain: Stemming and stop words are both the snowball dictionary's job, so replacing it gives up both. Keeping the stop words out means listing the stemmer after whatever comes first, which is why almost every chain in practice ends in a snowball dictionary.
+    why: Stemming and stop words are both the snowball dictionary's job, so replacing it gives up both. Keeping the stop words out means listing the stemmer after whatever comes first, which is why almost every chain in practice ends in a snowball dictionary.
   - text: The positions are no longer recorded, because the simple dictionary does not report them
     why: Positions come from the parser and the conversion function rather than from the dictionary. Every lexeme still has one.
   - text: The weights become the default on every position
@@ -988,7 +988,7 @@ question: Under the french configuration the lexize function answers an empty ar
 options:
   - text: The stop list is checked against the token as it was written, and only a token that survives the check is handed to the stemmer
     correct: true
-    explain: The word in the list was recognised as a stop word before any stemming happened, and the plural was not in the list so it reached the stemmer and came out as the stem, which happens to be the stop word. A stop list that holds only one form of a word lets the other forms through as searchable lexemes, and the fix is to add the forms to the list rather than to expect the stemmer to run first.
+    why: The word in the list was recognised as a stop word before any stemming happened, and the plural was not in the list so it reached the stemmer and came out as the stem, which happens to be the stop word. A stop list that holds only one form of a word lets the other forms through as searchable lexemes, and the fix is to add the forms to the list rather than to expect the stemmer to run first.
   - text: The stemmer runs first and the stop list is then checked against the stem, which is why the plural was dropped
     why: The plural was not dropped. It came back as a lexeme, which is only possible if the stop list was checked before the stemmer.
   - text: The two words are in different stop lists, one for singulars and one for plurals
@@ -1002,7 +1002,7 @@ question: A snowball dictionary is created with a stopwords option naming a file
 options:
   - text: Naming a stop word file replaces the language's own list rather than adding to it
     correct: true
-    explain: The dictionary has exactly the words in the file and no others, so a custom list has to contain every word that is to be dropped. In practice that means starting from a copy of the shipped file for the language and adding to it, since the English list alone holds a hundred and twenty seven words.
+    why: The dictionary has exactly the words in the file and no others, so a custom list has to contain every word that is to be dropped. In practice that means starting from a copy of the shipped file for the language and adding to it, since the English list alone holds a hundred and twenty seven words.
   - text: The file was created after the dictionary, so the language list is still being used for the older words
     why: The file is read when the dictionary is used rather than once at creation, and the two words from it were dropped, so it is in effect.
   - text: The word the is kept because it is shorter than the minimum length the dictionary indexes
@@ -1016,7 +1016,7 @@ question: A configuration has its mapping for the email kind of token dropped. A
 options:
   - text: A kind of token with no mapping produces its tokens and indexes nothing, silently, which looks exactly like a parser that does not recognise them
     correct: true
-    explain: The debug function shows the kind of token and the token itself with an empty dictionary column, which is the only way to tell the two situations apart. Nothing in the vector, the query or any error message says that a kind of token has been dropped from the configuration.
+    why: The debug function shows the kind of token and the token itself with an empty dictionary column, which is the only way to tell the two situations apart. Nothing in the vector, the query or any error message says that a kind of token has been dropped from the configuration.
   - text: The parser stops producing that kind of token once no dictionary wants it
     why: The debug function still reports the token with its kind. The parser does not know what the configuration maps.
   - text: Dropping the mapping is an error that was suppressed because the clause for a missing mapping was used
@@ -1030,7 +1030,7 @@ question: Under a configuration with a thesaurus dictionary, the sentence supern
 options:
   - text: The thesaurus replaced two tokens with one lexeme, and the two tokens it consumed took one position between them
     correct: true
-    explain: A thesaurus is the only one of the five kinds of dictionary that sees more than one token at a time, and replacing a phrase with a shorter one is what shifts everything after it. That is worth knowing before a phrase query or a distance query is written against a column built with a thesaurus, because the distances are not the distances in the original text.
+    why: A thesaurus is the only one of the five kinds of dictionary that sees more than one token at a time, and replacing a phrase with a shorter one is what shifts everything after it. That is worth knowing before a phrase query or a distance query is written against a column built with a thesaurus, because the distances are not the distances in the original text.
   - text: The thesaurus dropped a stop word that the english configuration kept
     why: Both configurations drop the same stop word, which is why the english vector has bright at four rather than five.
   - text: The thesaurus dictionary does not record positions, so the server renumbered them
@@ -1044,7 +1044,7 @@ question: Creating a GIN index on the one argument form of to_tsvector over a co
 options:
   - text: The one argument form reads a setting to find its configuration, which makes it stable rather than immutable, so the configuration has to be named as a first argument
     correct: true
-    explain: The catalogue shows three one argument forms marked stable and three two argument forms marked immutable. A setting can change between sessions, so an index built on a function that reads one could disagree with the table. Naming the configuration makes the expression immutable, and the stored index definition then shows the name resolved to the type that holds a configuration reference.
+    why: The catalogue shows three one argument forms marked stable and three two argument forms marked immutable. A setting can change between sessions, so an index built on a function that reads one could disagree with the table. Naming the configuration makes the expression immutable, and the stored index definition then shows the name resolved to the type that holds a configuration reference.
   - text: GIN indexes cannot be built on expressions at all, only on plain columns
     why: A GIN index on an expression is the normal way to index a document column. The two argument form builds one successfully.
   - text: The column needs a cast to the vector type before the index will accept it
@@ -1058,7 +1058,7 @@ question: In MySQL the stop word table is a dynamic variable while the minimum w
 options:
   - text: The stop words can be changed and the index rebuilt, but the other two need a server restart as well as a rebuild of every full text index in the instance
     correct: true
-    explain: A compiled variable cannot be set for a session at all, and the refusal is an error rather than a warning. Both of them are also instance wide rather than per index, which is the practical difference from a configuration that is named in each call, and it is why a MySQL schema usually lives with the defaults.
+    why: A compiled variable cannot be set for a session at all, and the refusal is an error rather than a warning. Both of them are also instance wide rather than per index, which is the practical difference from a configuration that is named in each call, and it is why a MySQL schema usually lives with the defaults.
   - text: All three can be set per session, and the compiled source only describes where the default came from
     why: Setting the minimum word length for a session is refused outright with an error saying the variable is read only.
   - text: All three are read when the index is created, so a rebuild is enough for any of them
@@ -1071,7 +1071,6 @@ options:
 id: p-cd-catalogues
 title: "The four catalogues and what a dictionary answers"
 folder: /home/learner/lab/text-config
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-config
   cd /home/learner/lab/text-config
@@ -1171,7 +1170,6 @@ checks:
 id: p-cd-building
 title: "Building a configuration and chaining dictionaries"
 folder: /home/learner/lab/text-dicts
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-dicts
   cd /home/learner/lab/text-dicts
@@ -1264,7 +1262,6 @@ checks:
 id: p-cd-tokenizers
 title: "Naming the configuration, and the same choices in the other two engines"
 folder: /home/learner/lab/text-tokenizers
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-tokenizers
   cd /home/learner/lab/text-tokenizers

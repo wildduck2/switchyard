@@ -1306,7 +1306,6 @@ practical:
           expect: |
             pg_restore: error: table "nosuch" not found
             exit 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-br/one
         rm -f magic.txt prepared.txt indexes.txt strict.txt
@@ -1376,7 +1375,6 @@ practical:
           expect: |
             0
             2
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-br/two
         rm -f roles.txt without.txt with.txt nopw.txt g.dump g.sql gnp.sql plain.sql
@@ -1459,7 +1457,6 @@ practical:
           expect: |
             pg_verifybackup: error: "PG_VERSION" has size 1 on disk but size 3 in the manifest
             exit 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-br/three
         rm -f label.txt good.txt broken.txt sizes.txt
@@ -1533,7 +1530,6 @@ practical:
           expect: |
             failing
             recovered
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-br/four
         rm -f combined.txt rows.txt prune.txt monitor.txt

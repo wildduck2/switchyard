@@ -749,7 +749,7 @@ question: What makes a file an upgrade script rather than a script for creating 
 options:
   - text: Its name, which carries two versions separated by a double dash rather than one
     correct: true
-    explain: Nothing inside the file says which kind it is, and nothing in the makefile distinguishes them. The server reads the names and works out which steps exist.
+    why: Nothing inside the file says which kind it is, and nothing in the makefile distinguishes them. The server reads the names and works out which steps exist.
   - text: A line in the control file listing the upgrade scripts
     why: The control file names a default version and nothing else about the scripts. Adding a file to the directory is the whole of declaring a step.
   - text: The guard on its first line, which names the alter statement
@@ -763,7 +763,7 @@ question: Where does the server get the list of versions an extension offers?
 options:
   - text: From the names of the script files in the extension directory, so a version exists when a file leads to it
     correct: true
-    explain: It is a directory listing, which is why the three vtag files produce three versions and why installing another file changes the answer with nothing restarted.
+    why: It is a directory listing, which is why the three vtag files produce three versions and why installing another file changes the answer with nothing restarted.
   - text: From a list in the control file
     why: The control file names one version, the default. The other two in this lesson appear only because two upgrade scripts lead to them.
   - text: From a catalog table that the install populates
@@ -777,7 +777,7 @@ question: The control file says the default version is 1.2 and there is no scrip
 options:
   - text: Runs the script for 1.0 and then both upgrade scripts in order, leaving the extension at 1.2
     correct: true
-    explain: The trace table ends with three rows, one per script. There is one definition of what 1.2 looks like and two routes to it.
+    why: The trace table ends with three rows, one per script. There is one definition of what 1.2 looks like and two routes to it.
   - text: Refuses, because the default version has no script
     why: A version is reachable when a chain of file names leads to it, and creating is allowed at any reachable version.
   - text: Creates version 1.0 and leaves the version at 1.0
@@ -791,7 +791,7 @@ question: An extension has versions called a, b and c. What does that tell you a
 options:
   - text: It does not compare them at all, since a version is a name and the only ordering is the one the file names describe
     correct: true
-    explain: There is no parsing of version numbers anywhere. The server looks for a chain of file names, which is why names with no numbers in them work exactly as well.
+    why: There is no parsing of version numbers anywhere. The server looks for a chain of file names, which is why names with no numbers in them work exactly as well.
   - text: It sorts them as text, so a is before b
     why: Nothing sorts them. A step from a to b exists because a file is named that way, and a step from b to a would exist if somebody wrote one.
   - text: Such an extension is accepted but cannot be upgraded
@@ -805,7 +805,7 @@ question: An upgrade script creates a function and then hits an error. What is l
 options:
   - text: Nothing from the script, since an update runs in one transaction, and the version is still the one it started from
     correct: true
-    explain: The version did not move, the function count did not change, and the function the script created does not exist. A failed upgrade costs you the time and nothing else.
+    why: The version did not move, the function count did not change, and the function the script created does not exist. A failed upgrade costs you the time and nothing else.
   - text: The function, with the version left at the old value
     why: The create and the error were in the same transaction, so the create was rolled back with everything else.
   - text: The function and the new version, with the rest of the script skipped
@@ -819,7 +819,7 @@ question: What is the difference between creating an extension that is already i
 options:
   - text: The create is refused outright, and the update is a notice followed by a successful statement
     correct: true
-    explain: Which is what makes the update form safe to run from a deployment script that does not know which version is out there.
+    why: Which is what makes the update form safe to run from a deployment script that does not know which version is out there.
   - text: Both are refused, with the same message
     why: The update prints a notice saying the version is already installed and then succeeds, doing nothing.
   - text: The create is read as an upgrade to the version it names
@@ -833,7 +833,7 @@ question: What does a requires line in a control file change?
 options:
   - text: The requirement is checked before the script runs, cascade will install the missing extension, and a dependency row then stops the required extension from being dropped
     correct: true
-    explain: Three consequences from one line, and the third is the one people meet later, when a drop they expected to work is refused.
+    why: Three consequences from one line, and the third is the one people meet later, when a drop they expected to work is refused.
   - text: It makes the required extension's objects members of this extension too
     why: Membership is per object and per extension. The required extension keeps its own members, which is why dropping it with cascade removes the dependent extension rather than the objects.
   - text: It installs the required extension automatically
@@ -847,7 +847,7 @@ question: A script requires another extension that lives in a schema on nobody's
 options:
   - text: While a script runs, the schemas of the extensions it requires are on the search path, and the reference is resolved and stored qualified at that moment
     correct: true
-    explain: The stored body names the function with its schema, which nothing in the script did. What is stored is not what you wrote, which is why it keeps working afterwards.
+    why: The stored body names the function with its schema, which nothing in the script did. What is stored is not what you wrote, which is why it keeps working afterwards.
   - text: The server resolves the name again each time the function is called
     why: Then it would fail after the script finished, since the schema is on nobody's path. Resolution happened once.
   - text: Requiring an extension puts its schema on the path permanently
@@ -861,7 +861,7 @@ question: What does the relocatable flag in a control file promise?
 options:
   - text: That no object in the extension refers to its own schema by name, so the server may move every object into another schema
     correct: true
-    explain: The server moves the objects itself and cannot check the promise, which makes relocatable a claim about your own script, exactly like the trusted flag.
+    why: The server moves the objects itself and cannot check the promise, which makes relocatable a claim about your own script, exactly like the trusted flag.
   - text: That the extension may be installed in any schema, but not moved afterwards
     why: Those are the two halves of one declaration. An extension that is not relocatable refuses both, and one that is allows both.
   - text: That the server will rewrite any reference to the old schema when it moves the objects
@@ -874,7 +874,6 @@ options:
 id: p-up-chain
 title: "A chain of upgrade scripts"
 folder: /home/learner/lab/up-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/up-1
   rm -f /home/learner/lab/up-1/files.txt /home/learner/lab/up-1/fresh.txt /home/learner/lab/up-1/steps.txt /home/learner/lab/up-1/paths.txt
@@ -1075,7 +1074,6 @@ checks:
 id: p-up-depends
 title: "One extension that needs another"
 folder: /home/learner/lab/up-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/up-2
   rm -f /home/learner/lab/up-2/dep.txt /home/learner/lab/up-2/cascade.txt /home/learner/lab/up-2/schema.txt /home/learner/lab/up-2/fail.txt
@@ -1295,7 +1293,6 @@ checks:
 id: p-up-schema
 title: "Moving an extension, and the other engines"
 folder: /home/learner/lab/up-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/up-3
   rm -f /home/learner/lab/up-3/move.txt /home/learner/lab/up-3/fixed.txt /home/learner/lab/up-3/engines.txt /home/learner/lab/up-3/clean.txt

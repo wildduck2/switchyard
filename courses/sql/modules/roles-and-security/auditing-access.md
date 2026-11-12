@@ -745,7 +745,7 @@ question: An audit has to answer who read which customer records. Which statemen
 options:
   - text: Only the one that logs everything, since the setting for modifications does not log a select at all
     correct: true
-    explain: The setting named for modifications logs inserts, updates and deletes, so a read leaves no line anywhere and the count of its occurrences in the log is zero.
+    why: The setting named for modifications logs inserts, updates and deletes, so a read leaves no line anywhere and the count of its occurrences in the log is zero.
   - text: The one for modifications, since a select of restricted data counts as access
     why: That setting logs data-changing statements only, and a select is not one.
   - text: Either, since the difference between them is only how much they write
@@ -759,7 +759,7 @@ question: An application does all its writing through functions. With everything
 options:
   - text: The call and nothing else, because the statements inside the body were never sent by a client
     correct: true
-    explain: The statement log records what clients send, so a function that changes twenty rows leaves one line naming the function and no record of what it did.
+    why: The statement log records what clients send, so a function that changes twenty rows leaves one line naming the function and no record of what it did.
   - text: The call and each statement the body ran, since logging is done by the executor
     why: A grep for the body's statement in the log returns zero.
   - text: Only the statements inside the body, since the call itself produced no rows
@@ -773,7 +773,7 @@ question: Two update statements with the same text ran, one changing three rows 
 options:
   - text: Two identical lines, because the log records what was asked rather than what happened
     correct: true
-    explain: The row counts went to the client in the command tag and were never written down, so a statement that found nothing and one that rewrote the table look the same in the log.
+    why: The row counts went to the client in the command tag and were never written down, so a statement that found nothing and one that rewrote the table look the same in the log.
   - text: Two lines with the row count appended to each
     why: The log line is the statement text, with no result in it.
   - text: One line, since the server collapses repeated statements
@@ -787,7 +787,7 @@ question: An audit trigger's function is refused on the audit table when the aud
 options:
   - text: Marking the function as a security definer so its body runs with the owner's privileges
     correct: true
-    explain: That is the only way to let a role write one audit row through a path it does not control, which is the point of an audit table the role cannot write to directly.
+    why: That is the only way to let a role write one audit row through a path it does not control, which is the point of an audit table the role cannot write to directly.
   - text: Granting the audited role insert on the audit table
     why: That works and defeats the purpose, since the role can then write its own audit rows and delete them.
   - text: Making the trigger a statement-level trigger instead of a row trigger
@@ -801,7 +801,7 @@ question: A role deletes a row inside a transaction and rolls it back. What does
 options:
   - text: A log line for the delete and no audit row, because the audit row was part of the transaction
     correct: true
-    explain: The log is written by the server as the statement runs and survives the rollback, while the trigger's row was undone with everything else the transaction did.
+    why: The log is written by the server as the statement runs and survives the rollback, while the trigger's row was undone with everything else the transaction did.
   - text: Both, since the trigger fired and the row was written
     why: The row was written and then rolled back with the change it was recording.
   - text: Neither, since nothing was committed
@@ -815,7 +815,7 @@ question: Reads have to be audited and the installation has no extensions. What 
 options:
   - text: Nothing, because there is no trigger that fires on a select
     correct: true
-    explain: A trigger is part of the write path, so the grammar has no select trigger and reads can only be audited by the statement log.
+    why: A trigger is part of the write path, so the grammar has no select trigger and reads can only be audited by the statement log.
   - text: A row trigger fires on a select if it is declared for each statement
     why: The statement level changes how often a trigger fires, not which commands it fires on.
   - text: A before trigger can see a read where an after trigger cannot
@@ -829,7 +829,7 @@ question: A role holding truncate empties an audited table. What does the row tr
 options:
   - text: Nothing, since a truncate is not a row operation and does not fire row triggers
     correct: true
-    explain: A statement-level trigger declared for truncate catches it and can record only that it happened, because there were no rows to pass it.
+    why: A statement-level trigger declared for truncate catches it and can record only that it happened, because there were no rows to pass it.
   - text: One row per row removed, as a delete would
     why: A truncate does not pass rows to a trigger, which is why it is fast.
   - text: One row naming the statement
@@ -843,7 +843,7 @@ question: Somebody has to be able to say which tables were created or altered la
 options:
   - text: An event trigger, which fires at the end of any data definition statement in the database
     correct: true
-    explain: It is created only by a superuser and is per database rather than per cluster, so a cluster with four databases needs four of them.
+    why: It is created only by a superuser and is per database rather than per cluster, so a cluster with four databases needs four of them.
   - text: A row trigger on the system catalog that holds the table list
     why: A trigger cannot be created on a system catalog.
   - text: The statement log, which records a create table like anything else
@@ -857,7 +857,7 @@ question: A MySQL audit trigger records the administrative account for a delete 
 options:
   - text: The trigger body runs as its definer, so the function naming the privilege-holding account returns the definer
     correct: true
-    explain: The other function names the account that connected and is not affected by the definer, which makes it the one an audit trigger has to use.
+    why: The other function names the account that connected and is not affected by the definer, which makes it the one an audit trigger has to use.
   - text: The application account has no privilege on the audit table, so the server substituted the owner
     why: A missing privilege would produce a refusal, not a different name in the row.
   - text: MySQL records the account that created the table being audited
@@ -870,7 +870,6 @@ options:
 id: au-log
 title: What the log says and does not say
 folder: /home/learner/lab/au-log
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-log
   rm -f /home/learner/lab/au-log/writes.txt /home/learner/lab/au-log/read.txt /home/learner/lab/au-log/inside.txt /home/learner/lab/au-log/conn.txt
@@ -951,7 +950,6 @@ checks:
 id: au-trigger
 title: The rows a trigger keeps and the one it loses
 folder: /home/learner/lab/au-trigger
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-trigger
   rm -f /home/learner/lab/au-trigger/denied.txt /home/learner/lab/au-trigger/rows.txt /home/learner/lab/au-trigger/gone.txt /home/learner/lab/au-trigger/trunc.txt
@@ -1034,7 +1032,6 @@ checks:
 id: au-who
 title: Who the audit row names
 folder: /home/learner/lab/au-who
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-who
   rm -f /home/learner/lab/au-who/actor.txt /home/learner/lab/au-who/ddl.txt /home/learner/lab/au-who/dml.txt /home/learner/lab/au-who/mysql.txt

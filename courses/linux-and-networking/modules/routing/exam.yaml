@@ -1,0 +1,551 @@
+id: routing-exam
+title: "[[routing]] exam: Routing"
+intro: |
+  The practical part asks you to find what stops a packet two routers away, to send a guest network out through a provider of its own, and to bring two networks together with BGP.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-rt-longest
+    question: 'The table holds `10.40.0.0/16 via 192.168.50.4 metric 10` and `10.40.9.0/24 via 192.168.50.6 metric 900`. Which route does a packet to 10.40.9.9 take?'
+    options:
+      - 'The /16 through 192.168.50.4, which has the lower metric'
+      - text: 'The /24 through 192.168.50.6: the longest prefix wins, and metrics only decide between routes with the same prefix'
+        correct: true
+      - 'Both, in turn'
+      - 'The default route, since two routes match'
+    explain: '`ip route get 10.40.9.9` shows the choice. A metric compares routes to the same prefix only, so the /16''s lower metric never counts here.'
+
+  - id: e-rt-unreachable
+    question: 'A router has `unreachable 10.67.0.0/16`, and a client sends a ping through it to 10.67.1.1. What does the client see?'
+    options:
+      - 'Nothing, until its own timeout'
+      - '`Packet filtered`'
+      - text: '`Destination Host Unreachable` at once, from the router'
+        correct: true
+      - '`Network is unreachable`, from its own kernel'
+    explain: 'Unreachable answers with ICMP code 1. `Packet filtered` is code 13, from a prohibit route, and silence is a blackhole''s answer.'
+
+  - id: e-rt-proto
+    question: '`ip route` shows `default via 192.168.50.1 dev eth0 proto dhcp src 192.168.50.10 metric 100`. What do `proto dhcp` and `src 192.168.50.10` say?'
+    options:
+      - text: 'A DHCP client added the route, and packets sent by it leave from 192.168.50.10 unless the program chose another source'
+        correct: true
+      - 'The route carries only packets from 192.168.50.10, and the DHCP server answers through it'
+      - 'A routing protocol called DHCP taught it, and 192.168.50.10 is the gateway''s own address'
+      - 'The kernel added it when the address came up, and 192.168.50.10 is the DHCP server'
+    explain: '`proto` records who added a route: `boot` for `ip route add`, `kernel` for the kernel''s own. Choosing a route by its source is a rule''s job, `ip rule add from`, not `src`''s.'
+
+  - id: e-rt-route-n
+    question: '`ip route` lists `blackhole 10.66.0.0/16` and `unreachable 10.67.0.0/16`. How does `route -n` show them?'
+    options:
+      - 'Both with the flag `!`'
+      - 'Neither: `route -n` shows only routes through a gateway'
+      - '10.66.0.0 with `!`, and 10.67.0.0 not at all'
+      - text: '10.67.0.0 with the flag `!`, and 10.66.0.0 as an ordinary route, `U`, to the interface `*`'
+        correct: true
+    explain: '`!` marks a rejecting route, unreachable or prohibit, which `route` cannot tell apart; it has no flag for a blackhole. `ip route` shows every type by name.'
+
+  - id: e-rbn-pmtu
+    question: '`tracepath -n 10.3.0.10` ends with `Resume: pmtu 1400 hops 3 back 3`. What does `pmtu 1400` say?'
+    options:
+      - 'Each hop took 1400 microseconds'
+      - text: 'The largest packet the whole path carries without breaking it up is 1400 bytes'
+        correct: true
+      - 'The sender''s own interface has an MTU of 1400'
+      - '1400 packets crossed the path'
+    explain: 'One link with a smaller MTU on the way sets the path MTU, whatever the sender''s own interface allows. `tracepath` finds it without root.'
+
+  - id: e-rbn-connect
+    question: '`h1` pings 10.3.0.10 and gets `ping: connect: Network is unreachable` at once. Where is the problem?'
+    options:
+      - 'On the router, which has forwarding off'
+      - 'On the far host, which has no route back'
+      - 'On the router, which has no route to 10.3.0.0/24'
+      - text: 'On `h1`: its own table has no route to 10.3.0.10, so no packet was sent'
+        correct: true
+    explain: 'A router with no route answers `Destination Net Unreachable`, from its own address, and one with forwarding off answers nothing at all.'
+
+  - id: e-rbn-rpf
+    question: 'Why does Ubuntu set `rp_filter` to 2, loose, and not 1, strict?'
+    options:
+      - text: 'Strict mode drops packets that arrive on one interface when the route back leaves by another, which is normal on a machine with two ways out'
+        correct: true
+      - 'Strict mode drops every forwarded packet'
+      - 'Loose mode is faster'
+      - 'Strict mode works for IPv6 only'
+    explain: 'Loose mode only asks that some route back to the source exists. Strict mode forwards as usual; it only checks the way back.'
+
+  - id: e-gw-backup
+    question: 'A host has two default routes, metric 100 through `ga` and metric 200 through `gb`. `ga` stops answering, and its link stays up. What happens?'
+    options:
+      - 'Traffic moves to `gb` after a few seconds'
+      - 'Traffic is shared between the two'
+      - text: 'Traffic still goes to `ga` and is lost: the kernel does not test gateways'
+        correct: true
+      - 'The kernel deletes the route through `ga`'
+    explain: 'Only a lost carrier, with `ignore_routes_with_linkdown` on, moves traffic by itself. A silent gateway needs something that tests the path and changes the routes.'
+
+  - id: e-gw-exists
+    question: '`ip route` already has `default via 192.168.10.1 dev eth0`. `sudo ip route add default via 192.168.20.1` answers `RTNETLINK answers: File exists`. Why?'
+    options:
+      - text: 'There is already a default route with the same metric, 0: a second one needs another metric, or `replace` to change the first'
+        correct: true
+      - 'The gateway 192.168.20.1 is already in the neighbour table'
+      - 'A machine can have only one default route'
+      - '192.168.20.1 is not on any network of the machine'
+    explain: 'Routes to one prefix are told apart by their metric. A gateway on no network of the machine gets `Nexthop has invalid gateway` instead.'
+
+  - id: e-gw-netplan
+    question: 'A Netplan file gives `eth0` the address `203.0.113.50/32` and a route `to: default` with `via: 172.31.1.1`. What else must the route say for it to work?'
+    options:
+      - '`metric: 0`'
+      - text: '`on-link: true`, which networkd writes as `GatewayOnLink=yes`'
+        correct: true
+      - '`scope: host`'
+      - '`table: 254`'
+    explain: 'It is `ip route add ... onlink`: the kernel takes the gateway as on the link, though no route says it is. Without it the route is refused, as `Nexthop has invalid gateway` is.'
+
+  - id: e-pr-priority
+    question: 'A machine has only the three rules it starts with. `sudo ip rule add from 192.168.2.10 table 102` gives no priority. Where does the new rule go?'
+    options:
+      - 'At 0, before `local`'
+      - 'At 32768, after `default`'
+      - text: 'At 32765, just before `main`: one below the lowest priority above zero'
+        correct: true
+      - 'At 100, the first round number'
+    explain: 'A rule after `main` would never see what `main` matches, so the kernel puts new ones before it. The next rule added without a priority goes just before this one.'
+
+  - id: e-pr-refuse
+    question: 'A rule says `uidrange 1600-1600 prohibit`. A program run by user 1600 connects to 198.51.100.20. What does it get?'
+    options:
+      - '`Network is unreachable`'
+      - 'Nothing, until its own timeout'
+      - 'An answer from 198.51.100.20, since rules apply only to forwarded packets'
+      - text: '`Permission denied`, before any packet is sent'
+        correct: true
+    explain: 'A rule refuses as a route does: `unreachable` gives `Network is unreachable`, `prohibit` `Permission denied`, `blackhole` `Invalid argument`.'
+
+  - id: e-pr-dport
+    question: 'The rule `1100: from all ipproto tcp dport 443 lookup 102` is in place. Which packets does it send to table 102?'
+    options:
+      - text: 'TCP packets to port 443, from any source; the rest go on to the next rules'
+        correct: true
+      - 'Every packet from port 443'
+      - 'TCP and UDP packets to port 443'
+      - 'Only packets that came in on port 443 of this machine'
+    explain: '`dport` is the destination port and `sport` the source port. `ip route get 198.51.100.20 ipproto tcp dport 443` shows the lookup.'
+
+  - id: e-mp-ports
+    question: 'What does setting `fib_multipath_hash_policy` to 1 add to what the multipath hash looks at?'
+    options:
+      - 'The packet''s length'
+      - text: 'The protocol and the source and destination ports, so connections between two machines spread over the paths'
+        correct: true
+      - 'The firewall mark'
+      - 'The time, so flows change path every so often'
+    explain: 'At 0 the hash looks at the two addresses alone, so every connection between the same two machines takes one path.'
+
+  - id: e-mp-late
+    question: 'A next hop''s link loses its carrier, and only then is `ignore_routes_with_linkdown` set to 1. Does that next hop still get flows?'
+    options:
+      - 'No, the setting applies at once'
+      - 'No, the kernel removes a next hop when its carrier goes'
+      - 'Only the flows the machine itself sends'
+      - text: 'Yes: the kernel shares the flows out when a link changes, so the setting must be on before the carrier goes'
+        correct: true
+    explain: 'Set first, it marks the next hop `dead linkdown` when the carrier goes, and every flow goes to the others until it comes back.'
+
+  - id: e-mp-added
+    question: 'A next hop is added to a resilient group whose buckets all belong to two busy next hops. When does the new one get buckets?'
+    options:
+      - text: 'As buckets fall idle for `idle_timer` seconds, 120 by default, so busy flows are not moved'
+        correct: true
+      - 'At once, a third of the buckets'
+      - 'Never: a resilient group keeps its buckets as they were made'
+      - 'Only when the group is made again'
+    explain: 'A resilient group moves as few flows as it can. `ip nexthop bucket show` lists each bucket''s next hop and how long it has been idle.'
+
+  - id: e-v6-counter
+    question: 'A machine between two IPv6 networks has `net.ipv6.conf.all.forwarding` at 0, and a host pings across it. What does `nstat` on that machine show?'
+    options:
+      - '`Ip6OutForwDatagrams` going up'
+      - text: '`Ip6InAddrErrors` going up: packets for another address, which it drops'
+        correct: true
+      - '`Ip6InNoRoutes` going up'
+      - 'Nothing: the packets never reach it'
+    explain: 'With forwarding on, `Ip6OutForwDatagrams` counts what it forwards instead. The sender sees no answer, as with IPv4.'
+
+  - id: e-v6-expires
+    question: 'A host''s `ip -6 route` shows `default via fe80::1 dev eth0 proto ra metric 1024 expires 7sec`. What happens if the router stops sending advertisements?'
+    options:
+      - 'The route stays until the interface goes down'
+      - 'The host asks a DHCPv6 server for another'
+      - 'Nothing: routes from advertisements are permanent'
+      - text: 'The route goes when `expires` reaches 0; each advertisement sets it back to the router lifetime'
+        correct: true
+    explain: 'An advertisement with `Router lifetime: 0` removes it at once instead of letting it run out.'
+
+  - id: e-v6-rdisc6
+    question: 'What does `rdisc6 -1 eth0` do?'
+    options:
+      - 'Lists the IPv6 routes through `eth0`'
+      - 'Sends router advertisements from `eth0`'
+      - text: 'Sends a router solicitation on `eth0` and prints the first advertisement that answers: its router lifetime, prefixes and other fields'
+        correct: true
+      - 'Turns router discovery on for `eth0`'
+    explain: 'It changes nothing on the machine; the kernel acts on that advertisement as on any other.'
+
+  - id: e-ospf-cost
+    question: 'Three links of OSPF cost 10 each join `r1`, `r2` and `r3` in a triangle. `r1`''s interface on its direct link to `r3` is given `ip ospf cost 100`. Which way does `r1` send to `r3`, and which way do `r3`''s replies come?'
+    options:
+      - text: 'Out through `r2`, cost 20; the replies come straight, since `r3`''s side of the link still costs 10'
+        correct: true
+      - 'Both ways through `r2`'
+      - 'Straight both ways, since the link is up'
+      - 'Over both paths, as an equal-cost multipath'
+    explain: 'A cost belongs to an interface and counts on the way out. Each router adds up the costs of the interfaces its packets leave by.'
+
+  - id: e-ospf-neighbour
+    question: 'Two routers on one link run OSPF in area 0 and are not neighbours. `show ip ospf interface` shows `Hello 1s, Dead 4s` on one and `Hello 10s, Dead 40s` on the other. What is the fix?'
+    options:
+      - 'Make one of them passive'
+      - text: 'Make the hello and dead intervals the same on both ends'
+        correct: true
+      - 'Give the two routers the same router ID'
+      - 'Wait for the dead interval'
+    explain: 'Routers ignore hellos with timers other than their own, and areas must match too. Different MTUs stop them later, in `ExStart`.'
+
+  - id: e-ospf-stub
+    question: 'Area 1 is made a stub, with `no-summary` on its border router. What do the routers inside it learn of the rest of the network?'
+    options:
+      - 'Every network of area 0, as summary LSAs'
+      - 'Everything, as external routes'
+      - 'Nothing: the area is cut off'
+      - text: 'A default route from the border router, and nothing else from outside the area'
+        correct: true
+    explain: 'A stub area takes no external routes; `no-summary` drops the summaries of other areas too, leaving the default route.'
+
+  - id: e-ospf-redistribute
+    question: 'A router runs `redistribute connected` under `router ospf`. How do the other routers see its networks that OSPF did not have?'
+    options:
+      - 'As intra-area routes, like any other'
+      - text: 'As external routes, `E2` by default, from a router that is now an ASBR'
+        correct: true
+      - 'As summary LSAs from an area border router'
+      - 'Not at all, until they are put in an area'
+    explain: 'Redistributed routes come in as type 5 LSAs. `E2` keeps the external cost as it is, 20 by default, whatever the path inside costs.'
+
+  - id: e-bgp-import
+    question: '`network 10.9.0.0/24` is under `address-family ipv4 unicast`, and the router has no route to 10.9.0.0/24. What do its neighbours learn?'
+    options:
+      - 'The prefix, with this router as the next hop'
+      - 'A withdrawal'
+      - 'The prefix, marked unreachable'
+      - text: 'Nothing: FRR announces a `network` only while the router has a route to it, the import check'
+        correct: true
+    explain: '`show bgp ipv4 unicast 10.9.0.0/24` shows the path as `inaccessible` and `invalid`. A blackhole route is the usual way to give a summary a route of its own.'
+
+  - id: e-bgp-direction
+    question: 'Which attribute chooses the path your own traffic leaves by, and which one asks others how to send traffic to you?'
+    options:
+      - 'AS-path prepending, then local preference'
+      - text: 'Local preference, on what you accept; AS-path prepending, on what you send'
+        correct: true
+      - 'The weight for both'
+      - 'The MED for both'
+    explain: 'Local preference never leaves your AS. Prepending makes a path look longer to others, who may still overrule it with their own local preference.'
+
+  - id: e-bgp-timers
+    question: '`neighbor 10.0.12.2 timers 3 9` is added to a session that is up. When does the session use a hold time of 9 seconds?'
+    options:
+      - 'At once'
+      - 'After the next keepalive'
+      - text: 'After it starts again, with `clear bgp 10.0.12.2` for example, since the timers are agreed in the OPEN messages'
+        correct: true
+      - 'Only once the neighbour sets the same timers'
+    explain: 'The two ends then use the smaller of the hold times they offered, so one end''s setting is enough.'
+
+  - id: e-rt-get-cmd
+    kind: command
+    question: 'Ask which route a packet from 10.0.0.5 to 10.20.30.40 would be forwarded by, if it came in on `eth1`.'
+    accept:
+      - 'ip route get 10.20.30.40 from 10.0.0.5 iif eth1'
+    pattern: '^ip r(o(ute?)?)? get 10\.20\.30\.40 (from 10\.0\.0\.5 iif eth1|iif eth1 from 10\.0\.0\.5)$'
+    explain: 'With `iif` the kernel looks the packet up as one that came in, with the rules that match the interface, and says how it would forward it, or why it would not.'
+
+  - id: e-rt-prohibit-cmd
+    kind: command
+    question: 'Add a route that refuses every packet for 10.68.0.0/16 as administratively prohibited.'
+    accept:
+      - 'sudo ip route add prohibit 10.68.0.0/16'
+    pattern: '^sudo ip r(o(ute?)?)? add prohibit 10\.68\.0\.0/16$'
+    explain: 'A program on the machine gets `Permission denied`; a client whose packet is forwarded gets ICMP code 13, `Packet filtered`.'
+
+  - id: e-rbn-tracepath-cmd
+    kind: command
+    question: 'List the hops on the way to 10.3.0.10, with addresses as numbers, using `tracepath`.'
+    accept:
+      - 'tracepath -n 10.3.0.10'
+    pattern: '^tracepath -n 10\.3\.0\.10$'
+    explain: '`tracepath` needs no root and reports the path MTU on the way.'
+
+  - id: e-gw-onlink-cmd
+    kind: command
+    question: 'Add a default route through 172.31.1.1, a gateway outside `eth0`''s network, on `eth0`.'
+    accept:
+      - 'sudo ip route add default via 172.31.1.1 dev eth0 onlink'
+    pattern: '^sudo ip r(o(ute?)?)? add default via 172\.31\.1\.1 dev eth0 onlink$'
+    explain: '`onlink` needs a `dev`, since nothing else says which link the gateway is on.'
+
+  - id: e-gw-linkdown-cmd
+    kind: command
+    question: 'Make IPv4 lookups skip routes marked `linkdown` on `eth0`, with `sysctl`, until the next boot.'
+    accept:
+      - 'sudo sysctl -w net.ipv4.conf.eth0.ignore_routes_with_linkdown=1'
+    pattern: '^sudo sysctl (-w )?net[./]ipv4[./]conf[./]eth0[./]ignore_routes_with_linkdown=1$'
+    explain: '`net.ipv4.conf.all.ignore_routes_with_linkdown` turns it on for every interface.'
+
+  - id: e-pr-mark-cmd
+    kind: command
+    question: 'Add a rule that sends packets with firewall mark 1 to table 102.'
+    accept:
+      - 'sudo ip rule add fwmark 1 table 102'
+    pattern: '^sudo ip ru(le)? add fwmark (1|0x1) (table|lookup) 102( (priority|pref|preference) \d+)?$'
+    explain: 'nftables sets the mark with `meta mark set`, and `ping -m` on its own packets.'
+
+  - id: e-pr-rules-cmd
+    kind: command
+    question: 'List the routing rules, in the order the kernel tries them.'
+    accept:
+      - 'ip rule'
+      - 'ip rule show'
+      - 'ip rule list'
+    pattern: '^ip ru(le)?( (show|list|ls|lst))?$'
+    explain: 'Each line starts with the rule''s priority, lowest first.'
+
+  - id: e-mp-weight-cmd
+    kind: command
+    question: 'Add a default route that sends two flows through 192.168.1.1 for every one through 192.168.2.1.'
+    accept:
+      - 'sudo ip route add default nexthop via 192.168.1.1 weight 2 nexthop via 192.168.2.1 weight 1'
+      - 'sudo ip route add default nexthop via 192.168.1.1 weight 2 nexthop via 192.168.2.1'
+    pattern: '^sudo ip r(o(ute?)?)? add default nexthop via 192\.168\.1\.1( dev \S+)? weight 2 nexthop via 192\.168\.2\.1( dev \S+)?( weight 1)?$'
+    explain: 'A next hop with no weight has weight 1.'
+
+  - id: e-mp-nexthop-cmd
+    kind: command
+    question: 'Make nexthop object 1, through 192.168.1.1 on `eth1`.'
+    accept:
+      - 'sudo ip nexthop add id 1 via 192.168.1.1 dev eth1'
+    pattern: '^sudo ip nexthop add id 1 via 192\.168\.1\.1 dev eth1$'
+    explain: 'Routes then use it with `nhid 1`, and a change to the object changes every one of them.'
+
+  - id: e-v6-accept-ra-cmd
+    kind: command
+    question: 'Make `eth0` accept router advertisements while the machine forwards IPv6, with `sysctl`, until the next boot.'
+    accept:
+      - 'sudo sysctl -w net.ipv6.conf.eth0.accept_ra=2'
+    pattern: '^sudo sysctl (-w )?net[./]ipv6[./]conf[./]eth0[./]accept_ra=2$'
+    explain: 'At 1, the default, a machine that forwards ignores them.'
+
+  - id: e-ospf-route-cmd
+    kind: command
+    question: 'Show the routes OSPF gave zebra in the FRR instance `r1`, with `vtysh`.'
+    accept:
+      - "sudo vtysh -N r1 -c 'show ip route ospf'"
+    pattern: '^(sudo )?vtysh -N r1 (--config_dir \S+ )?-c (''show ip route ospf''|"show ip route ospf")$'
+    explain: '`[110/20]` is the distance and the cost. The kernel shows the same routes with `proto ospf metric 20`.'
+
+  - id: e-ospf-database-cmd
+    kind: command
+    question: 'At `vtysh`''s prompt, what shows the LSAs a router holds?'
+    accept:
+      - 'show ip ospf database'
+    pattern: '^show ip ospf database$'
+    explain: 'One section per type and area: router, network and summary LSAs, and the external ones.'
+
+  - id: e-bgp-paths-cmd
+    kind: command
+    question: 'Show every path the FRR instance `r1` knows to 10.3.0.0/24, and why the best one won, with `vtysh`.'
+    accept:
+      - "sudo vtysh -N r1 -c 'show bgp ipv4 unicast 10.3.0.0/24'"
+    pattern: '^(sudo )?vtysh -N r1 (--config_dir \S+ )?-c (''show (bgp ipv4 unicast|bgp ipv4|bgp|ip bgp) 10\.3\.0\.0/24''|"show (bgp ipv4 unicast|bgp ipv4|bgp|ip bgp) 10\.3\.0\.0/24")$'
+    explain: 'The best path says why it won, such as `best (AS Path)` or `best (Local Pref)`.'
+
+  - id: e-bgp-clear-cmd
+    kind: command
+    question: 'At `vtysh`''s prompt, restart the BGP session with 10.0.12.2.'
+    accept:
+      - 'clear bgp 10.0.12.2'
+    pattern: '^clear (bgp|ip bgp) 10\.0\.12\.2$'
+    explain: '`clear bgp 10.0.12.2 soft in` asks for the routes again without restarting the session.'
+
+practical:
+  tasks:
+    - id: p-two-hops
+      title: Two routers away
+      goal: |
+        `ex-a`, at `10.94.1.10`, should reach `ex-b`, at `10.94.2.10`, through two routers: `ex-r1`, on `ex-a`'s network and on 10.94.12.0/24, and `ex-r2`, on 10.94.12.0/24 and on `ex-b`'s network. `ex-a` gets no answer. Each router has one fault. Make `ex-a` reach `10.94.2.10`, with `ex-r2` sending packets for 10.94.1.0/24 to `ex-r1`, no default route on either router, and `ex-a` and `ex-b` as they are.
+      hints:
+        - '`sudo ip -n ex-r2 route get 10.94.1.10` shows what `ex-r2` does with a reply; `ip route` names the route''s type.'
+        - 'For IPv4 the forwarding switch of the interface a packet comes in on decides: `sudo ip netns exec ex-r1 sysctl -a 2>/dev/null | grep forwarding`.'
+        - '`ip route replace` changes a route of any type in one step.'
+      folder: /home/learner/lab/exam-two-hops
+      setup: |
+        d=/home/learner/lab/exam-two-hops
+        for n in ex-a ex-r1 ex-r2 ex-b; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in ex-a ex-r1 ex-r2 ex-b; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-a link add eth0 type veth peer name eth0 netns ex-r1
+        sudo ip -n ex-r1 link add eth1 type veth peer name eth1 netns ex-r2
+        sudo ip -n ex-b link add eth0 type veth peer name eth0 netns ex-r2
+        for a in ex-a:eth0:10.94.1.10 ex-r1:eth0:10.94.1.1 ex-r1:eth1:10.94.12.1 ex-r2:eth1:10.94.12.2 ex-r2:eth0:10.94.2.1 ex-b:eth0:10.94.2.10; do
+          n=${a%%:*}; r=${a#*:}; i=${r%%:*}; ip=${r#*:}
+          sudo ip -n $n addr add $ip/24 dev $i; sudo ip -n $n link set $i up
+        done
+        sudo ip -n ex-a route add default via 10.94.1.1; sudo ip -n ex-b route add default via 10.94.2.1
+        for n in ex-r1 ex-r2; do sudo ip netns exec $n sysctl -q -w net.ipv4.ip_forward=1; done
+        sudo ip netns exec ex-r1 sysctl -q -w net.ipv4.conf.eth0.forwarding=0
+        sudo ip -n ex-r1 route add 10.94.2.0/24 via 10.94.12.2
+        sudo ip -n ex-r2 route add blackhole 10.94.1.0/24
+      checks:
+        - name: ex-a reaches 10.94.2.10
+          run: |
+            sudo ip netns exec ex-a ping -c 1 -w 5 10.94.2.10 > /dev/null 2>&1 && echo "10.94.2.10 answers" || echo "10.94.2.10 does not answer"
+          expect: 10.94.2.10 answers
+        - name: ex-r2 sends packets for 10.94.1.0/24 to ex-r1
+          run: |
+            sudo ip -n ex-r2 route get 10.94.1.10 2>&1 | grep -o 'via 10.94.12.1 dev eth1' || echo "ex-r2 does not send 10.94.1.10 to 10.94.12.1"
+          expect: via 10.94.12.1 dev eth1
+        - name: no default route on the routers, and ex-a and ex-b as they were
+          run: |
+            if sudo ip netns exec ex-a ping -c 1 -w 5 10.94.2.10 > /dev/null 2>&1; then
+              echo "$(sudo ip -n ex-r1 route show default | wc -l) $(sudo ip -n ex-r2 route show default | wc -l) default routes"
+              sudo ip -n ex-a -4 -o addr show dev eth0 | awk '{print $4}'; sudo ip -n ex-a route show default
+              sudo ip -n ex-b -4 -o addr show dev eth0 | awk '{print $4}'; sudo ip -n ex-b route show default
+            else echo "10.94.2.10 does not answer"; fi
+          match: '0 0 default routes\n10\.94\.1\.10/24\ndefault via 10\.94\.1\.1 dev eth0\n10\.94\.2\.10/24\ndefault via 10\.94\.2\.1 dev eth0'
+      solution: |
+        sudo ip netns exec ex-r1 sysctl -w net.ipv4.conf.eth0.forwarding=1
+        sudo ip -n ex-r2 route replace 10.94.1.0/24 via 10.94.12.1
+
+    - id: p-split
+      title: The guests' own way out
+      goal: |
+        `ex-gw` routes an office network, 10.95.1.0/24 on `eth1`, and a guest network, 10.95.2.0/24 on `eth2`. It has two providers: `ex-isp1`, at 10.95.11.1 on `eth3`, which its default route goes through, and `ex-isp2`, at 10.95.12.1 on `eth4`, which takes only the guests' traffic. Both lead to `10.96.0.1`. Make `ex-gw` send every packet that comes in from the guest network through `ex-isp2`, from a routing table 202 that a rule chooses, and refuse the guests' packets for the office network itself, at once, with an ICMP unreachable message. The office keeps going through `ex-isp1`, and the default route in `main` stays as it is.
+      hints:
+        - '`sudo ip -n ex-gw route get 10.96.0.1 from 10.95.2.10 iif eth2` shows how `ex-gw` forwards a guest''s packet.'
+        - 'Table 202 needs a default route through 10.95.12.1, and a route of a type that refuses for 10.95.1.0/24.'
+        - 'A rule can match the interface a packet came in on: `iif eth2`.'
+      folder: /home/learner/lab/exam-split
+      setup: |
+        d=/home/learner/lab/exam-split
+        for n in ex-gw ex-o ex-g ex-isp1 ex-isp2; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        for n in ex-gw ex-o ex-g ex-isp1 ex-isp2; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-o link add eth0 type veth peer name eth1 netns ex-gw
+        sudo ip -n ex-g link add eth0 type veth peer name eth2 netns ex-gw
+        sudo ip -n ex-isp1 link add eth0 type veth peer name eth3 netns ex-gw
+        sudo ip -n ex-isp2 link add eth0 type veth peer name eth4 netns ex-gw
+        for a in ex-o:eth0:10.95.1.10 ex-gw:eth1:10.95.1.1 ex-g:eth0:10.95.2.10 ex-gw:eth2:10.95.2.1 ex-isp1:eth0:10.95.11.1 ex-gw:eth3:10.95.11.2 ex-isp2:eth0:10.95.12.1 ex-gw:eth4:10.95.12.2; do
+          n=${a%%:*}; r=${a#*:}; i=${r%%:*}; ip=${r#*:}
+          sudo ip -n $n addr add $ip/24 dev $i; sudo ip -n $n link set $i up
+        done
+        for n in ex-isp1 ex-isp2; do sudo ip -n $n link add net0 type dummy; sudo ip -n $n addr add 10.96.0.1/24 dev net0; sudo ip -n $n link set net0 up; done
+        sudo ip -n ex-isp1 route add 10.95.1.0/24 via 10.95.11.2
+        sudo ip -n ex-isp2 route add 10.95.2.0/24 via 10.95.12.2
+        sudo ip -n ex-o route add default via 10.95.1.1; sudo ip -n ex-g route add default via 10.95.2.1
+        sudo ip -n ex-gw route add default via 10.95.11.1
+        sudo ip netns exec ex-gw sysctl -q -w net.ipv4.ip_forward=1
+      checks:
+        - name: a guest reaches 10.96.0.1
+          run: |
+            sudo ip netns exec ex-g ping -c 1 -w 5 10.96.0.1 > /dev/null 2>&1 && echo "10.96.0.1 answers the guest" || echo "10.96.0.1 does not answer the guest"
+          expect: 10.96.0.1 answers the guest
+        - name: guests' packets leave through ex-isp2, from table 202
+          run: |
+            sudo ip -n ex-gw route get 10.96.0.1 from 10.95.2.10 iif eth2 2>&1 | grep -o 'via 10.95.12.1 dev eth4 table 202' || echo "a guest's packet does not leave through 10.95.12.1 from table 202"
+          expect: via 10.95.12.1 dev eth4 table 202
+        - name: ex-gw refuses guests' packets for the office at once
+          run: |
+            r=$(sudo ip netns exec ex-g ping -c 1 -w 3 10.95.1.10 2>&1 | grep -o -m 1 -E '^From 10\.95\.2\.1 icmp_seq=1 (Destination (Host|Net) Unreachable|Packet filtered)')
+            [ -n "$r" ] && echo "ex-gw refuses the guest" || echo "ex-gw does not refuse the guest"
+          expect: ex-gw refuses the guest
+        - name: the office still goes through ex-isp1, and main's default route is unchanged
+          run: |
+            if sudo ip netns exec ex-g ping -c 1 -w 5 10.96.0.1 > /dev/null 2>&1; then
+              sudo ip netns exec ex-o ping -c 1 -w 5 10.96.0.1 > /dev/null 2>&1 && echo "10.96.0.1 answers the office" || echo "10.96.0.1 does not answer the office"
+              sudo ip -n ex-gw route get 10.96.0.1 from 10.95.1.10 iif eth1 2>&1 | grep -o 'via 10.95.11.1 dev eth3' || echo "the office's packets do not leave through 10.95.11.1"
+              sudo ip -n ex-gw route show default
+            else echo "10.96.0.1 does not answer the guest"; fi
+          expect: |
+            10.96.0.1 answers the office
+            via 10.95.11.1 dev eth3
+            default via 10.95.11.1 dev eth3
+      solution: |
+        sudo ip -n ex-gw route get 10.96.0.1 from 10.95.2.10 iif eth2
+        sudo ip -n ex-gw route add default via 10.95.12.1 dev eth4 table 202
+        sudo ip -n ex-gw route add unreachable 10.95.1.0/24 table 202
+        sudo ip -n ex-gw rule add iif eth2 table 202
+
+    - id: p-peer
+      title: Two networks, one session
+      goal: |
+        `ex-h1`, at `10.97.1.10` behind `ex-b1`, should reach `ex-h2`, at `10.97.2.10` behind `ex-b2`. `ex-b1`, at 10.97.0.1 in AS 65401, and `ex-b2`, at 10.97.0.2 in AS 65402, should exchange their networks over a BGP session, through the route-map `ALL` each of them has, which lets everything through. `ex-b2`'s BGP is right. `ex-h1` gets no answer. Make it reach `10.97.2.10`, with each router learning the other's network through BGP and no route added by hand, and keep `bgp ebgp-requires-policy` on.
+      hints:
+        - '`sudo vtysh -N ex-b1 -c ''show bgp summary''` lists the neighbours `ex-b1` tries to reach, and how far each has got.'
+        - 'A route-map is applied to one neighbour: a new neighbour needs its own `route-map ALL in` and `out`.'
+        - 'Once both routers have their routes, follow the ping: a machine that does not forward drops packets for others.'
+      folder: /home/learner/lab/exam-peer
+      setup: |
+        d=/home/learner/lab/exam-peer
+        for n in ex-b1 ex-b2 ex-h1 ex-h2; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill; done
+        for n in ex-b1 ex-b2 ex-h1 ex-h2; do for i in $(seq 1 50); do [ -z "$(sudo ip netns pids $n 2>/dev/null)" ] && break; sleep 0.1; done; sudo ip netns delete $n 2>/dev/null; done
+        sudo rm -rf /run/frr/ex-b1 /run/frr/ex-b2
+        rm -rf $d && mkdir -p $d
+        for n in ex-b1 ex-b2 ex-h1 ex-h2; do sudo ip netns add $n; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-b1 link add eth2 type veth peer name eth1 netns ex-b2
+        sudo ip -n ex-h1 link add eth0 type veth peer name eth0 netns ex-b1
+        sudo ip -n ex-h2 link add eth0 type veth peer name eth0 netns ex-b2
+        for a in ex-b1:eth2:10.97.0.1 ex-b2:eth1:10.97.0.2 ex-h1:eth0:10.97.1.10 ex-b1:eth0:10.97.1.1 ex-h2:eth0:10.97.2.10 ex-b2:eth0:10.97.2.1; do
+          n=${a%%:*}; r=${a#*:}; i=${r%%:*}; ip=${r#*:}
+          sudo ip -n $n addr add $ip/24 dev $i; sudo ip -n $n link set $i up
+        done
+        sudo ip -n ex-h1 route add default via 10.97.1.1; sudo ip -n ex-h2 route add default via 10.97.2.1
+        sudo ip netns exec ex-b1 sysctl -q -w net.ipv4.ip_forward=1
+        sudo ip netns exec ex-b2 sysctl -q -w net.ipv4.ip_forward=0
+        for n in ex-b1 ex-b2; do sudo install -d -o frr -g frr /run/frr/$n; for p in mgmtd zebra bgpd; do sudo ip netns exec $n /usr/lib/frr/$p -d -N $n --limit-fds 1024; done; done
+        sudo vtysh -N ex-b1 -c 'configure terminal' -c 'route-map ALL permit 10' -c 'exit' -c 'router bgp 65401' -c 'bgp router-id 10.97.0.1' -c 'neighbor 10.97.0.20 remote-as 65402' -c 'address-family ipv4 unicast' -c 'network 10.97.1.0/24' -c 'neighbor 10.97.0.20 route-map ALL in' -c 'neighbor 10.97.0.20 route-map ALL out' > /dev/null 2>&1
+        sudo vtysh -N ex-b2 -c 'configure terminal' -c 'route-map ALL permit 10' -c 'exit' -c 'router bgp 65402' -c 'bgp router-id 10.97.0.2' -c 'neighbor 10.97.0.1 remote-as 65401' -c 'address-family ipv4 unicast' -c 'network 10.97.2.0/24' -c 'neighbor 10.97.0.1 route-map ALL in' -c 'neighbor 10.97.0.1 route-map ALL out' > /dev/null 2>&1
+      checks:
+        - name: ex-h1 reaches 10.97.2.10
+          run: |
+            for i in $(seq 1 40); do sudo ip -n ex-b1 route show 10.97.2.0/24 | grep -q 'proto bgp' && sudo ip -n ex-b2 route show 10.97.1.0/24 | grep -q 'proto bgp' && break; sleep 0.5; done
+            for i in $(seq 1 10); do sudo ip netns exec ex-h1 ping -c 1 -W 1 10.97.2.10 > /dev/null 2>&1 && break; sleep 0.5; done
+            sudo ip netns exec ex-h1 ping -c 1 -W 1 10.97.2.10 > /dev/null 2>&1 && echo "10.97.2.10 answers" || echo "10.97.2.10 does not answer"
+          expect: 10.97.2.10 answers
+        - name: ex-b1 learns 10.97.2.0/24 through BGP
+          run: |
+            for i in $(seq 1 60); do sudo ip -n ex-b1 route show 10.97.2.0/24 | grep -q 'proto bgp' && break; sleep 0.5; done
+            sudo ip -n ex-b1 route show 10.97.2.0/24 | grep -o 'via 10.97.0.2 dev eth2 proto bgp' || echo "no BGP route to 10.97.2.0/24 on ex-b1"
+          expect: via 10.97.0.2 dev eth2 proto bgp
+        - name: ex-b2 learns 10.97.1.0/24 through BGP
+          run: |
+            for i in $(seq 1 60); do sudo ip -n ex-b2 route show 10.97.1.0/24 | grep -q 'proto bgp' && break; sleep 0.5; done
+            sudo ip -n ex-b2 route show 10.97.1.0/24 | grep -o 'via 10.97.0.1 dev eth1 proto bgp' || echo "no BGP route to 10.97.1.0/24 on ex-b2"
+          expect: via 10.97.0.1 dev eth1 proto bgp
+        - name: no route added by hand, and ex-b1 still requires a policy
+          run: |
+            if sudo ip -n ex-b1 route show 10.97.2.0/24 | grep -q 'proto bgp'; then
+              echo "$( (sudo ip -n ex-b1 route show proto boot; sudo ip -n ex-b1 route show proto static; sudo ip -n ex-b2 route show proto boot; sudo ip -n ex-b2 route show proto static) | wc -l) routes added by hand"
+              sudo vtysh -N ex-b1 -c 'show running-config' 2>/dev/null | grep -q 'no bgp ebgp-requires-policy' && echo "ebgp-requires-policy is off" || echo "ebgp-requires-policy is on"
+            else echo "no BGP route to 10.97.2.0/24 on ex-b1"; fi
+          expect: |
+            0 routes added by hand
+            ebgp-requires-policy is on
+      solution: |
+        sudo vtysh -N ex-b1 -c 'show bgp summary'
+        sudo vtysh -N ex-b1 -c 'configure terminal' -c 'router bgp 65401' -c 'no neighbor 10.97.0.20' -c 'neighbor 10.97.0.2 remote-as 65402' -c 'address-family ipv4 unicast' -c 'neighbor 10.97.0.2 route-map ALL in' -c 'neighbor 10.97.0.2 route-map ALL out'
+        sudo ip netns exec ex-b2 sysctl -w net.ipv4.ip_forward=1

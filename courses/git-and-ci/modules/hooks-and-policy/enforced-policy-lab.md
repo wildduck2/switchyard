@@ -608,78 +608,58 @@ solution: |
 id: lab-which-range
 question: "A `pre-receive` hook is handed forty zeros as the old name for `refs/heads/side`. Which range lists the commits that are really arriving?"
 options:
-  - id: a
-    text: "`$new`, because everything on a new branch is new"
-  - id: b
-    text: "`$new --not --all`, because some of it may already be on the server"
+  - text: "`$new`, because everything on a new branch is new"
+  - text: "`$new --not --all`, because some of it may already be on the server"
     correct: true
-  - id: c
-    text: "`$old..$new`, which Git turns into the right thing for a new branch"
-  - id: d
-    text: "`HEAD..$new`, because `HEAD` is where the server is"
-explanation: "`$new` alone lists the whole history, so the first push of a branch would be judged against commits that predate the policy. `$old..$new` cannot work when `$old` is zeros. `--not --all` subtracts everything the server can already reach, which is exactly the set that is not arriving."
+  - text: "`$old..$new`, which Git turns into the right thing for a new branch"
+  - text: "`HEAD..$new`, because `HEAD` is where the server is"
+explain: "`$new` alone lists the whole history, so the first push of a branch would be judged against commits that predate the policy. `$old..$new` cannot work when `$old` is zeros. `--not --all` subtracts everything the server can already reach, which is exactly the set that is not arriving."
 ```
 
 ```quiz
 id: lab-whole-push
 question: "A push carries two branches. One breaks a rule in the `pre-receive` hook and the other does not. What is written?"
 options:
-  - id: a
-    text: "The branch that passed; the other is refused on its own"
-  - id: b
-    text: "Neither: a non-zero exit from `pre-receive` refuses the whole push"
+  - text: "The branch that passed; the other is refused on its own"
+  - text: "Neither: a non-zero exit from `pre-receive` refuses the whole push"
     correct: true
-  - id: c
-    text: "Both, because `pre-receive` can only warn"
-  - id: d
-    text: "Neither, and the objects are deleted from the client too"
-explanation: "`pre-receive` answers once for everything. Refusing per reference is what the `update` hook is for, which runs separately for each one. Nothing is deleted from the client: the commits stay where they were made."
+  - text: "Both, because `pre-receive` can only warn"
+  - text: "Neither, and the objects are deleted from the client too"
+explain: "`pre-receive` answers once for everything. Refusing per reference is what the `update` hook is for, which runs separately for each one. Nothing is deleted from the client: the commits stay where they were made."
 ```
 
 ```quiz
 id: lab-force-and-hooks
 question: "`git push --force` is used against a server whose `pre-receive` hook calls `git merge-base --is-ancestor`. What happens?"
 options:
-  - id: a
-    text: "The force wins: `--force` tells the server to skip its hooks"
-  - id: b
-    text: "The hook never runs, because Git refuses the rewind first"
-  - id: c
-    text: "The hook runs and can refuse the rewind"
+  - text: "The force wins: `--force` tells the server to skip its hooks"
+  - text: "The hook never runs, because Git refuses the rewind first"
+  - text: "The hook runs and can refuse the rewind"
     correct: true
-  - id: d
-    text: "The push is converted into a fast-forward merge"
-explanation: "`--force` settles an argument between the client and `receive-pack` about whether a non-fast-forward may be attempted at all. The hook runs afterwards, sees the old and new names, and is free to say no."
+  - text: "The push is converted into a fast-forward merge"
+explain: "`--force` settles an argument between the client and `receive-pack` about whether a non-fast-forward may be attempted at all. The hook runs afterwards, sees the old and new names, and is free to say no."
 ```
 
 ```quiz
 id: lab-no-verify-reach
 question: "Which hooks does `git push --no-verify` skip?"
 options:
-  - id: a
-    text: "`pre-push` on the client only"
+  - text: "`pre-push` on the client only"
     correct: true
-  - id: b
-    text: "Every hook on both ends"
-  - id: c
-    text: "The server's `pre-receive` and `update`"
-  - id: d
-    text: "None: `--no-verify` only applies to `git commit`"
-explanation: "`--no-verify` is a flag to the local command, and the only hook `git push` runs locally is `pre-push`. The server runs its own Git, which was never told anything about the flag."
+  - text: "Every hook on both ends"
+  - text: "The server's `pre-receive` and `update`"
+  - text: "None: `--no-verify` only applies to `git commit`"
+explain: "`--no-verify` is a flag to the local command, and the only hook `git push` runs locally is `pre-push`. The server runs its own Git, which was never told anything about the flag."
 ```
 
 ```quiz
 id: lab-client-copy
 question: "Why write the subject rule twice, once as the server's `pre-receive` and once as the client's `commit-msg`?"
 options:
-  - id: a
-    text: "Because `pre-receive` cannot read a commit's subject"
-  - id: b
-    text: "So that a mistake is caught when it is made, while the server stays the thing that is actually true"
+  - text: "Because `pre-receive` cannot read a commit's subject"
+  - text: "So that a mistake is caught when it is made, while the server stays the thing that is actually true"
     correct: true
-  - id: c
-    text: "Because the server hook only runs for the first commit in a push"
-  - id: d
-    text: "To make `--no-verify` work"
-explanation: "The client copy is a courtesy: it turns a refused push minutes later into a refused commit now. It is skippable, and that is fine, because nothing depends on it. The server copy cannot be skipped and is where the policy actually lives."
+  - text: "Because the server hook only runs for the first commit in a push"
+  - text: "To make `--no-verify` work"
+explain: "The client copy is a courtesy: it turns a refused push minutes later into a refused commit now. It is skippable, and that is fine, because nothing depends on it. The server copy cannot be skipped and is where the policy actually lives."
 ```

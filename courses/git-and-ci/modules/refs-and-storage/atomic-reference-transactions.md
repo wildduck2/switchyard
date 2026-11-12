@@ -619,16 +619,12 @@ solution: |
 id: tx-old-value
 question: "Why does nearly every tool that moves a branch pass an expected old value to `git update-ref`?"
 options:
-  - id: a
-    text: "Because without it, two processes that read the ref and then write it can each overwrite the other's change without noticing"
+  - text: "Because without it, two processes that read the ref and then write it can each overwrite the other's change without noticing"
     correct: true
-  - id: b
-    text: "Because `update-ref` refuses to run without one"
-  - id: c
-    text: "Because it is the only way to get a reflog entry"
-  - id: d
-    text: "Because it makes the update faster — Git can skip reading the ref"
-explanation: |
+  - text: "Because `update-ref` refuses to run without one"
+  - text: "Because it is the only way to get a reflog entry"
+  - text: "Because it makes the update faster — Git can skip reading the ref"
+explain: |
   Read-decide-write is a race unless the write can fail when the value changed underneath. The old value turns the write into a compare-and-swap: the loser is told `cannot lock ref ... is at X but expected Y` and can re-read and try again. A push that is rejected as non-fast-forward is this same check, several layers up.
 ```
 
@@ -636,16 +632,12 @@ explanation: |
 id: tx-rollback
 question: "A batch of five `update` lines is fed to `git update-ref --stdin` and the fourth has a stale old value. What is the state of the refs afterwards?"
 options:
-  - id: a
-    text: "Unchanged — all five, including the three whose guards were correct"
+  - text: "Unchanged — all five, including the three whose guards were correct"
     correct: true
-  - id: b
-    text: "The first three moved, the fourth and fifth did not"
-  - id: c
-    text: "All five moved; the stale guard is only a warning"
-  - id: d
-    text: "Undefined — it depends on how fast the ref store is"
-explanation: |
+  - text: "The first three moved, the fourth and fifth did not"
+  - text: "All five moved; the stale guard is only a warning"
+  - text: "Undefined — it depends on how fast the ref store is"
+explain: |
   The whole batch is one transaction. Every old value is checked while the locks are held, in the prepare stage, and a single mismatch aborts the lot before anything is written. That is the reason to generate a batch rather than loop over single `update-ref` calls: a loop that fails halfway leaves a state nobody designed.
 ```
 
@@ -653,16 +645,12 @@ explanation: |
 id: tx-prepare
 question: "What is true between `prepare` and `commit` in an explicit transaction?"
 options:
-  - id: a
-    text: "The locks are held and every old value has been checked, but no ref has been changed yet"
+  - text: "The locks are held and every old value has been checked, but no ref has been changed yet"
     correct: true
-  - id: b
-    text: "The refs have already moved; `commit` only writes the reflog"
-  - id: c
-    text: "Nothing is locked; `prepare` just validates the syntax"
-  - id: d
-    text: "The transaction is read-only until `abort` releases it"
-explanation: |
+  - text: "The refs have already moved; `commit` only writes the reflog"
+  - text: "Nothing is locked; `prepare` just validates the syntax"
+  - text: "The transaction is read-only until `abort` releases it"
+explain: |
   That gap is the point of the explicit form. A program that must do something else — write a file, call out to a server — before the refs may move can `prepare`, do it, and then `commit` or `abort` depending on the outcome. Holding locks is not free, so the gap should be short.
 ```
 
@@ -670,15 +658,11 @@ explanation: |
 id: tx-no-deref
 question: "`symref-verify` refuses to run unless `--no-deref` is given. Why?"
 options:
-  - id: a
-    text: "In the default mode every ref name is resolved to an object before the transaction sees it, so there is no symbolic ref left to check"
+  - text: "In the default mode every ref name is resolved to an object before the transaction sees it, so there is no symbolic ref left to check"
     correct: true
-  - id: b
-    text: "Because symbolic refs are stored in a different file that needs a separate lock"
-  - id: c
-    text: "Because `symref-verify` is deprecated and `--no-deref` acknowledges that"
-  - id: d
-    text: "Because verifying a symbolic ref would otherwise follow it forever"
-explanation: |
+  - text: "Because symbolic refs are stored in a different file that needs a separate lock"
+  - text: "Because `symref-verify` is deprecated and `--no-deref` acknowledges that"
+  - text: "Because verifying a symbolic ref would otherwise follow it forever"
+explain: |
   Dereferencing is the right default: when you update a checked-out branch through `HEAD`, you mean the branch, not `HEAD` itself. The symref commands operate on the ref as a ref, which only exists before dereferencing, so they insist the mode is off. `option no-deref` is the same switch, written inside a batch and applying to the command that follows it.
 ```

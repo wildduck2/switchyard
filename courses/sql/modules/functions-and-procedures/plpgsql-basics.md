@@ -2164,7 +2164,7 @@ question: A fresh session asks for the value of plpgsql.check_asserts and gets a
 options:
   - text: Nothing, the library that defines the setting has not been loaded into this session yet
     correct: true
-    explain: The five PL/pgSQL settings are defined by the language library, and the library is loaded the first time the session compiles or calls a PL/pgSQL function. Before that the settings do not exist in the session, so asking for one by name is an unrecognised parameter. Call any PL/pgSQL function and all five appear.
+    why: The five PL/pgSQL settings are defined by the language library, and the library is loaded the first time the session compiles or calls a PL/pgSQL function. Before that the settings do not exist in the session, so asking for one by name is an unrecognised parameter. Call any PL/pgSQL function and all five appear.
   - text: The language is not installed in this database
     why: The language is installed in every database, because the template databases carry the extension. A missing language would refuse a create function, not a show.
   - text: The setting needs a superuser to read
@@ -2179,7 +2179,7 @@ question: Why is a PL/pgSQL body almost always written between dollar signs rath
 options:
   - text: Because the body is a string literal, so every quote inside a single quoted body has to be doubled
     correct: true
-    explain: The create function command takes the body as a string literal. In the single quoted form, a body that itself contains a quoted string needs each of those quotes doubled, and reading back a definition to count quote characters is how people lose afternoons. Dollar quoting needs no escaping of anything.
+    why: The create function command takes the body as a string literal. In the single quoted form, a body that itself contains a quoted string needs each of those quotes doubled, and reading back a definition to count quote characters is how people lose afternoons. Dollar quoting needs no escaping of anything.
   - text: Because a single quoted body is stored as text while a dollar quoted one is stored as a parse tree
     why: Neither is stored as a parse tree. A procedural body is always stored as text and printed back exactly as typed, because the server has nowhere else to put it.
   - text: Because a single quoted body cannot span more than one line
@@ -2194,7 +2194,7 @@ question: A PL/pgSQL function whose body selects from a table that does not exis
 options:
   - text: The validator parses the body and resolves no name in any SQL statement inside it
     correct: true
-    explain: The language validator checks the shape of the body and the things that belong to the procedural language, such as the number of placeholders in a raise. Names inside SQL statements are resolved when the statement is prepared, which happens on the first call, so a missing table becomes an error for the first caller rather than for the author.
+    why: The language validator checks the shape of the body and the things that belong to the procedural language, such as the number of placeholders in a raise. Names inside SQL statements are resolved when the statement is prepared, which happens on the first call, so a missing table becomes an error for the first caller rather than for the author.
   - text: Body checking must have been turned off in that session
     why: Turning body checking off moves the syntax check to the first call as well. A missing table is not found even with body checking fully on.
   - text: The table is assumed to be created later by the same transaction
@@ -2209,7 +2209,7 @@ question: A function runs a plain SELECT INTO a variable and the query matches n
 options:
   - text: The variable is left null and the function carries on with no message of any kind
     correct: true
-    explain: A plain select into is not an assertion that a row exists. No rows means the target variables are set to null and execution continues, which is why a null can travel several statements away from the mistake that produced it. The word strict turns both no rows and too many rows into errors at the point of the query.
+    why: A plain select into is not an assertion that a row exists. No rows means the target variables are set to null and execution continues, which is why a null can travel several statements away from the mistake that produced it. The word strict turns both no rows and too many rows into errors at the point of the query.
   - text: The function fails with an error saying the query returned no rows
     why: That is what the strict form does. Without it there is no error.
   - text: The variable keeps the value it had before the query
@@ -2224,7 +2224,7 @@ question: A function has a parameter named qty and its body sums a column also n
 options:
   - text: It refuses the call with an error saying the column reference is ambiguous
     correct: true
-    explain: The language cannot know which of the two a name in a SQL statement means, and the default value of the conflict setting is to refuse. The detail line says in as many words that the name could be either a variable or a column. The other two values of the setting silently pick one, and the one they pick changes the answer.
+    why: The language cannot know which of the two a name in a SQL statement means, and the default value of the conflict setting is to refuse. The detail line says in as many words that the name could be either a variable or a column. The other two values of the setting silently pick one, and the one they pick changes the answer.
   - text: The column wins, since a SQL statement is resolved against the tables it names first
     why: That is one of the two other values of the setting, and it is not the default. Choosing it makes this function return the column sum silently.
   - text: The variable wins, since the enclosing scope is searched first
@@ -2239,7 +2239,7 @@ question: A block with an exception section writes a row to a log table, then ru
 options:
   - text: Nothing, because catching the error rolled the whole block back to the savepoint taken when it was entered
     correct: true
-    explain: Entering a block that has an exception section takes a savepoint, and catching an error rolls back to it. Everything the block did is undone, not just the statement that failed. A function that wants to record a failure has to do it outside the failing block, or through something that is not part of the transaction, such as the log.
+    why: Entering a block that has an exception section takes a savepoint, and catching an error rolls back to it. Everything the block did is undone, not just the statement that failed. A function that wants to record a failure has to do it outside the failing block, or through something that is not part of the transaction, such as the log.
   - text: The log row, because only the statement that failed is undone
     why: The savepoint is taken at the start of the block, not before the failing statement, so every statement in the block is undone.
   - text: The log row, because a handler that returns rather than re-raising commits what came before
@@ -2254,7 +2254,7 @@ question: An error raised three function calls deep prints three CONTEXT lines. 
 options:
   - text: Innermost first, so the function the caller invoked is the last line
     correct: true
-    explain: The stack is printed from the failure outwards, one line per function with its argument types, the line within its body and the kind of statement. The entry point is read from the bottom and the failure from the top. Nothing in the message says which of the three the caller named, which is why the order has to be known.
+    why: The stack is printed from the failure outwards, one line per function with its argument types, the line within its body and the kind of statement. The entry point is read from the bottom and the failure from the top. Nothing in the message says which of the three the caller named, which is why the order has to be known.
   - text: Outermost first, so the function the caller invoked is the first line
     why: The order is the other way round. The first context line is the one closest to the error.
   - text: In the order the functions were created
@@ -2269,7 +2269,7 @@ question: What is the practical difference between ASSERT and RAISE EXCEPTION?
 options:
   - text: An assertion can be turned off for a whole session with a setting, and a raise cannot
     correct: true
-    explain: Assertion checking is on by default and can be turned off per session, and with it off the condition is not evaluated at all and the body carries on. That makes assert right for invariants that only a bug could violate and wrong for input a caller might reasonably get wrong, which is what raise is for.
+    why: Assertion checking is on by default and can be turned off per session, and with it off the condition is not evaluated at all and the body carries on. That makes assert right for invariants that only a bug could violate and wrong for input a caller might reasonably get wrong, which is what raise is for.
   - text: An assertion cannot be caught by any handler and a raise can
     why: An assertion failure has its own error code, so a handler for a named data condition will not catch it, but a handler for others will. The difference that matters is the setting.
   - text: An assertion prints no context line
@@ -2284,7 +2284,7 @@ question: In SQLite, a trigger raises with the word FAIL while a statement is in
 options:
   - text: The first row, because fail stops the statement and keeps what it had already written
     correct: true
-    explain: The word in the raise decides how much is undone. Fail stops at the failing row and leaves the rows written before it, abort undoes the whole statement, and rollback ends the transaction, which also makes a following commit fail with a complaint that no transaction is active. Only the abort behaviour has an equivalent in the other two engines.
+    why: The word in the raise decides how much is undone. Fail stops at the failing row and leaves the rows written before it, abort undoes the whole statement, and rollback ends the transaction, which also makes a following commit fail with a complaint that no transaction is active. Only the abort behaviour has an equivalent in the other two engines.
   - text: Nothing, because a constraint failure always undoes the whole statement
     why: That is what abort does, and abort is the default for an ordinary constraint violation. Fail is the one that keeps part of the work.
   - text: All three rows, because fail is only a warning
@@ -2296,7 +2296,6 @@ options:
 id: p-pl-body
 title: "The language, the two body forms and the validator"
 folder: /home/learner/lab/pl-body
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-body
   rm -f /home/learner/lab/pl-body/lang.txt /home/learner/lab/pl-body/bodies.txt /home/learner/lab/pl-body/check.txt /home/learner/lab/pl-body/vars.txt
@@ -2501,7 +2500,6 @@ checks:
 id: p-pl-err
 title: "Raising, catching and what a handler undoes"
 folder: /home/learner/lab/pl-err
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-err
   rm -f /home/learner/lab/pl-err/raise.txt /home/learner/lab/pl-err/catch.txt /home/learner/lab/pl-err/undo.txt /home/learner/lab/pl-err/stack.txt
@@ -2695,7 +2693,6 @@ checks:
 id: p-pl-other
 title: "Name conflicts, diagnostics and the other engines"
 folder: /home/learner/lab/pl-other
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-other
   rm -f /home/learner/lab/pl-other/conflict.txt /home/learner/lab/pl-other/diag.txt /home/learner/lab/pl-other/mysql.txt /home/learner/lab/pl-other/sqlite.txt

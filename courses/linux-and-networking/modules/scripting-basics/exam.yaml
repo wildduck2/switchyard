@@ -1,0 +1,579 @@
+id: scripting-basics-exam
+title: "[[scripting-basics]] exam: Scripting basics"
+intro: |
+  The practical part asks you to write three Bash scripts: one that retries a command until it works, one that reports the users over a disk limit, and one that files photos into folders by the date in their names.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fs-126
+    question: '`./backup.sh` prints `bash: ./backup.sh: Permission denied`, and `echo $?` then prints `126`. What is wrong?'
+    options:
+      - 'The current folder is not in `PATH`, so Bash cannot find the script'
+      - text: 'The file has no execute bit; `chmod +x backup.sh` gives it one'
+        correct: true
+      - 'The shebang names a program that is not installed'
+      - 'Only root may run a script from a folder under `~/lab`'
+    explain: '126 is the status for a command the shell found but could not run, and a new file has no `x` in its mode. A command that is not found gives `command not found` and 127, and a missing interpreter says `bad interpreter`.'
+
+  - id: e-fs-crlf
+    question: '`./deploy.sh` prints `bash: ./deploy.sh: /bin/bash^M: bad interpreter: No such file or directory`. What fixes it?'
+    options:
+      - 'Installing Bash, which this machine does not have'
+      - 'Changing the shebang to `#!/usr/bin/env bash`'
+      - '`chmod +x deploy.sh`, since the file cannot run'
+      - text: '`sed -i ''s/\r$//'' deploy.sh`: the file has Windows line endings, and the kernel read the carriage return as part of the name'
+        correct: true
+    explain: '`^M` is the carriage return at the end of the shebang line, so the kernel looked for a program called `/bin/bash` and a carriage return. `env bash` would read the same line with the same `\r` in it, and a file without `x` gives `Permission denied` instead.'
+
+  - id: e-fs-source
+    question: '`setenv.sh` holds the lines `cd /srv/app` and `APP_ENV=prod`. After which of these is your shell in `/srv/app`, with `APP_ENV` set?'
+    options:
+      - text: '`source setenv.sh`'
+        correct: true
+      - '`./setenv.sh`'
+      - '`bash setenv.sh`'
+      - '`exec ./setenv.sh`'
+    explain: '`source`, or `.`, runs the lines in the shell you are in, so the change of folder and the variable stay. `./setenv.sh` and `bash setenv.sh` run them in a child, whose changes end with it, and `exec` replaces your shell with the script, so there is no shell left to keep them.'
+
+  - id: e-fs-dash
+    question: 'A script that starts with `#!/bin/sh` prints `./check.sh: 2: [[: not found`, and then goes on to its next line. Why?'
+    options:
+      - '`[[` needs a space after it, and the script has none'
+      - 'The script has no execute bit, so only line 1 ran'
+      - text: 'On Ubuntu `/bin/sh` is dash, which has no `[[`; the script uses a Bash feature and should start with `#!/bin/bash`'
+        correct: true
+      - '`[[` exists only in zsh'
+    explain: '`ls -l /bin/sh` shows a link to `dash`, which read `[[` as the name of a command, found none, and went on, with the line number in its error. A script with no execute bit would not have run at all.'
+
+  - id: e-fs-printf
+    kind: command
+    question: 'Print the value of the variable `word` on a line of its own, safely even when it holds `-n`.'
+    accept:
+      - 'printf ''%s\n'' "$word"'
+    pattern: '^printf (''%s\\n''|"%s\\n") "(\$word|\$\{word\})"$'
+    explain: 'The format comes first, so `printf` never reads the value as an option, and `%s\n` prints it as text with a newline. `echo "$word"` prints nothing at all for `-n`, which it takes as its option.'
+
+  - id: e-fs-exec-log
+    kind: command
+    question: 'On one line of a script, send the standard output and the standard error of every command after it to `run.log`, emptying the file first.'
+    accept:
+      - 'exec > run.log 2>&1'
+    pattern: '^exec (1?> ?run\.log 2>&1|&> ?run\.log)$'
+    explain: '`exec` with redirections and no command changes where the shell''s own output goes, for the rest of the script: `> run.log` for standard output, then `2>&1` for standard error to the same place. `>>` would add to the file instead of emptying it.'
+
+  - id: e-ve-spaces
+    question: '`dir = /tmp` prints `bash: dir: command not found`. Why?'
+    options:
+      - '`dir` is a read-only variable of Bash''s'
+      - text: 'With spaces round `=`, the line is not an assignment: Bash ran a command called `dir`, with `=` and `/tmp` as its arguments'
+        correct: true
+      - '`/tmp` needs quotes around it'
+      - 'A variable''s name must be in upper case'
+    explain: 'An assignment is one word, `dir=/tmp`. Upper case is only a habit for the environment''s names, and a value needs quotes only when it has a space or another special character in it.'
+
+  - id: e-ve-child
+    question: '`color=blue; bash -c ''echo "[$color]"''` prints `[]`. What makes the child print `[blue]`?'
+    options:
+      - text: '`export color` first, or `color=blue bash -c …` to give it to that one command'
+        correct: true
+      - 'Nothing: a child never gets anything from its parent'
+      - '`readonly color`, so that the value cannot be lost'
+      - '`declare -p color`, which hands the variable on'
+    explain: 'A plain variable is a shell variable, and only exported ones go into the environment that a child gets a copy of. `declare -p` only shows the variable, and `readonly` stops it from changing, but neither exports it.'
+
+  - id: e-ve-declare
+    question: '`declare -p APP_PORT mode` prints `declare -x APP_PORT="8080"` and `declare -- mode="fast"`. Which is true?'
+    options:
+      - 'Both are exported, and `--` only ends the options'
+      - '`mode` is unset, and `--` stands for no value'
+      - text: '`APP_PORT` is exported, so commands you start get it; `mode` is a shell variable that only this shell has'
+        correct: true
+      - '`-x` marks `APP_PORT` as read-only'
+    explain: 'In `declare -p`''s output `-x` is the export mark and `--` a plain variable; an unset one gives `not found` instead. Read-only is `-r`.'
+
+  - id: e-ve-tz
+    kind: command
+    question: 'Run `date` with the environment variable `TZ` set to `UTC` for that one command only, leaving your shell as it is.'
+    accept:
+      - 'TZ=UTC date'
+    pattern: '^(env )?TZ=UTC date$'
+    explain: '`NAME=value command` puts the variable in the environment of that command only, and `TZ` names the time zone a program shows times in. `export TZ=UTC` would change every later command too.'
+
+  - id: e-ve-set-a
+    kind: command
+    question: 'On one line, read the `NAME=value` lines of `db.env` into your shell so that the commands you start get them too, and then stop exporting new variables.'
+    accept:
+      - 'set -a; source db.env; set +a'
+    pattern: '^set -a ?; ?(source|\.) (\./)?db\.env ?; ?set \+a$'
+    explain: '`set -a` exports every variable set from then on, so the lines `source` reads go into the environment, and `set +a` turns that off. A plain `source db.env` sets shell variables only.'
+
+  - id: e-sp-wrapper
+    question: 'A wrapper script runs `cp $* /backup/`, and `./wrap.sh ''my notes.txt''` says `cp: cannot stat ''my'': No such file or directory`. What should the line say?'
+    options:
+      - '`cp "$*" /backup/`'
+      - '`cp $@ /backup/`'
+      - '`cp ${*} /backup/`'
+      - text: '`cp "$@" /backup/`'
+        correct: true
+    explain: '`"$@"` hands on every argument exactly as it came, spaces and all. `"$*"` joins them all into one word, which works for one file and breaks for two, and `$@` unquoted splits like `$*`.'
+
+  - id: e-sp-shift
+    question: 'What does `set -- a b c d; shift 5; echo "$# $1"` print?'
+    options:
+      - '`0` and nothing else'
+      - text: '`4 a`'
+        correct: true
+      - '`1 d`'
+      - 'An error, and the shell ends'
+    explain: '`shift 5` with only four parameters drops none and fails with status 1, so `$#` is still 4 and `$1` still `a`. It never takes fewer than it was told to.'
+
+  - id: e-sp-pipestatus
+    question: 'After `ls /nowhere | wc -l`, `echo $?` prints `0`, though `ls` failed. Where is `ls`''s status?'
+    options:
+      - text: 'In `${PIPESTATUS[0]}`, read straight after the pipeline'
+        correct: true
+      - 'In `$!`, the last command''s status'
+      - 'Nowhere: it is lost once the pipeline ends'
+      - 'In `$_`, beside the last argument'
+    explain: '`$?` after a pipeline is the last command''s status, here `wc`''s, and `PIPESTATUS` holds each one: `2 0`. `$!` is the number of the last background process, and `$_` the last argument of the command before.'
+
+  - id: e-sp-wait
+    question: 'A script runs `sleep 2 &`, prints `started sleep in the background as process 207211`, and later runs `wait $!`. What does that last line do?'
+    options:
+      - 'It ends the sleep at once'
+      - 'It waits 207211 seconds'
+      - text: 'It waits until process 207211, the sleep, has ended, and gives its exit status'
+        correct: true
+      - 'It waits for every process on the machine'
+    explain: '`$!` is the number of the last command started with `&`, and `wait` waits for that process and returns its status. Ending it would be `kill $!`.'
+
+  - id: e-sp-beside
+    kind: command
+    question: 'A line in a script: print the contents of `VERSION`, a file in the same folder as the script, from whatever folder the script is run.'
+    accept:
+      - 'cat "$(dirname "$0")/VERSION"'
+    pattern: '^cat "\$\(dirname "(\$0|\$\{0\}|\$\{BASH_SOURCE\[0\]\})"\)(/VERSION"|"/VERSION)$'
+    explain: '`$0` is the path the script was started by, and `dirname` gives its folder. `cat VERSION` alone reads the current folder, which is wherever the user was.'
+
+  - id: e-pe-trim
+    question: '`path=/srv/www/site.tar.gz`. What does `echo "${path##*/} ${path%%.*}"` print?'
+    options:
+      - '`site /srv/www/site.tar`'
+      - '`srv/www/site.tar.gz /srv/www`'
+      - '`gz /srv/www/site.tar`'
+      - text: '`site.tar.gz /srv/www/site`'
+        correct: true
+    explain: '`##*/` cuts the longest match of `*/` from the start, up to the last `/`, leaving the name, and `%%.*` the longest match of `.*` from the end, from the first dot on. One `#` would cut only the first `/`, and one `%` only `.gz`.'
+
+  - id: e-pe-required
+    question: 'A script stops with `./copyto.sh: line 2: 1: give a destination folder`, and status 1. What on line 2 printed that?'
+    options:
+      - text: '`dest=${1:?give a destination folder}`, run with no first argument, or an empty one'
+        correct: true
+      - '`dest=${1:-give a destination folder}`'
+      - '`dest=${1:=give a destination folder}`'
+      - '`echo "give a destination folder" >&2; exit 1`'
+    explain: '`${x:?message}` prints the message after the script''s name, the line and the parameter''s name, and stops the script with 1. `:-` would have used the text as the value and gone on, and `${1:=…}` cannot assign to a positional parameter.'
+
+  - id: e-pe-colon
+    question: 'What does `name=; echo "[${name-guest}] [${name:-guest}]"` print?'
+    options:
+      - '`[guest] [guest]`'
+      - '`[] []`'
+      - text: '`[] [guest]`'
+        correct: true
+      - '`[guest] []`'
+    explain: '`name` is set, but empty. Without the colon, `-` gives the default only to an unset variable; with it, `:-` gives it to an empty one too.'
+
+  - id: e-pe-ext
+    kind: command
+    question: '`f` holds `photo.jpeg`. Rename the file to the same name ending in `.jpg`, with parameter expansion and `mv`.'
+    accept:
+      - 'mv -- "$f" "${f%.jpeg}.jpg"'
+    pattern: '^mv (-- )?"\$f" "(\$\{f%\.jpeg\}\.jpg|\$\{f%\.\*\}\.jpg|\$\{f%jpeg\}jpg|\$\{f/%?\.jpeg/\.jpg\}|\$\{f/%?jpeg/jpg\})"$'
+    explain: '`${f%.jpeg}` is the name without its ending, and `.jpg` goes after it; the quotes keep a name with a space whole. `${f/%.jpeg/.jpg}` replaces the ending in one form.'
+
+  - id: e-pe-lower
+    kind: command
+    question: 'Print the value of `answer` in lower case, with parameter expansion.'
+    accept:
+      - 'echo "${answer,,}"'
+    pattern: '^(echo|printf ''%s\\n''|printf "%s\\n") "\$\{answer,,\}"$'
+    explain: '`,,` makes every character lower case, and `,` only the first. It is how a script takes `YES`, `Yes` and `yes` as one answer.'
+
+  - id: e-ar-order
+    question: '`part=37 total=120; echo $(( part / total * 100 ))%` prints `0%`. Why?'
+    options:
+      - 'Inside `$(( ))` the variables need a `$` before them'
+      - text: 'Every number is whole: `37 / 120` is 0 before the `* 100`; `part * 100 / total` gives 30'
+        correct: true
+      - '`%` after the brackets is the remainder operator'
+      - 'Bash rounded 30.8 down to 0'
+    explain: 'A division gives the whole part, cut off toward zero, so the order matters: multiply first. Inside `$(( ))` a variable needs no `$`, and the `%` after `))` is plain text.'
+
+  - id: e-ar-octal
+    question: '`t=09:08; h=${t%:*}; echo $(( h * 60 ))` prints `bash: 09: value too great for base (error token is "09")`. What fixes it?'
+    options:
+      - 'Quoting `"$h"` inside the brackets'
+      - '`let` in place of `$(( ))`'
+      - 'Nothing: 9 is too large for Bash''s numbers'
+      - text: '`$(( 10#$h * 60 ))`: a leading 0 means octal, where 9 is not a digit, and `10#` reads the number in base 10'
+        correct: true
+    explain: 'A number with a leading 0 is octal, so `08` and `09` are errors, and `10#` says base 10. `let` reads numbers the same way as `$(( ))`.'
+
+  - id: e-ar-status
+    question: 'Why does `n=0; (( n++ )); echo $?` print `1`?'
+    options:
+      - text: '`n++` gives the old value, 0, before adding 1, and `(( ))` fails when its result is 0'
+        correct: true
+      - '`(( n++ ))` is an error when `n` is 0'
+      - 'The status is the new value of `n`'
+      - '`(( ))` needs `$n`, and found no number'
+    explain: 'The status of `(( ))` is 0 when the result is not zero and 1 when it is. `n` is 1 afterwards, and `(( ++n ))` would give 1 and succeed.'
+
+  - id: e-ar-bc
+    kind: command
+    question: 'With `bc`, print 7 divided by 2 to two decimal places.'
+    accept:
+      - 'echo ''scale=2; 7 / 2'' | bc'
+    pattern: '^(echo (''scale=2; ?7 ?/ ?2''|"scale=2; ?7 ?/ ?2") \| bc( -l)?|bc( -l)? <<< ?(''scale=2; ?7 ?/ ?2''|"scale=2; ?7 ?/ ?2"))$'
+    explain: '`scale` sets the places, and it starts at 0, so plain `echo ''7 / 2'' | bc` prints 3. `bc` reads the sum from its standard input, from a pipe or a here-string.'
+
+  - id: e-ar-seq
+    kind: command
+    question: 'With `seq`, print the numbers from 8 to 12 padded to the same width with zeros, one on each line: `08` to `12`.'
+    accept:
+      - 'seq -w 8 12'
+    pattern: '^seq (-w|--equal-width|-f ?(''%02g''|"%02g"|%02g)) 0?8 12$'
+    explain: '`-w` pads every number to the width of the widest; `-f ''%02g''` gives the same with a printf format. `-s` would only change what goes between the numbers.'
+
+  - id: e-tc-unary
+    question: '`[ $name = ana ]` prints `bash: [: =: unary operator expected`. What happened?'
+    options:
+      - '`=` compares numbers; strings need `==`'
+      - '`ana` needs quotes'
+      - text: '`$name` was empty or unset and, without quotes, vanished, so `[` saw `= ana`'
+        correct: true
+      - '`[` needs `-eq` between two words'
+    explain: '`[` is a command, so an unquoted variable is split into words, and an empty one is gone before `[` sees it. `[ "$name" = ana ]` compares an empty string and says no. `=` is the string test, and `-eq` the number one.'
+
+  - id: e-tc-gt
+    question: 'Why does `[ 10 \> 9 ]; echo $?` print `1`?'
+    options:
+      - 'The backslash turned `>` into a redirection'
+      - text: '`\>` compares text in sorted order, and `10` sorts before `9`; `[ 10 -gt 9 ]` compares numbers'
+        correct: true
+      - '`[` cannot compare numbers'
+      - '10 is greater than 9 only in base 10, and `[` reads octal'
+    explain: '`<` and `>` in `[` compare strings, and need the backslash so the shell does not take them as redirections. `-gt` reads its arguments as numbers, in base 10: `[ 007 -eq 7 ]` is true.'
+
+  - id: e-tc-nt
+    question: 'A build script runs `[ page.md -nt page.html ] && make page.html`. `page.html` does not exist yet. What does the test say?'
+    options:
+      - 'False, since there is nothing to compare'
+      - text: 'True: a file that exists is newer than one that does not'
+        correct: true
+      - 'An error, with status 2'
+      - 'False until `page.html` is made'
+    explain: '`-nt` calls an existing file newer than a missing one, which is what a build wants: a missing output is out of date, so it gets made.'
+
+  - id: e-tc-rematch
+    question: 'After `[[ 10.4.21 =~ ^([0-9]+)\.([0-9]+) ]]`, what are `${BASH_REMATCH[0]}` and `${BASH_REMATCH[2]}`?'
+    options:
+      - text: '`10.4` and `4`'
+        correct: true
+      - '`10.4.21` and `21`'
+      - '`10` and `4`'
+      - '`10.4` and `21`'
+    explain: 'Element 0 is the whole match, and the expression stops after the second number, so it is `10.4`; element 2 is the second group, `4`. Without `$`, the match need not reach the end of the string.'
+
+  - id: e-tc-dir
+    kind: command
+    question: 'Print `ready` when `out` is a folder, and nothing when it is not, on one line with a test and `&&`.'
+    accept:
+      - '[ -d out ] && echo ready'
+    pattern: '^(\[ -d out \]|\[\[ -d out \]\]|test -d out) && (echo|printf ''%s\\n'') (ready|''ready''|"ready")$'
+    explain: '`-d` is true for a folder, and `&&` runs `echo` only when the test succeeded. `-e` would be true for a file of that name too.'
+
+  - id: e-ic-status
+    question: '`app.log` has no line with `error` in it. What does `if grep -q error app.log; then echo found; fi; echo $?` print?'
+    options:
+      - '`1`, `grep`''s status'
+      - text: '`0`: no branch ran, and then `if` returns 0'
+        correct: true
+      - '`found`, then `0`'
+      - 'An error, since `if` needs an `else`'
+    explain: '`if` returns the status of the last command in the branch that ran, or 0 when none did. `grep -q` failed, so `then` was skipped; `else` is never required.'
+
+  - id: e-ic-fall
+    question: 'What does `case 7 in [0-9]) echo digit ;;& [5-9]) echo high ;; *) echo other ;; esac` print?'
+    options:
+      - '`digit` only'
+      - '`digit`, `high` and `other`'
+      - '`other` only'
+      - text: '`digit`, then `high`'
+        correct: true
+    explain: '`;;&` goes on to test the next patterns, so `[5-9]` matched too, and its `;;` ended the `case` before `*)`. With `;;` after `digit`, only that line would print.'
+
+  - id: e-ic-usage
+    question: 'Which line, at the top of a script, prints a usage message on standard error and ends the script with status 2 when it was not given exactly one argument?'
+    options:
+      - '`[ $# -eq 1 ] || ( echo "usage: x FILE" >&2; exit 2 )`'
+      - '`[ $# -eq 1 ] || echo "usage: x FILE" >&2; exit 2`'
+      - '`[ $# -eq 1 ] && { echo "usage: x FILE" >&2; exit 2; }`'
+      - text: '`[ $# -eq 1 ] || { echo "usage: x FILE" >&2; exit 2; }`'
+        correct: true
+    explain: '`{ …; }` groups the two commands in this shell, so `||` runs both and `exit` ends the script. In `( … )` the `exit` ends only a subshell; without a group, `exit 2` runs every time; and `&&` stops the scripts that were called right.'
+
+  - id: e-ic-case
+    kind: command
+    question: 'On one line, with `case`, print `image` when `$f` ends in `.jpg` or `.png`, and `other` for anything else.'
+    accept:
+      - 'case $f in *.jpg|*.png) echo image ;; *) echo other ;; esac'
+    pattern: '^case ("?\$f"?|"?\$\{f\}"?) in \(?(\*\.jpg ?\| ?\*\.png|\*\.png ?\| ?\*\.jpg)\) ?echo (image|''image''|"image") ?;; ?\*\) ?echo (other|''other''|"other") ?;;? ?esac$'
+    explain: '`|` puts two glob patterns on one branch, `;;` ends it, and `*)`, last, takes everything else. The patterns are tried from the top, so `*)` must come after the others.'
+
+  - id: e-lp-ls
+    question: 'A folder holds `a.txt` and `b c.txt`. How many times does `for f in $(ls *.txt); do echo "$f"; done` run its body?'
+    options:
+      - '2'
+      - '1'
+      - text: '3'
+        correct: true
+      - '0'
+    explain: 'The output of `ls` is split into words at every space, so `b c.txt` becomes `b` and `c.txt`. `for f in *.txt` gives each matching name as one word, and runs twice.'
+
+  - id: e-lp-read
+    question: '`while read line; do echo "[$line]"; done < lines.txt` printed `[indented line]` for a line with two spaces before it, `[a backslash]` for `a back\slash`, and nothing for the last line, which has no newline. Which loop keeps all three as they are?'
+    options:
+      - '`while read -r line; do echo "[$line]"; done < lines.txt`'
+      - '`while IFS= read -r line; do echo "[$line]"; done < lines.txt`'
+      - text: '`while IFS= read -r line || [ -n "$line" ]; do echo "[$line]"; done < lines.txt`'
+        correct: true
+      - '`for line in $(cat lines.txt); do echo "[$line]"; done`'
+    explain: '`IFS=` keeps the spaces at the ends, `-r` the backslash, and `|| [ -n "$line" ]` the last line, which `read` fills but reports as a failure. Without that last part the loop stops before it.'
+
+  - id: e-lp-stdin
+    question: '`while read -r host; do ssh "$host" uptime; done < hosts.txt` runs for the first host only. Why?'
+    options:
+      - text: '`ssh` reads standard input too, and took the rest of `hosts.txt`; `ssh -n` or `< /dev/null` gives it none'
+        correct: true
+      - '`ssh` ended the loop with its own exit status'
+      - '`read -r` stops at the first space in the file'
+      - '`hosts.txt` needs a blank line at the end'
+    explain: 'Every command in the body shares the loop''s standard input, so a command that reads it eats the lines `read` was going to get, as `wc -l` did in the lesson. The loop ends because `read` finds nothing left.'
+
+  - id: e-lp-until
+    kind: command
+    question: 'On one line, run `./job.sh` again and again until it succeeds, waiting 5 seconds between tries.'
+    accept:
+      - 'until ./job.sh; do sleep 5; done'
+    pattern: '^(until \./job\.sh ?; ?do sleep 5s? ?; ?done|while ! \./job\.sh ?; ?do sleep 5s? ?; ?done)$'
+    explain: '`until` goes on while its command fails and stops at the first status of 0, so `./job.sh` is the test itself. `while ! ./job.sh` says the same.'
+
+  - id: e-lp-yes
+    kind: command
+    question: 'Answer `y` to every question `rm -i *.tmp` asks.'
+    accept:
+      - 'yes | rm -i *.tmp'
+    pattern: '^yes( y| ''y''| "y")? \| rm -i \*\.tmp$'
+    explain: '`yes` prints `y` on a line again and again, and `rm -i` reads one answer for each file. `rm -f *.tmp` says the same thing more plainly.'
+
+practical:
+  tasks:
+    - id: p-retry
+      title: Retry a command
+      goal: |
+        Write `/home/learner/lab/exam-retry/retry.sh`, an executable Bash script run as `retry.sh TRIES COMMAND [ARGUMENT…]`. It runs the command with its arguments, each exactly as it was given, up to `TRIES` times, and stops at the first success. After each failed try it prints `try N failed` to standard error, N counting from 1, and it waits one second before the next try. It exits with the command's last status: 0 once it succeeds, or the status of the last failed try.
+
+        `flaky.sh` in that folder fails twice and then succeeds, counting its runs in the file `count`; `rm -f count` starts it again.
+      hints:
+        - 'Keep the first argument, then `shift`: what is left in `"$@"` is the command and its arguments.'
+        - 'A loop that counts, from the arithmetic lesson, runs it up to `TRIES` times, and a success can end the script at once.'
+        - 'Save `$?` straight after the command, before another command sets it again.'
+      folder: /home/learner/lab/exam-retry
+      setup: |
+        [ -d /home/learner/lab/exam-retry ] || { mkdir -p /home/learner/lab/exam-retry && printf '%s\n' '#!/bin/bash' 'n=$(( $(cat count 2>/dev/null || echo 0) + 1 ))' 'echo "$n" > count' '[ "$n" -ge 3 ]' > /home/learner/lab/exam-retry/flaky.sh && chmod +x /home/learner/lab/exam-retry/flaky.sh; }
+      checks:
+        - name: a command that succeeds at once
+          run: |-
+            cd /home/learner/lab/exam-retry && ./retry.sh 3 true 2>&1; echo "status $?"
+          expect: status 0
+        - name: every try fails, with a message for each and the last status
+          run: |-
+            cd /home/learner/lab/exam-retry && ./retry.sh 2 sh -c 'exit 7' 2>&1 >/dev/null; echo "status $?"
+          expect: |
+            try 1 failed
+            try 2 failed
+            status 7
+        - name: it stops at the first success, and waits between tries
+          run: |-
+            cd /home/learner/lab/exam-retry && rm -f count && s=$(date +%s) && ./retry.sh 5 ./flaky.sh 2>&1; echo "status $? after $(cat count 2>/dev/null) runs"; t=$(( $(date +%s) - s )); [ "$t" -ge 2 ] && [ "$t" -le 4 ] && echo "waited between tries"
+          expect: |
+            try 1 failed
+            try 2 failed
+            status 0 after 3 runs
+            waited between tries
+        - name: arguments reach the command whole
+          run: |-
+            cd /home/learner/lab/exam-retry && touch 'my file' && ./retry.sh 1 test -e 'my file' 2>&1; echo "status $?"; ./retry.sh 1 printf '[%s]\n' 'a b' c 2>&1
+          expect: |
+            status 0
+            [a b]
+            [c]
+      solution: |
+        cd ~/lab/exam-retry
+        cat > retry.sh <<'EOF'
+        #!/bin/bash
+        tries=$1
+        shift
+        for (( i = 1; i <= tries; i++ )); do
+          "$@" && exit 0
+          status=$?
+          echo "try $i failed" >&2
+          (( i < tries )) && sleep 1
+        done
+        exit "$status"
+        EOF
+        chmod +x retry.sh
+        rm -f count
+        ./retry.sh 5 ./flaky.sh
+
+    - id: p-quota
+      title: Who is over the limit
+      goal: |
+        Write `/home/learner/lab/exam-quota/over.sh`, an executable Bash script run as `over.sh LIMIT FILE`. Each line of `FILE` holds a user's name and a number of megabytes, with a space between them; lines that start with `#` are comments, and empty lines are skipped.
+
+        - For each user above `LIMIT`, in the file's order, it prints `NAME is over by N MB`, where N is how far above `LIMIT` they are.
+        - It exits 1 when anyone is over the limit, and 0 when no one is.
+        - When `LIMIT` is not a whole number, or `FILE` is not a file it can read, it prints `usage: over.sh LIMIT FILE` to standard error, prints nothing else, and exits 2.
+
+        `usage.txt` in that folder is a file to try it on.
+      hints:
+        - 'Check the arguments first, with the tests from the tests lesson, and leave early.'
+        - '`read` with two names splits each line in two at the space.'
+        - 'A `case` pattern, or a test, can skip the comment lines; `continue` goes on to the next line. Keep the status in a variable until the end.'
+      folder: /home/learner/lab/exam-quota
+      setup: |
+        [ -d /home/learner/lab/exam-quota ] || { mkdir -p /home/learner/lab/exam-quota && printf '%s\n' '# user MB' 'ana 1200' 'bo 300' '' 'cy 2048' 'dee 999' > /home/learner/lab/exam-quota/usage.txt; }
+      checks:
+        - name: the users over the limit, and status 1
+          run: |-
+            cd /home/learner/lab/exam-quota && printf '%s\n' '# name MB' 'ana 1200' 'bo 300' '' 'cy 2048' 'dee 1000' > t1.txt && ./over.sh 1000 t1.txt 2>&1; echo "status $?"
+          expect: |
+            ana is over by 200 MB
+            cy is over by 1048 MB
+            status 1
+        - name: no one over prints nothing, with status 0
+          run: |-
+            cd /home/learner/lab/exam-quota && printf 'ana 10\nbo 20\n' > t2.txt && ./over.sh 100 t2.txt 2>&1; echo "status $?"
+          expect: status 0
+        - name: a bad limit, a missing file or a folder gives the usage on standard error, and status 2
+          run: |-
+            cd /home/learner/lab/exam-quota && ./over.sh 1k usage.txt 2>&1 >/dev/null; echo "status $?"; ./over.sh 100 nowhere.txt 2>&1 >/dev/null; echo "status $?"; ./over.sh 100 /tmp 2>/dev/null; echo "status $?"; ./over.sh 2>/dev/null; echo "status $?"
+          expect: |
+            usage: over.sh LIMIT FILE
+            status 2
+            usage: over.sh LIMIT FILE
+            status 2
+            status 2
+            status 2
+        - name: a file named with a space, from another folder
+          run: |-
+            cd /home/learner/lab/exam-quota && printf 'ana 5000\n' > 'my usage.txt' && cd / && /home/learner/lab/exam-quota/over.sh 4000 '/home/learner/lab/exam-quota/my usage.txt' 2>&1
+          expect: ana is over by 1000 MB
+      solution: |
+        cd ~/lab/exam-quota
+        cat > over.sh <<'EOF'
+        #!/bin/bash
+        limit=$1 file=$2
+        if ! [[ $limit =~ ^[0-9]+$ ]] || [ ! -f "$file" ] || [ ! -r "$file" ]; then
+          echo "usage: over.sh LIMIT FILE" >&2
+          exit 2
+        fi
+        status=0
+        while read -r name mb; do
+          case $name in
+            ""|"#"*) continue ;;
+          esac
+          if (( mb > limit )); then
+            echo "$name is over by $(( mb - limit )) MB"
+            status=1
+          fi
+        done < "$file"
+        exit "$status"
+        EOF
+        chmod +x over.sh
+        ./over.sh 1000 usage.txt
+
+    - id: p-photos
+      title: Photos into folders by date
+      goal: |
+        Write `/home/learner/lab/exam-photos/photos.sh`, an executable Bash script that files the photos in the folder it is run from. A photo is a file whose name is `IMG_`, eight digits for its date, `YYYYMMDD`, an underscore and anything else, and that ends in `.jpg` in upper or lower case.
+
+        - It moves each photo into the folder `YYYY/MM` below the current folder, making the folders when they are not there, with the name's ending changed to `.jpg` in lower case.
+        - It prints `OLD -> YYYY/MM/NEW` for each one, such as `IMG_20260714_093012.JPG -> 2026/07/IMG_20260714_093012.jpg`.
+        - Other files stay where they are. In a folder with no photos it prints nothing and exits 0.
+
+        `inbox` in that folder has photos to try it on: run `../photos.sh` there.
+      hints:
+        - 'A glob that starts with `IMG_` gives the loop its candidates; a name may have a space in it.'
+        - '`[[ … =~ … ]]` with groups for the year and the month leaves them in `BASH_REMATCH`; keep the expression in a variable.'
+        - 'Parameter expansion takes the ending off a name, and `mkdir -p` does not mind a folder that is there.'
+      folder: /home/learner/lab/exam-photos
+      setup: |
+        [ -d /home/learner/lab/exam-photos ] || { mkdir -p /home/learner/lab/exam-photos/inbox && cd /home/learner/lab/exam-photos/inbox && touch IMG_20260714_093012.JPG IMG_20251231_235959.jpg 'IMG_20260102_120000 (1).jpg' notes.txt IMG_2026.jpg; }
+      checks:
+        - name: photos move into YYYY/MM, with a lower-case ending
+          run: |-
+            cd /home/learner/lab/exam-photos && rm -rf try && mkdir try && cd try && touch IMG_20260714_093012.JPG IMG_20251231_235959.jpg && ../photos.sh 2>&1 && find . -type f | LC_ALL=C sort
+          expect: |
+            IMG_20251231_235959.jpg -> 2025/12/IMG_20251231_235959.jpg
+            IMG_20260714_093012.JPG -> 2026/07/IMG_20260714_093012.jpg
+            ./2025/12/IMG_20251231_235959.jpg
+            ./2026/07/IMG_20260714_093012.jpg
+        - name: a name with spaces moves, and files that are not photos stay
+          run: |-
+            cd /home/learner/lab/exam-photos && rm -rf try && mkdir try && cd try && touch 'IMG_20260102_120000 (1).jpg' notes.txt IMG_2026.jpg IMG_20260101_x.png IMG_20260101_x.jpg.txt IMG_2026010_x.jpg && ../photos.sh 2>&1 && find . -type f | LC_ALL=C sort
+          expect: |
+            IMG_20260102_120000 (1).jpg -> 2026/01/IMG_20260102_120000 (1).jpg
+            ./2026/01/IMG_20260102_120000 (1).jpg
+            ./IMG_2026.jpg
+            ./IMG_20260101_x.jpg.txt
+            ./IMG_20260101_x.png
+            ./IMG_2026010_x.jpg
+            ./notes.txt
+        - name: no photos prints nothing, exits 0 and makes nothing
+          run: |-
+            cd /home/learner/lab/exam-photos && rm -rf try && mkdir try && cd try && touch notes.txt && ../photos.sh 2>&1; echo "status $?"; find . | LC_ALL=C sort
+          expect: |
+            status 0
+            .
+            ./notes.txt
+        - name: a folder that is there already, two photos for it, and a .Jpg
+          run: |-
+            cd /home/learner/lab/exam-photos && rm -rf try && mkdir -p try/2026/07 && cd try && touch IMG_20260701_000000.jpg IMG_20260731_235959.Jpg && ../photos.sh 2>&1 && find . -type f | LC_ALL=C sort
+          expect: |
+            IMG_20260701_000000.jpg -> 2026/07/IMG_20260701_000000.jpg
+            IMG_20260731_235959.Jpg -> 2026/07/IMG_20260731_235959.jpg
+            ./2026/07/IMG_20260701_000000.jpg
+            ./2026/07/IMG_20260731_235959.jpg
+      solution: |
+        cd ~/lab/exam-photos
+        cat > photos.sh <<'EOF'
+        #!/bin/bash
+        re='^IMG_([0-9]{4})([0-9]{2})[0-9]{2}_.*\.[jJ][pP][gG]$'
+        for f in IMG_*; do
+          [[ $f =~ $re ]] || continue
+          dir=${BASH_REMATCH[1]}/${BASH_REMATCH[2]}
+          new=${f%.*}.jpg
+          mkdir -p "$dir"
+          mv -- "$f" "$dir/$new"
+          echo "$f -> $dir/$new"
+        done
+        EOF
+        chmod +x photos.sh
+        cd inbox
+        ../photos.sh

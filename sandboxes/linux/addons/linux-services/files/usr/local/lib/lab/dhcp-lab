@@ -1,0 +1,138 @@
+#!/bin/sh
+# dhcp-lab lan|far|isp: the DHCP module's networks, made in the lab machine its setups boot.
+#
+# lan: a bridge, lan0, with the machine at 192.168.10.1/24 and fd00:10::1/64, and two clients on
+# it, the network namespaces pc1 and pc2, each with one NIC: enp1s0 in pc1, 52:54:00:00:10:01, and
+# enp2s0 in pc2, 52:54:00:00:10:02. The NICs have names of their own because dhcpcd names its files
+# in /run and /var/lib after the interface, and the namespaces share both.
+#
+# far: lan, and a second subnet behind a router: the namespace r1, at 192.168.10.254 on lan0 (its
+# eth0) and at 192.168.20.1/24 on eth1, whose cable goes to pc3's enp3s0, 52:54:00:00:20:03. r1
+# forwards, and the machine reaches 192.168.20.0/24 through it.
+#
+# isp: an uplink for the machine itself, wan0, whose far end, the namespace isp, runs a dnsmasq
+# that hands out 203.0.113.0/24 as an ISP's router would, for networkd to be the client of.
+#
+# Each run makes its namespaces again, with no address, no client running and no lease the
+# clients remember; lan0 stays, as a server listening on it would lose it, and so does what the
+# machine's servers remember. Each client namespace gets files of its own in /etc/netns, which ip
+# netns exec puts over the machine's: an empty resolv.conf, for its clients to write, and a
+# /etc/dhcp and a dhcpcd.conf that send the namespace's name, where they would send the
+# machine's, and give dhcpcd a DUID made from the NIC's MAC, where it would share the one it keeps
+# in /var/lib/dhcpcd. Their DNS servers go into that resolv.conf: with resolved's hooks, as the
+# machine's dhclient and dhcpcd have them, they would go to the machine's resolved, on whichever
+# of its links has the index the namespace's NIC has in the namespace
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "dhcp-lab: run it in the lab machine, as lab run '/usr/local/lib/lab/dhcp-lab lan' does" >&2
+  exit 1
+}
+set -eu
+what=${1:-lan}
+case $what in
+lan | far | isp) ;;
+*)
+  echo "usage: dhcp-lab lan|far|isp" >&2
+  exit 2
+  ;;
+esac
+
+# a namespace and everything running in it: the clients' privilege-separated helpers too, and long
+# enough gone that a new dhcpcd finds no old one behind the pid file it names after the interface
+gone() {
+  for n in "$@"; do
+    pids=$(ip netns pids "$n" 2>/dev/null) || continue
+    if [ -n "$pids" ]; then
+      # shellcheck disable=SC2086 # one PID a word
+      kill $pids 2>/dev/null || :
+      i=0
+      while [ -n "$(ip netns pids "$n" 2>/dev/null)" ] && [ $i -lt 50 ]; do
+        sleep 0.1
+        i=$((i + 1))
+      done
+      # shellcheck disable=SC2046 # one PID a word
+      kill -9 $(ip netns pids "$n" 2>/dev/null) 2>/dev/null || :
+    fi
+    ip netns del "$n"
+    rm -rf "/etc/netns/$n"
+  done
+}
+
+# a client: namespace, NIC, MAC. The machine's end of its cable is named after the namespace
+client() {
+  p=$1
+  ip netns add "$p"
+  ip link add "$p" type veth peer name "$2" netns "$p"
+  ip -n "$p" link set "$2" address "$3"
+  ip -n "$p" link set lo up
+  ip -n "$p" link set "$2" up
+  mkdir -p "/etc/netns/$p/dhcp"
+  : >/etc/netns/$p/resolv.conf
+  cp -a /etc/dhcp/dhclient.conf /etc/dhcp/debug /etc/dhcp/dhclient-enter-hooks.d /etc/dhcp/dhclient-exit-hooks.d \
+    "/etc/netns/$p/dhcp/"
+  rm -f /etc/netns/$p/dhcp/dhclient-enter-hooks.d/resolved-enter /etc/netns/$p/dhcp/dhclient-exit-hooks.d/resolved
+  sed -i "s/^send host-name = gethostname();/send host-name \"$p\";/" "/etc/netns/$p/dhcp/dhclient.conf"
+  # a DUID-LL: type 3, hardware type 1, Ethernet, and the MAC
+  sed -e "s/^hostname$/hostname $p/" -e "s/^duid$/duid 00:03:00:01:$3/" /etc/dhcpcd.conf >"/etc/netns/$p/dhcpcd.conf"
+  {
+    echo
+    echo "# this namespace's servers go into its own resolv.conf, not to the machine's resolvconf, resolved"
+    echo "env resolvconf=none"
+  } >>"/etc/netns/$p/dhcpcd.conf"
+}
+
+if [ "$what" = isp ]; then
+  systemctl stop isp 2>/dev/null || :
+  systemctl reset-failed isp 2>/dev/null || :
+  gone isp
+  ip link del wan0 2>/dev/null || :
+  rm -rf /etc/isp /run/isp
+  mkdir -p /etc/isp /run/isp
+  ip netns add isp
+  ip link add wan0 address 52:54:00:00:71:01 type veth peer name eth0 netns isp
+  ip -n isp link set lo up
+  ip -n isp addr add 203.0.113.1/24 dev eth0
+  ip -n isp link set eth0 up
+  cat >/etc/isp/dnsmasq.conf <<'EOF'
+# the ISP's router: addresses for its customers, and their names under isp.test
+interface=eth0
+bind-interfaces
+no-resolv
+no-hosts
+domain=isp.test
+local=/isp.test/
+dhcp-range=203.0.113.100,203.0.113.199,1h
+dhcp-option=option:router,203.0.113.1
+dhcp-leasefile=/run/isp/dnsmasq.leases
+EOF
+  systemd-run --quiet --unit=isp --description="the ISP's router, in the namespace isp" \
+    /usr/bin/ip netns exec isp /usr/sbin/dnsmasq -k -C /etc/isp/dnsmasq.conf --pid-file=/run/isp/dnsmasq.pid
+  exit 0
+fi
+
+gone pc1 pc2 pc3 r1
+ip route del 192.168.20.0/24 2>/dev/null || :
+rm -f /var/lib/dhcp/dhclient*.leases /var/lib/dhcpcd/*.lease /var/lib/dhcpcd/*.lease6 /run/dhclient*.pid
+ip link show lan0 >/dev/null 2>&1 || ip link add lan0 address 52:54:00:00:10:fe type bridge
+ip addr replace 192.168.10.1/24 dev lan0
+ip addr replace fd00:10::1/64 dev lan0
+ip link set lan0 up
+for n in 1 2; do
+  client pc$n enp${n}s0 52:54:00:00:10:0$n
+  ip link set pc$n master lan0 up
+done
+
+if [ "$what" = far ]; then
+  ip netns add r1
+  ip link add r1 type veth peer name eth0 netns r1
+  ip link set r1 master lan0 up
+  ip -n r1 link set eth0 address 52:54:00:00:10:fd
+  ip -n r1 addr add 192.168.10.254/24 dev eth0
+  client pc3 enp3s0 52:54:00:00:20:03
+  ip link set pc3 netns r1
+  ip -n r1 link set pc3 name eth1
+  ip -n r1 link set eth1 address 52:54:00:00:20:fe
+  ip -n r1 addr add 192.168.20.1/24 dev eth1
+  for l in lo eth0 eth1; do ip -n r1 link set $l up; done
+  ip netns exec r1 sysctl -q -w net.ipv4.ip_forward=1
+  ip route add 192.168.20.0/24 via 192.168.10.254
+fi

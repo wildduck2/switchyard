@@ -1,0 +1,14 @@
+name: linux-x11
+title: X11 clients
+description: >-
+  xauth and the classic X clients, xeyes, xclock and xlogo among them, for the Linux course's port
+  forwarding lesson: what `ssh -X` needs on the server, and programs to send through it. There is no
+  X server: a window needs a screen, which the sandbox has none of. About 15 MB on disk.
+install: |
+  echo "Installing xauth and the X11 clients"
+  # sshd runs xauth to give a forwarded display its cookie, and without it turns -X down; x11-apps
+  # is the clients and the libraries they draw with, and no X server, which is Mesa's size
+  packages install xauth x11-apps
+remove: |
+  packages remove xauth x11-apps
+ready: { run: 'command -v xauth && command -v xeyes', timeout: 60 }

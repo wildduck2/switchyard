@@ -1185,7 +1185,6 @@ checks:
     run: cd /home/learner/lab/cr-lab/state && test -s after.txt && cat after.txt
     expect: |
       10000
-timeout: 300
 solution: |
   cd /home/learner/lab/cr-lab/state
   rm -f clean.txt crash.txt recovery.txt after.txt
@@ -1248,7 +1247,6 @@ checks:
     run: cd /home/learner/lab/cr-lab/undo && test -s twice.txt && cat twice.txt
     expect: |
       redo is not required
-timeout: 300
 solution: |
   cd /home/learner/lab/cr-lab/undo
   rm -f logged.txt unlogged.txt open.txt twice.txt
@@ -1320,7 +1318,6 @@ checks:
     run: cd /home/learner/lab/cr-lab/size && test -s gone.txt && cat gone.txt
     expect: |
       gone
-timeout: 300
 solution: |
   cd /home/learner/lab/cr-lab/size
   rm -f small.txt big.txt down.txt gone.txt

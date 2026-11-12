@@ -99,6 +99,23 @@ function pairedWithA() {
   return { client, a }
 }
 
+describe("RunnerClient's Run", () => {
+  it("types into the current lesson's shell, and back into the profile's after", () => {
+    const { client, a } = pairedWithA()
+    a.message({
+      t: "sandbox",
+      sandbox: { ...STOPPED, phase: "ready", profile: "linux", nodes: [{ n: 1, container: "c1", phase: "ready" }] },
+    })
+    const typedInto = () => a.sent.filter((m) => m.t === "term.input").map((m) => (m as { term: string }).term)
+    client.setShell("bash")
+    client.run("ls")
+    expect(typedInto().at(-1)).toBe("node1-bash")
+    client.setShell(undefined)
+    client.run("ls")
+    expect(typedInto().at(-1)).toBe("node1")
+  })
+})
+
 describe("RunnerClient, paired with another runner", () => {
   it("forgets the last runner's sandbox, its editor's token too, while it connects to the new one", () => {
     const { client } = pairedWithA()

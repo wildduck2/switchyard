@@ -1030,7 +1030,7 @@ question: The audited insert of fifty thousand rows was more than three times as
 options:
   - text: The trigger performs a second write for every row, so the statement wrote twice as many rows as it was asked to
     correct: true
-    explain: The body is three lines and one insert, so there is nothing to optimise inside it; the cost is the insert itself, which is why the WAL comparison moved in the same direction.
+    why: The body is three lines and one insert, so there is nothing to optimise inside it; the cost is the insert itself, which is why the WAL comparison moved in the same direction.
   - text: The function call overhead, which dominates the cost of a trigger that writes one row
     why: The call is a real cost and the lesson measures it separately against a generated column, but one call per row is far cheaper than one insert per row.
   - text: The audit table had no index, so each insert had to scan it for a duplicate key
@@ -1044,7 +1044,7 @@ question: The same reading said the audited insert wrote more than twice the WAL
 options:
   - text: Because every WAL byte is also a byte the archive stores, the replica receives and the backup holds
     correct: true
-    explain: A time comparison is about one machine on one afternoon; the WAL volume follows the write everywhere the cluster is copied, which is why it is the number that shows up in somebody else's bill.
+    why: A time comparison is about one machine on one afternoon; the WAL volume follows the write everywhere the cluster is copied, which is why it is the number that shows up in somebody else's bill.
   - text: Because WAL volume is the only cost a trigger adds that can be measured without a stopwatch
     why: The function call count is also exact and needs no clock, and the lesson reads it from the function statistics.
   - text: Because the WAL has to be replayed on every start, so a larger log makes the server slower to boot
@@ -1058,7 +1058,7 @@ question: Where does the server report what a trigger cost a statement?
 options:
   - text: On a Trigger line under the plan, and only when the plan was run with ANALYZE
     correct: true
-    explain: The planner cannot know in advance how many rows a trigger will see, so the line is a measurement rather than an estimate, which is exactly why it appears only after the statement has actually run.
+    why: The planner cannot know in advance how many rows a trigger will see, so the line is a measurement rather than an estimate, which is exactly why it appears only after the statement has actually run.
   - text: In the cost estimate of the modifying node, which includes the trigger's declared cost
     why: A trigger function's cost setting is not added to the plan of the statement that fires it; the plan with costs turned off still shows the trigger line.
   - text: In the command tag, which counts the rows the trigger wrote separately
@@ -1072,7 +1072,7 @@ question: A BEFORE row trigger returned null for one of two inserts. What did th
 options:
   - text: An exit status of zero, nothing on the error stream, and a command tag counting zero rows
     correct: true
-    explain: The count in the command tag is the only evidence anywhere, and it is the one piece of information most client libraries discard, which is what makes this the quietest failure in the module.
+    why: The count in the command tag is the only evidence anywhere, and it is the one piece of information most client libraries discard, which is what makes this the quietest failure in the module.
   - text: An error naming the trigger, with the transaction left open
     why: Returning null is not an error; a trigger that means to refuse a row has to raise one.
   - text: A warning on the error stream and an exit status of zero
@@ -1086,7 +1086,7 @@ question: A trigger can mention a column in its condition, in its column list, o
 options:
   - text: The body, because a procedural language body is stored as a string and compiled on first use
     correct: true
-    explain: The condition and the column list are both parsed when the trigger is created, so dropping the column is refused at migration time; the body is not, so the drop succeeds and every later write fails instead.
+    why: The condition and the column list are both parsed when the trigger is created, so dropping the column is refused at migration time; the body is not, so the drop succeeds and every later write fails instead.
   - text: The column list, because it is stored as plain attribute numbers rather than names
     why: The numbers are exactly what the dependency is recorded against, and the drop of that column is refused by name.
   - text: The condition, because it is evaluated at event time rather than at creation
@@ -1100,7 +1100,7 @@ question: A data-only dump of an audited table failed to restore with a message 
 options:
   - text: The dump sets the search path to nothing, and the trigger function named its table without a schema
     correct: true
-    explain: The empty path is deliberate, so that a restore cannot be hijacked by an object in a schema earlier on the path, and the cost of that safety is that every function a restore calls has to qualify its names.
+    why: The empty path is deliberate, so that a restore cannot be hijacked by an object in a schema earlier on the path, and the cost of that safety is that every function a restore calls has to qualify its names.
   - text: A data-only dump does not include the log table, so the restore had nothing to write into
     why: The log table was never dropped and still existed; the failure was in resolving its name, not in finding the table.
   - text: The restore runs as a different role that has no privilege on the log table
@@ -1114,7 +1114,7 @@ question: The same dump was then restored twice over a table of fifty rows, and 
 options:
   - text: A restore is an ordinary write path, so every row loaded fires the trigger again
     correct: true
-    explain: It is the reason an audit log dumped beside its table comes back with every row twice, and the reason the flag that disables triggers lives on the dump rather than on the restore.
+    why: It is the reason an audit log dumped beside its table comes back with every row twice, and the reason the flag that disables triggers lives on the dump rather than on the restore.
   - text: The log table was dumped as well, so its own rows were loaded a second time
     why: Only the one table was dumped, and the hundred rows were written by the trigger during the two loads.
   - text: The restore ran the trigger once per statement rather than once per row, and there were two statements
@@ -1128,7 +1128,7 @@ question: What does a generated column give you that a BEFORE trigger computing 
 options:
   - text: The value cannot be written or updated at all, so the column can never disagree with its expression
     correct: true
-    explain: Both refusals are part of the feature rather than a privilege arrangement, which is the difference that matters, since a trigger can be disabled, dropped, or beaten by a write that ran before it existed, and a generated column cannot.
+    why: Both refusals are part of the feature rather than a privilege arrangement, which is the difference that matters, since a trigger can be disabled, dropped, or beaten by a write that ran before it existed, and a generated column cannot.
   - text: It is computed when the column is read rather than when the row is written, so writes stay cheap
     why: The stored form in the reading computes the value at write time; it is the cost of the function call it avoids, not the computation.
   - text: It can reference other rows of the table, which a trigger cannot
@@ -1142,7 +1142,7 @@ question: Of the three engines, which refuses to drop a column that a trigger bo
 options:
   - text: SQLite, which checks every trigger body against the new shape of the table and names the trigger in the refusal
     correct: true
-    explain: It is the one place in the module where the engine with the fewest features gives the better answer, because it turns a production failure into a migration failure.
+    why: It is the one place in the module where the engine with the fewest features gives the better answer, because it turns a production failure into a migration failure.
   - text: MySQL, because a trigger body there is parsed when the trigger is created
     why: The reading shows the MySQL drop succeeding and the next insert failing with an unknown column error.
   - text: Postgres, because the catalogue records what every trigger reads
@@ -1155,7 +1155,6 @@ options:
 id: p-wn-cost
 title: "What a trigger costs on every write"
 folder: /home/learner/lab/wn-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wn-cost
   rm -f /home/learner/lab/wn-cost/cost.txt /home/learner/lab/wn-cost/calls.txt /home/learner/lab/wn-cost/plan.txt /home/learner/lab/wn-cost/load.txt
@@ -1295,7 +1294,6 @@ checks:
 id: p-wn-quiet
 title: "What a trigger hides from the statement"
 folder: /home/learner/lab/wn-quiet
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wn-quiet
   rm -f /home/learner/lab/wn-quiet/silent.txt /home/learner/lab/wn-quiet/rewritten.txt /home/learner/lab/wn-quiet/listed.txt /home/learner/lab/wn-quiet/declared.txt
@@ -1529,7 +1527,6 @@ checks:
 id: p-wn-schema
 title: "What a trigger does to a migration"
 folder: /home/learner/lab/wn-schema
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wn-schema
   rm -f /home/learner/lab/wn-schema/migration.txt /home/learner/lab/wn-schema/restore.txt /home/learner/lab/wn-schema/mysql.txt /home/learner/lab/wn-schema/sqlite.txt

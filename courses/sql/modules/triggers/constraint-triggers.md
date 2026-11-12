@@ -1283,7 +1283,7 @@ question: Why can a check constraint not state that two accounts must sum to zer
 options:
   - text: Because a check constraint is an expression over the row being written, and a subquery is refused outright
     correct: true
-    explain: The refusal is five words long and there is no setting that relaxes it, which is why the rule has to be enforced by something that runs because a write happened rather than by something attached to the row.
+    why: The refusal is five words long and there is no setting that relaxes it, which is why the rule has to be enforced by something that runs because a write happened rather than by something attached to the row.
   - text: Because the sum of a numeric column cannot be computed inside a constraint expression
     why: Aggregates over a column are perfectly ordinary expressions elsewhere; what the constraint refuses is reading any row other than the one being written.
   - text: Because a check constraint runs before the row is written and the sum would be wrong
@@ -1298,7 +1298,7 @@ question: What does the statement that creates a constraint trigger leave in the
 options:
   - text: Two rows with the same name, one in the trigger catalogue and one in the constraint catalogue
     correct: true
-    explain: The constraint row is what gives the trigger a name the deferral statement can look up, and dropping the trigger takes the constraint with it, which is why a count of the constraints afterwards is zero.
+    why: The constraint row is what gives the trigger a name the deferral statement can look up, and dropping the trigger takes the constraint with it, which is why a count of the constraints afterwards is zero.
   - text: One row in the trigger catalogue, with the deferral recorded in two extra columns
     why: The deferral columns really are on the trigger row, but there is a second row in the constraint catalogue as well, and that is the row the deferral statement finds.
   - text: One row in the constraint catalogue, with a trigger created behind it that is marked internal
@@ -1313,7 +1313,7 @@ question: What is the single behavioural difference between a constraint trigger
 options:
   - text: Nothing, which is the point; the deferral is the whole feature
     correct: true
-    explain: Both of them fired at the end of their own statement and both saw the same table, so a constraint trigger created without a deferral clause is an ordinary trigger with a constraint row beside it and no benefit from it.
+    why: Both of them fired at the end of their own statement and both saw the same table, so a constraint trigger created without a deferral clause is an ordinary trigger with a constraint row beside it and no benefit from it.
   - text: The constraint trigger runs after all the other after row triggers on the table
     why: The order at the end of a statement is trigger name order for both kinds, and the two kinds are not separated into groups.
   - text: The constraint trigger can be switched off with the statement that sets constraints
@@ -1328,7 +1328,7 @@ question: A deferred trigger fires at commit for a row that was inserted and the
 options:
   - text: The row as the insert wrote it, and a table that no longer contains it
     correct: true
-    explain: The event carries the row from the moment it happened and the body's own queries run at commit, so the two halves of what the body sees come from two different moments and nothing in either says what happened in between.
+    why: The event carries the row from the moment it happened and the body's own queries run at commit, so the two halves of what the body sees come from two different moments and nothing in either says what happened in between.
   - text: Nothing, because the delete cancelled the queued event
     why: Only a rollback to a savepoint discards queued events; an ordinary delete in the same transaction leaves the insert's event in the queue.
   - text: The row as the delete left it, which is to say null
@@ -1343,7 +1343,7 @@ question: When is the condition on a deferred constraint trigger evaluated?
 options:
   - text: At the moment of the event, so a row that did not satisfy it when it was written is never checked
     correct: true
-    explain: A row written as zero never queued an event at all, and the later updates that gave it another value did not queue one either because the trigger covered inserts only, so at commit there was nothing to check whatever the row held by then.
+    why: A row written as zero never queued an event at all, and the later updates that gave it another value did not queue one either because the trigger covered inserts only, so at commit there was nothing to check whatever the row held by then.
   - text: At commit, against the row as it is then
     why: The reading shows the opposite, since the row that ended at zero was reported holding the value it arrived with and the row that started at zero produced no call at all.
   - text: Twice, once at the event to decide whether to queue it and again at commit
@@ -1358,7 +1358,7 @@ question: What does setting a deferred constraint back to immediate in the middl
 options:
   - text: It fires whatever is already queued, right there, and the error arrives at that statement
     correct: true
-    explain: That makes it the way to ask for a verdict at a point you chose rather than at the commit, and the reading shows the refusal landing on the statement that undeferred the constraint rather than on the insert or on the commit.
+    why: That makes it the way to ask for a verdict at a point you chose rather than at the commit, and the reading shows the refusal landing on the statement that undeferred the constraint rather than on the insert or on the commit.
   - text: It discards the queued events and checks only later statements
     why: Nothing discards queued events except a rollback; the statement fires them.
   - text: It is refused, because deferral can only be set at the start of a transaction
@@ -1373,7 +1373,7 @@ question: How many triggers does one ordinary foreign key create, and of what ki
 options:
   - text: Four internal constraint triggers, two on each of the two tables
     correct: true
-    explain: On the referencing table the two cover insert and update, which is the check that a child row points at something, and on the referenced table they cover delete and update, which is the action taken when a parent row goes away or changes key.
+    why: On the referencing table the two cover insert and update, which is the check that a child row points at something, and on the referenced table they cover delete and update, which is the action taken when a parent row goes away or changes key.
   - text: Two internal constraint triggers, one on each table
     why: There are four, because each side needs one trigger for the event that creates a problem and one for the update that can create the same problem.
   - text: One internal trigger on the referencing table, with the referenced side checked by the index
@@ -1388,7 +1388,7 @@ question: What does a deferred constraint trigger hold while the transaction is 
 options:
   - text: One queued event per row, in the backend, until the transaction ends
     correct: true
-    explain: Fifty thousand rows left more than a megabyte in one memory context with the trigger deferred and under a megabyte with the deferral removed, because without it the events were consumed at the end of each statement instead of being kept.
+    why: Fifty thousand rows left more than a megabyte in one memory context with the trigger deferred and under a megabyte with the deferral removed, because without it the events were consumed at the end of each statement instead of being kept.
   - text: A lock on every row it will check
     why: The rows are locked by the writes themselves exactly as they would be without a trigger; the queue is memory rather than locks.
   - text: A temporary table holding the rows, spilled to disk when it grows
@@ -1403,7 +1403,7 @@ question: Which half of this feature does each of the other two engines have?
 options:
   - text: SQLite has deferred foreign keys and no constraint triggers; MySQL has neither
     correct: true
-    explain: SQLite accepts the deferral clause on a foreign key and has a pragma that defers every foreign key for one transaction, while in MySQL the clause is a syntax error, the deferral statement is a syntax error, and not one column in the whole information schema has a name mentioning deferral.
+    why: SQLite accepts the deferral clause on a foreign key and has a pragma that defers every foreign key for one transaction, while in MySQL the clause is a syntax error, the deferral statement is a syntax error, and not one column in the whole information schema has a name mentioning deferral.
   - text: MySQL has deferred foreign keys and SQLite has constraint triggers
     why: It is the other way round for the declarative half, and neither engine has a constraint trigger.
   - text: Both engines have deferred foreign keys and neither has constraint triggers
@@ -1416,7 +1416,6 @@ options:
 id: p-ct-deferral
 title: "A constraint trigger in the catalogue and in time"
 folder: /home/learner/lab/ct-deferral
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ct-deferral
   cd /home/learner/lab/ct-deferral
@@ -1672,7 +1671,6 @@ checks:
 id: p-ct-rule
 title: "The rule that needs the whole transaction"
 folder: /home/learner/lab/ct-rule
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ct-rule
   cd /home/learner/lab/ct-rule
@@ -1927,7 +1925,6 @@ checks:
 id: p-ct-cost
 title: "What it costs, and the other two engines"
 folder: /home/learner/lab/ct-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ct-cost
   cd /home/learner/lab/ct-cost

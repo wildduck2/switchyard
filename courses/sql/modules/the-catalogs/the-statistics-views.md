@@ -1155,7 +1155,7 @@ question: "The statistics views have no file and no WAL. Where are the numbers?"
 options:
   - text: "In shared memory, read by C functions that the views call"
     correct: true
-    explain: "Each column of pg_stat_all_tables is a pg_stat_get call, and those functions read a shared memory hash table that every backend adds to."
+    why: "Each column of pg_stat_all_tables is a pg_stat_get call, and those functions read a shared memory hash table that every backend adds to."
   - text: "In a table in pg_catalog that the views select from"
     why: "There is no such table. pg_statistic is a table, but it holds the planner's distributions, not these counters."
   - text: "In a file per database under pg_stat_tmp, refreshed by a collector process"
@@ -1170,7 +1170,7 @@ question: "You scan a table, then read seq_scan in the same session a millisecon
 options:
   - text: "A backend flushes its pending counts at the end of a transaction, but not more often than once a second"
     correct: true
-    explain: "The counts are accumulated in the backend's own memory first. Within the first second of a session the flush is deferred, so the next statement reads the old shared value."
+    why: "The counts are accumulated in the backend's own memory first. Within the first second of a session the flush is deferred, so the next statement reads the old shared value."
   - text: "seq_scan only counts scans that returned rows"
     why: "seq_tup_read counts the rows. seq_scan counts the scan whatever it returned."
   - text: "The counter is transactional, so it appears only after a commit"
@@ -1185,7 +1185,7 @@ question: "A transaction inserts ten rows and rolls back. What does n_tup_ins sh
 options:
   - text: "Ten more than before, with n_dead_tup also up by ten"
     correct: true
-    explain: "The insert happened, so the work is counted, and the ten row versions it left behind are dead. The statistics record work done, not data held."
+    why: "The insert happened, so the work is counted, and the ten row versions it left behind are dead. The statistics record work done, not data held."
   - text: "No change, because the transaction aborted"
     why: "The counters are not covered by the transaction. The pending counts are flushed whether it commits or aborts."
   - text: "Ten more, with n_live_tup also up by ten"
@@ -1200,7 +1200,7 @@ question: "What does pg_stat_reset_single_table_counters do that catches people 
 options:
   - text: "It zeroes n_live_tup and n_dead_tup as well, which is what autovacuum reads"
     correct: true
-    explain: "Nothing recomputes those two until the next vacuum or analyze, so autovacuum sees an empty table with nothing to do."
+    why: "Nothing recomputes those two until the next vacuum or analyze, so autovacuum sees an empty table with nothing to do."
   - text: "It resets the whole database, not one table"
     why: "That is pg_stat_reset, which takes no argument. This one takes an oid and affects one relation."
   - text: "It also resets reltuples in pg_class, so the planner loses its row count"
@@ -1215,7 +1215,7 @@ question: "A cluster is stopped with pg_ctl stop -m immediate and started again.
 options:
   - text: "They are all gone, and stats_reset is null again"
     correct: true
-    explain: "The counters live in shared memory and are written to pg_stat/pgstat.stat only by a clean shutdown. An immediate stop writes nothing, so startup finds nothing."
+    why: "The counters live in shared memory and are written to pg_stat/pgstat.stat only by a clean shutdown. An immediate stop writes nothing, so startup finds nothing."
   - text: "They are recovered from the WAL along with the data"
     why: "The statistics are not in the WAL. Recovery replays the data and starts the counters from zero."
   - text: "They survive, because the file in pg_stat is written continuously"
@@ -1230,7 +1230,7 @@ question: "What is stats_reset for?"
 options:
   - text: "It says when the counters above it started counting, so a rate can be computed"
     correct: true
-    explain: "A cumulative number is meaningless without its starting point. A null means the counting started when the cluster was created."
+    why: "A cumulative number is meaningless without its starting point. A null means the counting started when the cluster was created."
   - text: "It records the last time the view was read"
     why: "Nothing records reads. It is the time of the last reset of that row's counters."
   - text: "It is the time of the next scheduled reset"
@@ -1245,7 +1245,7 @@ question: "Which of these is not a cumulative statistic?"
 options:
   - text: "pg_stat_activity, which has one row per live process and no stats_reset column"
     correct: true
-    explain: "It is a live view over pg_stat_get_activity. Nothing in it accumulates, nothing is written at shutdown, and a crash loses nothing."
+    why: "It is a live view over pg_stat_get_activity. Nothing in it accumulates, nothing is written at shutdown, and a crash loses nothing."
   - text: "pg_stat_io, which counts reads and writes by process kind and context"
     why: "It is cumulative, it has a stats_reset, and pg_stat_reset_shared can zero it."
   - text: "pg_stat_checkpointer, which counts checkpoints"
@@ -1260,7 +1260,7 @@ question: "Why is pg_stat_user_functions empty on a server nobody has configured
 options:
   - text: "track_functions defaults to none, and has to be set to pl or all"
     correct: true
-    explain: "Counting calls means timing every call, so the server makes you ask for it. pl counts procedural language functions, all includes SQL and C ones."
+    why: "Counting calls means timing every call, so the server makes you ask for it. pl counts procedural language functions, all includes SQL and C ones."
   - text: "Only functions in an extension are counted"
     why: "Ownership and origin make no difference. The setting is what decides."
   - text: "SQL functions are inlined, so there is nothing to count"
@@ -1275,7 +1275,7 @@ question: "What do the other two engines keep instead?"
 options:
   - text: "MySQL keeps status variables in a session and a global scope plus an instrumentation engine that is off here, and SQLite keeps no counters at all"
     correct: true
-    explain: "MySQL's per object tallies need the performance schema, which costs throughput and is switched off. SQLite has no server, so its only statistics are the planner's sqlite_stat1."
+    why: "MySQL's per object tallies need the performance schema, which costs throughput and is switched off. SQLite has no server, so its only statistics are the planner's sqlite_stat1."
   - text: "Both keep per table counters in their information schema"
     why: "MySQL's per table counters are in the performance schema, not the information schema, and SQLite has none."
   - text: "MySQL keeps them in the data dictionary, and SQLite in sqlite_stat1"
@@ -1288,7 +1288,6 @@ options:
 id: p-stats-views
 title: "Read the views, then watch a counter move"
 folder: /home/learner/lab/sv1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sv1
   cd /home/learner/lab/sv1
@@ -1529,7 +1528,6 @@ checks:
 id: p-stats-reset
 title: "Reset a table, a database and the shared counters, then restart and crash"
 folder: /home/learner/lab/sv2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sv2
   cd /home/learner/lab/sv2
@@ -1699,7 +1697,6 @@ checks:
 id: p-stats-engines
 title: "The cluster wide views, and what the other two engines count"
 folder: /home/learner/lab/sv3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sv3
   cd /home/learner/lab/sv3

@@ -442,62 +442,46 @@ solution: |
 id: index-what-is-a-collapsed-entry
 question: "`git ls-files --sparse` prints a line reading `bakery/`. What is stored in the index for it?"
 options:
-  - id: a
-    text: "A placeholder with no object id, to be filled in when the directory is checked out."
-  - id: b
-    text: "One entry with mode `040000` and the object id of the tree for that directory — the same tree the commit records."
+  - text: "A placeholder with no object id, to be filled in when the directory is checked out."
+  - text: "One entry with mode `040000` and the object id of the tree for that directory — the same tree the commit records."
     correct: true
-  - id: c
-    text: "An entry for each file inside, with a shared prefix stored once."
-  - id: d
-    text: "The directory's name only; Git reads the files from disk when it needs them."
-explanation: "The tree object already describes everything inside that directory, and it is already in the object database, so one entry pointing at it is a complete record. That is what makes the collapse free rather than lossy."
+  - text: "An entry for each file inside, with a shared prefix stored once."
+  - text: "The directory's name only; Git reads the files from disk when it needs them."
+explain: "The tree object already describes everything inside that directory, and it is already in the object database, so one entry pointing at it is a complete record. That is what makes the collapse free rather than lossy."
 ```
 
 ```quiz
 id: index-expansion-hint
 question: "A command prints that the sparse index is expanding to a full index, a slow operation. What does that mean for the command's result?"
 options:
-  - id: a
-    text: "The result may be incomplete; the command should be run again."
-  - id: b
-    text: "The result is correct and complete — only the work done to produce it was more than it needed to be."
+  - text: "The result may be incomplete; the command should be run again."
+  - text: "The result is correct and complete — only the work done to produce it was more than it needed to be."
     correct: true
-  - id: c
-    text: "The sparse checkout has been turned off."
-  - id: d
-    text: "The index is corrupt and should be rebuilt."
-explanation: "Expansion is the fallback for a command that has not been taught about directory entries. Correctness is never at stake; the warning is about cost, which matters when that command runs in a loop."
+  - text: "The sparse checkout has been turned off."
+  - text: "The index is corrupt and should be rebuilt."
+explain: "Expansion is the fallback for a command that has not been taught about directory entries. Correctness is never at stake; the warning is about cost, which matters when that command runs in a loop."
 ```
 
 ```quiz
 id: index-why-cone
 question: "Why does the sparse index require cone mode?"
 options:
-  - id: a
-    text: "Raw patterns cannot be stored in `.git/info/sparse-checkout` alongside a sparse index."
-  - id: b
-    text: "Because a directory can only be collapsed when the rules give the same answer for every path inside it, which a cone guarantees and arbitrary patterns do not."
+  - text: "Raw patterns cannot be stored in `.git/info/sparse-checkout` alongside a sparse index."
+  - text: "Because a directory can only be collapsed when the rules give the same answer for every path inside it, which a cone guarantees and arbitrary patterns do not."
     correct: true
-  - id: c
-    text: "Cone mode is newer, and the feature has not been extended yet."
-  - id: d
-    text: "Raw patterns make the index larger, which cancels out the saving."
-explanation: "A negative pattern that excludes one file inside an otherwise included directory means that directory has no single answer, so it cannot be one entry. Cone mode's whole-directory restriction is exactly the property the collapse relies on."
+  - text: "Cone mode is newer, and the feature has not been extended yet."
+  - text: "Raw patterns make the index larger, which cancels out the saving."
+explain: "A negative pattern that excludes one file inside an otherwise included directory means that directory has no single answer, so it cannot be one entry. Cone mode's whole-directory restriction is exactly the property the collapse relies on."
 ```
 
 ```quiz
 id: index-two-settings
 question: "`index.sparse` is turned off while the sparse checkout is left alone. What changes?"
 options:
-  - id: a
-    text: "Every file comes back onto the disk."
-  - id: b
-    text: "The index stores every path again; the working tree is unchanged."
+  - text: "Every file comes back onto the disk."
+  - text: "The index stores every path again; the working tree is unchanged."
     correct: true
-  - id: c
-    text: "The sparse patterns are discarded."
-  - id: d
-    text: "Nothing, until the next checkout."
-explanation: "`core.sparseCheckout` decides what gets written to disk and `index.sparse` decides how the index stores what it knows. They are independent, which is what makes it possible to appease an old tool that reads the index file without widening the checkout."
+  - text: "The sparse patterns are discarded."
+  - text: "Nothing, until the next checkout."
+explain: "`core.sparseCheckout` decides what gets written to disk and `index.sparse` decides how the index stores what it knows. They are independent, which is what makes it possible to appease an old tool that reads the index file without widening the checkout."
 ```

@@ -1,0 +1,509 @@
+id: the-command-line-exam
+title: "[[the-command-line]] exam: The command line in depth"
+intro: |
+  The practical part asks you to file reports and photos with patterns and quotes, repair a file of shortcuts and load it from your startup files, and change what Tab does in every new terminal.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-history-minus-three
+    question: '`history 4` ends with `51  cd /etc`, `52  grep -c root passwd`, `53  ls -l` and `54  history 4`. What does `!-3` run?'
+    options:
+      - '`cd /etc`'
+      - text: '`grep -c root passwd`'
+        correct: true
+      - '`ls -l`'
+      - '`history 4`'
+    explain: '`!-n` counts back from the command being typed, number 55 here, so `!-3` is entry 52. `!-1` would be `history 4`, the same as `!!`.'
+
+  - id: e-history-caret
+    question: 'You ran `cp notes.txt notes.txt.bak`. What does `^notes^draft` run?'
+    options:
+      - '`cp draft.txt draft.txt.bak`'
+      - '`cp notes.txt draft.txt.bak`'
+      - text: '`cp draft.txt notes.txt.bak`'
+        correct: true
+      - 'Nothing: `^` starts a pattern, and the line needs a third `^`'
+    explain: '`^old^new` replaces the first match only. To replace both, write `!!:gs/notes/draft/`.'
+
+  - id: e-history-ignoreboth
+    question: 'Ubuntu''s `~/.bashrc` sets `HISTCONTROL=ignoreboth`. Which lines does that keep out of the history list?'
+    options:
+      - 'Lines starting with `ls`, `pwd` or `history`'
+      - 'Commands that failed, and commands with a `!` in them'
+      - 'Every line after the first `HISTSIZE` lines'
+      - text: 'A line starting with a space, and a line the same as the one before it'
+        correct: true
+    explain: '`ignoreboth` is `ignorespace` and `ignoredups` together. Keeping out commands such as `ls` and `pwd` by name is `HISTIGNORE`''s job.'
+
+  - id: e-history-delete
+    kind: command
+    question: 'Delete entry number 41 from this terminal''s history list.'
+    accept:
+      - history -d 41
+    pattern: '^history -d ?41$'
+    explain: '`history -d` deletes one entry by its number. If the line is already in `~/.bash_history`, write the file again afterwards with `history -w`.'
+
+  - id: e-history-append
+    kind: command
+    question: 'Add the commands this terminal has run to the end of `~/.bash_history` now, without waiting for the terminal to close.'
+    accept:
+      - history -a
+    pattern: '^history -a$'
+    explain: '`history -a` appends the lines not yet saved to the history file. `history -w` writes the whole list over the file instead.'
+
+  - id: e-editing-ctrl-u
+    question: 'The line is `rm -rf build dist`, and the cursor is on the `d` of `dist`. What is left after Ctrl-U?'
+    options:
+      - '`rm -rf build `'
+      - text: '`dist`'
+        correct: true
+      - '`rm -rf build dist`: Ctrl-U undoes the last change'
+      - 'An empty line'
+    explain: 'Ctrl-U cuts from the cursor back to the start of the line, and the character under the cursor stays. Ctrl-K cuts the other way, and would leave `rm -rf build `.'
+
+  - id: e-editing-browser
+    question: 'In the course''s terminal, in a browser on Windows, which keys cut the word before the cursor without closing the browser tab?'
+    options:
+      - 'Ctrl-W'
+      - 'Alt-D'
+      - 'Ctrl-K'
+      - text: 'Escape, then Backspace'
+        correct: true
+    explain: 'The browser keeps Ctrl-W for itself, and closes the tab. Readline reads Escape and then a key as Alt with that key, and Alt-Backspace cuts the word before the cursor; Alt-D cuts the one after it.'
+
+  - id: e-editing-bind-q
+    kind: command
+    question: 'Print the keys that run the Readline command `yank-last-arg`.'
+    accept:
+      - bind -q yank-last-arg
+    pattern: '^bind -q ?yank-last-arg$'
+    explain: '`bind -q` names the keys bound to a command, here `"\e."` and `"\e_"`, Alt-. and Alt-_. `bind -l` lists the commands, without their keys.'
+
+  - id: e-editing-vi
+    kind: command
+    question: 'Switch this shell''s line editing to vi''s keys.'
+    accept:
+      - set -o vi
+    pattern: '^set -o vi$'
+    explain: '`set -o vi` turns vi mode on, and `set -o | grep -E ''^(emacs|vi) ''` shows which is on. `set -o emacs` goes back to Readline''s usual keys.'
+
+  - id: e-editing-fc
+    question: 'You run `fc`, the editor opens on the last command, and you leave the editor without saving. What happens?'
+    options:
+      - text: 'Bash runs what is in the file: the last command, unchanged'
+        correct: true
+      - 'Nothing runs, as when you cancel'
+      - 'The command is put back on the line for you to edit'
+      - '`fc` prints an error, and deletes the history entry'
+    explain: 'Bash runs the file''s contents when the editor exits, saved or not. To run nothing, delete every line, then save and leave.'
+
+  - id: e-completion-third-tab
+    question: 'A folder holds `report-2025.txt` and `report-2026.txt`. You type `cat rep` and press Tab, and the line becomes `cat report-202`. When are the two names listed?'
+    options:
+      - 'At the next Tab'
+      - 'Never: Tab completes a name only when one fits'
+      - text: 'The next Tab adds nothing, and the one after it lists them'
+        correct: true
+      - 'They were listed with the first Tab, above the line'
+    explain: 'When a Tab has written part of a name, the next one has nothing to add, and the third lists. With `show-all-if-ambiguous on`, a Tab that cannot finish the name lists at once.'
+
+  - id: e-completion-compgen-d
+    kind: command
+    question: 'Print the names of the directories in the current folder, as Tab would offer them, with `compgen`.'
+    accept:
+      - compgen -d
+    pattern: '^compgen (-d|-A ?directory)$'
+    explain: '`compgen -d` prints the directory names Tab would offer. `compgen -f` prints file names as well.'
+
+  - id: e-completion-complete-p
+    kind: command
+    question: 'Print the completion rule Bash has for the command `apt`.'
+    accept:
+      - complete -p apt
+    pattern: '^complete -p apt$'
+    explain: '`complete -p` prints a command''s rule as the `complete` line that would make it, here `complete -o nosort -F _apt apt`. bash-completion loads a command''s rule at the first Tab after it; before that, the answer is `no completion specification`.'
+
+  - id: e-completion-unfiltered
+    question: 'A completion function sets `COMPREPLY=(small medium large)` whatever has been typed. What does Tab do after `pack m`?'
+    options:
+      - 'It completes `medium`'
+      - 'It lists `medium` alone'
+      - '`complete` prints an error, since `COMPREPLY` must be filtered'
+      - text: 'It completes nothing, and lists all three words'
+        correct: true
+    explain: 'Bash does not filter what a function returns. `compgen -W ''small medium large'' -- "$2"` keeps the words that start with what was typed.'
+
+  - id: e-completion-quote-w
+    question: 'You run `complete -W ''$(ls)'' view`, then make a new file. Does Tab after `view` offer it?'
+    options:
+      - 'No: the list was made when the `complete` line was read'
+      - text: 'Yes: `complete` got the text `$(ls)`, and expands it again at each Tab'
+        correct: true
+      - 'Only after `complete -r view`'
+      - 'Only in a new terminal'
+    explain: 'In single quotes the shell passes `$(ls)` on as it is, and `complete` expands `-W`''s words afresh at each Tab. Unquoted, the shell would run `ls` once, as it read the line, and the list would stay as it was then.'
+
+  - id: e-expansions-tilde-var
+    question: '`t=''~''`. What does `echo $t/notes` print?'
+    options:
+      - '`/home/learner/notes`'
+      - text: '`~/notes`'
+        correct: true
+      - '`$t/notes`'
+      - 'An empty line'
+    explain: 'Tilde expansion looks only at a `~` written in the command, at the start of a word, never at one a variable''s value puts there. `echo ~/notes` prints `/home/learner/notes`.'
+
+  - id: e-expansions-octal
+    question: '`m=$(date +%m)` set `m` to `09`. What does `echo $((m + 1))` do?'
+    options:
+      - 'Prints `10`'
+      - 'Prints `010`'
+      - text: 'Fails with `value too great for base`, since a leading 0 means octal'
+        correct: true
+      - 'Prints `1`, since the `0` is dropped'
+    explain: 'In `$((...))`, a number with a leading zero is octal, and 9 is not an octal digit. `$((10#$m + 1))` reads it as decimal, and prints `10`.'
+
+  - id: e-expansions-empty-quoted
+    question: '`e=` is empty. What does `printf ''[%s]\n'' a "$e" b` print?'
+    options:
+      - text: '`[a]`, `[]` and `[b]`, on three lines'
+        correct: true
+      - '`[a]` and `[b]`, on two lines'
+      - '`[a  b]`, on one line'
+      - '`[a]`, `[$e]` and `[b]`'
+    explain: 'A quoted empty variable is still a word, an empty one. Unquoted, `$e` would leave no word at all, and `printf` would print two lines.'
+
+  - id: e-expansions-brace-backup
+    kind: command
+    question: 'Copy `config.yaml` to `config.yaml.bak`, writing the name `config.yaml` only once, with a brace expansion.'
+    accept:
+      - cp config.yaml{,.bak}
+    pattern: '^cp (-- )?config\.yaml\{,\.bak\}$'
+    explain: '`config.yaml{,.bak}` expands to `config.yaml config.yaml.bak`: an empty word and `.bak`, each joined to the name.'
+
+  - id: e-expansions-seq
+    kind: command
+    question: 'Print `disk1` to `disk5`, one a line, with `seq`.'
+    accept:
+      - seq -f 'disk%g' 5
+    pattern: '^seq (-f ?|--format=)(''disk%g''|"disk%g"|disk%g) (1 )?5$'
+    explain: '`seq -f` puts each number into the format, in place of `%g`. A brace range, `disk{1..5}`, makes the same names, but cannot take its count from a variable, since braces are expanded before variables.'
+
+  - id: e-expansions-tilde-option
+    question: 'Which of these gives the program the argument `--dir=/home/learner/lab`?'
+    options:
+      - '`prog --dir=~/lab`'
+      - '`prog --dir=''~/lab''`'
+      - '`prog "--dir=~/lab"`'
+      - text: '`prog --dir="$HOME/lab"`'
+        correct: true
+    explain: 'A `~` after an `=` is expanded only in a variable assignment, and `--dir` is not a variable''s name, so `--dir=~/lab` keeps its `~`. `$HOME` expands inside double quotes.'
+
+  - id: e-globbing-question
+    question: 'A folder holds `a1.log`, `a2.log`, `a10.log` and `b1.log`. What does `echo a??.log` print?'
+    options:
+      - '`a1.log a2.log`'
+      - '`a1.log a10.log a2.log`'
+      - text: '`a10.log`'
+        correct: true
+      - '`a??.log`'
+    explain: 'Each `?` matches exactly one character, so `a??.log` needs two between the `a` and `.log`. `a?.log` would match `a1.log` and `a2.log`.'
+
+  - id: e-globbing-failglob
+    question: '`failglob` is on, and the folder holds no PDF files. What happens on `echo Files: *.pdf`?'
+    options:
+      - text: 'Bash prints `no match: *.pdf`, and `echo` does not run'
+        correct: true
+      - '`echo` prints `Files: *.pdf`'
+      - '`echo` prints `Files:`'
+      - '`echo` prints every file in the folder'
+    explain: 'With `failglob`, a pattern that matches nothing is an error, and the command does not run. With the options off it stays as it is, and with `nullglob` it is removed.'
+
+  - id: e-globbing-dotglob
+    kind: command
+    question: 'Turn on the shell option that makes `*` match names that start with a dot.'
+    accept:
+      - shopt -s dotglob
+    pattern: '^shopt -s dotglob$'
+    explain: '`shopt -s` sets an option and `shopt -u` unsets it. With `dotglob`, `*` and `?` match a leading dot, though never `.` and `..`.'
+
+  - id: e-globbing-find
+    question: 'In a folder holding `main.c`, with more `.c` files in the folders below it, `find . -name *.c` prints only `./main.c`. Why?'
+    options:
+      - '`find` looks in the folders below only with `-r`'
+      - text: 'Bash expanded `*.c` to `main.c` first, so `find` looked for files named `main.c`'
+        correct: true
+      - '`-name` matches in the current folder only'
+      - '`find` reads `*.c` as a regular expression'
+    explain: 'An unquoted pattern is expanded by Bash before the command runs. Quoted, `''*.c''` reaches `find`, which matches it against every name it finds.'
+
+  - id: e-globbing-globstar
+    question: '`globstar` is off. From the folder holding `src/main.c`, `src/lib/list.c` and `src/lib/util/str.c`, what does `echo **/*.c` print?'
+    options:
+      - '`src/lib/list.c src/lib/util/str.c src/main.c`'
+      - '`**/*.c`'
+      - text: '`src/main.c`'
+        correct: true
+      - 'An error, since `**` needs `globstar`'
+    explain: 'With `globstar` off, `**` is the same as `*`, so the pattern looks one folder down only. With it on, `**/` matches at any depth, and all three print.'
+
+  - id: e-quoting-price
+    question: 'Which command prints `Price: $5` exactly?'
+    options:
+      - '`echo "Price: $5"`'
+      - '`echo Price: $5`'
+      - text: '`echo ''Price: $5''`'
+        correct: true
+      - '`echo "Price: $(5)"`'
+    explain: 'In single quotes, `$` is an ordinary character. Unquoted and in double quotes it starts an expansion: `$5` is replaced by its value, empty here, so those print `Price: ` and nothing more.'
+
+  - id: e-quoting-ls-name
+    question: "`ls` shows a file as `'two'$'\\n''lines.txt'`. What is the file's name?"
+    options:
+      - '`two\nlines.txt`, with a backslash and an `n` in it'
+      - 'There are two files, `two` and `lines.txt`'
+      - text: '`two`, a newline, then `lines.txt`'
+        correct: true
+      - '`twolines.txt`; `ls` adds the quotes for colour'
+    explain: '`ls` shows a name the way you would type it: `''two''`, then `$''\n''`, a newline, then `''lines.txt''`. `ls | cat` prints the name as it is, over two lines.'
+
+  - id: e-quoting-printf-q
+    kind: command
+    question: 'Print every file name in the current folder, one a line, each quoted so the shell could read it back, with `printf`.'
+    accept:
+      - printf '%q\n' *
+    pattern: '^printf (''%q\\n''|"%q\\n") \*$'
+    explain: '`%q` prints each argument quoted for the shell, and the glob `*` gives every name as one argument, spaces and newlines included.'
+
+  - id: e-quoting-comment
+    question: 'What does `echo price#1 #sale` print?'
+    options:
+      - '`price`'
+      - '`price#1 #sale`'
+      - 'An empty line'
+      - text: '`price#1`'
+        correct: true
+    explain: 'A `#` starts a comment only at the start of a word. The one inside `price#1` is an ordinary character, and `#sale` begins a comment that runs to the end of the line.'
+
+  - id: e-quoting-dollar-single
+    question: 'What does `echo $''a\tb''` print?'
+    options:
+      - '`a\tb`'
+      - text: '`a`, a tab, then `b`'
+        correct: true
+      - '`atb`'
+      - '`$a\tb`'
+    explain: 'In `$''...''`, Bash turns `\t` into a tab before `echo` runs. In plain single quotes, `''a\tb''`, the backslash and the `t` stay as they are.'
+
+  - id: e-lookup-backslash
+    question: '`type -a ls` lists an alias, a function, `/usr/bin/ls` and `/bin/ls`. Which runs when you type `\ls`?'
+    options:
+      - 'The alias'
+      - '`/usr/bin/ls`'
+      - text: 'The function'
+        correct: true
+      - '`/bin/ls`'
+    explain: 'A quoted word is never an alias, so the backslash skips the alias only, and the function comes next. `command ls` skips the function too, and runs `/usr/bin/ls`.'
+
+  - id: e-lookup-type-a
+    kind: command
+    question: 'Print everything the name `echo` could mean, aliases, functions, builtins and programs, in the order Bash tries them.'
+    accept:
+      - type -a echo
+    pattern: '^type -a echo$'
+    explain: '`type -a` lists every match: here the builtin first, then `/usr/bin/echo` and `/bin/echo`. `which -a echo` searches `PATH` only, and misses the builtin that runs.'
+
+  - id: e-lookup-hash-r
+    kind: command
+    question: 'Make Bash forget every program path it has remembered, so that the next command of each name searches `PATH` again.'
+    accept:
+      - hash -r
+    pattern: '^hash -r$'
+    explain: '`hash -r` empties the hash table. `hash -d name` forgets one name, and `hash` alone prints the table.'
+
+  - id: e-lookup-126
+    question: '`./backup.sh` prints `Permission denied`, and `echo $?` then prints `126`. What is wrong?'
+    options:
+      - text: 'The file was found, but it is not executable'
+        correct: true
+      - 'The current folder is not in `PATH`'
+      - 'There is no file of that name'
+      - 'The script ran, and failed on its first line'
+    explain: '126 means found but not runnable, and `chmod +x backup.sh` fixes it. A name Bash cannot find at all gives `command not found` and 127.'
+
+  - id: e-lookup-gone
+    question: '`type greet` says `greet is hashed (/home/learner/first/greet)`. You delete that file, and `greet` now prints `No such file or directory`, though another `greet` is in a later `PATH` directory. Which command fixes it?'
+    options:
+      - '`type -a greet`'
+      - '`chmod +x greet`'
+      - '`which greet`'
+      - text: '`hash -d greet`'
+        correct: true
+    explain: 'Bash runs a remembered path without checking it first. `hash -d greet` forgets it, so the next `greet` searches `PATH`; `type -a` and `which` search `PATH` but leave the table as it is.'
+
+  - id: e-startup-lc
+    question: 'Your `~/.bashrc` and `~/.profile` each end with a line that prints the file''s name. `bash -lc ''echo hi''` prints `reading ~/.profile` and `hi`, and nothing from `~/.bashrc`. Why?'
+    options:
+      - 'A login shell never reads `~/.bashrc`, and nothing else does either'
+      - text: 'The shell is not interactive, so the guard at the top of `~/.bashrc` returned before its last line'
+        correct: true
+      - '`-c` makes Bash skip every file in the home folder'
+      - '`~/.bashrc` runs only when the shell exits'
+    explain: '`~/.profile` did read `~/.bashrc`, and the `case $- in` guard stopped it there, since `$-` held no `i`. An interactive login shell, `bash -l`, prints both lines.'
+
+  - id: e-startup-source
+    kind: command
+    question: 'Load the aliases in `~/.bash_aliases` into the shell you are typing in.'
+    accept:
+      - source ~/.bash_aliases
+      - . ~/.bash_aliases
+    pattern: '^(source|\.) (~|\$HOME|/home/learner)/\.bash_aliases$'
+    explain: '`source`, or `.`, runs the file in the current shell. `bash ~/.bash_aliases` would run it in a new shell, whose aliases are gone when it exits.'
+
+  - id: e-startup-norc
+    question: 'A mistake in `~/.bashrc` breaks every shell that reads it. Which command starts a Bash that does not read it?'
+    options:
+      - '`bash -l`'
+      - '`bash -i`'
+      - text: '`bash --norc`'
+        correct: true
+      - '`source ~/.bashrc`'
+    explain: '`--norc` skips `/etc/bash.bashrc` and `~/.bashrc`. `bash -l` is a login shell, which reads `~/.profile`, which reads `~/.bashrc`.'
+
+  - id: e-startup-inherit
+    question: 'In the terminal you run `alias hi=''echo hi''` and `export EDITOR=nano`, then type `bash`. No startup file defines either. Which does the new shell have?'
+    options:
+      - 'Both'
+      - text: '`EDITOR` only'
+        correct: true
+      - 'The alias only'
+      - 'Neither'
+    explain: 'An exported variable is in the environment, which every program and shell started from this one inherits. An alias is not passed on: a new shell has the aliases its startup files define.'
+
+practical:
+  tasks:
+    - id: p-file-reports
+      title: File the reports
+      goal: |
+        `/home/learner/lab/exam-reports/inbox` holds two yearly reports and a draft, with spaces in their names, a few photos, and a hidden file. In `/home/learner/lab/exam-reports`:
+
+        - Make the directories `archive/2025` and `archive/2026`.
+        - Move `inbox/report 2025.txt` into `archive/2025` and `inbox/report 2026.txt` into `archive/2026`, keeping their names. Leave `report draft.txt` in `inbox`.
+        - Write into `photos.txt` the names, without the folder, of the photos in `inbox` whose number has one digit and whose name ends in `.jpg` in either case, one a line.
+      hints:
+        - 'One `mkdir -p` with a brace expansion makes both directories.'
+        - 'A name with a space has to reach `mv` as one word: quote it, or put a backslash before the space.'
+        - '`?` matches one character, and `[...]` one character from a set, such as `[jJ]`. From inside `inbox`, `printf ''%s\n''` with the pattern shows what it matches.'
+      folder: /home/learner/lab/exam-reports
+      setup: |
+        [ -d /home/learner/lab/exam-reports ] || {
+          d=/home/learner/lab/exam-reports/inbox
+          mkdir -p "$d"
+          cd "$d" && touch 'report 2025.txt' 'report 2026.txt' 'report draft.txt' photo1.JPG photo2.jpg photo10.jpg photo3.png .cache
+        }
+      checks:
+        - name: archive holds each report in its year's directory
+          run: cd /home/learner/lab/exam-reports && find archive -type f | LC_ALL=C sort
+          expect: |
+            archive/2025/report 2025.txt
+            archive/2026/report 2026.txt
+        - name: inbox keeps the draft, the photos and the hidden file
+          run: cd /home/learner/lab/exam-reports/inbox && LC_ALL=C ls -A
+          expect: |
+            .cache
+            photo1.JPG
+            photo10.jpg
+            photo2.jpg
+            photo3.png
+            report draft.txt
+        - name: photos.txt names the two one-digit .jpg photos
+          run: LC_ALL=C sort /home/learner/lab/exam-reports/photos.txt
+          expect: |
+            photo1.JPG
+            photo2.jpg
+      solution: |
+        cd ~/lab/exam-reports
+        mkdir -p archive/{2025,2026}
+        mv 'inbox/report 2025.txt' archive/2025/
+        mv 'inbox/report 2026.txt' archive/2026/
+        cd inbox
+        printf '%s\n' photo?.[jJ][pP][gG] > ../photos.txt
+        cd ..
+
+    - id: p-fix-shortcuts
+      title: Repair a file of shortcuts
+      goal: |
+        `/home/learner/lab/exam-shortcuts/shortcuts.sh` should define an alias `gs` for `git status`, an alias `up` for `cd ..`, and a function `mkcd` that makes a directory, with any missing parents, and moves into it, for names with spaces too. Loading it with `source` prints errors.
+
+        - Fix the file, so that `source` loads it without an error and all three work.
+        - Make every new terminal load it, from `~/.bash_aliases`, without copying its lines there.
+      hints:
+        - '`source shortcuts.sh` names the line of each error.'
+        - '`alias` takes `name=value` as one word, with no spaces around the `=`. Inside braces, the last command needs a `;` before the `}`.'
+        - 'Quote `"$1"`. A line that sources the file can go in `~/.bash_aliases`, which Ubuntu''s `~/.bashrc` reads.'
+      folder: /home/learner/lab/exam-shortcuts
+      setup: |
+        [ -d /home/learner/lab/exam-shortcuts ] || {
+          mkdir -p /home/learner/lab/exam-shortcuts
+          printf '%s\n' "alias gs = 'git status'" "alias up='cd ..'" 'mkcd() { mkdir -p $1 && cd $1 }' > /home/learner/lab/exam-shortcuts/shortcuts.sh
+        }
+      checks:
+        - name: Sourcing shortcuts.sh prints no error
+          run: bash -c '. /home/learner/lab/exam-shortcuts/shortcuts.sh' 2>&1; echo done
+          expect: done
+        - name: gs and up are the two aliases
+          run: bash -c 'shopt -s expand_aliases; . /home/learner/lab/exam-shortcuts/shortcuts.sh >/dev/null 2>&1; alias gs up' 2>&1
+          expect: |
+            alias gs='git status'
+            alias up='cd ..'
+        - name: mkcd makes a directory with a space in its path, and moves into it
+          run: d=$(mktemp -d) && cd "$d" && bash -c '. /home/learner/lab/exam-shortcuts/shortcuts.sh >/dev/null 2>&1; mkcd "new dir/inner" && pwd' 2>&1 | sed "s|^$d|D|"; rm -rf "$d"
+          expect: D/new dir/inner
+        - name: ~/.bash_aliases loads shortcuts.sh, and holds none of its lines
+          run: bash -c 'shopt -s expand_aliases; . ~/.bash_aliases >/dev/null 2>&1; alias up; type -t mkcd' 2>&1; grep -c 'alias up' /home/learner/.bash_aliases
+          expect: |
+            alias up='cd ..'
+            function
+            0
+      solution: |
+        cd ~/lab/exam-shortcuts
+        printf '%s\n' "alias gs='git status'" "alias up='cd ..'" 'mkcd() { mkdir -p "$1" && cd "$1"; }' > shortcuts.sh
+        source shortcuts.sh
+        echo '. ~/lab/exam-shortcuts/shortcuts.sh' >> ~/.bash_aliases
+
+    - id: p-tab-cycles
+      title: Tab that cycles
+      goal: |
+        Through `~/.inputrc`, change every new terminal so that:
+
+        - each Tab puts the next whole matching name on the line, in place of listing them;
+        - Readline asks before it lists more than 20 matches;
+        - the system's settings in `/etc/inputrc` still apply.
+
+        `/home/learner/lab/exam-keys` holds three chapters to try it on.
+      hints:
+        - 'Start the file with `$include /etc/inputrc`, or Readline reads yours in place of the system''s.'
+        - 'A key is bound with `"key": command`, and Tab is `"\t"`. The Completion lesson names the command that puts the next name on the line.'
+        - 'A setting is `set name value`, and `bind -v` lists them all with their values. `bind -f ~/.inputrc` loads the file into this terminal.'
+      folder: /home/learner/lab/exam-keys
+      setup: |
+        [ -d /home/learner/lab/exam-keys ] || {
+          mkdir -p /home/learner/lab/exam-keys
+          cd /home/learner/lab/exam-keys && touch chapter1.md chapter2.md chapter3.md
+        }
+      checks:
+        - name: Tab runs menu-complete
+          run: bash --norc -i -c 'bind -q menu-complete' </dev/null 2>/dev/null
+          match: 'menu-complete can be invoked via .*"\\C-i".*'
+        - name: Readline asks before listing more than 20 matches
+          run: bash --norc -i -c 'bind -v' </dev/null 2>/dev/null | grep '^set completion-query-items '
+          expect: set completion-query-items 20
+        - name: ~/.inputrc still reads /etc/inputrc
+          run: bash --norc -i -c 'bind -q menu-complete' </dev/null 2>/dev/null | grep -qF '"\C-i"' && bash --norc -i -c 'bind -q beginning-of-line' </dev/null 2>/dev/null
+          match: '.*"\\e\[1~".*'
+      solution: |
+        cd ~/lab/exam-keys
+        printf '%s\n' '$include /etc/inputrc' '"\t": menu-complete' 'set completion-query-items 20' > ~/.inputrc
+        bind -f ~/.inputrc
