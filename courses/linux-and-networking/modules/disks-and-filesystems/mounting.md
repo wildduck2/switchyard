@@ -616,9 +616,12 @@ checks:
       vm run 'awk "\$2 == \"/srv/logs\"" /etc/fstab | wc -l'
     expect: "0"
   - name: looking in /srv/logs mounts the XFS filesystem
+    # the first look waits for the mount, which can take longer than the default 30 s in an emulated
+    # VM under load; on give-up it prints the state of both units instead of timing out silently
     run: |
-      vm run 'ls /srv/logs > /dev/null; findmnt -no FSTYPE /srv/logs | tail -1'
+      vm run 'timeout 100 ls /srv/logs > /dev/null; t=$(findmnt -no FSTYPE /srv/logs | tail -1); [ "$t" = xfs ] && echo xfs || systemctl --no-pager status srv-logs.automount srv-logs.mount 2>&1 | head -20'
     expect: xfs
+    timeout: 120
 solution: |
   printf '%s\n' '[Mount]' 'What=/dev/disk/by-label/logs' 'Where=/srv/logs' 'Type=xfs' | vm run 'cat > /etc/systemd/system/srv-logs.mount'
   printf '%s\n' '[Automount]' 'Where=/srv/logs' '' '[Install]' 'WantedBy=local-fs.target' | vm run 'cat > /etc/systemd/system/srv-logs.automount'
