@@ -1,0 +1,1457 @@
+id: durability-and-recovery-exam
+title: "[[durability-and-recovery]] exam: the log, the wait, the replay and the page"
+intro: |
+  Questions on what a commit puts on disk and what it leaves for later, on the setting that can take the wait away and the one that can take the durability away with it, on what a server does after it is killed and what it does not do, on copying segments off the machine and on the shell command the server believes completely, on turning a backup and a pile of segments into a database at a chosen moment, and on a page that came back from the disk different from the page that was written. Fifteen drawn per attempt.
+
+  The practical part asks you to measure what a commit costs, to kill a cluster and read what survived, to archive a segment and restore to a named point, and to damage a page and read it three ways.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-dr-wal-first
+    question: "What does a server guarantee is on disk at the moment a commit returns?"
+    options:
+      - text: The log records describing the change, including the commit record
+        correct: true
+      - The table pages the transaction modified
+      - Both the log records and the table pages
+      - Neither, until the next checkpoint
+    explain: "The log is sequential and small so it is forced at commit. The table is random and large so it is written later, by the checkpointer or the background writer."
+  - id: e-dr-segment-size
+    question: "When is the WAL segment size of a cluster decided?"
+    options:
+      - text: At initdb, and it cannot be changed afterwards
+        correct: true
+      - In postgresql.conf, taking effect at the next restart
+      - Whenever the first segment is recycled
+      - By the operating system, from the filesystem block size
+    explain: "It reads back as a setting whose context is internal, which is exactly the context meaning the value was fixed when the cluster was created."
+  - id: e-dr-segment-file-size
+    question: "A freshly created cluster holds one WAL segment file. How large is it?"
+    options:
+      - text: Sixteen megabytes, its full size, from the moment it appears
+        correct: true
+      - A few kilobytes, growing as records arrive
+      - Eight kilobytes, which is one page
+      - Zero bytes until the first commit
+    explain: "A segment exists at full size from the start, which is why the size of a segment file says nothing about how much of it is in use."
+  - id: e-dr-lsn-meaning
+    question: "What is an LSN?"
+    options:
+      - text: A byte offset into one imaginary file that begins when the cluster is created and never ends
+        correct: true
+      - A sequence number counting commits since the last checkpoint
+      - An index into the current segment, restarting at zero in each file
+      - A timestamp with microsecond resolution
+    explain: "The segments are that imaginary file cut into pieces, which is why the three groups of the file name are arithmetic on the address."
+  - id: e-dr-three-ends
+    question: "Why are there three functions reporting the end of the log rather than one?"
+    options:
+      - text: There are three ends, which are where the next record will go, how far the log has been handed to the operating system, and how far it has been forced to disk
+        correct: true
+      - One is for the primary, one for a standby and one for the archive
+      - They report the same address in three formats
+      - Two of them are kept for compatibility with older versions
+    explain: "They are equal on an idle cluster and never out of order, and durability is one line of that: a transaction is committed when the flush position has passed its commit record."
+  - id: e-dr-walwriter
+    question: "What is the walwriter for?"
+    options:
+      - text: Pushing the log out while backends are busy, so a commit often finds the work already done
+        correct: true
+      - Writing table pages that checkpoints have not reached yet
+      - Recycling segments the cluster no longer needs
+      - Copying segments to the archive
+    explain: "Its two settings are how often it wakes and how much it will write before forcing a flush."
+  - id: e-dr-read-only-wal
+    question: "How much WAL does a transaction that only reads write?"
+    options:
+      - text: None at all
+        correct: true
+      - One commit record
+      - One record per page it read
+      - Enough to record the snapshot it took
+    explain: "Which is why a read-only replica can replay a log that a read-only workload never adds to."
+  - id: e-dr-first-measurement
+    question: "A clean five-row insert on a freshly started cluster shows twenty-six thousand bytes of full page images for pages that have nothing to do with the table. Why?"
+    options:
+      - text: The insert read catalog pages for the first time, which set hint bits on them, and a page cannot be written on a cluster with checksums without the log carrying a copy of it
+        correct: true
+      - The table was created in the same transaction, so its whole file was logged
+      - The index pages were split by the five rows
+      - The cluster was still replaying its own initialisation
+    explain: "The practical rule is that the first measurement after a fresh start measures the fresh start. Checkpoint, and measure the second one."
+  - id: e-dr-one-commit-record
+    question: "How many commit records does a transaction containing a thousand statements write?"
+    options:
+      - text: One, because the commit record belongs to the transaction
+        correct: true
+      - One per statement
+      - One per table the statements touched
+      - One per page the statements modified
+    explain: "Two inserts in one explicit transaction give two heap records, two index records and one commit."
+  - id: e-dr-unlogged
+    question: "What happens to an unlogged table at the first start after a crash?"
+    options:
+      - text: It is truncated, whether or not the crash touched it
+        correct: true
+      - It is replayed from the log like any other table
+      - It is left exactly as the crash left it
+      - It is dropped and has to be recreated
+    explain: "A table whose contents were never logged cannot be recovered, so the only safe state for it is empty."
+  - id: e-dr-row-not-in-file
+    question: "A row is inserted into a table that has never held one, the commit returns, and the heap file does not contain the row. What is wrong?"
+    options:
+      - text: Nothing, the row is in a dirty shared buffer and in the log, and a checkpoint will put it in the file
+        correct: true
+      - The insert was rolled back by the autovacuum worker
+      - The row is in the index but not yet in the table
+      - The file on disk is stale and has to be reopened
+    explain: "This is the whole trade in one measurement. The log is on disk because it is sequential, and the page is not because it is random."
+  - id: e-dr-fpw-why
+    question: "Why does a full page write exist?"
+    options:
+      - text: A machine that dies while the operating system is halfway through writing a page leaves a page that is part old and part new, and no description of a change can be applied to a page in that state
+        correct: true
+      - Because a description of a change is larger than the page it changes
+      - Because the checksum of a page cannot be recomputed during replay
+      - Because an index page can be split by a single row
+    explain: "A whole copy can simply replace the torn page, which is why the image is written the first time a page is modified after a checkpoint."
+  - id: e-dr-fpw-second-update
+    question: "The same update statement writes an image of a page the first time and a hundred and forty-eight bytes the second time. What changed?"
+    options:
+      - text: Nothing but the checkpoint cycle, since the page had already been imaged since the last checkpoint
+        correct: true
+      - The second update was smaller
+      - The page was moved out of shared buffers in between
+      - The first update also wrote the index and the second one did not
+    explain: "This is the single most useful fact about WAL volume. A cluster checkpointing often writes much more WAL than the same cluster checkpointing rarely."
+  - id: e-dr-fpw-image-size
+    question: "An image of a page in the log is four thousand seven hundred and eighty bytes rather than eight thousand one hundred and ninety-two. Why?"
+    options:
+      - text: An image leaves out the free space in the middle of the page
+        correct: true
+      - The image is compressed by default
+      - Only the modified half of the page is carried
+      - The page header and the line pointers are left out
+    explain: "The hole between the row pointers and the rows is not worth carrying, which is also why the saving depends on how full the page is."
+  - id: e-dr-wal-compression
+    question: "What does wal_compression apply to?"
+    options:
+      - text: The full page images in the log, and only records written after the setting changed
+        correct: true
+      - Every record in the log, including the small ones
+      - The segment files on disk, which are rewritten in place
+      - Only the segments handed to an archive command
+    explain: "One log file can hold both kinds, and the replay side works out which is which from the record itself. It is close to free money on a cluster shipping WAL over a network."
+  - id: e-dr-buffers-full
+    question: "A counter in the WAL statistics view is climbing steadily on a busy cluster. Which one is the argument for a larger wal_buffers?"
+    options:
+      - text: The one counting the times a backend wanted space in the WAL buffers and had to write some out to get it
+        correct: true
+      - The one counting records written
+      - The one counting full page images
+      - The one counting bytes written
+    explain: "The others tell you how much work the cluster is doing. That one tells you a backend waited for room."
+  - id: e-dr-switch-recycle
+    question: "A segment is switched on purpose and the WAL directory has not grown. Where did the new segment go?"
+    options:
+      - text: The switch filled out the current segment and moved the insert position into the next one, whose file is not created until something is written into it
+        correct: true
+      - The new segment was created inside the old one
+      - The switch only renames the current segment
+      - The directory is read from a cache that has not refreshed
+    explain: "A later insert and checkpoint leave two segments, and the first one has been renamed to a future name, which is what recycling means."
+  - id: e-dr-recycle-why
+    question: "Why is a segment that is no longer needed renamed rather than deleted?"
+    options:
+      - text: Renaming avoids creating and zeroing sixteen megabytes the next time one is needed
+        correct: true
+      - Because a deleted segment could still be wanted by a standby
+      - Because the file name is what recovery uses to order the log
+      - Because deleting a file is not atomic on most filesystems
+    explain: "The cluster overwrites it in place under its new name, which is why a WAL directory tends to hold segments with addresses in the future."
+  - id: e-dr-max-wal-size
+    question: "What kind of limit is max_wal_size?"
+    options:
+      - text: A soft ceiling the checkpointer aims at, which a cluster can exceed
+        correct: true
+      - A hard limit, after which writes are refused
+      - The size of one segment file
+      - The amount of WAL kept for a replica
+    explain: "WAL cannot be thrown away while it is still needed for recovery or for a replica, so the only thing that happens when the cluster passes it is the checkpointer trying harder."
+  - id: e-dr-mysql-redo-names
+    question: "InnoDB's redo log directory holds thirty-two files, thirty-one of them with a suffix saying they are spares. Why keep spares?"
+    options:
+      - text: So that growing the active set never means creating a file
+        correct: true
+      - So that a corrupt file can be replaced during recovery
+      - Because each file holds one checkpoint
+      - To let several threads write in parallel
+    explain: "The same reasoning as recycling a Postgres segment, made explicit in the file names."
+  - id: e-dr-sqlite-rollback
+    question: "SQLite's default journalling mode is not write-ahead logging. What is it?"
+    options:
+      - text: The reverse, where the old version of a page is copied into a journal and the database file is modified in place
+        correct: true
+      - The same thing under another name
+      - No journalling at all until a pragma turns it on
+      - A log of statements rather than of pages
+    explain: "Its recovery is undo rather than replay, which is why the next connection to open a file with a journal beside it puts the old pages back."
+  - id: e-dr-sc-what-it-controls
+    question: "What does synchronous_commit control?"
+    options:
+      - text: Whether the session waits for the log to be forced to disk before the server reports the commit succeeded
+        correct: true
+      - Whether the log records are written at all
+      - Whether the table pages are written at commit time
+      - Whether other sessions can see the committed rows
+    explain: "The log is always written. Turning the setting off does not make the database less consistent, which is the whole of the difference between losing recent transactions and corrupting a database."
+  - id: e-dr-sc-context
+    question: "What context does synchronous_commit have?"
+    options:
+      - text: User, so any session can change its own and any transaction can change it for itself
+        correct: true
+      - Postmaster, so it needs a restart
+      - Sighup, so it needs a reload
+      - Internal, so it cannot be changed at all
+    explain: "That is unusual for something this consequential and is deliberate, because the right answer is often different for different work in the same database."
+  - id: e-dr-sc-on-vs-local
+    question: "On a cluster with no standby configured, what is the difference between on and local?"
+    options:
+      - text: None, because the setting naming synchronous standbys is empty
+        correct: true
+      - local waits for the flush and on does not
+      - on waits for a checkpoint as well
+      - local is refused unless a standby is connected
+    explain: "on means wait for the local flush and for any synchronous standby, and with no standbys named the two are the same thing."
+  - id: e-dr-sc-counting
+    question: "What is the honest way to see what synchronous_commit on costs?"
+    options:
+      - text: Count the calls asking the operating system to force a file to disk, which the input and output statistics view reports per backend type
+        correct: true
+      - Time a thousand commits and quote the milliseconds
+      - Read the number of WAL records written
+      - Compare the size of the WAL directory before and after
+    explain: "A thousand commits of one row each give a thousand flushes by the backend doing the work, which is one per commit."
+  - id: e-dr-sc-off-flushes
+    question: "With synchronous_commit off, a thousand commits show zero flushes by the backend that did them. Who flushed the log?"
+    options:
+      - text: The walwriter, which writes whatever has accumulated since it last woke
+        correct: true
+      - Nobody, until the next checkpoint
+      - The checkpointer, once per commit
+      - The operating system, with no process involved
+    explain: "It does far fewer of them, which is the whole saving. The thousand rows are in the table and the records are in the log."
+  - id: e-dr-sc-in-transaction
+    question: "Inside an open transaction, the flush position is behind the insert position whatever synchronous_commit says. Why?"
+    options:
+      - text: The flush happens at the commit and only at the commit
+        correct: true
+      - Because the setting is only read when the session starts
+      - Because an open transaction holds its records in private memory
+      - Because the walwriter will not touch an uncommitted record
+    explain: "That is also the reason the setting can be read at commit time, which is what makes it possible for a transaction to set it for itself."
+  - id: e-dr-sc-set-local
+    question: "Which form lets one transaction commit asynchronously inside a program whose other transactions are synchronous?"
+    options:
+      - text: set local inside that transaction, which goes back afterwards
+        correct: true
+      - alter system, followed by a reload
+      - A line in postgresql.conf for the whole cluster
+      - An environment variable read by the client library
+    explain: "The decision then sits in the transaction that makes it, rather than in a configuration file somebody will change later."
+  - id: e-dr-sc-where-else
+    question: "Where else can a value for synchronous_commit live, besides a session and the configuration file?"
+    options:
+      - text: On a role and on a database, as one row per setting attached to the object
+        correct: true
+      - On a table, as a storage parameter
+      - On a tablespace
+      - On a connection pool, which passes it through
+    explain: "Which is how a reporting role or a scratch database gets asynchronous commits without the application that matters being touched."
+  - id: e-dr-sc-what-is-lost
+    question: "With synchronous_commit off, how much can a power failure take?"
+    options:
+      - text: Whatever was committed in the last fraction of a second, bounded by how often the walwriter wakes
+        correct: true
+      - The whole of the last transaction only
+      - Everything since the last checkpoint
+      - Nothing, since the records are in the log
+    explain: "A commit record written at off waits at most three of those rounds before it is flushed, so the exposure is under a second of commits."
+  - id: e-dr-sc-not-at-risk
+    question: "What is not at risk when synchronous_commit is off?"
+    options:
+      - text: The consistency of the database, since records are written in order and the commit record goes out before the data pages are allowed to
+        correct: true
+      - The last second of commits
+      - The contents of unlogged tables
+      - Anything at all, since the setting is safe
+    explain: "A crash leaves a log shorter than you wanted and never one that is inconsistent."
+  - id: e-dr-sc-clean-shutdown
+    question: "A cluster running with synchronous_commit off is shut down properly. What is lost?"
+    options:
+      - text: Nothing, because a clean shutdown flushes everything
+        correct: true
+      - The last two hundred milliseconds of commits
+      - Every transaction since the last checkpoint
+      - Whatever the walwriter had not reached
+    explain: "The risk of off is a power cable, not an administrator."
+  - id: e-dr-fsync-difference
+    question: "How does fsync off differ from synchronous_commit off?"
+    options:
+      - text: Nothing is ever forced to disk on purpose, including data pages and the control file, so a crash can leave a database that will not start
+        correct: true
+      - It is the same decision under an older name
+      - It only affects the WAL, and more aggressively
+      - It delays flushes rather than skipping them
+    explain: "At synchronous_commit off the log is still flushed slightly later. At fsync off the result of a crash is not a database missing a second of work but a database that may be unusable."
+  - id: e-dr-fsync-warning
+    question: "What does the server log when fsync is turned off?"
+    options:
+      - text: One line saying the parameter changed, and no warning anywhere
+        correct: true
+      - A warning at every commit
+      - A warning once per checkpoint
+      - A fatal error, since the setting needs a restart
+    explain: "The server does what it is told and does not mention it again, which is why this is the setting to check first on a cluster that came back corrupt after a power failure."
+  - id: e-dr-fsync-when
+    question: "When is fsync off a reasonable thing to do?"
+    options:
+      - text: While loading a database you can rebuild from scratch, and never otherwise
+        correct: true
+      - On any cluster whose work can be lost
+      - On a reporting replica
+      - On a cluster with battery-backed storage
+    explain: "synchronous_commit off is a reasonable production decision for work that can be lost. fsync off is not a production decision at all."
+  - id: e-dr-wal-sync-method
+    question: "What is pg_test_fsync for?"
+    options:
+      - text: Measuring the flush methods on the filesystem that will hold the WAL, and showing up storage that is lying about flushes
+        correct: true
+      - Verifying that the WAL on this cluster is intact
+      - Choosing a value for synchronous_commit
+      - Testing whether an archive command flushes its output
+    explain: "A device reporting tens of thousands of synchronous writes per second is a device with a cache it is not telling anybody about."
+  - id: e-dr-commit-delay
+    question: "What do commit_delay and commit_siblings do?"
+    options:
+      - text: Wait a few microseconds before flushing so that one flush can cover several commits, if at least the sibling count of other transactions are active
+        correct: true
+      - Delay the commit until a standby acknowledges it
+      - Spread checkpoint writing over a longer period
+      - Batch several transactions into one commit record
+    explain: "Group commit trades a little latency for much less flushing on a cluster with many small concurrent writers, and both default to a state that does nothing."
+  - id: e-dr-syncrep-wait
+    question: "An application has gone quiet, nothing is in the log, and a session shows as active waiting on an event called SyncRep. What is it waiting for?"
+    options:
+      - text: The acknowledgement of a synchronous standby that is named in the settings and is not connected
+        correct: true
+      - A lock held by another session
+      - The walwriter to wake up
+      - The archiver to finish a segment
+    explain: "From the server's point of view nothing has gone wrong, which is why the log says nothing and a monitoring system sees a cluster that has stopped."
+  - id: e-dr-syncrep-cancel
+    question: "That waiting commit is cancelled. What happened to the transaction?"
+    options:
+      - text: It is committed locally and visible, and only the standby's acknowledgement did not happen
+        correct: true
+      - It was rolled back, since the commit never completed
+      - It is left in an undefined state until a standby connects
+      - It is committed but invisible until the wait is retried
+    explain: "The client gets a warning rather than an error, and the detail says so, because there is no mechanism in Postgres that could undo a commit already in the log."
+  - id: e-dr-syncrep-way-out
+    question: "A session must keep working while the replication arrangement is being repaired. Which value does it want?"
+    options:
+      - text: local, which means every local durability guarantee and none about another machine
+        correct: true
+      - off, which skips the local flush too
+      - on, which is the default and is safe
+      - A value naming an empty list of standbys
+    explain: "That is what local is for, and it is the setting to put in a session that cannot wait for a machine that is not there."
+  - id: e-dr-mysql-two-logs
+    question: "Why does a fully durable MySQL commit cost two flushes?"
+    options:
+      - text: It has two logs, the redo log and the binary log, and the settings that make each durable are separate
+        correct: true
+      - It flushes the log twice for safety
+      - It flushes the data file as well as the log
+      - It writes a commit record and then a checkpoint
+    explain: "This is the arrangement people mean when they say MySQL commits are expensive, and the redo log setting is the one to graph."
+  - id: e-dr-mysql-global
+    question: "What is the sharpest difference between the MySQL settings and synchronous_commit?"
+    options:
+      - text: They are global, so one transaction cannot commit asynchronously without changing the server for everybody
+        correct: true
+      - They take a number rather than a word
+      - They apply to the binary log only
+      - They cannot be changed without a restart
+    explain: "In Postgres the decision belongs to whoever writes the transaction. In MySQL it belongs to whoever configures the server."
+  - id: e-dr-sqlite-synchronous
+    question: "SQLite's synchronous pragma is a property of the connection rather than of the database file. What follows?"
+    options:
+      - text: It goes back to the default the moment the connection closes, so an application that wants it has to set it on every connection
+        correct: true
+      - It cannot be changed once a table exists
+      - It applies to every connection the process opens
+      - It is stored in the file like the journal mode
+    explain: "The journal mode is written into the file and survives, which is why one database can report a WAL journal mode and a default flush setting at the same time."
+  - id: e-dr-cr-how-it-knows
+    question: "How does a server know it crashed?"
+    options:
+      - text: A word in the control file that a running server puts there on the way up and takes away on the way down, left stale by a process that died
+        correct: true
+      - A flag written at the moment of death by the dying process
+      - The absence of a clean shutdown record at the end of the log
+      - The presence of a pid file
+    explain: "A process killed by the kernel writes nothing, so the decision has to be made from something written in advance."
+  - id: e-dr-cr-redo-start
+    question: "Which address does recovery start replaying from?"
+    options:
+      - text: The redo pointer of the last checkpoint, not the address of the checkpoint record
+        correct: true
+      - The address of the last checkpoint record
+      - The start of the oldest segment still on disk
+      - The last address any backend reported as flushed
+    explain: "The redo pointer is the one that matters, and the distance from it to the end of the log is the whole of how long recovery takes."
+  - id: e-dr-cr-grep-line
+    question: "Which log line is the one to search for across a fleet to find a cluster that crashed?"
+    options:
+      - text: The one saying the system was not properly shut down and that automatic recovery is in progress
+        correct: true
+      - The one naming the last time the cluster was known to be up
+      - The one saying redo is done
+      - The one reporting an invalid record length
+    explain: "The first line names a time and tells you nothing about what happened, and the last two appear on every recovery."
+  - id: e-dr-cr-end-of-log
+    question: "Recovery logs an invalid record length at an address. What is that?"
+    options:
+      - text: The end of the log, which is the only way to find it in a file that exists at full size from the moment it is created
+        correct: true
+      - A corrupt record that was skipped
+      - A record written by a different version
+      - A sign that a segment is missing from the sequence
+    explain: "It comes in two wordings depending on where the last record happened to end, and a recovery that logged neither of them would be the surprise."
+  - id: e-dr-cr-what-survives
+    question: "A cluster is killed after two thousand committed rows, a checkpoint, and one more committed row. What comes back?"
+    options:
+      - text: All two thousand and one, including the row that was only ever in the log
+        correct: true
+      - Two thousand, since the last row was not checkpointed
+      - Two thousand and one, but only after the next checkpoint
+      - Nothing after the checkpoint, which is the point of a checkpoint
+    explain: "Replaying the log onto the pages is exactly what recovery is for. A checkpoint shortens recovery, it does not define what is durable."
+  - id: e-dr-cr-uncommitted
+    question: "A transaction's insert record was flushed to disk, the transaction never committed, and the server was killed. Where is the row?"
+    options:
+      - text: Replayed onto the page by recovery and invisible afterwards, because no commit record for that transaction exists
+        correct: true
+      - Discarded by recovery, which skips records of uncommitted transactions
+      - Rolled back by an undo phase after redo finished
+      - Visible, since the record was on disk
+    explain: "Replay is mechanical and does not consult commits. Postgres has no undo phase at all, and the dead row is left for a later vacuum."
+  - id: e-dr-cr-functions
+    question: "Which pair of functions says the recovery is over and where it stopped?"
+    options:
+      - text: The one reporting whether the cluster is in recovery and the one giving the address replay stopped at
+        correct: true
+      - The three functions reporting the ends of the log
+      - The function that returns the current checkpoint address
+      - The function that takes a WAL file name apart
+    explain: "They are also the two to poll from a script that has to wait for a restore to finish."
+  - id: e-dr-cr-one-backend
+    question: "One backend is killed with signal nine and the postmaster survives. What does the postmaster do?"
+    options:
+      - text: Terminates every other active server process and reinitialises, because shared memory cannot be partly trusted
+        correct: true
+      - Nothing, since only that session is affected
+      - Restarts that one backend and keeps the others running
+      - Shuts the cluster down and waits to be started again
+    explain: "A backend killed in the middle of a write may have left a shared buffer half written, and the bystander sessions get the warning about the postmaster commanding a rollback."
+  - id: e-dr-cr-same-pid
+    question: "What distinguishes that case from the postmaster itself being killed?"
+    options:
+      - text: The postmaster has the same process id before and after
+        correct: true
+      - The log says nothing in either case
+      - No recovery happens in either case
+      - The control file is left untouched
+    explain: "And the recovery that follows a killed backend often reports that redo is not required, because the checkpoint it had just taken was the last record in the log."
+  - id: e-dr-cr-restart-after-crash
+    question: "What does restart_after_crash set to off do?"
+    options:
+      - text: Makes the postmaster log that it is shutting down because the setting is off, remove the pid file, and leave the recovery to whenever something starts the cluster again
+        correct: true
+      - Stops the cluster from recovering at all when it next starts
+      - Prevents the postmaster from being killed by the kernel
+      - Turns an automatic restart into a prompt on the console
+    explain: "The control file still says in production, so the recovery is postponed and not skipped. It is the setting to use when a supervisor should decide, and never on a cluster nobody is watching."
+  - id: e-dr-cr-how-long
+    question: "What decides how long recovery takes?"
+    options:
+      - text: The distance between the last checkpoint's redo pointer and the end of the log
+        correct: true
+      - The number of transactions that were open when the crash happened
+      - The size of the database
+      - The number of unlogged tables
+    explain: "Eighty-eight bytes after a checkpoint and a hundred and twenty-two megabytes after two million rows, for the same two commands."
+  - id: e-dr-cr-trade
+    question: "What is the trade that checkpoint frequency sets?"
+    options:
+      - text: Checkpoint often for short recoveries and more writing, or checkpoint rarely for less writing and a longer wait
+        correct: true
+      - Checkpoint often for less writing and a longer wait
+      - Checkpoint often for both less writing and shorter recoveries
+      - Nothing, since a checkpoint writes the same amount either way
+    explain: "The two settings that actually decide the distance are the timeout and the maximum WAL size, and all six of the settings around them are reloadable."
+  - id: e-dr-cr-reset-wal
+    question: "What is pg_resetwal for?"
+    options:
+      - text: Getting a dump out of a cluster whose log cannot be read, at the price of a database that is inconsistent in ways nothing will report
+        correct: true
+      - Making a slow start faster by discarding replayed log
+      - Recovering a cluster whose log is missing a segment
+      - Clearing the archive status files after a failed archive
+    explain: "It writes a control file saying the cluster is clean and leaves the data files in whatever state the crash left them. Without the dry run switch, it is never the way to make a start quicker."
+  - id: e-dr-cr-reset-running
+    question: "pg_resetwal is run against a cluster that is up. What happens?"
+    options:
+      - text: It refuses, with a message about the lock file and a hint asking whether a server is running
+        correct: true
+      - It waits for the server to stop
+      - It runs, and the server exits immediately
+      - It runs, and the damage appears at the next checkpoint
+    explain: "The dry run switch prints what it would do, which is the form to use when you want to know what it has found."
+  - id: e-dr-cr-mysql-undo
+    question: "InnoDB's recovery counts five hundred row operations to undo and rolls back a transaction by id. Why does Postgres never do that?"
+    options:
+      - text: InnoDB keeps old versions in an undo tablespace, so the rows have to be physically removed, while Postgres leaves the dead rows in the table for a vacuum
+        correct: true
+      - Postgres rolls them back before redo rather than after
+      - Postgres never writes records for uncommitted transactions
+      - Postgres has no concept of a rollback during recovery
+    explain: "Which is the clearest difference in the module, since the length of a rollback does not affect Postgres recovery and does affect InnoDB's."
+  - id: e-dr-cr-mysql-verbosity
+    question: "A killed MySQL server writes twelve lines about recovery at the next start, and a colleague's server writes none of them. What is different?"
+    options:
+      - text: The verbosity, since InnoDB's recovery notes are at note level and are invisible without it
+        correct: true
+      - The storage engine the tables use
+      - Whether the binary log was enabled
+      - Whether the kill was a signal nine or a signal fifteen
+    explain: "The two sentences to search for are the one saying the database was not shut down normally and the one saying crash recovery is starting."
+  - id: e-dr-cr-mysql-trap
+    question: "An administrator greps a MySQL error log for crash recovery finished and finds it on every start for a year. What does that prove?"
+    options:
+      - text: Nothing, because those two lines are written on every start and are about distributed transactions
+        correct: true
+      - That the server has been crashing nightly
+      - That the redo log is too small
+      - That the binary log is being purged too early
+    explain: "They are the question of whether any distributed transaction was left half finished, and the answer being no."
+  - id: e-dr-cr-sqlite-two-ways
+    question: "A SQLite transaction of forty thousand rows is killed in the middle, in the default journalling mode. What does the next connection see?"
+    options:
+      - text: A thousand rows, because recovery here is undo and the journal held what the pages used to be
+        correct: true
+      - Forty-one thousand rows, since the pages were written in place
+      - An error, until the journal file is deleted
+      - Nothing, since the file is locked by the dead process
+    explain: "The database file had grown and physically contained the uncommitted rows, and the first connection to open it put the old pages back and shrank it."
+  - id: e-dr-cr-sqlite-wal-mode
+    question: "In WAL mode, five thousand committed rows are in the log and the database file is exactly the size it was. What does the next connection do?"
+    options:
+      - text: Reads them from the log, and moves them across on closing if it is the last connection open
+        correct: true
+      - Reports the old contents until a checkpoint is run by hand
+      - Refuses to open the file until the log is replayed by a tool
+      - Discards the log, since the writer did not check it in
+    explain: "One mode leaves work to be undone and the other leaves work to be redone, and both are safe because the next process to open the file does it before answering anything."
+  - id: e-dr-aw-default
+    question: "What is the default value of archive_command?"
+    options:
+      - text: A literal word saying archiving is disabled, which is a string and not an empty value
+        correct: true
+      - An empty string
+      - A copy command naming a directory under the data directory
+      - It has no default and the server refuses to start without one
+    explain: "Which matters when you clear a command, since resetting it falls back to whatever the file says rather than to nothing."
+  - id: e-dr-aw-mode-context
+    question: "Which of the five archiving settings needs a restart?"
+    options:
+      - text: archive_mode, and only that one
+        correct: true
+      - The command and the library, since the archiver loads them at startup
+      - The timeout, since it changes the segment cadence
+      - All five, since the archiver is an auxiliary process
+    explain: "The cleanup command, the command, the library and the timeout are all reloadable, which is why fixing a broken command is a reload and not a restart."
+  - id: e-dr-aw-archiver-exists
+    question: "archive_mode is off. What does the activity view show for the archiver?"
+    options:
+      - text: Nothing, because the process does not exist
+        correct: true
+      - A row waiting on an archiver event
+      - A row marked idle
+      - A row whose state is disabled
+    explain: "After the restart it appears as a process whose title is the word, and later as a title naming the last segment it archived, which is a status line in the process table."
+  - id: e-dr-aw-wait-trap
+    question: "A probe waits for a segment to appear in the archive directory and then reads its size, and gets a partial segment. Why?"
+    options:
+      - text: A naive command copies straight to the destination name, so the file exists from the moment the copy starts
+        correct: true
+      - The archiver writes the segment in sixteen separate pieces
+      - The size is read from a stale directory cache
+      - The segment was switched again before the copy finished
+    explain: "Wait on the last archived position the statistics view reports instead, and the size read after that is exactly sixteen megabytes."
+  - id: e-dr-aw-status-dir
+    question: "What is in the status directory beside the WAL segments?"
+    options:
+      - text: One empty marker per segment, suffixed ready while it waits and renamed to done once it is archived
+        correct: true
+      - A copy of each segment waiting to be archived
+      - The exit status of each archive command
+      - The names of the segments a standby still needs
+    explain: "The number of ready markers is the backlog, and it is countable with a directory listing on a cluster nobody can connect to."
+  - id: e-dr-aw-exit-zero
+    question: "An archive command is replaced by a shell builtin that does nothing and succeeds. What does the cluster do?"
+    options:
+      - text: Counts the segment as archived, renames the marker to done, and recycles the segment away at the next checkpoint
+        correct: true
+      - Notices the archive directory is empty and retries
+      - Keeps the marker as ready until a file appears
+      - Logs a warning about an archive command that produced nothing
+    explain: "The hole is permanent and nothing anywhere will ever report it. The exit status is a promise about durability, and a command must never make it falsely."
+  - id: e-dr-aw-three-promises
+    question: "Which three things must a correct archive command do?"
+    options:
+      - text: Fail loudly, refuse to overwrite a name already there, and leave nothing under a segment's real name until it is complete
+        correct: true
+      - Compress, verify and then delete the source
+      - Retry, log and then exit zero whatever happened
+      - Copy, flush and report the number of bytes written
+    explain: "Which in a script is the error switch, a test for the destination, a copy to a temporary name, a sync, a rename, and a sync of the directory."
+  - id: e-dr-aw-library-conflict
+    question: "A cluster has both archive_command and archive_library set. What happens?"
+    options:
+      - text: The archiver fails fatally and restarts in a loop while the rest of the server answers queries perfectly
+        correct: true
+      - The library wins and the command is ignored
+      - The command wins and the library is never loaded
+      - The server refuses to start
+    explain: "The detail line says only one of the two may be set, and the way out is to set the command to an empty string rather than to reset it."
+  - id: e-dr-aw-library-setting
+    question: "basic_archive registers a setting of its own, and that setting is missing from the settings view. Why?"
+    options:
+      - text: It is registered inside the archiver, and no backend has ever loaded the module
+        correct: true
+      - It is a developer setting and is hidden
+      - It only appears once the archiver has archived a segment
+      - The view shows only settings with a non-default value
+    explain: "It is visible in the view that reads the configuration files and invisible to anything asking the server, which is the clearest case of those two views disagreeing."
+  - id: e-dr-aw-three-strikes
+    question: "An archive command that always fails is tried three times and then the server stops trying for a while. Where does that count live?"
+    options:
+      - text: In the archiver's own memory, which neither a reload nor a reset of the shared statistics can reach
+        correct: true
+      - In the shared statistics, which a reset clears
+      - In the status directory, as a counter file per segment
+      - In the control file
+    explain: "Which is why the cadence is only reproducible after a restart, and why fixing a command is followed by a restart rather than a wait."
+  - id: e-dr-aw-disk
+    question: "An archiver has been failing for an hour on a cluster with a forty-eight megabyte WAL ceiling, and the WAL directory holds a hundred and twenty-nine megabytes. Why was the ceiling not enforced?"
+    options:
+      - text: An unarchived segment cannot be recycled, and the ceiling is a target the checkpointer aims at rather than a limit
+        correct: true
+      - The ceiling only counts segments that have been archived
+      - The ceiling applies to the archive directory
+      - The setting had not been reloaded
+    explain: "The path from one failing shell command to a cluster that cannot write is the reason the backlog is the number to monitor."
+  - id: e-dr-aw-drain
+    question: "A broken archive command is fixed. What happens to the segments that piled up?"
+    options:
+      - text: The archiver works through them in order, because the ready markers were still there
+        correct: true
+      - They have to be copied by hand, since the archiver only looks at the current segment
+      - They are discarded, and the archive has a hole
+      - They are archived only after the next base backup
+    explain: "And the next checkpoint brings the directory back under the ceiling, with no help needed."
+  - id: e-dr-aw-timeout-cost
+    question: "archive_timeout is set to five seconds on a cluster with steady activity. What does it cost?"
+    options:
+      - text: Sixteen megabytes per period, since every archived file is a full segment however little is in it
+        correct: true
+      - One page per period, since only the used part is copied
+      - Nothing, since the segment would have been archived anyway
+      - One flush per period and no extra storage
+    explain: "That is a hundred and ninety gigabytes a day at five seconds, which makes the setting a direct trade between how much work can be lost and how much is spent storing nearly empty segments."
+  - id: e-dr-aw-timeout-idle
+    question: "archive_timeout is set and nothing is written for twelve seconds. How many segments are archived?"
+    options:
+      - text: None, because the switch only happens if something has been written since the last one
+        correct: true
+      - One per period, since the timeout is unconditional
+      - One, at the end of the idle stretch
+      - One per period, but each is empty and tiny
+    explain: "One row is enough to make the next period cost a whole segment, which is the shape of the cost on a cluster with a trickle of writes."
+  - id: e-dr-aw-current-segment
+    question: "Which segment is never archived, clean shutdown or not?"
+    options:
+      - text: The current one, since archiving works on finished segments
+        correct: true
+      - The first segment of the cluster
+      - The one holding the last checkpoint
+      - None, because a clean shutdown archives everything
+    explain: "That gap is what the timeout bounds, and the reason a cluster that cannot lose a minute streams its log instead."
+  - id: e-dr-aw-minimal-level
+    question: "archive_mode is turned on a cluster running at wal_level minimal. What happens at the next start?"
+    options:
+      - text: The server refuses to start, with a log line saying archival cannot be enabled at that level
+        correct: true
+      - It starts with a warning and archives anyway
+      - It starts and the archiver never archives anything
+      - It starts and silently raises the level
+    explain: "The log at that level does not contain enough to replay anywhere else, so an archive of it could not be used."
+  - id: e-dr-aw-mysql-retention
+    question: "What is the difference that matters between MySQL's binary log and an archive of WAL segments?"
+    options:
+      - text: MySQL keeps logs for a number of seconds and purges them on schedule, while Postgres copies segments away and keeps them until something else deletes them
+        correct: true
+      - MySQL's log is not usable for recovery
+      - Postgres archives on a schedule and MySQL on demand
+      - MySQL has no equivalent of the archiver at all
+    explain: "One server will delete a log you still needed quietly and on time, and the other will fill its disk rather than lose a segment."
+  - id: e-dr-aw-sqlite-copy
+    question: "A SQLite database is being written to and somebody needs a copy. Which two ways are safe?"
+    options:
+      - text: The engine's own backup command, and the vacuum that writes to a new file
+        correct: true
+      - A plain file copy, and a copy of the log beside it
+      - A plain file copy taken between two transactions
+      - Only a copy taken with every connection closed
+    explain: "A plain copy can catch a file torn between two versions of a page, exactly as a plain copy of a segment can catch half of one. The one difference is that the backup keeps the journal mode and the vacuum gets the default."
+  - id: e-dr-pr-three-things
+    question: "What is a restore made of?"
+    options:
+      - text: A copy of the data directory, the log since it, and a target
+        correct: true
+      - A dump, the log since it, and a target
+      - A copy of the data directory and a timeline
+      - A base backup and nothing else
+    explain: "Three things and nothing else, and the fourteenth thing is an empty file whose presence is the difference between a start and a restore."
+  - id: e-dr-pr-signal-file
+    question: "Every recovery setting is in place and the signal file is left out. What happens?"
+    options:
+      - text: The server replays only the log inside the backup and comes up writable at the moment the backup ended, with no error anywhere
+        correct: true
+      - The server refuses to start, since the settings imply a restore
+      - The server starts and waits for the file to appear
+      - The server restores to the target and promotes itself
+    explain: "The missing log lines are the point. No line about point-in-time recovery, none about a restored log file, and no mention of the target."
+  - id: e-dr-pr-target-contexts
+    question: "The nine settings naming a recovery target are postmaster context. What does that mean in practice?"
+    options:
+      - text: A target is chosen before the server starts and cannot be changed while it recovers
+        correct: true
+      - A target can be changed with a reload during recovery
+      - A target is read once per segment
+      - A target applies only to the first attempt
+    explain: "The restore command, the end-of-recovery command, the apply delay, the prefetch and the init sync method are reloadable, so those can be fixed mid-flight."
+  - id: e-dr-pr-action-default
+    question: "What does a server do by default when it reaches its recovery target?"
+    options:
+      - text: Pauses, and logs a hint naming the function that promotes
+        correct: true
+      - Promotes itself and opens for writing
+      - Shuts down
+      - Carries on to the end of the archive
+    explain: "The three actions are pause, promote and shutdown, and pause is the one to use when all you want is a look."
+  - id: e-dr-pr-backup-label
+    question: "What is in the backup label file a base backup leaves behind?"
+    options:
+      - text: Seven lines giving the start address, the file holding it, the checkpoint address, the method, the source, the time and the label
+        correct: true
+      - A manifest of every file in the backup with its checksum
+      - The recovery settings the restore will need
+      - The target the backup was taken for
+    explain: "That file is how the server knows where replay has to begin, which is what makes a backup self-describing."
+  - id: e-dr-pr-backup-history
+    question: "An archive gains a file named for a segment and an offset with a suffix saying backup. Who reads it?"
+    options:
+      - text: People, since nothing consults it automatically
+        correct: true
+      - The server, at the start of every restore
+      - The archiver, to know where to resume
+      - pg_basebackup, to make the next backup incremental
+    explain: "It carries the label's lines plus the stop address and the stop time, and it is written for an operator rather than for the server."
+  - id: e-dr-pr-restore-point
+    question: "Why is a named restore point the cheapest insurance in the product?"
+    options:
+      - text: It turns finding a target from forensics into typing a name
+        correct: true
+      - It makes the restore itself faster
+      - It pins the segments the archive may not delete
+      - It is the only target that does not need the archive
+    explain: "The alternative is reading records with a program that decodes the log to find a transaction id."
+  - id: e-dr-pr-xid-capture
+    question: "A transaction id has to be captured for a later target. Why does a call on its own line give the wrong one?"
+    options:
+      - text: It reports the id of the reporting transaction, not of the insert
+        correct: true
+      - It reports the id of the last committed transaction
+      - It reports a frozen id that is the same for every session
+      - It cannot be called outside a transaction block
+    explain: "Which is why the id is taken in the same command that wrote the row."
+  - id: e-dr-pr-socket-dir
+    question: "A restored cluster started on its own port fails with a permission error on a lock file. What was left out?"
+    options:
+      - text: A socket directory of its own, so it used the packaged default
+        correct: true
+      - The port, which it took from the original
+      - The data directory, which it took from the environment
+      - The recovery signal file
+    explain: "The failure is a permission error in a directory the learner does not own, rather than anything about recovery, and it is the setting people leave out."
+  - id: e-dr-pr-archive-off
+    question: "Why does a restored cluster get archive_mode off in its own configuration?"
+    options:
+      - text: So that it does not fight the original for the archive
+        correct: true
+      - Because a recovering server cannot archive at all
+      - Because the archive is read-only during a restore
+      - Because archiving would make the replay slower
+    explain: "It also gets a port and a socket directory of its own, and a restore command that copies segments out of the archive."
+  - id: e-dr-pr-consistent-point
+    question: "What does the line about reaching a consistent recovery state mean?"
+    options:
+      - text: The directory has stopped being pages copied at different times and has become a database
+        correct: true
+      - The replay has reached the target
+      - Every segment in the archive has been applied
+      - The cluster is ready to be promoted
+    explain: "It is also when read-only connections start being accepted, which is why a wait loop looking for a line about accepting connections can fire too early."
+  - id: e-dr-pr-missing-segment
+    question: "A restore logs two lines about a segment it could not copy. What are they?"
+    options:
+      - text: A history file that does not exist and the segment after the last one archived, which is how recovery learns there is no more log
+        correct: true
+      - Two segments the archive command skipped by mistake
+      - A sign that the archive is missing part of the range
+      - Two segments that were still being copied when the restore started
+    explain: "Which is why a restore command that waits for a missing file instead of failing is a restore that never ends."
+  - id: e-dr-pr-while-paused
+    question: "What can be done while a restore is paused at its target?"
+    options:
+      - text: Reading, since the cluster is in recovery and refuses a write as a read-only transaction
+        correct: true
+      - Nothing, since no connections are accepted
+      - Anything, since the data is already restored
+      - Only administrative commands
+    explain: "Which is exactly the point of pausing. Look at the rows, decide whether this is the moment you wanted, and promote or restore again."
+  - id: e-dr-pr-promotion
+    question: "What does promotion leave behind?"
+    options:
+      - text: A renamed backup label, no signal file, a history file for the old timeline, and a control file saying the cluster is in production
+        correct: true
+      - An empty archive and a fresh control file
+      - The signal file, so that the next start recovers again
+      - A log with the old timeline removed
+    explain: "Promotion is a fork where nothing is erased, and the old timeline stays in the archive in full, which is why the same backup can be restored again at a different target."
+  - id: e-dr-pr-timeline-history
+    question: "What is in the history file promotion writes?"
+    options:
+      - text: One line giving the old timeline, the address, and the reason before the timestamp
+        correct: true
+      - A copy of every recovery setting that was in force
+      - The list of segments replayed
+      - The checksums of the restored files
+    explain: "It says at the restore point rather than before a timestamp when the target was a name, which makes it the record of what the fork was for."
+  - id: e-dr-pr-immediate
+    question: "What is the immediate target for?"
+    options:
+      - text: Finding out whether a backup is any good, since it stops as soon as the database is consistent
+        correct: true
+      - Restoring to the latest moment the archive holds
+      - Skipping the replay altogether
+      - Restoring without a target at all
+    explain: "It logs that it is recovering to the earliest consistent point and leaves a cluster with nothing in it that was written after the backup, which is the check to run on a Tuesday rather than during an incident."
+  - id: e-dr-pr-inclusive
+    question: "recovery_target_inclusive is turned off for a transaction id target. What changes?"
+    options:
+      - text: Recovery stops before that transaction's commit rather than after it
+        correct: true
+      - The target transaction is rolled back after replay
+      - The target is treated as a lower bound instead
+      - Nothing, since the flag applies only to time targets
+    explain: "One word is the whole of the setting, and the reason to turn it off is that the target is usually the transaction you want to exclude."
+  - id: e-dr-pr-shutdown-action
+    question: "A restore with the shutdown action reaches its target and stops the server. What does the next start do?"
+    options:
+      - text: The entire recovery again, and shuts down again at the same place, for ever
+        correct: true
+      - Promotes the cluster, since recovery already finished
+      - Starts normally, since the target was reached
+      - Refuses to start until the target is removed
+    explain: "The signal file is still there because recovery never finished, and the way out is to append the promote action and start again, paying for the replay once more."
+  - id: e-dr-pr-two-targets
+    question: "Two recovery targets are set at once. When is that refused?"
+    options:
+      - text: Fatally, before the cluster has recovered anything
+        correct: true
+      - At the moment the first target is reached
+      - Only if the two targets disagree
+      - Never, since the earliest one wins
+    explain: "The detail line lists all five settings and is the best documentation of the group in the product. The trap is a file that appends, so a twice-attempted restore holds two targets."
+  - id: e-dr-pr-before-backup
+    question: "A target earlier than the backup is refused with a message about the requested stop point being before the consistent recovery point. What is the fix?"
+    options:
+      - text: An older backup, since a backup can only recover forwards
+        correct: true
+      - A different target, closer to the backup
+      - A longer archive
+      - The immediate target instead
+    explain: "Never a different target. That refusal is about which backup you have, not about how you asked for it."
+  - id: e-dr-pr-past-the-end
+    question: "A target past the end of the archive is refused only after the replay has reached consistency and opened for read-only connections, and it is fatal rather than a warning. Why fatal?"
+    options:
+      - text: Promoting a cluster that stopped early would branch a timeline at a position nobody chose
+        correct: true
+      - Because the archive may be incomplete rather than exhausted
+      - Because the read-only connections would be lost
+      - Because a warning cannot be logged during recovery
+    explain: "A timeline that does not exist, by contrast, is refused before any replay at all."
+  - id: e-dr-pr-mysql-two-positions
+    question: "A MySQL point-in-time recovery uses two positions. Which two?"
+    options:
+      - text: The one recorded in the dump and the one where the mistake begins
+        correct: true
+      - The start and the end of the binary log
+      - The last checkpoint and the current position
+      - The positions of the first and last commit of the day
+    explain: "The dump option that writes the log file name and position into the dump as a comment is the equivalent of the backup label, except that Postgres puts it in a file the server reads and MySQL puts it in a comment a human reads."
+  - id: e-dr-pr-mysql-row-format
+    question: "Why is the row format of the binary log what makes replay safe?"
+    options:
+      - text: The log says these bytes in this table rather than a statement, so a statement containing a clock reading cannot come out differently
+        correct: true
+      - Because row events are smaller than statement events
+      - Because row events carry their own checksums
+      - Because statements cannot be replayed out of order
+    explain: "Each insert shows as a begin, a table map, a write rows and a commit, which is the pairing to look for when reading the events."
+  - id: e-dr-pr-mysql-honest
+    question: "What should be said honestly about replaying a binary log range through the client?"
+    options:
+      - text: It is a client applying SQL through the parser and the permissions and the triggers, so it can fail halfway, and nothing records that the database is a fork
+        correct: true
+      - It is identical to a Postgres restore with a different file format
+      - It cannot be stopped at a chosen moment
+      - It requires the server to be shut down
+    explain: "Against which MySQL gives text that can be read and edited before applying, and a unit of recovery that can be one table."
+  - id: e-dr-pr-sqlite-granularity
+    question: "A thousand rows, a copy, five hundred more, a second copy, then a mistake. How many states of that SQLite database exist?"
+    options:
+      - text: Three, and there is no way to ask for a fourth
+        correct: true
+      - As many as there are transactions
+      - Two, since the second copy supersedes the first
+      - One, since only the current file exists
+    explain: "The only record of the rows between the copies was the file itself. The granularity of recovery in the two servers is one transaction, and in SQLite it is however often somebody took a copy."
+  - id: e-dr-cc-what-it-buys
+    question: "What does a data checksum buy you?"
+    options:
+      - text: It tells you a page is not what was written, and nothing else
+        correct: true
+      - It repairs a page that came back wrong
+      - It prevents a page from being written wrongly
+      - It proves the values in the page are correct
+    explain: "It does not repair and it does not protect, and that one sentence is the whole of it."
+  - id: e-dr-cc-why-not-wal
+    question: "Why can the log not help with a page that came back from the disk different from the page that was written?"
+    options:
+      - text: The log describes changes, and this is a page nobody changed
+        correct: true
+      - The log is too short to hold a copy of every page
+      - The log is only read during recovery
+      - It can, if full page writes are on
+    explain: "Which is why this is the one failure in the module that has nothing to do with a crash."
+  - id: e-dr-cc-setting-context
+    question: "What context does data_checksums have?"
+    options:
+      - text: Internal, so it reports what the cluster has and cannot be assigned
+        correct: true
+      - Postmaster, so it needs a restart
+      - Superuser, so a session can change it
+      - Sighup, so it needs a reload
+    explain: "Its boot value is off and its value on a cluster made by a recent initdb is on, because that version turns them on by default."
+  - id: e-dr-cc-turning-on-later
+    question: "A cluster was created three years ago without checksums. What does it take to have them?"
+    options:
+      - text: Stopping the cluster and running pg_checksums with the enable option, which reads and may rewrite every page
+        correct: true
+      - Setting data_checksums to on and reloading
+      - Nothing, since checksums are computed on read
+      - A dump and reload into a new cluster
+    explain: "The checksum is stored in the page when it is written, so a page written without one has nothing to compare against."
+  - id: e-dr-cc-failed-read
+    question: "A query reads a damaged page with no settings changed. What does the client get?"
+    options:
+      - text: An error naming the file and the block, and a non-zero exit status
+        correct: true
+      - A warning and the rows the page holds
+      - The rows, with the damaged one skipped
+      - Nothing at all, since the session is terminated
+    explain: "The same sentence appears in the server log, which is what a monitoring system should be watching for."
+  - id: e-dr-cc-counter
+    question: "Four queries each read the same damaged page once. What does the counter in the database statistics view say?"
+    options:
+      - text: Four, because it counts failed verifications
+        correct: true
+      - One, because it counts damaged pages
+      - One, because the page is cached after the first read
+      - Nothing, because the counter only moves when a page is zeroed
+    explain: "A page that fails verification is never accepted into a buffer, so every read goes to disk again. There is no record anywhere of which pages have already failed."
+  - id: e-dr-cc-running-cluster
+    question: "pg_checksums is run against a cluster that is up. What happens?"
+    options:
+      - text: It refuses, saying the cluster must be shut down
+        correct: true
+      - It runs and skips the pages that are dirty
+      - It runs and reports false failures for dirty pages
+      - It waits for the server to stop
+    explain: "It reads the files directly, so it has no way to know what is in shared memory."
+  - id: e-dr-cc-ignore-numbers
+    question: "A damaged page is read with ignore_checksum_failure on. What comes back?"
+    options:
+      - text: A warning and then the page as it is, so the counts and the sums are quietly wrong
+        correct: true
+      - An error, since the setting only suppresses the log line
+      - The page with the damaged rows removed
+      - A page of zeroes in place of the damaged one
+    explain: "Those are answers a report would print and a person would believe, which is the shape of the failure this material is really about."
+  - id: e-dr-cc-hint-bit-trap
+    question: "Why is reading a damaged page with ignore_checksum_failure dangerous on a cluster you mean to keep?"
+    options:
+      - text: The read sets hint bits, which dirties the page, so the next checkpoint writes it back with a freshly computed checksum over the damage
+        correct: true
+      - It can crash the server, since the page may not be a page
+      - It fills the log with one warning per read
+      - It resets the checksum failure counters
+    explain: "After that the file is no longer listed by the offline check and a plain read returns the wrong numbers with no warning at all. The evidence is destroyed by the act of looking at it."
+  - id: e-dr-cc-zero-on-disk
+    question: "A table of five hundred rows has a damaged first page holding a hundred and eighty-five of them, and a scan under zero_damaged_pages answers three hundred and fifteen. What is on disk?"
+    options:
+      - text: The damaged page, unchanged, so the table is unreadable again after a restart
+        correct: true
+      - A page of zeroes, so those rows are gone for good
+      - The damaged page with a corrected checksum
+      - A file shortened by one page
+    explain: "The zeroing happens in the buffer. Nothing has written the file, which is why the setting is neither a repair nor a permanent loss."
+  - id: e-dr-cc-repair
+    question: "What makes the result of zero_damaged_pages permanent?"
+    options:
+      - text: A rewrite, with vacuum full or a copy into a new table, which puts the readable rows in a new file
+        correct: true
+      - A checkpoint, which writes the zeroed page out
+      - A restart, which drops the damaged page
+      - Setting the value in postgresql.conf instead of a session
+    explain: "The last component of the path changes, which is a new relfilenode. A copy into a new table does the same job and leaves the original for anybody who wants to pick at the damaged page later."
+  - id: e-dr-cc-known-hole
+    question: "After the repair, the offline check reports one bad file and the table answers three hundred and fifteen rows. Why is that a good outcome?"
+    options:
+      - text: The damage is now a known, permanent, measurable hole that somebody can be told about
+        correct: true
+      - Because the rows will come back at the next vacuum
+      - Because the bad file will be rewritten automatically
+      - Because the count will go back up once the checksum is recomputed
+    explain: "Which is the best available outcome once a page has gone bad."
+  - id: e-dr-cc-disabled-silence
+    question: "Checksums are disabled on a cluster that already has a damaged page. What does a read of it do?"
+    options:
+      - text: Returns the wrong numbers with no error, no warning and nothing in the log
+        correct: true
+      - Returns the error, since the page still carries a bad checksum
+      - Returns a warning instead of an error
+      - Refuses, since the page cannot be verified
+    explain: "This is the real argument for checksums, and it is not the error message. It is the difference between a database with a known hole and a database with an unknown wrong number."
+  - id: e-dr-cc-null-counter
+    question: "With checksums off, what does the failure counter in the statistics view read?"
+    options:
+      - text: Nothing at all, since the question has no answer
+        correct: true
+      - Zero, until a page fails
+      - The count from before they were disabled
+      - The number of pages that would have failed
+    explain: "A monitoring check that alerts on a nonzero value will stay quiet for ever on a cluster where somebody turned them off."
+  - id: e-dr-cc-enable-over-damage
+    question: "A cluster is suspected of corruption and somebody suggests enabling checksums to start catching it. What happens?"
+    options:
+      - text: Every page gets a checksum computed from what it currently holds, so existing corruption becomes permanently valid
+        correct: true
+      - Corrupt pages are reported and skipped
+      - The command refuses on any page that looks wrong
+      - Nothing, since the cluster already has checksums
+    explain: "Check first, because enabling is a one-way door. The same is true of rewriting a MySQL page's checksum without verifying it."
+  - id: e-dr-cc-amcheck
+    question: "pg_checksums reports a clean cluster and one table still returns a wrong value. What is worth running?"
+    options:
+      - text: verify_heapam on that table, which reads the page as a page rather than comparing it against its own header
+        correct: true
+      - pg_checksums again after a checkpoint
+      - A vacuum full of the table
+      - Nothing, since a clean check means the pages are correct
+    explain: "A clean check means each page matches its own checksum, including a checksum computed over damage."
+  - id: e-dr-cc-amcheck-args
+    question: "Which argument of verify_heapam is off by default because it costs a second scan?"
+    options:
+      - text: The one that follows TOAST values into their own table
+        correct: true
+      - The one that stops at the first problem
+      - The one that skips all-visible pages
+      - The one that limits the check to a range of blocks
+    explain: "The block range arguments are how a check of a large table is spread over several nights, and both functions take an ordinary lock so they run on a live cluster."
+  - id: e-dr-cc-control-file
+    question: "A server will not start and the log holds one line about an incorrect checksum in the control file. Which setting helps?"
+    options:
+      - text: None, because the control file CRC is not optional and cannot be ignored
+        correct: true
+      - ignore_checksum_failure, which covers every page read
+      - zero_damaged_pages, which would rebuild it
+      - data_checksums off, which stops verification
+    explain: "Every number recovery needs is in that file, so a server that started on one it could not verify would replay the wrong part of the log into the wrong pages."
+  - id: e-dr-cc-controldata-warns
+    question: "pg_controldata on that same cluster prints the fields with a warning rather than refusing. Why is that right?"
+    options:
+      - text: Its job is to print fields, so it says the values cannot be trusted and prints them
+        correct: true
+      - Because it recomputes the CRC itself
+      - Because it reads a backup copy of the control file
+      - Because the CRC only covers part of the file
+    explain: "It also explains that either the file is corrupt or it was written by a different version, which is the other reason a CRC can fail."
+  - id: e-dr-cc-mysql-runtime
+    question: "What does InnoDB do when it reads a page whose checksum does not match?"
+    options:
+      - text: Logs what it found and stops the server, since it has no equivalent of ignoring or zeroing the page
+        correct: true
+      - Returns the page with a warning
+      - Rereads the page from the redo log
+      - Marks the page free and carries on
+    explain: "Which is why innodb_force_recovery exists, graded one to six, and why anything above three is for getting a dump out and nothing else."
+  - id: e-dr-cc-mysql-check-table
+    question: "check table reports a table as OK and the file is damaged. What did it check?"
+    options:
+      - text: The index structures against the rows, which is the amcheck job rather than the checksum job
+        correct: true
+      - Only the table definition
+      - The checksums of every page
+      - The rows that have changed since the last check
+    explain: "It also needs the server running, while innochecksum works on a file and must not be pointed at a running server's file."
+  - id: e-dr-cc-sqlite-structural
+    question: "Why is corruption detection in SQLite structural?"
+    options:
+      - text: The file format has no page checksums, so the engine can only notice that a page cannot be a page
+        correct: true
+      - Because the pages are too small to hold a checksum
+      - Because the checksums are kept in a separate file
+      - Because integrity_check only reads the schema
+    explain: "That is a deliberate choice for a format meant to be readable in a century, and it is why a damaged page number reads as an impossible number rather than as a mismatch."
+  - id: e-dr-cc-sqlite-recover
+    question: "A dump of a corrupt SQLite database gives up after five lines. What is the other command, and what does it do differently?"
+    options:
+      - text: The recover command, which walks the file for anything shaped like a row rather than reading the database as a database
+        correct: true
+      - The vacuum command, which rewrites the file
+      - The integrity check, which repairs what it finds
+      - The backup command, which skips damaged pages
+    explain: "It put all five hundred rows in a table called lost_and_found, because the page saying which table they belong to was the damaged one."
+  - id: e-dr-cc-sqlite-wal-frames
+    question: "A SQLite log in WAL mode is damaged at the end and the next connection reports nine hundred of a thousand committed rows, with a clean integrity check. What happened?"
+    options:
+      - text: A frame that did not verify ended the log, and recovery stopped there
+        correct: true
+      - The database file was damaged and the rows were lost
+      - The log was discarded entirely
+      - The integrity check repaired the file
+    explain: "The log frames are the one place SQLite does carry checksums. The difference from Postgres is that Postgres logs two lines about where it stopped and SQLite says nothing, so the only way to notice is to count the rows."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Every task here builds a cluster of its own with `initdb`, because each of them kills a server, damages a file or restores a backup, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for a phrase from the log, take it with `grep -o` so that the timestamp and the prefix do not come with it, and remember that a cluster of your own wants `log_line_prefix` set to nothing anyway. Give every cluster its own port and its own socket directory, and stop it when you are done with it.
+  tasks:
+    - id: p-what-a-commit-costs
+      title: What a commit costs
+      goal: |
+        Work in `/home/learner/lab/exam-dr/one`. Nothing is built for you.
+
+        Build a cluster on port 5801 in a `pg` directory with autovacuum off and a log prefix of nothing, and install `pg_walinspect` in it. Create a table `w` with an `i` of type int as the primary key and a `tag` of type text, insert the rows for g from 1 to 5 written as the number and the text row followed by the number, and checkpoint.
+
+        Record in `ends.txt` the word `equal` if the insert position and the flush position of the idle cluster are the same address, and the word `behind` if they are not.
+
+        Take the current position, insert the rows for g from 6 to 10 the same way, take it again, and record in `types.txt` one line per record type between the two addresses, as the resource manager and record type from the statistics function, a space, a vertical bar, a space and the count, ordered by the first column.
+
+        Then create a table `c` with one int column, reset the input and output statistics, run four hundred single-row commits in one session at `synchronous_commit` on, and record in `on.txt` the number of flush calls your own backend made against the log.
+
+        Empty the table, reset the statistics again, run four hundred the same way at `off`, and record in `off.txt` the same number.
+      folder: /home/learner/lab/exam-dr/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-dr/one
+        rm -f /home/learner/lab/exam-dr/one/ends.txt /home/learner/lab/exam-dr/one/types.txt /home/learner/lab/exam-dr/one/on.txt /home/learner/lab/exam-dr/one/off.txt
+        if [ -f /home/learner/lab/exam-dr/one/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-dr/one/pg -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The first measurement after a fresh start measures the fresh start, which is why the five rows and the checkpoint come before the pair of addresses you measure between.'
+        - 'The third argument of pg_get_wal_stats asks for one row per record type, and its first column has a slash in its name, so it needs quoting.'
+        - 'Four hundred commits in one session is a do block with a loop that inserts and commits, which plpgsql allows.'
+        - 'The column is fsyncs in pg_stat_io, filtered to the rows whose object is wal and whose backend type is client backend, and summed with coalesce because at off there may be no matching row at all.'
+      checks:
+        - name: the three ends of an idle log
+          run: cd /home/learner/lab/exam-dr/one && test -s ends.txt && cat ends.txt
+          expect: |
+            equal
+        - name: what five rows wrote
+          run: cd /home/learner/lab/exam-dr/one && test -s types.txt && cat types.txt
+          expect: |
+            Btree/INSERT_LEAF | 5
+            Heap/INSERT | 5
+            Transaction/COMMIT | 1
+        - name: one flush per commit
+          run: cd /home/learner/lab/exam-dr/one && test -s on.txt && cat on.txt
+          expect: |
+            400
+        - name: and none at all
+          run: cd /home/learner/lab/exam-dr/one && test -s off.txt && cat off.txt
+          expect: |
+            0
+      solution: |
+        cd /home/learner/lab/exam-dr/one
+        rm -f ends.txt types.txt on.txt off.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-dr/one
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5801 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5801 PGDATABASE=postgres
+        psql -w -q -c "create extension pg_walinspect"
+        psql -w -q -c "create table w (i int primary key, tag text)"
+        psql -w -q -c "insert into w select g, 'row ' || g from generate_series(1, 5) g"
+        psql -w -q -c "checkpoint"
+        psql -w -tAq -c "select case when pg_current_wal_insert_lsn() = pg_current_wal_flush_lsn() then 'equal' else 'behind' end" > ends.txt
+        P1=$(psql -w -tAq -c "select pg_current_wal_lsn()")
+        psql -w -q -c "insert into w select g, 'row ' || g from generate_series(6, 10) g"
+        P2=$(psql -w -tAq -c "select pg_current_wal_lsn()")
+        psql -w -tAq -c "select \"resource_manager/record_type\" || ' | ' || count from pg_get_wal_stats('$P1', '$P2', true) where count > 0 order by 1" > types.txt
+        psql -w -q -c "create table c (i int)"
+        psql -w -tAq -c "select pg_stat_reset_shared('io')" > /dev/null
+        psql -w -q -c "set synchronous_commit = on" -c "do 'begin for i in 1..400 loop insert into c values (i); commit; end loop; end'"
+        psql -w -tAq -c "select coalesce(sum(fsyncs), 0) from pg_stat_io where object = 'wal' and backend_type = 'client backend'" > on.txt
+        psql -w -q -c "truncate c"
+        psql -w -tAq -c "select pg_stat_reset_shared('io')" > /dev/null
+        psql -w -q -c "set synchronous_commit = off" -c "do 'begin for i in 1..400 loop insert into c values (i); commit; end loop; end'"
+        psql -w -tAq -c "select coalesce(sum(fsyncs), 0) from pg_stat_io where object = 'wal' and backend_type = 'client backend'" > off.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-kill-it-and-read-what-came-back
+      title: Kill it and read what came back
+      goal: |
+        Work in `/home/learner/lab/exam-dr/two`. Nothing is built for you.
+
+        Build a cluster on port 5802 in a `pg` directory with autovacuum off and a log prefix of nothing. Create a table `k` with one int column and an unlogged table `u` with one int column, put twelve hundred rows in each, and checkpoint. Then insert one more row into `k`, kill the postmaster with signal nine, and start the cluster again.
+
+        Record in `word.txt` the cluster state the control file reports between the kill and the start.
+
+        Record in `line.txt` the sentence from the recovery, from the words database system up to and including the words in progress.
+
+        Record in `rows.txt` how many rows `k` holds afterwards, the number only.
+
+        Record in `empty.txt` how many rows `u` holds afterwards, the number only.
+      folder: /home/learner/lab/exam-dr/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-dr/two
+        rm -f /home/learner/lab/exam-dr/two/word.txt /home/learner/lab/exam-dr/two/line.txt /home/learner/lab/exam-dr/two/rows.txt /home/learner/lab/exam-dr/two/empty.txt
+        if [ -f /home/learner/lab/exam-dr/two/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-dr/two/pg -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'The postmaster pid is the first line of postmaster.pid in the data directory.'
+        - 'The socket file outlives the server, so a loop that waits for it to disappear passes instantly. Wait by looping while a one-row query still answers.'
+        - 'The control file field is the cluster state, and pg_controldata prints it whether the cluster is up or not.'
+        - 'The row after the checkpoint is the interesting one, because it was only ever in the log.'
+      checks:
+        - name: the word that decides
+          run: cd /home/learner/lab/exam-dr/two && test -s word.txt && cat word.txt
+          expect: |
+            in production
+        - name: what the recovery said
+          run: cd /home/learner/lab/exam-dr/two && test -s line.txt && cat line.txt
+          expect: |
+            database system was not properly shut down; automatic recovery in progress
+        - name: including the row that was only in the log
+          run: cd /home/learner/lab/exam-dr/two && test -s rows.txt && cat rows.txt
+          expect: |
+            1201
+        - name: and the table that was never logged
+          run: cd /home/learner/lab/exam-dr/two && test -s empty.txt && cat empty.txt
+          expect: |
+            0
+      solution: |
+        cd /home/learner/lab/exam-dr/two
+        rm -f word.txt line.txt rows.txt empty.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-dr/two
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5802 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5802 PGDATABASE=postgres
+        psql -w -q -c "create table k (i int)" -c "create unlogged table u (i int)"
+        psql -w -q -c "insert into k select g from generate_series(1, 1200) g" -c "insert into u select g from generate_series(1, 1200) g"
+        psql -w -q -c "checkpoint"
+        psql -w -q -c "insert into k values (1201)"
+        kill -9 $(head -1 pg/postmaster.pid)
+        timeout 60 sh -c 'while psql -w -tAq -c "select 1" > /dev/null 2>&1; do sleep 0.2; done'
+        pg_controldata pg | grep -o 'in production' > word.txt
+        pg_ctl -D pg -l pg.log -o "-p 5802 -k $T" start > /dev/null
+        timeout 60 sh -c 'until psql -w -tAq -c "select 1" > /dev/null 2>&1; do sleep 0.2; done'
+        grep -o 'database system was not properly shut down; automatic recovery in progress' pg.log | head -1 > line.txt
+        psql -w -tAq -c "select count(*) from k" > rows.txt
+        psql -w -tAq -c "select count(*) from u" > empty.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-one-segment-and-one-moment
+      title: One segment and one moment
+      goal: |
+        Work in `/home/learner/lab/exam-dr/three`. Nothing is built for you.
+
+        Build a cluster on port 5803 in a `pg` directory with autovacuum off, a log prefix of nothing, and archiving on into an `arch` directory with a command that refuses to overwrite. Take a base backup into `bk`, create a table `s` with an `i` of type int as the primary key, insert two rows, name a restore point `safe`, insert a third row, delete every row, and force a segment switch. Wait for that segment to be archived.
+
+        Record in `size.txt` the size in bytes of that segment in the archive directory.
+
+        Record in `marker.txt` the extension of the status file for that segment in the archive status directory, the word only, taken before you stop the cluster.
+
+        Then stop the cluster, copy the backup into `rs`, and restore it on port 5804 with that restore point as the target and promote as the action.
+
+        Record in `rows.txt` how many rows the restored table holds, the number only.
+
+        Record in `stopped.txt` the part of the restored cluster's log that says where recovery stopped, from the word recovery to the closing quote of the name.
+      folder: /home/learner/lab/exam-dr/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-dr/three
+        rm -f /home/learner/lab/exam-dr/three/size.txt /home/learner/lab/exam-dr/three/marker.txt /home/learner/lab/exam-dr/three/rows.txt /home/learner/lab/exam-dr/three/stopped.txt
+        for D in pg rs; do if [ -f /home/learner/lab/exam-dr/three/$D/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-dr/three/$D -m immediate stop > /dev/null 2>&1; fi; done
+      hints:
+        - 'Waiting for a file to appear in the archive returns while the copy is in flight, so wait for last_archived_wal in pg_stat_archiver to equal the segment name instead.'
+        - 'The status directory is archive_status under pg_wal, and the marker for an archived segment is renamed rather than deleted, until a checkpoint removes the segment.'
+        - 'The restored cluster needs its own port and socket directory, archive_mode off, a restore_command that copies out of arch, the target and the action, all appended to postgresql.auto.conf before the first start.'
+        - 'An empty file called recovery.signal in the copy is what makes the start a restore, and the four ways a restore can end are a pause, a promotion, a fatal error and a shutdown.'
+      checks:
+        - name: a whole segment, however little was in it
+          run: cd /home/learner/lab/exam-dr/three && test -s size.txt && cat size.txt
+          expect: |
+            16777216
+        - name: and the marker it left
+          run: cd /home/learner/lab/exam-dr/three && test -s marker.txt && cat marker.txt
+          expect: |
+            done
+        - name: what the restore brought back
+          run: cd /home/learner/lab/exam-dr/three && test -s rows.txt && cat rows.txt
+          expect: |
+            2
+        - name: and where it stopped
+          run: cd /home/learner/lab/exam-dr/three && test -s stopped.txt && cat stopped.txt
+          expect: |
+            recovery stopping at restore point "safe"
+      solution: |
+        cd /home/learner/lab/exam-dr/three
+        rm -f size.txt marker.txt rows.txt stopped.txt
+        for D in pg rs; do if [ -f $D/postmaster.pid ]; then pg_ctl -D $D -m immediate stop > /dev/null; fi; done
+        rm -rf pg rs bk arch pg.log rs.log
+        T=/home/learner/lab/exam-dr/three
+        mkdir -p arch
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" "archive_mode = on" "archive_command = 'test ! -f $T/arch/%f && cp %p $T/arch/%f'" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5803 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5803 PGDATABASE=postgres
+        pg_basebackup -h $T -p 5803 -U learner -D bk -X stream -c fast
+        psql -w -q -c "create table s (i int primary key)"
+        psql -w -q -c "insert into s values (1), (2)"
+        psql -w -tAq -c "select pg_create_restore_point('safe')" > /dev/null
+        psql -w -q -c "insert into s values (3)"
+        psql -w -q -c "delete from s"
+        W=$(psql -w -tAq -c "select pg_walfile_name(pg_switch_wal())")
+        timeout 60 sh -c "until [ \"\$(psql -w -tAq -c 'select last_archived_wal from pg_stat_archiver')\" = $W ]; do sleep 0.2; done"
+        stat -c '%s' arch/$W > size.txt
+        ls pg/pg_wal/archive_status/$W.* | sed 's/.*\.//' > marker.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+        cp -a bk rs
+        printf '%s\n' "port = 5804" "unix_socket_directories = '$T'" "archive_mode = off" "restore_command = 'cp $T/arch/%f %p'" "recovery_target_name = 'safe'" "recovery_target_action = 'promote'" >> rs/postgresql.auto.conf
+        touch rs/recovery.signal
+        pg_ctl -D rs -l rs.log -W start > /dev/null 2>&1
+        timeout 120 sh -c "until grep -q 'archive recovery complete' rs.log; do sleep 0.3; done"
+        timeout 60 sh -c "until psql -w -p 5804 -tAq -c 'select 1' > /dev/null 2>&1; do sleep 0.3; done"
+        psql -w -p 5804 -tAq -c "select count(*) from s" > rows.txt
+        grep -o 'recovery stopping at restore point "safe"' rs.log | head -1 > stopped.txt
+        pg_ctl -D rs -m fast stop > /dev/null
+    - id: p-damage-a-page-and-read-it-three-ways
+      title: Damage a page and read it three ways
+      goal: |
+        Work in `/home/learner/lab/exam-dr/four`. Nothing is built for you.
+
+        Build a cluster on port 5805 in a `pg` directory with autovacuum off and a log prefix of nothing. Create two tables `d1` and `d2`, each with an `i` of type int and a `tag` of type text, and put five hundred rows in each, written as the number and the text row followed by the number. Checkpoint, stop the cluster, write sixteen bytes over offset 8000 of each table's file, and start it again.
+
+        Read `d1` with a plain query and record in `err.txt` the part of the error from the words invalid page up to the block number.
+
+        Read the sum of the integer column of `d1` with the checksum failure ignored, and record it in `ignored.txt`, the number only.
+
+        Count the rows of `d2` with damaged pages zeroed, and record the count in `zeroed.txt`, the number only.
+
+        Then make that result permanent by rewriting `d2` under the same setting, checkpoint so that nothing is left dirty, stop the cluster, and record in `clean.txt` the number of bad checksums the offline check reports.
+      folder: /home/learner/lab/exam-dr/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-dr/four
+        rm -f /home/learner/lab/exam-dr/four/err.txt /home/learner/lab/exam-dr/four/ignored.txt /home/learner/lab/exam-dr/four/zeroed.txt /home/learner/lab/exam-dr/four/clean.txt
+        if [ -f /home/learner/lab/exam-dr/four/pg/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-dr/four/pg -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'pg_relation_filepath gives the path of a table file relative to the data directory, and a short python call can open it in r plus b mode, seek and write sixteen bytes.'
+        - 'The server has to be stopped while the file is changed, or a checkpoint will write its own copy of the page back over the damage.'
+        - 'Both settings are superuser context, so a session sets its own, but a vacuum will not run in the same -c flag as a set.'
+        - 'Reading the damaged page with the failure ignored sets hint bits on it, so the checkpoint you take afterwards is what makes the offline check clean for that file too.'
+      checks:
+        - name: what a plain read says
+          run: cd /home/learner/lab/exam-dr/four && test -s err.txt && cat err.txt
+          expect: |
+            invalid page in block 0
+        - name: the answer that looks fine and is not
+          run: cd /home/learner/lab/exam-dr/four && test -s ignored.txt && cat ignored.txt
+          expect: |
+            125245
+        - name: what a scan can still see
+          run: cd /home/learner/lab/exam-dr/four && test -s zeroed.txt && cat zeroed.txt
+          expect: |
+            315
+        - name: and a check with nothing left to report
+          run: cd /home/learner/lab/exam-dr/four && test -s clean.txt && cat clean.txt
+          expect: |
+            0
+      solution: |
+        cd /home/learner/lab/exam-dr/four
+        rm -f err.txt ignored.txt zeroed.txt clean.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-dr/four
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        printf '%s\n' "autovacuum = off" "log_line_prefix = ''" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5805 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5805 PGDATABASE=postgres
+        psql -w -q -c "create table d1 (i int, tag text)" -c "insert into d1 select g, 'row ' || g from generate_series(1, 500) g"
+        psql -w -q -c "create table d2 (i int, tag text)" -c "insert into d2 select g, 'row ' || g from generate_series(1, 500) g"
+        psql -w -q -c "checkpoint"
+        P1=$(psql -w -tAq -c "select pg_relation_filepath('d1')")
+        P2=$(psql -w -tAq -c "select pg_relation_filepath('d2')")
+        pg_ctl -D pg -m fast stop > /dev/null
+        python3 -c "f = open('pg/$P1', 'r+b'); f.seek(8000); f.write(b'X' * 16); f.close()"
+        python3 -c "f = open('pg/$P2', 'r+b'); f.seek(8000); f.write(b'X' * 16); f.close()"
+        pg_ctl -D pg -l pg.log -o "-p 5805 -k $T" start > /dev/null
+        psql -w -c "select count(*) from d1" > read.out 2>&1
+        grep -o 'invalid page in block 0' read.out | head -1 > err.txt
+        psql -w -tAq -c "set ignore_checksum_failure = on" -c "select sum(i) from d1" 2> /dev/null > ignored.txt
+        psql -w -tAq -c "set zero_damaged_pages = on" -c "select count(*) from d2" 2> /dev/null > zeroed.txt
+        psql -w -q -c "set zero_damaged_pages = on" -c "vacuum full d2" 2> /dev/null
+        psql -w -q -c "checkpoint"
+        pg_ctl -D pg -m fast stop > /dev/null
+        pg_checksums --check -D pg > check.out 2>&1
+        awk '/Bad checksums/ {print $3}' check.out > clean.txt

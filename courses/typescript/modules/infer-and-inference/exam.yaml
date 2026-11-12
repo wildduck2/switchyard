@@ -1,0 +1,299 @@
+id: infer-and-inference-exam
+title: "Exam: [[infer-and-inference]]"
+intro: |
+  Six lessons on `infer` and the inference engine behind it. `infer` captures
+  a piece of a matched type inside a conditional's `extends` clause: an
+  array's element, a tuple's head, tail or last slot, a function's parameters
+  or return type. Reuse one `infer` name in two spots and the captures
+  combine — a union in covariant positions, an intersection in contravariant
+  ones — and let the true branch call its own alias and the conditional
+  recurses, walking a nested type until a base case stops it. The second half
+  turns to inference proper: every place a type parameter appears is a *site*,
+  the first argument's site can fix a literal the later ones must match, a
+  return-position annotation feeds inference from outside, and a parameter
+  with no site falls back to `unknown`. `NoInfer<T>` and explicit type
+  arguments are how you steer all of it.
+
+  The questions ask you to predict a captured type, read the union-versus-
+  intersection rule, and reason about which inference site wins. The
+  practical gives you a sandbox: build a small type-level toolkit with
+  `infer` and prove the types it derives describe real values.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-ii-infer-does
+    question: "In `type ElementType<T> = T extends (infer E)[] ? E : T`, what does `infer E` do?"
+    options:
+      - text: "Captures the array's element type under the name `E`, usable in the true branch"
+        correct: true
+      - "Declares a generic parameter on `ElementType`"
+      - "Checks at runtime whether `T` is an array"
+      - "Asserts that `E` equals `T`"
+    explain: "`infer E` marks a slot in the `extends` pattern and binds `E` to the type that fills it when the match succeeds. It is compile-time pattern matching, and `E` is available in the true branch."
+  - id: e-ii-infer-location
+    question: "Where is `infer` allowed?"
+    options:
+      - text: "Only inside the `extends` clause of a conditional type"
+        correct: true
+      - "Anywhere a type is written"
+      - "Only in a generic parameter list, like `<infer T>`"
+      - "Only inside a mapped type"
+    explain: "`infer` needs a pattern to match against, which only the `extends` clause of a conditional provides. Writing it elsewhere is `TS1338`."
+  - id: e-ii-infer-scope
+    question: "A captured `infer E` name is in scope in which branch of the conditional?"
+    options:
+      - text: "Only the true branch — the one reached when the match succeeds"
+        correct: true
+      - "Both branches"
+      - "Only the false branch"
+      - "Neither; it is only usable in the `extends` clause"
+    explain: "The capture only happens when the match succeeds, so the name exists only in the true branch. Referring to it in the false branch is `TS2304: Cannot find name`."
+  - id: e-ii-promise-unwrap
+    question: "What is `Unwrap<Promise<string>>` for `type Unwrap<T> = T extends Promise<infer V> ? V : T`?"
+    options:
+      - text: "`string` — `V` captures the resolved value type"
+        correct: true
+      - "`Promise<string>` — unchanged"
+      - "`never`"
+      - "`unknown`"
+    explain: "The pattern `Promise<infer V>` matches `Promise<string>` and binds `V` to `string`, which the true branch returns."
+  - id: e-ii-tail
+    question: "For `type Tail<T extends readonly unknown[]> = T extends [infer _H, ...infer R] ? R : []`, what is `Tail<[string, number, boolean]>`?"
+    options:
+      - text: "`[number, boolean]` — a tuple of everything after the head"
+        correct: true
+      - "`number | boolean` — a union of the remaining slots"
+      - "`boolean` — the last element"
+      - "`[string, number, boolean]` — unchanged"
+    explain: "`...infer R` captures the remaining positions as a tuple, preserving order and length. Dropping the head leaves `[number, boolean]`."
+  - id: e-ii-array-pattern-tuple
+    question: "What is `ElementOf<[string, number]>` for `type ElementOf<T> = T extends readonly (infer E)[] ? E : never`?"
+    options:
+      - text: "`string | number` — an array pattern folds all slots into one union"
+        correct: true
+      - "`string` — the first slot"
+      - "`[string, number]`"
+      - "`never`"
+    explain: "An array pattern has a single element slot, so it captures the union of every tuple position. A positional tuple pattern is what keeps the slots distinct."
+  - id: e-ii-last
+    question: "Which pattern captures the last element of a tuple?"
+    options:
+      - text: "`[...infer _Init, infer L]`"
+        correct: true
+      - "`[infer L, ...infer _Rest]`"
+      - "`(infer L)[]`"
+      - "`[infer L]`"
+    explain: "A spread at the front, `[...infer _Init, infer L]`, anchors the capture at the end, binding `L` to the last slot. A tuple's known length makes an end-anchored match possible."
+  - id: e-ii-return
+    question: "What is `Return<(a: string) => boolean>` for `type Return<F> = F extends (...args: any[]) => infer R ? R : never`?"
+    options:
+      - text: "`boolean` — `infer R` captures the return type"
+        correct: true
+      - "`string` — the parameter type"
+      - "`[string]`"
+      - "`never`"
+    explain: "`infer R` sits in the return position, so it binds to what the function returns, regardless of the parameters."
+  - id: e-ii-params-tuple
+    question: "What is `Parameters<typeof f>` for `function f(a: string, b: number): void`?"
+    options:
+      - text: "`[a: string, b: number]` — the parameters as a labeled tuple"
+        correct: true
+      - "`string | number` — a union of the parameter types"
+      - "`string` — the first parameter"
+      - "`{ a: string; b: number }`"
+    explain: "`Parameters` captures the parameter list with `...args: infer P`, which returns a tuple. The parameter names survive as cosmetic labels."
+  - id: e-ii-typeof-needed
+    question: "Why is `ReturnType<send>` an error when `send` is a function value?"
+    options:
+      - text: "`send` is a value; `ReturnType` needs a type, so you write `ReturnType<typeof send>`"
+        correct: true
+      - "`ReturnType` only works on arrow functions"
+      - "`send` must be generic"
+      - "`ReturnType` was renamed to `Return`"
+    explain: "A type position needs a type. `typeof send` turns the value into its function type first, and `ReturnType<typeof send>` then reads the return type."
+  - id: e-ii-prefer-builtin
+    question: "Why prefer the built-in `ReturnType` and `Parameters` over hand-written conditionals?"
+    options:
+      - text: "They are standard-library types defined with the same `infer` patterns and maintained for you"
+        correct: true
+      - "They run faster at runtime"
+      - "They work on values without `typeof`"
+      - "They avoid conditional types entirely"
+    explain: "`ReturnType` and `Parameters` are built in, defined with exactly the `infer` patterns you would write. Re-implementing them gains nothing; both still need `typeof` on a value."
+  - id: e-ii-covariant-union
+    question: "In `T extends { a: infer U; b: infer U } ? U : never` applied to `{ a: string; b: number }`, what is `U`?"
+    options:
+      - text: "`string | number` — covariant positions combine as a union"
+        correct: true
+      - "`string & number`, which is `never`"
+      - "`string` — the first capture wins"
+      - "`unknown`"
+    explain: "Object property values are covariant positions, so a repeated `infer` name unions its captures."
+  - id: e-ii-contravariant-intersection
+    question: "A repeated `infer U` captured from two function-parameter positions produces what?"
+    options:
+      - text: "An intersection of the two captured types"
+        correct: true
+      - "A union of the two captured types"
+      - "Only the first captured type"
+      - "`never`, always"
+    explain: "Function parameters are contravariant positions, where the variance flips, so a repeated `infer` name intersects its captures rather than unioning them."
+  - id: e-ii-recursion-base
+    question: "Why does `type Flatten<T> = T extends readonly (infer E)[] ? Flatten<E> : T` terminate?"
+    options:
+      - text: "When `T` is not an array the match fails and the false branch returns `T` without recursing"
+        correct: true
+      - "The compiler caps recursion at a fixed depth"
+      - "`infer E` may be used only once"
+      - "It does not terminate and is rejected"
+    explain: "The false branch is the base case: once `T` stops being an array, the conditional returns it and never recurses again."
+  - id: e-ii-deep-await
+    question: "What is `Deep<Promise<Promise<number>>>` for `type Deep<T> = T extends Promise<infer V> ? Deep<V> : T`?"
+    options:
+      - text: "`number` — the recursion drills through both layers"
+        correct: true
+      - "`Promise<number>` — it unwraps one layer"
+      - "`Promise<Promise<number>>` — unchanged"
+      - "`never`"
+    explain: "The true branch calls `Deep<V>` on the captured inner type, so it peels every `Promise` layer until the base case returns the innermost `number`."
+  - id: e-ii-first-site-wins
+    question: "For `declare function pair<T>(a: T, b: T): T`, why does `pair(10, \"ten\")` report the error on the second argument?"
+    options:
+      - text: "The first argument fixes `T` to `10`, so the second must match and `\"ten\"` does not"
+        correct: true
+      - "The second argument is checked more strictly"
+      - "`\"ten\"` is not a valid literal type"
+      - "`T` is inferred as `never`"
+    explain: "The first argument's inference site has priority and fixes `T` to the literal `10`. The second site must then conform, so the error lands on the second argument."
+  - id: e-ii-no-site
+    question: "For `declare function create<T>(): T`, what is the type of `const s = create()` with no annotation?"
+    options:
+      - text: "`unknown` — with no inference site, an unconstrained `T` falls back to `unknown`"
+        correct: true
+      - "`never`"
+      - "`any`"
+      - "A compile error"
+    explain: "With no argument and no contextual annotation there is no inference site, so an unconstrained `T` resolves to `unknown` rather than erroring."
+  - id: e-ii-return-site
+    question: "How does `const n: number = create()` resolve `T` for `declare function create<T>(): T`?"
+    options:
+      - text: "The variable's `number` annotation is an inference site that sets `T` to `number`"
+        correct: true
+      - "`T` stays `unknown` and is then cast"
+      - "`create` reads the type at runtime"
+      - "It is an error; a return-only parameter cannot be inferred"
+    explain: "A return-position type parameter is fed by the surrounding context. The annotation `number` is an inference site, so `T` becomes `number`."
+  - id: e-ii-noinfer
+    question: "What does wrapping a parameter's type in `NoInfer<C>` do?"
+    options:
+      - text: "Stops that position from being an inference site, so the argument is checked but does not decide `C`"
+        correct: true
+      - "Forces that argument to be inferred first"
+      - "Constrains `C` to a narrower type"
+      - "Makes the parameter optional"
+    explain: "`NoInfer<C>` removes a position as an inference source. The argument is still checked against `C`, but `C` is decided by the other sites — how you make one argument lead and another follow."
+  - id: e-ii-explicit-override
+    question: "What do explicit type arguments, like `pair<string | number>(\"x\", 1)`, do to inference?"
+    options:
+      - text: "Skip inference entirely and pin the type parameter to the type you name"
+        correct: true
+      - "Add another inference site alongside the arguments"
+      - "Only widen literal types to their base types"
+      - "Disable type checking of the arguments"
+    explain: "An explicit type argument overrides inference: the compiler uses the named type verbatim and checks the arguments against it, rather than inferring from them."
+  - id: e-ii-steer-choice
+    question: "You want the first argument to decide a type parameter and a second argument to merely be checked against it. Which tool fits?"
+    options:
+      - text: "Wrap the second parameter's type in `NoInfer<T>`"
+        correct: true
+      - "Assert the second argument with `as T`"
+      - "Make the second parameter optional"
+      - "Give `T` a default type"
+    explain: "`NoInfer<T>` removes the second position as an inference site, so the first argument decides `T` and the second is only checked. An assertion would hide a mismatch instead of reporting it."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will build a small type-level toolkit with `infer`
+    — recovering a function's return type, an array's element type, and a
+    tuple's first slot — and prove the derived types describe real runtime
+    values. The grader checks that it type-checks under strict and prints the
+    expected lines.
+  tasks:
+    - id: p-ii-infer-toolkit
+      title: A type-level toolkit built with infer
+      goal: |
+        Work in `~/lab/exam-infer-and-inference`. Write `kit.ts` with:
+
+        - `type ReturnOf<F> = F extends (...args: any[]) => infer R ? R : never`,
+        - `type ElementOf<T> = T extends (infer E)[] ? E : never`,
+        - `type FirstOf<T extends readonly unknown[]> = T extends [infer H, ...infer _R] ? H : never`,
+        - a function `function makeRow(id: number, name: string)` that returns
+          `{ id, name }`,
+        - three derived aliases: `type Row = ReturnOf<typeof makeRow>`,
+          `type Cell = ElementOf<Row[]>`, and `type Lead = FirstOf<[Row, Row]>`,
+        - a `const rows: Row[]` holding `makeRow(1, "Ada")` and `makeRow(2, "Linus")`,
+        - a `const lead: Lead = rows[0]` and a `const cell: Cell = rows[1]`.
+
+        Then print the lead's name, the second row's id, and the number of rows:
+
+        ```
+        console.log(lead.name)
+        console.log(cell.id)
+        console.log(rows.length)
+        ```
+
+        Do not name a type `Element` — it collides with the built-in DOM type.
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        Ada
+        2
+        2
+        ```
+      folder: /home/learner/lab/exam-infer-and-inference
+      setup: |
+        mkdir -p /home/learner/lab/exam-infer-and-inference
+      hints:
+        - 'The return pattern is `(...args: any[]) => infer R`; the element pattern is `(infer E)[]`.'
+        - 'Derive `Row` from the function with `ReturnOf<typeof makeRow>`.'
+        - 'Avoid the name `Element`; use `ElementOf`. `Cell` and `Lead` are fine.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-infer-and-inference && tsc --noEmit --strict kit.ts && echo clean
+          expect: clean
+        - name: It uses infer patterns to derive the types
+          run: cd /home/learner/lab/exam-infer-and-inference && grep -q '=> infer R' kit.ts && grep -q '(infer E)\[\]' kit.ts && grep -q 'ReturnOf<typeof makeRow>' kit.ts && echo ok
+          expect: ok
+        - name: Running it reads the derived values at their real types
+          run: cd /home/learner/lab/exam-infer-and-inference && node kit.ts
+          expect: |
+            Ada
+            2
+            2
+      solution: |
+        mkdir -p ~/lab/exam-infer-and-inference
+        cd ~/lab/exam-infer-and-inference
+        cat > kit.ts <<'EOF'
+        type ReturnOf<F> = F extends (...args: any[]) => infer R ? R : never
+        type ElementOf<T> = T extends (infer E)[] ? E : never
+        type FirstOf<T extends readonly unknown[]> = T extends [infer H, ...infer _R] ? H : never
+
+        function makeRow(id: number, name: string) {
+          return { id, name }
+        }
+
+        type Row = ReturnOf<typeof makeRow>
+        type Cell = ElementOf<Row[]>
+        type Lead = FirstOf<[Row, Row]>
+
+        const rows: Row[] = [makeRow(1, "Ada"), makeRow(2, "Linus")]
+        const lead: Lead = rows[0]
+        const cell: Cell = rows[1]
+
+        console.log(lead.name)
+        console.log(cell.id)
+        console.log(rows.length)
+        EOF
+        tsc --noEmit --strict kit.ts
+        node kit.ts

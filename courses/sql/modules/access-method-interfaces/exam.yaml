@@ -1,0 +1,1608 @@
+id: access-method-interfaces-exam
+title: "Exam: [[access-method-interfaces]]"
+intro: |
+  Six lessons about the interfaces that decide how rows are stored and how a
+  search for them is answered, and about where each of those interfaces
+  stops. The first is the table access method, one implementation in the
+  tree and a setting that names it, a handler whose return type is the
+  declaration, a second name for the heap registered in one statement, a
+  dependency that refuses to let a method be dropped while a table uses it,
+  a tid that is a page and a line pointer, an update that is an insert of a
+  new version and a mark on the old one, two counters that tell the cheap
+  one from the expensive one, and a planner that asks the method how many
+  pages a relation holds. The second is the index access method, six
+  implementations answering the same declaration, properties the planner
+  reads before it costs a path, a BRIN estimate of ten thousand rows above
+  which a recheck leaves a hundred and one, three refusals from a hash
+  index, an option parser that belongs to the method rather than to the
+  server, strategy numbers by which a method asks an operator class for an
+  operator, and a method registered with the B-tree handler that could not
+  index an integer because no operator class named it. The third is the six
+  implementations read page by page, a metapage on page zero, leaves that
+  point at their neighbours, a posting list marked by a line pointer that is
+  not an address, a hash index with two masks and its buckets allocated up
+  front, a GIN entry tree over compressed posting data, five BRIN summaries
+  that are worth nothing on a cycling column and worth having on an
+  increasing one, a GiST root of boxes over a point column, and one method
+  the page inspector cannot open at all. The fourth is table sampling, the
+  smallest interface in the module, a method that is one function and no
+  catalogue row, a page sampler four times noisier than a row sampler for
+  the same tenth of a table, five pages read against five hundred and ten,
+  a seed without which the plan says so, fifty per cent of a five row table
+  answering five and nought and five, two more methods from extensions that
+  sample a count and a time budget, and the sample ANALYZE takes with
+  neither of them. The fifth is the foreign data wrapper, the interface
+  whose implementations own nothing, four catalogue objects because a
+  wrapper has to know where and as whom, a condition deparsed back into SQL
+  and one that stayed local, a hundred at the front of every cost, a join
+  that did not push down because it was costed cheaper locally and did once
+  statistics existed, a connection cache per backend, a direct modify
+  beside an update by ctid, and a wrapper with no handler that nothing can
+  scan through. The sixth is generic WAL, twenty two resource managers of
+  which none is custom, one shared record type whose payload is a
+  difference between two versions of a page, a whole page written after a
+  checkpoint and thirty bytes after that, a null description where a Btree
+  record says which offset it wrote, a crash that leaves an unlogged
+  relation with no rows, one exemption at the minimal level that is about
+  new files rather than about the level, and the same question answered by a
+  log per storage engine in one other engine and by a journal in the file
+  format in the other.
+
+  The questions are drawn from a pool, so two runs are not the same exam.
+  The practical half is four tasks, each in a cluster of its own on a port
+  of its own, which is also what makes the page counts and the records and
+  the plans in them the same on every run, and the last of them crashes its
+  own cluster on purpose and then reads the same idea out of the other two
+  engines.
+
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ami-two-kinds-of-method
+    question: "How many access methods of each kind does this build have?"
+    options:
+      - text: One table method and six index methods
+        correct: true
+      - Six table methods and one index method
+      - One of each, with the rest arriving as extensions
+      - Twenty two of each, one per resource manager
+    explain: "The index interface is older and has six implementations in the tree, while the table interface arrived later and has exactly one, which is the heap."
+  - id: e-ami-default-table-method
+    question: "What does default_table_access_method do?"
+    options:
+      - text: It names the method a table gets when the statement does not say, and any session may change it
+        correct: true
+      - It names the only method tables may use in this cluster
+      - It is read only and set at initdb time
+      - It falls back to the heap when the named method does not exist
+    explain: "Its context is user, so a session can change it for the relations it creates afterwards, and it is a name, so a method that does not exist fails rather than falling back."
+  - id: e-ami-table-handler
+    question: "What makes a function a table access method handler?"
+    options:
+      - text: Its return type, table_am_handler
+        correct: true
+      - Its name ending in tableam_handler
+      - A row in pg_am naming it
+      - Being written in C
+    explain: "The return type is the declaration, which is why the catalogue can refuse a function of the wrong kind when the method is created."
+  - id: e-ami-handler-not-sql
+    question: "Why can a table access method not be written in SQL?"
+    options:
+      - text: The handler returns a C structure full of function pointers
+        correct: true
+      - SQL has no way to read a page
+      - The server forbids it for security reasons
+      - Only superusers may write one
+    explain: "The only handlers available are the ones compiled into the server, which is still enough to register a second name for one of them."
+  - id: e-ami-second-name
+    question: "What do you get by creating an access method with the heap handler under a new name?"
+    options:
+      - text: A second name for the heap, so a table created with it is a heap
+        correct: true
+      - A new storage format with the same interface
+      - A copy of the heap you can modify
+      - An error, because the handler is already in use
+    explain: "Two methods with the same handler are two names for one implementation, which is the cleanest way to see that the catalogue row and the implementation are separate things."
+  - id: e-ami-method-dependency
+    question: "Why can an access method not be dropped while a table uses it?"
+    options:
+      - text: The relation depends on the method it was created with, and the catalogue records that
+        correct: true
+      - The method is reference counted in shared memory
+      - Dropping it would rewrite every table
+      - It can be dropped, and the tables become unreadable
+    explain: "That dependency is what makes a method safe to install and remove, because the catalogue knows which relations would be left without an implementation."
+  - id: e-ami-what-a-tid-is
+    question: "What is a tid in the heap?"
+    options:
+      - text: A page number and a line pointer, which is how the heap addresses a row
+        correct: true
+      - A monotonic row identifier assigned at insert
+      - A hash of the row contents
+      - The transaction id that inserted the row
+    explain: "Addressing is the method's business, which is why every index entry is a key and a tid and why an index scan is two steps."
+  - id: e-ami-visibility-is-the-methods
+    question: "Which of these belongs to the table access method rather than to the executor?"
+    options:
+      - text: Computing visibility from the fields in the row header
+        correct: true
+      - Deciding the join order
+      - Choosing between a sort and an index scan
+      - Grouping rows for an aggregate
+    explain: "Visibility is computed by the method from fields it owns, which is why a different method can have a different answer to the same question."
+  - id: e-ami-update-moved-the-row
+    question: "A row moves from the first page to the last page after an update. What does that tell you?"
+    options:
+      - text: An update is an insert of a new version and a mark on the old one, and there was no room on the first page
+        correct: true
+      - The row was rewritten in place and the page compacted
+      - A vacuum moved it while the update ran
+      - The table was clustered by the update
+    explain: "The heap never changes a row in place, so where the new version landed depends only on where there was room."
+  - id: e-ami-update-counters
+    question: "Which counters tell the two kinds of update apart?"
+    options:
+      - text: n_tup_hot_upd for the one that stayed on the page and n_tup_newpage_upd for the one that had to start a new page
+        correct: true
+      - n_tup_ins and n_tup_del, since an update is both
+      - n_dead_tup and n_live_tup
+      - idx_tup_fetch and seq_tup_read
+    explain: "All three update counters are the method reporting on its own work, which is how you tell a cheap update from an expensive one."
+  - id: e-ami-planner-asks-the-size
+    question: "How does the planner learn how big a relation is?"
+    options:
+      - text: It asks the method, which answers in pages, and scales the catalogue row count by that
+        correct: true
+      - It reads relpages and reltuples and nothing else
+      - It counts the rows at plan time
+      - It uses the last analyze figure unchanged
+    explain: "Scaling only works because the method promises that a relation is a sequence of fixed size pages, which is part of the interface rather than an implementation detail."
+  - id: e-ami-two-sampling-methods-disagree
+    question: "Why do the two built in sampling methods give different answers for a tenth of the same table?"
+    options:
+      - text: One reads whole pages at random and the other decides per row
+        correct: true
+      - One is approximate and the other is exact
+      - They use different random number generators
+      - One samples before the filter and the other after
+    explain: "A page sampler returns a multiple of the rows on the pages it took, while a row sampler is closer to the fraction asked for and costs a full scan."
+  - id: e-ami-setting-the-same-method
+    question: "What happens when a table is set to the access method it already has?"
+    options:
+      - text: Nothing is rewritten and the file node is unchanged
+        correct: true
+      - The table is rewritten through the method anyway
+      - The statement is refused as a no operation
+      - The catalogue row is updated and the file is dropped
+    explain: "A real conversion writes a new file through the target method, points the catalogue at it and drops the old one at commit, which is why it needs an exclusive lock and twice the space."
+  - id: e-ami-which-relations-carry-a-method
+    question: "Which of these relations has no access method at all?"
+    options:
+      - text: A partitioned table, because it holds no rows
+        correct: true
+      - A toast table, which is a heap of its own
+      - A partition, which is an ordinary relation
+      - An unlogged table
+    explain: "The method of a partition is per partition, which is what makes a hierarchy of mixed methods possible, while the parent holds nothing and needs none."
+  - id: e-ami-plan-says-nothing
+    question: "What does the plan of an ordinary sequential scan say about the access method?"
+    options:
+      - text: Nothing, because the node is named for what it does rather than for how the rows are stored
+        correct: true
+      - It names the method in the node line
+      - It names the method only with verbose on
+      - It names the method in the Buffers line
+    explain: "That silence is the point of the interface, since the callers of a scan do not know what a heap is."
+  - id: e-ami-eponymous-module
+    question: "What is an eponymous virtual table module in SQLite?"
+    options:
+      - text: One that can be queried by its own name without being created
+        correct: true
+      - One whose name matches the file it reads
+      - One compiled into the build rather than loaded
+      - One that owns no storage of its own
+    explain: "The statistics table, the page table and the series generator all work that way, which is the clearest sign that the interface is about answering a scan rather than owning bytes."
+  - id: e-iam-index-handler
+    question: "What makes a function an index access method handler?"
+    options:
+      - text: It returns index_am_handler
+        correct: true
+      - It is written in C and named after a method
+      - It is listed in pg_am with amtype i
+      - It takes an internal argument
+    explain: "The return type is the declaration for both interfaces, which is why a table handler is refused by return type when it is offered as an index method."
+  - id: e-iam-only-btree-orders
+    question: "Which index method declares that it can return rows in order, and what does that buy?"
+    options:
+      - text: Only the B-tree, and it lets an ordered query be answered with no sort at all
+        correct: true
+      - Only GiST, through its nearest neighbour support
+      - The B-tree and the hash index, since both compare values
+      - All six, since every index is sorted internally
+    explain: "A method that cannot order gets a sequential scan and a sort for the same query, because the planner will not pretend an unordered structure arrives sorted."
+  - id: e-iam-returnable
+    question: "What does the returnable property tell the planner?"
+    options:
+      - text: That the method can hand back the indexed value itself, which is what an index only scan needs
+        correct: true
+      - That the method can return rows one at a time
+      - That the index covers every column of the query
+      - That the scan never has to recheck a condition
+    explain: "A hash index is not returnable because it stores a hash rather than the value, so no index only scan can be built over it."
+  - id: e-iam-brin-estimate-gap
+    question: "Why did BRIN estimate ten thousand rows at the index level and a hundred and one above it?"
+    options:
+      - text: A BRIN scan hands up every row in a page range that might contain a match, and the recheck throws the rest away
+        correct: true
+      - The estimate was stale because the index had not been analyzed
+      - BRIN counts index entries rather than rows
+      - The planner doubled the estimate for the bitmap
+    explain: "The method's own estimator reports the rows it will hand up, which is the honest number for a summary index, and the node above it does the filtering."
+  - id: e-iam-hash-refusals
+    question: "Which three things does a hash index refuse?"
+    options:
+      - text: Uniqueness, included columns and more than one column
+        correct: true
+      - Uniqueness, null searches and bitmap scans
+      - Backward scans, bitmap scans and ordering
+      - Operator classes, fillfactor and vacuum
+    explain: "All three refusals name the method and the property, because the properties the handler declares are enforced rather than advisory."
+  - id: e-iam-gin-fillfactor
+    question: "Who decided that GIN has no fillfactor?"
+    options:
+      - text: GIN's own option parser, which is a callback of the method
+        correct: true
+      - The server, which keeps a list of valid options per method
+      - The operator class for the array type
+      - Nobody, the option is accepted and ignored
+    explain: "The server did not reject the option; the method's parser did, which is why the error is about an unrecognised parameter rather than a syntax problem."
+  - id: e-iam-strategy-number
+    question: "What is a strategy number?"
+    options:
+      - text: The number by which a method asks an operator class for an operator
+        correct: true
+      - The order in which the planner tries index paths
+      - A cost multiplier for a scan
+      - The position of a column in a multicolumn index
+    explain: "The method asks for the operator for strategy three and gets equality without knowing anything about the data type, which is the whole point of the division."
+  - id: e-iam-no-opclass-no-index
+    question: "Why could a method registered with the B-tree handler not index an integer?"
+    options:
+      - text: No operator class names that method
+        correct: true
+      - The handler can only be used by one method at a time
+      - The method had no catalogue row yet
+      - Registering a method does not create its catalogue dependencies
+    explain: "The method knows how to keep a tree of keys and knows nothing about integers until an operator class tells it, which is the cleanest line between the two halves of the interface."
+  - id: e-iam-mysql-hash-became-btree
+    question: "What does it say about the other server engine that it accepted a request for a hash index and built a B-tree?"
+    options:
+      - text: The type keyword is a hint the engine may ignore, since there is no declaration to consult and nothing to refuse
+        correct: true
+      - The engine silently upgraded the index for better performance
+      - Hash indexes are only available on partitioned tables there
+      - The request was stored and will take effect after a rebuild
+    explain: "Here a method declares what it can do and the server refuses what it cannot, while there the set of index types is in the grammar and the engine decides."
+  - id: e-iam-vacuum-callbacks
+    question: "Which two callbacks does a vacuum use on an index?"
+    options:
+      - text: The bulk delete one, given the dead row addresses, and the cleanup one, which returns the statistics
+        correct: true
+      - The build one and the insert one
+      - The scan one and the bitmap one
+      - The cost estimation one and the option parser
+    explain: "Both are called unconditionally, which is why a method with nothing to remove still has to implement them."
+  - id: e-iam-reindex-is-build
+    question: "What is a reindex in terms of the interface?"
+    options:
+      - text: The build callback called again from scratch, the same one create index calls
+        correct: true
+      - A vacuum that rewrites every page in place
+      - A cleanup callback with a full page range
+      - A catalogue update that keeps the existing file
+    explain: "That is why a reindex can change the size of an index, and why it changes nothing when there was nothing worth reclaiming."
+  - id: e-iam-one-row-at-a-time
+    question: "Why can only the B-tree and the hash index be driven one row at a time?"
+    options:
+      - text: They are the two that declare it, while GIN and BRIN can only produce a bitmap
+        correct: true
+      - They are the only methods with an ordered structure
+      - The other four have no scan callback at all
+      - The others only work inside a bitmap heap scan by convention
+    explain: "With bitmap scans switched off a GIN path is still a bitmap scan with a disabled line on it, which is the planner preferring a disabled path to losing the index."
+  - id: e-iam-hash-one-strategy
+    question: "How many strategies does the hash method have?"
+    options:
+      - text: One, equality
+        correct: true
+      - Five, the ordering comparisons
+      - Two, equality and inequality
+      - Twenty nine, one per containment relation
+    explain: "The strategy set is the interface the method demands of a type, so a method that can only answer equality asks a type for exactly one operator."
+  - id: e-iam-bloom-declares
+    question: "What does the bloom method from the extension declare?"
+    options:
+      - text: Multiple columns yes, but no ordering, no uniqueness, no included columns, bitmap scans only and nothing returnable
+        correct: true
+      - Everything the B-tree declares, since it is a general purpose method
+      - Ordering and uniqueness but no multicolumn support
+      - Nothing at all, which is why it cannot be used
+    explain: "That is the honest declaration for a filter that can produce false positives and does not store the values at all."
+  - id: e-iam-hash-and-nulls
+    question: "Why can a hash index not search for nulls?"
+    options:
+      - text: It finds a bucket by hashing a value, and a null has no hash
+        correct: true
+      - Nulls are stored in a separate overflow page
+      - The method declares search_nulls false for performance reasons
+      - Null searches are only supported by multicolumn indexes
+    explain: "Every refusal of this method follows from what it stores, which is a fixed width hash of one value."
+  - id: e-iam-sqlite-extension-point
+    question: "Where does SQLite put the extensibility that this server puts in the index method interface?"
+    options:
+      - text: In the virtual table module, which answers a scan with whatever structure it likes and reports the index it chose by number
+        correct: true
+      - In a pluggable index type registered per table
+      - In the collation interface
+      - It has none, every search is a scan
+    explain: "A full text index there is a virtual table stored in five ordinary tables and queried with an operator the module defines, with the plan naming a number rather than an index."
+  - id: e-bim-page-zero
+    question: "What is on page zero of a B-tree?"
+    options:
+      - text: The metapage, which is not part of the tree and says where the root is
+        correct: true
+      - The root page, always
+      - The leftmost leaf
+      - A free space map for the index
+    explain: "The root is wherever it happened to be allocated when the tree grew a level, which is why the metapage has to name it."
+  - id: e-bim-leaf-neighbours
+    question: "Why does every B-tree leaf store a previous and a next block number?"
+    options:
+      - text: So a scan can walk the whole index in order, and backwards, without going back up to the root
+        correct: true
+      - So a page split can be undone
+      - So the vacuum can find deleted pages
+      - So the metapage can be rebuilt after a crash
+    explain: "Those two numbers are what make an ordered scan and a backward scan possible, which are two of the properties the method declares."
+  - id: e-bim-posting-list
+    question: "A leaf item is three hundred and twenty bytes long and its ctid column reads 8242. What is it?"
+    options:
+      - text: A posting list, one key with a list of all the heap addresses that carry it
+        correct: true
+      - A heap row stored inline in the index
+      - A downlink to a child page
+      - A dead entry waiting for a vacuum
+    explain: "The line pointer is a flag rather than a row address, which is how one page carries both ordinary tuples and posting lists."
+  - id: e-bim-allequalimage
+    question: "What does allequalimage on the metapage permit?"
+    options:
+      - text: Deduplication, because every operator class promises that equal values are interchangeable
+        correct: true
+      - Index only scans, because every value can be returned
+      - A unique constraint on the index
+      - Compression of the whole page
+    explain: "A posting list only works if the server may treat equal keys as the same key, which is exactly what that flag records."
+  - id: e-bim-two-masks
+    question: "Why does a hash index keep a high mask and a low mask?"
+    options:
+      - text: So growth is incremental, since only the buckets above the old mask have to split when the index doubles
+        correct: true
+      - To separate the bucket number from the overflow page number
+      - To allow two hash functions per column
+      - To mark which buckets hold nulls
+    explain: "Two masks are how an index doubles in size without rewriting every bucket at once."
+  - id: e-bim-hash-item-value
+    question: "What is the number stored in a hash index item?"
+    options:
+      - text: The hash of the value, not the value, which is why a hash index is not returnable
+        correct: true
+      - The value itself, in network byte order
+      - The bucket number the value belongs to
+      - The heap page number the row lives on
+    explain: "Three entries with the same hash sit together and the index has no way to produce the integer they came from."
+  - id: e-bim-gin-shape
+    question: "A GIN index reports eleven entries, one entry page and twenty five data pages. What does that describe?"
+    options:
+      - text: An entry tree of the distinct elements over posting data listing the rows that contain each one
+        correct: true
+      - Eleven buckets with twenty five overflow pages
+      - Eleven summaries over twenty five page ranges
+      - A two level tree with eleven downlinks
+    explain: "The array column holds i modulo seven and i modulo eleven, so there are exactly eleven distinct elements, and nearly all the index is the lists of rows that contain them."
+  - id: e-bim-pending-list
+    question: "What is GIN's pending list for?"
+    options:
+      - text: With fastupdate on, inserts go to an unordered list first and are merged into the tree later
+        correct: true
+      - It holds entries waiting for a vacuum
+      - It is the free space map of the entry tree
+      - It records which posting lists are compressed
+    explain: "That makes inserts cheap and the first query after them expensive, and the two pointers are the end of list marker when it is empty."
+  - id: e-bim-brin-useless-summary
+    question: "Every BRIN summary of a column says the range contains values between zero and nine hundred and ninety nine. What follows?"
+    options:
+      - text: The column does not follow physical order, so a query for one value cannot skip a single range
+        correct: true
+      - The index needs to be summarized before it can be used
+      - The summaries are corrupt and a reindex is needed
+      - The method is storing a Bloom filter rather than a range
+    explain: "The column is i modulo a thousand, so every range of pages contains all thousand values, which makes the index useless for that column at a cost of three pages."
+  - id: e-bim-pagesperrange
+    question: "What does pagesperrange mean?"
+    options:
+      - text: How many heap pages one summary covers
+        correct: true
+      - How many index pages a range map entry covers
+      - How many rows a summary describes
+      - How many pages a scan reads before rechecking
+    explain: "At the default of one hundred and twenty eight, a table of five hundred and sixteen pages needs five summaries, which fit in three index pages."
+  - id: e-bim-gist-boxes
+    question: "Why does a GiST root over a point column hold boxes rather than points?"
+    options:
+      - text: Its keys are summaries, and the method asks the operator class for a key that contains two keys
+        correct: true
+      - Points are stored only in the leaves and boxes everywhere else by convention
+      - The method converts points to boxes to save space
+      - A root page can only hold fixed width keys
+    explain: "That is what makes the method general, since any type that can answer union, consistency and page split can be indexed by it."
+  - id: e-bim-no-spgist-functions
+    question: "Which of the six methods can pageinspect not open?"
+    options:
+      - text: SP-GiST
+        correct: true
+      - BRIN
+      - GIN
+      - The hash index
+    explain: "It is read from the outside instead, through its operator classes, its size and the plans it wins."
+  - id: e-bim-gist-vs-spgist
+    question: "What separates GiST from SP-GiST?"
+    options:
+      - text: GiST keys are overlapping summaries, while SP-GiST divides the space into disjoint regions
+        correct: true
+      - GiST is for points and SP-GiST for ranges
+      - SP-GiST has no tree, only a flat array of regions
+      - GiST is an extension and SP-GiST is built in
+    explain: "A search in disjoint regions descends one branch instead of several, which is why the quad tree won the containment query."
+  - id: e-bim-clustered-index-size
+    question: "Why is the clustered index of the other server engine so much larger than its secondary index?"
+    options:
+      - text: In InnoDB the primary key is the table, so the leaves of that tree hold the rows
+        correct: true
+      - It stores two copies of every key for crash recovery
+      - It carries the transaction log inline
+      - It is never deduplicated
+    explain: "That is why the data length and the index length are reported separately, with the data length being the clustered index."
+  - id: e-bim-sqlite-one-structure
+    question: "What does SQLite use for tables and for indexes?"
+    options:
+      - text: The same B-tree, differing only in what the leaves carry
+        correct: true
+      - A B-tree for tables and a hash for indexes
+      - A heap for tables and a B-tree for indexes
+      - One structure per virtual table module
+    explain: "A table's leaves hold rows and an index's leaves hold keys with row ids, and the page report covers every page in the file including the schema."
+  - id: e-bim-sizes-in-order
+    question: "Why is the hash index over a column the largest of the non spatial indexes while BRIN is three pages?"
+    options:
+      - text: The hash index allocates every bucket up front, while BRIN stores one summary per range of pages
+        correct: true
+      - The hash index stores each value twice for collision handling
+      - BRIN compresses its pages and the hash index does not
+      - The hash index includes the heap addresses twice
+    explain: "There is no best method in that list, only a question each one answers and a price it charges to answer it."
+  - id: e-tsm-what-a-method-is
+    question: "What is a table sampling method in catalogue terms?"
+    options:
+      - text: A function returning tsm_handler, with no catalogue of methods at all
+        correct: true
+      - A row in pg_am with amtype s
+      - An operator class over the sampled type
+      - A planner hook registered by an extension
+    explain: "There is no catalogue table of methods, no handler column and no dependency from a statement to a method, which is why dropping the function removes the method."
+  - id: e-tsm-noise
+    question: "Why were three ten per cent system samples noisy and three bernoulli samples not?"
+    options:
+      - text: System rolls once per page and bernoulli once per row, so one is six hundred and thirty six flips and the other a hundred thousand
+        correct: true
+      - System uses a weaker random number generator
+      - Bernoulli corrects its result to the requested fraction
+      - System ignores the seed and bernoulli does not
+    explain: "Both are honest samples of about a tenth; the error of sixty four coin flips is simply much larger than the error of a hundred thousand."
+  - id: e-tsm-five-against-five-hundred
+    question: "At one per cent, system read five pages and bernoulli five hundred and ten. What does that say?"
+    options:
+      - text: The same fraction of the table at a wholly different access pattern, since bernoulli has to visit every row to flip for it
+        correct: true
+      - Bernoulli read more pages because it returned more rows
+      - System missed most of the table and is therefore wrong
+      - Bernoulli was reading the index rather than the heap
+    explain: "A page sampler takes every row on the pages it keeps, so if rows that sit together are alike the sample inherits that; a row sampler is a random sample of rows and costs a full scan."
+  - id: e-tsm-repeatable
+    question: "What does REPEATABLE do?"
+    options:
+      - text: It is the seed, so the same statement gives the same sample as long as the table does not change
+        correct: true
+      - It makes the sample exact rather than approximate
+      - It repeats the scan until the requested fraction is reached
+      - It caches the sample for later statements
+    explain: "Without it the plan's Sampling line has no seed on it, which is the plan telling you the result is not reproducible."
+  - id: e-tsm-five-row-table
+    question: "Why did fifty per cent of a five row table give five, then nought, then five?"
+    options:
+      - text: All five rows are on one page, and half of one page is a coin flip
+        correct: true
+      - The table was too small to analyze
+      - The seed was being ignored at that size
+      - The method fell back to bernoulli below one page
+    explain: "The method's unit is the page, so on a table of a few pages it cannot approximate anything and small tables are sampled with bernoulli or not at all."
+  - id: e-tsm-condition-above-the-sample
+    question: "A ten per cent sample of a table with a thousand matching rows returned a hundred and one of them. What does that tell you?"
+    options:
+      - text: The condition is a filter above the sample rather than something pushed into it
+        correct: true
+      - The sample was taken from the matching rows only
+      - The method applied the condition per page
+      - The planner reduced the sample to fit the estimate
+    explain: "The method is given pages and rows and not a predicate, so there is no way to sample a tenth of the matching rows through this clause."
+  - id: e-tsm-system-rows
+    question: "What does system_rows do differently from the two built in methods?"
+    options:
+      - text: It takes a count rather than a percentage, and supports no seed at all
+        correct: true
+      - It samples by row rather than by page
+      - It guarantees a uniform random sample of rows
+      - It reads the index rather than the heap
+    explain: "Asked for a million from a table of a hundred thousand it returns the whole table, because it stops when the table runs out, and its refusal of a seed is the handler declaring a limit of its own."
+  - id: e-tsm-analyze-sample
+    question: "How large a sample does ANALYZE take, and with which method?"
+    options:
+      - text: Three hundred times the statistics target, with its own two stage algorithm rather than either sampling method
+        correct: true
+      - Ten per cent of the table with the system method
+      - One per cent of the table with bernoulli
+      - The whole table, which is why it is expensive
+    explain: "That is thirty thousand rows at the default whatever the size of the table, which is why statistics on ten million rows cost the same to collect as statistics on a hundred thousand."
+  - id: e-tsm-mysql-parsed-and-failed
+    question: "Why did a parsed TABLESAMPLE clause still fail in the other server engine?"
+    options:
+      - text: The clause belongs to that engine's analytics engine, not to the storage engine an ordinary table uses
+        correct: true
+      - The table had not been analyzed
+      - The percentage was out of range
+      - The clause is only valid on partitioned tables there
+    explain: "It is not a syntax error, which is the interesting part; the parser accepted it and the server then said there is no secondary engine for the table."
+  - id: e-tsm-missing-method-error
+    question: "What error does a sampling method that does not exist give?"
+    options:
+      - text: A function lookup that failed, because there is no catalogue of methods to miss from
+        correct: true
+      - An access method does not exist error
+      - A relation does not exist error
+      - A syntax error, since the method names are in the grammar
+    explain: "The parser resolves the clause by looking for a function of that name returning the handler type, and the same refusal comes back for a function that exists but returns something else."
+  - id: e-tsm-view-and-matview
+    question: "Why can a view not be sampled while a materialized view can?"
+    options:
+      - text: Sampling reads pages, and a view has none of its own
+        correct: true
+      - A view has no statistics
+      - A materialized view carries a sampling method in its definition
+      - The clause is only allowed on relations with a primary key
+    explain: "A partitioned table samples too, with the sample taken from each partition in turn, because each partition has pages."
+  - id: e-tsm-subquery-parse-error
+    question: "Why is sampling a subquery a parse error rather than a refusal?"
+    options:
+      - text: The clause belongs to a table reference in the grammar
+        correct: true
+      - A subquery has no access method
+      - The planner flattens subqueries before sampling
+      - Only the outermost query may carry the clause
+    explain: "The five refusals in that section each say something different about the design, and this is the one that is settled before any lookup happens."
+  - id: e-tsm-mysample
+    question: "What does registering mysample over the built in system handler prove?"
+    options:
+      - text: A method is one function and nothing else, so dropping the function removes the method
+        correct: true
+      - That handlers can be shared between methods by name
+      - That a sampling method needs an operator class
+      - That the server caches handlers per session
+    explain: "The same seed gives the same rows through both names because it is the same handler, with no create access method, no catalogue row and no dependency."
+  - id: e-tsm-sample-scan-plan
+    question: "What does the plan of a sampled query look like?"
+    options:
+      - text: One node named Sample Scan with a Sampling line naming the method and the arguments it was given
+        correct: true
+      - A Seq Scan with a Filter on a random expression
+      - A Bitmap Heap Scan over a sampling index
+      - A Subquery Scan over the sampled relation
+    explain: "A sampled table joins like any other relation, with the Sample Scan on one side of the join and the rest of the plan ordinary."
+  - id: e-tsm-same-rows-different-cost
+    question: "Why do both methods estimate ten thousand rows for a ten per cent sample but differ in cost?"
+    options:
+      - text: The planner multiplies the row count by the percentage, while the cost came from each method's own estimator
+        correct: true
+      - The cost difference comes from the seed
+      - Bernoulli is penalised because it cannot be reproduced
+      - The estimate is the same because both are page samplers
+    explain: "One pays for a tenth of the pages and the other for all of them plus a flip per row, and the method told the planner that through the callback that sizes a scan."
+  - id: e-tsm-sqlite-instead
+    question: "What does SQLite have instead of a sampling clause?"
+    options:
+      - text: Nothing but a random function that cannot be seeded, so a reproducible sample there is arithmetic on a key
+        correct: true
+      - A seeded random function and a sampling pragma
+      - A sampling virtual table module in the build
+      - The same clause with a different keyword
+    explain: "Ordering by that function costs a scan and a temporary B-tree, while every hundredth row is reproducible and cheap and usually what a test fixture actually needs."
+  - id: e-fdw-bare-cluster
+    question: "How many foreign data wrappers does a bare cluster have?"
+    options:
+      - text: None, since every one of them arrives as an extension
+        correct: true
+      - One, the loopback wrapper
+      - Two, postgres_fdw and file_fdw
+      - Three, with dblink counted
+    explain: "Three are available in this build and none is created until you create it, which is the same shape as the sampling extensions in the previous lesson."
+  - id: e-fdw-user-mapping
+    question: "What does a user mapping add that a server does not?"
+    options:
+      - text: Which remote credentials one local role uses, so two local roles can reach the same server as two different remote users
+        correct: true
+      - The host and port of the far end
+      - The list of tables the server exposes
+      - The set of options the wrapper accepts
+    explain: "That is the whole of the security model here, and a local role with no mapping cannot use the server at all."
+  - id: e-fdw-who-sent-the-condition
+    question: "Who decided that a condition would be sent to the far end?"
+    options:
+      - text: The wrapper, by deparsing it, while the planner decides what to do with whatever is left
+        correct: true
+      - The planner, which pushes down every condition it can
+      - The remote server, which asks for what it can evaluate
+      - The user mapping, through its options
+    explain: "A condition the wrapper will not send is applied locally at the price of every row crossing the wire, which is what a cast under a like cost in the lesson."
+  - id: e-fdw-extra-column
+    question: "Why was a column the query never outputs fetched from the far end?"
+    options:
+      - text: A local filter needs it, because the wrapper refused to send the condition it appears in
+        correct: true
+      - The wrapper always selects every column of the table
+      - The column is part of the remote primary key
+      - The planner needed it for the cost estimate
+    explain: "The remote statement lost its where clause and gained the column the filter needs, which is the visible price of a condition that did not go."
+  - id: e-fdw-hundred-startup-cost
+    question: "What is the hundred at the front of every foreign scan's cost?"
+    options:
+      - text: A flat startup cost for using a connection
+        correct: true
+      - The default estimate of a hundred rows
+      - The cost of one remote EXPLAIN
+      - The cost of deparsing the statement
+    explain: "It is unchanged after analyze because that part is not an estimate about your data."
+  - id: e-fdw-join-did-not-push
+    question: "What stopped the join from pushing down before analyze?"
+    options:
+      - text: Cost, not capability, since a pushed down join is a path like any other and the local one was costed cheaper
+        correct: true
+      - The wrapper cannot deparse a join without statistics
+      - The remote server refused the join
+      - The user mapping lacked permission for two tables
+    explain: "With relpages zero and reltuples minus one the planner was working from default guesses, and twenty thousand and five hundred rows crossed to produce nine."
+  - id: e-fdw-use-remote-estimate
+    question: "What does use_remote_estimate change?"
+    options:
+      - text: The wrapper sends EXPLAIN to the far end for the paths it considers, which is a round trip per path at plan time
+        correct: true
+      - It makes the wrapper analyze the foreign table on every query
+      - It replaces the local statistics with the remote ones permanently
+      - It allows aggregates to be pushed down at all
+    explain: "That is why it is off by default, and why switching it on let the aggregate over the pushed down join go across in one statement."
+  - id: e-fdw-direct-modify
+    question: "What separates a Foreign Update node from an update by ctid?"
+    options:
+      - text: Whether the wrapper can express the whole update in one remote statement
+        correct: true
+      - Whether the table has a primary key
+      - Whether the server allows row locks
+      - Whether returning was asked for
+    explain: "An update the wrapper cannot push becomes a scan that selects every column plus ctid and ends in FOR UPDATE, then one statement per row."
+  - id: e-fdw-no-handler
+    question: "What follows from a wrapper with no handler?"
+    options:
+      - text: Nothing can ever scan through it, and the error says the wrapper has no handler
+        correct: true
+      - It can only be used for imports
+      - It uses the default wrapper instead
+      - It cannot be created at all
+    explain: "dblink_fdw is exactly that row, so the dash in the first reading is a design rather than an omission."
+  - id: e-fdw-mysql-server-no-wrapper
+    question: "Why can a server naming a wrapper that does not exist be created in the other server engine?"
+    options:
+      - text: There is no catalogue of wrappers to check against and no validator to call, so the wrapper name is just a string in a column
+        correct: true
+      - The engine creates the wrapper implicitly
+      - The check happens at first query instead
+      - It cannot be created, which is the difference
+    explain: "Here a wrapper decides what its options are and validates them itself, while there CREATE SERVER stores a fixed set of columns in a table."
+  - id: e-fdw-four-objects
+    question: "Which four catalogue objects does the wrapper interface need?"
+    options:
+      - text: The wrapper, a server, a user mapping and a foreign table
+        correct: true
+      - The wrapper, a handler, a validator and an operator class
+      - A server, a user mapping, a connection and a cursor
+      - The wrapper, a schema, a role and a foreign table
+    explain: "Unlike a table method, a wrapper needs to know where and as whom, which is what the server and the user mapping are for."
+  - id: e-fdw-foreign-table-catalogue
+    question: "A foreign table has relpages zero, reltuples minus one and relam zero. What does that say?"
+    options:
+      - text: It is the honest answer, since there is no table access method under a foreign table and nothing has been analyzed
+        correct: true
+      - The table is empty
+      - The catalogue row is incomplete until the first query
+      - Foreign tables always report zero, even after analyze
+    explain: "Analyze is another callback, and once it has fetched a sample the real page count and row count are stored locally."
+  - id: e-fdw-file-fdw-plan
+    question: "What does a file_fdw plan not have?"
+    options:
+      - text: A Remote SQL line, because a CSV file cannot evaluate anything
+        correct: true
+      - A Foreign Scan node
+      - A row estimate
+      - A filter
+    explain: "The condition is a local Filter with Rows Removed by Filter and a Foreign File line naming what was read, which is the opposite of every other plan in that lesson."
+  - id: e-fdw-dblink-is-a-function
+    question: "How does dblink differ from a wrapper?"
+    options:
+      - text: It is a function, so the connection string, the SQL and the column list are all arguments you wrote
+        correct: true
+      - It is a wrapper with no validator
+      - It is a wrapper that cannot push anything down
+      - It is a storage engine rather than an extension
+    explain: "A wrapper gives you a table, while dblink gives you a remote session you drive by hand, which is what its forty one functions are for."
+  - id: e-fdw-local-types-are-a-promise
+    question: "What does a foreign table's column type mean?"
+    options:
+      - text: It says how this server should read what arrives, and nothing checks it against the far end
+        correct: true
+      - It is validated against the remote catalogue at create time
+      - It is validated at the first query
+      - It is only a hint and the real type is fetched per row
+    explain: "A column declared text over a remote integer works silently, and a foreign table over a remote table that does not exist is created happily and fails at query time."
+  - id: e-fdw-sqlite-attach
+    question: "What does ATTACH do in SQLite?"
+    options:
+      - text: Opens a second file under a schema name for the life of the connection, with no server and no credentials
+        correct: true
+      - Registers a remote database in a catalogue table
+      - Creates a foreign table over another file
+      - Loads a virtual table module from a file
+    explain: "A cross database join then plans exactly like a join inside one file, with no node saying the data came from elsewhere, and attaching a file that does not exist creates it."
+  - id: e-gw-one-generic-type
+    question: "Why is there one Generic record type rather than one per extension?"
+    options:
+      - text: The server has to know how to replay every record, so an extension gets one type whose payload is a page difference
+        correct: true
+      - Extensions are not allowed to write to the log at all
+      - One type per extension would exhaust the resource manager ids
+      - Each extension registers its own type at install time
+    explain: "A custom resource manager is possible in this build and nobody has installed one, so every extension that writes WAL here writes it as one of the twenty two."
+  - id: e-gw-whole-page-then-delta
+    question: "Why did the first record carry a whole page and the second only thirty bytes?"
+    options:
+      - text: Full page writes are on, so the first change to a page after a checkpoint carries an image of it and later ones carry only the difference
+        correct: true
+      - The first record was a page split and the second an ordinary insert
+      - The second row was smaller than the first
+      - The first record was written at the minimal level and the second at replica
+    explain: "Both are Generic records of the same type; what changed is that the page was already in the log since the checkpoint."
+  - id: e-gw-main-data
+    question: "What is main data, and why does a Generic record have none?"
+    options:
+      - text: It is the record's typed payload, and a Generic record has nothing of the kind because everything it carries hangs off its block references
+        correct: true
+      - It is the full page image, which a delta record does not need
+      - It is the record header, which Generic omits
+      - It is the description string, which Generic leaves null
+    explain: "A Btree insert carries two bytes of main data saying which offset it wrote, which is exactly what Generic gives up."
+  - id: e-gw-null-description
+    question: "What does a null description on a record mean?"
+    options:
+      - text: There is no routine that can describe it, since describing a record means knowing its shape
+        correct: true
+      - The record was written by a superuser
+      - The description is only filled in during recovery
+      - The record is empty
+    explain: "The server built the delta by comparing the page before and after, and will copy it back at replay without knowing what it means."
+  - id: e-gw-vacuum-generic
+    question: "Why did a vacuum write twelve Generic records?"
+    options:
+      - text: It removed dead entries from the bloom index, and a change to an index page is a page change like any other
+        correct: true
+      - It rewrote the index from scratch
+      - It summarized new page ranges
+      - Vacuum always writes one Generic record per index
+    explain: "The window afterwards held twelve Generic records and eighty seven Heap2 ones, which is the method cleaning its pages and the heap cleaning its own."
+  - id: e-gw-crash-unlogged
+    question: "What does recovery do to an unlogged relation?"
+    options:
+      - text: It comes back with no rows at all, and its index comes back as one page
+        correct: true
+      - It is replayed from the catalogue records that created it
+      - It is left exactly as it was before the crash
+      - It is dropped entirely
+    explain: "Its changes were never written down, which is the whole demonstration, while the logged table and its index are untouched."
+  - id: e-gw-minimal-exemption
+    question: "What does wal_level minimal exempt from the log?"
+    options:
+      - text: The contents of a relation created in the same transaction that fills it
+        correct: true
+      - Every write by an extension
+      - Index pages, which are rebuilt at recovery
+      - All full page images
+    explain: "Nobody else can be reading that file and an abort discards it, so the server fsyncs it at commit instead."
+  - id: e-gw-has-hole-and-apply
+    question: "What do HAS_HOLE and APPLY say about a block reference?"
+    options:
+      - text: The empty middle of the page was not written, and the image is to be applied to the page at replay
+        correct: true
+      - The page has free space and may be reused
+      - The reference points at a hole in the relation file
+      - The image is compressed and must be inflated first
+    explain: "The leaf page was nearly empty, which is why its image is forty eight bytes while the meta page's is the whole eight thousand one hundred and ninety two."
+  - id: e-gw-myisam-rollback
+    question: "Why did a MyISAM table keep its rows after a rollback?"
+    options:
+      - text: The engine implements no transactions, so there is nothing to undo
+        correct: true
+      - The rollback only applied to the InnoDB tables in the statement
+      - Autocommit was on for that table
+      - The redo log had already been flushed
+    explain: "Whether a change is logged at all is a property of the engine the table was created with, which is the shape of the thing in that server."
+  - id: e-gw-resource-manager-census
+    question: "How many resource managers does this build have, and how many are custom?"
+    options:
+      - text: Twenty two, all built in and none custom
+        correct: true
+      - Twenty two, of which two are custom
+      - Six, one per index method
+      - As many as there are extensions that write WAL
+    explain: "The names are the catalogue of everything that can be replayed, from XLOG and Transaction and Storage through the six index methods to Generic at twenty and LogicalMessage at twenty one."
+  - id: e-gw-mysql-redo-per-engine
+    question: "Where is the redo log configured in the other server engine?"
+    options:
+      - text: As an InnoDB setting, because the log belongs to the storage engine rather than to the server
+        correct: true
+      - As a server setting that every engine writes into
+      - In the binary log, which replaces it
+      - Per table, in the create statement
+    explain: "Fifty three log metrics belong to that one engine's subsystem, which is what it means to have a log per engine that implements one."
+  - id: e-gw-sqlite-journal-off
+    question: "What happened when the journal mode was set to off in this SQLite build?"
+    options:
+      - text: The pragma answered with a different mode, so the setting did not take
+        correct: true
+      - The journal file was deleted and the mode became off
+      - The statement was a syntax error
+      - The database became read only
+    explain: "The other five modes each answered with the mode they set, which is why the one that did not is worth printing."
+  - id: e-gw-fts5-shadow-tables
+    question: "How does a full text table in SQLite get durability?"
+    options:
+      - text: Its five shadow tables are ordinary tables, so they inherit the journal those tables already have
+        correct: true
+      - The module implements a journal interface of its own
+      - It writes to the write ahead log directly
+      - It has none, and is rebuilt after a crash
+    explain: "That is how a virtual table module gets durability without a journal interface of its own, which is the closest thing there is to the Generic record here."
+  - id: e-gw-explain-wal
+    question: "What does explain with the wal option report?"
+    options:
+      - text: The records, the full page images and the bytes one statement wrote, as a line of the plan
+        correct: true
+      - The log sequence number the statement committed at
+      - Which resource managers the statement used
+      - The size of the log after the statement
+    explain: "It is the only way to attribute WAL to a statement without reading the log afterwards."
+  - id: e-gw-what-generic-gives-up
+    question: "What is the one thing a Generic record cannot do?"
+    options:
+      - text: Say what it did, since its description is null and its payload is a difference rather than an operation
+        correct: true
+      - Survive a crash
+      - Carry a full page image
+      - Reference more than one block
+    explain: "That is the whole trade, since the extension gets durability without writing a replay routine and gives up the log ever being able to describe it."
+  - id: e-gw-minimal-did-not-exempt
+    question: "At the minimal level, a hundred rows into a table that already existed still wrote a hundred Generic records. Why?"
+    options:
+      - text: The exemption is about new files, not about the level
+        correct: true
+      - The level had not taken effect until the next restart
+      - Generic records are never exempt at any level
+      - The table had an index, which disables the exemption
+    explain: "A relation created and filled in one transaction wrote no records for its contents, while the older table's index wrote its pages through the log as usual."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds a cluster of its own with `initdb` in the folder it works in, on a port of its own, with its socket in that folder and autovacuum off, because the course cluster data directory and its log cannot be read by your account and because a page count and a WAL record are only reproducible when nothing else is writing to the relation they describe. Each task stops its cluster and removes the directory on the way out, so that running it twice gives the same files, and each is graded by reading the files you leave behind.
+
+    Several readings are a refusal, which psql writes on its standard error stream, so redirect both streams into the file. A plan is wanted without the noise: run `explain` through `psql -t`, drop the blank lines and strip one leading space so the tree starts at the left margin, and turn costs off, since every reading here is about shape rather than price. Figures that move between runs are masked rather than quoted, which in the last task means the log position in the four lines recovery prints. The MySQL server is the one the course runs: read it with `show variables` and `select`, never with `set global` or `set persist`, and drop the tables you create. Every SQLite reading is a file of its own in the task folder, removed on the way out.
+  tasks:
+    - id: p-am-the-two-interfaces-what-they-declare-and-refuse
+      title: The two interfaces, what each method declares and what it refuses
+      goal: |
+        Work in `/home/learner/lab/exam-m58/one`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 6123 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end, so that running the task twice gives the same files. Make one table `t` of twenty thousand rows with a primary key `id`, two integer columns `v` and `w` of five hundred distinct values each, an integer `b` that counts up with the row and an integer array `tags` of two elements, and analyze it.
+
+        Record in `methods.txt` the port and the rows, then how many methods of each kind the build has, then every method with its type and its handler, then the setting that names a table method with its value and its context, then the table and its primary key with their kind and their method, then the table method with its handler and what that handler returns, then how many index handlers there are, then the refusal a create access method naming a function that does not exist gets and what the same statement prints with the heap handler, then a table created with the new method with its method and its rows, then the refusal dropping that method gets with its detail and its hint, and how many table methods are left once the table and the method are gone.
+
+        Record in `properties.txt` five indexes with their method and pages, being a B-tree on `v` and a hash index on `w` and a BRIN index on `b` and a GIN index on `tags` beside the primary key, then every index method with its five declared properties, then the four you made with whether each can be scanned one row at a time and as a bitmap and backwards, then the same four with whether the first column is returnable and orderable and searchable for nulls, and the nine column properties of the primary key.
+
+        Record in `refusals.txt` the first line of the refusal a table using a method that does not exist gets and of the one an index using another missing method gets, then the three refusals a hash index gets for uniqueness and for an included column and for a second column, then the refusal a sample through a method that does not exist gets with the line it points at, and how many indexes the table has afterwards.
+
+        Record in `options.txt` what a BRIN index created with a page range of thirty two prints with the option the catalogue holds, then the refusal GIN gives a fillfactor and what it prints for fast update off with the option it stored, then the pages the B-tree on `v` has by default beside one with a fillfactor of seventy, and the ranges a summarize call has left to do.
+      folder: /home/learner/lab/exam-m58/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m58/one
+        cd /home/learner/lab/exam-m58/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f methods.txt properties.txt refusals.txt options.txt initdb.log lab.log recover.log e4.db e4.db-journal e4.db-wal e4.db-shm
+        mysql learner -N -e "drop table if exists ml" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists il" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ix" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ixh" > /dev/null 2>&1 || true
+      hints:
+        - 'A cluster of your own on a port of your own is the only place these page counts are the same on every run'
+        - 'A refusal goes to standard error, so redirect both streams into the file'
+        - 'The three property functions ask at three grains, the method and the index and the column'
+        - 'An index option is stored on the index as a reloption, and each method decides which options it has'
+      checks:
+        - name: "the two interfaces as catalogue rows"
+          run: cd /home/learner/lab/exam-m58/one && test -s methods.txt && cat methods.txt
+          expect: |
+            6123|20000
+            1|6
+            brin|i|brinhandler
+            btree|i|bthandler
+            gin|i|ginhandler
+            gist|i|gisthandler
+            hash|i|hashhandler
+            spgist|i|spghandler
+            heap|t|heap_tableam_handler
+            default_table_access_method|heap|user
+            t|r|heap
+            t_pkey|i|btree
+            heap|heap_tableam_handler|table_am_handler
+            6
+            ERROR:  function nosuchfunc(internal) does not exist
+            CREATE ACCESS METHOD
+            u|myheap|10
+            ERROR:  cannot drop access method myheap because other objects depend on it
+            DETAIL:  table u depends on access method myheap
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            1
+        - name: "what each method declares about itself"
+          run: cd /home/learner/lab/exam-m58/one && test -s properties.txt && cat properties.txt
+          expect: |
+            t_b_brin|brin|3
+            t_pkey|btree|57
+            t_tags_gin|gin|11
+            t_v_btree|btree|20
+            t_w_hash|hash|130
+            brin|f|f|t|f|f
+            btree|t|t|t|t|t
+            gin|f|f|t|f|f
+            gist|f|f|t|t|t
+            hash|f|f|f|t|f
+            spgist|f|f|f|t|t
+            t_b_brin|f|t|f
+            t_tags_gin|f|t|f
+            t_v_btree|t|t|t
+            t_w_hash|t|t|t
+            t_b_brin|f|f|t
+            t_tags_gin|f|f|f
+            t_v_btree|t|t|t
+            t_w_hash|f|f|f
+            asc|t
+            desc|f
+            nulls_first|f
+            nulls_last|t
+            orderable|t
+            distance_orderable|f
+            returnable|t
+            search_array|t
+            search_nulls|t
+        - name: "what a method and an index refuse"
+          run: cd /home/learner/lab/exam-m58/one && test -s refusals.txt && cat refusals.txt
+          expect: |
+            ERROR:  access method "nosuchthing" does not exist
+            ERROR:  access method "nosuchmethod" does not exist
+            ERROR:  access method "hash" does not support unique indexes
+            ERROR:  access method "hash" does not support included columns
+            ERROR:  access method "hash" does not support multicolumn indexes
+            ERROR:  tablesample method nosuchmethod does not exist
+            LINE 1: select * from t tablesample nosuchmethod (10)
+                                                ^
+            5
+        - name: "the options each method defines"
+          run: cd /home/learner/lab/exam-m58/one && test -s options.txt && cat options.txt
+          expect: |
+            CREATE INDEX
+            pages_per_range=32
+            ERROR:  unrecognized parameter "fillfactor"
+            CREATE INDEX
+            fastupdate=off
+            20|25
+            0
+      solution: |
+        cd /home/learner/lab/exam-m58/one
+        W=/home/learner/lab/exam-m58/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 6123" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6123 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 6123 -d postgres"
+        $Q -q -c "create table t (id int primary key, v int, w int, b int, tags int[])"
+        $Q -q -c "insert into t select i, i % 500, i % 500, i, array[i % 7, i % 11] from generate_series(1, 20000) as i"
+        $Q -q -c "analyze t"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from t) as rows_in_t" >> methods.txt
+        $Q -tAc "select count(*) filter (where amtype = 't') as table_methods, count(*) filter (where amtype = 'i') as index_methods from pg_am" >> methods.txt
+        $Q -tAc "select amname, amtype, amhandler::regproc as handler from pg_am order by amtype, amname" >> methods.txt
+        $Q -tAc "select name, setting, context from pg_settings where name like '%table_access%'" >> methods.txt
+        $Q -tAc "select c.relname, c.relkind, coalesce(a.amname, 'none') as access_method from pg_class c left join pg_am a on a.oid = c.relam where c.relname in ('t', 't_pkey') order by c.relname" >> methods.txt
+        $Q -tAc "select amname, amhandler::regproc::text as handler, (select prorettype::regtype::text from pg_proc where oid = amhandler) as handler_returns from pg_am where amtype = 't'" >> methods.txt
+        $Q -tAc "select count(*) as index_handlers from pg_am a join pg_proc p on p.oid = a.amhandler where p.prorettype = 'index_am_handler'::regtype" >> methods.txt
+        $Q -tAc "create access method myheap type table handler nosuchfunc" >> methods.txt 2>&1
+        $Q -tAc "create access method myheap type table handler heap_tableam_handler" >> methods.txt 2>&1
+        $Q -q -c "create table u (id int) using myheap"
+        $Q -q -c "insert into u select i from generate_series(1, 10) as i"
+        $Q -tAc "select c.relname, a.amname, (select count(*) from u) as rows_in_u from pg_class c join pg_am a on a.oid = c.relam where c.relname = 'u'" >> methods.txt
+        $Q -tAc "drop access method myheap" >> methods.txt 2>&1
+        $Q -q -c "drop table u" -c "drop access method myheap"
+        $Q -tAc "select count(*) as table_methods_left from pg_am where amtype = 't'" >> methods.txt
+        $Q -q -c "create index t_v_btree on t using btree (v)" -c "create index t_w_hash on t using hash (w)" -c "create index t_b_brin on t using brin (b)" -c "create index t_tags_gin on t using gin (tags)"
+        $Q -tAc "select c.relname, a.amname, pg_relation_size(c.oid) / 8192 as pages from pg_class c join pg_am a on a.oid = c.relam where c.relname like 't\_%' order by c.relname" >> properties.txt
+        $Q -tAc "select amname, pg_indexam_has_property(oid, 'can_order') as can_order, pg_indexam_has_property(oid, 'can_unique') as can_unique, pg_indexam_has_property(oid, 'can_multi_col') as can_multi_col, pg_indexam_has_property(oid, 'can_exclude') as can_exclude, pg_indexam_has_property(oid, 'can_include') as can_include from pg_am where amtype = 'i' order by amname" >> properties.txt
+        $Q -tAc "select c.relname, pg_index_has_property(c.oid, 'index_scan') as index_scan, pg_index_has_property(c.oid, 'bitmap_scan') as bitmap_scan, pg_index_has_property(c.oid, 'backward_scan') as backward_scan from pg_class c where c.relname in ('t_v_btree', 't_w_hash', 't_b_brin', 't_tags_gin') order by c.relname" >> properties.txt
+        $Q -tAc "select c.relname, pg_index_column_has_property(c.oid, 1, 'returnable') as returnable, pg_index_column_has_property(c.oid, 1, 'orderable') as orderable, pg_index_column_has_property(c.oid, 1, 'search_nulls') as search_nulls from pg_class c where c.relname in ('t_v_btree', 't_w_hash', 't_b_brin', 't_tags_gin') order by c.relname" >> properties.txt
+        $Q -tAc "select p as property, pg_index_column_has_property('t_pkey'::regclass, 1, p) as pkey_column_1 from unnest(array['asc','desc','nulls_first','nulls_last','orderable','distance_orderable','returnable','search_array','search_nulls']) as p" >> properties.txt
+        $Q -tAc "create table nope (id int) using nosuchthing" >> refusals.txt 2>&1
+        $Q -tAc "create index t_v_nosuch on t using nosuchmethod (v)" >> refusals.txt 2>&1
+        $Q -tAc "create unique index t_w_uniq on t using hash (w)" >> refusals.txt 2>&1
+        $Q -tAc "create index t_w_inc on t using hash (w) include (id)" >> refusals.txt 2>&1
+        $Q -tAc "create index t_wid_hash on t using hash (w, id)" >> refusals.txt 2>&1
+        $Q -tAc "select * from t tablesample nosuchmethod (10)" >> refusals.txt 2>&1
+        $Q -tAc "select count(*) as indexes_on_t from pg_index where indrelid = 't'::regclass" >> refusals.txt
+        $Q -tAc "create index t_b_brin_32 on t using brin (b) with (pages_per_range = 32)" >> options.txt 2>&1
+        $Q -tAc "select unnest(reloptions) as brin_options from pg_class where relname = 't_b_brin_32'" >> options.txt
+        $Q -tAc "create index t_tags_gin_ff on t using gin (tags) with (fillfactor = 70)" >> options.txt 2>&1
+        $Q -tAc "create index t_tags_gin_fu on t using gin (tags) with (fastupdate = off)" >> options.txt 2>&1
+        $Q -tAc "select unnest(reloptions) as gin_options from pg_class where relname = 't_tags_gin_fu'" >> options.txt
+        $Q -q -c "create index t_v_btree_ff on t using btree (v) with (fillfactor = 70)"
+        $Q -tAc "select pg_relation_size('t_v_btree') / 8192 as default_pages, pg_relation_size('t_v_btree_ff') / 8192 as fillfactor_70_pages" >> options.txt
+        $Q -tAc "select brin_summarize_new_values('t_b_brin') as ranges_summarized_now" >> options.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-am-inside-the-pages-of-five-methods
+      title: Inside the pages of five methods, and the one that cannot be opened
+      goal: |
+        Work in `/home/learner/lab/exam-m58/two`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 6124 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end. Install `pageinspect`, make one table `t` of fifty thousand rows with a primary key `id`, an integer `v` of a thousand values that cycle, an integer array `tags` of two elements and a `point`, index `v` with a B-tree and a hash index and a BRIN index, `tags` with GIN, `id` with a second BRIN index and the point with GiST, and analyze it.
+
+        Record in `btree.txt` the port and the rows and the heap pages, then the metapage of the B-tree with its magic and version and root and level and fast root and fast level and whether all its images are equal, then the statistics of page one with its type and live and dead items and average item size and free space and both neighbours and level, then four pages in order with their type and items and level, then the first three items of page one with their address and length, and the level and root of a B-tree over a table of five rows with the pages that index holds.
+
+        Record in `hash.txt` the hash metapage with its version and tuple count and fill factor and bucket size and highest bucket and both masks and overflow point and bitmap count, then the pages the index holds, then every page type with how many pages there are of it, then the statistics of page one with its items and free space and both neighbours and bucket and flag and page id, then the first three items of that page with their address and their data, and the bitmap information of the first overflow page.
+
+        Record in `summaries.txt` the GIN metapage with its version and both pending pointers and its total and entry and data pages and its entries, then the flags of its first four pages, then the first three items of a posting data page with their first row address and size, then the BRIN metapage with its magic and version and page range and last range map page, then the page types of its first three pages, then every summary of the index over the cycling column with its offset and block and three null flags and value range, then every summary of the index over the key column with its range, and the pages that index holds beside the pages of the table.
+
+        Record in `spatial.txt` the right link and flags of the GiST root page, then every item on that page with its address and length and dead flag and key, then how many of the extension functions are for GiST and how many for SP-GiST, then every operator class the point type has with its method and whether it is the default, then the plan a containment in a box gets and the same plan with bitmap scans off once an SP-GiST index exists, then the rows in the box, and both spatial indexes with their pages.
+      folder: /home/learner/lab/exam-m58/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m58/two
+        cd /home/learner/lab/exam-m58/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f btree.txt hash.txt summaries.txt spatial.txt initdb.log lab.log recover.log e4.db e4.db-journal e4.db-wal e4.db-shm
+        mysql learner -N -e "drop table if exists ml" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists il" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ix" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ixh" > /dev/null 2>&1 || true
+      hints:
+        - 'Most of the page functions take a raw page, which is why one of them has to be wrapped around a block number'
+        - 'One of the six methods has no functions at all, which is a reading rather than a problem'
+        - 'A BRIN summary is only worth having when the column follows physical order, so index both kinds of column'
+        - 'Strip one leading space from a plan and drop the blank lines so the tree starts at the left margin'
+      checks:
+        - name: "inside a B-tree"
+          run: cd /home/learner/lab/exam-m58/two && test -s btree.txt && cat btree.txt
+          expect: |
+            6124|50000|516
+            340322|4|3|1|3|1|t
+            l|24|0|307|676|0|2|0
+            1|l|24|0
+            2|l|24|0
+            3|r|44|1
+            4|l|24|0
+            1|(16,1)|16
+            2|(16,8242)|320
+            3|(16,8242)|320
+            0|1|2
+        - name: "inside a hash index"
+          run: cd /home/learner/lab/exam-m58/two && test -s hash.txt && cat hash.txt
+          expect: |
+            4|50000|307|8152|255|511|255|8|1
+            262
+            bucket|256
+            overflow|4
+            bitmap|1
+            metapage|1
+            250|0|3148|255|4294967295|0|2|65408
+            1|(507,72)|1053474816
+            2|(497,42)|1053474816
+            3|(487,12)|1053474816
+            257|1|t
+        - name: "the entry tree and the summaries"
+          run: cd /home/learner/lab/exam-m58/two && test -s summaries.txt && cat summaries.txt
+          expect: |
+            2|4294967295|4294967295|27|1|25|11
+            0|{meta}
+            1|{leaf}
+            2|{data}
+            3|{data,leaf,compressed}
+            (353,35)|248
+            (364,46)|248
+            (375,57)|248
+            0xA8109CFA|1|128|1
+            0|meta
+            1|revmap
+            2|regular
+            1|0|f|f|f|{0 .. 999}
+            2|128|f|f|f|{0 .. 999}
+            3|256|f|f|f|{0 .. 999}
+            4|384|f|f|f|{0 .. 999}
+            5|512|f|f|f|{0 .. 999}
+            1|0|{1 .. 12416}
+            2|128|{12417 .. 24832}
+            3|256|{24833 .. 37248}
+            4|384|{37249 .. 49664}
+            5|512|{49665 .. 50000}
+            3|516
+        - name: "the two spatial methods"
+          run: cd /home/learner/lab/exam-m58/two && test -s spatial.txt && cat spatial.txt
+          expect: |
+            4294967295|{}
+            1|(393,65535)|40|f|(p)=("(127,166),(0,0)")
+            2|(394,65535)|40|f|(p)=("(299,63),(115,0)")
+            3|(395,65535)|40|f|(p)=("(299,166),(115,64)")
+            3
+            0
+            gist|point_ops|t
+            spgist|kd_point_ops|f
+            spgist|quad_point_ops|t
+            Aggregate
+              ->  Bitmap Heap Scan on t
+                    Recheck Cond: (p <@ '(10,10),(0,0)'::box)
+                    ->  Bitmap Index Scan on t_p_spgist
+                          Index Cond: (p <@ '(10,10),(0,0)'::box)
+            Aggregate
+              ->  Index Only Scan using t_p_spgist on t
+                    Index Cond: (p <@ '(10,10),(0,0)'::box)
+            120
+            t_p_gist|396
+            t_p_spgist|303
+      solution: |
+        cd /home/learner/lab/exam-m58/two
+        W=/home/learner/lab/exam-m58/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 6124" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6124 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 6124 -d postgres"
+        $Q -q -c "create extension pageinspect"
+        $Q -q -c "create table t (id int primary key, v int, tags int[], p point)"
+        $Q -q -c "insert into t select i, i % 1000, array[i % 7, i % 11], point(i % 300, i / 300) from generate_series(1, 50000) as i"
+        $Q -q -c "create index t_v_btree on t using btree (v)" -c "create index t_v_hash on t using hash (v)" -c "create index t_tags_gin on t using gin (tags)" -c "create index t_v_brin on t using brin (v)" -c "create index t_id_brin on t using brin (id)" -c "create index t_p_gist on t using gist (p)"
+        $Q -q -c "analyze t"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from t) as rows_in_t, pg_relation_size('t') / 8192 as heap_pages" >> btree.txt
+        $Q -tAc "select magic, version, root, level, fastroot, fastlevel, allequalimage from bt_metap('t_v_btree')" >> btree.txt
+        $Q -tAc "select type, live_items, dead_items, avg_item_size, free_size, btpo_prev, btpo_next, btpo_level from bt_page_stats('t_v_btree', 1)" >> btree.txt
+        $Q -tAc "select blkno, type, live_items, btpo_level from bt_multi_page_stats('t_v_btree', 1, 4) order by blkno" >> btree.txt
+        $Q -tAc "select itemoffset, ctid, itemlen from bt_page_items('t_v_btree', 1) order by itemoffset limit 3" >> btree.txt
+        $Q -q -c "create table small (id int)" -c "insert into small select i from generate_series(1, 5) as i" -c "create index small_id on small (id)"
+        $Q -tAc "select level, root, (select pg_relation_size('small_id') / 8192) as pages from bt_metap('small_id')" >> btree.txt
+        $Q -tAc "select version, ntuples, ffactor, bsize, maxbucket, highmask, lowmask, ovflpoint, nmaps from hash_metapage_info(get_raw_page('t_v_hash', 0))" >> hash.txt
+        $Q -tAc "select pg_relation_size('t_v_hash') / 8192 as hash_pages" >> hash.txt
+        $Q -tAc "select hash_page_type(get_raw_page('t_v_hash', blkno)) as page_type, count(*) as pages from generate_series(0, (pg_relation_size('t_v_hash') / 8192 - 1)::int) as blkno group by 1 order by 2 desc, 1" >> hash.txt
+        $Q -tAc "select live_items, dead_items, free_size, hasho_prevblkno, hasho_nextblkno, hasho_bucket, hasho_flag, hasho_page_id from hash_page_stats(get_raw_page('t_v_hash', 1))" >> hash.txt
+        $Q -tAc "select itemoffset, ctid, data from hash_page_items(get_raw_page('t_v_hash', 1)) order by itemoffset limit 3" >> hash.txt
+        $Q -tAc "select * from hash_bitmap_info('t_v_hash', (select min(blkno) from generate_series(1, (pg_relation_size('t_v_hash') / 8192 - 1)::int) as blkno where hash_page_type(get_raw_page('t_v_hash', blkno)) = 'overflow'))" >> hash.txt
+        $Q -tAc "select version, pending_head, pending_tail, n_total_pages, n_entry_pages, n_data_pages, n_entries from gin_metapage_info(get_raw_page('t_tags_gin', 0))" >> summaries.txt
+        $Q -tAc "select blkno, (gin_page_opaque_info(get_raw_page('t_tags_gin', blkno))).flags as flags from generate_series(0, 3) as blkno" >> summaries.txt
+        $Q -tAc "select first_tid, nbytes from gin_leafpage_items(get_raw_page('t_tags_gin', 3)) limit 3" >> summaries.txt
+        $Q -tAc "select magic, version, pagesperrange, lastrevmappage from brin_metapage_info(get_raw_page('t_v_brin', 0))" >> summaries.txt
+        $Q -tAc "select blkno, brin_page_type(get_raw_page('t_v_brin', blkno)) as page_type from generate_series(0, 2) as blkno" >> summaries.txt
+        $Q -tAc "select itemoffset, blknum, allnulls, hasnulls, placeholder, value from brin_page_items(get_raw_page('t_v_brin', 2), 't_v_brin') order by blknum" >> summaries.txt
+        $Q -tAc "select itemoffset, blknum, value from brin_page_items(get_raw_page('t_id_brin', 2), 't_id_brin') order by blknum" >> summaries.txt
+        $Q -tAc "select pg_relation_size('t_v_brin') / 8192 as brin_pages, pg_relation_size('t') / 8192 as heap_pages" >> summaries.txt
+        $Q -tAc "select (gist_page_opaque_info(get_raw_page('t_p_gist', 0))).rightlink as rightlink, (gist_page_opaque_info(get_raw_page('t_p_gist', 0))).flags as flags" >> spatial.txt
+        $Q -tAc "select itemoffset, ctid, itemlen, dead, keys from gist_page_items(get_raw_page('t_p_gist', 0), 't_p_gist') order by itemoffset" >> spatial.txt
+        $Q -tAc "select count(*) as gist_functions from pg_proc p join pg_depend d on d.objid = p.oid join pg_extension e on e.oid = d.refobjid where e.extname = 'pageinspect' and p.proname like 'gist%'" >> spatial.txt
+        $Q -tAc "select count(*) as spgist_functions from pg_proc p join pg_depend d on d.objid = p.oid join pg_extension e on e.oid = d.refobjid where e.extname = 'pageinspect' and p.proname like 'sp%'" >> spatial.txt
+        $Q -tAc "select amname, opcname, opcdefault from pg_opclass o join pg_am a on a.oid = o.opcmethod where o.opcintype = 'point'::regtype order by amname, opcname" >> spatial.txt
+        $Q -q -c "create index t_p_spgist on t using spgist (p)"
+        $Q -tc "explain (costs off) select count(*) from t where p <@ box '((0,0),(10,10))'" | grep -vE "^$" | sed -E "s/^ //" >> spatial.txt
+        $Q -tA -c "set enable_bitmapscan = off" -c "explain (costs off) select count(*) from t where p <@ box '((0,0),(10,10))'" | grep -vE "^$|^SET" >> spatial.txt
+        $Q -tAc "select count(*) as rows_in_the_box from t where p <@ box '((0,0),(10,10))'" >> spatial.txt
+        $Q -tAc "select relname, pg_relation_size(oid) / 8192 as pages from pg_class where relname in ('t_p_gist', 't_p_spgist') order by relname" >> spatial.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-am-sampling-methods-and-the-wrapper
+      title: Sampling methods, a method of your own, and what the wrapper pushed down
+      goal: |
+        Work in `/home/learner/lab/exam-m58/three`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 6125 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end. Make one table `t` of a hundred thousand rows with a primary key `id`, an integer of a hundred values and a text column, and analyze it.
+
+        Record in `sample.txt` the port and the rows and the heap pages, then the rows a ten per cent system sample returns at three seeds, then the rows a ten per cent bernoulli sample returns at the same three, then the rows and the distinct pages each method touches at one per cent, then the pages a half per cent system sample took with the rows it took from each, then the rows nought and a hundred per cent return through system and a hundred per cent through bernoulli, and the plan a seeded sample gets beside the plan the same statement gets without a seed.
+
+        Record in `extensions.txt` every function returning the sampling handler type with its source and its language and where it came from, once both sampling extensions are created, then the rows `system_rows` returns asked for a hundred twice and for a million, then the refusal a seed gets from it with the line it points at, then the plan `system_time` gets, then what registering a method of your own over the built-in system handler prints with the rows that name and the built-in one return for the same seed, then the refusal a function that is not a sampling method gets, then the catalogue row of the new name with its arguments and return type, and the refusal that name gets once its function is dropped.
+
+        Record in `wrapper.txt` the wrapper with its handler and its validator, then the server with its owner and wrapper and options, then the user mapping with its local role and options, then both foreign tables with their kind and pages and tuples and access method, then the plan an equality gets with the SQL the wrapper wrote, and the plan a cast under a like gets. The far end is a schema called `remote` in the same cluster, holding five thousand orders over five hundred customers, reached through a loopback server and imported into `public`.
+
+        Record in `pushdown.txt` the plan a count gets, then the plan a grouping with a sum and an ordering and a limit gets, then the join plan once both foreign tables are analyzed, then a count through the wrapper beside the cached connection with its server and remote user and validity and whether it is used in a transaction and whether it is closed, then the refusal an insert gets once the server is told it is not updatable, and the rows the table still holds.
+      folder: /home/learner/lab/exam-m58/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m58/three
+        cd /home/learner/lab/exam-m58/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f sample.txt extensions.txt wrapper.txt pushdown.txt initdb.log lab.log recover.log e4.db e4.db-journal e4.db-wal e4.db-shm
+        mysql learner -N -e "drop table if exists ml" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists il" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ix" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ixh" > /dev/null 2>&1 || true
+      hints:
+        - 'A sample is only reproducible with REPEATABLE, and the page a row sits on is the first field of its ctid'
+        - 'A sampling method is a function returning the handler type, and so is the input function of the type itself'
+        - 'The far end of a loopback server is the cluster you are running in, so its host is the folder holding the socket'
+        - 'The connection cache belongs to one backend, so ask for it in the same psql invocation that used the wrapper'
+      checks:
+        - name: "the two built-in sampling methods"
+          run: cd /home/learner/lab/exam-m58/three && test -s sample.txt && cat sample.txt
+          expect: |
+            6125|100000|636
+            10547|11304|7721
+            10048|9952|10094
+            system|813|5
+            bernoulli|1009|510
+            96|157
+            329|157
+            0|100000|100000
+            Aggregate
+              ->  Sample Scan on t
+                    Sampling: system ('10'::real) REPEATABLE ('1'::double precision)
+            Aggregate
+              ->  Sample Scan on t
+                    Sampling: system ('10'::real)
+        - name: "two methods from extensions and one of your own"
+          run: cd /home/learner/lab/exam-m58/three && test -s extensions.txt && cat extensions.txt
+          expect: |
+            bernoulli|tsm_bernoulli_handler|internal|in the server
+            system|tsm_system_handler|internal|in the server
+            system_rows|tsm_system_rows_handler|c|tsm_system_rows
+            system_time|tsm_system_time_handler|c|tsm_system_time
+            tsm_handler_in|tsm_handler_in|internal|in the server
+            100|100|100000
+            ERROR:  tablesample method system_rows does not support REPEATABLE
+            LINE 1: select count(*) from t tablesample system_rows (100) repeata...
+                                                       ^
+            Aggregate
+              ->  Sample Scan on t
+                    Sampling: system_time ('10'::double precision)
+            CREATE FUNCTION
+            10547|10547
+            ERROR:  tablesample method length does not exist
+            LINE 1: select count(*) from t tablesample length (10)
+                                                       ^
+            mysample|internal|tsm_handler
+            ERROR:  tablesample method mysample does not exist
+            LINE 1: select count(*) from t tablesample mysample (10) repeatable ...
+                                                       ^
+        - name: "the four objects and the SQL the wrapper wrote"
+          run: cd /home/learner/lab/exam-m58/three && test -s wrapper.txt && cat wrapper.txt
+          expect: |
+            postgres_fdw|postgres_fdw_handler|postgres_fdw_validator
+            loopback|learner|postgres_fdw|{host=/home/learner/lab/exam-m58/three,port=6125,dbname=postgres}
+            learner|loopback|{user=learner}
+            customers|f|0|-1|0
+            orders|f|0|-1|0
+            Foreign Scan on public.orders
+              Output: id, amount
+              Remote SQL: SELECT id, amount FROM remote.orders WHERE ((id = 42))
+            Foreign Scan on public.orders
+              Output: id
+              Filter: ((orders.amount)::text ~~ '9%'::text)
+              Remote SQL: SELECT id, amount FROM remote.orders
+        - name: "what else the wrapper took, and what it refused"
+          run: cd /home/learner/lab/exam-m58/three && test -s pushdown.txt && cat pushdown.txt
+          expect: |
+            Foreign Scan
+              Output: (count(*))
+              Relations: Aggregate on (public.orders)
+              Remote SQL: SELECT count(*) FROM remote.orders
+            Foreign Scan
+              Output: customer, (sum(amount))
+              Relations: Aggregate on (public.orders)
+              Remote SQL: SELECT customer, sum(amount) FROM remote.orders GROUP BY 1 ORDER BY sum(amount) DESC NULLS FIRST LIMIT 5::bigint
+            Foreign Scan
+              Output: o.id
+              Relations: (public.orders o) INNER JOIN (public.customers c)
+              Remote SQL: SELECT r1.id FROM (remote.orders r1 INNER JOIN remote.customers r2 ON (((r1.customer = r2.id)) AND ((r1.id < 10))))
+            5000
+            loopback|learner|t|f|
+            ERROR:  foreign table "orders" does not allow inserts
+            5000
+      solution: |
+        cd /home/learner/lab/exam-m58/three
+        W=/home/learner/lab/exam-m58/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 6125" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6125 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 6125 -d postgres"
+        $Q -q -c "create table t (id int primary key, v int, label text)"
+        $Q -q -c "insert into t select i, i % 100, 'row ' || i from generate_series(1, 100000) as i"
+        $Q -q -c "analyze t"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from t) as rows_in_t, pg_relation_size('t') / 8192 as heap_pages" >> sample.txt
+        $Q -tAc "select (select count(*) from t tablesample system (10) repeatable (1)) as seed_1, (select count(*) from t tablesample system (10) repeatable (2)) as seed_2, (select count(*) from t tablesample system (10) repeatable (3)) as seed_3" >> sample.txt
+        $Q -tAc "select (select count(*) from t tablesample bernoulli (10) repeatable (1)) as seed_1, (select count(*) from t tablesample bernoulli (10) repeatable (2)) as seed_2, (select count(*) from t tablesample bernoulli (10) repeatable (3)) as seed_3" >> sample.txt
+        $Q -tAc "select 'system' as method, count(*) as rows, count(distinct (ctid::text::point)[0]) as pages_touched from t tablesample system (1) repeatable (7) union all select 'bernoulli', count(*), count(distinct (ctid::text::point)[0]) from t tablesample bernoulli (1) repeatable (7)" >> sample.txt
+        $Q -tAc "select (ctid::text::point)[0]::int as page, count(*) as rows_taken from t tablesample system (0.5) repeatable (3) group by 1 order by 1" >> sample.txt
+        $Q -tAc "select (select count(*) from t tablesample system (0) repeatable (1)) as none_at_all, (select count(*) from t tablesample system (100) repeatable (1)) as all_of_it, (select count(*) from t tablesample bernoulli (100) repeatable (1)) as all_of_it_again" >> sample.txt
+        $Q -tc "explain (costs off) select count(*) from t tablesample system (10) repeatable (1)" | grep -vE "^$" | sed -E "s/^ //" >> sample.txt
+        $Q -tc "explain (costs off) select count(*) from t tablesample system (10)" | grep -vE "^$" | sed -E "s/^ //" >> sample.txt
+        $Q -q -c "create extension tsm_system_rows" -c "create extension tsm_system_time"
+        $Q -tAc "select p.proname, p.prosrc, l.lanname, coalesce(e.extname, 'in the server') as comes_from from pg_proc p join pg_language l on l.oid = p.prolang left join pg_depend d on d.objid = p.oid and d.deptype = 'e' left join pg_extension e on e.oid = d.refobjid where p.prorettype = 'tsm_handler'::regtype order by p.proname" >> extensions.txt
+        $Q -tAc "select (select count(*) from t tablesample system_rows (100)) as first_call, (select count(*) from t tablesample system_rows (100)) as second_call, (select count(*) from t tablesample system_rows (1000000)) as more_than_the_table" >> extensions.txt
+        $Q -tAc "select count(*) from t tablesample system_rows (100) repeatable (1)" >> extensions.txt 2>&1
+        $Q -tc "explain (costs off) select count(*) from t tablesample system_time (10)" | grep -vE "^$" | sed -E "s/^ //" >> extensions.txt
+        $Q -tAc "create function mysample(internal) returns tsm_handler as 'tsm_system_handler' language internal" >> extensions.txt 2>&1
+        $Q -tAc "select (select count(*) from t tablesample mysample (10) repeatable (1)) as the_new_name, (select count(*) from t tablesample system (10) repeatable (1)) as the_built_in" >> extensions.txt
+        $Q -tAc "select count(*) from t tablesample length (10)" >> extensions.txt 2>&1
+        $Q -tAc "select proname, pg_get_function_identity_arguments(oid) as arguments, prorettype::regtype as returns from pg_proc where proname = 'mysample'" >> extensions.txt
+        $Q -q -c "drop function mysample(internal)"
+        $Q -tAc "select count(*) from t tablesample mysample (10) repeatable (1)" >> extensions.txt 2>&1
+        $Q -q -c "create extension postgres_fdw"
+        $Q -q -c "create schema remote"
+        $Q -q -c "create table remote.orders (id int primary key, customer int, amount numeric(10,2))"
+        $Q -q -c "insert into remote.orders select i, i % 500, (i % 977) + 0.5 from generate_series(1, 5000) as i"
+        $Q -q -c "create table remote.customers (id int primary key, name text)"
+        $Q -q -c "insert into remote.customers select i, 'customer ' || i from generate_series(0, 499) as i"
+        $Q -q -c "analyze remote.orders" -c "analyze remote.customers"
+        $Q -q -c "create server loopback foreign data wrapper postgres_fdw options (host '$W', port '6125', dbname 'postgres')"
+        $Q -q -c "create user mapping for learner server loopback options (user 'learner')"
+        $Q -q -c "import foreign schema remote limit to (orders, customers) from server loopback into public"
+        $Q -tAc "select fdwname, fdwhandler::regproc as handler, fdwvalidator::regproc as validator from pg_foreign_data_wrapper order by fdwname" >> wrapper.txt
+        $Q -tAc "select s.srvname, s.srvowner::regrole as owner, f.fdwname, s.srvoptions from pg_foreign_server s join pg_foreign_data_wrapper f on f.oid = s.srvfdw order by 1" >> wrapper.txt
+        $Q -tAc "select u.umuser::regrole as local_role, s.srvname, u.umoptions from pg_user_mapping u join pg_foreign_server s on s.oid = u.umserver" >> wrapper.txt
+        $Q -tAc "select relname, relkind, relpages, reltuples, relam from pg_class where relnamespace = 'public'::regnamespace and relkind = 'f' order by relname" >> wrapper.txt
+        $Q -tc "explain (verbose, costs off) select id, amount from orders where id = 42" | grep -vE "^$" | sed -E "s/^ //" >> wrapper.txt
+        $Q -tc "explain (verbose, costs off) select id from orders where amount::text like '9%'" | grep -vE "^$" | sed -E "s/^ //" >> wrapper.txt
+        $Q -tc "explain (verbose, costs off) select count(*) from orders" | grep -vE "^$" | sed -E "s/^ //" >> pushdown.txt
+        $Q -tc "explain (verbose, costs off) select customer, sum(amount) from orders group by customer order by 2 desc limit 5" | grep -vE "^$" | sed -E "s/^ //" >> pushdown.txt
+        $Q -q -c "analyze orders" -c "analyze customers"
+        $Q -tc "explain (verbose, costs off) select o.id from orders o join customers c on c.id = o.customer where o.id < 10" | grep -vE "^$" | sed -E "s/^ //" >> pushdown.txt
+        $Q -tA -c "select count(*) as rows_through_the_wrapper from orders" -c "select server_name, user_name, valid, used_in_xact, closed from postgres_fdw_get_connections()" >> pushdown.txt
+        $Q -q -c "alter server loopback options (add updatable 'false')"
+        $Q -tAc "insert into orders values (99999, 1, 1.00)" >> pushdown.txt 2>&1
+        $Q -tAc "select count(*) as rows_through_the_wrapper from orders" >> pushdown.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-am-generic-wal-unlogged-and-the-other-engines
+      title: Generic WAL, an unlogged index, the minimal level and the other engines
+      goal: |
+        Work in `/home/learner/lab/exam-m58/four`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 6126 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end. Install `bloom` and `pg_walinspect`, make a table `t` of five thousand rows with a bloom index over two of its columns and a table `s` of five thousand rows with an ordinary index over one, so that the two methods can be read side by side.
+
+        Record in `wal.txt` the port and how many resource managers the build has with how many are built in and how many are not, then the id and name of the two that are not a storage structure, then the bloom method with its handler and type and extension, then the Generic record one row writes after a checkpoint with its lengths, then both block references of that record with their fork and block and data length and image length and flags, then the record a second row writes with its lengths and the one block reference it has, then the records one row into each table writes with their description and whether it is null and their main data, and the records a hundred rows write by resource manager with their count and bytes.
+
+        Record in `unlogged.txt` the records an unlogged table with a bloom index of its own writes by resource manager, then all four relations with their persistence and kind and bytes, then the rows both tables hold, then the four lines recovery prints after an immediate stop with the log position masked, then the rows both tables hold afterwards, then the bytes both bloom indexes hold, then the WAL level and the senders after a restart at the minimal level, then the records a table created and filled and indexed in one transaction writes, and the bytes the new index holds with its rows.
+
+        Record in `mysql.txt` five engines of the other server with their support and transactions and savepoints, then the four redo and binary log variables, then the rows a MyISAM table and an InnoDB table have after a rollback, then how many log metrics that engine has, then the index types a request for a hash index really gets on a table of that engine and on an in memory one, then the refusal a method name the parser does not know gets, and how many of your tables are left.
+
+        Record in `sqlite.txt` the journal mode a new file has, then its index list and the extended information of its index, then the plans an equality and an ordering get, then the refusal an index naming a method gets and the refusal a sample gets, then every object a full text table creates, then the mode and the files WAL mode makes with what a truncating checkpoint returns, and how many index modules are compiled in.
+      folder: /home/learner/lab/exam-m58/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m58/four
+        cd /home/learner/lab/exam-m58/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f wal.txt unlogged.txt mysql.txt sqlite.txt initdb.log lab.log recover.log e4.db e4.db-journal e4.db-wal e4.db-shm
+        mysql learner -N -e "drop table if exists ml" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists il" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ix" > /dev/null 2>&1 || true
+        mysql learner -N -e "drop table if exists ixh" > /dev/null 2>&1 || true
+      hints:
+        - 'Capture the log position before each write and read the window between it and the current position'
+        - 'A deliberate crash is an immediate stop, and the lines recovery prints carry a position that moves'
+        - 'Read the MySQL server with show variables and select, never with set global or set persist, and drop what you make'
+        - 'The journal mode of a new SQLite file is delete, and asking for WAL makes two more files beside it'
+      checks:
+        - name: "the resource managers and what a Generic record carries"
+          run: cd /home/learner/lab/exam-m58/four && test -s wal.txt && cat wal.txt
+          expect: |
+            6126|22|22|0
+            20|Generic
+            21|LogicalMessage
+            bloom|blhandler|i|bloom
+            Generic|Generic|8302|0|8240
+            0|0|0|0|8192|{APPLY}
+            1|0|11|0|48|{HAS_HOLE,APPLY}
+            Generic|Generic|74|0|0
+            0|11|30|0
+            Btree|INSERT_LEAF|off: 22|f|2
+            Generic|Generic||t|0
+            Generic|100|7406
+            Heap|100|6700
+            Transaction|1|34
+        - name: "an unlogged index, a crash and the one exemption"
+          run: cd /home/learner/lab/exam-m58/four && test -s unlogged.txt && cat unlogged.txt
+          expect: |
+            Btree|46
+            Heap|7
+            Storage|2
+            t|p|r|229376
+            t_bloom|p|i|98304
+            u|u|r|98304
+            u_bloom|u|i|49152
+            2100|5103
+            LOG:  database system was not properly shut down; automatic recovery in progress
+            LOG:  redo starts at LSN
+            LOG:  redo done at LSN
+            LOG:  database system is ready to accept connections
+            0|5103
+            t_bloom|98304
+            u_bloom|8192
+            minimal|0
+            Btree|46
+            Heap|7
+            Storage|2
+            90112|5000
+        - name: "a log per storage engine"
+          run: cd /home/learner/lab/exam-m58/four && test -s mysql.txt && cat mysql.txt
+          expect: |
+            engine	support	transactions	savepoints
+            CSV	YES	NO	NO
+            FEDERATED	NO	NULL	NULL
+            InnoDB	DEFAULT	YES	YES
+            MEMORY	YES	NO	NO
+            MyISAM	YES	NO	NO
+            Variable_name	Value
+            innodb_doublewrite	ON
+            innodb_flush_log_at_trx_commit	1
+            innodb_redo_log_capacity	33554432
+            log_bin	ON
+            rows_after_a_rollback
+            2
+            rows_after_a_rollback
+            0
+            53
+            ix_v	BTREE
+            PRIMARY	BTREE
+            PRIMARY	HASH
+            ERROR 1064 (42000) at line 1: You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'brin' at line 1
+            0
+        - name: "a journal in the file format"
+          run: cd /home/learner/lab/exam-m58/four && test -s sqlite.txt && cat sqlite.txt
+          expect: |
+            delete
+            0|a_v|0|c|0
+            0|1|v|0|BINARY|1
+            1|-1||0|BINARY|0
+            QUERY PLAN
+            `--SEARCH a USING COVERING INDEX a_v (v=?)
+            QUERY PLAN
+            `--SCAN a USING COVERING INDEX a_v
+            Error: in prepare, near "using": syntax error
+              create index a_bad on a using btree (v)
+                                      ^--- error here
+            Error: in prepare, near "system": syntax error
+              select * from a tablesample system (10)
+                            error here ---^
+            a|table
+            a_v|index
+            ft|table
+            ft_config|table
+            ft_content|table
+            ft_data|table
+            ft_docsize|table
+            ft_idx|table
+            sqlite_stat1|table
+            wal
+            e4.db
+            0|0|0
+            5
+      solution: |
+        cd /home/learner/lab/exam-m58/four
+        W=/home/learner/lab/exam-m58/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 6126" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6126 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 6126 -d postgres"
+        $Q -q -c "create extension bloom" -c "create extension pg_walinspect"
+        $Q -q -c "create table t (id int, a int, b int)"
+        $Q -q -c "insert into t select i, i % 100, i % 7 from generate_series(1, 5000) as i"
+        $Q -q -c "create index t_bloom on t using bloom (a, b)"
+        $Q -q -c "create table s (id int, a int, b int)"
+        $Q -q -c "insert into s select i, i % 100, i % 7 from generate_series(1, 5000) as i"
+        $Q -q -c "create index s_btree on s (a)"
+        $Q -tAc "select current_setting('port') as the_port, count(*) as resource_managers, count(*) filter (where rm_builtin) as builtin, count(*) filter (where not rm_builtin) as custom from pg_get_wal_resource_managers()" >> wal.txt
+        $Q -tAc "select rm_id, rm_name from pg_get_wal_resource_managers() where rm_name in ('Generic', 'LogicalMessage') order by rm_id" >> wal.txt
+        $Q -tAc "select a.amname, a.amhandler::regproc as handler, a.amtype, e.extname from pg_am a join pg_depend d on d.objid = a.oid join pg_extension e on e.oid = d.refobjid where a.amname = 'bloom'" >> wal.txt
+        $Q -q -c "checkpoint"
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into t values (10001, 42, 3)"
+        $Q -tAc "select resource_manager, record_type, record_length, main_data_length, fpi_length from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager = 'Generic'" >> wal.txt
+        $Q -tAc "select block_id, relforknumber, relblocknumber, block_data_length, block_fpi_length, block_fpi_info from pg_get_wal_block_info('$SL', pg_current_wal_lsn()) where resource_manager = 'Generic' order by block_id" >> wal.txt
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into t values (10002, 42, 3)"
+        $Q -tAc "select resource_manager, record_type, record_length, main_data_length, fpi_length from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager = 'Generic'" >> wal.txt
+        $Q -tAc "select block_id, relblocknumber, block_data_length, block_fpi_length from pg_get_wal_block_info('$SL', pg_current_wal_lsn()) where resource_manager = 'Generic' order by block_id" >> wal.txt
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into t values (10003, 42, 3)" -c "insert into s values (10003, 42, 3)"
+        $Q -tAc "select resource_manager, record_type, description, description is null as description_is_null, main_data_length from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager in ('Generic', 'Btree') order by resource_manager" >> wal.txt
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "insert into t select 12000 + i, i % 100, i % 7 from generate_series(1, 100) as i"
+        $Q -tAc "select resource_manager, count(*) as records, sum(record_length) as bytes from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager in ('Generic', 'Heap', 'Transaction') group by 1 order by 1" >> wal.txt
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "create unlogged table u (id int, a int, b int)" -c "insert into u select i, i % 100, i % 7 from generate_series(1, 2100) as i" -c "create index u_bloom on u using bloom (a, b)"
+        $Q -tAc "select resource_manager, count(*) as records from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager in ('Generic', 'Btree', 'Heap', 'Storage') group by 1 order by 1" >> unlogged.txt
+        $Q -tAc "select relname, relpersistence, relkind, pg_relation_size(oid) as bytes from pg_class where relname in ('t', 't_bloom', 'u', 'u_bloom') order by relname" >> unlogged.txt
+        $Q -tAc "select (select count(*) from u) as rows_in_u, (select count(*) from t) as rows_in_t" >> unlogged.txt
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        pg_ctl -D pgd -l recover.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6126 -q && break; sleep 1; done
+        grep -E "not properly shut down|redo (starts|done)|ready to accept" recover.log | sed -E "s|at [0-9A-F]+/[0-9A-F]+|at LSN|; s| system usage.*$||" >> unlogged.txt
+        $Q -tAc "select (select count(*) from u) as rows_in_u, (select count(*) from t) as rows_in_t" >> unlogged.txt
+        $Q -tAc "select relname, pg_relation_size(oid) as bytes from pg_class where relname in ('u_bloom', 't_bloom') order by relname" >> unlogged.txt
+        printf '%s\n' "wal_level = minimal" "max_wal_senders = 0" >> pgd/postgresql.conf
+        pg_ctl -D pgd -m fast restart > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 6126 -q && break; sleep 1; done
+        $Q -tAc "select current_setting('wal_level') as wal_level, current_setting('max_wal_senders') as max_wal_senders" >> unlogged.txt
+        SL=$($Q -tAc "select pg_current_wal_lsn()")
+        $Q -q -c "begin; create table m (id int, a int, b int); insert into m select i, i % 100, i % 7 from generate_series(1, 5000) as i; create index m_bloom on m using bloom (a, b); commit"
+        $Q -tAc "select resource_manager, count(*) as records from pg_get_wal_records_info('$SL', pg_current_wal_lsn()) where resource_manager in ('Generic', 'Btree', 'Heap', 'Storage') group by 1 order by 1" >> unlogged.txt
+        $Q -tAc "select pg_relation_size('m_bloom') as m_bloom_bytes, (select count(*) from m) as rows_in_m" >> unlogged.txt
+        mysql learner -e "select engine, support, transactions, savepoints from information_schema.engines where engine in ('InnoDB', 'MyISAM', 'MEMORY', 'CSV', 'FEDERATED') order by engine" >> mysql.txt
+        mysql learner -e "show variables where variable_name in ('innodb_redo_log_capacity', 'innodb_doublewrite', 'innodb_flush_log_at_trx_commit', 'log_bin')" >> mysql.txt
+        mysql learner -e "create table ml (id int) engine=myisam" > /dev/null 2>&1
+        mysql learner -e "start transaction; insert into ml values (1), (2); rollback; select count(*) as rows_after_a_rollback from ml" >> mysql.txt 2>&1
+        mysql learner -e "create table il (id int) engine=innodb" > /dev/null 2>&1
+        mysql learner -e "start transaction; insert into il values (1), (2); rollback; select count(*) as rows_after_a_rollback from il" >> mysql.txt
+        mysql learner -N -e "select count(*) as log_metrics from information_schema.innodb_metrics where subsystem = 'log'" >> mysql.txt
+        mysql learner -N -e "create table ix (id int primary key, v int) engine = innodb" > /dev/null 2>&1
+        mysql learner -N -e "create index ix_v on ix (v) using hash; select index_name, index_type from information_schema.statistics where table_schema = 'learner' and table_name = 'ix' order by index_name" >> mysql.txt 2>&1
+        mysql learner -N -e "create table ixh (id int primary key, v int) engine = memory; select index_name, index_type from information_schema.statistics where table_schema = 'learner' and table_name = 'ixh'" >> mysql.txt 2>&1
+        mysql learner -N -e "create index ix_brin on ix (v) using brin" >> mysql.txt 2>&1
+        mysql learner -e "drop table ml; drop table il; drop table ix; drop table ixh" > /dev/null 2>&1
+        mysql learner -N -e "select count(*) as learner_tables_left from information_schema.tables where table_schema = 'learner'" >> mysql.txt
+        rm -f e4.db e4.db-journal e4.db-wal e4.db-shm
+        sqlite3 e4.db "create table a (id integer primary key, v int, body text); insert into a select value, value % 50, 'row ' || value from generate_series(1, 2000); create index a_v on a (v); analyze; select * from pragma_journal_mode" >> sqlite.txt
+        sqlite3 e4.db ".mode list" "pragma index_list(a)" "pragma index_xinfo(a_v)" >> sqlite.txt
+        sqlite3 e4.db "explain query plan select id from a where v = 7" "explain query plan select id from a order by v" >> sqlite.txt
+        sqlite3 e4.db "create index a_bad on a using btree (v)" >> sqlite.txt 2>&1
+        sqlite3 e4.db "select * from a tablesample system (10)" >> sqlite.txt 2>&1
+        sqlite3 e4.db "create virtual table ft using fts5(body); insert into ft values ('a line of text'); select name, type from sqlite_master order by name" >> sqlite.txt
+        printf '%s\n' "pragma journal_mode=wal;" ".shell ls e4.db*" "pragma wal_checkpoint(truncate);" | sqlite3 e4.db >> sqlite.txt
+        sqlite3 e4.db "select count(*) as index_modules from pragma_compile_options where compile_options like '%FTS%' or compile_options like '%RTREE%'" >> sqlite.txt
+        rm -f e4.db e4.db-journal e4.db-wal e4.db-shm
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd

@@ -1,0 +1,1619 @@
+id: the-planner-inside-exam
+title: "Exam: [[the-planner-inside]]"
+intro: |
+  Six lessons about the part of the server between your statement and its
+  rows. The first is the stages, a parser that knows the grammar and
+  nothing about your schema, an analyser that is the first stage to ask the
+  catalogue whether a name means anything, a rewriter that replaces a view
+  with its definition so that no view reaches the plan, a planner that
+  folds constants and so raises a division by zero before anything runs,
+  three settings that dump the tree of a stage into the log, and a plan
+  cache that builds five custom plans before it will consider a generic
+  one. The second is the statistics, seventeen columns a sample wrote down
+  and the arithmetic over them done by hand and checked against the
+  planner, a negative distinct count that is a fraction rather than a
+  count, a clamp that makes a value nobody has estimate one row rather
+  than none, buckets equal in rows and not in width, two conditions
+  multiplied as though they were independent and the extended statistics
+  object that is the fix when they are not, and a table nobody has
+  analyzed estimating thirteen rows whatever is really in it. The third is
+  the search, eight tables with forty thousand orders and a planner that
+  costs pairs and triples instead, two writings of one join that give one
+  plan because the from clause is not a hint, a collapse limit that turns
+  the written order back into the plan order, conditions the planner
+  derives for relations you never mentioned, a left join to a unique key
+  that it removes entirely, an outer join a condition turns into an inner
+  one, and a genetic algorithm past twelve relations whose seed is zero by
+  default. The fourth is the cost, five constants with a sequential page
+  read priced at one by definition, a scan of a hundred and twenty eight
+  pages and twenty thousand rows that comes to three hundred and twenty
+  eight by hand and by the planner, a startup cost and a total cost per
+  node and the limit that flips the choice between them, twenty four
+  settings that switch a path off so that the rejected paths can be priced
+  one at a time, a vacuum that buys an index only scan with no change to
+  the statistics, and two identical functions whose declared costs differ
+  by four orders of magnitude. The fifth is the executor, one question
+  asked of every node and answered by asking its children, a limit that
+  costs what it consumes and a sort that cannot answer until it has read
+  everything, loops that make an average of a row count, materialize and
+  memoize nodes that replay rather than re-read, an initplan that runs once
+  against a subplan that runs per row, and cursors that are a plan left
+  where the last fetch stopped, one of which refuses to go backwards and
+  says why. The sixth is the extension surface, a function pointer a loaded
+  library takes over against a path the planner costs like any other, three
+  preload settings that differ in who may set them and when, ninety one
+  libraries of which sixty are extensions, an explain option that exists
+  only while a module is loaded, a condition the planner hands to a wrapper
+  to evaluate at the other end, an index method that arrived with an
+  extension and won, and three hooks whose only record that they are
+  installed is a line in a file.
+
+  The questions are drawn from a pool, so two runs are not the same exam.
+  The practical half is four tasks, each in a cluster of its own on a port
+  of its own, which is also what makes the plans and the counters in them
+  the same on every run, and the last of them loads three modules into a
+  cluster at startup and then reads the same idea out of the other two
+  engines.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-pi-five-stages
+    question: "What are the stages a statement passes through in order?"
+    options:
+      - text: Parse, then analyse, then rewrite, then plan, then execute
+        correct: true
+      - Parse, then plan, then execute, with no separate analysis
+      - Analyse, then parse, then execute, then optimise
+      - Plan, then parse, then rewrite, then execute
+    explain: "Each stage hands a tree to the next one, and knowing which stage refused a statement tells you what the server had and had not worked out yet."
+  - id: e-pi-which-stage-keyword
+    question: "A misspelled keyword is refused by which stage?"
+    options:
+      - text: The parser, which knows the grammar and nothing about your schema
+        correct: true
+      - The analyser, because it looks up every name
+      - The planner, because it cannot cost an unknown statement
+      - The executor, when it tries to run the statement
+    explain: "A syntax error needs no catalogue at all, which is why the message carries a position rather than a relation name."
+  - id: e-pi-missing-table
+    question: "Which stage refuses a statement that names a table that does not exist?"
+    options:
+      - text: The analyser, which is where names are looked up in the catalogue
+        correct: true
+      - The parser, because the name is part of the grammar
+      - The planner, because it has no statistics for it
+      - The rewriter, because there is no rule for it
+    explain: "The parser builds a tree with the name in it and the analyser is the first stage that asks the catalogue whether the name means anything."
+  - id: e-pi-ungrouped-column
+    question: "Which stage reports that a column must appear in the GROUP BY clause?"
+    options:
+      - text: The analyser, because grouping is checked once the columns are known
+        correct: true
+      - The parser, since the grammar forbids it
+      - The planner, when it builds the aggregate node
+      - The executor, when it finds a row it cannot group
+    explain: "It is a semantic rule rather than a grammatical one, so it is checked by the stage that has already resolved the names."
+  - id: e-pi-plan-time-division
+    question: "Why does explain of a statement dividing a constant by zero raise an error?"
+    options:
+      - text: Constant folding evaluates it at plan time, so the division happens while planning
+        correct: true
+      - Explain always runs the statement to be sure it works
+      - The parser evaluates arithmetic in the grammar
+      - The rewriter replaces the expression with an error node
+    explain: "The same statement over a column plans fine and raises at run time, which is the difference between folding a constant and evaluating a row."
+  - id: e-pi-parse-tree-dump
+    question: "What do the three debug_print settings do?"
+    options:
+      - text: They write the tree of a given stage into the server log for every statement
+        correct: true
+      - They print the tree to the client instead of the result
+      - They turn on timing for each stage
+      - They enable the planner hook
+    explain: "They are a debugging aid that dumps the parse, rewritten and planned trees, which is the only way to see those trees without an extension."
+  - id: e-pi-commandtype
+    question: "In a parse tree dump, what does the commandType field say?"
+    options:
+      - text: Which kind of statement it is, with one for a select
+        correct: true
+      - How many stages the statement has passed
+      - Which lock mode the statement will take
+      - Which plan node the executor will use
+    explain: "It is the first field of the statement node, and it is how the later stages tell a select from an insert without re-reading the text."
+  - id: e-pi-rtekind
+    question: "What is a range table entry?"
+    options:
+      - text: One entry per relation the statement refers to, with its kind recorded
+        correct: true
+      - The list of rows a scan will return
+      - The list of statistics the planner read
+      - The lock table entry a statement holds
+    explain: "The plan refers to relations by their index in that list, which is why an explain option that prints the range table is the only way to see it."
+  - id: e-pi-view-rewrite
+    question: "What does the rewriter do with a select from a view?"
+    options:
+      - text: It replaces the reference with the view definition, so the plan has no view in it
+        correct: true
+      - It plans the view separately and joins the result
+      - It executes the view and stores the rows
+      - It refuses the statement unless the view is materialized
+    explain: "A view is one row in the rule catalogue, and the rewriter is the stage that applies it."
+  - id: e-pi-do-also
+    question: "What does a rule with the do also form produce?"
+    options:
+      - text: A statement for the original action and one for the rule action
+        correct: true
+      - Only the rule action, with the original thrown away
+      - A trigger that fires after the statement
+      - An error, because only do instead is supported
+    explain: "That is why reading the rewritten tree of such a statement shows two actions rather than one."
+  - id: e-pi-plan-cache-five
+    question: "After how many executions does a prepared statement consider a generic plan?"
+    options:
+      - text: After five custom plans, which is when it has an average cost to compare against
+        correct: true
+      - Immediately, on the first execution
+      - After one hundred executions
+      - Never, unless the mode is forced
+    explain: "The counters in the prepared statements view are how you watch it happen."
+  - id: e-pi-generic-plan-marker
+    question: "How can you tell a generic plan from a custom one in explain output?"
+    options:
+      - text: A generic plan shows the parameter marker where a custom plan shows the value
+        correct: true
+      - A generic plan has no costs
+      - A generic plan is printed in a different order
+      - There is no way to tell them apart
+    explain: "The marker is the whole point, because a generic plan was built without knowing the value."
+  - id: e-pi-plan-cache-mode
+    question: "What does the plan cache mode setting let you do?"
+    options:
+      - text: Force every execution to use a generic plan or a custom one
+        correct: true
+      - Clear the plan cache of every session
+      - Raise the number of plans a session may cache
+      - Turn the plan cache off entirely
+    explain: "It is the way to measure what each kind of plan costs rather than waiting for the sixth execution."
+  - id: e-pi-prepared-scope
+    question: "What happens to a prepared statement when the session ends?"
+    options:
+      - text: It is gone, because the cache belongs to the backend process
+        correct: true
+      - It stays until it is deallocated by any session
+      - It is written to the catalogue and survives a restart
+      - It is shared with every other session immediately
+    explain: "A second session sees no prepared statements at all, which is what makes them unusable as a cross session feature."
+  - id: e-pi-cached-plan-type
+    question: "What does the error about a cached plan not changing its result type mean?"
+    options:
+      - text: The table changed shape, so the plan the session cached can no longer be used
+        correct: true
+      - The parameter types of the statement were wrong
+      - Two sessions prepared the same name
+      - The plan cache ran out of memory
+    explain: "A column added to a table invalidates a plan that selected every column, and the session is told rather than being given the wrong shape."
+  - id: e-pi-stage-timers
+    question: "What do the log stats settings for each stage report?"
+    options:
+      - text: How long each stage took and how much work it did, written to the log
+        correct: true
+      - The plan each stage produced
+      - The number of rows each stage estimated
+      - Which extensions each stage loaded
+    explain: "A statement that creates a table produces no planner report at all, which is one way to see which stages a statement really used."
+  - id: e-pi-ndistinct-negative
+    question: "What does a distinct count of minus one mean in the statistics view?"
+    options:
+      - text: Every value is distinct, expressed as a fraction of the table rather than a count
+        correct: true
+      - The column has never been analyzed
+      - The column holds only nulls
+      - The planner could not compute it
+    explain: "A negative number is a fraction of the row count, which stays correct as the table grows."
+  - id: e-pi-clamp-one-row
+    question: "Why does an equality against a value that is not in the table estimate one row?"
+    options:
+      - text: Every estimate is clamped to at least one row, because a zero makes everything above it free
+        correct: true
+      - The planner always adds one row for safety
+      - There is one row with a null in that column
+      - The histogram has a bucket for unknown values
+    explain: "A plan chosen on the strength of a zero cost is a plan chosen for the wrong reason."
+  - id: e-pi-leftover-selectivity
+    question: "How is the estimate computed for a value the common value list does not name?"
+    options:
+      - text: What is left over after the named frequencies, divided by the number of values the list does not name
+        correct: true
+      - One divided by the number of rows
+      - The frequency of the rarest named value
+      - Half a per cent of the table, as a default
+    explain: "That formula reduces to one over the distinct count for a column with no list at all."
+  - id: e-pi-histogram-equal
+    question: "What is equal about the buckets of a histogram?"
+    options:
+      - text: Each one holds the same number of rows, so the widths differ
+        correct: true
+      - Each one covers the same range of values
+      - Each one holds the same number of distinct values
+      - Each one is the same number of bytes
+    explain: "That is why a range estimate is counting buckets and then interpolating inside the one the value falls into."
+  - id: e-pi-mcv-histogram-overlap
+    question: "Can a value appear in both the common value list and the histogram?"
+    options:
+      - text: No, a value in the list is excluded from the histogram, so the two can be added
+        correct: true
+      - Yes, which is why estimates are sometimes doubled
+      - Only for text columns
+      - Only when the statistics target is raised
+    explain: "Keeping them disjoint is what makes the arithmetic over both of them correct."
+  - id: e-pi-correlation
+    question: "What does the correlation statistic change?"
+    options:
+      - text: The cost of an index scan, rather than any row estimate
+        correct: true
+      - The selectivity of an equality
+      - The number of buckets in the histogram
+      - Whether a column gets a common value list
+    explain: "It is the one number in the view about cost rather than rows, and it is why an index on a correlated column wins ranges an uncorrelated one loses."
+  - id: e-pi-two-conditions
+    question: "How are two conditions on different columns combined?"
+    options:
+      - text: Their selectivities are multiplied, which is correct only if they are independent
+        correct: true
+      - The smaller of the two is used
+      - They are added together
+      - The planner takes the average of the two
+    explain: "Two columns that are copies of each other are the common real case where the multiplication is wrong, and it is wrong in the dangerous direction."
+  - id: e-pi-dependency-one
+    question: "What does a functional dependency of one between two columns tell the planner?"
+    options:
+      - text: The first column completely determines the second, so the second condition adds nothing
+        correct: true
+      - The two columns are unique together
+      - The two columns have the same number of distinct values
+      - The columns are stored in the same page order
+    explain: "That is what an extended statistics object of the dependencies kind collects, and it is the fix for a correlated pair."
+  - id: e-pi-ndistinct-kind
+    question: "What question does the distinct count kind of extended statistics answer?"
+    options:
+      - text: How many distinct combinations of the listed columns exist
+        correct: true
+      - How many nulls the combination has
+      - Which of the columns determines the other
+      - How wide the combination is on disk
+    explain: "A grouping over several columns needs exactly that number, and per column counts multiplied together overestimate it."
+  - id: e-pi-statistics-target
+    question: "What does the statistics target control?"
+    options:
+      - text: How many entries the common value list and the histogram hold
+        correct: true
+      - How many rows analyze reads
+      - How often autovacuum analyzes the table
+      - Whether extended statistics are collected
+    explain: "It can be set per column, and a coarse histogram describes a uniform column just as well as a fine one."
+  - id: e-pi-stale-scaling
+    question: "A table doubles in size with no analyze. What does the planner do?"
+    options:
+      - text: It scales the stale rows per page up to the file size it sees now
+        correct: true
+      - It uses the stale row count unchanged
+      - It refuses to plan until analyze runs
+      - It assumes ten pages of rows
+    explain: "Half the estimate being wrong rather than all of it is why a growing table degrades gradually."
+  - id: e-pi-never-analyzed
+    question: "What estimate does an equality get on a table nobody has analyzed?"
+    options:
+      - text: Thirteen rows, from a default size of ten pages and a default selectivity of half a per cent
+        correct: true
+      - One row, because of the clamp
+      - The real row count, because the planner asks the file
+      - Zero rows, until analyze runs
+    explain: "That is the state a table is in after a bulk load, which is why a load script should end with an analyze."
+  - id: e-pi-join-selectivity
+    question: "How is the selectivity of an equality between two columns estimated?"
+    options:
+      - text: One over the larger of the two distinct counts
+        correct: true
+      - One over the product of the two distinct counts
+      - One over the number of rows in the smaller table
+      - The average of the two null fractions
+    explain: "The row estimate is then the product of the two row counts times that selectivity."
+  - id: e-pi-expression-index
+    question: "Why can an index on an expression improve a plan that does not use the index?"
+    options:
+      - text: It gives analyze somewhere to keep statistics about the expression
+        correct: true
+      - It forces the planner to evaluate the expression once
+      - It adds a column to the table
+      - It raises the statistics target of the table
+    explain: "Without it the planner applies its default guess for an unknown expression, which is usually far from the truth."
+  - id: e-pi-estimate-vs-actual
+    question: "What does a plan whose estimates match its actual row counts tell you?"
+    options:
+      - text: The planner had the facts, whether or not the plan was fast
+        correct: true
+      - The plan is the fastest one available
+      - The statistics target is high enough
+      - The table has just been vacuumed
+    explain: "When the two are a thousand times apart the fix is upstream in the statistics rather than in the plan."
+  - id: e-pi-null-frac
+    question: "Where do nulls appear in the per column statistics?"
+    options:
+      - text: In a column of their own, and every other estimate is computed over the rows that are not null
+        correct: true
+      - As one entry in the common value list
+      - As the first bucket of the histogram
+      - They are not recorded at all
+    explain: "That is why a null fraction has to be applied separately when you do the arithmetic by hand."
+  - id: e-pi-left-deep-count
+    question: "How many left deep join orders do eight tables have?"
+    options:
+      - text: Forty thousand three hundred and twenty, which is eight factorial
+        correct: true
+      - Eight, one per table
+      - Two to the eighth, which is two hundred and fifty six
+      - Sixty four, which is eight squared
+    explain: "The count of plans of every shape grows much faster still, which is why the planner searches rather than enumerates."
+  - id: e-pi-dynamic-programming
+    question: "How does the planner search join orders?"
+    options:
+      - text: Bottom up, costing every single relation then every pair then every triple built from the pairs
+        correct: true
+      - Top down, splitting the set of relations in half
+      - By trying the written order first and stopping if it is cheap enough
+      - By sampling orders at random until the cost stops improving
+    explain: "A sub problem solved once is reused everywhere it appears, which brings the work down to something like two to the number of relations."
+  - id: e-pi-written-order
+    question: "What do two identical plans for a join written in two orders prove?"
+    options:
+      - text: The order of the tables in the from clause is not a hint
+        correct: true
+      - The planner caches plans by their text
+      - The two writings are different statements with the same cost
+      - The rewriter normalises the from clause alphabetically
+    explain: "Both writings are flattened into the same set of relations and conditions before the search begins."
+  - id: e-pi-collapse-one
+    question: "What does a join collapse limit of one do?"
+    options:
+      - text: Nothing is flattened, so the join tree you wrote is the join order you get
+        correct: true
+      - It turns the genetic optimizer on
+      - It limits the plan to one join node
+      - It makes the planner consider only one order per pair
+    explain: "It is the way to pin an order you know is right, and the way to cut planning time on a query with thirty joins."
+  - id: e-pi-from-collapse
+    question: "Which collapse does the from collapse limit govern?"
+    options:
+      - text: Pulling a subquery in the from clause up into the outer join problem
+        correct: true
+      - Flattening explicit join syntax
+      - Merging two common table expressions
+      - Collapsing a union into an append
+    explain: "With it at one the subquery is planned as a join problem of its own and then joined to the outer relation."
+  - id: e-pi-equivalence-class
+    question: "Why does one condition written on one table become a condition on three?"
+    options:
+      - text: The join conditions say the columns are equal, so a constant equal to one is equal to all
+        correct: true
+      - The rewriter copies every condition to every relation
+      - The executor pushes the filter down at run time
+      - Three copies of the condition make the estimate more accurate
+    explain: "The planner keeps sets of expressions it knows to be equal, and distributing a constant to every member is what makes the search useful."
+  - id: e-pi-join-removal
+    question: "What makes it legal to remove a left join?"
+    options:
+      - text: The right side is unique on the join key and no column of it is selected
+        correct: true
+      - The right side has fewer rows than the left
+      - The join has no condition on the nullable side
+      - The right side is a view
+    explain: "Such a join can neither change the number of rows nor contribute a column, so there is nothing for it to do."
+  - id: e-pi-outer-to-inner
+    question: "Why does a left join with a condition on the nullable side plan as an inner join?"
+    options:
+      - text: A null extended row fails the condition, so no such row can survive
+        correct: true
+      - The rewriter rejects outer joins with conditions
+      - The planner prefers hash joins to nested loops
+      - An outer join cannot be hashed at all
+    explain: "It is the most common accidental outer join in real queries, and turning it into an inner one frees the planner to reorder it."
+  - id: e-pi-anti-join
+    question: "Why is a negated exists a node of its own rather than a filter?"
+    options:
+      - text: The executor has to be able to stop looking as soon as it finds one match
+        correct: true
+      - The planner cannot estimate a filter on a subquery
+      - A filter cannot reference two relations
+      - The node exists only for compatibility with the standard
+    explain: "An anti join emits a row of the outer side exactly when the inner side has no match."
+  - id: e-pi-lateral
+    question: "What is the only legal plan for a lateral subquery that references the row beside it?"
+    options:
+      - text: A nested loop with that relation on the outside
+        correct: true
+      - A hash join with the subquery on the build side
+      - A merge join after sorting both sides
+      - A materialize node over the subquery
+    explain: "The planner is not choosing an order there, it is being told one."
+  - id: e-pi-constant-false
+    question: "What plan does a qualification that is constant and false get?"
+    options:
+      - text: A single node that produces no rows and reads no relations
+        correct: true
+      - A sequential scan with a filter that never passes
+      - An error at plan time
+      - An index scan over an empty range
+    explain: "It is the shape to recognise when a generated query with an impossible parameter returns instantly."
+  - id: e-pi-geqo-threshold
+    question: "When does the genetic optimizer take over?"
+    options:
+      - text: When the number of relations in one join problem reaches its threshold, twelve by default
+        correct: true
+      - When planning has already taken longer than one second
+      - When the statistics are missing
+      - When the join collapse limit is set to one
+    explain: "Past that point the exhaustive search would cost more than the plan is worth."
+  - id: e-pi-geqo-how
+    question: "What does the genetic optimizer actually do?"
+    options:
+      - text: It generates a population of random orders, costs them, breeds the cheap ones and mutates
+        correct: true
+      - It searches the same orders in a different sequence
+      - It asks the extended statistics which order to use
+      - It reads the order out of a cache of previous plans
+    explain: "It finds a good plan quickly and not the best one, and not the same one twice unless the seed is fixed."
+  - id: e-pi-geqo-seed
+    question: "What is the practical consequence of the genetic seed being zero by default?"
+    options:
+      - text: Two explains of the same large join can print different plans with nothing else changed
+        correct: true
+      - The genetic optimizer is effectively off
+      - Every session gets the same plan for the same statement
+      - The seed is recomputed once per day
+    explain: "Setting the seed to a fixed value is how you make a plan on a dozen joins stop changing for no reason."
+  - id: e-pi-mysql-straight
+    question: "How do you pin the written join order in MySQL?"
+    options:
+      - text: With the straight join keyword, which tells the optimizer to read the tables in the order written
+        correct: true
+      - By setting the join collapse limit to one
+      - By writing the join as a cross join
+      - There is no way to do it
+    explain: "Its search is greedy with pruning rather than exhaustive, but it reorders by default just as this server does."
+  - id: e-pi-sqlite-cross
+    question: "What does a cross join mean to SQLite?"
+    options:
+      - text: An instruction not to reorder across it, rather than different join semantics
+        correct: true
+      - A join with no condition, which is always a full product
+      - A hint to use the index on the left table
+      - Nothing, because that engine does not reorder joins
+    explain: "That engine adds one relation at a time by cheapest looking, and the keyword is its clearest way to turn the search off."
+  - id: e-pi-cost-unit
+    question: "What unit is a cost in?"
+    options:
+      - text: None, it is an abstract quantity with a sequential page read priced at one by definition
+        correct: true
+      - Milliseconds of expected run time
+      - Pages read from disk
+      - Rows the node will produce
+    explain: "Everything else in the model is priced relative to that one page read, which is why the numbers can be reproduced with a calculator."
+  - id: e-pi-random-page-cost
+    question: "What does the default random page cost of four say?"
+    options:
+      - text: That reading a page out of order is four times as expensive as reading the next one
+        correct: true
+      - That four pages are read ahead on every random access
+      - That a random read takes four milliseconds
+      - That four workers may read randomly at once
+    explain: "The ratio was chosen for spinning disks, and lowering it is the model statement that your storage is solid state."
+  - id: e-pi-seq-scan-arithmetic
+    question: "How is the cost of a sequential scan computed?"
+    options:
+      - text: The pages at the sequential page price plus the rows at the per row price
+        correct: true
+      - The rows at the per row price only
+      - The pages at the random page price plus one startup cost
+      - The width of the rows times the number of pages
+    explain: "For a table of a hundred and twenty eight pages and twenty thousand rows that is three hundred and twenty eight, exactly what explain prints."
+  - id: e-pi-startup-cost
+    question: "What is the startup cost of a node?"
+    options:
+      - text: What it costs before the node can return its first row
+        correct: true
+      - The cost of planning the node
+      - The cost of opening the relation
+      - The fixed overhead of the executor
+    explain: "A sort has a high one because it cannot answer at all until it has read every row, while an index scan only has to descend the tree."
+  - id: e-pi-limit-flip
+    question: "Why does a limit turn a sort into an index scan?"
+    options:
+      - text: A limit costs the startup cost of its input plus the fraction of the run cost it will consume
+        correct: true
+      - A limit forbids the sort node entirely
+      - An index scan is always cheaper than a sort
+      - The limit is pushed into the index as a range
+    explain: "A path expensive in total can be the right one when only the first few rows are wanted."
+  - id: e-pi-disabled-true
+    question: "What does a plan node marked as disabled mean?"
+    options:
+      - text: A path switched off by a setting was used anyway because there was no alternative
+        correct: true
+      - The node will not be executed
+      - The node was disabled by a hook
+      - The statistics for that relation are missing
+    explain: "This version counts disabled nodes and prefers the plan with fewer of them rather than inflating their cost."
+  - id: e-pi-enable-settings-use
+    question: "What are the enable settings actually useful for?"
+    options:
+      - text: Pricing the alternatives the planner rejected, one at a time
+        correct: true
+      - Tuning a production server for a workload
+      - Making a plan deterministic
+      - Turning off node types an old client cannot read
+    explain: "Switching one off and reading the new plan is how you learn what the planner would have done instead and what it thought that would cost."
+  - id: e-pi-bitmap-to-index
+    question: "Why does a lower random page cost turn a bitmap scan into a plain index scan?"
+    options:
+      - text: The thing the bitmap buys, avoiding random reads, is no longer worth buying
+        correct: true
+      - A bitmap scan cannot be used with a low random page cost
+      - The index becomes correlated
+      - The bitmap heap scan loses its recheck condition
+    explain: "The bitmap reads the index first and sorts the page numbers, which is only worth it when a random read is expensive."
+  - id: e-pi-visibility-map-cost
+    question: "What did the planner learn from a vacuum that changed an index only scan?"
+    options:
+      - text: That every page is known to be all visible, so the heap does not have to be visited
+        correct: true
+      - That the index is now correlated with the table
+      - That the row count has changed
+      - That the index has fewer pages
+    explain: "A table that is never vacuumed loses index only scans, which is how a plan can improve with no change to the statistics."
+  - id: e-pi-function-cost
+    question: "What do two identical functions with different declared costs tell you?"
+    options:
+      - text: The planner uses the number you wrote, because it cannot know anything about the body
+        correct: true
+      - The planner measures the function on the first call
+      - The declared cost is only a documentation comment
+      - A higher cost makes a function run more slowly
+    explain: "A cheap looking function that is really expensive gets evaluated on every row of the biggest relation in the query."
+  - id: e-pi-work-mem-sort
+    question: "How does the work memory setting change the cost of a sort?"
+    options:
+      - text: With too little memory the planner costs an external merge sort instead of one that fits
+        correct: true
+      - It changes the number of rows the sort expects
+      - It changes the startup cost only
+      - It has no effect on cost, only on execution
+    explain: "A plan costed for a quicksort that really did an external merge sort is a plan whose memory estimate was wrong."
+  - id: e-pi-parallel-setup
+    question: "Why does a small table get no parallel plan even when the size threshold is removed?"
+    options:
+      - text: Starting workers is priced at a thousand, which is more than the serial plan costs in total
+        correct: true
+      - Parallel plans need an index
+      - The planner only parallelises joins
+      - The table has to be analyzed twice first
+    explain: "Forking a process and attaching it to shared memory really is the dominant cost for a query that would take a few milliseconds."
+  - id: e-pi-gather-node
+    question: "What does the gather node in a parallel plan do?"
+    options:
+      - text: It collects the partial results of the workers for the node above it
+        correct: true
+      - It starts the workers and waits for all of them to finish
+      - It splits the table into equal ranges
+      - It combines partial aggregates into the final one
+    explain: "A finalize aggregate above it is what combines partial aggregates, which are two different jobs in the plan."
+  - id: e-pi-cost-settings-count
+    question: "How large is the cost model?"
+    options:
+      - text: About five constants for a scan, with eighteen settings that have cost in the name in all
+        correct: true
+      - Several hundred constants, one per node type
+      - One constant, the page cost
+      - It is learned from measurements rather than set by constants
+    explain: "Being small enough to hold in your head is what makes a cost worth arguing with."
+  - id: e-pi-mysql-cost-tables
+    question: "Where does MySQL keep its cost constants?"
+    options:
+      - text: In two real tables you can update, with a null value meaning the default is in force
+        correct: true
+      - In settings, exactly as this server does
+      - In the index catalogue, one per index
+      - They are compiled in and cannot be changed
+    explain: "Writing a row there and flushing the cache overrides the default, and the JSON form of explain prints one cost for the whole statement."
+  - id: e-pi-sqlite-stat1
+    question: "What is SQLite cost model?"
+    options:
+      - text: One number per index from analyze, the average rows per distinct value, and a choice between a lookup and a scan
+        correct: true
+      - The same page and row constants this server uses
+      - A measurement of the last run of the same statement
+      - A histogram per column built at analyze time
+    explain: "With no statistics at all it will use an index for an equality even when every row in the table has that value."
+  - id: e-pi-pull-model
+    question: "What does the executor ask a plan node for?"
+    options:
+      - text: Its next row, which the node answers by asking the same of its children
+        correct: true
+      - All of its rows at once
+      - Its cost, so the executor can choose a cheaper one
+      - The pages it intends to read
+    explain: "That design is the volcano or iterator model, and it is why a cancelled query has done exactly the work it had got through."
+  - id: e-pi-limit-consumed
+    question: "A limit of five over a sequential scan reports five rows for the scan. What happened to the rest?"
+    options:
+      - text: They were never read, because the scan was simply never asked again
+        correct: true
+      - They were read and discarded by the limit
+      - They were counted but not returned to the client
+      - They were buffered in the limit node
+    explain: "Nothing about the scan node knows there is a limit above it."
+  - id: e-pi-sort-blocks
+    question: "Why does the same limit read the whole table when the ordering needs a sort?"
+    options:
+      - text: A sort cannot answer its first request until it has seen every row
+        correct: true
+      - A limit is ignored when a sort is present
+      - The sort reads the table twice
+      - The planner removes the limit from the plan
+    explain: "The sort itself produces five rows and reports a top-N heapsort, which is it keeping a heap of five rather than sorting everything."
+  - id: e-pi-loops-average
+    question: "A node reports one row and ten loops. How many rows did it produce?"
+    options:
+      - text: Ten, because the row count is an average over the runs
+        correct: true
+      - One, because the loops are retries
+      - Eleven, the rows plus the loops
+      - It cannot be worked out from those two numbers
+    explain: "A plan that looks cheap can be a node with a small row count and a loops count of ten thousand."
+  - id: e-pi-materialize
+    question: "Why does a materialize node run ten times over a scan that ran once?"
+    options:
+      - text: It buffers its child output on the first pass and replays the buffer on every later one
+        correct: true
+      - It re-reads the table once per loop
+      - It is a cache keyed by the join parameter
+      - It runs once per worker
+    explain: "The join rescans a memory structure instead of the table, which is the whole purpose of the node."
+  - id: e-pi-memoize
+    question: "What do the hits and misses of a memoize node tell you?"
+    options:
+      - text: How many of its loops were answered from its cache rather than from the node under it
+        correct: true
+      - How many rows matched the join condition
+      - How many pages were found in the buffer cache
+      - How many times the plan was re-executed
+    explain: "A memoize is a materialize with a cache keyed by the parameter, which is why it reports a cache key as well."
+  - id: e-pi-initplan-subplan
+    question: "What is the difference between an initplan and a subplan?"
+    options:
+      - text: An initplan is evaluated once because it depends on nothing outside, a subplan runs per row
+        correct: true
+      - An initplan runs per row and a subplan once
+      - An initplan is a parallel worker and a subplan is not
+      - They are two names for the same node
+    explain: "A correlated subquery is a subplan, and its loops count is how you discover that an inner scan ran a million times."
+  - id: e-pi-rows-removed
+    question: "What does a rows removed by filter count far larger than the output count mean?"
+    options:
+      - text: The node did many comparisons to produce few rows, which is a node that wants an index
+        correct: true
+      - The filter is evaluated twice per row
+      - The statistics for the column are stale
+      - The rows were removed by a limit above
+    explain: "It is the first counter to look at when a plan is slower than it looks."
+  - id: e-pi-blocking-nodes
+    question: "Which of these buffers its whole input before returning a row?"
+    options:
+      - text: A hash aggregate, which builds its entire hash table first
+        correct: true
+      - A group aggregate reading sorted input
+      - An append
+      - A nested loop
+    explain: "Sorts, hash aggregates, hash joins on their build side, materialize nodes and materialized common table expressions are the blocking ones."
+  - id: e-pi-hashagg-batches
+    question: "What does a batches count above one on a hash aggregate mean?"
+    options:
+      - text: The hash table did not fit in memory, so it spilled and read its input again
+        correct: true
+      - The aggregate ran once per worker
+      - The input arrived in more than one append branch
+      - Two aggregates were computed in one pass
+    explain: "A value of one is the table fitting in memory in a single pass."
+  - id: e-pi-group-aggregate
+    question: "Why can a group aggregate return its first group early?"
+    options:
+      - text: It reads its input in order and emits a group as soon as the key changes
+        correct: true
+      - It estimates the group from the statistics
+      - It reads only the first page of the index
+      - It buffers the input but returns rows as it buffers
+    explain: "It is the streaming strategy, where the hash one is blocking."
+  - id: e-pi-projection
+    question: "What is the output line of a verbose plan node?"
+    options:
+      - text: The projection, the expressions the node evaluates against each row it produces
+        correct: true
+      - The rows the node will send to the client
+      - The columns the node reads from disk
+      - The order the rows come out in
+    explain: "The work of forming the output row happens per row per node, which is why two plans with identical shapes can differ in cost."
+  - id: e-pi-cursor-pull
+    question: "What is a cursor, in terms of the executor?"
+    options:
+      - text: A plan the executor has started and not finished, left where the last fetch stopped
+        correct: true
+      - A buffer of rows the server read ahead
+      - A snapshot of the result the server computed at declaration
+      - A prepared statement with a name
+    explain: "Nothing in the server reads ahead, which is why a cursor over a hundred million rows costs nothing until you fetch from it."
+  - id: e-pi-no-scroll
+    question: "Why does a cursor refuse a backward fetch unless it was declared with scroll?"
+    options:
+      - text: Not every plan can run in reverse, and buffering the result has to be asked for
+        correct: true
+      - Backward fetches are forbidden inside a transaction
+      - The snapshot does not allow reading a row twice
+      - Only a holdable cursor can go backwards
+    explain: "A hash aggregate has no meaningful reverse, so a cursor over one is forward only unless the option is given at declaration time."
+  - id: e-pi-with-hold
+    question: "What does a cursor declared with hold make the server do at commit?"
+    options:
+      - text: Run the plan to completion and keep the rows, because the snapshot dies with the transaction
+        correct: true
+      - Keep the transaction open until the cursor is closed
+      - Write the remaining rows to a temporary file lazily
+      - Re-plan the statement in the next transaction
+    explain: "A holdable cursor over a huge result is expensive at exactly the moment you commit."
+  - id: e-pi-serialize
+    question: "What does the serialize option of explain analyze measure?"
+    options:
+      - text: The work of turning the result into bytes for the client
+        correct: true
+      - The time spent writing the plan to the log
+      - The cost of serialising concurrent transactions
+      - The width of each row in the index
+    explain: "It is the one part of the cost of a query that happens outside the plan tree, and it matters when a query is fast and the response is slow."
+  - id: e-pi-hook-vs-scan
+    question: "What is the difference between a hook and a custom scan provider?"
+    options:
+      - text: A hook is a function pointer the server calls and sees every statement, a scan provider is a path the planner costs
+        correct: true
+      - A hook is written in SQL and a scan provider in C
+      - A hook is created with a statement and a scan provider is loaded from a file
+      - They are the same mechanism under two names
+    explain: "A hook can change behaviour you did not ask to change, which a custom scan cannot, because it only sees the relations it was asked about."
+  - id: e-pi-session-preload
+    question: "Which setting loads a library into every new session without a restart?"
+    options:
+      - text: The session preload list, which is read when a session starts
+        correct: true
+      - The local preload list, which only an ordinary user may set
+      - The shared preload list, which the postmaster reads at startup
+      - The dynamic library path
+    explain: "The shared one cannot be changed without restarting at all, and the local one is restricted to a small list of libraries."
+  - id: e-pi-control-file
+    question: "What does a library with no control file tell you?"
+    options:
+      - text: It is a hook module, so loading the library is the whole of the installation
+        correct: true
+      - It is an extension that has not been installed yet
+      - It was built for a different version of the server
+      - It can only be loaded by the postmaster
+    explain: "A control file is what makes a library an extension in the sense of something you create with a statement and that owns catalogue objects."
+  - id: e-pi-load-scope
+    question: "How long does a load of a library last?"
+    options:
+      - text: One session, because the library was loaded into that one backend process
+        correct: true
+      - Until the server is restarted
+      - Until the extension is dropped
+      - Forever, because it is recorded in the catalogue
+    explain: "That is why a hook which has to see every statement in the cluster cannot be installed that way."
+  - id: e-pi-new-settings
+    question: "A load adds thirteen settings in the middle of a session. What was written to the catalogue?"
+    options:
+      - text: Nothing, the module loader registers its settings in that process and that is all
+        correct: true
+      - One row per setting in the settings catalogue
+      - One row in the extension catalogue
+      - A row in the rule catalogue
+    explain: "The statement that did it is not DDL, and the next session sees none of those settings."
+  - id: e-pi-explain-option
+    question: "An explain option that was an error becomes valid after a load. What does that imply?"
+    options:
+      - text: The server has an explain hook, so output can be extended without patching anything
+        correct: true
+      - The option was always valid but hidden
+      - The load changed the grammar of the parser
+      - Explain options are stored in the catalogue
+    explain: "It also means a tool that depends on that option has to load the module first, because the option is unknown again without it."
+  - id: e-pi-pushdown
+    question: "Who decided to put a condition into the statement a wrapper sends to the other server?"
+    options:
+      - text: The planner, which asks the wrapper which qualifications it can evaluate itself
+        correct: true
+      - The executor, when it ran out of local memory
+      - The wrapper alone, after the plan was chosen
+      - The rewriter, before planning began
+    explain: "The ones the wrapper claims are removed from the local plan, which is the part of the interface the planner participates in."
+  - id: e-pi-aggregate-pushdown
+    question: "A count over a foreign table plans as one node with an aggregate relation line. What happened?"
+    options:
+      - text: The whole statement became one remote statement, so nothing local counted rows
+        correct: true
+      - The rows were fetched and counted locally
+      - The planner replaced the count with a constant from the statistics
+      - The count was evaluated by the executor as an initplan
+    explain: "A foreign scan under explain analyze still reports rows and loops like any other node, because once the path is chosen the executor does not care what is behind it."
+  - id: e-pi-file-fdw-filter
+    question: "Why does a condition on a table read from a CSV file stay in the plan as a filter?"
+    options:
+      - text: A CSV file cannot evaluate anything, so the wrapper cannot claim the condition
+        correct: true
+      - The wrapper has no validator function
+      - Filters are never pushed down by any wrapper
+      - The file is read in one pass only
+    explain: "The same mechanism pushes the condition down when the other end is a server that can do work."
+  - id: e-pi-fdw-handler
+    question: "What does the handler function of a foreign data wrapper return?"
+    options:
+      - text: A structure full of function pointers, one per callback the planner and executor will use
+        correct: true
+      - The rows of the foreign table
+      - The text of the remote statement
+      - A boolean saying whether the options are valid
+    explain: "The validator is the other function, and it checks the options written when the server and the table were created."
+  - id: e-pi-index-am-extension
+    question: "What does an index access method arriving with an extension show?"
+    options:
+      - text: The planner costed a path provided by an extension and chose it
+        correct: true
+      - The extension patched the planner at run time
+      - Index methods are hooks rather than registered providers
+      - The extension replaced the default method
+    explain: "Dropping the extension takes the method out of the catalogue, so a plan that wanted it can no longer be built."
+  - id: e-pi-password-hook
+    question: "What follows from the catalogue not recording the password check?"
+    options:
+      - text: The behaviour of create role depends on a line in a configuration file
+        correct: true
+      - The check is applied only to superusers
+      - The check can be dropped with a statement
+      - The check runs after the role is created
+    explain: "The hook is called with the role name and the password, and it either returns or raises, with nothing in the catalogue to say it exists."
+  - id: e-pi-normalisation
+    question: "How do three statements differing only in a constant become one row of statement statistics?"
+    options:
+      - text: The module walks the analysed tree and replaces the constants with parameter markers
+        correct: true
+      - The module compares the statement text after stripping digits
+      - The planner caches the three as one generic plan
+      - The rewriter normalises constants before planning
+    explain: "The hook it uses runs after parse analysis, which is the earliest point at which two such statements are recognisably the same."
+  - id: e-pi-auto-explain
+    question: "Why can a module log a plan with real row counts when SQL cannot?"
+    options:
+      - text: A hook at the end of execution is the only place the plan and the duration exist at the same time
+        correct: true
+      - The module reads the plan out of the catalogue
+      - The module re-runs the statement with explain analyze
+      - SQL can do it, with a system view
+    explain: "By the time you know a statement was slow it has finished, which is what makes this the clearest example of what a hook is for."
+  - id: e-pi-mysql-plugin-api
+    question: "What does MySQL offer instead of hook pointers?"
+    options:
+      - text: A plugin API with a fixed set of types, including storage engines and authentication methods
+        correct: true
+      - A pointer table that any loaded library may overwrite
+      - Custom scan providers registered with the optimiser
+      - Nothing at all, the server cannot be extended
+    explain: "Its information schema tables are themselves plugins, and the storage engine API is the closest thing it has to a custom scan."
+  - id: e-pi-sqlite-vtab
+    question: "What do the module name and index number in a SQLite plan mean?"
+    options:
+      - text: The module was asked what it could do with the conditions available and answered with a number of its own choosing
+        correct: true
+      - The number is the index the module chose from the catalogue
+      - The number is the cost the planner computed
+      - The number counts the rows the module expects
+    explain: "There is no cost in that line because the module supplies its own estimate, and a virtual table module is the one extension mechanism that engine has."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds a cluster of its own with `initdb` in the folder it works in, on a port of its own, with its socket in that folder and autovacuum off, because the course cluster data directory and its log cannot be read by your account and because a plan is only reproducible when nothing else is writing to the table it reads. Each task stops its cluster and removes the directory on the way through, so that running it twice gives the same files, and each is graded by reading the files you leave behind.
+
+    A plan is printed by `explain`, and the readings here want it without the noise: run it through `psql -t` so there is no header, strip one leading space so that the tree starts at the left margin, and turn costs off where the reading is about shape rather than price. Where a reading is about price, leave the costs on and do not round them yourself. Settings that change one statement go in `PGOPTIONS` rather than onto the connection, settings that have to be in force before the cluster starts go into `postgresql.conf` by appending to it, and a start is followed by waiting for `pg_isready` rather than by a sleep. Several readings are a refusal, which psql writes on its standard error stream, so redirect both streams into the file. Figures that move between runs, which here are the memory a sort or a hash used, the duration a module logged and the actual row counts in a logged plan, are masked rather than quoted. The last reading of each task is the line that proves the cluster was stopped and its directory taken away.
+  tasks:
+    - id: p-pi-stages-trees-and-statistics
+      title: Which stage, what the trees say and what the numbers say
+      goal: |
+        Work in `/home/learner/lab/exam-m57/one`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5596 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end, so that running the task twice gives the same files. Make one table `t` of ten thousand rows with autovacuum and parallel workers off, a primary key `id`, a text column with four values at five thousand and three thousand and fifteen hundred and five hundred rows, an integer column of five hundred distinct values and a boolean, set the text column to null in the last two hundred rows, and analyze it.
+
+        Record in `stages.txt` the port and the rows, then how many settings print a tree and how many time a stage, then the first line of the refusal a misspelled keyword and a missing table and a missing column and an ungrouped column each get, then the first line of what `explain` says about a constant divided by zero, then the plan a division by a column gets, and the first line of what running that statement gives.
+
+        Record in `trees.txt` how many lines the parse tree dump of a lookup by the primary key writes to the log with the line that labels it, then the command type and the range table entry kind out of that dump, then the line that labels a plan dump with its plan tree field, and the four commonest node types of that dump with how many times each appears.
+
+        Record in `stats.txt` how many columns the statistics view has, then the null fraction and the average width and the distinct count of every column of the table, then the common values of the text column with their frequencies, then the estimate and the actual for the commonest of them and the same for a value that is not in the table, then how many histogram boundaries the primary key column has with its first and last, and the correlation of the key and of the integer column.
+
+        Record in `prepared.txt` a prepared statement over the integer column with its parameter types and both plan counters, then how many prepared statements a second session sees, then the refusal a prepare of a missing column gets, then the plan the fifth execution gets with the counters and the plan the sixth gets with the counters, then the plan and the counters with generic plans forced, then what a prepared statement says once a column is added to the table, and how many columns the table has once it is dropped again.
+      folder: /home/learner/lab/exam-m57/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m57/one
+        cd /home/learner/lab/exam-m57/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f stages.txt trees.txt stats.txt prepared.txt initdb.log lab.log
+      hints:
+        - 'A cluster of your own is the only place these readings are the same on every run'
+        - 'The parse tree and plan dumps go to the server log, so read them out of the log file rather than from psql'
+        - 'A prepared statement lives in one session, so prepare and execute it in the same psql invocation'
+        - 'Count the lines of a dump rather than quoting it, and strip the trailing spaces the dump leaves on a field line'
+      checks:
+        - name: "the stages and what each one refused"
+          run: cd /home/learner/lab/exam-m57/one && test -s stages.txt && cat stages.txt
+          expect: |
+            5596|10000
+            4
+            4
+            ERROR:  syntax error at or near "selct"
+            ERROR:  relation "nosuchtable" does not exist
+            ERROR:  column "nosuchcolumn" does not exist
+            ERROR:  column "t.n" must appear in the GROUP BY clause or be used in an aggregate function
+            ERROR:  division by zero
+            Seq Scan on t
+            ERROR:  division by zero
+        - name: "the trees the stages produced"
+          run: cd /home/learner/lab/exam-m57/one && test -s trees.txt && cat trees.txt
+          expect: |
+            lines in the parse tree dump 144
+            LOG:  parse tree:
+            :commandType 1
+            :rtekind 0
+            LOG:  plan:
+            :planTree
+            VAR appears 4 times
+            TARGETENTRY appears 2 times
+            OPEXPR appears 2 times
+            CONST appears 2 times
+        - name: "the statistics and the arithmetic over them"
+          run: cd /home/learner/lab/exam-m57/one && test -s stats.txt && cat stats.txt
+          expect: |
+            17
+            flag|0|1|2
+            id|0|4|-1
+            n|0|4|500
+            txt|0.02|2|4
+            {a,b,c,d}|{0.5,0.3,0.15,0.03}
+            Aggregate (actual rows=1.00 loops=1)
+              ->  Seq Scan on t (actual rows=5000.00 loops=1)
+                    Filter: (txt = 'a'::text)
+                    Rows Removed by Filter: 5000
+            Aggregate (actual rows=1.00 loops=1)
+              ->  Seq Scan on t (actual rows=0.00 loops=1)
+                    Filter: (txt = 'zzz'::text)
+            101|1|10000
+            id|1
+            n|0.051396
+        - name: "a prepared statement and its two kinds of plan"
+          run: cd /home/learner/lab/exam-m57/one && test -s prepared.txt && cat prepared.txt
+          expect: |
+            PREPARE
+            p|{integer}|0|0
+            0
+            ERROR:  column "nosuchcolumn" does not exist
+            PREPARE
+            Aggregate
+             ->  Seq Scan on t
+                   Filter: (n = 5)
+            0|5
+            Aggregate
+             ->  Seq Scan on t
+                   Filter: (n = $1)
+            1|5
+            Aggregate
+             ->  Seq Scan on t
+                   Filter: (n = $1)
+            1|0
+            PREPARE
+            ALTER TABLE
+            ERROR:  cached plan must not change result type
+            4
+      solution: |
+        cd /home/learner/lab/exam-m57/one
+        W=/home/learner/lab/exam-m57/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5596" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5596 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5596 -d postgres"
+        $Q -q -c "create table t (id int primary key, txt text, n int, flag boolean) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into t select i, case when i <= 5000 then 'a' when i <= 8000 then 'b' when i <= 9500 then 'c' else 'd' end, i % 500, i % 2 = 0 from generate_series(1, 10000) as i"
+        $Q -q -c "update t set txt = null where id > 9800"
+        $Q -q -c "analyze t"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from t) as rows_in_t" >> stages.txt
+        $Q -tAc "select count(*) as settings_that_print_a_tree from pg_settings where name like 'debug_print%' or name like 'debug_pretty%'" >> stages.txt
+        $Q -tAc "select count(*) as settings_that_time_a_stage from pg_settings where name like 'log_%_stats'" >> stages.txt
+        $Q -tAc "selct 1" 2>&1 | head -1 >> stages.txt
+        $Q -tAc "select * from nosuchtable" 2>&1 | head -1 >> stages.txt
+        $Q -tAc "select nosuchcolumn from t" 2>&1 | head -1 >> stages.txt
+        $Q -tAc "select txt, n from t group by txt" 2>&1 | head -1 >> stages.txt
+        $Q -tc "explain (costs off) select 1/0" 2>&1 | head -1 >> stages.txt
+        $Q -tc "explain (costs off) select id/0 from t" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> stages.txt
+        $Q -tAc "select id/0 from t" 2>&1 | head -1 >> stages.txt
+        PGOPTIONS='-c debug_print_parse=on -c client_min_messages=log' $Q -tAc "select id from t where id = 7" > parse.log 2>&1
+        printf '%s' "lines in the parse tree dump " >> trees.txt
+        grep -c '' parse.log | tr -d ' ' >> trees.txt
+        head -1 parse.log >> trees.txt
+        grep -m 1 "commandType" parse.log | sed -E "s/^ +//; s/ +$//" >> trees.txt
+        grep -m 1 "rtekind" parse.log | sed -E "s/^ +//; s/ +$//" >> trees.txt
+        PGOPTIONS='-c debug_print_plan=on -c client_min_messages=log' $Q -tAc "select id from t where id = 7" > plan.log 2>&1
+        head -1 plan.log >> trees.txt
+        grep -m 1 "planTree" plan.log | sed -E "s/^ +//; s/ +$//" >> trees.txt
+        grep -oE "\{[A-Z][A-Z0-9]+" plan.log | sort | uniq -c | sort -rn | head -4 | awk '{print $2 " appears " $1 " times"}' | sed -E "s/^.//" >> trees.txt
+        rm -f parse.log plan.log
+        $Q -tAc "select count(*) as columns_in_the_statistics_view from information_schema.columns where table_name = 'pg_stats'" >> stats.txt
+        $Q -tAc "select attname, null_frac, avg_width, n_distinct from pg_stats where tablename = 't' order by attname" >> stats.txt
+        $Q -tAc "select most_common_vals::text, most_common_freqs::text from pg_stats where tablename = 't' and attname = 'txt'" >> stats.txt
+        $Q -tc "explain (costs off, analyze, timing off, buffers off) select count(*) from t where txt = 'a'" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> stats.txt
+        $Q -tc "explain (costs off, analyze, timing off, buffers off) select count(*) from t where txt = 'zzz'" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" | head -3 >> stats.txt
+        $Q -tAc "select array_length(histogram_bounds::text::int[], 1) as boundaries, (histogram_bounds::text::int[])[1] as the_first, (histogram_bounds::text::int[])[array_length(histogram_bounds::text::int[], 1)] as the_last from pg_stats where tablename = 't' and attname = 'id'" >> stats.txt
+        $Q -tAc "select attname, correlation from pg_stats where tablename = 't' and attname in ('id', 'n') order by attname" >> stats.txt
+        $Q -tA -c "prepare p (int) as select count(*) from t where n = \$1" -c "select name, parameter_types::text, generic_plans, custom_plans from pg_prepared_statements" >> prepared.txt
+        $Q -tAc "select count(*) as prepared_statements_a_second_session_sees from pg_prepared_statements" >> prepared.txt
+        $Q -tAc "prepare bad as select nosuchcolumn from t" 2>&1 | head -1 >> prepared.txt
+        $Q -tA -c "prepare p (int) as select count(*) from t where n = \$1" -c "execute p (1)" -c "execute p (2)" -c "execute p (3)" -c "execute p (4)" -c "explain (costs off) execute p (5)" -c "select generic_plans, custom_plans from pg_prepared_statements" -c "explain (costs off) execute p (6)" -c "select generic_plans, custom_plans from pg_prepared_statements" 2>&1 | grep -vE "^$|^[0-9]+$" | sed -E "s/^ //" >> prepared.txt
+        PGOPTIONS='-c plan_cache_mode=force_generic_plan' $Q -tA -c "prepare p (int) as select count(*) from t where n = \$1" -c "explain (costs off) execute p (1)" -c "select generic_plans, custom_plans from pg_prepared_statements" 2>&1 | grep -vE "^$|PREPARE" | sed -E "s/^ //" >> prepared.txt
+        $Q -tA -c "prepare p as select * from t where id = 1" -c "alter table t add column extra int" -c "execute p" 2>&1 | grep -E "ERROR|PREPARE|ALTER" >> prepared.txt
+        $Q -q -c "alter table t drop column extra"
+        $Q -tAc "select count(*) as columns_t_has_again from information_schema.columns where table_name = 't'" >> prepared.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-pi-search-and-costs
+      title: The join order search and the cost of a path
+      goal: |
+        Work in `/home/learner/lab/exam-m57/two`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5597 the same way, and stop it and remove the directory at the end. Make three tables with autovacuum and parallel workers off, `big` of twenty thousand rows with a primary key and a column `mid` pointing at one of a thousand and an indexed column `v` of a hundred values and a text column, `mid` of a thousand rows with a primary key and a column pointing at one of ten, and `small` of ten rows, and analyze all three.
+
+        Record in `search.txt` the port and the rows of all three, then how many settings are about the search, then the left deep orders eight tables have beside the two collapse limits and the genetic threshold, then the plan the three table join gets, then the plan the same join written in the opposite order gets, and the plan that second writing gets with the join collapse limit at one.
+
+        Record in `derived.txt` the conditions and filters of the plan the three table join gets when one condition is written on `big`, then a table `uniq` of a thousand rows with a primary key and a table `dups` of a thousand rows with an index and duplicates, the plan a left join from `mid` to each of them gets, then the first line of the plan the join to `uniq` gets once a condition is put on its nullable side, then the first two lines of the plan a negated exists gets, and the plan a constant false qualification gets.
+
+        Record in `costs.txt` the seven page and cpu and parallel constants, then how many settings have cost in their name and how many switch a path off, then the pages and rows the catalogue holds for `big` with the cost of a scan worked out by hand from them, then the cost explain gives that scan, then the same arithmetic with one operator per row and the cost of a scan with a condition on the unindexed column, then the cost of a sort of the whole table, and the plan the indexed ordering gets with a limit of ten.
+
+        Record in `alternatives.txt` the plan a bare select gets with sequential scans off, then the first line of the plan an equality on `v` gets and the cost it gets with bitmap scans off, then the first line of the plan a range over a fifth of the table gets with the random page cost at 1.1, then the all visible and total page counts after a vacuum with the first line of the plan the same range over only the indexed column gets afterwards, and the cost a condition through a function declaring a cost of one and through one declaring ten thousand each get with what the catalogue holds for the two.
+      folder: /home/learner/lab/exam-m57/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m57/two
+        cd /home/learner/lab/exam-m57/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f search.txt derived.txt costs.txt alternatives.txt initdb.log lab.log
+      hints:
+        - 'Two writings of the same join should give the same plan, which is the reading rather than a mistake'
+        - 'The arithmetic by hand comes out of the catalogue row for the table and the cost settings, with no rounding of your own'
+        - 'A condition on an indexed column gets an index scan, so use the unindexed column to see the cost of a scan with one operator'
+        - 'Switch one path off at a time through PGOPTIONS so that the setting applies to that statement only'
+      checks:
+        - name: "the search and the written order"
+          run: cd /home/learner/lab/exam-m57/two && test -s search.txt && cat search.txt
+          expect: |
+            5597|20000|1000|10
+            9
+            40320|8|8|12
+            Aggregate
+              ->  Hash Join
+                    Hash Cond: (mid.small_id = small.id)
+                    ->  Hash Join
+                          Hash Cond: (big.mid = mid.id)
+                          ->  Seq Scan on big
+                          ->  Hash
+                                ->  Seq Scan on mid
+                    ->  Hash
+                          ->  Seq Scan on small
+            Aggregate
+              ->  Hash Join
+                    Hash Cond: (mid.small_id = small.id)
+                    ->  Hash Join
+                          Hash Cond: (big.mid = mid.id)
+                          ->  Seq Scan on big
+                          ->  Hash
+                                ->  Seq Scan on mid
+                    ->  Hash
+                          ->  Seq Scan on small
+            Aggregate
+              ->  Hash Join
+                    Hash Cond: (big.mid = mid.id)
+                    ->  Seq Scan on big
+                    ->  Hash
+                          ->  Hash Join
+                                Hash Cond: (mid.small_id = small.id)
+                                ->  Seq Scan on mid
+                                ->  Hash
+                                      ->  Seq Scan on small
+        - name: "what the planner derives and removes"
+          run: cd /home/learner/lab/exam-m57/two && test -s derived.txt && cat derived.txt
+          expect: |
+            Join Filter: (small.id = mid.small_id)
+            Index Cond: (id = 5)
+            Filter: (mid = 5)
+            Seq Scan on mid
+            Hash Right Join
+              Hash Cond: (dups.id = mid.id)
+              ->  Seq Scan on dups
+              ->  Hash
+                    ->  Seq Scan on mid
+            Hash Join
+            Aggregate
+              ->  Hash Anti Join
+            Aggregate
+              ->  Result
+                    One-Time Filter: false
+        - name: "a cost computed by hand"
+          run: cd /home/learner/lab/exam-m57/two && test -s costs.txt && cat costs.txt
+          expect: |
+            cpu_index_tuple_cost|0.005
+            cpu_operator_cost|0.0025
+            cpu_tuple_cost|0.01
+            parallel_setup_cost|1000
+            parallel_tuple_cost|0.1
+            random_page_cost|4
+            seq_page_cost|1
+            18
+            24
+            128|20000|328.00
+            cost=0.00..328.00
+            378.00
+            cost=0.00..378.00
+            cost=1756.77..1806.77
+            Limit  (cost=0.29..0.62 rows=10 width=21)
+              ->  Index Scan using big_pkey on big  (cost=0.29..659.29 rows=20000 width=21)
+        - name: "the paths it rejected"
+          run: cd /home/learner/lab/exam-m57/two && test -s alternatives.txt && cat alternatives.txt
+          expect: |
+            Seq Scan on big
+              Disabled: true
+            Bitmap Heap Scan on big  (cost=5.84..141.82 rows=200 width=21)
+            cost=0.00..378.00
+            Index Scan using big_v on big  (cost=0.29..225.46 rows=4000 width=21)
+            128|128
+            Index Only Scan using big_v on big  (cost=0.29..96.29 rows=4000 width=4)
+            cost=0.00..428.00
+            cost=0.00..500378.00
+            cheap|1
+            dear|10000
+      solution: |
+        cd /home/learner/lab/exam-m57/two
+        W=/home/learner/lab/exam-m57/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5597" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5597 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5597 -d postgres"
+        $Q -q -c "create table big (id int primary key, mid int, v int, pad text) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into big select i, (i % 1000) + 1, i % 100, 'row ' || i from generate_series(1, 20000) as i"
+        $Q -q -c "create index big_v on big (v)"
+        $Q -q -c "create table mid (id int primary key, small_id int) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into mid select i, (i % 10) + 1 from generate_series(1, 1000) as i"
+        $Q -q -c "create table small (id int primary key, label text) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into small select i, 'label ' || i from generate_series(1, 10) as i"
+        $Q -q -c "analyze big" -c "analyze mid" -c "analyze small"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from big) as rows_in_big, (select count(*) from mid) as rows_in_mid, (select count(*) from small) as rows_in_small" >> search.txt
+        $Q -tAc "select count(*) as settings_about_the_search from pg_settings where name like '%collapse_limit' or name like 'geqo%'" >> search.txt
+        $Q -tAc "select factorial(8)::text as left_deep_orders_for_eight, current_setting('join_collapse_limit') as the_join_limit, current_setting('from_collapse_limit') as the_from_limit, current_setting('geqo_threshold') as the_genetic_threshold" >> search.txt
+        $Q -tc "explain (costs off) select count(*) from big join mid on mid.id = big.mid join small on small.id = mid.small_id" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> search.txt
+        $Q -tc "explain (costs off) select count(*) from small join mid on mid.small_id = small.id join big on big.mid = mid.id" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> search.txt
+        PGOPTIONS='-c join_collapse_limit=1' $Q -tc "explain (costs off) select count(*) from small join mid on mid.small_id = small.id join big on big.mid = mid.id" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> search.txt
+        $Q -tc "explain (costs off) select big.id from big join mid on mid.id = big.mid join small on small.id = mid.small_id where big.mid = 5" 2>&1 | grep -E "Filter|Cond" | sed -E "s/^ +//" >> derived.txt
+        $Q -q -c "create table uniq (id int primary key, label text) with (autovacuum_enabled = false)" -c "insert into uniq select i, 'u' || i from generate_series(1, 1000) as i" -c "create table dups (id int, label text) with (autovacuum_enabled = false)" -c "insert into dups select i % 950, 'd' || i from generate_series(1, 1000) as i" -c "create index dups_id on dups (id)" -c "analyze uniq" -c "analyze dups"
+        $Q -tc "explain (costs off) select mid.id from mid left join uniq on uniq.id = mid.id" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> derived.txt
+        $Q -tc "explain (costs off) select mid.id from mid left join dups on dups.id = mid.id" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> derived.txt
+        $Q -tc "explain (costs off) select mid.id from mid left join uniq on uniq.id = mid.id where uniq.label like 'u1%'" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -1 >> derived.txt
+        $Q -tc "explain (costs off) select count(*) from mid where not exists (select 1 from small where small.id = mid.small_id)" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -2 >> derived.txt
+        $Q -tc "explain (costs off) select count(*) from mid where 1 = 0" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> derived.txt
+        $Q -tAc "select name, setting from pg_settings where name in ('seq_page_cost', 'random_page_cost', 'cpu_tuple_cost', 'cpu_index_tuple_cost', 'cpu_operator_cost', 'parallel_setup_cost', 'parallel_tuple_cost') order by name" >> costs.txt
+        $Q -tAc "select count(*) as settings_with_cost_in_the_name from pg_settings where name like '%cost%'" >> costs.txt
+        $Q -tAc "select count(*) as settings_that_switch_a_path_off from pg_settings where name like 'enable%'" >> costs.txt
+        $Q -tAc "select relpages, reltuples::bigint as reltuples, round((relpages * 1.0 + reltuples * 0.01)::numeric, 2) as the_sum_by_hand from pg_class where oid = 'big'::regclass" >> costs.txt
+        $Q -tc "explain (analyze off) select * from big" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> costs.txt
+        $Q -tAc "select round((relpages * 1.0 + reltuples * 0.01 + reltuples * current_setting('cpu_operator_cost')::numeric)::numeric, 2) as with_one_operator_by_hand from pg_class where oid = 'big'::regclass" >> costs.txt
+        $Q -tc "explain select * from big where pad = 'row 77'" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> costs.txt
+        $Q -tc "explain select * from big order by pad" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> costs.txt
+        $Q -tc "explain select * from big order by id limit 10" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -2 >> costs.txt
+        PGOPTIONS='-c enable_seqscan=off' $Q -tc "explain (costs off) select * from big" 2>&1 | grep -vE "^$" | sed -E "s/^ //" >> alternatives.txt
+        $Q -tc "explain select * from big where v = 7" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -1 >> alternatives.txt
+        PGOPTIONS='-c enable_bitmapscan=off' $Q -tc "explain select * from big where v = 7" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> alternatives.txt
+        PGOPTIONS='-c random_page_cost=1.1' $Q -tc "explain select * from big where v between 1 and 20" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -1 >> alternatives.txt
+        $Q -q -c "vacuum (analyze) big"
+        $Q -tAc "select relallvisible, relpages from pg_class where oid = 'big'::regclass" >> alternatives.txt
+        $Q -tc "explain select v from big where v between 1 and 20" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -1 >> alternatives.txt
+        $Q -q -c "create function cheap(n int) returns int language plpgsql immutable cost 1 as \$q\$ begin return n + 1; end \$q\$"
+        $Q -q -c "create function dear(n int) returns int language plpgsql immutable cost 10000 as \$q\$ begin return n + 1; end \$q\$"
+        $Q -tc "explain select * from big where cheap(v) = 8" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> alternatives.txt
+        $Q -tc "explain select * from big where dear(v) = 8" 2>&1 | grep -oE "cost=[0-9.]+\.\.[0-9.]+" | head -1 >> alternatives.txt
+        $Q -tAc "select proname, procost from pg_proc where proname in ('cheap', 'dear') order by proname" >> alternatives.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-pi-the-executor-at-work
+      title: The executor, its counters and its cursors
+      goal: |
+        Work in `/home/learner/lab/exam-m57/three`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5598 the same way, and stop it and remove the directory at the end. Make `big` of twenty thousand rows with a primary key and an indexed column `v` of a hundred values and a text column, and `small` of ten rows, both with autovacuum and parallel workers off, and analyze them. Every plan below is run with analyze on and timing and buffers off and costs off.
+
+        Record in `counters.txt` the port and the rows of both tables, then every setting whose name mentions the executor, then the report a bare select gets, then the report the same select gets with a limit of five, then the report that limit gets when the ordering needs a sort with the memory masked, and the report it gets when an index provides the ordering.
+
+        Record in `loops.txt` the report the join of the two tables gets with the merge and hash strategies off, then the report a cross join of `small` with itself gets with its storage masked, then the report a count over an inequality join gets with its memory masked, then the report a correlated subquery over a thousand rows gets, and the report a condition on the unindexed column gets.
+
+        Record in `cursors.txt` a transaction that declares a cursor and fetches three rows twice and reads the cursor view and closes it and commits, then one that declares a scroll cursor and fetches two and moves five and fetches one and fetches two backwards, then the error and the hint a backward fetch gets on a cursor over a grouping declared without scroll, then one that declares a holdable cursor and fetches two and commits and fetches two more and reads the view and closes it, and how many cursors are left.
+
+        Record in `blocking.txt` the report a grouping gets with its memory masked, then the report it gets with the hash strategy off, then the report a condition against a scalar subquery gets, then the report a union all gets, then the report a hundred rows get with the serialize option on and its output masked, and the report a prepared statement executed with a parameter gets.
+      folder: /home/learner/lab/exam-m57/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m57/three
+        cd /home/learner/lab/exam-m57/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f counters.txt loops.txt cursors.txt blocking.txt initdb.log lab.log
+      hints:
+        - 'Turn timing and buffers off so that the report has only counters in it, and mask the memory figures'
+        - 'Force the join strategies you do not want off rather than hoping the planner picks the one you need'
+        - 'A cursor needs its whole life in one psql invocation, because a transaction cannot span two of them'
+        - 'The backward fetch that fails needs a plan that cannot run in reverse, and a hash aggregate is one'
+      checks:
+        - name: "the counters and what a limit consumes"
+          run: cd /home/learner/lab/exam-m57/three && test -s counters.txt && cat counters.txt
+          expect: |
+            5598|20000|10
+            log_executor_stats|off
+            Seq Scan on big (actual rows=20000.00 loops=1)
+            Limit (actual rows=5.00 loops=1)
+              ->  Seq Scan on big (actual rows=5.00 loops=1)
+            Limit (actual rows=5.00 loops=1)
+              ->  Sort (actual rows=5.00 loops=1)
+                    Sort Key: pad
+                    Sort Method: top-N heapsort  Memory: NkB
+                    ->  Seq Scan on big (actual rows=20000.00 loops=1)
+            Limit (actual rows=5.00 loops=1)
+              ->  Index Scan using big_pkey on big (actual rows=5.00 loops=1)
+                    Index Searches: 1
+        - name: "loops and the nodes that cache"
+          run: cd /home/learner/lab/exam-m57/three && test -s loops.txt && cat loops.txt
+          expect: |
+            Nested Loop (actual rows=10.00 loops=1)
+              ->  Seq Scan on small (actual rows=10.00 loops=1)
+              ->  Index Scan using big_pkey on big (actual rows=1.00 loops=10)
+                    Index Cond: (id = small.id)
+                    Index Searches: 10
+            Nested Loop (actual rows=100.00 loops=1)
+              ->  Seq Scan on small s1 (actual rows=10.00 loops=1)
+              ->  Materialize (actual rows=10.00 loops=10)
+                    Storage: Memory  Maximum Storage: NkB
+                    ->  Seq Scan on small s2 (actual rows=10.00 loops=1)
+            Aggregate (actual rows=1.00 loops=1)
+              ->  Nested Loop (actual rows=187000.00 loops=1)
+                    ->  Seq Scan on big (actual rows=20000.00 loops=1)
+                    ->  Memoize (actual rows=9.35 loops=20000)
+                          Cache Key: big.v
+                          Cache Mode: binary
+                          Hits: 19900  Misses: 100  Evictions: 0  Overflows: 0  Memory Usage: NkB
+                          ->  Index Only Scan using small_pkey on small (actual rows=9.35 loops=100)
+                                Index Cond: (id < big.v)
+                                Heap Fetches: 935
+                                Index Searches: 100
+            Index Scan using big_pkey on big (actual rows=1000.00 loops=1)
+              Index Cond: (id <= 1000)
+              Index Searches: 1
+              SubPlan 1
+                ->  Seq Scan on small (actual rows=0.10 loops=1000)
+                      Filter: (id = big.v)
+                      Rows Removed by Filter: 10
+            Seq Scan on big (actual rows=1.00 loops=1)
+              Filter: (pad = 'row 77'::text)
+              Rows Removed by Filter: 19999
+        - name: "cursors and the refusals they give"
+          run: cd /home/learner/lab/exam-m57/three && test -s cursors.txt && cat cursors.txt
+          expect: |
+            BEGIN
+            DECLARE CURSOR
+            1
+            2
+            3
+            4
+            5
+            6
+            c|declare c cursor for select id from big order by id|t
+            CLOSE CURSOR
+            COMMIT
+            BEGIN
+            DECLARE CURSOR
+            1
+            2
+            MOVE 5
+            8
+            7
+            6
+            CLOSE CURSOR
+            COMMIT
+            ERROR:  cursor can only scan forward
+            HINT:  Declare it with SCROLL option to enable backward scan.
+            BEGIN
+            DECLARE CURSOR
+            1
+            2
+            COMMIT
+            3
+            4
+            c|t
+            CLOSE CURSOR
+            0
+        - name: "blocking nodes and what else the report carries"
+          run: cd /home/learner/lab/exam-m57/three && test -s blocking.txt && cat blocking.txt
+          expect: |
+            HashAggregate (actual rows=100.00 loops=1)
+              Group Key: v
+              Batches: 1  Memory Usage: NkB
+              ->  Seq Scan on big (actual rows=20000.00 loops=1)
+            GroupAggregate (actual rows=100.00 loops=1)
+              Group Key: v
+              ->  Index Only Scan using big_v on big (actual rows=20000.00 loops=1)
+                    Heap Fetches: 20000
+                    Index Searches: 1
+            Bitmap Heap Scan on big (actual rows=200.00 loops=1)
+              Recheck Cond: (v = (InitPlan 2).col1)
+              Heap Blocks: exact=127
+              InitPlan 2
+                ->  Result (actual rows=1.00 loops=1)
+                      InitPlan 1
+                        ->  Limit (actual rows=1.00 loops=1)
+                              ->  Index Only Scan Backward using big_v on big big_1 (actual rows=1.00 loops=1)
+                                    Index Cond: (v IS NOT NULL)
+                                    Heap Fetches: 1
+                                    Index Searches: 1
+              ->  Bitmap Index Scan on big_v (actual rows=200.00 loops=1)
+                    Index Cond: (v = (InitPlan 2).col1)
+                    Index Searches: 1
+            Append (actual rows=20.00 loops=1)
+              ->  Index Only Scan using big_pkey on big (actual rows=10.00 loops=1)
+                    Index Cond: (id <= 10)
+                    Heap Fetches: 10
+                    Index Searches: 1
+              ->  Seq Scan on small (actual rows=10.00 loops=1)
+            Index Scan using big_pkey on big (actual rows=100.00 loops=1)
+              Index Cond: (id <= 100)
+              Index Searches: 1
+            Serialization: output=NkB  format=text
+            PREPARE
+            Aggregate (actual rows=1.00 loops=1)
+              ->  Bitmap Heap Scan on big (actual rows=200.00 loops=1)
+                    Recheck Cond: (v = 7)
+                    Heap Blocks: exact=126
+                    ->  Bitmap Index Scan on big_v (actual rows=200.00 loops=1)
+                          Index Cond: (v = 7)
+                          Index Searches: 1
+            DEALLOCATE
+      solution: |
+        cd /home/learner/lab/exam-m57/three
+        W=/home/learner/lab/exam-m57/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5598" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5598 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5598 -d postgres"
+        $Q -q -c "create table big (id int primary key, v int, pad text) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into big select i, i % 100, 'row ' || i from generate_series(1, 20000) as i"
+        $Q -q -c "create index big_v on big (v)"
+        $Q -q -c "create table small (id int primary key, label text) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into small select i, 'label ' || i from generate_series(1, 10) as i"
+        $Q -q -c "analyze big" -c "analyze small"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from big) as rows_in_big, (select count(*) from small) as rows_in_small" >> counters.txt
+        $Q -tAc "select name, setting from pg_settings where name like '%executor%' order by name" >> counters.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> counters.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big limit 5" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> counters.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big order by pad limit 5" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //; s/Memory: [0-9]+kB/Memory: NkB/" >> counters.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big order by id limit 5" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> counters.txt
+        PGOPTIONS='-c enable_mergejoin=off -c enable_hashjoin=off' $Q -tc "explain (analyze, timing off, buffers off, costs off) select big.v, small.label from small join big on big.id = small.id" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> loops.txt
+        PGOPTIONS='-c enable_mergejoin=off -c enable_hashjoin=off' $Q -tc "explain (analyze, timing off, buffers off, costs off) select s1.id, s2.label from small s1, small s2" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //; s/Storage: [0-9]+kB/Storage: NkB/; s/Maximum Storage: [0-9]+kB/Maximum Storage: NkB/" >> loops.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select count(*) from big, small where big.v > small.id" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //; s/Memory Usage: [0-9]+kB/Memory Usage: NkB/" >> loops.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select id, (select label from small where small.id = big.v) from big where id <= 1000" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> loops.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big where pad = 'row 77'" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> loops.txt
+        $Q -tA -c "begin" -c "declare c cursor for select id from big order by id" -c "fetch 3 from c" -c "fetch 3 from c" -c "select name, statement, is_scrollable from pg_cursors" -c "close c" -c "commit" >> cursors.txt
+        $Q -tA -c "begin" -c "declare c scroll cursor for select id from big order by id" -c "fetch 2 from c" -c "move 5 in c" -c "fetch 1 from c" -c "fetch backward 2 from c" -c "close c" -c "commit" >> cursors.txt
+        $Q -tA -c "begin" -c "declare c cursor for select v, count(*) from big group by v" -c "fetch 2 from c" -c "fetch backward 1 from c" -c "rollback" 2>&1 | grep -E "ERROR|HINT" >> cursors.txt
+        $Q -tA -c "begin" -c "declare c cursor with hold for select id from big order by id" -c "fetch 2 from c" -c "commit" -c "fetch 2 from c" -c "select name, is_holdable from pg_cursors" -c "close c" >> cursors.txt
+        $Q -tAc "select count(*) as cursors_left from pg_cursors" >> cursors.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select v, count(*) from big group by v" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //; s/Memory Usage: [0-9]+kB/Memory Usage: NkB/" >> blocking.txt
+        PGOPTIONS='-c enable_hashagg=off' $Q -tc "explain (analyze, timing off, buffers off, costs off) select v, count(*) from big group by v" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> blocking.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select * from big where v = (select max(v) from big)" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> blocking.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off) select id from big where id <= 10 union all select id from small" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //" >> blocking.txt
+        $Q -tc "explain (analyze, timing off, buffers off, costs off, serialize text) select * from big where id <= 100" 2>&1 | grep -vE "^$|Planning|Execution" | sed -E "s/^ //; s/output=[0-9]+kB/output=NkB/" >> blocking.txt
+        $Q -tA -c "prepare p (int) as select count(*) from big where v = \$1" -c "explain (analyze, timing off, buffers off, costs off) execute p (7)" -c "deallocate p" 2>&1 | grep -vE "^$|Planning|Execution" >> blocking.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-pi-hooks-and-wrappers
+      title: Hooks, wrappers and the plugin surface of the others
+      goal: |
+        Work in `/home/learner/lab/exam-m57/four`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5599 the same way, with `passwordcheck` and `pg_stat_statements` in its startup library list and query identifiers on, and stop it and remove the directory at the end. Make `big` of twenty thousand rows with a primary key and an indexed column `v` of a hundred values and a text column, with autovacuum and parallel workers off, and analyze it.
+
+        Record in `modules.txt` the port and the rows and the startup library list, then the three preload settings with their values and contexts, then how many loadable libraries the build ships and how many control files, then one line each for `auto_explain` and `pg_overexplain` and `pg_stat_statements` saying whether each has a library and a control file, then how many settings `auto_explain` has before any load and in a session that has loaded it and in the next session, then the refusal an unknown explain option gets, and the first five lines of what the range table option of `pg_overexplain` prints for a lookup by the primary key once that module is loaded.
+
+        Record in `wrappers.txt` three rows out of a CSV file of your own read through `file_fdw`, then the verbose plan a condition on that table gets with the folder masked, then the wrapper with its handler and validator, then the rows a `postgres_fdw` table pointed at this same cluster returns, then the verbose plan a condition on it gets, then the verbose plan a count over it gets, and the two index access methods with their handlers once `bloom` is created.
+
+        Record in `hooks.txt` the three refusals a password of two letters and a password equal to the role name and a password of letters only each get, then the calls and the normalized text of three statements that differ only in a constant, then how many distinct identifiers and entries those three left, then the plan the automatic logger wrote to the log once it is loaded into every session and told to report everything, with the duration and the actual row counts masked, and how many plans the log holds.
+
+        Record in `others.txt` the plugin types of the other server engine with a count each, then how many components are installed and how many engines can store a table, then the error a plugin whose library is missing gets, then how many rows its two cost tables hold, then a SQLite table of two thousand rows with an index and analyzed with its rows and its statistics row, then the opcodes of a lookup by the primary key, then what one full text virtual table created, then the plan a match gets, and the step count of a count over the table.
+      folder: /home/learner/lab/exam-m57/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m57/four
+        cd /home/learner/lab/exam-m57/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f modules.txt wrappers.txt hooks.txt others.txt initdb.log lab.log
+        rm -f rows.csv em4.db
+      hints:
+        - 'The password check and the statement statistics module have to be in the startup library list before the cluster starts'
+        - 'Reading what a load adds needs three sessions, one before and one with the load and one after'
+        - 'The wrapper pointed at the cluster itself needs a server and a user mapping and a foreign table'
+        - 'The automatic logger writes to the server log with a tab in front of every plan line, so strip one leading tab'
+      checks:
+        - name: "where a module comes from"
+          run: cd /home/learner/lab/exam-m57/four && test -s modules.txt && cat modules.txt
+          expect: |
+            5599|20000|passwordcheck,pg_stat_statements
+            local_preload_libraries||user
+            session_preload_libraries||superuser
+            shared_preload_libraries|passwordcheck,pg_stat_statements|postmaster
+            loadable libraries 91
+            control files 60
+            auto_explain module yes control no
+            pg_overexplain module yes control no
+            pg_stat_statements module yes control yes
+            0
+            LOAD
+            13
+            0
+            ERROR:  unrecognized EXPLAIN option "debug"
+            LINE 1: explain (debug, costs off) select count(*) from big
+                             ^
+            LOAD
+            Index Only Scan using big_pkey on big
+             Index Cond: (id = 7)
+             Scan RTI: 1
+            RTI 1 (relation, in-from-clause):
+        - name: "scans somebody else provides"
+          run: cd /home/learner/lab/exam-m57/four && test -s wrappers.txt && cat wrappers.txt
+          expect: |
+            1|one
+            2|two
+            3|three
+            Foreign Scan on public.csv_rows
+              Output: label
+              Filter: (csv_rows.n = 2)
+              Foreign File: <folder>/rows.csv
+            file_fdw|file_fdw_handler|file_fdw_validator
+            20000
+            Foreign Scan on public.remote_big
+              Output: v
+              Remote SQL: SELECT v FROM public.big WHERE ((id = 7))
+            Foreign Scan
+              Output: (count(*))
+              Relations: Aggregate on (public.remote_big)
+              Remote SQL: SELECT count(*) FROM public.big WHERE ((v = 7))
+            bloom|i|blhandler
+            btree|i|bthandler
+        - name: "the hooks and what they changed"
+          run: cd /home/learner/lab/exam-m57/four && test -s hooks.txt && cat hooks.txt
+          expect: |
+            ERROR:  password is too short
+            DETAIL:  password must be at least "passwordcheck.min_password_length" (8) bytes long
+            ERROR:  password must not contain user name
+            ERROR:  password must contain both letters and nonletters
+            3|select count(*) from big where v = $1
+            1|1
+            LOG:  duration: N ms  plan:
+            Query Text: select count(*) from big where v = 7
+            Aggregate  (cost=141.30..141.31 rows=1 width=8) (actual rows=N loops=1)
+              ->  Bitmap Heap Scan on big  (cost=5.84..140.80 rows=200 width=0) (actual rows=N loops=1)
+                    Recheck Cond: (v = 7)
+            plans the log holds 1
+        - name: "the other two engines"
+          run: cd /home/learner/lab/exam-m57/four && test -s others.txt && cat others.txt
+          expect: |
+            AUDIT 2
+            AUTHENTICATION 4
+            DAEMON 2
+            FTPARSER 1
+            INFORMATION SCHEMA 27
+            STORAGE ENGINE 13
+            components installed 0
+            engines that can store a table 8
+            ERROR 1126 (HY000) at line 1: Can't open shared library '/usr/lib/mysql/plugin/nosuchthing.so' (errno: 11 /usr/lib/mysql/plugin/nosuchthing.so: cannot open shared object file: No such file or directory)
+            cost tables 6 and 2
+            2000
+            ct ct_v 2000 20
+            Init OpenRead Integer SeekRowid Column ResultRow Halt Transaction Goto
+            docs docs_config docs_content docs_data docs_docsize docs_idx
+            QUERY PLAN
+            `--SCAN docs VIRTUAL TABLE INDEX 0:M2
+            2000
+            VM-steps: 9
+      solution: |
+        cd /home/learner/lab/exam-m57/four
+        W=/home/learner/lab/exam-m57/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5599" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        printf '%s\n' "shared_preload_libraries = 'passwordcheck,pg_stat_statements'" "compute_query_id = on" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5599 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5599 -d postgres"
+        $Q -q -c "create table big (id int primary key, v int, pad text) with (autovacuum_enabled = false, parallel_workers = 0)"
+        $Q -q -c "insert into big select i, i % 100, 'row ' || i from generate_series(1, 20000) as i"
+        $Q -q -c "create index big_v on big (v)"
+        $Q -q -c "analyze big"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from big) as rows_in_big, current_setting('shared_preload_libraries') as loaded_at_startup" >> modules.txt
+        $Q -tAc "select name, setting, context from pg_settings where name like '%preload%' order by name" >> modules.txt
+        printf '%s' "loadable libraries " >> modules.txt
+        ls /usr/lib/postgresql/18/lib/*.so | wc -l | tr -d ' ' >> modules.txt
+        printf '%s' "control files " >> modules.txt
+        ls /usr/share/postgresql/18/extension/*.control | wc -l | tr -d ' ' >> modules.txt
+        for M in auto_explain pg_overexplain pg_stat_statements; do printf '%s module %s control %s\n' "$M" "$([ -f /usr/lib/postgresql/18/lib/$M.so ] && echo yes || echo no)" "$([ -f /usr/share/postgresql/18/extension/$M.control ] && echo yes || echo no)" >> modules.txt; done
+        $Q -tAc "select count(*) as auto_explain_settings_before_any_load from pg_settings where name like 'auto_explain%'" >> modules.txt
+        $Q -tA -c "load 'auto_explain'" -c "select count(*) as auto_explain_settings_once_it_is_loaded from pg_settings where name like 'auto_explain%'" >> modules.txt
+        $Q -tAc "select count(*) as auto_explain_settings_in_the_next_session from pg_settings where name like 'auto_explain%'" >> modules.txt
+        $Q -tc "explain (debug, costs off) select count(*) from big" >> modules.txt 2>&1
+        $Q -tA -c "load 'pg_overexplain'" -c "explain (range_table, costs off) select id from big where id = 7" 2>&1 | grep -vE "^$" | sed -E "s/^ //" | head -5 >> modules.txt
+        printf '%s\n' "1,one" "2,two" "3,three" > rows.csv
+        $Q -q -c "create extension file_fdw"
+        $Q -q -c "create server files foreign data wrapper file_fdw"
+        $Q -q -c "create foreign table csv_rows (n int, label text) server files options (filename '$W/rows.csv', format 'csv')"
+        $Q -tAc "select * from csv_rows order by n" >> wrappers.txt
+        $Q -tc "explain (verbose, costs off) select label from csv_rows where n = 2" 2>&1 | grep -vE "^$|Query Identifier" | sed -E "s/^ //" | sed -E "s#$W#<folder>#" >> wrappers.txt
+        $Q -tAc "select fdwname, fdwhandler::regproc as handler, fdwvalidator::regproc as validator from pg_foreign_data_wrapper order by fdwname" >> wrappers.txt
+        $Q -q -c "create extension postgres_fdw"
+        $Q -q -c "create server loopback foreign data wrapper postgres_fdw options (host '127.0.0.1', port '5599', dbname 'postgres')"
+        $Q -q -c "create user mapping for current_user server loopback options (user 'learner')"
+        $Q -q -c "create foreign table remote_big (id int, v int, pad text) server loopback options (schema_name 'public', table_name 'big')"
+        $Q -tAc "select count(*) as rows_through_the_wrapper from remote_big" >> wrappers.txt
+        $Q -tc "explain (verbose, costs off) select v from remote_big where id = 7" 2>&1 | grep -vE "^$|Query Identifier" | sed -E "s/^ //" >> wrappers.txt
+        $Q -tc "explain (verbose, costs off) select count(*) from remote_big where v = 7" 2>&1 | grep -vE "^$|Query Identifier" | sed -E "s/^ //" >> wrappers.txt
+        $Q -q -c "create extension bloom"
+        $Q -tAc "select amname, amtype, amhandler::regproc as handler from pg_am where amname in ('btree', 'bloom') order by amname" >> wrappers.txt
+        $Q -tAc "create role weak1 login password 'ab'" >> hooks.txt 2>&1
+        $Q -tAc "create role labpass1 login password 'labpass1'" >> hooks.txt 2>&1
+        $Q -tAc "create role weak3 login password 'abcdefghijk'" >> hooks.txt 2>&1
+        $Q -q -c "create extension pg_stat_statements"
+        $Q -q -c "select pg_stat_statements_reset()" -c "select count(*) from big where v = 1" -c "select count(*) from big where v = 2" -c "select count(*) from big where v = 3" > /dev/null 2>&1
+        $Q -tAc "select calls, query from pg_stat_statements where query like 'select count(*) from big where v =%'" >> hooks.txt
+        $Q -tAc "select count(distinct queryid) as distinct_query_ids, count(*) as entries from pg_stat_statements where query like 'select count(*) from big where v =%'" >> hooks.txt
+        printf '%s\n' "session_preload_libraries = 'auto_explain'" "auto_explain.log_min_duration = 0" "auto_explain.log_analyze = on" "auto_explain.log_timing = off" "auto_explain.log_buffers = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd reload > /dev/null 2>&1
+        sleep 1
+        $Q -tAc "select count(*) from big where v = 7" > /dev/null 2>&1
+        grep -A 4 "duration:" lab.log | tail -5 | sed -E "s/duration: [0-9.]+ ms/duration: N ms/; s/rows=[0-9.]+ loops/rows=N loops/g" | sed -E "s/^\t//" >> hooks.txt
+        printf '%s' "plans the log holds " >> hooks.txt
+        grep -c "plan:" lab.log | tr -d ' ' >> hooks.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+        rm -f rows.csv
+        mysql learner -N -e "select concat(plugin_type, ' ', count(*)) from information_schema.plugins group by plugin_type order by plugin_type" >> others.txt
+        mysql learner -N -e "select concat('components installed ', count(*)) from mysql.component" >> others.txt
+        mysql learner -N -e "select concat('engines that can store a table ', count(*)) from information_schema.engines where support in ('YES', 'DEFAULT')" >> others.txt
+        mysql learner -e "install plugin nosuchthing soname 'nosuchthing.so'" >> others.txt 2>&1
+        mysql learner -N -e "select concat('cost tables ', (select count(*) from mysql.server_cost), ' and ', (select count(*) from mysql.engine_cost))" >> others.txt
+        rm -f em4.db
+        stdbuf -oL sqlite3 em4.db "create table ct (id integer primary key, v int, pad text)" "insert into ct select value, value % 100, 'row ' || value from generate_series(1, 2000)" "create index ct_v on ct (v)" "analyze" "select count(*) as the_rows from ct" "select tbl || ' ' || idx || ' ' || stat from sqlite_stat1 order by idx" >> others.txt
+        stdbuf -oL sqlite3 em4.db "explain select v from ct where id = 7" | awk 'NR > 2 {printf "%s ", $2} END {print ""}' | sed -E "s/ +$//" >> others.txt
+        stdbuf -oL sqlite3 em4.db "create virtual table docs using fts5(title, body)" "insert into docs values ('one', 'the first document')" "select group_concat(name, ' ') as what_one_virtual_table_created from (select name from sqlite_master where name like 'docs%' order by name)" >> others.txt
+        stdbuf -oL sqlite3 em4.db "explain query plan select title from docs where docs match 'first'" >> others.txt
+        stdbuf -oL sqlite3 em4.db ".stats vmstep" "select count(*) from ct" 2>&1 | grep -E "^[0-9]+$|VM-steps" >> others.txt
+        rm -f em4.db

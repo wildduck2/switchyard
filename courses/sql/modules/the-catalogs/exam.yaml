@@ -1,0 +1,2831 @@
+id: the-catalogs-exam
+title: "Exam: [[the-catalogs]]"
+intro: |
+  Seven lessons about the tables the server keeps about itself. The first is
+  the two that everything else hangs off, one row per relation of any kind and
+  one row per column, with the letters that tell a table from an index from a
+  view, the file number that is zero for the four catalogues whose files
+  cannot be looked up in a catalogue, the column count that includes the
+  columns you dropped, and the dropped column itself, which keeps its number
+  and its row under a name nobody can type. The second is what the server
+  knows about what would break, three oids and a letter per row, a second
+  catalogue for the objects that are shared across the cluster, a view that
+  depends on a table through its rule, a body in the procedural language that
+  records nothing because it was never parsed, and the arithmetic that pins a
+  built-in object instead of a row. The third is the family that goes the
+  other way, from a row back to a statement, which is why a client can print
+  a table and a dump can write a schema, with the printer that reprints a
+  parsed tree rather than returning the text you typed, the pretty flag, the
+  two argument forms that differ by exactly the defaults, the casts that are
+  really lookups, and the quoting helpers that keep a name out of a table from
+  becoming a second statement. The fourth is the counters, which live in
+  shared memory rather than in any table, are flushed when a transaction ends
+  and no more often than once a second, do not roll back when the transaction
+  does, survive a clean shutdown in one file and not a crash, and are the
+  input autovacuum reads. The fifth is the other kind of number, six views
+  over one function with twenty columns called param1 to param20, a row that
+  exists only while a command is running and cannot be read from the session
+  running it, two readings a second apart that disagree because there is no
+  snapshot, a build that says which transaction it is waiting for, and a copy
+  from a program that reports nothing at all until the program closes. The
+  sixth is the other way of asking the same questions, sixty five views and
+  four tables the standard names, with a privilege test at the end of every
+  definition that pg_class does not have, five domains that make a flag three
+  characters wide, a dropped column that leaves a hole, one trigger on two
+  events as two rows, and nothing at all for indexes or partitions or
+  tablespaces. The seventh reads the other end of all of it, a catalogue as a
+  C header that is a struct for the compiler and a declaration for a script,
+  a generated header whose column constants are compiled into the server and
+  into every module beside it, the one text file the package ships for initdb
+  to read, the four SQL scripts that create everything the bootstrap cannot,
+  and the single integer that stops a server opening a cluster built by a
+  different build.
+
+  The questions are drawn from a pool covering all seven lessons, and the
+  practical half is four tasks that read a table of your own out of the two
+  central catalogues and then out of the dependency ones, turn every row the
+  server will give you back into a statement, watch a cluster of your own
+  count and then forget and then report a command while it runs, and ask the
+  standard schema the same questions before going to the directories the
+  package installed to find where every answer was declared. The last of them
+  ends in the course MySQL server and a SQLite file, because the two engines
+  that made the opposite choices about where a catalogue lives are the
+  clearest statement of what this one is.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-cls-one-row
+    question: "What does one row of pg_class describe?"
+    options:
+      - text: one relation of any kind, so a table and an index and a view and a sequence and a toast table are all rows of the same catalogue
+        correct: true
+      - one table, with indexes and views kept in catalogues of their own
+      - one file in the data directory
+      - one object the current role may see
+  - id: e-cls-relkind-p
+    question: "What does a relkind of p mean?"
+    options:
+      - text: a partitioned table, which has no file of its own because its rows are in its partitions
+        correct: true
+      - a plain table, the ordinary case
+      - a table that is part of a publication
+      - a table whose rows are pinned by the system
+  - id: e-cls-relfilenode-zero
+    question: "What is true of a relation whose relfilenode is zero?"
+    options:
+      - text: it is mapped, so the file it lives in is found through a map file rather than through this column
+        correct: true
+      - it has no rows yet, so no file has been created
+      - it is a view, which has no file at all
+      - its file was lost and the relation is unreadable
+  - id: e-cls-relnatts
+    question: "What does relnatts count?"
+    options:
+      - text: every column the table has ever had, the dropped ones included, which is why it can be larger than the column list
+        correct: true
+      - the columns the table has now
+      - the columns a role may select
+      - the columns in the primary key
+  - id: e-cls-dropped-column
+    question: "What happens to a column that is dropped?"
+    options:
+      - text: its row stays with its attribute number, renamed to something nobody can type, with attisdropped set and its type gone
+        correct: true
+      - its row is deleted and the columns after it are renumbered
+      - its row is deleted and the attribute numbers are left with a hole
+      - its row is kept unchanged until the next vacuum removes it
+  - id: e-cls-system-columns
+    question: "What are the pg_attribute rows with a negative attnum?"
+    options:
+      - text: the system columns, which are there for every table and are what ctid and xmin are read from
+        correct: true
+      - columns of the toast table, numbered the other way
+      - dropped columns, which are given a negative number
+      - columns inherited from a parent table
+  - id: e-cls-atttypmod
+    question: "What does atttypmod hold?"
+    options:
+      - text: the modifier of the type packed into one integer, which format_type turns back into the written form
+        correct: true
+      - the number of bytes a value of the column takes
+      - the oid of the type, repeated for convenience
+      - the number of times the column has been altered
+  - id: e-cls-attlen-minus-one
+    question: "What does an attlen of minus one mean?"
+    options:
+      - text: a value of variable length, which carries its own length in its header
+        correct: true
+      - a column whose length is not known until the table is analyzed
+      - a dropped column
+      - a column of a composite type
+  - id: e-cls-attstorage-x
+    question: "What does an attstorage of x allow?"
+    options:
+      - text: the value may be compressed and may be moved out of line into the toast table
+        correct: true
+      - the value is always stored inline, whatever its size
+      - the value is encrypted on the way to disk
+      - the value is excluded from the table and kept only in indexes
+  - id: e-cls-reltuples-minus-one
+    question: "What does a reltuples of minus one mean?"
+    options:
+      - text: nothing has ever counted the rows, so the planner has no estimate from a vacuum or an analyze
+        correct: true
+      - the table is empty
+      - the estimate is stale and must be recomputed
+      - the table is a view, which has no rows
+  - id: e-cls-oid-vs-file
+    question: "What happens to the oid and the file number when a table is rewritten?"
+    options:
+      - text: the oid stays the same and the file number changes, which is why everything that points at a table points at its oid
+        correct: true
+      - both change, and every catalogue row that names the table is updated
+      - both stay the same and only the contents of the file change
+      - the oid changes and the file number stays the same
+  - id: e-cls-relpersistence
+    question: "What does a relpersistence of u mean?"
+    options:
+      - text: unlogged, so nothing about the table goes through the write ahead log and it is emptied after a crash
+        correct: true
+      - unique, so the table has a unique constraint
+      - unverified, so the table has not been checked since a restore
+      - the table is unowned, so it belongs to the bootstrap role
+  - id: e-cls-relhasindex
+    question: "What does relhasindex mean in practice?"
+    options:
+      - text: the table has at least one index, and the flag is only ever cleared by a vacuum that finds none
+        correct: true
+      - the table has an index that is currently valid
+      - the table has a primary key
+      - the planner has used an index on the table at least once
+  - id: e-cls-toast
+    question: "Where does a table toast table live and how is it found?"
+    options:
+      - text: in the pg_toast schema under a name made from the parent oid, pointed at by reltoastrelid
+        correct: true
+      - in the same schema as the table, under the table name with a suffix
+      - in a file beside the table file, with no catalogue row of its own
+      - in the pg_catalog schema, one per database
+  - id: e-cls-relam
+    question: "What does relam name?"
+    options:
+      - text: the access method, which is the heap for an ordinary table and btree for an ordinary index
+        correct: true
+      - the schema the relation is in
+      - the role that may alter the relation
+      - the tablespace the relation was created in
+  - id: e-cls-relispartition
+    question: "Which relations have relispartition set?"
+    options:
+      - text: the partitions, which are ordinary tables that belong to a partitioned parent
+        correct: true
+      - the partitioned parents
+      - both the parents and their partitions
+      - tables that are published to a subscriber
+  - id: e-cls-relchecks
+    question: "What does relchecks count?"
+    options:
+      - text: the check constraints on the table, which have rows of their own in pg_constraint
+        correct: true
+      - the times the table has been checked by a vacuum
+      - the constraints of every kind on the table
+      - the triggers that enforce constraints
+  - id: e-cls-temp-schema
+    question: "Where does a temporary table live in the catalogue?"
+    options:
+      - text: in a schema of its own for the session, named for a number, which stays in pg_namespace after the session ends
+        correct: true
+      - in the public schema, with a flag saying it is temporary
+      - in pg_catalog, where the server can find it quickly
+      - nowhere, since a temporary table has no catalogue row
+  - id: e-cls-dropped-type
+    question: "Why can nothing read a dropped column even though its row is still there?"
+    options:
+      - text: its type is set to a type that does not exist, so there is no way to interpret the bytes
+        correct: true
+      - the server refuses by name, since the name is unusable
+      - the rows are rewritten to remove the bytes as soon as the column is dropped
+      - its attnum is made negative, which hides it from every query
+  - id: e-cls-attnotnull
+    question: "What is attnotnull since version seventeen?"
+    options:
+      - text: a flag that is kept in step with a constraint row of its own type in pg_constraint
+        correct: true
+      - the only record that the column may not be null
+      - a flag the planner sets after a vacuum finds no nulls
+      - a flag that is true for every column of a primary key and nothing else
+  - id: e-cls-relallvisible
+    question: "What is relallvisible for?"
+    options:
+      - text: the pages the visibility map says are all visible, which is what makes an index only scan possible
+        correct: true
+      - the pages a sequential scan will read
+      - the rows a role is allowed to see
+      - the pages that are not yet written to disk
+  - id: e-cls-column-identity
+    question: "What identifies a column in the catalogue?"
+    options:
+      - text: the oid of its relation and its attribute number
+        correct: true
+      - its name, which is unique in the database
+      - an oid of its own in pg_attribute
+      - the oid of its type and its position in the table
+  - id: e-cls-relowner
+    question: "What does relowner hold and how is it read as a name?"
+    options:
+      - text: an oid from the role catalogue, which pg_get_userbyid turns into a name without a join
+        correct: true
+      - the name of the role, as text
+      - the oid of the role that created the relation, which never changes
+      - the login name of the operating system user
+  - id: e-cls-relnamespace
+    question: "What is the quickest way to print the schema a relation is in?"
+    options:
+      - text: cast relnamespace to regnamespace, whose output function prints the name
+        correct: true
+      - join to pg_namespace, which is the only way
+      - read the first part of the relation name
+      - call pg_describe_object on the relation
+  - id: e-cls-sequence-row
+    question: "What does a sequence look like in pg_class?"
+    options:
+      - text: a relation of kind S with a file of its own, holding one row of three columns
+        correct: true
+      - a row of kind r, since a sequence is a table with one row
+      - no row at all, since sequences live in pg_sequence only
+      - a row of kind v, since a sequence is read like a view
+  - id: e-cls-regclass-cast
+    question: "Why is a predicate on relname alone a trap?"
+    options:
+      - text: two schemas can hold a relation of the same name, so the predicate finds whichever row comes first
+        correct: true
+      - relname is not indexed, so the query is slow
+      - relname is a name rather than text, so the comparison is case insensitive
+      - relname is null for mapped relations
+  - id: e-cls-relfrozenxid
+    question: "What is relfrozenxid?"
+    options:
+      - text: the transaction id before which every row in the table is known to be frozen, which is what the freeze horizon is measured from
+        correct: true
+      - the id of the transaction that created the table
+      - the id of the last transaction that wrote to the table
+      - the oldest transaction that may still read the table
+  - id: e-cls-six-system
+    question: "How many system column rows does pg_attribute hold for a table in this version?"
+    options:
+      - text: six, and there is no row for an oid column because ordinary tables have none
+        correct: true
+      - seven, the sixth being the oid
+      - none, since the system columns are not in the catalogue
+      - one per index on the table
+  - id: e-dep-row
+    question: "What does one row of pg_depend say?"
+    options:
+      - text: that one object depends on another, and a letter saying what kind of dependency it is
+        correct: true
+      - that one object was created after another
+      - that two objects are in the same schema
+      - that one object must be dropped before the other may be created
+  - id: e-dep-three-oids
+    question: "How is each end of a dependency row identified?"
+    options:
+      - text: by the oid of the catalogue it is in, its own oid, and a sub id that is a column number or zero
+        correct: true
+      - by its name and the name of its schema
+      - by its oid alone, which is unique across the database
+      - by the oid of its type and its name
+  - id: e-dep-auto
+    question: "What does a deptype of a mean?"
+    options:
+      - text: the object is dropped automatically when the one it depends on goes, with no cascade needed
+        correct: true
+      - the object was created automatically by the server
+      - the drop is always refused
+      - the object belongs to an extension
+  - id: e-dep-internal
+    question: "What does a deptype of i mean?"
+    options:
+      - text: the object is part of the one it depends on, so dropping it on its own is refused with a hint naming the other
+        correct: true
+      - the object is internal to the server and cannot be dropped at all
+      - the object is in a catalogue rather than in a schema
+      - the dependency was inferred rather than recorded
+  - id: e-dep-normal
+    question: "What does a deptype of n mean?"
+    options:
+      - text: the drop of the other object is refused unless cascade is asked for, and then this object goes too
+        correct: true
+      - the dependency is nominal and nothing enforces it
+      - the object is dropped automatically, like an a row
+      - the object may not be dropped at all
+  - id: e-dep-extension
+    question: "What does a deptype of e mean?"
+    options:
+      - text: the object belongs to an extension, so it goes when the extension is dropped and cannot be dropped alone
+        correct: true
+      - the object is external to the database
+      - the dependency is enforced by a trigger
+      - the object was created by an event trigger
+  - id: e-dep-pinned
+    question: "How is a built in object protected from being dropped in this version?"
+    options:
+      - text: by its oid being below the first oid a cluster could assign, which the server checks by arithmetic rather than by reading a row
+        correct: true
+      - by a row in pg_depend with a deptype of p
+      - by a flag in its own catalogue row
+      - by a privilege nobody holds
+  - id: e-dep-shared
+    question: "What is pg_shdepend for?"
+    options:
+      - text: dependencies on objects that are shared across the cluster, which are roles and databases and tablespaces
+        correct: true
+      - dependencies between two shared catalogues
+      - dependencies the planner may share between queries
+      - dependencies recorded by extensions rather than by the server
+  - id: e-dep-why-two
+    question: "Why is there a second dependency catalogue at all?"
+    options:
+      - text: because a dependency on a role crosses databases, and pg_depend is per database
+        correct: true
+      - because pg_depend would be too large otherwise
+      - because shared objects have no oids
+      - because roles are not objects in the ordinary sense
+  - id: e-dep-objsubid
+    question: "What does a sub id greater than zero mean?"
+    options:
+      - text: the dependency is on one column of the relation rather than on the whole of it
+        correct: true
+      - the object is the second of several with the same oid
+      - the dependency is on a partition of the table
+      - the row describes an inherited dependency
+  - id: e-dep-describe
+    question: "What does pg_describe_object do?"
+    options:
+      - text: turns the three oids of one end into a sentence naming the object
+        correct: true
+      - returns the create statement for the object
+      - lists everything that depends on the object
+      - returns the type and name of the object as separate columns
+  - id: e-dep-identify
+    question: "What does pg_identify_object return?"
+    options:
+      - text: the type of the object, its schema, its name, and an identity that can be printed
+        correct: true
+      - the three oids of the object
+      - the create statement for the object
+      - the oid of the role that owns it
+  - id: e-dep-address
+    question: "What is pg_get_object_address for?"
+    options:
+      - text: turning a type and an array of names back into the three oids, which is the opposite direction
+        correct: true
+      - finding the address of the object in shared memory
+      - telling you which file the object is in
+      - listing the objects that depend on a name
+  - id: e-dep-view
+    question: "How does a view depend on the table it reads?"
+    options:
+      - text: through its rule, which has normal dependencies on the columns the query names
+        correct: true
+      - through a row naming the view and the table directly
+      - through an automatic dependency on the whole table
+      - it does not, since a view is only text
+  - id: e-dep-plpgsql-body
+    question: "Why does a function written in the procedural language leave no dependency rows for what its body names?"
+    options:
+      - text: because the server never parsed the body, which is a string as far as the catalogue is concerned
+        correct: true
+      - because the language is not trusted
+      - because the dependencies are recorded in the language handler instead
+      - because the body is compiled at every call, so nothing is fixed
+  - id: e-dep-sql-body
+    question: "What is different about a function whose body is written in the standard way?"
+    options:
+      - text: the server parsed it when it was created, so dropping a table it names is refused
+        correct: true
+      - the body is stored as text, so nothing is recorded
+      - it has no dependency rows of any kind
+      - its dependencies are recorded only when it is first called
+  - id: e-dep-cascade-notice
+    question: "What does the notice printed by a drop cascade list?"
+    options:
+      - text: the other objects the drop took with it, one line each
+        correct: true
+      - the objects that were checked but kept
+      - the privileges that were revoked
+      - the files that were deleted
+  - id: e-dep-drop-type
+    question: "What happens if you try to drop the row type of a table?"
+    options:
+      - text: it is refused with a message saying the table requires it and a hint to drop the table instead
+        correct: true
+      - the type and the table are both dropped
+      - the type is dropped and the table is left without one
+      - nothing happens, since the type is not a real object
+  - id: e-dep-serial-sequence
+    question: "Why is dropping the sequence behind a serial column refused?"
+    options:
+      - text: the default on the column depends on it, so the drop would leave an expression naming nothing
+        correct: true
+      - the column type depends on it
+      - sequences may never be dropped
+      - the table owner is the only one who may drop it
+  - id: e-dep-drop-default
+    question: "What is the quickest way to make that sequence droppable?"
+    options:
+      - text: drop the default on the column, which removes the row that depended on the sequence
+        correct: true
+      - drop the column, which is the only way
+      - drop the sequence with cascade, which rewrites the default
+      - alter the sequence to belong to nothing
+  - id: e-dep-catalog-fks
+    question: "What is true of the references between catalogue tables?"
+    options:
+      - text: none of them is a real constraint, and the list of them is returned by a function the server tests itself against
+        correct: true
+      - they are ordinary foreign keys with rows in pg_constraint
+      - they are enforced by triggers on the catalogues
+      - they do not exist, since catalogues have no references
+  - id: e-dep-toast-dependency
+    question: "What kind of dependency does a toast table have on its parent?"
+    options:
+      - text: an internal one, which is why it cannot be dropped on its own
+        correct: true
+      - a normal one, which cascade will break
+      - an automatic one, with no refusal of any kind
+      - none, since it is found through a column of pg_class
+  - id: e-dep-array-type
+    question: "What depends on a newly created base type with an internal dependency?"
+    options:
+      - text: the array type the server made alongside it
+        correct: true
+      - every table that uses the type
+      - the input and output functions of the type
+      - the schema the type is in
+  - id: e-dep-collation
+    question: "What dependency does an index on a collated column record?"
+    options:
+      - text: a normal one on the collation, so dropping the collation is refused
+        correct: true
+      - an internal one on the collation
+      - none, since the collation is named in the index definition as text
+      - an automatic one, so the index goes with the collation
+  - id: e-dep-domain-check
+    question: "What dependency does the check constraint of a domain have?"
+    options:
+      - text: an automatic one on the domain, so it goes when the domain goes
+        correct: true
+      - a normal one on the domain
+      - an internal one on the type the domain is over
+      - none, since the check is part of the domain row
+  - id: e-dep-walk
+    question: "How do you find everything that would go if an object were dropped with cascade?"
+    options:
+      - text: walk the rows whose referenced end is the object, then do the same for what you find
+        correct: true
+      - read the one row that lists them
+      - call pg_describe_object on the object
+      - try the drop and read the notice, which is the only way
+  - id: e-dep-shdepend-owner
+    question: "What does a deptype of o in the shared dependency catalogue record?"
+    options:
+      - text: that a role owns the object
+        correct: true
+      - that a role has been granted a privilege on it
+      - that the object is in another database
+      - that the object is pinned
+  - id: e-get-viewdef
+    question: "What does the function that gives back a view definition actually return?"
+    options:
+      - text: the parsed tree printed back as SQL, which is not the text that was typed
+        correct: true
+      - the text of the create statement, kept since the view was made
+      - the plan the planner will use for the view
+      - the query with every name replaced by an oid
+  - id: e-get-pretty
+    question: "What does the pretty flag change?"
+    options:
+      - text: it drops the parentheses only the printer needed and keeps the ones that change the meaning, which is what the client shows
+        correct: true
+      - it indents the output without changing anything else
+      - it replaces oids with names
+      - it sorts the column list
+  - id: e-get-no-tabledef
+    question: "How do you get a create table statement back out of the server?"
+    options:
+      - text: there is no function for it, so the supported answer is a schema only dump of that one table
+        correct: true
+      - call pg_get_tabledef on the oid
+      - call pg_get_constraintdef with a zero column number
+      - read the text the server kept when the table was created
+  - id: e-get-expr-relation
+    question: "Why does the general expression printer need the oid of a relation?"
+    options:
+      - text: because the stored tree names columns by number, and the relation is what turns a number into a name
+        correct: true
+      - because the expression may only be printed by the owner of the relation
+      - because the function reads the expression out of the relation file
+      - because the relation decides which search path to use
+  - id: e-get-expr-zero
+    question: "What happens if you pass zero as the relation for a tree that names a column?"
+    options:
+      - text: an error saying the expression contains variables
+        correct: true
+      - the column comes back as a number
+      - the function returns null
+      - the column name is taken from the search path
+  - id: e-get-functiondef
+    question: "Why does the function definition printer give back a create or replace?"
+    options:
+      - text: because the output is meant to run against a database that may already have the function
+        correct: true
+      - because the server cannot tell whether the function existed before
+      - because a plain create is not valid for functions
+      - because the replace form is shorter
+  - id: e-get-plpgsql-body
+    question: "Why does a body in the procedural language come back byte for byte?"
+    options:
+      - text: because the server never parsed it, so there is nothing to print back and the string is returned as it was given
+        correct: true
+      - because the printer special cases that language
+      - because the body is kept twice, once as text and once parsed
+      - because the language handler prints it
+  - id: e-get-arguments
+    question: "What is the difference between the two argument forms of a function signature?"
+    options:
+      - text: one is what a create takes with the defaults included, the other is what a drop or a grant will accept with the defaults stripped
+        correct: true
+      - one uses names and the other uses types
+      - one is the pretty form of the other
+      - one includes the result type and the other does not
+  - id: e-get-drop-default
+    question: "Why is dropping a function by its full argument list including a default a syntax error?"
+    options:
+      - text: because a default is not part of the identity of a function, so the grammar does not allow one there
+        correct: true
+      - because the default has to be removed first
+      - because the drop needs the function oid instead
+      - because defaults are only allowed on the last argument
+  - id: e-get-sqlbody
+    question: "When does the parsed body function return something?"
+    options:
+      - text: only for a body written in the standard way, which the server parsed and stored as a tree
+        correct: true
+      - for every function written in any language
+      - only for functions written in C
+      - only when the function is strict
+  - id: e-get-indexdef-column
+    question: "What does the three argument form of the index definition function give you?"
+    options:
+      - text: one column of the index at a time, which is how a client prints the column list
+        correct: true
+      - the definition with the predicate removed
+      - the definition of the third index on the table
+      - the column list of the table rather than the index
+  - id: e-get-constraintdef
+    question: "What is the honest way to answer what a foreign key does?"
+    options:
+      - text: ask for its definition, since the rules and the columns and the match type and the deferrability are separate columns otherwise
+        correct: true
+      - read confupdtype and confdeltype and work out the clause
+      - read the trigger definitions the constraint created
+      - read the definition of the index it uses
+  - id: e-get-not-null
+    question: "What does the constraint printer give for a not null constraint in this version?"
+    options:
+      - text: a clause naming the column, because a not null constraint has a row of its own since version seventeen
+        correct: true
+      - nothing, since a not null is a flag rather than a constraint
+      - a check clause testing the column against null
+      - an error, since the function has no form for it
+  - id: e-get-partition-two
+    question: "What are the two ways of printing what a partition holds?"
+    options:
+      - text: the clause that was written, and the check constraint the server enforces, which are the same tree in two syntaxes
+        correct: true
+      - the bound as text and the bound as an array
+      - the parent definition and the child definition
+      - the pretty form and the plain form
+  - id: e-get-reg-casts
+    question: "What are the reg types?"
+    options:
+      - text: types whose input function is a lookup by name and whose output function prints a name, so a cast does the work a join would
+        correct: true
+      - functions that return the oid of an object
+      - views over the catalogues that hold names
+      - aliases for the oid type with no behaviour of their own
+  - id: e-get-regproc-overload
+    question: "Why does the cast for a function name fail for a name like upper?"
+    options:
+      - text: because a function name is not unique, and that cast has no way to choose between the overloads
+        correct: true
+      - because the function is built in
+      - because the name is a keyword
+      - because the cast only works inside a catalogue query
+  - id: e-get-to-reg
+    question: "What is the difference between the cast and the to_reg function for a name that does not resolve?"
+    options:
+      - text: the cast raises and the function returns null, which is why a monitoring query uses the function
+        correct: true
+      - the cast returns null and the function raises
+      - both raise, with different messages
+      - both return null, and the difference is only in speed
+  - id: e-get-typemod-pair
+    question: "Why are there two functions for a written type name?"
+    options:
+      - text: because a type oid has nowhere to keep the modifier, so one returns the type and the other the modifier, and format_type puts them back together
+        correct: true
+      - because one takes text and the other takes an oid
+      - because one is for arrays and the other for scalars
+      - because one resolves through the search path and the other does not
+  - id: e-get-userbyid
+    question: "What does the owner function save you?"
+    options:
+      - text: a join against the role catalogue for every owner column in the catalogue
+        correct: true
+      - a privilege check on the role catalogue
+      - a cast from oid to text
+      - nothing, since the owner is already a name
+  - id: e-get-serial-sequence
+    question: "What question does the serial sequence function answer?"
+    options:
+      - text: which sequence to call setval on for a given column, and it returns null for a column with none
+        correct: true
+      - whether a column was declared serial
+      - what the next value of the column will be
+      - which columns in the database use sequences
+  - id: e-get-sequence-data
+    question: "What does the is called flag of a sequence mean?"
+    options:
+      - text: that the sequence has been read at least once, which is why the first read returns the start value rather than the start plus the increment
+        correct: true
+      - that another session has the sequence locked
+      - that the sequence is owned by a column
+      - that the sequence has been reset by setval
+  - id: e-get-acl
+    question: "What is useful about the privilege reading function?"
+    options:
+      - text: one call covers every kind of object, since it reads the privilege array out of whichever catalogue holds it
+        correct: true
+      - it returns the privileges in the parsed form the standard views use
+      - it tells you whether the current role may read the object
+      - it is the only way to read privileges at all
+  - id: e-get-quote-ident
+    question: "What does the identifier quoter do?"
+    options:
+      - text: adds double quotes when the name needs them and leaves the name alone when it does not
+        correct: true
+      - always adds double quotes
+      - lowercases the name and removes anything unusual
+      - checks the name against the keyword list and refuses a reserved one
+  - id: e-get-quote-null
+    question: "What is the difference between the two literal quoting functions for a null?"
+    options:
+      - text: one gives the four characters of the word and the other gives a null, which poisons the whole statement being built
+        correct: true
+      - one raises and the other returns the word
+      - one returns an empty string and the other a null
+      - there is no difference for a null
+  - id: e-get-format
+    question: "What are the two placeholders of the format function for?"
+    options:
+      - text: one applies identifier quoting and the other literal quoting, which is what keeps a value from becoming a second statement
+        correct: true
+      - one is for text and the other for numbers
+      - one quotes and the other escapes
+      - one is positional and the other is named
+  - id: e-get-psql-e
+    question: "What does printing the queries a client sends prove?"
+    options:
+      - text: that the client has no special access, since every one of those queries could have been typed by hand
+        correct: true
+      - that the client caches the catalogue
+      - that the client uses a protocol message rather than SQL
+      - that the client reads the catalogue files directly
+  - id: e-get-keywords
+    question: "What does the bare label flag of a keyword say?"
+    options:
+      - text: whether the word may be used as a column label with no as in front of it
+        correct: true
+      - whether the word may be used as a table name
+      - whether the word is reserved in the standard as well
+      - whether the word may appear in a quoted identifier
+  - id: e-get-catalog-fks
+    question: "What are the array forms in the catalogue foreign key list for?"
+    options:
+      - text: a column that holds a list of attribute numbers, which is a shape no real foreign key could express
+        correct: true
+      - a reference that may point at several catalogues
+      - a reference that is checked only in arrays
+      - a reference the generator could not name
+  - id: e-stat-two-meanings
+    question: "What are the two things the word statistics means in this server?"
+    options:
+      - text: the distributions the planner uses, which are a sample of your data, and counts of what the server has done
+        correct: true
+      - the counters and the progress rows
+      - the per table numbers and the per database numbers
+      - the planner numbers and the autovacuum thresholds
+  - id: e-stat-where
+    question: "Where do the cumulative numbers live?"
+    options:
+      - text: in a hash table in shared memory that every backend writes into, with no table on disk and nothing in the log
+        correct: true
+      - in a catalogue table in each database
+      - in a file per table under the data directory
+      - in the write ahead log, which is how a standby gets them
+  - id: e-stat-functions
+    question: "What is every column of a statistics view?"
+    options:
+      - text: a call to a C function whose name begins with pg_stat_get
+        correct: true
+      - a column of a catalogue table
+      - a column of a temporary table the collector writes
+      - a field of a protocol message
+  - id: e-stat-user-tables
+    question: "What is pg_stat_user_tables?"
+    options:
+      - text: a filter over the view that has every table, rather than a view with calls of its own
+        correct: true
+      - a view with its own calls, restricted to tables you own
+      - a table the collector writes once a second
+      - the same view under another name
+  - id: e-stat-flush
+    question: "When does a backend write its counters where another session can see them?"
+    options:
+      - text: when its transaction ends, and no more often than once a second
+        correct: true
+      - as each statement finishes
+      - when the session ends, and never before
+      - when a checkpoint runs
+  - id: e-stat-rollback
+    question: "What does a rollback do to the counters?"
+    options:
+      - text: nothing, because the counters count work that was done and the work was done
+        correct: true
+      - it rolls them back along with the rows
+      - it rolls back the insert counts but not the scan counts
+      - it marks them as uncertain until the next vacuum
+  - id: e-stat-xact-views
+    question: "What do the xact views show?"
+    options:
+      - text: what this transaction has done and has not yet flushed, which is the one place the two numbers differ on purpose
+        correct: true
+      - the counters as they were when the transaction began
+      - the counters of every open transaction
+      - the transaction counts rather than the row counts
+  - id: e-stat-unused-indexes
+    question: "Which column answers the question of which indexes are not being used?"
+    options:
+      - text: the index scan count, with the time of the last scan beside it
+        correct: true
+      - the tuples read by the index
+      - the index size against the table size
+      - the number of times the planner considered the index
+  - id: e-stat-autovacuum-inputs
+    question: "Which counters are the inputs to the autovacuum thresholds?"
+    options:
+      - text: the rows modified since the last analyze and the rows inserted since the last vacuum, with the timestamps and the run counts beside them
+        correct: true
+      - the live and dead row estimates alone
+      - the sequential and index scan counts
+      - the planner distributions in pg_statistic
+  - id: e-stat-track-counts
+    question: "What does turning the counting switch off in a session do?"
+    options:
+      - text: the server stops counting that session work, which also leaves autovacuum with nothing to read
+        correct: true
+      - it hides the counters from that session only
+      - it is refused, since the setting is global
+      - it resets the counters for that session
+  - id: e-stat-track-functions
+    question: "Why is the function statistics view empty by default?"
+    options:
+      - text: because function tracking is off, and the setting has to name which kinds of function to count
+        correct: true
+      - because functions are counted only when they are written in C
+      - because the view needs a privilege nobody holds
+      - because the counts are kept per session and discarded
+  - id: e-stat-set-quoting
+    question: "What happens if you set the function tracking level without quoting the value?"
+    options:
+      - text: a syntax error, because the value is a word the parser already knows
+        correct: true
+      - the value is accepted and ignored
+      - the setting is left at its default with a warning
+      - nothing, since the quotes are optional
+  - id: e-stat-reset-count
+    question: "How many reset functions are there?"
+    options:
+      - text: eight, one for a database and one for a table and one for a function and one for the shared counters and one for the caches and one for a slot and one for a subscription and one for a backend
+        correct: true
+      - one, which takes the name of what to reset
+      - three, one per kind of view
+      - none, since counters cannot be reset
+  - id: e-stat-reset-table
+    question: "What does resetting one table counters take with it?"
+    options:
+      - text: the live and dead row estimates autovacuum reads, but not the row count the planner keeps in pg_class
+        correct: true
+      - only the scan and tuple counters
+      - the planner row count as well
+      - the counters of every table in the database
+  - id: e-stat-reset-stamp
+    question: "What does the reset timestamp on a database row really record?"
+    options:
+      - text: the last reset of anything in the database, which makes it less precise than it looks
+        correct: true
+      - the last reset of the whole database
+      - the time the database was created
+      - the last time a counter was flushed
+  - id: e-stat-reset-shared
+    question: "What happens if you pass an unrecognised target to the shared reset function?"
+    options:
+      - text: an error whose hint names all seven targets
+        correct: true
+      - nothing at all
+      - every shared counter is reset
+      - a warning, and the call does nothing
+  - id: e-stat-reset-slru
+    question: "What happens if you pass an unrecognised cache name to the cache reset function?"
+    options:
+      - text: nothing is refused, because an unknown name lands in the bucket the view keeps for everything else
+        correct: true
+      - an error naming the eight caches
+      - every cache is reset
+      - the call is refused unless you are a superuser
+  - id: e-stat-clean-stop
+    question: "What does a clean shutdown do with the counters?"
+    options:
+      - text: writes the whole hash table to one file under the data directory, which startup reads and then deletes
+        correct: true
+      - writes them into a catalogue table
+      - discards them, which is why a restart starts from zero
+      - writes them to the log so a standby can read them
+  - id: e-stat-crash
+    question: "What does an immediate stop do to the counters?"
+    options:
+      - text: every one of them in the cluster comes back at zero, with the reset timestamp back to nothing
+        correct: true
+      - the counters survive, since they are written as they change
+      - the counters of unlogged tables are lost and the rest survive
+      - the counters are recovered from the write ahead log
+  - id: e-stat-bgwriter
+    question: "Why does the background writer view have so few columns in this version?"
+    options:
+      - text: because the checkpointer took the rest into a view of its own
+        correct: true
+      - because the writer was rewritten and counts less
+      - because the columns moved into the input and output view
+      - because most of them are only there in a standby
+  - id: e-stat-io-rows
+    question: "What is one row of the input and output view?"
+    options:
+      - text: a combination of a process kind and an object kind and a context that the server actually uses
+        correct: true
+      - one file in the data directory
+      - one table in the current database
+      - one second of activity
+  - id: e-stat-activity-no-reset
+    question: "Why does the activity view have no reset timestamp?"
+    options:
+      - text: because it is a snapshot of what every process is doing now, so there is nothing accumulated to reset
+        correct: true
+      - because resetting it would disconnect the sessions
+      - because it is reset automatically every second
+      - because its numbers are in the input and output view instead
+  - id: e-stat-activity-crash
+    question: "What does a crash lose from the activity view?"
+    options:
+      - text: nothing, because there is nothing in it to lose
+        correct: true
+      - every row, since the processes are gone
+      - the wait events only
+      - the query text of each session
+  - id: e-stat-reltuples-keeper
+    question: "What keeps the row count the planner uses?"
+    options:
+      - text: a vacuum or an analyze, which write it into pg_class for the planner
+        correct: true
+      - the statistics collector, once a second
+      - every insert and delete, as they happen
+      - the autovacuum launcher
+  - id: e-stat-pg-stats
+    question: "Where are the distributions the planner uses?"
+    options:
+      - text: in pg_statistic, read through a view that makes them legible
+        correct: true
+      - in the cumulative statistics views
+      - in pg_class beside the row count
+      - in a file under the data directory
+  - id: e-stat-other-database
+    question: "Why can you not read another database table counters from this one?"
+    options:
+      - text: because the rows are keyed by relation oids that mean nothing outside their own database, and the views join against the local catalogue
+        correct: true
+      - because the counters are kept per database in separate files
+      - because a privilege is needed for every database
+      - because the counters are only kept for the current database
+  - id: e-stat-fresh-database
+    question: "What is the reset timestamp of a database nobody has reset?"
+    options:
+      - text: null, because nothing has ever been reset
+        correct: true
+      - the time the cluster started
+      - the time the database was created
+      - the time of the last checkpoint
+  - id: e-stat-vacuum-scan
+    question: "What does a vacuum analyze do to the scan counter of the table?"
+    options:
+      - text: it moves it, because the command reads the table and that reading is counted
+        correct: true
+      - it leaves it alone, since maintenance work is not counted
+      - it resets it
+      - it moves the index scan counter instead
+  - id: e-prog-six
+    question: "What are the progress views for?"
+    options:
+      - text: one per kind of long running command, and there is none for an ordinary query or for a transaction waiting on a lock
+        correct: true
+      - every statement a session runs
+      - every background process the server starts
+      - the commands that write to the log
+  - id: e-prog-one-function
+    question: "What are all six views built on?"
+    options:
+      - text: one function that takes the name of a command and returns a process id and a relation and twenty columns of bigint
+        correct: true
+      - one catalogue table the backends write into
+      - one function per command, with named columns
+      - a protocol message each backend sends
+  - id: e-prog-unknown-command
+    question: "What happens if you pass a command name the server does not know to that function?"
+    options:
+      - text: an error, rather than an empty result
+        correct: true
+      - no rows
+      - one row of nulls
+      - the rows for every command
+  - id: e-prog-naming
+    question: "What is a progress view, then?"
+    options:
+      - text: a naming convention over twenty bigints, with nothing in between validating anything
+        correct: true
+      - a strongly typed interface the C code must match
+      - a table the server writes once a second
+      - a function with named output columns
+  - id: e-prog-no-reset
+    question: "Why is there no reset function for any of them?"
+    options:
+      - text: because a progress row is a live reading that disappears when the command ends, so there is nothing accumulated to zero
+        correct: true
+      - because resetting one would interrupt the command
+      - because they are reset with the shared counters
+      - because only a superuser may reset them, and no function is exposed
+  - id: e-prog-own-session
+    question: "Why does every section of a progress reading start by putting the command in the background?"
+    options:
+      - text: because the row cannot be read from the session doing the work
+        correct: true
+      - because the command would block the whole server otherwise
+      - because the view is only populated for background processes
+      - because the reading needs a second transaction for the snapshot
+  - id: e-prog-two-readings
+    question: "Why do two readings a second apart disagree?"
+    options:
+      - text: because every number was true when it was read and there is no snapshot, not even between the columns of one row
+        correct: true
+      - because the view is cached for a second
+      - because the second reading comes from a different backend
+      - because the counters are flushed once a second
+  - id: e-prog-join-activity
+    question: "Why is a progress row usually joined to the activity view?"
+    options:
+      - text: because one says how far along the command is and the other says what the statement is, and neither is much use alone
+        correct: true
+      - because the progress view has no process id
+      - because the join is what makes the row visible to a non superuser
+      - because the activity view holds the phase
+  - id: e-prog-privilege
+    question: "What does a role without the statistics reading privilege see in a progress view?"
+    options:
+      - text: a row with a real process id and the database name and nulls for the relation and the phase and every number
+        correct: true
+      - no rows at all
+      - an error
+      - zeros in place of the numbers
+  - id: e-prog-vacuum-phases
+    question: "Where does the list of phases a vacuum goes through come from?"
+    options:
+      - text: the definition of the view itself, which maps the first parameter onto a name
+        correct: true
+      - a catalogue table of phase names
+      - the documentation only
+      - a function that returns the phases of a command
+  - id: e-prog-index-count-zero
+    question: "What does an index vacuum count of zero mean?"
+    options:
+      - text: that the index phase has not begun, because the column is set when it does
+        correct: true
+      - that the table has no indexes
+      - that the indexes were skipped
+      - that the count overflowed and was reset
+  - id: e-prog-build-waiting
+    question: "What is unusual about the phase list of the index build view?"
+    options:
+      - text: five of its ten names begin with the word waiting
+        correct: true
+      - it has no phase for the build itself
+      - its phases are the same as the vacuum ones
+      - it has one phase per access method
+  - id: e-prog-concurrent-locker
+    question: "What does a concurrent build waiting for writers tell you about who it is waiting for?"
+    options:
+      - text: the process id of the one it is currently waiting on, with how many lockers there are and how many are done
+        correct: true
+      - nothing, since it only reports a phase
+      - the full list of process ids
+      - the oid of the lock it is waiting for
+  - id: e-prog-ordinary-build
+    question: "Why does an ordinary index build never wait?"
+    options:
+      - text: because its lock keeps writers out for the whole build, so there is nobody to wait for
+        correct: true
+      - because it runs in a background worker
+      - because it reads a snapshot rather than the table
+      - because it skips the validation phase
+  - id: e-prog-am-phases
+    question: "Where do the sub phases of a build come from?"
+    options:
+      - text: a function of the access method, whose answer is glued onto the end of the phase name
+        correct: true
+      - the view definition, like the other phases
+      - the planner, which plans the build
+      - the sort code, which names its own passes
+  - id: e-prog-reindex
+    question: "How do you tell a reindex from a create index in that view?"
+    options:
+      - text: by the command column, which distinguishes four statements
+        correct: true
+      - by the index name, which is temporary for a reindex
+      - by the phase, which is different for a reindex
+      - you cannot, since both are builds
+  - id: e-prog-analyze
+    question: "What makes an analyze long enough to watch?"
+    options:
+      - text: raising the statistics target, since with the default it is over in a few hundred milliseconds
+        correct: true
+      - adding more columns to the table
+      - turning off the sampling
+      - running it inside a transaction
+  - id: e-prog-cluster-two
+    question: "Which commands does the rewrite view serve?"
+    options:
+      - text: two of them, and a vacuum full is the same machinery under its own command tag
+        correct: true
+      - one, the cluster command
+      - every command that rewrites a table, including alter table
+      - the vacuum commands only
+  - id: e-prog-copy-no-phase
+    question: "Why does the copy view have no phase column?"
+    options:
+      - text: because a copy reads rows and writes them until there are none left, so there are no stages to be in
+        correct: true
+      - because the phases are in the activity view instead
+      - because a copy is too fast for a phase to be read
+      - because the phase is in the type column
+  - id: e-prog-copy-type
+    question: "What does the type column of the copy view say?"
+    options:
+      - text: whether the data is coming from a file or a program or the client connection or a callback
+        correct: true
+      - whether the copy is reading or writing
+      - whether the data is text or binary
+      - which encoding the data is in
+  - id: e-prog-copy-file-total
+    question: "Why does a copy from a file report a total?"
+    options:
+      - text: because the server can ask the operating system how large the file is before it starts
+        correct: true
+      - because the client sends the size first
+      - because the file is read into memory first
+      - because the total is an estimate from the row width
+  - id: e-prog-copy-program
+    question: "Why does a copy from a program that trickles rows report nothing at all?"
+    options:
+      - text: because the server reads a copy source in large chunks, and a chunk read from a pipe does not return until the pipe is full or the writer has closed it
+        correct: true
+      - because a program source is not instrumented
+      - because the view only reports once a second
+      - because the rows are counted after the copy finishes
+  - id: e-prog-copy-out
+    question: "What does a copy out report as its total?"
+    options:
+      - text: zero, because the server knows how much it has written and not how much it is going to
+        correct: true
+      - the size of the table
+      - the number of rows the planner estimated
+      - the size of the file once it is closed
+  - id: e-prog-basebackup-columns
+    question: "What is missing from the base backup view that every other progress view has?"
+    options:
+      - text: a database and a relation, because a backup copies the whole cluster
+        correct: true
+      - a process id
+      - a phase
+      - any counters at all
+  - id: e-prog-basebackup-flag
+    question: "Why does the base backup view work whether or not the client asked for progress?"
+    options:
+      - text: because it reports the backup from inside the server rather than from the client
+        correct: true
+      - because the client flag only changes what is printed
+      - because the server always passes the flag on
+      - because the view reads the client log
+  - id: e-prog-row-gone
+    question: "What is left in the progress views when a command ends?"
+    options:
+      - text: nothing, and nothing anywhere records the phases it went through
+        correct: true
+      - the last reading, until the next command of that kind
+      - a summary row with the total duration
+      - the row with a finished flag set
+  - id: e-prog-logging
+    question: "What is the only thing that keeps a record of a finished vacuum?"
+    options:
+      - text: the two logging settings, and the timestamps and counts in the cumulative statistics
+        correct: true
+      - the progress view, which keeps the last reading
+      - the write ahead log
+      - the autovacuum launcher log
+  - id: e-prog-zero-means
+    question: "Why can a zero in a progress column mean two different things?"
+    options:
+      - text: because a counter is set when its phase begins, so a zero is either none or not yet
+        correct: true
+      - because the column overflows
+      - because a non superuser sees zeros
+      - because the column is only written once a second
+  - id: e-isc-what
+    question: "What is the information schema made of in this server?"
+    options:
+      - text: sixty five views and four ordinary tables, present in every database
+        correct: true
+      - a set of tables the server writes at startup
+      - a schema of views in the first database only
+      - an extension that has to be created
+  - id: e-isc-four-tables
+    question: "Why are four of its entries real tables rather than views?"
+    options:
+      - text: because no other part of the server knows which features of the standard it implements, so the answer is a list maintained by hand and loaded as data
+        correct: true
+      - because the standard requires them to be tables
+      - because views cannot have primary keys
+      - because they are written by the planner
+  - id: e-isc-empty-views
+    question: "Why are so many of its views empty in a fresh database?"
+    options:
+      - text: because they describe features this server does not have or has under another name, or are helpers the other views use
+        correct: true
+      - because the privileges have not been granted yet
+      - because they are populated only after an analyze
+      - because they need an extension to be created first
+  - id: e-isc-underscore
+    question: "What are the views whose names begin with an underscore?"
+    options:
+      - text: helpers this server added for the other views to use, which are not in the standard
+        correct: true
+      - the views the standard marks as optional
+      - views reserved for a future version
+      - views that only a superuser may read
+  - id: e-isc-nothing-stored
+    question: "What is stored in the information schema?"
+    options:
+      - text: nothing but the four conformance tables, since every view is a query against the catalogue
+        correct: true
+      - a copy of the catalogue in the standard shape
+      - the schema as it was when the database was created
+      - a materialised form refreshed by analyze
+  - id: e-isc-where-clause
+    question: "What does the where clause at the end of every one of those definitions do?"
+    options:
+      - text: it tests privileges, so a row appears only if you own the object or hold a privilege on it or on one of its columns
+        correct: true
+      - it excludes the catalogue own objects
+      - it excludes temporary objects
+      - it limits the result to the current schema
+  - id: e-isc-nothing-granted
+    question: "What does a role with nothing granted see about a table it does not own?"
+    options:
+      - text: the table is absent from the standard view and present in pg_class
+        correct: true
+      - the table is absent from both
+      - the table is present in both, with null columns
+      - an error from the standard view
+  - id: e-isc-one-column
+    question: "What happens when one column of that table is granted to the role?"
+    options:
+      - text: the column appears in the column view and the table appears in the tables view, because a privilege on one column is enough
+        correct: true
+      - only the column appears, and the table stays hidden
+      - nothing changes until the whole table is granted
+      - the table appears and the column does not
+  - id: e-isc-domains
+    question: "Why is the nullable column of the column view three characters wide?"
+    options:
+      - text: because the standard says what type each column has, and this one is a domain over a short varchar
+        correct: true
+      - because the server abbreviates the words
+      - because it holds a two letter code and a flag
+      - because the column is really a character type with a check
+  - id: e-isc-boolean-error
+    question: "What happens if you compare that column to a boolean?"
+    options:
+      - text: an error naming the domain, since there is no operator between the domain and a boolean
+        correct: true
+      - the comparison works, since the domain is over a boolean
+      - the comparison is false for every row
+      - the column is cast to a boolean automatically
+  - id: e-isc-two-type-names
+    question: "What do the two type name columns of the column view hold?"
+    options:
+      - text: the name the standard uses and the name this server uses
+        correct: true
+      - the type of the column and the type of its array
+      - the type as written and the type after a cast
+      - the base type and the domain over it
+  - id: e-isc-length-columns
+    question: "What is easier to work with in the standard column view than in the catalogue?"
+    options:
+      - text: the length and the precision and the scale, which are columns of their own rather than one packed integer
+        correct: true
+      - the default expression, which is already parsed
+      - the index a column belongs to
+      - the storage the column uses
+  - id: e-isc-array
+    question: "How does the standard column view describe a column whose type is an array of integers?"
+    options:
+      - text: as the word ARRAY, with the element type in columns of its own and nothing saying it is an array of integers in so many words
+        correct: true
+      - as integer, with a flag saying it is an array
+      - as the written type, which is the same as the catalogue gives
+      - it has no row for such a column
+  - id: e-isc-dropped-hole
+    question: "What does a dropped column do to the positions the standard view reports?"
+    options:
+      - text: it leaves a hole, because the position is the attribute number and nothing is renumbered
+        correct: true
+      - the positions after it are renumbered to stay contiguous
+      - the whole table disappears from the view
+      - the dropped column keeps a row with a null position
+  - id: e-isc-enum
+    question: "How does the standard column view describe an enum column?"
+    options:
+      - text: as user defined, with the type name in the column the server keeps for its own name, and the type is in no view of its own
+        correct: true
+      - as a character type with a check constraint
+      - in the user defined types view, with its labels
+      - as the base type of the enum
+  - id: e-isc-domain-column
+    question: "What does a tool reading only the type learn about a column whose type is a domain?"
+    options:
+      - text: the base type, since the domain name is in a column beside it and the check is nowhere in the row
+        correct: true
+      - the domain name and nothing else
+      - the base type and the check clause
+      - nothing, since such a column has no row
+  - id: e-isc-not-null-check
+    question: "How does the standard view report a not null constraint?"
+    options:
+      - text: as a check with a generated clause, because the standard has no constraint type for it
+        correct: true
+      - as a constraint of its own type
+      - it does not appear at all
+      - as a column flag only
+  - id: e-isc-fk-rules
+    question: "What is named in the referential constraints view rather than the referenced table?"
+    options:
+      - text: the referenced constraint, which is a difference from the catalogue worth knowing
+        correct: true
+      - the referenced schema
+      - the index the foreign key uses
+      - the trigger that enforces it
+  - id: e-isc-no-index
+    question: "Why is there no view for indexes?"
+    options:
+      - text: because the standard describes the logical schema and an index is a physical choice
+        correct: true
+      - because every engine names indexes differently
+      - because indexes are in the catalogue and the standard avoids duplication
+      - because the view was removed in a later version of the standard
+  - id: e-isc-trigger-rows
+    question: "How many rows does one trigger on two events give in the standard view?"
+    options:
+      - text: two, because the standard says a trigger has one event and that column holds one value
+        correct: true
+      - one, with the events in a list
+      - one per row the trigger has fired on
+      - two, one for the before timing and one for the after
+  - id: e-isc-partition
+    question: "What do a partitioned table and one of its partitions look like in the standard tables view?"
+    options:
+      - text: both are base tables, with nothing saying which is which or what the bound is
+        correct: true
+      - the parent is a view and the partition a base table
+      - only the parent appears
+      - both appear with a partition column naming the parent
+  - id: e-isc-specific-name
+    question: "Why is the routine view keyed by a name of its own rather than by the routine name?"
+    options:
+      - text: because this server allows two functions with one name and different arguments and the standard does not, so the key is a name made unique per routine
+        correct: true
+      - because routine names are not unique across schemas
+      - because the standard forbids dots in a key
+      - because the routine name may change
+  - id: e-isc-deterministic
+    question: "What does the deterministic flag say for every routine in this server?"
+    options:
+      - text: no, because this server does not map its volatility classes onto the standard word
+        correct: true
+      - yes for immutable functions and no for the rest
+      - yes for functions written in the standard language
+      - it is null for every row
+  - id: e-isc-view-definition-null
+    question: "When is the definition column of the views view null?"
+    options:
+      - text: when the role may select from the view but holds no privilege on the table underneath
+        correct: true
+      - when the view was created by another role
+      - when the view is not updatable
+      - when the definition is longer than the column allows
+  - id: e-isc-privileges-parsed
+    question: "What makes the privilege views the most useful part of the schema?"
+    options:
+      - text: that the answer is already parsed, where the catalogue gives an array of strings
+        correct: true
+      - that they are the only views with no privilege filter
+      - that they include the privileges of every role
+      - that they are tables rather than views
+  - id: e-isc-features-count
+    question: "What do the conformance tables say about this server?"
+    options:
+      - text: that of the features of the standard it lists, a little under two thirds are supported, and that no whole part is claimed
+        correct: true
+      - that every feature is supported
+      - that the server implements the core part completely
+      - nothing, since the tables are empty
+  - id: e-isc-mysql-wider
+    question: "Why is the other server copy of this schema wider?"
+    options:
+      - text: because there the schema is the only supported way to read the dictionary, so the engine had every reason to add columns
+        correct: true
+      - because that engine follows a later version of the standard
+      - because it keeps the catalogue in the same schema
+      - because its views are materialised
+  - id: e-decl-header
+    question: "Where is a catalogue declared?"
+    options:
+      - text: in a C header, as one line naming the catalogue and its oid followed by an ordinary struct with one field per column
+        correct: true
+      - in a SQL script run by initdb
+      - in a table the server builds at startup
+      - in the bootstrap data file alone
+  - id: e-decl-macros-nothing
+    question: "What do the annotations hanging off the fields of that struct mean to the compiler?"
+    options:
+      - text: nothing, because every one of those macros is defined as nothing, with a comment saying why
+        correct: true
+      - they expand into field attributes the compiler enforces
+      - they expand into calls that register the column
+      - they are only present when the server is built for debugging
+  - id: e-decl-default-lookup
+    question: "What do the default and lookup annotations do?"
+    options:
+      - text: one gives the value to use when a data row leaves the column out, and the other says the column holds an oid from another catalogue so a name may be written in the data
+        correct: true
+      - one sets the column default in the running server and the other adds a foreign key
+      - one is for the compiler and the other for the planner
+      - both are read at run time by the server
+  - id: e-decl-two-documents
+    question: "Why is one catalogue header two documents in one file?"
+    options:
+      - text: because it is a struct for the compiler and a declaration for the script that generates everything else
+        correct: true
+      - because it holds both the catalogue and its indexes
+      - because it is included twice with different macros
+      - because it describes the table and its row type
+  - id: e-decl-generated-header
+    question: "What is in the generated header beside a catalogue header?"
+    options:
+      - text: the oids as C constants and a constant per column whose value is the column attribute number
+        correct: true
+      - the struct, so the catalogue header need not be included
+      - the SQL that creates the catalogue
+      - the documentation for the catalogue
+  - id: e-decl-attribute-constant
+    question: "How does a C function in the server read a column of a catalogue row?"
+    options:
+      - text: it passes a constant to a function that extracts that attribute number, so the column name exists at compile time only
+        correct: true
+      - it names the column, which the server resolves through the catalogue
+      - it reads the struct field directly, which always works
+      - it calls a function per column generated for the purpose
+  - id: e-decl-sixty-five
+    question: "Why do sixty five files hold a CATALOG line when there are sixty four catalogues?"
+    options:
+      - text: because the sixty fifth is the header where the macro itself is defined
+        correct: true
+      - because one catalogue is declared twice
+      - because one of them is a view rather than a table
+      - because one catalogue was removed and its file kept
+  - id: e-decl-bootstrap
+    question: "What is special about the four catalogues whose headers mark them as bootstrapping?"
+    options:
+      - text: they are the mapped ones, whose files cannot be found by reading pg_class because reading pg_class needs them
+        correct: true
+      - they are created before the data directory exists
+      - they are the only ones with no indexes
+      - they are shared across the whole cluster
+  - id: e-decl-shared-headers
+    question: "What does a header marking its catalogue shared mean?"
+    options:
+      - text: there is one copy of that catalogue for the whole cluster rather than one per database
+        correct: true
+      - the catalogue is shared between the server and its extensions
+      - the catalogue may be read by any role
+      - the catalogue is kept in shared memory
+  - id: e-decl-declare-macros
+    question: "What do the DECLARE macros below the struct declare?"
+    options:
+      - text: the indexes of the catalogue and its toast table and the foreign keys the generator could not work out
+        correct: true
+      - the columns that may be null
+      - the privileges the catalogue starts with
+      - the triggers the server puts on the catalogue
+  - id: e-decl-foreign-key-explicit
+    question: "When is a catalogue foreign key declared explicitly?"
+    options:
+      - text: only where the generator cannot work it out from the column annotations
+        correct: true
+      - for every reference between catalogues
+      - only for references to shared catalogues
+      - only where the reference is enforced
+  - id: e-decl-oid-ranges
+    question: "What do the three oid range constants divide?"
+    options:
+      - text: the oids written by hand in the source tree, the ones the generator assigns, and the ones assigned while the initdb scripts run
+        correct: true
+      - the oids of tables, of indexes and of types
+      - the oids of each database
+      - the oids of the three bootstrap phases
+  - id: e-decl-bki-shipped
+    question: "What does the package install for initdb to read?"
+    options:
+      - text: the generated result of the data files, which is one text file of inserts and declares
+        correct: true
+      - the data files from the source tree
+      - a binary image of the catalogue
+      - the catalogue headers, which initdb parses
+  - id: e-decl-insert-belongs
+    question: "How does an insert line in that file know which catalogue it is for?"
+    options:
+      - text: it belongs to whichever catalogue was last created or opened
+        correct: true
+      - the first value of the line is the catalogue oid
+      - every insert line names its catalogue
+      - the order of the file decides, one catalogue after another with no markers
+  - id: e-decl-build-indices
+    question: "What does the last line of that file do?"
+    options:
+      - text: turns the index declarations into real indexes
+        correct: true
+      - creates the information schema
+      - writes the control file
+      - vacuums the new cluster
+  - id: e-decl-four-scripts
+    question: "Why does initdb run SQL scripts after the bootstrap?"
+    options:
+      - text: because the bootstrap program can create tables and insert rows but cannot create a view or grant a privilege or define a function
+        correct: true
+      - because the scripts are faster than the bootstrap format
+      - because the scripts are optional and may be skipped
+      - because views have to be created after the first vacuum
+  - id: e-decl-system-views
+    question: "What follows from the system views being a script?"
+    options:
+      - text: that the table listing view and the activity view are not built in at all, but statements in a text file run once when the cluster was created
+        correct: true
+      - that they can be changed in a running cluster by editing the file
+      - that they are slower than the catalogues
+      - that they are missing from a cluster restored from a backup
+  - id: e-decl-constraints-script
+    question: "Why is there a second script for the primary keys?"
+    options:
+      - text: because the bootstrap can build an index but cannot make it a constraint
+        correct: true
+      - because the keys are added only if the cluster asks for them
+      - because the constraints have to be created after the views
+      - because the bootstrap cannot create unique indexes
+  - id: e-decl-information-schema-script
+    question: "Where does the information schema come from?"
+    options:
+      - text: a script initdb runs, with every one of its views as a create statement in a text file
+        correct: true
+      - the catalogue headers, like the other catalogues
+      - a C module loaded at startup
+      - a template database shipped with the package
+  - id: e-decl-features-file
+    question: "What is the conformance list before it is a table?"
+    options:
+      - text: a tab separated text file in the share directory, loaded as data
+        correct: true
+      - a header with one macro per feature
+      - a view over the catalogue
+      - a list the server derives from its own code
+  - id: e-decl-errcodes
+    question: "What does the error code table of the source tree generate?"
+    options:
+      - text: both the C constants the server raises and the documentation, with a column for the name a client library shows
+        correct: true
+      - only the documentation
+      - a catalogue of error codes in the running server
+      - the messages themselves
+  - id: e-decl-catversion
+    question: "What is the catalog version number?"
+    options:
+      - text: one integer in one header, in a date and counter format, that decides whether a server will open a cluster at all
+        correct: true
+      - the major version of the server, written as a number
+      - a counter of catalogue changes in the running cluster
+      - the version of the information schema
+  - id: e-decl-package-file
+    question: "Where else does the package write that number?"
+    options:
+      - text: into a small file beside the scripts, with the control file version glued on after it
+        correct: true
+      - into the first line of the bootstrap file
+      - into the server binary only
+      - into the template database
+  - id: e-decl-gate
+    question: "What does the catalog version number protect against?"
+    options:
+      - text: a server opening a cluster whose catalogue was built by a different build, where the column numbering compiled into the binary would not match the rows
+        correct: true
+      - a cluster being opened by two servers at once
+      - a backup being restored into the wrong database
+      - an extension being loaded into the wrong version
+  - id: e-decl-pg-version
+    question: "What is the coarser of the two version checks?"
+    options:
+      - text: the major version, which is a text file of its own in the data directory
+        correct: true
+      - the control file version
+      - the catalog version number
+      - the write ahead log magic number
+  - id: e-decl-filenode-map
+    question: "What answers the question of where the mapped catalogues live?"
+    options:
+      - text: a small file in the data directory holding the map from oid to file number
+        correct: true
+      - pg_class, which has rows for them like any other table
+      - the control file
+      - the bootstrap file, which fixes their file numbers
+  - id: e-decl-fresh-oids
+    question: "Where did the oids of a fresh cluster relations come from?"
+    options:
+      - text: the ones assigned by hand in the source tree for the catalogues and their indexes, and the rest from the scripts initdb ran
+        correct: true
+      - a counter that starts at one for every cluster
+      - the generator range, which is for relations
+      - the operating system, which assigns them with the files
+  - id: e-decl-mysql-dictionary
+    question: "What is the opposite choice the other server made about its dictionary?"
+    options:
+      - text: it keeps it in storage engine tables, which is ordinary storage rather than files the server can read before it has a storage engine
+        correct: true
+      - it keeps it in text files in the data directory
+      - it keeps it in shared memory and rebuilds it at every start
+      - it has no dictionary and reads the files directly
+  - id: e-decl-mysql-upgrade
+    question: "What follows from that choice when a newer server starts on an older directory?"
+    options:
+      - text: the dictionary is upgraded in place, so there is no refusal to start and no separate upgrade program for the common case
+        correct: true
+      - the server refuses, as this one does
+      - the directory has to be recreated from a dump
+      - the dictionary is rebuilt from the data files
+  - id: e-decl-mysql-unreadable
+    question: "What can you not do with that dictionary?"
+    options:
+      - text: read it, since the tables are refused by name even to an account with every privilege
+        correct: true
+      - change it, although it may be read
+      - back it up with the data
+      - see how many tables it has
+  - id: e-decl-sqlite-magic
+    question: "What replaces the version gate in the library engine?"
+    options:
+      - text: a format whose first fifteen bytes have been the same since 2004, so any version opens a file written by any other
+        correct: true
+      - a version number in the header checked against the library
+      - an upgrade run on the first write
+      - a per file version the application sets
+  - id: e-decl-sqlite-schema-version
+    question: "What is the one version number inside such a file that moves?"
+    options:
+      - text: a counter on the schema itself, which exists so a prepared statement can notice the schema changed
+        correct: true
+      - the format version, which moves with every release
+      - the application id, which the library sets
+      - the user version, which the library increments on each write
+  - id: e-decl-sqlite-trade
+    question: "What does the library engine give up by having nothing to declare and nothing to bump?"
+    options:
+      - text: a catalogue with real types and indexes and privileges, since its own is one table of text
+        correct: true
+      - the ability to add columns to a table
+      - the ability to read its own schema
+      - nothing at all
+  - id: e-decl-beta-restart
+    question: "Why does a beta tester who pulls a new commit sometimes have to start the cluster again from nothing?"
+    options:
+      - text: because a commit that changes what initdb would produce bumps the number, and the new binary then refuses the old cluster
+        correct: true
+      - because the write ahead log format changed
+      - because the extensions have to be rebuilt
+      - because the data files are rewritten by every commit
+  - id: e-decl-no-source-tree
+    question: "What is installed on a machine with only the packages?"
+    options:
+      - text: the catalogue headers for a C module to compile against, and the generated bootstrap file and the scripts for initdb
+        correct: true
+      - nothing of the catalogue, which lives in the source tree only
+      - the data files of the catalogue
+      - the generated headers only
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role unless it says otherwise, builds the tables and views and functions it needs and takes all of them out again on the way through, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Name every object of your own with the prefix the task gives and drop anything an earlier run left before you start. Several of the numbers the catalogues report are different on every run, which are object identifiers and the names built from them, so each of those is either replaced by a regular expression or turned into a comparison or a count rather than written down. Many of the readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. The third task does its work in a cluster of its own on a port of its own, because counters belong to a whole cluster and a progress row exists only while a command is running, and it stops that cluster at the end. The last reading of each file is the count or the listing that proves nothing was left behind.
+  tasks:
+    - id: p-ct-rows
+      title: A table, read out of the catalogue
+      goal: |
+        Work in `/home/learner/lab/exam-m54/one`. Nothing is made for you. Build what you need in the course database as the `learner` role, give every object of your own a `ct1_` prefix, drop anything an earlier run left before you start, and take all of it out again at the end, so that running the task twice gives the same files.
+
+        What you need is two tables with a foreign key between them, one of them with a serial key and a short varchar and a numeric with a precision and an array and a dated default and one column you drop again, an index on it, a view over two of its columns, a partitioned table and one partition, and twenty rows in the bigger table with the planner told about them.
+
+        Record in `shape.txt` how many relations of yours there are, then seven columns of the `pg_class` row of each in name order, then the access method and whether there is a toast table and whether the file is the oid, for each, then the page and row counts of the two tables you filled, then the catalogue own relations grouped by kind, and the catalogue tables with how many of them have no file to look up.
+
+        Record in `columns.txt` how many rows `pg_attribute` holds for your bigger table, then six columns of every one of them in attribute number order, then the storage columns of the real ones, then the two columns that carry a modifier with the type as it was written, then the numbers that are left on one line, then the row of the dropped column, then what `pg_class` counts beside what is really there, and the defaults with their expressions printed back.
+
+        Record in `depend.txt` how many rows `pg_depend` holds about your bigger table, then every one of them with both ends described and the letter between them, then the same rows grouped by letter and by the catalogue the dependent object lives in, then the column numbers the view depends on with their names, then how many rows the shared dependency catalogue holds for the table and how many rows in the whole catalogue pin anything, then the refusal dropping the other table gets and the refusal dropping the table own row type gets.
+
+        Record in `drop.txt` the dependency rows before the drop, then the cascade with what it took with it, then the other two tables dropped, and the three counts that prove nothing of yours is left.
+      folder: /home/learner/lab/exam-m54/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m54/one
+        cd /home/learner/lab/exam-m54/one
+        rm -f shape.txt columns.txt depend.txt drop.txt
+        psql -w -X -q -d learner -c "drop view if exists ct1_v" -c "drop table if exists ct1_p1" -c "drop table if exists ct1_p" -c "drop table if exists ct1_t" -c "drop table if exists ct1_c" > /dev/null 2>&1
+      hints:
+        - 'A relation whose file cannot be looked up has a relfilenode of zero, which is what being mapped means'
+        - 'A dropped column keeps its attribute number and its row, under a name nobody can type and with no type at all'
+        - 'The function that describes an object takes three columns of a dependency row, and the per run numbers in its answer can be replaced with a regular expression'
+        - 'A letter of i means the dependent object is part of the one it depends on, so dropping it on its own is refused with a hint naming the other'
+      checks:
+        - name: "The relations, as pg_class has them"
+          run: cd /home/learner/lab/exam-m54/one && test -s shape.txt && cat shape.txt
+          expect: |
+            9
+               relname    | relkind | relpersistence | relnatts | relhasindex | relchecks | relispartition 
+            --------------+---------+----------------+----------+-------------+-----------+----------------
+             ct1_c        | r       | p              |        2 | t           |         0 | f
+             ct1_c_pkey   | i       | p              |        1 | f           |         0 | f
+             ct1_p        | p       | p              |        2 | f           |         0 | f
+             ct1_p1       | r       | p              |        2 | f           |         0 | t
+             ct1_t        | r       | p              |        7 | t           |         0 | f
+             ct1_t_id_seq | S       | p              |        3 | f           |         0 | f
+             ct1_t_note   | i       | p              |        1 | f           |         0 | f
+             ct1_t_pkey   | i       | p              |        1 | f           |         0 | f
+             ct1_v        | v       | p              |        2 | f           |         0 | f
+            (9 rows)
+
+               relname    | amname | has_a_toast_table | the_file_is_the_oid 
+            --------------+--------+-------------------+---------------------
+             ct1_c        | heap   | t                 | t
+             ct1_c_pkey   | btree  | f                 | t
+             ct1_p        |        | f                 | f
+             ct1_p1       | heap   | f                 | t
+             ct1_t        | heap   | t                 | t
+             ct1_t_id_seq |        | f                 | t
+             ct1_t_note   | btree  | f                 | t
+             ct1_t_pkey   | btree  | f                 | t
+             ct1_v        |        | f                 | f
+            (9 rows)
+
+             relname | relpages | reltuples | relallvisible 
+            ---------+----------+-----------+---------------
+             ct1_c   |        1 |         2 |             0
+             ct1_t   |        1 |        20 |             0
+            (2 rows)
+
+             relkind | count 
+            ---------+-------
+             i       |   124
+             r       |    64
+             v       |    80
+            (3 rows)
+
+            64|15
+        - name: "The columns, as pg_attribute has them"
+          run: cd /home/learner/lab/exam-m54/one && test -s columns.txt && cat columns.txt
+          expect: |
+            13
+             attnum |           attname            |     the_type      | attnotnull | atthasdef | attisdropped 
+            --------+------------------------------+-------------------+------------+-----------+--------------
+                 -6 | tableoid                     | oid               | t          | f         | f
+                 -5 | cmax                         | cid               | t          | f         | f
+                 -4 | xmax                         | xid               | t          | f         | f
+                 -3 | cmin                         | cid               | t          | f         | f
+                 -2 | xmin                         | xid               | t          | f         | f
+                 -1 | ctid                         | tid               | t          | f         | f
+                  1 | id                           | integer           | t          | t         | f
+                  2 | cid                          | integer           | f          | f         | f
+                  3 | note                         | character varying | f          | f         | f
+                  4 | amount                       | numeric           | f          | f         | f
+                  5 | tags                         | integer[]         | f          | f         | f
+                  6 | made_on                      | date              | f          | t         | f
+                  7 | ........pg.dropped.7........ | -                 | f          | f         | t
+            (13 rows)
+
+             attnum |           attname            | attlen | attalign | attstorage | attndims 
+            --------+------------------------------+--------+----------+------------+----------
+                  1 | id                           |      4 | i        | p          |        0
+                  2 | cid                          |      4 | i        | p          |        0
+                  3 | note                         |     -1 | i        | x          |        0
+                  4 | amount                       |     -1 | i        | m          |        0
+                  5 | tags                         |     -1 | i        | x          |        1
+                  6 | made_on                      |      4 | i        | p          |        0
+                  7 | ........pg.dropped.7........ |     -1 | i        | x          |        0
+            (7 rows)
+
+             attname | atttypmod |   as_it_was_written   
+            ---------+-----------+-----------------------
+             note    |        44 | character varying(40)
+             amount  |    655366 | numeric(10,2)
+            (2 rows)
+
+            1 2 3 4 5 6
+             attnum |           attname            | the_type | attlen 
+            --------+------------------------------+----------+--------
+                  7 | ........pg.dropped.7........ | -        |     -1
+            (1 row)
+
+            7|6
+             attname |            the_default            
+            ---------+-----------------------------------
+             id      | nextval('ct1_t_id_seq'::regclass)
+             made_on | CURRENT_DATE
+            (2 rows)
+        - name: "What depends on what"
+          run: cd /home/learner/lab/exam-m54/one && test -s depend.txt && cat depend.txt
+          expect: |
+            11
+                               the_object                    | deptype |         it_depends_on         
+            -------------------------------------------------+---------+-------------------------------
+             constraint ct1_t_cid_fkey on table ct1_t        | a       | column cid of table ct1_t
+             constraint ct1_t_id_not_null on table ct1_t     | a       | column id of table ct1_t
+             constraint ct1_t_pkey on table ct1_t            | a       | column id of table ct1_t
+             default value for column id of table ct1_t      | a       | column id of table ct1_t
+             default value for column made_on of table ct1_t | a       | column made_on of table ct1_t
+             index ct1_t_note                                | a       | column note of table ct1_t
+             rule _RETURN on view ct1_v                      | n       | column id of table ct1_t
+             rule _RETURN on view ct1_v                      | n       | column note of table ct1_t
+             sequence ct1_t_id_seq                           | a       | column id of table ct1_t
+             toast table pg_toast.pg_toast_NNNNN             | i       | table ct1_t
+             type ct1_t                                      | i       | table ct1_t
+            (11 rows)
+
+             deptype | count 
+            ---------+-------
+             a       |     7
+             i       |     2
+             n       |     2
+            (3 rows)
+
+             the_catalogue_it_is_in | count 
+            ------------------------+-------
+             pg_type                |     1
+             pg_class               |     3
+             pg_attrdef             |     2
+             pg_constraint          |     3
+             pg_rewrite             |     2
+            (5 rows)
+
+             the_column_number | its_name |         the_object         
+            -------------------+----------+----------------------------
+                             1 | id       | rule _RETURN on view ct1_v
+                             3 | note     | rule _RETURN on view ct1_v
+            (2 rows)
+
+            1
+            0
+            ERROR:  cannot drop table ct1_c because other objects depend on it
+            DETAIL:  constraint ct1_t_cid_fkey on table ct1_t depends on table ct1_c
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            ERROR:  cannot drop type ct1_t because table ct1_t requires it
+            HINT:  You can drop table ct1_t instead.
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m54/one && test -s drop.txt && cat drop.txt
+          expect: |
+            11
+            NOTICE:  drop cascades to view ct1_v
+            DROP TABLE
+            DROP TABLE
+            DROP TABLE
+            0|0|0
+      solution: |
+        cd /home/learner/lab/exam-m54/one
+        Q="psql -w -X -d learner"
+        $Q -q -c "drop view if exists ct1_v" -c "drop table if exists ct1_p1" -c "drop table if exists ct1_p" -c "drop table if exists ct1_t" -c "drop table if exists ct1_c" > /dev/null 2>&1
+        $Q -q -c "create table ct1_c (id int primary key, name text)" -c "create table ct1_t (id serial primary key, cid int references ct1_c, note varchar(40), amount numeric(10,2), tags int[], made_on date default current_date, gone text) with (autovacuum_enabled = false)" -c "create index ct1_t_note on ct1_t (note)" -c "create view ct1_v as select id, note from ct1_t" -c "alter table ct1_t drop column gone" -c "create table ct1_p (id int, made_on date) partition by range (made_on)" -c "create table ct1_p1 partition of ct1_p for values from ('2026-01-01') to ('2027-01-01')" > /dev/null 2>&1
+        $Q -q -c "insert into ct1_c values (1, 'one'), (2, 'two')" -c "insert into ct1_t (cid, note, amount, tags) select 1 + i % 2, 'n' || i, i * 1.5, array[i, i + 1] from generate_series(1, 20) i" -c "analyze ct1_c, ct1_t" > /dev/null 2>&1
+        $Q -tAc "select count(*) as relations_of_ours from pg_class where relname like 'ct1%'" > shape.txt 2>&1
+        $Q -c "select relname, relkind, relpersistence, relnatts, relhasindex, relchecks, relispartition from pg_class where relname like 'ct1%' order by relname" >> shape.txt 2>&1
+        $Q -c "select c.relname, a.amname, c.reltoastrelid <> 0 as has_a_toast_table, c.oid = c.relfilenode as the_file_is_the_oid from pg_class c left join pg_am a on a.oid = c.relam where c.relname like 'ct1%' order by c.relname" >> shape.txt 2>&1
+        $Q -c "select relname, relpages, reltuples, relallvisible from pg_class where relname in ('ct1_c', 'ct1_t') order by relname" >> shape.txt 2>&1
+        $Q -c "select relkind, count(*) from pg_class where relnamespace = 'pg_catalog'::regnamespace group by relkind order by relkind" >> shape.txt 2>&1
+        $Q -tAc "select count(*) as catalogs, count(*) filter (where relfilenode = 0) as mapped_ones from pg_class where relkind = 'r' and relnamespace = 'pg_catalog'::regnamespace" >> shape.txt 2>&1
+        $Q -tAc "select count(*) as rows_in_pg_attribute from pg_attribute where attrelid = 'ct1_t'::regclass" > columns.txt 2>&1
+        $Q -c "select attnum, attname, atttypid::regtype as the_type, attnotnull, atthasdef, attisdropped from pg_attribute where attrelid = 'ct1_t'::regclass order by attnum" >> columns.txt 2>&1
+        $Q -c "select attnum, attname, attlen, attalign, attstorage, attndims from pg_attribute where attrelid = 'ct1_t'::regclass and attnum > 0 order by attnum" >> columns.txt 2>&1
+        $Q -c "select attname, atttypmod, format_type(atttypid, atttypmod) as as_it_was_written from pg_attribute where attrelid = 'ct1_t'::regclass and atttypmod <> -1 order by attnum" >> columns.txt 2>&1
+        $Q -tAc "select string_agg(attnum::text, ' ' order by attnum) as the_numbers_left from pg_attribute where attrelid = 'ct1_t'::regclass and attnum > 0 and not attisdropped" >> columns.txt 2>&1
+        $Q -c "select attnum, attname, atttypid::regtype as the_type, attlen from pg_attribute where attrelid = 'ct1_t'::regclass and attisdropped" >> columns.txt 2>&1
+        $Q -tAc "select relnatts as what_pg_class_counts, (select count(*) from pg_attribute where attrelid = 'ct1_t'::regclass and attnum > 0 and not attisdropped) as what_is_left from pg_class where oid = 'ct1_t'::regclass" >> columns.txt 2>&1
+        $Q -c "select a.attname, pg_get_expr(d.adbin, d.adrelid) as the_default from pg_attrdef d join pg_attribute a on a.attrelid = d.adrelid and a.attnum = d.adnum where d.adrelid = 'ct1_t'::regclass order by a.attnum" >> columns.txt 2>&1
+        $Q -tAc "select count(*) as rows_in_pg_depend from pg_depend where refobjid = 'ct1_t'::regclass" > depend.txt 2>&1
+        $Q -c "select regexp_replace(pg_describe_object(classid, objid, objsubid), '[0-9]{4,}', 'NNNNN', 'g') as the_object, deptype, regexp_replace(pg_describe_object(refclassid, refobjid, refobjsubid), '[0-9]{4,}', 'NNNNN', 'g') as it_depends_on from pg_depend where refobjid = 'ct1_t'::regclass order by 1, 2, 3" >> depend.txt 2>&1
+        $Q -c "select deptype, count(*) from pg_depend where refobjid = 'ct1_t'::regclass group by deptype order by deptype" >> depend.txt 2>&1
+        $Q -c "select classid::regclass as the_catalogue_it_is_in, count(*) from pg_depend where refobjid = 'ct1_t'::regclass group by 1 order by 1" >> depend.txt 2>&1
+        $Q -c "select d.refobjsubid as the_column_number, (select attname from pg_attribute where attrelid = d.refobjid and attnum = d.refobjsubid) as its_name, regexp_replace(pg_describe_object(d.classid, d.objid, d.objsubid), '[0-9]{4,}', 'NNNNN', 'g') as the_object from pg_depend d where d.refobjid = 'ct1_t'::regclass and d.deptype = 'n' and d.refobjsubid > 0 order by 1, 3" >> depend.txt 2>&1
+        $Q -tAc "select count(*) as shared_rows_for_our_table from pg_shdepend where objid = 'ct1_t'::regclass" >> depend.txt 2>&1
+        $Q -tAc "select count(*) as rows_pinning_anything from pg_depend where deptype = 'p'" >> depend.txt 2>&1
+        $Q -c "drop table ct1_c" 2>&1 | head -3 >> depend.txt
+        $Q -c "drop type ct1_t" 2>&1 | head -2 >> depend.txt
+        $Q -tAc "select count(*) as rows_before_the_drop from pg_depend where refobjid = 'ct1_t'::regclass" > drop.txt 2>&1
+        $Q -c "drop table ct1_t cascade" >> drop.txt 2>&1
+        $Q -c "drop table ct1_c" >> drop.txt 2>&1
+        $Q -c "drop table ct1_p" >> drop.txt 2>&1
+        $Q -tAc "select (select count(*) from pg_class where relname like 'ct1%') as relations, (select count(*) from pg_type where typname like 'ct1%') as types, (select count(*) from pg_attribute a join pg_class c on c.oid = a.attrelid where c.relname like 'ct1%') as columns" >> drop.txt 2>&1
+    - id: p-ct-sql
+      title: From a row back to a statement
+      goal: |
+        Work in `/home/learner/lab/exam-m54/two`. Nothing is made for you, every object of your own is named with a `ct2_` prefix, and everything is dropped again at the end.
+
+        What you need is a table with a serial key and a not null short varchar and a numeric with a default and a check, a unique partial index on an expression, a view with a where clause, an extended statistics object, a partitioned table and one partition, a collation, three functions of which one is written in the standard language and one in the procedural one and one has a default argument, and a trigger.
+
+        Record in `defs.txt` how many functions of the family there are, then the view in four forms which are the plain one and the pretty one and one wrapped at forty and the name form compared against the oid form, then whether the stored tree is an order of magnitude longer than the statement it prints, then the rule the view really is, then a complete statement for each index in name order, then the first two columns of each index one at a time, then the predicate and the expression of the partial one, then a definition for every constraint with its letter, and the check in the form a reader prefers.
+
+        Record in `funcs.txt` how many functions of yours there are, then a complete definition for the one in each language, then the three forms of the signature of the one with a default, then whether each of the two bodies is there in parsed form, then the refusal a drop that repeats the default gets and the drop that works, then the trigger in both forms, then the partition key and the bound and what the bound means, and the statistics object with its column list.
+
+        Record in `names.txt` whether the cast is the same lookup as the query, then a relation and a type and a function and one overload through their casts, then the refusal the cast of an overloaded name gets, then a schema and a role and an operator and a text search configuration and a collation, then the two answers for a name that is there and one that is not with a type taken apart and put back together, then the refusal the cast gives, then the owner by id, then what is behind the serial column and what is behind the one with no sequence, then the sequence read before and after one row is inserted, then whether anything is granted on the table, then what identifies a row, then the table as an identity and one of its columns as an address, and whether turning the address back into numbers gives the same object.
+
+        Record in `meta.txt` how many quoting helpers there are, then four names through the identifier quoter and four values through the literal one with the two null forms, then a statement built with the two placeholders, then a table name that is a statement in itself quoted as one name, then how many foreign keys the catalogue declares about itself with the two rows for the dependency catalogue, then how many keywords there are grouped by category with four words of your own choosing, then a comment on a table and on a column read three ways, then whether the database has one, and the three counts that prove nothing of yours is left.
+      folder: /home/learner/lab/exam-m54/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m54/two
+        cd /home/learner/lab/exam-m54/two
+        rm -f defs.txt funcs.txt names.txt meta.txt
+        psql -w -X -q -d learner -c "drop view if exists ct2_v" -c "drop table if exists ct2_part1" -c "drop table if exists ct2_part" -c "drop statistics if exists ct2_st" -c "drop table if exists ct2_t" -c "drop function if exists ct2_f(int)" -c "drop function if exists ct2_pl(text)" -c "drop function if exists ct2_tf()" -c "drop function if exists ct2_d(int, int)" -c "drop collation if exists ct2_co" > /dev/null 2>&1
+      hints:
+        - 'The pretty flag drops the parentheses only the printer needed and keeps the ones that change the meaning'
+        - 'A default is not part of the identity of a function, which is why one of the two argument forms is what a drop will accept and the other is not'
+        - 'A cast of a name that does not resolve raises, while the function form of the same lookup returns null'
+        - 'The identifier placeholder of the format function is what keeps a name that came out of a table from becoming a second statement'
+      checks:
+        - name: "Definitions, printed back"
+          run: cd /home/learner/lab/exam-m54/two && test -s defs.txt && cat defs.txt
+          expect: |
+            46
+             SELECT id,
+                note
+               FROM ct2_t
+              WHERE (amount > (10)::numeric);
+             SELECT id,
+                note
+               FROM ct2_t
+              WHERE amount > 10::numeric;
+             SELECT id, note
+               FROM ct2_t
+              WHERE amount > 10::numeric;
+            t
+            t
+            CREATE RULE "_RETURN" AS
+                ON SELECT TO ct2_v DO INSTEAD  SELECT id,
+                note
+               FROM ct2_t
+              WHERE amount > 10::numeric;
+            CREATE UNIQUE INDEX ct2_t_pkey ON public.ct2_t USING btree (id)
+            CREATE UNIQUE INDEX ct2_t_upper ON public.ct2_t USING btree (upper((note)::text)) WHERE (amount > (0)::numeric)
+              the_index  |    column_one     | column_two 
+            -------------+-------------------+------------
+             ct2_t_pkey  | id                | 
+             ct2_t_upper | upper(note::text) | 
+            (2 rows)
+
+            (amount > (0)::numeric)|upper((note)::text)
+                   conname       | contype |          the_definition          
+            ---------------------+---------+----------------------------------
+             ct2_t_amount_check  | c       | CHECK ((amount >= (0)::numeric))
+             ct2_t_id_not_null   | n       | NOT NULL id
+             ct2_t_note_not_null | n       | NOT NULL note
+             ct2_t_pkey          | p       | PRIMARY KEY (id)
+            (4 rows)
+
+            CHECK (amount >= 0::numeric)
+        - name: "Functions, triggers and bounds"
+          run: cd /home/learner/lab/exam-m54/two && test -s funcs.txt && cat funcs.txt
+          expect: |
+            4
+            CREATE OR REPLACE FUNCTION public.ct2_f(integer)
+             RETURNS integer
+             LANGUAGE sql
+             IMMUTABLE STRICT
+            RETURN ($1 * 2)
+
+            CREATE OR REPLACE FUNCTION public.ct2_pl(text)
+             RETURNS text
+             LANGUAGE plpgsql
+             IMMUTABLE STRICT
+            AS $function$ begin return upper($1); end $function$
+
+                  what_a_create_takes       |  what_a_drop_takes   | the_result 
+            --------------------------------+----------------------+------------
+             a integer, b integer DEFAULT 7 | a integer, b integer | integer
+            (1 row)
+
+            t|t
+            ERROR:  syntax error at or near "default"
+            LINE 1: drop function ct2_d(int, int default 7)
+            DROP FUNCTION
+            CREATE TRIGGER ct2_tr BEFORE INSERT ON public.ct2_t FOR EACH ROW EXECUTE FUNCTION ct2_tf()
+            CREATE TRIGGER ct2_tr BEFORE INSERT ON ct2_t FOR EACH ROW EXECUTE FUNCTION ct2_tf()
+            RANGE (made_on)
+            FOR VALUES FROM ('2026-01-01') TO ('2027-01-01')
+            ((made_on IS NOT NULL) AND (made_on >= '2026-01-01'::date) AND (made_on < '2027-01-01'::date))
+            CREATE STATISTICS public.ct2_st ON note, amount FROM ct2_t
+            note, amount
+        - name: "Names, oids and addresses"
+          run: cd /home/learner/lab/exam-m54/two && test -s names.txt && cat names.txt
+          expect: |
+            t
+             a_relation | a_type  | a_function | one_overload 
+            ------------+---------+------------+--------------
+             ct2_t      | numeric | ct2_f      | upper(text)
+            (1 row)
+
+            ERROR:  more than one function named "upper"
+            LINE 1: select 'upper'::regproc
+             a_schema | a_role  |    an_operator     | a_configuration | a_collation 
+            ----------+---------+--------------------+-----------------+-------------
+             public   | learner | +(integer,integer) | english         | ct2_co
+            (1 row)
+
+             it_is_there | it_is_not | the_type_alone | the_modifier_alone | put_back_together 
+            -------------+-----------+----------------+--------------------+-------------------
+             ct2_t       | t         | numeric        |             655366 | numeric(10,2)
+            (1 row)
+
+            ERROR:  relation "ct2_nope" does not exist
+            LINE 1: select 'ct2_nope'::regclass
+            learner
+            public.ct2_t_id_seq|t
+             last_value | is_called 
+            ------------+-----------
+                      1 | f
+            (1 row)
+
+             last_value | is_called 
+            ------------+-----------
+                      1 | t
+            (1 row)
+
+            t
+            ct2_t_pkey
+             type  | schema | name  |   identity   
+            -------+--------+-------+--------------
+             table | public | ct2_t | public.ct2_t
+            (1 row)
+
+                 type     |    object_names     | object_args 
+            --------------+---------------------+-------------
+             table column | {public,ct2_t,note} | {}
+            (1 row)
+
+            t
+        - name: "Quoting, comments and the catalogue own words"
+          run: cd /home/learner/lab/exam-m54/two && test -s meta.txt && cat meta.txt
+          expect: |
+            5
+             plain | a_capital |   spaced    | reserved 
+            -------+-----------+-------------+----------
+             plain | "Capital" | "two words" | "select"
+            (1 row)
+
+             a_string | a_number | the_word | the_poison 
+            ----------+----------+----------+------------
+             'plain'  | '42'     | NULL     | t
+            (1 row)
+
+            select count(*) from ct2_t where note = 'n1'
+            "ct2_t; drop table ct2_t"
+            219
+             the_columns  | it_points_at | is_array | is_opt 
+            --------------+--------------+----------+--------
+             {classid}    | pg_class     | f        | f
+             {refclassid} | pg_class     | f        | f
+            (2 rows)
+
+            494
+                               catdesc                    | count 
+            ----------------------------------------------+-------
+             reserved                                     |    78
+             reserved (can be function or type name)      |    23
+             unreserved                                   |   330
+             unreserved (cannot be function or type name) |    63
+            (4 rows)
+
+                 word      | catcode | barelabel 
+            ---------------+---------+-----------
+             authorization | T       | t
+             between       | C       | t
+             name          | U       | t
+             select        | R       | t
+            (4 rows)
+
+                on_the_table    |  on_the_column  
+            --------------------+-----------------
+             a table of our own | the note column
+            (1 row)
+
+             objsubid |    description     
+            ----------+--------------------
+                    0 | a table of our own
+                    2 | the note column
+            (2 rows)
+
+            t
+            0|0|0
+      solution: |
+        cd /home/learner/lab/exam-m54/two
+        Q="psql -w -X -d learner"
+        $Q -q -c "drop view if exists ct2_v" -c "drop table if exists ct2_part1" -c "drop table if exists ct2_part" -c "drop statistics if exists ct2_st" -c "drop table if exists ct2_t" -c "drop function if exists ct2_f(int)" -c "drop function if exists ct2_pl(text)" -c "drop function if exists ct2_tf()" -c "drop function if exists ct2_d(int, int)" -c "drop collation if exists ct2_co" > /dev/null 2>&1
+        $Q -q -c "create table ct2_t (id serial primary key, note varchar(40) not null, amount numeric(10,2) default 0 check (amount >= 0), made_on date default current_date)" -c "create unique index ct2_t_upper on ct2_t (upper(note)) where amount > 0" -c "create view ct2_v as select id, note from ct2_t where amount > 10" -c "create statistics ct2_st on note, amount from ct2_t" > /dev/null 2>&1
+        $Q -q -c "create table ct2_part (id int, made_on date) partition by range (made_on)" -c "create table ct2_part1 partition of ct2_part for values from ('2026-01-01') to ('2027-01-01')" -c "create collation ct2_co (locale = 'C')" > /dev/null 2>&1
+        $Q -tAc "select count(*) as the_family from pg_proc where proname like 'pg_get%' and pronamespace = 'pg_catalog'::regnamespace" > defs.txt 2>&1
+        $Q -tAc "select pg_get_viewdef('ct2_v'::regclass)" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_viewdef('ct2_v'::regclass, true)" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_viewdef('ct2_v'::regclass, 40)" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_viewdef('ct2_v') = pg_get_viewdef('ct2_v'::regclass) as the_name_form_agrees" >> defs.txt 2>&1
+        $Q -tAc "select length(ev_action) > 10 * length(pg_get_viewdef('ct2_v'::regclass)) as the_tree_is_an_order_of_magnitude_longer from pg_rewrite where ev_class = 'ct2_v'::regclass" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_ruledef(oid, true) from pg_rewrite where ev_class = 'ct2_v'::regclass" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_indexdef(indexrelid) from pg_index where indrelid = 'ct2_t'::regclass order by indexrelid::regclass::text" >> defs.txt 2>&1
+        $Q -c "select indexrelid::regclass::text as the_index, pg_get_indexdef(indexrelid, 1, true) as column_one, pg_get_indexdef(indexrelid, 2, true) as column_two from pg_index where indrelid = 'ct2_t'::regclass order by 1" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_expr(indpred, indrelid) as the_predicate, pg_get_expr(indexprs, indrelid) as the_expression from pg_index where indexrelid = 'ct2_t_upper'::regclass" >> defs.txt 2>&1
+        $Q -c "select conname, contype, pg_get_constraintdef(oid) as the_definition from pg_constraint where conrelid = 'ct2_t'::regclass order by conname" >> defs.txt 2>&1
+        $Q -tAc "select pg_get_constraintdef(oid, true) from pg_constraint where conname = 'ct2_t_amount_check'" >> defs.txt 2>&1
+        $Q -q -c "create function ct2_f(int) returns int language sql immutable strict return \$1 * 2" > /dev/null 2>&1
+        $Q -q -c 'create function ct2_pl(text) returns text language plpgsql immutable strict as $q$ begin return upper($1); end $q$' > /dev/null 2>&1
+        $Q -q -c "create function ct2_d(a int, b int default 7) returns int language sql immutable strict return a + b" > /dev/null 2>&1
+        $Q -q -c 'create function ct2_tf() returns trigger language plpgsql as $q$ begin new.note := lower(new.note); return new; end $q$' -c "create trigger ct2_tr before insert on ct2_t for each row execute function ct2_tf()" > /dev/null 2>&1
+        $Q -tAc "select count(*) as functions_of_ours from pg_proc where proname like 'ct2%'" > funcs.txt 2>&1
+        $Q -tAc "select pg_get_functiondef('ct2_f(int)'::regprocedure)" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_functiondef('ct2_pl(text)'::regprocedure)" >> funcs.txt 2>&1
+        $Q -c "select pg_get_function_arguments(oid) as what_a_create_takes, pg_get_function_identity_arguments(oid) as what_a_drop_takes, pg_get_function_result(oid) as the_result from pg_proc where proname = 'ct2_d'" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_function_sqlbody('ct2_f(int)'::regprocedure) is not null as the_parsed_body_is_there, pg_get_function_sqlbody('ct2_pl(text)'::regprocedure) is null as the_string_body_is_not" >> funcs.txt 2>&1
+        $Q -c "drop function ct2_d(int, int default 7)" 2>&1 | head -2 >> funcs.txt
+        $Q -c "drop function ct2_d(int, int)" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'ct2_tr'" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_triggerdef(oid, true) from pg_trigger where tgname = 'ct2_tr'" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_partkeydef('ct2_part'::regclass)" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_expr(relpartbound, oid) from pg_class where relname = 'ct2_part1'" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_partition_constraintdef('ct2_part1'::regclass)" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_statisticsobjdef(oid) from pg_statistic_ext where stxname = 'ct2_st'" >> funcs.txt 2>&1
+        $Q -tAc "select pg_get_statisticsobjdef_columns(oid) from pg_statistic_ext where stxname = 'ct2_st'" >> funcs.txt 2>&1
+        $Q -tAc "select 'ct2_t'::regclass::oid = (select oid from pg_class where relname = 'ct2_t') as the_cast_is_the_lookup" > names.txt 2>&1
+        $Q -c "select 'ct2_t'::regclass::text as a_relation, 'numeric'::regtype::text as a_type, 'ct2_f'::regproc::text as a_function, 'upper(text)'::regprocedure::text as one_overload" >> names.txt 2>&1
+        $Q -c "select 'upper'::regproc" 2>&1 | head -2 >> names.txt
+        $Q -c "select 'public'::regnamespace::text as a_schema, 'learner'::regrole::text as a_role, '+(integer,integer)'::regoperator::text as an_operator, 'english'::regconfig::text as a_configuration, 'ct2_co'::regcollation::text as a_collation" >> names.txt 2>&1
+        $Q -c "select to_regclass('ct2_t')::text as it_is_there, to_regclass('ct2_nope') is null as it_is_not, to_regtype('numeric(10,2)')::text as the_type_alone, to_regtypemod('numeric(10,2)') as the_modifier_alone, format_type(to_regtype('numeric(10,2)'), to_regtypemod('numeric(10,2)')) as put_back_together" >> names.txt 2>&1
+        $Q -c "select 'ct2_nope'::regclass" 2>&1 | head -2 >> names.txt
+        $Q -tAc "select pg_get_userbyid(relowner) as the_owner from pg_class where oid = 'ct2_t'::regclass" >> names.txt 2>&1
+        $Q -tAc "select pg_get_serial_sequence('ct2_t', 'id') as behind_the_serial, pg_get_serial_sequence('ct2_t', 'note') is null as nothing_behind_the_note" >> names.txt 2>&1
+        $Q -c "select * from pg_get_sequence_data('ct2_t_id_seq')" >> names.txt 2>&1
+        $Q -q -c "insert into ct2_t (note, amount) values ('n1', 20)" > /dev/null 2>&1
+        $Q -c "select * from pg_get_sequence_data('ct2_t_id_seq')" >> names.txt 2>&1
+        $Q -tAc "select pg_get_acl('pg_class'::regclass, 'ct2_t'::regclass::oid, 0) is null as nothing_granted_yet" >> names.txt 2>&1
+        $Q -tAc "select pg_get_replica_identity_index('ct2_t'::regclass)::regclass::text as what_identifies_a_row" >> names.txt 2>&1
+        $Q -c "select * from pg_identify_object('pg_class'::regclass, 'ct2_t'::regclass, 0)" >> names.txt 2>&1
+        $Q -c "select * from pg_identify_object_as_address('pg_class'::regclass, 'ct2_t'::regclass, 2)" >> names.txt 2>&1
+        $Q -tAc "select (pg_get_object_address('table', array['public', 'ct2_t'], array[]::text[])).objid = 'ct2_t'::regclass::oid as the_round_trip_is_lossless" >> names.txt 2>&1
+        $Q -tAc "select count(*) as the_quoting_helpers from pg_proc where proname like 'quote%' and pronamespace = 'pg_catalog'::regnamespace" > meta.txt 2>&1
+        $Q -c "select quote_ident('plain') as plain, quote_ident('Capital') as a_capital, quote_ident('two words') as spaced, quote_ident('select') as reserved" >> meta.txt 2>&1
+        $Q -c "select quote_literal('plain') as a_string, quote_literal(42) as a_number, quote_nullable(null) as the_word, quote_literal(null) is null as the_poison" >> meta.txt 2>&1
+        $Q -tAc "select format('select count(*) from %I where %I = %L', 'ct2_t', 'note', 'n1') as built_safely" >> meta.txt 2>&1
+        $Q -tAc "select format('%I', 'ct2_t; drop table ct2_t') as one_quoted_name" >> meta.txt 2>&1
+        $Q -tAc "select count(*) as catalogue_foreign_keys from pg_get_catalog_foreign_keys()" >> meta.txt 2>&1
+        $Q -c "select fkcols::text as the_columns, pktable::text as it_points_at, is_array, is_opt from pg_get_catalog_foreign_keys() where fktable = 'pg_depend'::regclass order by 1" >> meta.txt 2>&1
+        $Q -tAc "select count(*) as keywords from pg_get_keywords()" >> meta.txt 2>&1
+        $Q -c "select catdesc, count(*) from pg_get_keywords() group by catdesc order by catdesc" >> meta.txt 2>&1
+        $Q -c "select word, catcode, barelabel from pg_get_keywords() where word in ('name', 'select', 'between', 'authorization') order by word" >> meta.txt 2>&1
+        $Q -q -c "comment on table ct2_t is 'a table of our own'" -c "comment on column ct2_t.note is 'the note column'" > /dev/null 2>&1
+        $Q -c "select obj_description('ct2_t'::regclass, 'pg_class') as on_the_table, col_description('ct2_t'::regclass, 2) as on_the_column" >> meta.txt 2>&1
+        $Q -c "select objsubid, description from pg_description where objoid = 'ct2_t'::regclass order by objsubid" >> meta.txt 2>&1
+        $Q -tAc "select shobj_description((select oid from pg_database where datname = current_database()), 'pg_database') is null as nothing_on_the_database" >> meta.txt 2>&1
+        $Q -q -c "drop view ct2_v" -c "drop statistics ct2_st" -c "drop table ct2_part1" -c "drop table ct2_part" -c "drop table ct2_t" -c "drop function ct2_f(int)" -c "drop function ct2_pl(text)" -c "drop function ct2_tf()" -c "drop collation ct2_co" > /dev/null 2>&1
+        $Q -tAc "select (select count(*) from pg_class where relname like 'ct2%') as relations, (select count(*) from pg_proc where proname like 'ct2%') as functions, (select count(*) from pg_collation where collname like 'ct2%') as collations" >> meta.txt 2>&1
+    - id: p-ct-watch
+      title: What the server counts, and what it is doing now
+      goal: |
+        Work in `/home/learner/lab/exam-m54/three`. The counters you are reading belong to a whole cluster and the progress rows exist only while a command is running, so almost all of this happens in a cluster of your own on port 5494 with autovacuum off, built in this folder and stopped at the end. Name every object of your own with a `ct3_` prefix.
+
+        Record in `counters.txt` how many statistics views and how many functions behind them the course cluster has, then your own cluster with its port and its autovacuum setting, then three facts about its database row, then a table of a hundred rows with four of its counters, then the same counter read twice in one session and once in a new one, then five inserts rolled back against the count that did not roll back, then the index counters after one lookup, then the four columns autovacuum reads before and after a vacuum analyze with the scan the vacuum itself counted and what the planner keeps, then a function that is not counted until the switch is set and then is, and a scan that moves nothing with the master switch off.
+
+        Record in `resets.txt` how many reset functions there are with what each takes, then one table reset with its four counters and the planner row that did not move and the database row it stamped anyway, then the whole database reset with three counters and its timestamp, then the refusal an unrecognised shared target gets with the hint that names them all, then what an unrecognised cache name gets instead, then a counter recorded and the cluster stopped cleanly with the one file it wrote and started again with the counter and the file gone, then stopped immediately with no file and started again with everything at zero and the database timestamp back to nothing, and the line in the log that says what happened.
+
+        Record in `vacuum.txt` how many progress views there are with their names, then the two facts about the one function behind them and the refusal an unknown command name gets, then the phases the vacuum view knows taken out of its own definition, then a slowed vacuum caught in the heap scanning phase with its process id and database and table and phase, then four facts about its page counts, then the state and the statement the activity view has for the same process, then a second slowed vacuum sampled to the end with how many readings fell outside the known phases and the proof that at least one was recorded, then the rows left when it ended, and the cumulative statistics of the table.
+
+        Record in `build.txt` how many names the index build view knows and how many of them mention waiting with the four statements it distinguishes, then a concurrent build parked behind a transaction that has written and will not commit, with its table and index and command and phase, then seven of its numbers, then the proof that the locker it names is the holder, then both of the indexes once the holder is terminated with their two flags, then an ordinary build of an index on a function that sleeps on every row sampled to the end the same way, then the rows left when it ended and how many indexes the table has, and the cluster stopped.
+      folder: /home/learner/lab/exam-m54/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m54/three
+        cd /home/learner/lab/exam-m54/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf /home/learner/lab/exam-m54/three/pgd
+        rm -f counters.txt resets.txt vacuum.txt build.txt initdb.log lab.log start.log start2.log start3.log stop.log vac.log vac2.log idx.log idx2.log stop2.log hold.log waits.log known-vac.txt known-idx.txt vac-phases.txt idx-phases.txt
+      hints:
+        - 'A backend flushes its counters when its transaction ends and no more often than once a second, so the same reading differs between the session that did the work and a new one'
+        - 'A progress row cannot be read from the session doing the work, so the command goes into the background and a loop waits for the row to turn up'
+        - 'A fixed sleep is a bet on the load, so wait for the view to have a row and sample until it is empty again'
+        - 'A concurrent build takes no lock that keeps writers out, so it waits for the transactions that were already writing and names the one it is waiting for'
+      checks:
+        - name: "Counters, from nothing"
+          run: cd /home/learner/lab/exam-m54/three && test -s counters.txt && cat counters.txt
+          expect: |
+            46
+            120
+            5494 autovacuum off
+             somebody_is_connected | it_has_committed | never_reset 
+            -----------------------+------------------+-------------
+             t                     | t                | t
+            (1 row)
+
+             a_scan_was_counted | n_tup_ins | n_live_tup | n_dead_tup 
+            --------------------+-----------+------------+------------
+             t                  |       100 |        100 |          0
+            (1 row)
+
+             count 
+            -------
+               100
+            (1 row)
+
+             seq_scan 
+            ----------
+                    1
+            (1 row)
+
+            2
+             inserts_counted | rows_that_are_there | left_behind 
+            -----------------+---------------------+-------------
+                         105 |                 100 |           5
+            (1 row)
+
+             idx_scan | idx_tup_read | idx_tup_fetch | a_timestamp 
+            ----------+--------------+---------------+-------------
+                    1 |            1 |             1 | t
+            (1 row)
+
+             n_mod_since_analyze | n_ins_since_vacuum | vacuum_count | analyze_count 
+            ---------------------+--------------------+--------------+---------------
+                             100 |                105 |            0 |             0
+            (1 row)
+
+             n_mod_since_analyze | n_ins_since_vacuum | vacuum_count | analyze_count | seq_scan 
+            ---------------------+--------------------+--------------+---------------+----------
+                               0 |                  0 |            1 |             1 |        2
+            (1 row)
+
+            100
+             function_rows_with_tracking_off 
+            ---------------------------------
+                                           0
+            (1 row)
+
+             funcname | calls | a_total | a_self 
+            ----------+-------+---------+--------
+             ct3_f    |     2 | t       | t
+            (1 row)
+
+            2
+        - name: "Resets, a restart and a crash"
+          run: cd /home/learner/lab/exam-m54/three && test -s resets.txt && cat resets.txt
+          expect: |
+            8
+                            proname                 |            it_takes            
+            ----------------------------------------+--------------------------------
+             pg_stat_reset                          | 
+             pg_stat_reset_backend_stats            | integer
+             pg_stat_reset_replication_slot         | text
+             pg_stat_reset_shared                   | target text DEFAULT NULL::text
+             pg_stat_reset_single_function_counters | oid
+             pg_stat_reset_single_table_counters    | oid
+             pg_stat_reset_slru                     | target text DEFAULT NULL::text
+             pg_stat_reset_subscription_stats       | oid
+            (8 rows)
+
+             seq_scan | n_tup_ins | n_live_tup | n_dead_tup 
+            ----------+-----------+------------+------------
+                    0 |         0 |          0 |          0
+            (1 row)
+
+            100
+             one_table_stamped_the_database_row 
+            ------------------------------------
+             t
+            (1 row)
+
+             tup_inserted | tup_updated | tup_deleted | a_timestamp 
+            --------------+-------------+-------------+-------------
+                        0 |           0 |           0 | t
+            (1 row)
+
+            ERROR:  unrecognized reset target: "nosuchtarget"
+            HINT:  Target must be "archiver", "bgwriter", "checkpointer", "io", "recovery_prefetch", "slru", or "wal".
+             pg_stat_reset_slru 
+            --------------------
+
+            (1 row)
+
+            1
+            pgd/pg_stat/pgstat.stat
+            1
+            ls: cannot access 'pgd/pg_stat/pgstat.stat': No such file or directory
+            ls: cannot access 'pgd/pg_stat/pgstat.stat': No such file or directory
+             seq_scan | n_tup_ins | n_live_tup 
+            ----------+-----------+------------
+                    0 |         0 |          0
+            (1 row)
+
+             back_to_nothing 
+            -----------------
+             t
+            (1 row)
+
+            1
+        - name: "A vacuum, while it runs"
+          run: cd /home/learner/lab/exam-m54/three && test -s vacuum.txt && cat vacuum.txt
+          expect: |
+            6
+                       viewname            
+            -------------------------------
+             pg_stat_progress_analyze
+             pg_stat_progress_basebackup
+             pg_stat_progress_cluster
+             pg_stat_progress_copy
+             pg_stat_progress_create_index
+             pg_stat_progress_vacuum
+            (6 rows)
+
+             twenty_parameters | it_returns_rows 
+            -------------------+-----------------
+             t                 | t
+            (1 row)
+
+            ERROR:  invalid command name: "NOSUCHCOMMAND"
+            7
+            initializing
+            scanning heap
+            vacuuming indexes
+            vacuuming heap
+            cleaning up indexes
+            truncating heap
+            performing final cleanup
+             a_real_pid | datname  | the_table |     phase     
+            ------------+----------+-----------+---------------
+             t          | postgres | ct3_big   | scanning heap
+            (1 row)
+
+             it_knows_the_size | it_has_started | not_past_the_end | index_vacuum_count 
+            -------------------+----------------+------------------+--------------------
+             t                 | t              | t                |                  0
+            (1 row)
+
+             state  |            query            
+            --------+-----------------------------
+             active | vacuum (parallel 0) ct3_big
+            (1 row)
+
+            0
+            at least one phase was recorded
+             progress_rows_when_it_ended 
+            -----------------------------
+                                       0
+            (1 row)
+
+             there_is_a_timestamp | vacuum_count 
+            ----------------------+--------------
+             t                    |            2
+            (1 row)
+        - name: "A build, parked and then running"
+          run: cd /home/learner/lab/exam-m54/three && test -s build.txt && cat build.txt
+          expect: |
+            14
+            5
+            CREATE INDEX
+            CREATE INDEX CONCURRENTLY
+            REINDEX
+            REINDEX CONCURRENTLY
+             the_table | the_index |          command          |              phase               
+            -----------+-----------+---------------------------+----------------------------------
+             ct3_idx   | ct3_idx_c | CREATE INDEX CONCURRENTLY | waiting for writers before build
+            (1 row)
+
+             somebody_is_holding_it | lockers_total | lockers_done | blocks_total | blocks_done | tuples_total | tuples_done 
+            ------------------------+---------------+--------------+--------------+-------------+--------------+-------------
+             t                      |             1 |            0 |            0 |           0 |            0 |           0
+            (1 row)
+
+            t
+             the_index | indisvalid | indisready 
+            -----------+------------+------------
+             ct3_idx_c | t          | t
+            (1 row)
+
+            0
+            at least one build phase was recorded
+             rows_when_it_ended 
+            --------------------
+                              0
+            (1 row)
+
+            1
+            1
+      solution: |
+        cd /home/learner/lab/exam-m54/three
+        D=/home/learner/lab/exam-m54/three
+        psql -w -X -d learner -tAc "select count(*) as pg_stat_views from pg_views where schemaname = 'pg_catalog' and viewname like 'pg_stat%'" > counters.txt
+        psql -w -X -d learner -tAc "select count(*) as the_functions_behind_them from pg_proc where proname like 'pg_stat_get%'" >> counters.txt
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        pg_ctl -D pgd -l lab.log -o "-p 5494 -c log_line_prefix= -c autovacuum=off -c unix_socket_directories=$D" start > start.log 2>&1
+        P="psql -w -X -h $D -p 5494 -d postgres"
+        $P -tAc "select current_setting('port') || ' autovacuum ' || current_setting('autovacuum') as a_cluster_of_our_own" >> counters.txt
+        $P -c "select numbackends > 0 as somebody_is_connected, xact_commit > 0 as it_has_committed, stats_reset is null as never_reset from pg_stat_database where datname = current_database()" >> counters.txt
+        $P -q -c "create table ct3_t (id int primary key, note text) with (autovacuum_enabled = false)"
+        $P -q -c "insert into ct3_t select g, 'n' || g from generate_series(1, 100) g"
+        $P -c "select seq_scan > 0 as a_scan_was_counted, n_tup_ins, n_live_tup, n_dead_tup from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -c "select count(*) from ct3_t" -c "select seq_scan from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -tAc "select seq_scan as the_same_counter_from_a_new_session from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -q -c "begin" -c "insert into ct3_t select g, 'r' || g from generate_series(101, 105) g" -c "rollback"
+        $P -c "select n_tup_ins as inserts_counted, n_live_tup as rows_that_are_there, n_dead_tup as left_behind from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        PGOPTIONS="-c enable_seqscan=off" $P -q -c "select count(*) from ct3_t where id = 7"
+        $P -c "select idx_scan, idx_tup_read, idx_tup_fetch, last_idx_scan is not null as a_timestamp from pg_stat_user_indexes where indexrelname = 'ct3_t_pkey'" >> counters.txt
+        $P -c "select n_mod_since_analyze, n_ins_since_vacuum, vacuum_count, analyze_count from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -q -c "vacuum analyze ct3_t"
+        $P -c "select n_mod_since_analyze, n_ins_since_vacuum, vacuum_count, analyze_count, seq_scan from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -tAc "select reltuples as what_the_planner_keeps from pg_class where relname = 'ct3_t'" >> counters.txt
+        $P -q -c 'create function ct3_f(int) returns int language plpgsql immutable strict as $q$ begin return $1 + 1; end $q$'
+        $P -q -c "select ct3_f(1)"
+        $P -c "select count(*) as function_rows_with_tracking_off from pg_stat_user_functions where funcname = 'ct3_f'" >> counters.txt
+        $P -q -c "set track_functions = 'all'" -c "select ct3_f(2)"
+        PGOPTIONS="-c track_functions=all" $P -q -c "select ct3_f(3)"
+        $P -c "select funcname, calls, total_time >= 0 as a_total, self_time >= 0 as a_self from pg_stat_user_functions where funcname = 'ct3_f'" >> counters.txt
+        PGOPTIONS="-c track_counts=off" $P -q -c "select count(*) from ct3_t"
+        $P -tAc "select seq_scan as unmoved_with_the_master_switch_off from pg_stat_user_tables where relname = 'ct3_t'" >> counters.txt
+        $P -tAc "select count(*) as reset_functions from pg_proc where proname like 'pg_stat_reset%'" > resets.txt
+        $P -c "select proname, pg_get_function_arguments(oid) as it_takes from pg_proc where proname like 'pg_stat_reset%' order by proname" >> resets.txt
+        $P -q -c "select pg_stat_reset_single_table_counters('ct3_t'::regclass)"
+        $P -c "select seq_scan, n_tup_ins, n_live_tup, n_dead_tup from pg_stat_user_tables where relname = 'ct3_t'" >> resets.txt
+        $P -tAc "select reltuples as the_planner_is_untouched from pg_class where relname = 'ct3_t'" >> resets.txt
+        $P -c "select stats_reset is not null as one_table_stamped_the_database_row from pg_stat_database where datname = current_database()" >> resets.txt
+        $P -q -c "select pg_stat_reset()"
+        $P -c "select tup_inserted, tup_updated, tup_deleted, stats_reset is not null as a_timestamp from pg_stat_database where datname = current_database()" >> resets.txt
+        $P -c "select pg_stat_reset_shared('nosuchtarget')" 2>&1 | head -3 >> resets.txt
+        $P -c "select pg_stat_reset_slru('nosuchcache')" >> resets.txt 2>&1
+        $P -q -c "select count(*) from ct3_t"
+        $P -tAc "select seq_scan as the_counter_before_the_restart from pg_stat_user_tables where relname = 'ct3_t'" >> resets.txt
+        pg_ctl -D pgd -m fast stop > stop.log 2>&1
+        ls pgd/pg_stat/pgstat.stat >> resets.txt 2>&1
+        pg_ctl -D pgd -l lab.log -o "-p 5494 -c log_line_prefix= -c autovacuum=off -c unix_socket_directories=$D" start > start2.log 2>&1
+        $P -tAc "select seq_scan as the_counter_after_a_clean_stop from pg_stat_user_tables where relname = 'ct3_t'" >> resets.txt
+        ls pgd/pg_stat/pgstat.stat >> resets.txt 2>&1
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        ls pgd/pg_stat/pgstat.stat >> resets.txt 2>&1
+        pg_ctl -D pgd -l lab.log -o "-p 5494 -c log_line_prefix= -c autovacuum=off -c unix_socket_directories=$D" start > start3.log 2>&1
+        $P -c "select seq_scan, n_tup_ins, n_live_tup from pg_stat_user_tables where relname = 'ct3_t'" >> resets.txt
+        $P -c "select stats_reset is null as back_to_nothing from pg_stat_database where datname = current_database()" >> resets.txt
+        grep -c "database system was not properly shut down" lab.log >> resets.txt
+        $P -tAc "select count(*) as progress_views from pg_views where schemaname = 'pg_catalog' and viewname like 'pg_stat_progress%'" > vacuum.txt
+        $P -c "select viewname from pg_views where schemaname = 'pg_catalog' and viewname like 'pg_stat_progress%' order by 1" >> vacuum.txt
+        $P -c "select pg_get_function_arguments(oid) like '%param20%' as twenty_parameters, proretset as it_returns_rows from pg_proc where proname = 'pg_stat_get_progress_info'" >> vacuum.txt
+        $P -c "select * from pg_stat_get_progress_info('NOSUCHCOMMAND')" >> vacuum.txt 2>&1
+        $P -tAc "select pg_get_viewdef('pg_stat_progress_vacuum'::regclass, true)" | grep "THEN '" | sed "s/.*THEN '//; s/'.*//" > known-vac.txt
+        wc -l < known-vac.txt >> vacuum.txt
+        cat known-vac.txt >> vacuum.txt
+        $P -q -c "create table ct3_big (id int primary key, note text) with (autovacuum_enabled = false)"
+        $P -q -c "insert into ct3_big select g, repeat('x', 180) from generate_series(1, 60000) g"
+        $P -q -c "delete from ct3_big where id % 3 = 0"
+        waitrow() { V=0; while [ $V -lt 400 ]; do C=$($P -tAc "select count(*) from $1" 2>/dev/null); [ "$C" = "1" ] && break; V=$((V+1)); sleep 0.1; done; echo "waitrow $V $C" >> waits.log; }
+        PGOPTIONS="-c vacuum_cost_delay=20ms -c vacuum_cost_limit=40" $P -c "vacuum (parallel 0) ct3_big" > vac.log 2>&1 &
+        waitrow "pg_stat_progress_vacuum where phase = 'scanning heap' and heap_blks_scanned > 0 and num_dead_item_ids > 0"
+        $P -c "select pid > 0 as a_real_pid, datname, relid::regclass as the_table, phase from pg_stat_progress_vacuum" >> vacuum.txt
+        $P -c "select heap_blks_total > 0 as it_knows_the_size, heap_blks_scanned > 0 as it_has_started, heap_blks_scanned <= heap_blks_total as not_past_the_end, index_vacuum_count from pg_stat_progress_vacuum" >> vacuum.txt
+        $P -c "select a.state, a.query from pg_stat_progress_vacuum p join pg_stat_activity a using (pid)" >> vacuum.txt
+        wait
+        phases() { : > $2; V=0; while [ $V -lt 400 ]; do R=$($P -tAc "select $3 from $1" 2>/dev/null); [ -n "$R" ] && echo "$R" >> $2; C=$($P -tAc "select count(*) from $1" 2>/dev/null); [ "$C" = "0" ] && [ -s $2 ] && break; V=$((V+1)); sleep 0.1; done; echo "phases $V" >> waits.log; }
+        $P -q -c "delete from ct3_big where id % 7 = 0"
+        PGOPTIONS="-c vacuum_cost_delay=20ms -c vacuum_cost_limit=40" $P -c "vacuum (parallel 0) ct3_big" > vac2.log 2>&1 &
+        phases pg_stat_progress_vacuum vac-phases.txt phase
+        sort -u vac-phases.txt | grep -c -v -F -f known-vac.txt >> vacuum.txt
+        test -s vac-phases.txt && echo "at least one phase was recorded" >> vacuum.txt
+        wait
+        $P -c "select count(*) as progress_rows_when_it_ended from pg_stat_progress_vacuum" >> vacuum.txt
+        $P -c "select last_vacuum is not null as there_is_a_timestamp, vacuum_count from pg_stat_all_tables where relname = 'ct3_big'" >> vacuum.txt
+        $P -tAc "select pg_get_viewdef('pg_stat_progress_create_index'::regclass, true)" | grep "THEN '" | sed "s/.*THEN '//; s/'.*//" | sort -u > known-idx.txt
+        wc -l < known-idx.txt > build.txt
+        grep -c "waiting" known-idx.txt >> build.txt
+        grep -E "^CREATE|^REINDEX" known-idx.txt >> build.txt
+        $P -q -c "create table ct3_idx (id int, note text) with (autovacuum_enabled = false)" -c "insert into ct3_idx select g, 'n' || g from generate_series(1, 40000) g"
+        $P -c "insert into ct3_idx values (0, 'held'); select pg_sleep(30);" > hold.log 2>&1 &
+        sleep 1
+        $P -c "create index concurrently ct3_idx_c on ct3_idx (id)" > idx.log 2>&1 &
+        waitrow "pg_stat_progress_create_index where phase like 'waiting%'"
+        $P -c "select relid::regclass as the_table, index_relid::regclass as the_index, command, phase from pg_stat_progress_create_index" >> build.txt
+        $P -c "select current_locker_pid > 0 as somebody_is_holding_it, lockers_total, lockers_done, blocks_total, blocks_done, tuples_total, tuples_done from pg_stat_progress_create_index" >> build.txt
+        $P -tAc "select (select current_locker_pid from pg_stat_progress_create_index) = (select pid from pg_stat_activity where query like 'insert into ct3_idx values%') as the_locker_is_the_holder" >> build.txt
+        $P -q -c "select pg_terminate_backend(pid) from pg_stat_activity where query like 'insert into ct3_idx values%'"
+        wait
+        $P -c "select indexrelid::regclass as the_index, indisvalid, indisready from pg_index where indrelid = 'ct3_idx'::regclass order by indexrelid::regclass::text" >> build.txt
+        $P -q -c 'create function ct3_slow(int) returns int language plpgsql immutable strict as $q$ begin perform pg_sleep(0.001); return $1; end $q$'
+        $P -q -c "create table ct3_s (id int) with (autovacuum_enabled = false)" -c "insert into ct3_s select g from generate_series(1, 4000) g"
+        $P -c "create index ct3_s_slow on ct3_s (ct3_slow(id))" > idx2.log 2>&1 &
+        phases pg_stat_progress_create_index idx-phases.txt phase
+        sort -u idx-phases.txt | grep -c -v -F -f known-idx.txt >> build.txt
+        test -s idx-phases.txt && echo "at least one build phase was recorded" >> build.txt
+        wait
+        $P -c "select count(*) as rows_when_it_ended from pg_stat_progress_create_index" >> build.txt
+        $P -tAc "select count(*) as indexes_now from pg_index where indrelid = 'ct3_idx'::regclass" >> build.txt
+        pg_ctl -D pgd -m fast stop > stop2.log 2>&1
+        grep -c "server stopped" stop2.log >> build.txt
+    - id: p-ct-decl
+      title: The other way of asking, and where the answers are declared
+      goal: |
+        Work in `/home/learner/lab/exam-m54/four`. The first half is the course database as the `learner` role with objects of your own named with a `ct4_` prefix, the second half is two directories the package installed, and the last part is the course MySQL server and a SQLite file of your own. Take out everything you make, in all three engines.
+
+        Record in `standard.txt` how many entries the standard schema has with the kinds they divide into and the four that are tables, then the five domains with their types and lengths, then the line of the tables view definition that filters by privilege, then a table of your own with one column dropped read through the standard views, which is its type and whether it can be inserted into, then eight columns of its column list in position order, then the nullable column compared as a string and the refusal comparing it as a boolean gets, then a role that may connect and use the schema reading the table in the standard view against `pg_class` and its columns against `pg_attribute`, then one column granted and what the role can see then, with the privilege row itself and the table appearing at last.
+
+        Record in `gaps.txt` how many columns of the whole schema mention an index and a partition and a tablespace, and how many of its views are named for an index, then the one line answer the catalogue gives for the same question, then the positions the standard view reports after a drop beside what the catalogue says, then one trigger on two events through the standard view and through `pg_trigger`, then a partitioned table and its partition as the standard sees them and as the catalogue tells them apart, then five columns of the routine row of a trigger function, then the features and how many are supported with how many parts are claimed, and the name lengths the server reports.
+
+        Record in `headers.txt` the CATALOG line of the attribute catalogue with its line number, then the length of its generated header with four of its constants, then the oid and the attribute count read from the server, then how many headers declare a catalogue, then the ones that bootstrap and how many mark their catalogue shared with what the server says, then every DECLARE macro counted and grouped, then the length of the file the package ships with the first word of its lines grouped, then the line that creates the type catalogue, then one small catalogue read whole out of that file and out of the server, then the views in the system views script beside the views the catalogue has, then the statements of the constraints script and the views of the information schema script and the length of the features file, and the catalog version number from the header and from the file the package ships and from the running server.
+
+        Record in `engines.txt` the tables of the MySQL standard schema with how many are the storage engine own and how many columns its tables view has and how many conformance tables there are, then a table of your own with four columns of its row, then seven columns of its column list including the written type and the extra and the key, then its constraints under the names the engine gave them, then the index in the view the standard has none for, then the positions after a column is dropped, then the refusal a dictionary table gives, then the two version variables, and the count that proves the table is gone. Then in SQLite the refusal the standard schema name gets and how many objects are named after it, then a column list from the pragma, then the first fifteen bytes of the file and the schema version before and after another table, then the application id and the integrity check, and the proof the file is gone.
+      folder: /home/learner/lab/exam-m54/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m54/four
+        cd /home/learner/lab/exam-m54/four
+        rm -f standard.txt gaps.txt headers.txt engines.txt ct4.db
+        psql -w -X -q -d learner -c "drop table if exists ct4_part1" -c "drop table if exists ct4_part" -c "drop table if exists ct4_t" -c "drop function if exists ct4_tf()" > /dev/null 2>&1
+        psql -w -X -q -d learner -c "drop owned by ct4_watcher" -c "drop role if exists ct4_watcher" > /dev/null 2>&1
+        mysql learner -e "drop table if exists ct4_m" > /dev/null 2>&1
+      hints:
+        - 'The standard views filter by privilege and pg_class does not, which is the difference a role with nothing granted makes visible'
+        - 'A privilege on one column is enough for the table to appear, because the definition of the tables view tests for any column privilege'
+        - 'The generated header beside a catalogue header holds the oids and a constant per column, and the column constant is the attribute number'
+        - 'The data files of the catalogue are not installed and their result is, which is one text file of inserts and declares in the share directory'
+      checks:
+        - name: "The standard schema, and the privilege filter"
+          run: cd /home/learner/lab/exam-m54/four && test -s standard.txt && cat standard.txt
+          expect: |
+            69
+             relkind | count 
+            ---------+-------
+             r       |     4
+             v       |    65
+            (2 rows)
+
+                   table_name        
+            -------------------------
+             sql_features
+             sql_implementation_info
+             sql_parts
+             sql_sizing
+            (4 rows)
+
+               domain_name   |        data_type         | character_maximum_length 
+            -----------------+--------------------------+--------------------------
+             cardinal_number | integer                  |                         
+             character_data  | character varying        |                         
+             sql_identifier  | name                     |                         
+             time_stamp      | timestamp with time zone |                         
+             yes_or_no       | character varying        |                        3
+            (5 rows)
+
+              WHERE (c.relkind = ANY (ARRAY['r'::"char", 'v'::"char", 'f'::"char", 'p'::"char"])) AND NOT pg_is_other_temp_schema(nc.oid) AND (pg_has_role(c.relowner, 'USAGE'::text) OR has_table_privilege(c.oid, 'SELECT, INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER'::text) OR has_any_column_privilege(c.oid, 'SELECT, INSERT, UPDATE, REFERENCES'::text));
+             table_type | is_insertable_into | commit_action 
+            ------------+--------------------+---------------
+             BASE TABLE | YES                | 
+            (1 row)
+
+             column_name | ordinal_position |     data_type     | udt_name | is_nullable | character_maximum_length | numeric_precision | numeric_scale 
+            -------------+------------------+-------------------+----------+-------------+--------------------------+-------------------+---------------
+             id          |                1 | integer           | int4     | NO          |                          |                32 |             0
+             note        |                2 | character varying | varchar  | YES         |                       40 |                   |              
+             amount      |                3 | numeric           | numeric  | YES         |                          |                10 |             2
+             made_on     |                5 | date              | date     | YES         |                          |                   |              
+            (4 rows)
+
+             it_is_a_string 
+            ----------------
+             f
+            (1 row)
+
+            ERROR:  operator does not exist: information_schema.yes_or_no = boolean
+            LINE 1: select is_nullable = false from information_schema.columns w...
+                                       ^
+            0|1
+            0|5
+             column_name 
+            -------------
+             note
+            (1 row)
+
+             grantor |   grantee   | column_name | privilege_type 
+            ---------+-------------+-------------+----------------
+             learner | ct4_watcher | note        | SELECT
+            (1 row)
+
+            1
+        - name: "What it has no view for"
+          run: cd /home/learner/lab/exam-m54/four && test -s gaps.txt && cat gaps.txt
+          expect: |
+            0
+            0
+            0
+            0
+             indexname  
+            ------------
+             ct4_t_pkey
+            (1 row)
+
+             ordinal_position | column_name 
+            ------------------+-------------
+                            1 | id
+                            2 | note
+                            3 | amount
+                            5 | made_on
+            (4 rows)
+
+            1 2 3 5
+             trigger_name | event_manipulation | action_timing 
+            --------------+--------------------+---------------
+             ct4_tr       | INSERT             | AFTER
+             ct4_tr       | UPDATE             | AFTER
+            (2 rows)
+
+            2|1
+             table_name | table_type 
+            ------------+------------
+             ct4_part   | BASE TABLE
+             ct4_part1  | BASE TABLE
+            (2 rows)
+
+              relname  | relkind | relispartition 
+            -----------+---------+----------------
+             ct4_part  | p       | f
+             ct4_part1 | r       | t
+            (2 rows)
+
+             the_name_carries_the_oid | routine_type | data_type | external_language | is_deterministic 
+            --------------------------+--------------+-----------+-------------------+------------------
+             t                        | FUNCTION     | trigger   | PLPGSQL           | NO
+            (1 row)
+
+            755|459|0
+                     sizing_name         | supported_value 
+            -----------------------------+-----------------
+             MAXIMUM CATALOG NAME LENGTH |              63
+             MAXIMUM COLUMN NAME LENGTH  |              63
+             MAXIMUM CURSOR NAME LENGTH  |              63
+             MAXIMUM SCHEMA NAME LENGTH  |              63
+             MAXIMUM TABLE NAME LENGTH   |              63
+             MAXIMUM USER NAME LENGTH    |              63
+            (6 rows)
+        - name: "Where the answers are declared"
+          run: cd /home/learner/lab/exam-m54/four && test -s headers.txt && cat headers.txt
+          expect: |
+            1
+            37:CATALOG(pg_attribute,1249,AttributeRelationId) BKI_BOOTSTRAP BKI_ROWTYPE_OID(75,AttributeRelation_Rowtype_Id) BKI_SCHEMA_MACRO
+            69
+            #define AttributeRelationId 1249
+            #define Anum_pg_attribute_attname 2
+            #define Anum_pg_attribute_attnum 5
+            #define Natts_pg_attribute 25
+            1249|25
+            64
+            pg_attribute.h
+            pg_class.h
+            pg_proc.h
+            pg_type.h
+            11
+            11
+                 62 DECLARE_UNIQUE_INDEX_PKEY
+                 48 DECLARE_UNIQUE_INDEX
+                 27 DECLARE_TOAST
+                 14 DECLARE_INDEX
+                  8 DECLARE_TOAST_WITH_MACRO
+                  4 DECLARE_FOREIGN_KEY
+                  3 DECLARE_ARRAY_FOREIGN_KEY_OPT
+                  3 DECLARE_ARRAY_FOREIGN_KEY
+                  2 DECLARE_OID_DEFINING_MACRO
+            11870
+              10792 insert
+                159 declare
+                 64 create
+                 64 close
+                 64 )
+                 64 (
+                 60 open
+            3433:create pg_type 1247 bootstrap rowtype_oid 71
+            open pg_ts_parser
+            insert ( 3722 default 11 3717 3718 3719 3720 3721 )
+            close pg_ts_parser
+             oid  | prsname |  prsstart  
+            ------+---------+------------
+             3722 | default | prsd_start
+            (1 row)
+
+            80
+            80
+            0
+            65
+            755
+            #define CATALOG_VERSION_NO	202506291
+            202506291-1800
+             catalog_version_no | pg_control_version 
+            --------------------+--------------------
+                      202506291 |               1800
+            (1 row)
+        - name: "The same questions in the other two engines"
+          run: cd /home/learner/lab/exam-m54/four && test -s engines.txt && cat engines.txt
+          expect: |
+            78
+            31
+            21
+            0
+            +------------+--------+------------+--------------------+
+            | TABLE_TYPE | ENGINE | ROW_FORMAT | TABLE_COLLATION    |
+            +------------+--------+------------+--------------------+
+            | BASE TABLE | InnoDB | Dynamic    | utf8mb4_0900_ai_ci |
+            +------------+--------+------------+--------------------+
+            +-------------+------------------+-----------+---------------+-------------+------------------+------------+
+            | COLUMN_NAME | ORDINAL_POSITION | DATA_TYPE | COLUMN_TYPE   | IS_NULLABLE | EXTRA            | COLUMN_KEY |
+            +-------------+------------------+-----------+---------------+-------------+------------------+------------+
+            | id          |                1 | int       | int           | NO          | auto_increment   | PRI        |
+            | note        |                2 | varchar   | varchar(40)   | NO          |                  |            |
+            | amount      |                3 | decimal   | decimal(10,2) | YES         |                  |            |
+            | doubled     |                4 | int       | int           | YES         | STORED GENERATED |            |
+            | gone        |                5 | text      | text          | YES         |                  |            |
+            +-------------+------------------+-----------+---------------+-------------+------------------+------------+
+            +-----------------+-----------------+
+            | CONSTRAINT_NAME | CONSTRAINT_TYPE |
+            +-----------------+-----------------+
+            | ct4_m_chk_1     | CHECK           |
+            | PRIMARY         | PRIMARY KEY     |
+            +-----------------+-----------------+
+            +------------+--------------+-------------+------------+------------+
+            | INDEX_NAME | SEQ_IN_INDEX | COLUMN_NAME | NON_UNIQUE | INDEX_TYPE |
+            +------------+--------------+-------------+------------+------------+
+            | PRIMARY    |            1 | id          |          0 | BTREE      |
+            +------------+--------------+-------------+------------+------------+
+            +------------------+-------------+
+            | ORDINAL_POSITION | COLUMN_NAME |
+            +------------------+-------------+
+            |                1 | id          |
+            |                2 | note        |
+            |                3 | amount      |
+            |                4 | doubled     |
+            +------------------+-------------+
+            ERROR 3554 (HY000) at line 1: Access to data dictionary table 'mysql.dd_properties' is rejected.
+            1	1
+            0
+            Error: in prepare, no such table: information_schema.tables
+            0
+            +------+---------+
+            | name |  type   |
+            +------+---------+
+            | id   | INTEGER |
+            | note | TEXT    |
+            +------+---------+
+            SQLite format 3
+            1
+            2
+            0
+            ok
+            ls: cannot access 'ct4.db': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m54/four
+        Q="psql -w -X -d learner"
+        H=/usr/include/postgresql/18/server/catalog
+        S=/usr/share/postgresql/18
+        $Q -q -c "drop table if exists ct4_part1" -c "drop table if exists ct4_part" -c "drop table if exists ct4_t" -c "drop function if exists ct4_tf()" > /dev/null 2>&1
+        $Q -tAc "select count(*) as entries_of_the_schema from pg_class where relnamespace = 'information_schema'::regnamespace and relkind in ('r', 'v')" > standard.txt
+        $Q -c "select relkind, count(*) from pg_class where relnamespace = 'information_schema'::regnamespace group by relkind order by relkind" >> standard.txt
+        $Q -c "select table_name from information_schema.tables where table_schema = 'information_schema' and table_type = 'BASE TABLE' order by 1" >> standard.txt
+        $Q -c "select domain_name, data_type, character_maximum_length from information_schema.domains where domain_schema = 'information_schema' order by 1" >> standard.txt
+        $Q -tAc "select pg_get_viewdef('information_schema.tables'::regclass, true)" | grep -E "has_table_privilege|has_any_column_privilege|pg_has_role" >> standard.txt
+        $Q -q -c "create table ct4_t (id int primary key, note varchar(40), amount numeric(10,2) default 0, gone text, made_on date)" -c "alter table ct4_t drop column gone" -c "insert into ct4_t values (1, 'n1', 5, '2026-01-01')" > /dev/null 2>&1
+        $Q -c "select table_type, is_insertable_into, commit_action from information_schema.tables where table_name = 'ct4_t'" >> standard.txt
+        $Q -c "select column_name, ordinal_position, data_type, udt_name, is_nullable, character_maximum_length, numeric_precision, numeric_scale from information_schema.columns where table_name = 'ct4_t' order by ordinal_position" >> standard.txt
+        $Q -c "select is_nullable = 'YES' as it_is_a_string from information_schema.columns where table_name = 'ct4_t' and column_name = 'id'" >> standard.txt
+        $Q -c "select is_nullable = false from information_schema.columns where table_name = 'ct4_t' and column_name = 'id'" 2>&1 | head -3 >> standard.txt
+        $Q -q -c "create role ct4_watcher login password 'labpass'" -c "grant connect on database learner to ct4_watcher" -c "grant usage on schema public to ct4_watcher" > /dev/null 2>&1
+        W="psql -w -X -h 127.0.0.1 -U ct4_watcher -d learner"
+        PGPASSWORD=labpass $W -tAc "select (select count(*) from information_schema.tables where table_name = 'ct4_t') as in_the_standard_view, (select count(*) from pg_class where relname = 'ct4_t') as in_pg_class" >> standard.txt
+        PGPASSWORD=labpass $W -tAc "select (select count(*) from information_schema.columns where table_name = 'ct4_t') as columns_it_can_see, (select count(*) from pg_attribute where attrelid = 'ct4_t'::regclass and attnum > 0) as attributes_there_are" >> standard.txt
+        $Q -q -c "grant select (note) on ct4_t to ct4_watcher" > /dev/null 2>&1
+        PGPASSWORD=labpass $W -c "select column_name from information_schema.columns where table_name = 'ct4_t' order by 1" >> standard.txt
+        PGPASSWORD=labpass $W -c "select grantor, grantee, column_name, privilege_type from information_schema.column_privileges where table_name = 'ct4_t' order by 3" >> standard.txt
+        PGPASSWORD=labpass $W -tAc "select count(*) as the_table_appears_now from information_schema.tables where table_name = 'ct4_t'" >> standard.txt
+        $Q -q -c "revoke all on ct4_t from ct4_watcher" -c "drop owned by ct4_watcher" -c "drop role ct4_watcher" > /dev/null 2>&1
+        $Q -tAc "select count(*) as columns_mentioning_an_index from information_schema.columns where table_schema = 'information_schema' and column_name like '%index%'" > gaps.txt
+        $Q -tAc "select count(*) as mentioning_a_partition from information_schema.columns where table_schema = 'information_schema' and column_name like '%partition%'" >> gaps.txt
+        $Q -tAc "select count(*) as mentioning_a_tablespace from information_schema.columns where table_schema = 'information_schema' and column_name like '%tablespace%'" >> gaps.txt
+        $Q -tAc "select count(*) as views_named_for_an_index from information_schema.tables where table_schema = 'information_schema' and table_name like '%index%'" >> gaps.txt
+        $Q -c "select indexname from pg_indexes where tablename = 'ct4_t' order by 1" >> gaps.txt
+        $Q -c "select ordinal_position, column_name from information_schema.columns where table_name = 'ct4_t' order by ordinal_position" >> gaps.txt
+        $Q -tAc "select string_agg(attnum::text, ' ' order by attnum) as what_the_catalogue_says from pg_attribute where attrelid = 'ct4_t'::regclass and attnum > 0 and not attisdropped" >> gaps.txt
+        $Q -q -c 'create function ct4_tf() returns trigger language plpgsql as $q$ begin return new; end $q$' -c "create trigger ct4_tr after insert or update on ct4_t for each row execute function ct4_tf()" > /dev/null 2>&1
+        $Q -c "select trigger_name, event_manipulation, action_timing from information_schema.triggers where event_object_table = 'ct4_t' order by event_manipulation" >> gaps.txt
+        $Q -tAc "select (select count(*) from information_schema.triggers where event_object_table = 'ct4_t') as rows_in_the_standard_view, (select count(*) from pg_trigger where tgrelid = 'ct4_t'::regclass and not tgisinternal) as rows_in_pg_trigger" >> gaps.txt
+        $Q -q -c "create table ct4_part (id int, made_on date) partition by range (made_on)" -c "create table ct4_part1 partition of ct4_part for values from ('2026-01-01') to ('2027-01-01')" > /dev/null 2>&1
+        $Q -c "select table_name, table_type from information_schema.tables where table_name like 'ct4_part%' order by 1" >> gaps.txt
+        $Q -c "select relname, relkind, relispartition from pg_class where relname like 'ct4_part%' order by relname" >> gaps.txt
+        $Q -c "select specific_name like 'ct4_tf_%' as the_name_carries_the_oid, routine_type, data_type, external_language, is_deterministic from information_schema.routines where routine_name = 'ct4_tf'" >> gaps.txt
+        $Q -tAc "select (select count(*) from information_schema.sql_features) as features, (select count(*) from information_schema.sql_features where is_supported = 'YES') as supported, (select count(*) from information_schema.sql_parts where is_supported = 'YES') as parts_claimed" >> gaps.txt
+        $Q -c "select sizing_name, supported_value from information_schema.sql_sizing where sizing_name like 'MAXIMUM%NAME LENGTH' order by 1" >> gaps.txt
+        $Q -q -c "drop table ct4_part1" -c "drop table ct4_part" -c "drop table ct4_t" -c "drop function ct4_tf()" > /dev/null 2>&1
+        grep -c "CATALOG(" $H/pg_attribute.h > headers.txt
+        grep -n "^CATALOG(pg_attribute" $H/pg_attribute.h >> headers.txt
+        grep -c "" $H/pg_attribute_d.h >> headers.txt
+        grep -E "^#define (AttributeRelationId|Natts_pg_attribute|Anum_pg_attribute_attname|Anum_pg_attribute_attnum)" $H/pg_attribute_d.h >> headers.txt
+        $Q -tAc "select 'pg_attribute'::regclass::oid as the_oid, (select relnatts from pg_class where oid = 'pg_attribute'::regclass) as what_the_server_counts" >> headers.txt
+        grep -l "CATALOG(" $H/pg_*.h | wc -l >> headers.txt
+        grep -l "BKI_BOOTSTRAP" $H/pg_*.h | xargs -n 1 basename >> headers.txt
+        grep -l "BKI_SHARED_RELATION" $H/pg_*.h | wc -l >> headers.txt
+        $Q -tAc "select count(*) as shared_catalogs from pg_class where relisshared and relkind = 'r'" >> headers.txt
+        grep -ho "DECLARE_[A-Z_]*" $H/pg_*.h | sort | uniq -c | sort -rn >> headers.txt
+        grep -c "" $S/postgres.bki >> headers.txt
+        awk '{print $1}' $S/postgres.bki | sort | uniq -c | sort -rn | head -7 >> headers.txt
+        grep -n "^create pg_type " $S/postgres.bki >> headers.txt
+        awk '/^open pg_ts_parser$/,/^close pg_ts_parser$/' $S/postgres.bki >> headers.txt
+        $Q -c "select oid, prsname, prsstart::text from pg_ts_parser order by oid" >> headers.txt
+        grep -c "^CREATE VIEW" $S/system_views.sql >> headers.txt
+        $Q -tAc "select count(*) as views_in_the_catalog from pg_class where relkind = 'v' and relnamespace = 'pg_catalog'::regnamespace" >> headers.txt
+        grep -c "^SELECT" $S/system_constraints.sql >> headers.txt
+        grep -c "^CREATE VIEW" $S/information_schema.sql >> headers.txt
+        grep -c "" $S/sql_features.txt >> headers.txt
+        grep "CATALOG_VERSION_NO" $H/catversion.h >> headers.txt
+        cat $S/catalog_version >> headers.txt
+        $Q -c "select catalog_version_no, pg_control_version from pg_control_system()" >> headers.txt
+        mysql learner -e "drop table if exists ct4_m" > /dev/null 2>&1
+        mysql learner -N -e "select count(*) from information_schema.tables where table_schema = 'information_schema'" > engines.txt
+        mysql learner -N -e "select count(*) from information_schema.tables where table_schema = 'information_schema' and table_name like 'INNODB%'" >> engines.txt
+        mysql learner -N -e "select count(*) from information_schema.columns where table_schema = 'information_schema' and table_name = 'TABLES'" >> engines.txt
+        mysql learner -N -e "select count(*) from information_schema.tables where table_schema = 'information_schema' and table_name like 'SQL%'" >> engines.txt
+        mysql learner -e "create table ct4_m (id int auto_increment primary key, note varchar(40) not null, amount decimal(10,2) default 0 check (amount >= 0), doubled int as (amount * 2) stored, gone text)" > /dev/null 2>&1
+        mysql learner -t -e "select table_type, engine, row_format, table_collation from information_schema.tables where table_name = 'ct4_m'" >> engines.txt
+        mysql learner -t -e "select column_name, ordinal_position, data_type, column_type, is_nullable, extra, column_key from information_schema.columns where table_name = 'ct4_m' order by ordinal_position" >> engines.txt
+        mysql learner -t -e "select constraint_name, constraint_type from information_schema.table_constraints where table_name = 'ct4_m' order by constraint_name" >> engines.txt
+        mysql learner -t -e "select index_name, seq_in_index, column_name, non_unique, index_type from information_schema.statistics where table_name = 'ct4_m' order by index_name, seq_in_index" >> engines.txt
+        mysql learner -e "alter table ct4_m drop column gone" > /dev/null 2>&1
+        mysql learner -t -e "select ordinal_position, column_name from information_schema.columns where table_name = 'ct4_m' order by ordinal_position" >> engines.txt
+        mysql learner -e "select * from mysql.dd_properties" >> engines.txt 2>&1
+        mysql learner -N -e "select @@version like '8.4%' as the_server, @@innodb_version like '8.4%' as the_engine" >> engines.txt
+        mysql learner -e "drop table ct4_m" > /dev/null 2>&1
+        mysql learner -N -e "select count(*) from information_schema.tables where table_name = 'ct4_m'" >> engines.txt
+        sqlite3 ct4.db "create table ct4_s (id integer primary key, note text)" > /dev/null 2>&1
+        sqlite3 ct4.db "select 'no such thing' from information_schema.tables" >> engines.txt 2>&1
+        sqlite3 ct4.db "select count(*) from sqlite_schema where name like 'information%'" >> engines.txt
+        sqlite3 -table ct4.db "select name, type from pragma_table_info('ct4_s')" >> engines.txt
+        head -c 15 ct4.db >> engines.txt
+        echo "" >> engines.txt
+        sqlite3 ct4.db "pragma schema_version" >> engines.txt
+        sqlite3 ct4.db "create table ct4_s2 (id integer)" > /dev/null 2>&1
+        sqlite3 ct4.db "pragma schema_version" >> engines.txt
+        sqlite3 ct4.db "pragma application_id" >> engines.txt
+        sqlite3 ct4.db "pragma integrity_check" >> engines.txt
+        rm -f ct4.db
+        ls ct4.db >> engines.txt 2>&1 || true

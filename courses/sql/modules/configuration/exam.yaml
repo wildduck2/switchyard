@@ -1,0 +1,1829 @@
+id: configuration-exam
+title: "[[configuration]] exam: the ladder, the files, and every category of setting"
+intro: |
+  Questions on the nine rungs a value can come from and the order they resolve in, on the views that read a value back and which of them can disagree with the running server, on the four parameters that say where everything else lives and how includes resolve, on connections and memory, on the write ahead log and checkpoints, on the planner's constants and switches, on processes and reads and rates, on the statistics the autovacuum reads, on the defaults a connection starts with, and on the values nobody can change and the options nobody should. Fifteen drawn per attempt.
+
+  The practical part asks you to build clusters of your own and prove where a value came from, to resolve an include tree and find the line that won, to measure the settings that change what a query does, and to read what the build and the other two engines fixed for themselves.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cf-hp-ladder-order
+    question: "Which rung of the ladder beats a per database setting?"
+    options:
+      - text: A per role setting, because the narrower the scope the later it is applied
+        correct: true
+      - A per database setting wins, because a database is a larger thing than a role
+      - They are the same rung and the later of the two writes wins
+      - Neither, because the two cannot both be set for one connection
+    explain: "This is the ordering people guess wrong. Database, then role, then that role in that database, each narrower and therefore later."
+  - id: e-cf-hp-two-files-one-rung
+    question: "How many rungs do postgresql.conf and postgresql.auto.conf occupy between them?"
+    options:
+      - text: One, and the automatic file is read last so its line wins
+        correct: true
+      - Two, with the hand written file above the automatic one
+      - Two, with the automatic one above the hand written file
+      - One, and the hand written file is read last
+    explain: "The source column says configuration file for both, which is why the only way to tell them apart is sourcefile."
+  - id: e-cf-hp-alter-system-effect
+    question: "What does alter system do immediately?"
+    options:
+      - text: It writes a line into postgresql.auto.conf and changes nothing else
+        correct: true
+      - It changes the running value and writes the file for the next start
+      - It changes the running value only, with nothing written down
+      - It queues the change until the next checkpoint
+    explain: "Nothing is in force until a reload, or a restart for a postmaster parameter, which is why the view can report a value the file does not hold."
+  - id: e-cf-hp-alter-system-refusals
+    question: "Which of these does alter system refuse?"
+    options:
+      - text: An unknown parameter name, a value of the wrong type, and the handful of parameters that say where everything else lives
+        correct: true
+      - Only an unknown name, since the value is validated at reload
+      - Nothing at all, since the file is only text until it is read
+      - Only values outside the allowed range
+    explain: "It validates at write time, which is the one place in the configuration system where a mistake is caught before it can break a start."
+  - id: e-cf-hp-middle-rungs-storage
+    question: "Where do the per database and per role settings live?"
+    options:
+      - text: In rows of pg_db_role_setting, read while a connection is being made and never again
+        correct: true
+      - In postgresql.auto.conf with a scope prefix on each line
+      - In a file per database under the data directory
+      - In shared memory, rebuilt at every reload
+    explain: "Nothing in the settings view reveals that such a row exists, so a cluster with an unexplained setting is usually one of those rows left behind."
+  - id: e-cf-hp-reset-all-scope
+    question: "A role has settings of its own and settings for itself in one database. How many reset all statements clear both?"
+    options:
+      - text: Two, because a role and that role in a database are two scopes
+        correct: true
+      - One, because reset all on the role clears everything for it
+      - Two, but only a superuser may issue the second
+      - One, and the per database row has to be deleted from the catalogue by hand
+    explain: "Each row in the catalogue has its own scope, and reset all clears exactly one of them."
+  - id: e-cf-hp-backend-context-place
+    question: "Where can a parameter with a context of backend be set?"
+    options:
+      - text: In the connection request, and nowhere else once the connection exists
+        correct: true
+      - In a session, like a user context parameter
+      - In postgresql.conf only, since it is read as a backend starts
+      - In a function's set clause
+    explain: "A session issuing a statement has already missed the moment, which is why the refusal says the parameter cannot be set after connection start."
+  - id: e-cf-hp-postmaster-in-conninfo
+    question: "What happens when a connection request asks for a postmaster context parameter?"
+    options:
+      - text: The connection fails rather than the statement
+        correct: true
+      - The request is ignored and the connection succeeds with the server value
+      - A warning is logged and the value is accepted for that session
+      - The server starts a new postmaster for that connection
+    explain: "The options string is processed during startup, so a parameter that cannot be set then takes the whole connection down with it."
+  - id: e-cf-hp-set-local-scope
+    question: "What is the scope of set local?"
+    options:
+      - text: The current transaction, after which the session value returns
+        correct: true
+      - The current statement only
+      - The session, with the value written down for the next one
+      - The current transaction and every transaction that follows it in the session
+    explain: "It and a function's set clause are the two ways to change a value for less than a whole session."
+  - id: e-cf-hp-grant-set-vs-alter-system
+    question: "What does granting the right to set one named parameter not include?"
+    options:
+      - text: The right to write that parameter into the automatic file, which is a second and separate grant
+        correct: true
+      - Nothing, since the grant covers both setting and writing
+      - The right to read the parameter's current value
+      - The right to set it with set local
+    explain: "Set and alter system are two privileges on a parameter, which lets one role tune a session without being able to change the cluster."
+  - id: e-cf-hp-source-column
+    question: "What does pg_settings.source tell you?"
+    options:
+      - text: The rung of the ladder the value in force came from
+        correct: true
+      - The file the value was read from, or empty when it came from a default
+      - Whether the value differs from the compiled in default
+      - Which session set the value
+    explain: "A source of session, client, user, database, configuration file or default is the whole diagnosis of where a value came from."
+  - id: e-cf-hp-mysql-rungs
+    question: "How many rungs does MySQL have for a variable?"
+    options:
+      - text: Three, the session value, the global value and the persisted file, with no per database or per role rung
+        correct: true
+      - Six, matching the Postgres ladder one for one
+      - Two, the session value and the global value, with no way to persist
+      - Four, adding a per account rung to the Postgres three
+    explain: "The three middle rungs of the Postgres ladder simply do not exist, which is why the nearest thing to a per role default in MySQL is a string of SQL run for every connection."
+  - id: e-cf-hp-sqlite-pragma-scope
+    question: "Which SQLite pragmas survive the connection that set them?"
+    options:
+      - text: The few stored in the file header, and nothing else
+        correct: true
+      - All of them, since a pragma is written into the database
+      - None of them, since every pragma belongs to a connection
+      - Only the ones set while no other connection is open
+    explain: "Journal mode is in the header and persists, cache size is not and does not, and the pragma names give no clue which is which."
+  - id: e-cf-hp-page-size-pragma
+    question: "What does changing the page size of an existing SQLite database require?"
+    options:
+      - text: A full rewrite of the file, since the pragma alone changes nothing
+        correct: true
+      - A reconnection, after which the new size applies
+      - Nothing, since the pragma takes effect at once
+      - A new file, since the page size can never be changed
+    explain: "The pragma is accepted and the file keeps its old page size until a vacuum rewrites it."
+  - id: e-cf-hp-command-line-rung
+    question: "Where does a value passed on the server's command line sit in the ladder?"
+    options:
+      - text: Above the configuration files and below every per database and per role setting
+        correct: true
+      - At the very top, beating a session set
+      - At the very bottom, below the compiled in default
+      - On the same rung as postgresql.conf
+    explain: "It reports a source of command line, and a restart replays postmaster.opts, which is how a server keeps an option nobody typed again."
+  - id: e-cf-rv-show-vs-settings
+    question: "What is the difference between what SHOW returns and what pg_settings.setting holds?"
+    options:
+      - text: SHOW formats the value with its unit while the column is a bare number in units of the unit column
+        correct: true
+      - They are the same string in both places
+      - SHOW reads the file while the column reads the running value
+      - SHOW reports the reset value and the column reports the value in force
+    explain: "Sixteen thousand three hundred and eighty four with a unit of eight kilobytes is a hundred and twenty eight megabytes, which is why arithmetic belongs on the column and not on the function."
+  - id: e-cf-rv-boot-reset-setting
+    question: "What is reset_val?"
+    options:
+      - text: What a RESET of that parameter in this session would restore
+        correct: true
+      - The compiled in default, whatever the session has done
+      - The value currently in the configuration file
+      - The value the parameter had when the server started
+    explain: "boot_val is the compiled in default, reset_val is the rung below the session, and setting is what is in force."
+  - id: e-cf-rv-sourcefile-empty
+    question: "A value comes from a per role setting. What do sourcefile and sourceline report?"
+    options:
+      - text: Nothing, because those columns are filled in only when the rung was a file
+        correct: true
+      - The path of postgresql.auto.conf and the line the row was written at
+      - The path of the catalogue table and the row number
+      - The path of postgresql.conf and line zero
+    explain: "That is why pg_db_role_setting is the only place to see which row supplied a value."
+  - id: e-cf-rv-file-settings-timing
+    question: "When does pg_file_settings read the configuration files?"
+    options:
+      - text: When the query runs, which is why it can disagree with the running server
+        correct: true
+      - At the last reload, reporting what the server actually applied
+      - At startup, and never again
+      - At every checkpoint
+    explain: "It is a parse of the files on disk, so an edited and unreloaded file shows up there and nowhere else."
+  - id: e-cf-rv-applied-meaning
+    question: "What does the applied column of pg_file_settings mean?"
+    options:
+      - text: That this line is the one that wins among the lines in the files, not that the server has acted on it
+        correct: true
+      - That the server has read and applied this line
+      - That the line passed validation
+      - That the parameter is currently in force from this rung
+    explain: "An unapplied row is never even value checked, which is why a typo in a beaten line is invisible until the line stops being beaten."
+  - id: e-cf-rv-three-failures
+    question: "Which failure in a configuration file stops the whole file from applying?"
+    options:
+      - text: An unknown parameter name
+        correct: true
+      - A value of the wrong type for a known parameter
+      - A line beaten by a later line for the same parameter
+      - A missing equals sign between the name and the value
+    explain: "A bad value applies everything else in the file and reports that one setting could not be applied, while an unknown name means a reload applies nothing at all."
+  - id: e-cf-rv-pending-restart
+    question: "What does pending_restart being true mean?"
+    options:
+      - text: The file and the running value disagree for a parameter that needs a restart
+        correct: true
+      - The server is in the middle of restarting
+      - A reload has been requested and not yet processed
+      - The parameter was changed by alter system and not yet reloaded
+    explain: "While it is true, sourceline describes the line holding the new value, so the view is describing the file rather than the server."
+  - id: e-cf-rv-pending-restart-clear
+    question: "How does pending_restart clear without a restart?"
+    options:
+      - text: By the server reading a value equal to the one actually in force
+        correct: true
+      - By removing the line from the file and reloading
+      - It cannot clear without a restart
+      - By running a checkpoint
+    explain: "Removing the line is not the same thing, because the default may differ from what is running."
+  - id: e-cf-rv-postgres-c-running
+    question: "Why does postgres -C refuse some settings while the server is running?"
+    options:
+      - text: Because the runtime computed ones need the lock file, and it reports that postmaster.pid already exists
+        correct: true
+      - Because reading any setting needs exclusive access to the data directory
+      - Because only a superuser connection may read those settings
+      - Because the values are in shared memory, which the tool cannot attach to
+    explain: "An ordinary setting such as shared_buffers prints fine, while shared_memory_size and the semaphore count refuse with an exit status of one."
+  - id: e-cf-rv-describe-config
+    question: "What does postgres --describe-config need?"
+    options:
+      - text: No data directory at all, since it prints the compiled in parameter list
+        correct: true
+      - A data directory, but no running server
+      - A running server to query
+      - A data directory and a configuration file
+    explain: "It emits nine tab separated fields per parameter and is the way to get the whole list without a cluster."
+  - id: e-cf-rv-custom-parameter
+    question: "Where is a custom parameter with a dot in its name visible?"
+    options:
+      - text: To SHOW and current_setting, and not in pg_settings
+        correct: true
+      - In pg_settings only, since it is a real setting once set
+      - In both, exactly like any other parameter
+      - In neither, since only an extension can define one
+    explain: "The psql command that lists settings does not see it either, which is why a custom parameter set by an application can be invisible to everything that looks."
+  - id: e-cf-rv-other-sessions
+    question: "How do you read another session's parameter values in Postgres?"
+    options:
+      - text: You cannot, because no view exposes them
+        correct: true
+      - Through pg_stat_activity, which carries a settings column
+      - Through pg_settings with the backend pid as an argument
+      - Through pg_db_role_setting, which caches each session's values
+    explain: "MySQL has a table for it in the performance schema and it is off on this node, which makes the two engines equally unhelpful here in practice."
+  - id: e-cf-rv-unit-column
+    question: "A size setting reads 131072 with a unit of 8kB. What is it?"
+    options:
+      - text: One gigabyte
+        correct: true
+      - A hundred and thirty one thousand bytes
+      - A hundred and twenty eight megabytes
+      - Eight gigabytes
+    explain: "A hundred and thirty one thousand and seventy two blocks of eight kilobytes is exactly a gigabyte, which is the segment size."
+  - id: e-cf-rv-current-setting-text
+    question: "Why is current_setting the wrong function for arithmetic on a size setting?"
+    options:
+      - text: It applies the unit and returns formatted text such as 1GB
+        correct: true
+      - It requires a superuser to read a size setting
+      - It returns the boot value rather than the one in force
+      - It rounds the value to the nearest megabyte
+    explain: "Read the setting column and cast it, because pg_settings.setting is text and dividing it directly fails on the operator."
+  - id: e-cf-rv-setting-is-text
+    question: "What does dividing pg_settings.setting by 1024 do?"
+    options:
+      - text: It fails, because the column is text and there is no such operator
+        correct: true
+      - It works, since the column is an integer for numeric settings
+      - It works but silently truncates
+      - It returns null for settings with a unit
+    explain: "Cast it or use current_setting, but not both at once, since the function returns the formatted form."
+  - id: e-cf-fl-four-parameters
+    question: "What source do the four parameters that say where everything lives report?"
+    options:
+      - text: Override, whether they came from a default or from a line in a file
+        correct: true
+      - Configuration file when set in one and default otherwise
+      - Command line, since only pg_ctl can set them
+      - Internal, since nothing can change them
+    explain: "All four are postmaster context and all four report override, which is the one place in the view where the source column tells you nothing about the rung."
+  - id: e-cf-fl-relative-include
+    question: "What does a relative path in an include directive resolve against?"
+    options:
+      - text: The directory holding the file that contains the directive
+        correct: true
+      - The data directory
+      - The current directory of the process that started the server
+      - The directory named by config_file
+    explain: "This is why a configuration file copied elsewhere takes its relative includes with it and they now point somewhere else."
+  - id: e-cf-fl-text-order
+    question: "Which setting wins when a name appears twice across an include tree?"
+    options:
+      - text: The last one in text order, with each include processed where it appears
+        correct: true
+      - The one in the file nearest the data directory
+      - The first one read, since later duplicates are ignored
+      - The one in the most deeply nested include
+    explain: "That is why a drop in directory included at the end of the main file beats every line above it."
+  - id: e-cf-fl-include-dir-rules
+    question: "Which files does include_dir read?"
+    options:
+      - text: Those whose names end in .conf and do not begin with a dot, in name order
+        correct: true
+      - Every file in the directory, in name order
+      - Every file ending in .conf, in modification time order
+      - Only files whose names begin with a number
+    explain: "Name order is why drop in files are conventionally numbered, and the dot rule is why an editor's backup file is harmless."
+  - id: e-cf-fl-missing-include
+    question: "What does a missing include target do?"
+    options:
+      - text: It is a parse error for the whole file, so a reload applies nothing and a startup fails
+        correct: true
+      - It is skipped with a warning
+      - It is skipped silently
+      - It applies everything above the include and stops there
+    explain: "include_if_exists is the forgiving spelling, and it logs one line per attached process rather than one line in total."
+  - id: e-cf-fl-if-exists-logging
+    question: "A reload runs with a missing include_if_exists target. How many lines does the log get?"
+    options:
+      - text: One per backend that processed the reload
+        correct: true
+      - One, written by the postmaster
+      - None, since the forgiving spelling is silent
+      - One per file in the include tree
+    explain: "Every attached process reads the files for itself, which is why the count matches the rows of pg_stat_activity and why a new backend does not add one."
+  - id: e-cf-fl-seqno-grouping
+    question: "What is the quickest description of what the server read and in what order?"
+    options:
+      - text: pg_file_settings grouped by file with the smallest and largest seqno
+        correct: true
+      - pg_settings ordered by sourcefile and sourceline
+      - The log lines written at the last reload
+      - postmaster.opts read in order
+    explain: "It parses the files when you ask rather than reporting what the server did, which is both its use and its limit."
+  - id: e-cf-fl-postgres-c-data-directory
+    question: "What question does pg_ctl ask when handed a directory?"
+    options:
+      - text: postgres -C data_directory -D that directory
+        correct: true
+      - pg_controldata on that directory
+      - postgres --describe-config with that directory
+      - It reads PG_VERSION and nothing else
+    explain: "Running it by hand is how to diagnose a cluster that will not start, because it fails with the same message the start would."
+  - id: e-cf-fl-equals-optional
+    question: "Is work_mem 7MB a valid line in postgresql.conf?"
+    options:
+      - text: Yes, because the equals sign is optional
+        correct: true
+      - No, because every line needs a name, an equals sign and a value
+      - Yes, but only inside an included file
+      - No, because a value with a unit must be quoted
+    explain: "Real parse errors are an unterminated quote and an unknown name, not a missing equals sign."
+  - id: e-cf-fl-mysql-file-order
+    question: "How does MySQL find its configuration?"
+    options:
+      - text: It reads three files in a fixed order, the last of them from a home directory
+        correct: true
+      - It reads one file whose path is compiled in
+      - It reads every file in a directory in name order
+      - It reads a file named on the command line and nothing else
+    explain: "my_print_defaults mysqld prints the merged result without a running server, which is the MySQL equivalent of pg_file_settings."
+  - id: e-cf-fl-sqlite-no-file
+    question: "What configuration file does SQLite read?"
+    options:
+      - text: None, and the only file in sight belongs to the command line shell and is passed with a flag
+        correct: true
+      - One per database, beside the database file
+      - A file in the user's home directory, like MySQL
+      - A file whose path is compiled into the library
+    explain: "There is no server, so there is nowhere for a setting to live between connections, which is the whole reason the engine needs no configuration file."
+  - id: e-cf-fl-split-layout
+    question: "What breaks first when a packaged cluster's configuration is copied to another directory?"
+    options:
+      - text: Its relative includes, which now resolve against the new directory
+        correct: true
+      - The data_directory parameter, which is absolute
+      - The socket directory, which is derived from the file path
+      - Nothing, since all packaged paths are absolute
+    explain: "The split layout puts the files under one tree and the data under another, so a relative include is the one path that moves with the file."
+  - id: e-cf-fl-auto-conf-location
+    question: "Where does postgresql.auto.conf live on a packaged Debian cluster whose other files are under /etc?"
+    options:
+      - text: In the data directory, because the server writes it and reads it from there
+        correct: true
+      - Beside postgresql.conf under /etc
+      - In a directory named by a separate parameter
+      - Wherever the last alter system was run from
+    explain: "It is the one configuration file the server owns, which is why it is the one that stays with the data."
+  - id: e-cf-fl-hba-reload
+    question: "Which of the four location parameters names a file reread at a reload rather than only at startup?"
+    options:
+      - text: hba_file, whose contents are reread although the parameter itself needs a restart
+        correct: true
+      - config_file, which can be changed with a reload
+      - data_directory, which can be moved with a reload
+      - None of them, since all four are only read at startup
+    explain: "The distinction is between the parameter and the file it names, and the rules in the file are first match wins whenever they are read."
+  - id: e-cf-cm-slot-cost
+    question: "Why does max_connections need a restart?"
+    options:
+      - text: Because a slot is allocated at startup and the cost is paid whether anybody is in it or not
+        correct: true
+      - Because the number is written into the control file
+      - Because each connection is a thread that must be created in advance
+      - Because the authentication rules are compiled against it
+    explain: "A connection is a process, and the array of slots is sized once, which is the same reason every worker count in the server is postmaster context."
+  - id: e-cf-cm-reserved-arithmetic
+    question: "How do the two reserved connection settings relate to max_connections?"
+    options:
+      - text: They both come out of it rather than being added to it
+        correct: true
+      - They are added to it, raising the real total
+      - Only the superuser one comes out of it
+      - They are a soft hint with no arithmetic behind them
+    explain: "Their two refusal messages mean two different things, one about superuser slots and one about the reserved pool."
+  - id: e-cf-cm-process-total
+    question: "What is the real process total a cluster is sized for?"
+    options:
+      - text: max_connections plus the autovacuum slots plus the worker processes plus the log senders plus one
+        correct: true
+      - max_connections alone
+      - max_connections plus the worker processes
+      - max_connections doubled, to allow for parallel workers
+    explain: "The semaphore count follows it one for one, which is why postgres -C num_os_semaphores is the arithmetic already done for you."
+  - id: e-cf-cm-shared-memory-size
+    question: "When is postgres -C shared_memory_size useful?"
+    options:
+      - text: With the server stopped, which is the only time it will answer at all
+        correct: true
+      - While the server runs, to compare against what it actually took
+      - At any time, since the value is computed from the settings alone
+      - Only from a superuser session
+    explain: "A running server makes it refuse over the lock file, so the answer and the only time you can get it coincide."
+  - id: e-cf-cm-work-mem-per-operation
+    question: "What does work_mem bound?"
+    options:
+      - text: One operation, so a plan with ten sorts can use ten times it
+        correct: true
+      - One query, however many operations it contains
+      - One session, across every query it runs
+      - One backend process, as a hard ceiling
+    explain: "Nothing in the configuration caps the total, which is why the setting is dangerous in a file and reasonable in a session."
+  - id: e-cf-cm-hash-mem-multiplier
+    question: "When is hash_mem_multiplier the right lever?"
+    options:
+      - text: When the spilling is in a hash aggregate or a hash join and raising work_mem for every sort is not wanted
+        correct: true
+      - When sorts are spilling and hashes are not
+      - When the server is short of shared buffers
+      - When a parallel query launches fewer workers than planned
+    explain: "It buys memory for hash nodes only, which is a narrower change than raising the setting it multiplies."
+  - id: e-cf-cm-temp-buffers
+    question: "What is unusual about temp_buffers?"
+    options:
+      - text: It is per session rather than per operation, and refuses to change once the session has touched a temporary table
+        correct: true
+      - It is the only memory setting that needs a restart
+      - It is allocated out of shared buffers rather than privately
+      - It applies to every backend equally and cannot be set per session
+    explain: "The refusal is the shape to recognise, because the buffers have already been allocated for that session."
+  - id: e-cf-cm-idle-in-transaction
+    question: "Which setting gets slots back from clients that are holding them without using them?"
+    options:
+      - text: idle_in_transaction_session_timeout
+        correct: true
+      - statement_timeout, since an idle session has no statement
+      - tcp_keepalives_idle, which closes dead connections
+      - max_connections, by refusing new ones
+    explain: "pg_terminate_backend is the manual version, and the stricter relative matters more because an idle transaction is holding a snapshot."
+  - id: e-cf-cm-mysql-connections
+    question: "What is different about MySQL's connection limit?"
+    options:
+      - text: It can be raised on a running server, because a connection is a thread rather than a process
+        correct: true
+      - It needs a restart, exactly like the Postgres setting
+      - It cannot be changed at all after installation
+      - It is per database rather than per server
+    explain: "MySQL also gives one extra slot to an administrator and offers a per account cap, neither of which Postgres has."
+  - id: e-cf-cm-sqlite-cache-sign
+    question: "What does a SQLite cache size of minus two thousand mean?"
+    options:
+      - text: Two thousand kibibytes, because a negative value is a size and a positive one is a count of pages
+        correct: true
+      - Two thousand pages, with the sign ignored
+      - An error, since the value must be positive
+      - No limit, since any negative value disables the cache bound
+    explain: "The sign trick is the whole of the syntax, and the value belongs to one connection and is forgotten when it closes."
+  - id: e-cf-cm-connection-settings-sqlite
+    question: "How many connection settings does SQLite have?"
+    options:
+      - text: None, because there is no server to connect to
+        correct: true
+      - Two, a connection limit and a timeout
+      - One, the busy timeout
+      - Several, all of them pragmas with compiled in ceilings
+    explain: "The busy timeout is about waiting for a lock rather than about connections, and there is nothing to limit because there is nothing to accept."
+  - id: e-cf-cm-maintenance-work-mem
+    question: "Which operations use maintenance_work_mem rather than work_mem?"
+    options:
+      - text: Vacuum, index builds and the loading of a foreign key constraint
+        correct: true
+      - Every operation in a session that has set it
+      - Only autovacuum, since a manual vacuum uses work_mem
+      - Sorts in a query run by a superuser
+    explain: "It is larger by default because such work usually runs when nobody is waiting, which is the same argument that gives vacuum its own cost settings."
+  - id: e-cf-cm-shared-buffers-context
+    question: "What are the contexts of shared_buffers and work_mem?"
+    options:
+      - text: Postmaster and user
+        correct: true
+      - Sighup and user
+      - Postmaster and superuser
+      - User and user
+    explain: "One sizes a region of shared memory at startup and the other is an allowance applied per operation, which is the whole difference between the two halves of the memory category."
+  - id: e-cf-cm-connection-slot-refusal
+    question: "What does a client see when every ordinary slot is taken?"
+    options:
+      - text: A refusal naming too many clients, before any authentication happens
+        correct: true
+      - A successful connection that blocks until a slot frees
+      - A timeout with no message
+      - An authentication failure
+    explain: "The two reserved settings produce their own refusals, which is how to tell a full cluster from one keeping its last slots back."
+  - id: e-cf-cm-autovacuum-slots-in-total
+    question: "Why do the autovacuum worker slots count toward the process total?"
+    options:
+      - text: Because each one is a process with a slot of its own, sized at startup like a connection
+        correct: true
+      - Because they connect to databases as ordinary clients
+      - Because they share the reserved connection pool
+      - They do not, since they run inside the postmaster
+    explain: "That is why the worker slot count is postmaster context while the number that may run was freed to a reload in version 18."
+  - id: e-cf-wc-wal-level-meaning
+    question: "What does wal_level decide?"
+    options:
+      - text: What the log is good for, from a crash only through a backup and a standby to a logical decoder
+        correct: true
+      - Only how much is written, with the same recovery available at every level
+      - How long segments are kept before recycling
+      - Whether the log is flushed at commit
+    explain: "Minimal can recover a crash and nothing else, replica can feed a backup and a standby, and logical can feed a decoder."
+  - id: e-cf-wc-minimal-senders
+    question: "What else must change before a cluster set to minimal will start?"
+    options:
+      - text: max_wal_senders has to be zero, and both settings need a restart
+        correct: true
+      - archive_mode has to be off
+      - synchronous_commit has to be off
+      - Nothing, since minimal is a valid level on its own
+    explain: "The server refuses to start otherwise, which is a refusal rather than a warning because a sender with nothing to send is a contradiction."
+  - id: e-cf-wc-checksums-measurement
+    question: "Why is a write ahead log volume measurement worth taking twice?"
+    options:
+      - text: Because the first read of a page after a checkpoint can write a full page image when it sets hint bits
+        correct: true
+      - Because the counters are reset at every checkpoint
+      - Because the first measurement includes the checkpoint record itself
+      - Because the segment size rounds the first figure up
+    explain: "With checksums on by default in version 18, the first pass writes a full page image per page and the second writes almost nothing."
+  - id: e-cf-wc-two-durability-settings
+    question: "What is the difference in risk between synchronous_commit off and fsync off?"
+    options:
+      - text: The first risks the last fraction of a second of committed transactions, the second risks the whole cluster
+        correct: true
+      - They risk the same thing, and the second is simply faster
+      - The first risks the whole cluster and the second risks one transaction
+      - Neither risks anything on a machine with battery backed cache
+    explain: "One defers the flush of a commit record, the other stops flushing anything, which is why one is a reasonable trade and the other is not."
+  - id: e-cf-wc-full-page-writes
+    question: "What are full page images for?"
+    options:
+      - text: Making a crash during a page write recoverable, at the cost of a bigger log
+        correct: true
+      - Speeding up recovery by avoiding index rebuilds
+      - Allowing a standby to be built without a base backup
+      - Letting the server verify checksums at read time
+    explain: "They are why the log is larger than the changes, and turning them off trades the ability to recover a torn page for volume."
+  - id: e-cf-wc-four-reasons-kept
+    question: "Which of these is not a reason a segment is kept?"
+    options:
+      - text: A session is holding a long transaction
+        correct: true
+      - The checkpoint has not passed it
+      - A replication slot still needs it
+      - The archiver has not archived it yet
+    explain: "wal_keep_size is the fourth reason, and a long transaction holds back vacuum rather than the log."
+  - id: e-cf-wc-abandoned-slot
+    question: "What is the most common way a cluster fills its disk?"
+    options:
+      - text: A replication slot nobody is consuming, holding every segment since it was created
+        correct: true
+      - A log level of logical with no decoder attached
+      - Checkpoints taking longer than their timeout
+      - Full page writes on a cluster with checksums
+    explain: "max_slot_wal_keep_size is the fence that chooses the disk over the standby, and the slot's status then reads lost."
+  - id: e-cf-wc-archive-command-contract
+    question: "When may an archive_command return zero?"
+    options:
+      - text: Only when the segment is safely stored
+        correct: true
+      - As soon as the copy has been started
+      - Whenever the destination is reachable
+      - Always, since the server retries on its own schedule
+    explain: "A failing command leaves the marker in place so the segment is kept and retried, which is the whole safety of the mechanism."
+  - id: e-cf-wc-mysql-two-logs
+    question: "What is different about MySQL's durability settings?"
+    options:
+      - text: The commit flush setting is global, so one session changing it changes the guarantee for everyone
+        correct: true
+      - They are per session, unlike the Postgres equivalents
+      - There is only one log and one setting
+      - They cannot be changed without a restart
+    explain: "MySQL has two logs and two settings where Postgres has one log and a per session commit setting."
+  - id: e-cf-wc-sqlite-wal-lifetime
+    question: "How long does SQLite keep its write ahead log?"
+    options:
+      - text: Only while a connection is open, since the last one to close checkpoints and removes it
+        correct: true
+      - Until a vacuum removes it
+      - For as long as the journal mode stays set
+      - Until the log reaches its size limit
+    explain: "The journal mode is stored in the file and the synchronous level belongs to the connection, which is the same split the module keeps returning to."
+  - id: e-cf-wc-checkpoint-timeout-cost
+    question: "What does raising checkpoint_timeout trade?"
+    options:
+      - text: Less write amplification against a longer recovery after a crash
+        correct: true
+      - Less memory against more disk
+      - Faster commits against slower reads
+      - Nothing, since the timeout only affects timed checkpoints
+    explain: "A longer interval means fewer full page images for the same pages, and more log to replay when the server comes back."
+  - id: e-cf-wc-completion-target
+    question: "What does checkpoint_completion_target do?"
+    options:
+      - text: Spreads a checkpoint's writes over that fraction of the interval, so the flush is not a spike
+        correct: true
+      - Decides what fraction of dirty pages a checkpoint writes
+      - Sets how full the log may get before a checkpoint is forced
+      - Bounds how long recovery may take
+    explain: "The default of nine tenths means the writes are paced to finish just before the next checkpoint is due."
+  - id: e-cf-wc-too-frequent-warning
+    question: "What does the log line about checkpoints occurring too frequently tell you?"
+    options:
+      - text: That max_wal_size was reached before the timeout, so the checkpoint was requested rather than timed
+        correct: true
+      - That checkpoint_timeout is too low
+      - That the background writer cannot keep up
+      - That a standby is falling behind
+    explain: "The line names the gap between the two checkpoints, and the cure is a larger log size rather than a longer timeout."
+  - id: e-cf-wc-max-wal-size-soft
+    question: "What kind of limit is max_wal_size?"
+    options:
+      - text: A soft one, since the log can exceed it when a checkpoint cannot keep up
+        correct: true
+      - A hard ceiling, enforced by refusing writes
+      - A hard ceiling, enforced by forcing a synchronous checkpoint
+      - A hint used only by the archiver
+    explain: "It is the point at which a checkpoint is requested, not a wall, which is why a burst of writes can leave the directory larger than the setting."
+  - id: e-cf-pl-all-user-context
+    question: "How many of the planner settings need a restart?"
+    options:
+      - text: None, because all fifty two are user context
+        correct: true
+      - Six, the ones that size planner memory
+      - Two, the cost constants that affect shared state
+      - All of them, since the planner is initialised at startup
+    explain: "That makes this the easiest group to experiment with and the easiest to leave a mess in."
+  - id: e-cf-pl-switch-naming
+    question: "What is an enable_ switch named after?"
+    options:
+      - text: A plan node, which is why turning off the index scan leaves the bitmap index scan alone
+        correct: true
+      - An intention, such as avoiding index access
+      - A cost constant it multiplies
+      - A statistic it suppresses
+    explain: "A bitmap index scan is a different node with a different switch, which is the thing almost everybody gets wrong the first time."
+  - id: e-cf-pl-switch-not-prohibition
+    question: "What does turning a switch off actually do?"
+    options:
+      - text: It makes the node expensive, and the plan says Disabled true when the node is used anyway
+        correct: true
+      - It removes the node from consideration entirely
+      - It raises an error if no other plan exists
+      - It forces the planner to use the generic plan
+    explain: "In versions before seventeen the penalty was a cost of around ten billion that a reader had to recognise as a flag rather than a number."
+  - id: e-cf-pl-cost-arithmetic
+    question: "What does a sequential scan of 3200 pages holding 500000 rows cost at the defaults?"
+    options:
+      - text: 3200 plus 5000, exactly
+        correct: true
+      - 3200, since only pages are counted
+      - 500000 divided by the page cost
+      - It cannot be worked out by hand, since the constants are internal
+    explain: "A page costs one and a row costs a hundredth, and the two statistics are relpages and reltuples which vacuum sets exactly."
+  - id: e-cf-pl-estimates-drift
+    question: "Why does a rows figure for a predicate move between runs while a page count does not?"
+    options:
+      - text: Row estimates come from a random sample and page counts are set exactly by vacuum
+        correct: true
+      - Page counts are cached and row estimates are not
+      - Row estimates include dead rows and page counts do not
+      - Both drift, but the page count drifts more slowly
+    explain: "That is why a plan for a predicate is printed without costs and a full table plan can keep them."
+  - id: e-cf-pl-random-page-cost
+    question: "What is random_page_cost?"
+    options:
+      - text: The ratio of a random read to a sequential one, defaulting to four
+        correct: true
+      - The cost in milliseconds of a random read
+      - The number of random reads the planner will tolerate
+      - A multiplier applied to index scans only
+    explain: "Four was roughly true of a spinning disk, and a value near one point one keeps a small preference for sequential reads because of readahead."
+  - id: e-cf-pl-effective-cache-size
+    question: "What does effective_cache_size allocate?"
+    options:
+      - text: Nothing, since it is a number the planner is told to assume about the cache
+        correct: true
+      - A region of shared memory of that size
+      - A per backend cache of that size
+      - A reservation the operating system honours
+    explain: "The usual starting value is half to three quarters of the machine, because the operating system caches the data files whether Postgres knows it or not."
+  - id: e-cf-pl-join-collapse-one
+    question: "What does join_collapse_limit set to one do?"
+    options:
+      - text: Makes the written join order the planned one
+        correct: true
+      - Disables joins of more than one table
+      - Forces a nested loop for every join
+      - Limits the planner to one join order per query
+    explain: "It is the escape hatch for a query whose order the planner keeps getting wrong, and a blunt one because it applies to every join in the statement."
+  - id: e-cf-pl-geqo
+    question: "What happens past geqo_threshold items?"
+    options:
+      - text: The planner stops enumerating join orders and breeds them instead
+        correct: true
+      - The planner refuses the query
+      - The planner falls back to the written order
+      - The planner plans each join separately and combines the results
+    explain: "On a regular query the genetic search finds the same cost in a fraction of the planning time, and the advice is to leave it on."
+  - id: e-cf-pl-where-they-belong
+    question: "Which planner settings belong in the configuration file?"
+    options:
+      - text: The cost constants, because they describe hardware that is the same for every query
+        correct: true
+      - The switches, because they are the ones worth keeping
+      - Both, since a planner setting is a cluster decision
+      - Neither, since every planner setting belongs in a session
+    explain: "A switch in the file is a time bomb that changes every plan and leaves no trace beyond a Disabled field on whatever node was cheapest anyway."
+  - id: e-cf-pl-statistics-target
+    question: "What is default_statistics_target?"
+    options:
+      - text: An input to the planner rather than a planner setting, deciding how many histogram bounds ANALYZE collects
+        correct: true
+      - The number of rows ANALYZE reads from each table
+      - The number of plans the planner considers
+      - The fraction of a table a sample covers
+    explain: "A unique column gets no common value list and a histogram with exactly one more bound than the target, which is how to see the setting take effect."
+  - id: e-cf-pl-memoize
+    question: "What does a Memoize node do?"
+    options:
+      - text: Caches the inner side of a nested loop, so repeated parameter values are looked up once
+        correct: true
+      - Caches the whole result of the query for later statements
+      - Caches the plan rather than the rows
+      - Caches index pages in a private buffer
+    explain: "Two thousand outer rows with twenty distinct values do twenty lookups, which is the whole point of the node."
+  - id: e-cf-pl-jit-threshold
+    question: "Why is the compilation threshold so high by default?"
+    options:
+      - text: Because compiling a query costs more than it saves unless the query is expensive
+        correct: true
+      - Because compilation needs a restart to take effect
+      - Because the compiler is only present in some builds
+      - Because compiled code cannot be reused between sessions
+    explain: "Dropping it to zero on a cheap aggregate compiles several functions with inlining and optimisation left off, and the query gets slower."
+  - id: e-cf-pl-cursor-fraction
+    question: "What does cursor_tuple_fraction express?"
+    options:
+      - text: The planner's guess at how much of a cursor's result a client will read
+        correct: true
+      - The fraction of a cursor's rows held in memory
+      - The fraction of work_mem a cursor may use
+      - The number of rows fetched per round trip
+    explain: "The default of a tenth costs an application that opens cursors and reads a handful of rows from each, because the planner optimises for the whole result."
+  - id: e-cf-pl-hints
+    question: "What does Postgres do with a hint comment in a statement?"
+    options:
+      - text: Parses it as a comment and throws it away, because there is no hint syntax in core
+        correct: true
+      - Applies it as a planner directive
+      - Refuses the statement with a syntax error
+      - Logs a warning and ignores it
+    explain: "The decision is deliberate, on the argument that a hint is a plan frozen at the moment someone wrote it, while MySQL accepts hints inside the statement."
+  - id: e-cf-ru-io-method
+    question: "What does io_method decide?"
+    options:
+      - text: Which of three implementations issues reads, and whether io_workers means anything at all
+        correct: true
+      - How many blocks go into one read call
+      - How many reads may be outstanding at once
+      - Whether reads bypass the operating system cache
+    explain: "At sync there are no workers and the worker setting is simply irrelevant, which is the value to set when the new subsystem is misbehaving."
+  - id: e-cf-ru-io-workers-context
+    question: "What is unusual about io_workers among the settings that count processes?"
+    options:
+      - text: It is sighup, so the number can be changed on a running cluster
+        correct: true
+      - It is user context, so a session can change it
+      - It is internal, computed from the connection count
+      - It is superuser, like the temporary file cap
+    explain: "An I/O worker owns nothing in shared memory that was sized for it, while a parallel worker slot is a reservation in a fixed size array."
+  - id: e-cf-ru-combine-limit-ignored
+    question: "What happens when io_combine_limit is set above io_max_combine_limit?"
+    options:
+      - text: It is accepted, reported back, and silently ignored where it would have mattered
+        correct: true
+      - It is refused with an error naming the ceiling
+      - It is clamped at assignment to the ceiling
+      - It raises a warning and takes effect anyway
+    explain: "A session setting that reads back correctly is not proof that it is in force, and raising the ceiling costs a restart because the buffer is sized once per process."
+  - id: e-cf-ru-effective-io-concurrency
+    question: "Why can effective_io_concurrency only be judged against wall clock time?"
+    options:
+      - text: Because it changes how many reads are outstanding at once and nothing any counter reports
+        correct: true
+      - Because the counters it affects are off by default
+      - Because it only applies to parallel queries
+      - Because it needs a restart before any counter moves
+    explain: "The bytes and the calls are identical at a concurrency of one and at sixty four, and what differs is how many are in the air at one moment."
+  - id: e-cf-ru-four-caps
+    question: "A parallel query is capped four times over. What is the answer?"
+    options:
+      - text: The smallest of the table size, the per gather cap, the pool and the process total
+        correct: true
+      - The per gather cap, since it is the narrowest
+      - The process total, since it is the outermost
+      - The largest of the four, since any one of them can supply a worker
+    explain: "The order to read them in is outermost first, and the server does not complain about an inconsistent pair."
+  - id: e-cf-ru-planned-vs-launched
+    question: "What does a gap between Workers Planned and Workers Launched mean?"
+    options:
+      - text: A busy cluster, since the plan asked for workers the pool could not supply
+        correct: true
+      - An error in the plan
+      - That the leader took some of the work
+      - That the table was smaller than the planner thought
+    explain: "Nothing fails and nothing is logged, which is the ordinary explanation for a query mysteriously slower than yesterday."
+  - id: e-cf-ru-parallel-vacuum-split
+    question: "How does parallel vacuum split its work?"
+    options:
+      - text: By index, so a table with three indexes can use at most two helpers
+        correct: true
+      - By page range, like a parallel sequential scan
+      - By table, so one worker per table in the statement
+      - By tuple count, divided evenly between the workers
+    explain: "max_parallel_maintenance_workers caps it and a create index, and is separate from the per gather cap because maintenance usually runs when nobody is waiting."
+  - id: e-cf-ru-bgwriter-arithmetic
+    question: "How much does the background writer write per round?"
+    options:
+      - text: The recent allocation rate times a multiplier, capped at a maximum per round
+        correct: true
+      - Every dirty page older than the delay
+      - A fixed fraction of shared buffers
+      - As much as the checkpointer did in the previous round
+    explain: "At the defaults that is about four megabytes a second, and the shortfall is made up by backends writing their own pages."
+  - id: e-cf-ru-vacuum-cost-prices
+    question: "What does vacuum charge for a page it dirties?"
+    options:
+      - text: Twenty, against two for a read and one for a cached page
+        correct: true
+      - Ten, against two for a read and one for a cached page
+      - One, the same as every other page
+      - Two, the same as a read
+    explain: "It sleeps for vacuum_cost_delay whenever the running total passes vacuum_cost_limit, which turns the budget into a rate."
+  - id: e-cf-ru-autovacuum-cost-limit-default
+    question: "What does autovacuum_vacuum_cost_limit of minus one mean?"
+    options:
+      - text: Use the plain limit, so changing the plain one changes autovacuum too
+        correct: true
+      - No limit at all for autovacuum
+      - Autovacuum does not obey a cost limit
+      - One unit, the smallest possible budget
+    explain: "The autovacuum delay is two milliseconds rather than zero, because such a worker is by definition running while somebody is using the cluster."
+  - id: e-cf-ru-temp-file-limit-context
+    question: "Why is temp_file_limit superuser context?"
+    options:
+      - text: Because a session that could raise its own cap would not be capped
+        correct: true
+      - Because it is read at startup like every other limit
+      - Because it affects the whole cluster rather than one session
+      - Because raising it needs more shared memory
+    explain: "It belongs on a role rather than in the file, because the sessions worth limiting are usually one application."
+  - id: e-cf-ru-mysql-io-capacity
+    question: "What is different about MySQL's io capacity settings?"
+    options:
+      - text: The capacity is dynamic and is clamped at assignment by its maximum
+        correct: true
+      - Both are read only and need a restart
+      - The maximum is dynamic and the capacity is not
+      - Neither exists, since InnoDB paces itself
+    explain: "Thirty thousand asked for reads back as twenty thousand, which is the better design of the two and the reason to read a resource setting back after setting it."
+  - id: e-cf-ru-mysql-read-only-counts
+    question: "Which MySQL resource settings need a restart?"
+    options:
+      - text: The thread counts, the page cleaner count, the buffer pool instance count and the flush method
+        correct: true
+      - Only the flush method
+      - None of them, since MySQL settings are dynamic
+      - All of them, including the io capacity
+    explain: "The rule is almost the opposite of Postgres, where the rate limit is the one thing that usually needs care and here it is the only dynamic one."
+  - id: e-cf-ru-sqlite-heap-limits
+    question: "Which SQLite setting can make an allocation fail?"
+    options:
+      - text: The hard heap limit, since the soft one is only a hint to try harder to release memory
+        correct: true
+      - The soft heap limit, since it is checked first
+      - Both, which is why they are usually set together
+      - Neither, since both are advisory
+    explain: "It is the only setting in the SQLite half that behaves like the Postgres temporary file cap."
+  - id: e-cf-ru-category-changes
+    question: "What changed about the resource usage categories in version 18?"
+    options:
+      - text: An I/O category appeared, the asynchronous behavior one went, and the vacuum delay settings moved under Vacuuming
+        correct: true
+      - The memory settings moved into a category of their own
+      - The parallel settings moved out into Query Tuning
+      - Nothing changed, only the defaults
+    explain: "A reader working from an older book should read the category listing before trusting a memory of where anything lives."
+  - id: e-cf-sa-no-autovacuum-category
+    question: "Which category holds the autovacuum settings in version 18?"
+    options:
+      - text: Vacuuming, with automatic vacuuming as one of its four parts
+        correct: true
+      - Autovacuum, as in every earlier version
+      - Resource Usage, beside the cost settings
+      - Statistics, since autovacuum reads counters
+    explain: "Every book written before eighteen has a chapter heading named after a category that no longer exists."
+  - id: e-cf-sa-counting-off
+    question: "What happens to autovacuum when the row level counting is switched off?"
+    options:
+      - text: It does nothing at all, silently and with no log line, for as long as the setting stays off
+        correct: true
+      - It falls back to scanning tables for dead rows
+      - It vacuums on the naptime alone, ignoring thresholds
+      - It logs a warning at every wake up
+    explain: "The worker still wakes up and finds every table reporting zero dead rows, and a cluster can run like that for months."
+  - id: e-cf-sa-statistics-contexts
+    question: "How many of the thirteen statistics settings may an ordinary role change for its own session?"
+    options:
+      - text: Exactly one
+        correct: true
+      - All thirteen, since they are user context
+      - None, since all thirteen are superuser or postmaster
+      - Four, the ones that only affect what a reader sees
+    explain: "Eleven are superuser, one is postmaster because it sizes a slot in shared memory, and the one that is left is about what a reader sees rather than what is counted."
+  - id: e-cf-sa-sql-function-inlined
+    question: "Why does a simple SQL language function never appear in the function statistics?"
+    options:
+      - text: Because the planner inlines it, so it stops being a function call before execution begins
+        correct: true
+      - Because only plpgsql functions are counted
+      - Because the counting setting excludes SQL functions by default
+      - Because its calls are attributed to the calling statement
+    explain: "A reader who tries the demonstration with a one line SQL function and sees an empty view has not found a bug."
+  - id: e-cf-sa-query-size-off-by-one
+    question: "track_activity_query_size is set to a hundred. How long is the longest query the activity view records?"
+    options:
+      - text: Ninety nine characters, because one byte of the slot holds the terminator
+        correct: true
+      - A hundred characters exactly
+      - A hundred and one, since the terminator is extra
+      - It varies with the encoding
+    explain: "The setting needs a restart because it is the width of a fixed size slot in shared memory, one per connection slot, allocated once."
+  - id: e-cf-sa-stats-crash
+    question: "What does a crashed cluster believe about its tables when it comes back?"
+    options:
+      - text: That every table is clean, because the statistics are lost and nothing can be recovered
+        correct: true
+      - That every table needs a vacuum, because the counters are set high
+      - Nothing, because the counters are rebuilt from the tables
+      - Whatever the last clean shutdown wrote, since the file is kept
+    explain: "The file is written only at a clean shutdown and removed at startup, which is the ordinary explanation for a crashed cluster doing a great deal of vacuuming a few hours later."
+  - id: e-cf-sa-threshold-arithmetic
+    question: "What triggers an automatic vacuum?"
+    options:
+      - text: A flat threshold plus a scale factor times the row count, with a cap in version 18
+        correct: true
+      - A fixed percentage of dead rows
+      - A fixed number of dead rows, the same for every table
+      - The naptime elapsing since the last vacuum
+    explain: "Fifty plus a fifth of a hundred thousand is twenty thousand and fifty, and the cap stops a ten billion row table waiting for two billion dead rows."
+  - id: e-cf-sa-insert-threshold
+    question: "Why does an append only table get vacuumed in a modern cluster?"
+    options:
+      - text: Because the insert threshold is a second trigger, and the visibility map has to be maintained
+        correct: true
+      - Because every table is vacuumed on the naptime
+      - Because inserts leave dead rows behind
+      - It does not, which is why such tables grow forever
+    explain: "The pair arrived in version 13 and is why an append only table gets index only scans without anybody running a vacuum by hand."
+  - id: e-cf-sa-per-table-override
+    question: "Where is a per table autovacuum override stored?"
+    options:
+      - text: In the table's reloptions array, invisible to the settings view
+        correct: true
+      - In pg_db_role_setting, like a per role setting
+      - In postgresql.auto.conf with the table name as a prefix
+      - In a catalogue table of its own, one row per override
+    explain: "Reading reloptions for a non null value is the only way to find every table that has one, and a disabled autovacuum left behind years ago is the commonest cause of one enormous table."
+  - id: e-cf-sa-worker-contexts
+    question: "In version 18, what do the autovacuum worker count and the worker slot count need?"
+    options:
+      - text: A reload and a restart respectively
+        correct: true
+      - A restart and a reload respectively
+      - A restart for both
+      - A reload for both
+    explain: "That is a genuine improvement, because the count is the one you want to change when a cluster is falling behind and the array size is the one you never think about."
+  - id: e-cf-sa-worker-warning
+    question: "What happens when the autovacuum worker count is set above the slot count?"
+    options:
+      - text: A warning in the log naming both settings and both values, while only the slots can run
+        correct: true
+      - An error refusing the value
+      - The value is clamped to the slot count at assignment
+      - Nothing, since the slots grow to match
+    explain: "The setting reads back exactly as given, which is the same shape of trap as the combine ceiling, and the warning comes from the launcher rather than the postmaster."
+  - id: e-cf-sa-mysql-no-autovacuum
+    question: "Why does MySQL have no autovacuum?"
+    options:
+      - text: Because InnoDB sends old versions to the undo log for a background purge thread rather than leaving them in the table
+        correct: true
+      - Because it vacuums every table on a fixed schedule
+      - Because its tables never accumulate dead rows
+      - Because the purge runs inside each statement
+    explain: "What MySQL configures far more than Postgres is the sampling that produces the planner's statistics, which is why a MySQL statistics problem is a sampling problem."
+  - id: e-cf-sa-mysql-sample-pages
+    question: "What goes wrong with a statistics sample of one page?"
+    options:
+      - text: The distinct count is wrong, and not wrong by a predictable amount
+        correct: true
+      - Nothing, since one page is enough for a uniform column
+      - The recalculation never finishes
+      - The stored row is marked invalid and ignored
+    explain: "Sixty four pages on a small index samples every leaf page there is and gets the distinct count exactly right."
+  - id: e-cf-sa-sqlite-stat-table
+    question: "What is SQLite's entire statistics system?"
+    options:
+      - text: One row per index in a table that does not exist until analyze has been run
+        correct: true
+      - A histogram per column, stored in the file header
+      - A sample taken at every query
+      - Nothing, since the planner works from the schema alone
+    explain: "Two hundred thousand rows and about two hundred per distinct value is everything the planner knows about the contents of the table."
+  - id: e-cf-sa-sqlite-incremental-vacuum
+    question: "Why does an incremental vacuum do nothing on a database whose mode was never set?"
+    options:
+      - text: Because the pointer map that would move the pages is not in the file
+        correct: true
+      - Because the pragma needs a connection that has written
+      - Because there are no free pages until a full vacuum has run
+      - Because the pragma is only valid inside a transaction
+    explain: "The mode cannot simply be switched on either, since the statement neither fails nor warns and still reports zero until a full vacuum has rewritten the file."
+  - id: e-cf-sa-timing-cost
+    question: "What does turning on block read and write timing cost?"
+    options:
+      - text: A clock reading before and after each operation, which on some machines is not cheap at all
+        correct: true
+      - Nothing, since the operations are already counted
+      - A restart, since it sizes shared memory
+      - One extra row per table in the statistics view
+    explain: "The honest way to find out what it costs on a particular machine is to turn it on in one session and compare, which the setting's context allows."
+  - id: e-cf-cd-categories
+    question: "Which of the four client default categories is the largest?"
+    options:
+      - text: Statement behaviour, because it holds the clocks, the transaction defaults and the switches that decide what the server checks
+        correct: true
+      - Locale and formatting, because it holds every display setting
+      - Shared library preloading, because each library brings parameters of its own
+      - They are all the same size, four categories of twelve
+    explain: "Twenty seven of the forty six are in it, against twelve for locale and formatting, four for preloading and three leftovers."
+  - id: e-cf-cd-mostly-user
+    question: "Why are thirty eight of the forty six client defaults settable by any session for itself?"
+    options:
+      - text: Because they are defaults a client is expected to override
+        correct: true
+      - Because the category is not security relevant
+      - Because they are all display settings
+      - Because they are read at connection time and cannot be changed later anyway
+    explain: "That is the highest proportion of any category in the module, and the eight that are not fall into two kinds."
+  - id: e-cf-cd-non-user-eight
+    question: "Why is shared_preload_libraries postmaster rather than superuser?"
+    options:
+      - text: Because it loads code before any connection exists, so there is no connection to set it for
+        correct: true
+      - Because loading a library needs exclusive access to shared memory
+      - Because only the postmaster has permission to read the library path
+      - Because its value is validated against the build
+    explain: "The session equivalent loads a library into each new backend and can be set per database or per role like any other client default."
+  - id: e-cf-cd-search-path-user
+    question: "What is the first entry of the default search path?"
+    options:
+      - text: A reference to the connecting role's own name, resolved at connection time
+        correct: true
+      - The public schema
+      - The catalogue schema
+      - The database's default schema
+    explain: "That is why one value in the file can mean a different schema per role, and with no schema of that name the entry disappears silently rather than failing."
+  - id: e-cf-cd-catalog-first
+    question: "Where is the catalogue schema searched?"
+    options:
+      - text: First, whether the path names it or not
+        correct: true
+      - Last, after every schema on the path
+      - Wherever the path names it, and nowhere if it does not
+      - It is not searched, since catalogue objects are addressed explicitly
+    explain: "That is why a table of your own with a catalogue name is a bad idea, and why a built in function cannot be shadowed by putting a schema earlier."
+  - id: e-cf-cd-path-error
+    question: "What error does a table in a schema the path does not name give?"
+    options:
+      - text: That the relation does not exist, because a name that is not on the path is not a name
+        correct: true
+      - That the schema is not on the search path
+      - That permission is denied for the schema
+      - That the relation is ambiguous
+    explain: "The message is true as far as the resolution rules are concerned, which is why the error gives no hint that the table is somewhere you did not look."
+  - id: e-cf-cd-six-rungs
+    question: "Which rung does a session reset return to?"
+    options:
+      - text: The rung below the session, which is whatever the connection started with
+        correct: true
+      - The value in the configuration file
+      - The compiled in default
+      - The database rung, skipping any role settings
+    explain: "The reset column reads the value a reset would return to, which is why it can differ from the file."
+  - id: e-cf-cd-stored-rungs
+    question: "Where would you find the three stored rungs between the file and the connection?"
+    options:
+      - text: In rows of pg_db_role_setting, since nothing in the settings view reveals them
+        correct: true
+      - In the sourcefile column of pg_settings
+      - In postgresql.auto.conf with a scope prefix
+      - In the reset column of pg_settings
+    explain: "A row with both a role and a database is the narrowest rung, a row with one of them is that one's rung, and the values are text in an array."
+  - id: e-cf-cd-options-quoting
+    question: "A connection string asks for a search path through the options parameter. Why must the value be quoted?"
+    options:
+      - text: Because its content is a list of flags and a space in it would otherwise end the parameter
+        correct: true
+      - Because the server requires every options value to be quoted
+      - Because the schema name contains a comma
+      - Because the connection string is parsed twice
+    explain: "Without the quotes the server is asked for a parameter that does not exist and the connection fails with a message about an invalid connection option."
+  - id: e-cf-cd-statement-timeout-behaviour
+    question: "What does statement_timeout do when it fires?"
+    options:
+      - text: Cancels the statement and leaves the transaction aborted with the connection open
+        correct: true
+      - Terminates the connection
+      - Rolls the transaction back and starts a new one
+      - Logs a warning and lets the statement finish
+    explain: "The message says canceling and means it, so an application sees an ordinary error it can handle."
+  - id: e-cf-cd-transaction-timeout-behaviour
+    question: "How does transaction_timeout end a transaction?"
+    options:
+      - text: It terminates the connection, which is why the client then complains about a lost connection
+        correct: true
+      - It cancels the current statement only
+      - It rolls the transaction back and leaves the session usable
+      - It commits what has been done so far
+    explain: "It is new in version 17, bounds a whole transaction however many statements it holds, and its own account has to come from the log."
+  - id: e-cf-cd-lock-timeout-difference
+    question: "What is the difference between a statement timeout and a lock timeout in a log?"
+    options:
+      - text: One means a statement took too long doing work, the other means it took too long doing nothing
+        correct: true
+      - One is a cancellation and the other a termination
+      - One applies to reads and the other to writes
+      - They are the same setting under two names
+    explain: "The lock clock bounds how long a statement will wait rather than how long it may run, which is why demonstrating it needs a second session holding a lock."
+  - id: e-cf-cd-idle-session-demo
+    question: "Why does an idle session timeout need a real gap rather than several statements in a row?"
+    options:
+      - text: Because statements sent together never leave the session idle
+        correct: true
+      - Because the clock only starts after the first commit
+      - Because the setting is checked once a minute
+      - Because psql keeps the connection busy with keepalives
+    explain: "The pair is what to reach for against a pool that holds sessions open forever, with the stricter relative being the one for a session idle inside a transaction."
+  - id: e-cf-cd-transaction-twins
+    question: "Three settings have a read only twin. What does the twin report?"
+    options:
+      - text: What the current transaction actually is, rather than what a transaction will start as
+        correct: true
+      - What the previous transaction used
+      - The value in the configuration file
+      - The value a reset would restore
+    explain: "The two agree on a fresh connection, which is exactly why they are confused, and they come apart once the default is changed and a transaction overrides it."
+  - id: e-cf-cd-read-only-default
+    question: "What is a read only transaction?"
+    options:
+      - text: A property of the transaction that turns a mistaken write into an error, not a permission check
+        correct: true
+      - A privilege granted to a role
+      - A hint the planner may ignore
+      - A lock mode that blocks writers
+    explain: "It is the right default for a reporting role for exactly that reason, since it refuses a write rather than relying on grants being complete."
+  - id: e-cf-cd-check-function-bodies
+    question: "What does check_function_bodies check?"
+    options:
+      - text: Syntax, not names, because a body may refer to something created later
+        correct: true
+      - Both syntax and every name the body refers to
+      - Nothing, since the body is only parsed at first call
+      - The return type against the body's last statement
+    explain: "That is why breaking the syntax is what shows the setting, and why a restore writes it off into the dump since objects load in an order no body can always satisfy."
+  - id: e-cf-cd-toast-compression
+    question: "What does default_toast_compression apply to?"
+    options:
+      - text: A value only when it is too big for the page and gets moved out of line
+        correct: true
+      - Every value in every column
+      - Every text column, whatever its size
+      - The whole table file, as it is written
+    explain: "Nothing rewrites existing rows, so a table loaded before and after a change holds both algorithms and one function is the only way to find out which."
+  - id: e-cf-cd-client-min-messages
+    question: "What is the difference between client_min_messages and its log equivalent?"
+    options:
+      - text: One chooses what the connection is told and the other what the log is told, and a message can go to one and not the other
+        correct: true
+      - One applies to errors and the other to notices
+      - One is a client setting and the other cannot be changed
+      - They are the same setting, read from two places
+    explain: "It is a client side filter on messages the server has already decided to produce, which is why the statement does exactly the same work either way."
+  - id: e-cf-cd-restrict-relation-kind
+    question: "Why is restrict_nonsystem_relation_kind not a security feature?"
+    options:
+      - text: Because a session that can set it can unset it
+        correct: true
+      - Because it only applies to views
+      - Because it is checked at planning rather than at execution
+      - Because a superuser is exempt from it
+    explain: "It exists for logical replication and upgrade tooling, where a process is expected to touch tables and nothing else."
+  - id: e-cf-cd-datestyle-two-fields
+    question: "What are the two halves of DateStyle?"
+    options:
+      - text: An output format and the order of the parts of an ambiguous date
+        correct: true
+      - An input format and an output format, which must match
+      - A date format and a time format
+      - A locale name and a calendar
+    explain: "The same eight characters and the same column type give two different days with neither wrong and nothing warned, which is the argument for writing dates year first."
+  - id: e-cf-cd-interval-style
+    question: "Which interval style should a value leaving the database for something that is not a database use?"
+    options:
+      - text: The one defined by a standard outside this server
+        correct: true
+      - The default, since every client understands it
+      - The verbose one, since it names every unit
+      - The shortest one, since it is unambiguous
+    explain: "Four styles exist because the interval type has more disagreement about how it should look than any other, and only one of the four is defined elsewhere."
+  - id: e-cf-cd-timezone-display
+    question: "What does the TimeZone setting change about a stored timestamp with a zone?"
+    options:
+      - text: Only how it is rendered, since the stored value is a point in time holding no zone at all
+        correct: true
+      - The stored value, which is rewritten in the new zone
+      - Both the stored value and the rendering
+      - Nothing, since the zone is stored with the value
+    explain: "Two sessions reading one row disagree about what time it says and both are right, which is what surprises people."
+  - id: e-cf-cd-extra-float-digits
+    question: "Why does extra_float_digits exist at all?"
+    options:
+      - text: Because the old default was zero, and a text dump taken with it was not exactly reloadable
+        correct: true
+      - Because floating point output is locale dependent
+      - Because clients disagree about how many digits to parse
+      - Because the stored value changes with the setting
+    explain: "The default now prints the shortest text that reads back as the same value, and lowering it loses digits in the output while the stored value is untouched."
+  - id: e-cf-cd-bytea-output
+    question: "A client reading the escape form meets a server sending hex. What does it conclude?"
+    options:
+      - text: That the data is corrupt, because the string begins with a backslash
+        correct: true
+      - That the encoding is wrong
+      - Nothing, since both forms parse the same way
+      - That the column is null
+    explain: "Hex is what every modern client expects, and the escape form prints printable bytes as themselves."
+  - id: e-cf-cd-locale-settings-valid-values
+    question: "What makes the four locale client defaults different from every other setting in the group?"
+    options:
+      - text: Their valid values depend on what is installed on the host rather than on the server version
+        correct: true
+      - They need a restart, unlike the rest
+      - They are superuser only
+      - They cannot be set per role
+    explain: "A value that works on your machine and fails on the server is not a server problem, and a name the C library does not know is refused with the same error a nonsense name gets."
+  - id: e-cf-cd-client-encoding-error
+    question: "What happens when a character cannot be expressed in the encoding the client asked for?"
+    options:
+      - text: A clean error naming the byte sequence and both encodings
+        correct: true
+      - A silently mangled row
+      - A question mark substituted for the character
+      - The connection is closed
+    explain: "The same five characters shown as two different byte strings is all an encoding is, and the server knows a hundred and twenty eight conversions."
+  - id: e-cf-cd-session-preload-reset
+    question: "A complaint about an unrecognised parameter with a prefix in its name is almost always what?"
+    options:
+      - text: A library that is not loaded in that session
+        correct: true
+      - A typo in the parameter name
+      - A version mismatch between the client and the server
+      - A parameter that needs a restart
+    explain: "Resetting the preload setting takes the library and its parameters away, which is the clue to recognise."
+  - id: e-cf-cd-local-preload-restriction
+    question: "Why may an ordinary role set local_preload_libraries?"
+    options:
+      - text: Because it is restricted to a directory meant for exactly that purpose
+        correct: true
+      - Because loading a library is harmless
+      - Because it only takes effect for superusers
+      - Because the server validates every library it loads
+    explain: "An unprivileged user cannot load arbitrary code into their own backend, which is the whole reason the restriction exists."
+  - id: e-cf-cd-mysql-sql-mode
+    question: "What does the second flag of MySQL's sql_mode decide?"
+    options:
+      - text: What a bad value does, an error with nothing written or a warning with a truncated value
+        correct: true
+      - Whether identifiers are case sensitive
+      - Whether a zero date is allowed
+      - How the server quotes identifiers
+    explain: "It has been on by default since five point seven, and the reason to know it is still there is that an old connection setup can turn it off for itself."
+  - id: e-cf-cd-mysql-two-rungs
+    question: "What does a MySQL session that changed a variable leave behind for the next connection?"
+    options:
+      - text: Nothing, since the next connection starts from the global value
+        correct: true
+      - The session value, which is remembered per account
+      - The session value, until the server is restarted
+      - A persisted line in the automatic file
+    explain: "There is no narrower rung to reset to and no wider rung between the session and the server, so three middle rungs of the Postgres ladder do not exist."
+  - id: e-cf-cd-mysql-charset-handshake
+    question: "Why do MySQL's connection character set values disagree with the database ones?"
+    options:
+      - text: Because the connection values come from what the client asked for in the handshake rather than from the server
+        correct: true
+      - Because the database values are only advisory
+      - Because the server converts lazily and reports the old value
+      - Because the two sets describe different things and never match
+    explain: "One statement setting all three is the fix for most of the mojibake anybody will ever see."
+  - id: e-cf-cd-mysql-max-execution-time
+    question: "What is the real limitation of MySQL's statement clock?"
+    options:
+      - text: It applies only to read only statements
+        correct: true
+      - It is in seconds rather than milliseconds
+      - It can only be set globally
+      - It terminates the connection rather than the statement
+    explain: "That is a real limitation and not a detail, and the lock clocks are separate because MySQL has two kinds of lock."
+  - id: e-cf-cd-mysql-default-isolation
+    question: "What is MySQL's default isolation level?"
+    options:
+      - text: Repeatable read, which is the single biggest behavioural difference from Postgres for application code
+        correct: true
+      - Read committed, the same as Postgres
+      - Serializable
+      - Read uncommitted
+    explain: "A cluster whose default is raised is a cluster where code that never mentions isolation runs at a level its author did not choose."
+  - id: e-cf-cd-sqlite-foreign-keys
+    question: "A SQLite database has a foreign key in its schema. What enforces it?"
+    options:
+      - text: A pragma set by whoever opened the connection, since the keys are off by default
+        correct: true
+      - The schema itself, at every write
+      - The declaration, once the table has rows
+      - A trigger created with the constraint
+    explain: "The usual way this is discovered is a report that finds orphans in a database that has had a foreign key since the day it was made."
+  - id: e-cf-cd-sqlite-busy-timeout
+    question: "What does a SQLite busy timeout of zero mean?"
+    options:
+      - text: Fail immediately when another connection holds the write lock
+        correct: true
+      - Wait forever
+      - Use the compiled in default of a few seconds
+      - Retry three times and then fail
+    explain: "Zero is the default and is the cause of most of the busy errors anybody meets."
+  - id: e-cf-dv-internal-context
+    question: "What does a context of internal mean?"
+    options:
+      - text: There is no mechanism for changing the value at all
+        correct: true
+      - The value can be changed, but only by the server itself
+      - The value needs a restart
+      - The value is internal to an extension
+    explain: "Both a session set and an alter system are refused with the same sentence, which does not mention permission."
+  - id: e-cf-dv-segment-arithmetic
+    question: "What is the block size times the segment size?"
+    options:
+      - text: One gigabyte, which is why a large table is many files
+        correct: true
+      - One megabyte
+      - Sixteen megabytes, the same as a log segment
+      - It varies with the build
+    explain: "Eight thousand one hundred and ninety two times a hundred and thirty one thousand and seventy two is exactly a gigabyte, and the arithmetic needs the raw column because the three sizes are in three different units."
+  - id: e-cf-dv-version-num
+    question: "What is server_version_num?"
+    options:
+      - text: The major version times ten thousand plus the minor, so a version test is an integer comparison
+        correct: true
+      - The major version alone
+      - A hash of the build configuration
+      - The same string as server_version, without the distribution's words
+    explain: "The text form carries the distribution's own words and is therefore the wrong thing to compare."
+  - id: e-cf-dv-identifier-truncation
+    question: "What happens to a seventy character table name?"
+    options:
+      - text: It is truncated to sixty three bytes with a notice, and nothing is refused
+        correct: true
+      - The statement is refused with an error naming the limit
+      - The full name is stored and only displayed shortened
+      - The limit applies to columns but not to tables
+    explain: "Two generated names differing only after the sixty third byte collide, and the duplicate name error that follows gives no hint of the cause."
+  - id: e-cf-dv-index-columns
+    question: "How many columns may an index have?"
+    options:
+      - text: Thirty two, refused cleanly with the limit named in the message
+        correct: true
+      - Sixteen
+      - A hundred, the same as a function's arguments
+      - As many as the page will hold
+    explain: "The function argument limit of a hundred is the third of the three limits, and all three are preset options rather than settings."
+  - id: e-cf-dv-pg-config
+    question: "Where do you find out whether a feature was compiled into the server at all?"
+    options:
+      - text: In the configure line that pg_config prints
+        correct: true
+      - In pg_settings, since an uncompiled setting is absent
+      - In the control file
+      - In the server log at startup
+    explain: "It is the first thing to read when a setting that exists in the manual is missing from the view."
+  - id: e-cf-dv-checksums-three-ways
+    question: "Which is the honest answer to whether a cluster has checksums?"
+    options:
+      - text: The verification tool, because it is the one that looks at the files
+        correct: true
+      - The settings view, since the server knows its own state
+      - The control file, since it was written at creation
+      - All three agree, so it does not matter
+    explain: "The view reports the server's claim while the tool and the control file read the files, and the tool needs the server stopped."
+  - id: e-cf-dv-backend-context-count
+    question: "How many settings in the whole server have a backend context or its superuser variant?"
+    options:
+      - text: Six, four of them developer options
+        correct: true
+      - Twenty five, the whole developer category
+      - Two, both about connection logging
+      - None, since the context is reserved for future use
+    explain: "The other two are the connection and disconnection logging settings, which is why the context is almost invisible outside this category."
+  - id: e-cf-dv-debug-parallel-regress
+    question: "Which setting can make an explain output misrepresent what ran?"
+    options:
+      - text: debug_parallel_query at regress, which forces parallelism and hides the Gather node
+        correct: true
+      - debug_parallel_query at on, which hides the worker count
+      - jit_expressions, which replaces plan nodes with compiled code
+      - max_parallel_workers at zero, which removes the node but keeps the workers
+    explain: "The value exists so the server's own tests can run everything in parallel without editing every expected plan, and a plan with no Gather is therefore not proof of a serial execution."
+  - id: e-cf-dv-wal-consistency-checking
+    question: "What does wal_consistency_checking do?"
+    options:
+      - text: Makes the server replay each record a second time and compare the page it produces against the original
+        correct: true
+      - Verifies the checksum of every log record as it is written
+      - Compares the log against a standby's copy
+      - Checks that every record can be decoded logically
+    explain: "It takes a list of resource manager names, doubles the work of every write, and a name that is not one gives an error with a detail line naming the unrecognised word."
+  - id: e-cf-dv-in-place-tablespace
+    question: "What does a tablespace created with an empty location produce?"
+    options:
+      - text: A real directory inside the data directory rather than the symbolic link a real tablespace gets
+        correct: true
+      - A symbolic link to the data directory
+      - An entry in the catalogue with no directory at all
+      - An error, since the location may not be empty
+    explain: "The feature exists for the server's own tests, where a tablespace has to be inside the data directory for a test to be self contained."
+  - id: e-cf-dv-system-table-mods
+    question: "A superuser is refused an index on a catalogue table. What is going on?"
+    options:
+      - text: Changing the structure of a catalogue needs allow_system_table_mods, whatever the role
+        correct: true
+      - The role is not really a superuser
+      - Catalogues are immutable and the option only affects new clusters
+      - The catalogue must be unlogged first
+    explain: "The wording is misleading in both directions, since the same superuser can already update catalogue rows with no option at all."
+  - id: e-cf-dv-ignore-checksum-failure
+    question: "What does ignore_checksum_failure do?"
+    options:
+      - text: Lets a page the server knows is corrupt into query results, and from there into other tables
+        correct: true
+      - Repairs the checksum after reading the page
+      - Suppresses the log message while still refusing the read
+      - Applies during recovery only
+    explain: "It exists because a partial loss is sometimes better than a total one, which makes it a tool for one afternoon on a copy with a backup already taken."
+  - id: e-cf-dv-mysql-read-only-presentation
+    question: "How does MySQL present its read only variables?"
+    options:
+      - text: Individually, with no grouping, so finding them means knowing the names
+        correct: true
+      - In a category of its own, as Postgres does
+      - In a separate table listing only the read only ones
+      - It has none, since a privileged account can set anything
+    explain: "This is the structural difference the module has returned to in every lesson, and it is why reading by category is a Postgres skill with no MySQL counterpart."
+  - id: e-cf-dv-mysql-debug-absent
+    question: "Why does a search for MySQL variables beginning with debug return nothing?"
+    options:
+      - text: Because the debugging subsystem is compiled out of a release build rather than switched off
+        correct: true
+      - Because the variables are hidden from an unprivileged account
+      - Because they were renamed in version eight
+      - Because they live in the performance schema instead
+    explain: "Postgres ships its developer options in every build and gates them behind a context, which is the opposite arrangement."
+  - id: e-cf-dv-optimizer-trace
+    question: "What is MySQL's optimizer trace?"
+    options:
+      - text: A readable document of the planner's reasoning for one statement, which Postgres has no equivalent of
+        correct: true
+      - A log of every plan the server chose
+      - A sampling profiler for the planner
+      - A list of the switches the planner applied
+    explain: "It is captured in the session that enabled it and read back from the same place, and it is genuinely better than anything in core Postgres."
+  - id: e-cf-dv-sqlite-flags
+    question: "Why can a program using the SQLite library hold flags its own SQL cannot see?"
+    options:
+      - text: Because most connection flags are set through the C interface and have no SQL syntax at all
+        correct: true
+      - Because the flags are stored in the file header
+      - Because SQL statements run in a different connection
+      - Because the flags are write only
+    explain: "The command line shell is the only tool here that can list them, and the defensive one is the guard that actually matters."
+  - id: e-cf-dv-sqlite-schema-write
+    question: "A SQLite connection sets writable_schema on and still cannot update the schema table. Why?"
+    options:
+      - text: A separate connection flag is refusing, and it has no SQL syntax to turn off
+        correct: true
+      - The pragma needs the database reopened first
+      - The schema table can never be written
+      - The journal mode has to be write ahead logging first
+    explain: "With the guard off the update succeeds and a later connection reports the file as malformed, which is the clearest demonstration of a setting whose effect is a broken database."
+  - id: e-cf-dv-sqlite-self-description
+    question: "How does SQLite answer a question about its own build?"
+    options:
+      - text: With a query, since the pragmas, functions and modules are all readable as tables
+        correct: true
+      - With a command line flag, since the library has no introspection
+      - With a pragma per question, one value at a time
+      - It cannot, which is why the compile options are documented instead
+    explain: "That is the engine describing itself in its own query language, and the reason it needs no equivalent of either Postgres category."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the packaged cluster `18 main` back to the state the course starts from. Every cluster you make here is yours, on a port and a socket directory of its own, so nothing you do touches the server the rest of the course uses.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Where a task asks for several values on one line, separate them with single spaces. A cluster of your own needs a socket directory it can write to, which `pg_ctl` passes to the server rather than reading itself, and `psql` has to be told the same path. One task waits for the server to write a line to its log, so poll for it rather than sleeping for a fixed time.
+  tasks:
+    - id: p-cf-ladder
+      title: Four rungs, and the one that wins
+      goal: |
+        Work in `/home/learner/lab/exam-config/one`. Create a cluster in a directory named `pg` with the C locale and UTF8, put `autovacuum = off` and `work_mem = 30MB` in its file, and start it on port 5590 with a socket directory of its own.
+
+        Record in `rungs.txt` three lines, each one the value of `work_mem` in force and the rung it came from. Take the first reading as it is, then set the parameter to 20MB for the database and read it again, then set it to 10MB for your role and read it a third time.
+
+        Record in `cat.txt` two lines, the number of rows in the catalogue that holds those settings, and the number left after clearing your role's own scope.
+
+        Clear the database scope too. Then set `work_mem` to 40MB with `alter system`, reload, and record in `auto.txt` one line of two fields, the value in force and the base name of the file it came from.
+
+        Finally, in one session, set `work_mem` to 5MB and record in `reset.txt` one line of three fields, the value in force, the value a reset would restore, and the unit that value is counted in.
+      folder: /home/learner/lab/exam-config/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-config/one
+        rm -f /home/learner/lab/exam-config/one/rungs.txt /home/learner/lab/exam-config/one/cat.txt /home/learner/lab/exam-config/one/auto.txt /home/learner/lab/exam-config/one/reset.txt
+      hints:
+        - 'Each psql invocation is a new connection, which is what makes a per database or per role setting visible without anything else.'
+        - 'The three middle rungs are rows of pg_db_role_setting, and a role and that role in a database would be two of them.'
+        - 'The reset value and the unit are columns of pg_settings, and the reset value is a bare number in units of that unit.'
+        - 'Several -c flags in one psql share a session, so the set and the reading can travel together.'
+      checks:
+        - name: three rungs in order
+          run: cd /home/learner/lab/exam-config/one && test -s rungs.txt && cat rungs.txt
+          expect: |
+            30MB configuration file
+            20MB database
+            10MB user
+        - name: two rows, then one
+          run: cd /home/learner/lab/exam-config/one && test -s cat.txt && cat cat.txt
+          expect: |
+            2
+            1
+        - name: the file the server wrote
+          run: cd /home/learner/lab/exam-config/one && test -s auto.txt && cat auto.txt
+          expect: |
+            40MB postgresql.auto.conf
+        - name: what a reset would restore
+          run: cd /home/learner/lab/exam-config/one && test -s reset.txt && cat reset.txt
+          expect: |
+            5MB 40960 kB
+      solution: |
+        cd /home/learner/lab/exam-config/one
+        rm -f rungs.txt cat.txt auto.txt reset.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-config/one
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        echo "autovacuum = off" >> pg/postgresql.conf
+        echo "work_mem = 30MB" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5590 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5590 PGDATABASE=postgres
+        psql -tAq -c "select current_setting('work_mem') || ' ' || source from pg_settings where name = 'work_mem'" > rungs.txt
+        psql -q -c "alter database postgres set work_mem = '20MB'" > /dev/null
+        psql -tAq -c "select current_setting('work_mem') || ' ' || source from pg_settings where name = 'work_mem'" >> rungs.txt
+        psql -q -c "alter role learner set work_mem = '10MB'" > /dev/null
+        psql -tAq -c "select current_setting('work_mem') || ' ' || source from pg_settings where name = 'work_mem'" >> rungs.txt
+        psql -tAq -c "select count(*) from pg_db_role_setting" > cat.txt
+        psql -q -c "alter role learner reset all" > /dev/null
+        psql -tAq -c "select count(*) from pg_db_role_setting" >> cat.txt
+        psql -q -c "alter database postgres reset all" > /dev/null
+        psql -q -c "alter system set work_mem = '40MB'" > /dev/null
+        psql -tAq -c "select pg_reload_conf()" > /dev/null
+        psql -tAq -c "select current_setting('work_mem') || ' ' || regexp_replace(sourcefile, '^.*/', '') from pg_settings where name = 'work_mem'" > auto.txt
+        psql -tAq -c "set work_mem = '5MB'" -c "select current_setting('work_mem') || ' ' || reset_val || ' ' || unit from pg_settings where name = 'work_mem'" > reset.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-cf-includes
+      title: An include tree, and the files it did not read
+      goal: |
+        Work in `/home/learner/lab/exam-config/two`. Create a cluster in a directory named `pg` with the C locale and UTF8 and `autovacuum = off`.
+
+        Give it a `conf.d` directory holding four files. One named `10-a.conf` setting `work_mem` to 11MB, one named `20-b.conf` setting it to 22MB, one named `30-c.conf.bak` setting it to 99MB, and one named `.hidden.conf` setting it to 98MB. Include the directory from the end of `postgresql.conf` and start the cluster on port 5591 with a socket directory of its own.
+
+        Record in `won.txt` one line of two fields, the value of `work_mem` in force and the base name of the file it came from.
+
+        Record in `order.txt` the base name of every file holding a `work_mem` line, in the order the server read them.
+
+        Record in `ignored.txt` how many `work_mem` lines the server found in the files altogether.
+
+        Then append an include of a file that does not exist, reload, and record in `missing.txt` the four words the log uses to say that nothing was applied.
+      folder: /home/learner/lab/exam-config/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-config/two
+        rm -f /home/learner/lab/exam-config/two/won.txt /home/learner/lab/exam-config/two/order.txt /home/learner/lab/exam-config/two/ignored.txt /home/learner/lab/exam-config/two/missing.txt
+      hints:
+        - 'A relative include path resolves against the directory holding the file that contains the directive, which here is the data directory.'
+        - 'include_dir reads files whose names end in .conf and do not begin with a dot, in name order.'
+        - 'pg_file_settings has a seqno column that gives the order the lines were read in.'
+        - 'The server writes the log a moment after the reload function returns, so wait for the line count to grow rather than sleeping for a fixed time.'
+      checks:
+        - name: the last line read
+          run: cd /home/learner/lab/exam-config/two && test -s won.txt && cat won.txt
+          expect: |
+            22MB 20-b.conf
+        - name: two files in order
+          run: cd /home/learner/lab/exam-config/two && test -s order.txt && cat order.txt
+          expect: |
+            10-a.conf
+            20-b.conf
+        - name: and two the server never read
+          run: cd /home/learner/lab/exam-config/two && test -s ignored.txt && cat ignored.txt
+          expect: |
+            2
+        - name: nothing applied at all
+          run: cd /home/learner/lab/exam-config/two && test -s missing.txt && cat missing.txt
+          expect: |
+            no changes were applied
+      solution: |
+        cd /home/learner/lab/exam-config/two
+        rm -f won.txt order.txt ignored.txt missing.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-config/two
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        echo "autovacuum = off" >> pg/postgresql.conf
+        mkdir -p pg/conf.d
+        echo "work_mem = 11MB" > pg/conf.d/10-a.conf
+        echo "work_mem = 22MB" > pg/conf.d/20-b.conf
+        echo "work_mem = 99MB" > pg/conf.d/30-c.conf.bak
+        echo "work_mem = 98MB" > pg/conf.d/.hidden.conf
+        echo "include_dir = 'conf.d'" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5591 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5591 PGDATABASE=postgres
+        psql -tAq -c "select current_setting('work_mem') || ' ' || regexp_replace(sourcefile, '^.*/', '') from pg_settings where name = 'work_mem'" > won.txt
+        psql -tAq -c "select regexp_replace(sourcefile, '^.*/', '') from pg_file_settings where name = 'work_mem' order by seqno" > order.txt
+        psql -tAq -c "select count(*) from pg_file_settings where name = 'work_mem'" > ignored.txt
+        echo "include = 'nope.conf'" >> pg/postgresql.conf
+        N=$(wc -l < pg.log)
+        psql -tAq -c "select pg_reload_conf()" > /dev/null
+        until [ "$(wc -l < pg.log)" -gt "$N" ]; do sleep 0.2; done
+        sleep 0.4
+        grep -o "no changes were applied" pg.log | head -1 > missing.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-cf-settings
+      title: A switch, a cost, four caps and a threshold
+      goal: |
+        Work in `/home/learner/lab/exam-config/three`. Create a cluster in a directory named `pg` with the C locale and UTF8 and `autovacuum = off`, start it on port 5592 with a socket directory of its own, make a table named `t` of 200000 rows with an integer column and a text column, and vacuum and analyse it.
+
+        Turn the sequential scan switch off in one session and ask for the plan of a count over that table with no costs. Record in `switch.txt` two lines, the node the planner used anyway with no arrows or padding, and the value of the field that says the switch was in force.
+
+        Record in `cost.txt` two lines, the cost of a full scan worked out by hand from the two statistics vacuum set, and the total cost the planner gives for selecting every row.
+
+        Force a parallel plan and record in `parallel.txt` two lines, each one the number of workers planned and the number launched, the first with the pool at its default and the second with the pool at zero.
+
+        Record in `thresh.txt` one line of two fields, the number of dead rows that would trigger an automatic vacuum of that table at the default settings, and the cap that version 18 puts over that arithmetic.
+      folder: /home/learner/lab/exam-config/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-config/three
+        rm -f /home/learner/lab/exam-config/three/switch.txt /home/learner/lab/exam-config/three/cost.txt /home/learner/lab/exam-config/three/parallel.txt /home/learner/lab/exam-config/three/thresh.txt
+      hints:
+        - 'A switch does not forbid a node, so the plan still uses it and prints a field saying so.'
+        - 'A page costs one and a row costs a hundredth, and the two statistics are relpages and reltuples.'
+        - 'The setting that forces a parallel plan is a developer option, and the worker counts need an analyse rather than a plain explain.'
+        - 'The trigger is a flat threshold plus a scale factor times the row count, and the cap is a setting of its own.'
+      checks:
+        - name: used anyway, and marked
+          run: cd /home/learner/lab/exam-config/three && test -s switch.txt && cat switch.txt
+          expect: |
+            Seq Scan on t
+            true
+        - name: the same number twice
+          run: cd /home/learner/lab/exam-config/three && test -s cost.txt && cat cost.txt
+          expect: |
+            3728
+            3728.00
+        - name: planned, and launched
+          run: cd /home/learner/lab/exam-config/three && test -s parallel.txt && cat parallel.txt
+          expect: |
+            1 1
+            1 0
+        - name: the arithmetic and the cap
+          run: cd /home/learner/lab/exam-config/three && test -s thresh.txt && cat thresh.txt
+          expect: |
+            40050 100000000
+      solution: |
+        cd /home/learner/lab/exam-config/three
+        rm -f switch.txt cost.txt parallel.txt thresh.txt
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-config/three
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        echo "autovacuum = off" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5592 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5592 PGDATABASE=postgres
+        psql -q -c "create table t as select g i, md5(g::text) v from generate_series(1, 200000) g" > /dev/null
+        psql -q -c "vacuum analyze t" > /dev/null
+        psql -tAq -c "set enable_seqscan = off" -c "explain (costs off) select count(*) from t" | sed -n 's/^ *-> *//p;s/^ *Disabled: //p' > switch.txt
+        psql -tAq -c "select relpages + round(reltuples * 0.01) from pg_class where relname = 't'" > cost.txt
+        psql -tAq -c "explain select * from t" | sed -n 's/^.*\.\.\([0-9.]*\) rows.*$/\1/p' >> cost.txt
+        psql -tAq -c "set debug_parallel_query = on" -c "explain (analyze, costs off, timing off, buffers off) select count(*) from t" | sed -n 's/^.*Workers \(Planned\|Launched\): //p' | paste -sd' ' - > parallel.txt
+        psql -tAq -c "set debug_parallel_query = on" -c "set max_parallel_workers = 0" -c "explain (analyze, costs off, timing off, buffers off) select count(*) from t" | sed -n 's/^.*Workers \(Planned\|Launched\): //p' | paste -sd' ' - >> parallel.txt
+        psql -tAq -c "select (select 50 + round(0.2 * reltuples) from pg_class where relname = 't') || ' ' || (select setting from pg_settings where name = 'autovacuum_vacuum_max_threshold')" > thresh.txt
+        pg_ctl -D pg -m fast stop > /dev/null
+    - id: p-cf-defaults
+      title: What a connection starts with, in three engines
+      goal: |
+        Work in `/home/learner/lab/exam-config/four`. Create a cluster in a directory named `pg` with the C locale and UTF8 and `autovacuum = off`, and start it on port 5593 with a socket directory of its own.
+
+        Record in `dates.txt` two lines, the date the literal `03/04/2024` becomes under a date style of `ISO, MDY` and then under `ISO, DMY`.
+
+        Set a statement clock of 100ms in a session, ask the server to sleep for two seconds, and record in `clock.txt` the one line it answers with.
+
+        In MySQL, make a table named `cf_e` with a single column holding at most three characters, try to insert six characters, and record that error in `mysql.txt`. Then, in one session with the mode string emptied, insert the same six characters and record the length that was actually stored as a second line. Drop the table afterwards.
+
+        In SQLite, make a database named `e.db`, set its journal mode to write ahead logging and its cache size to minus eight thousand in one connection, and record in `sqlite.txt` one line of two fields, read in a new connection, the journal mode and the cache size. Remove the file afterwards.
+      folder: /home/learner/lab/exam-config/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-config/four
+        rm -f /home/learner/lab/exam-config/four/dates.txt /home/learner/lab/exam-config/four/clock.txt /home/learner/lab/exam-config/four/mysql.txt /home/learner/lab/exam-config/four/sqlite.txt
+      hints:
+        - 'The second field of a date style is the order of the parts of an ambiguous date, and it changes the value rather than only the display.'
+        - 'The statement clock cancels rather than terminating, so the message arrives on the error stream and the session survives.'
+        - 'The MySQL mode string has to be emptied in the same session as the insert, so one -e with semicolons rather than two.'
+        - 'One of the two SQLite pragmas lives in the file header and the other lives in the connection, and the pragma functions can be read as tables.'
+      checks:
+        - name: one literal, two days
+          run: cd /home/learner/lab/exam-config/four && test -s dates.txt && cat dates.txt
+          expect: |
+            2024-03-04
+            2024-04-03
+        - name: cancelled, not terminated
+          run: cd /home/learner/lab/exam-config/four && test -s clock.txt && cat clock.txt
+          expect: |
+            ERROR:  canceling statement due to statement timeout
+        - name: refused, then truncated
+          run: cd /home/learner/lab/exam-config/four && test -s mysql.txt && cat mysql.txt
+          expect: |
+            ERROR 1406 (22001) at line 1: Data too long for column 's' at row 1
+            3
+        - name: one survived and one did not
+          run: cd /home/learner/lab/exam-config/four && test -s sqlite.txt && cat sqlite.txt
+          expect: |
+            wal -2000
+      solution: |
+        cd /home/learner/lab/exam-config/four
+        rm -f dates.txt clock.txt mysql.txt sqlite.txt e.db
+        if [ -f pg/postmaster.pid ]; then pg_ctl -D pg -m immediate stop > /dev/null; fi
+        rm -rf pg pg.log
+        T=/home/learner/lab/exam-config/four
+        initdb -D pg -U learner --locale=C --encoding=UTF8 > /dev/null 2>&1
+        echo "autovacuum = off" >> pg/postgresql.conf
+        pg_ctl -D pg -l pg.log -o "-p 5593 -k $T" start > /dev/null
+        export PGHOST=$T PGPORT=5593 PGDATABASE=postgres
+        psql -tAq -c "set datestyle = 'ISO, MDY'" -c "select '03/04/2024'::date" > dates.txt
+        psql -tAq -c "set datestyle = 'ISO, DMY'" -c "select '03/04/2024'::date" >> dates.txt
+        psql -c "set statement_timeout = '100ms'" -c "select pg_sleep(2)" 2>&1 | tail -1 > clock.txt
+        mysql learner -e "drop table if exists cf_e; create table cf_e (s varchar(3))" > /dev/null 2>&1
+        mysql learner -e "insert into cf_e values ('abcdef')" 2>&1 | tail -1 > mysql.txt
+        mysql learner -NB -e "set session sql_mode = ''; insert into cf_e values ('abcdef'); select char_length(s) from cf_e" | tail -1 >> mysql.txt
+        mysql learner -e "drop table if exists cf_e" > /dev/null 2>&1
+        sqlite3 e.db "pragma journal_mode = wal; pragma cache_size = -8000;" > /dev/null
+        sqlite3 e.db "select (select * from pragma_journal_mode) || ' ' || (select * from pragma_cache_size);" > sqlite.txt
+        rm -f e.db
+        pg_ctl -D pg -m fast stop > /dev/null

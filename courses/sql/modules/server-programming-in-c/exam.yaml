@@ -1,0 +1,4194 @@
+id: server-programming-in-c-exam
+title: "Exam: [[server-programming-in-c]]"
+intro: |
+  Eight lessons about code of your own running inside the server. The first is
+  the door itself, a shared library with one entry point whose whole job is to
+  put pointers to your functions into the server's hook variables, thirty eight
+  of them declared across twenty header files and listed nowhere because each is
+  declared beside the code that calls it, with three settings that decide who
+  loads the library and only one of them getting shared memory and workers and
+  the chance to be there before recovery. The second is how that code runs SQL,
+  five functions for most jobs, a result that arrives in two globals, a
+  disconnect that frees everything allocated since the connect, and the one
+  copy that has to be made because of it. The third is where the memory goes
+  and how a failure is reported, a context per lifetime and almost no frees, a
+  report with five parts and a code a module may make up, and a catch that is
+  only safe around a subtransaction.
+
+  The fourth is a process of our own, started by the postmaster with no client
+  and no statement, registered either while the preload libraries are read or
+  at run time against a fixed number of slots, starting with its signals
+  blocked and no transaction and having to make both for itself. The fifth is a
+  job the server hands over entirely, four callbacks of which one is required
+  and one return value that is a promise about durability, with the quietest
+  serious failure in this part of the server behind it. The sixth is how any of
+  it is told what to do, one call per setting from the entry point, a context
+  that decides who may change it and whether a session may load the module at
+  all, a check hook that may refuse and an assign hook that may not fail. The
+  seventh turns a procedural language inside out, three functions and a row,
+  with the body as text whose meaning is the language's own business and
+  strictness decided before the handler runs. The eighth is what all of it
+  costs when the code is wrong, a loop nothing can stop, a session that never
+  recovers, an answer that is right on the first row of every query, and memory
+  that goes up and never comes down.
+
+  The questions are drawn from a pool covering all eight lessons, and the
+  practical half is four tasks that install a hook and run SQL from C, watch
+  memory and reports and the four quieter costs, run a worker and six settings
+  in a cluster of their own, and build a language and the test suite that
+  proves a module. The last of them ends in the course MySQL server and a
+  SQLite file, because what neither of them has is the clearest statement of
+  what a module is.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-hk-module
+    question: "What makes a shared library a module the server will use?"
+    options:
+      - text: one entry point named _PG_init, which the server calls when it opens the file
+        correct: true
+      - a manifest file beside the library naming its functions
+      - a row in a catalogue registering the library
+      - an exported symbol table the server scans for anything it recognises
+  - id: e-hk-init-job
+    question: "What is the whole job of a module's entry point on the hook path?"
+    options:
+      - text: to put pointers to the module's functions into the server's hook variables
+        correct: true
+      - to allocate the module's shared memory and start its workers
+      - to tell the server which statements the module wants to see
+      - to register the module with the extension machinery
+  - id: e-hk-no-registration
+    question: "How much registration does installing a hook need?"
+    options:
+      - text: none at all, since a hook is a global variable and installing one is an assignment
+        correct: true
+      - one statement per hook, run by a superuser
+      - a row in pg_hooks naming the module and the hook
+      - a call to a registration function per hook
+  - id: e-hk-statics
+    question: "A module keeps a counter in a static variable. What is it a counter of?"
+    options:
+      - text: whatever happened in that one connection, because a connection is a process and the library is loaded into it
+        correct: true
+      - everything that happened in the cluster since the library was loaded
+      - everything in the database the connection is attached to
+      - whatever happened in the current transaction
+  - id: e-hk-shared-state
+    question: "What does a module need before two sessions can see the same counter?"
+    options:
+      - text: shared memory, which means being preloaded by the postmaster
+        correct: true
+      - a static variable declared outside any function
+      - a table of its own, which every session reads
+      - the session preload setting, which is enough for shared state
+  - id: e-hk-count
+    question: "How many hooks does the server declare, and where are they written down as a list?"
+    options:
+      - text: thirty eight across twenty header files, and nowhere, because each is declared beside the code that calls it
+        correct: true
+      - thirty eight, listed in one header the documentation points at
+      - as many as the module asks for, since they are created on demand
+      - one per executor stage, listed in the executor header
+  - id: e-hk-statement-path
+    question: "Which hooks sit on the path of an ordinary statement?"
+    options:
+      - text: the parser, the planner, the four executor stages and the utility processor
+        correct: true
+      - the parser and the planner only, since the executor has none
+      - one hook per statement kind, chosen by the parser
+      - the planner and the archiver
+  - id: e-hk-chain
+    question: "Why does a hook function have to call the previous value of the hook?"
+    options:
+      - text: because a module that does not silently switches off every module loaded before it
+        correct: true
+      - because the server checks that the chain was called and raises if it was not
+      - because the previous value is the real implementation and skipping it breaks the statement
+      - because the chain is what makes the hook reentrant
+  - id: e-hk-chain-silence
+    question: "What does the server do when a module breaks the hook chain?"
+    options:
+      - text: nothing at all, which is why it is a convention rather than a rule
+        correct: true
+      - it writes a warning naming the module
+      - it refuses to load the module
+      - it restores the previous hook value at the end of the statement
+  - id: e-hk-load
+    question: "What does a LOAD statement reach?"
+    options:
+      - text: the one session that ran it
+        correct: true
+      - every session connected to that database
+      - every session in the cluster, after a reload
+      - the postmaster, which then passes the library to new backends
+  - id: e-hk-session-preload
+    question: "What does session_preload_libraries do?"
+    options:
+      - text: loads the library into every new session, and takes effect after a reload
+        correct: true
+      - loads the library into the postmaster at startup
+      - loads the library once per database
+      - loads the library for the session that set it
+  - id: e-hk-shared-preload
+    question: "What does shared_preload_libraries give a module that the other two settings cannot?"
+    options:
+      - text: shared memory, background workers, and the chance to be there before recovery
+        correct: true
+      - the ability to install hooks, which the others do not allow
+      - a catalogue row, so the module survives a restart
+      - permission to define settings of any context
+  - id: e-hk-restart
+    question: "Which of the three preload settings needs a restart rather than a reload?"
+    options:
+      - text: the one the postmaster reads, which is shared_preload_libraries
+        correct: true
+      - all three, since a library cannot be loaded into a running process
+      - none of them, since a reload is enough for any of them
+      - the session one, because existing sessions have to be replaced
+  - id: e-hk-pending
+    question: "What is the server saying when pending_restart is true for a setting?"
+    options:
+      - text: the file and the running process disagree, and the value in force is the old one
+        correct: true
+      - the setting was rejected and has no value
+      - a restart is scheduled and will happen at the next quiet moment
+      - the value is valid but the module that owns it is not loaded
+  - id: e-hk-missing-preload
+    question: "A library named in shared_preload_libraries is missing. What happens?"
+    options:
+      - text: the server will not start, and the only evidence is in the log
+        correct: true
+      - the server starts and writes a warning for every session
+      - the server starts with that entry ignored
+      - the server starts in a degraded mode that refuses writes
+  - id: e-hk-missing-fix
+    question: "Why can nothing in SQL fix a cluster that will not start because of a preload setting?"
+    options:
+      - text: because nothing in SQL is running, so the file is the only place to change it
+        correct: true
+      - because the setting is stored in a catalogue that needs a running server
+      - because the setting is reset only by an extension upgrade
+      - because the postmaster keeps the old value in shared memory
+  - id: e-hk-local-preload
+    question: "Who may set local_preload_libraries, and what keeps it safe?"
+    options:
+      - text: anybody, and the control is the one directory it is restricted to
+        correct: true
+      - only a superuser, which is the whole of the control
+      - anybody, and nothing, which is why it is deprecated
+      - only the owner of the database, and the control is the extension list
+  - id: e-hk-plugins-dir
+    question: "What is true of the directory local_preload_libraries is restricted to?"
+    options:
+      - text: it does not exist until somebody with root creates it
+        correct: true
+      - it is the library directory itself
+      - it is created by initdb and is writable by the server user
+      - it is the data directory, which the server owns
+  - id: e-hk-unload
+    question: "How does a module get unloaded?"
+    options:
+      - text: it does not, and a hook installed in a process stays for the life of that process
+        correct: true
+      - with an UNLOAD statement, which is the opposite of LOAD
+      - by resetting the hook variable it installed
+      - at the end of the transaction that loaded it
+  - id: e-hk-twice
+    question: "What happens when a session loads the same library twice?"
+    options:
+      - text: nothing, because the library is already open in that process and the entry point runs once per process
+        correct: true
+      - the entry point runs again and the hooks are installed twice
+      - the server raises an error about a duplicate module
+      - the second load replaces the first and resets the module's statics
+  - id: e-hk-magic
+    question: "What refuses a library built against a different server version?"
+    options:
+      - text: the magic block, which the server compares before calling anything in the library
+        correct: true
+      - the dynamic linker, which cannot resolve the symbols
+      - the catalogue, which records the version a module was built for
+      - nothing, which is why a mismatched library crashes the backend
+  - id: e-hk-mysql
+    question: "What does MySQL have in place of hooks?"
+    options:
+      - text: six fixed plugin interfaces and a table saying which to load at startup, with no way to take a pointer the server did not offer
+        correct: true
+      - the same arrangement under another name, with a variable per hook
+      - a trigger on every statement, written in SQL
+      - nothing at all, since the server cannot be extended in C
+  - id: e-hk-sqlite
+    question: "What does SQLite have instead?"
+    options:
+      - text: hooks only, every one of them a C call against one connection
+        correct: true
+      - a plugin directory the library scans at startup
+      - a single authorizer callback and nothing else
+      - the same hook variables, since the code is shared
+  - id: e-hk-sqlite-cli
+    question: "Which two of SQLite's hooks does its command line tool expose?"
+    options:
+      - text: the trace and the authorizer
+        correct: true
+      - the commit and the rollback hooks
+      - the progress handler and the busy handler
+      - the update hook and the wal hook
+  - id: e-hk-process-unit
+    question: "Why is the process the unit of everything in this lesson?"
+    options:
+      - text: because a library is opened per process, its statics are per process, and there is no way to unload it from one
+        correct: true
+      - because the server runs one process per database
+      - because hooks are stored in shared memory, which is per process
+      - because each statement runs in a process of its own
+  - id: e-sp-five
+    question: "Which five SPI functions do most jobs?"
+    options:
+      - text: connect, execute, read the value out of the result, disconnect, and the one that allocates memory the disconnect will not free
+        correct: true
+      - open, prepare, bind, fetch and close
+      - begin, execute, commit, rollback and disconnect
+      - connect, parse, plan, execute and free
+  - id: e-sp-result
+    question: "Where does the result of an SPI execution arrive?"
+    options:
+      - text: in two global variables rather than in a return value
+        correct: true
+      - in a structure the caller passes in by address
+      - in the return value of the execute call
+      - in the function manager's spare pointer
+  - id: e-sp-free
+    question: "What does SPI_finish free?"
+    options:
+      - text: everything allocated between the connect and the disconnect
+        correct: true
+      - only the result sets, leaving other allocations alone
+      - nothing, since the context is reset at the end of the statement
+      - every allocation the backend has made since the transaction began
+  - id: e-sp-palloc
+    question: "A C function builds a string from an SPI result and wants to return it. What has to happen?"
+    options:
+      - text: it has to be copied with SPI_palloc, which allocates in the caller's context
+        correct: true
+      - it has to be copied with strdup, since the server frees palloc memory
+      - nothing, since a text datum survives the disconnect
+      - it has to be written into the function manager's spare pointer
+  - id: e-sp-param
+    question: "A value from outside goes into a statement how?"
+    options:
+      - text: as a parameter, never pasted into the string
+        correct: true
+      - pasted into the string after being escaped by hand
+      - as a parameter, unless it is a number
+      - through a temporary table, which is the only safe route
+  - id: e-sp-ident
+    question: "A name from outside has to go into the string itself. What makes that safe?"
+    options:
+      - text: quote_identifier, which turns the worst thing somebody can pass you into one ridiculous identifier
+        correct: true
+      - a check that the name matches an existing table
+      - doubling every quote character in it
+      - nothing can make it safe, so a module must refuse such a name
+  - id: e-sp-keepplan
+    question: "What does SPI_prepare plus SPI_keepplan give you?"
+    options:
+      - text: a plan that lives as long as the process
+        correct: true
+      - a plan stored in the catalogue and shared by every session
+      - a plan that lives as long as the transaction
+      - a plan the planner will refresh after every analyze
+  - id: e-sp-plan-scope
+    question: "A kept plan is per what, and what else in the server shares that scope?"
+    options:
+      - text: per process, like every static in a module, and like plpgsql's cached plans
+        correct: true
+      - per database, like a prepared statement
+      - per cluster, since plans live in shared memory
+      - per transaction, since a plan depends on the snapshot
+  - id: e-sp-readonly
+    question: "What does the read only flag on an SPI execution do?"
+    options:
+      - text: refuses writes and uses the calling query's snapshot
+        correct: true
+      - takes a new snapshot and allows writes to temporary tables
+      - marks the function immutable for the planner
+      - starts a read only transaction of its own
+  - id: e-sp-volatility
+    question: "How does the read only flag relate to the volatility you declared for the function?"
+    options:
+      - text: they are separate, and the server does not enforce the declaration for C, so a disagreement is a lie the planner believes
+        correct: true
+      - the declaration sets the flag, so they can never disagree
+      - the server refuses to create a function whose flag and declaration disagree
+      - the flag is advisory and the declaration is what the executor enforces
+  - id: e-sp-error
+    question: "What happens to your code when a statement run through SPI raises?"
+    options:
+      - text: it does not return to your code, and nothing leaks, because the transaction abort cleans up the SPI connection
+        correct: true
+      - the execute call returns a negative status for you to check
+      - the connection stays open and your code has to disconnect on the error path
+      - the backend exits, because an error inside SPI cannot be recovered
+  - id: e-sp-cleanup
+    question: "Why is there no cleanup path to write around an SPI call?"
+    options:
+      - text: because the abort releases the SPI connection along with everything else
+        correct: true
+      - because SPI registers a cleanup callback when it connects
+      - because the disconnect is called twice and the second call is harmless
+      - because the module is unloaded when a statement fails
+  - id: e-sp-context-line
+    question: "Why does the error from a C function's SQL have no line saying where it came from?"
+    options:
+      - text: because that line comes from an error context callback, and plpgsql installs one while a C function does not unless you write it
+        correct: true
+      - because C functions have no line numbers
+      - because the server strips the context for compiled code
+      - because the error came from the server rather than from the module
+  - id: e-sp-commit
+    question: "What may a function do about committing?"
+    options:
+      - text: nothing, since a function may not commit
+        correct: true
+      - commit, as long as SPI was connected in non atomic mode
+      - commit, as long as it was called outside a transaction block
+      - commit, but only its own subtransaction
+  - id: e-sp-proc-commit
+    question: "Under what conditions may a procedure commit?"
+    options:
+      - text: when it was called by a CALL outside a transaction block and SPI was connected in non atomic mode
+        correct: true
+      - whenever it likes, since a procedure owns its transaction
+      - when it was called from a function that connected in read only mode
+      - only when the client has turned autocommit off
+  - id: e-sp-atomic-test
+    question: "Who decides whether a procedure is in a context where it may commit?"
+    options:
+      - text: the procedure itself, with a test of the call context the server hands it
+        correct: true
+      - the planner, which rejects the CALL otherwise
+      - the client, by setting a session variable
+      - the server, which refuses the commit silently
+  - id: e-sp-two-globals
+    question: "What do the two global variables SPI fills in hold?"
+    options:
+      - text: the number of rows processed and the result set itself
+        correct: true
+      - the error code and the error message
+      - the plan and the snapshot
+      - the connection handle and the transaction id
+  - id: e-sp-getvalue
+    question: "How does a module turn a column of an SPI result row into a C string?"
+    options:
+      - text: with the function that reads a value out of a row by column number, which uses the type's output function
+        correct: true
+      - by casting the datum pointer to char
+      - by calling the type's input function on the datum
+      - by asking the planner for the column's text form
+  - id: e-sp-context-cb
+    question: "How much code does installing an error context callback take?"
+    options:
+      - text: three lines, which is why a module that leaves it out says nothing about where its errors came from
+        correct: true
+      - one setting, which turns context lines on for the session
+      - nothing, since the server installs one per function
+      - a whole structure of callbacks, registered from the entry point
+  - id: e-sp-mysql
+    question: "What is MySQL's answer to running SQL from a compiled function?"
+    options:
+      - text: there is no interface for it at all, and the answer is a stored procedure with the SQL in the body
+        correct: true
+      - a C API the server exposes to plugins
+      - the same interface under another name
+      - an embedded client library linked into the plugin
+  - id: e-sp-sqlite
+    question: "Why does SQLite need no interface like SPI?"
+    options:
+      - text: because a C function there is handed the connection and can run whatever it likes on it
+        correct: true
+      - because its functions may not run SQL at all
+      - because every function there is written in SQL
+      - because the library has no statement executor to reach
+  - id: e-sp-snapshot
+    question: "A module runs a statement through SPI without the read only flag. What snapshot does it see?"
+    options:
+      - text: a new one, so it can see rows the calling transaction wrote
+        correct: true
+      - the calling query's snapshot, which is the only one available
+      - the snapshot the transaction took at its first statement
+      - no snapshot, since writes do not need one
+  - id: e-sp-readonly-write
+    question: "What does an attempt to write under the read only flag get?"
+    options:
+      - text: an error, and the statement is refused
+        correct: true
+      - a warning, and the write goes ahead
+      - nothing, since the flag is advisory
+      - a silent rollback at the end of the statement
+  - id: e-sp-strings
+    question: "What is the shape of the simplest useful SPI job?"
+    options:
+      - text: connect, execute one statement, read one value, disconnect
+        correct: true
+      - prepare, bind, execute, fetch, close
+      - begin, execute, commit
+      - open a cursor, loop over it, close it
+  - id: e-sp-why-copy
+    question: "Why does a string built inside SPI have to be copied before the disconnect?"
+    options:
+      - text: because the disconnect frees the context it was allocated in
+        correct: true
+      - because the string is in shared memory, which the next session reuses
+      - because the result set is read only
+      - because the caller's context is read only until the disconnect
+  - id: e-mc-allocate
+    question: "What does server code do about freeing memory?"
+    options:
+      - text: almost never frees, and chooses the context instead
+        correct: true
+      - frees every allocation on the way out of each function
+      - relies on a garbage collector in the backend
+      - frees at the end of each transaction with an explicit call
+  - id: e-mc-per-tuple
+    question: "Where does an allocation that should die with the row go?"
+    options:
+      - text: the per tuple context, which is reset after every row
+        correct: true
+      - the function manager's context, which lasts for the query
+      - a context of your own, deleted at the end of the function
+      - the top context, since the server resets it between statements
+  - id: e-mc-query-life
+    question: "Where does something that should live as long as the query go?"
+    options:
+      - text: the function manager's context
+        correct: true
+      - the per tuple context
+      - the top context
+      - the error context, which the abort resets
+  - id: e-mc-top
+    question: "What belongs in the top memory context?"
+    options:
+      - text: almost nothing, since it is for things that should outlive everything
+        correct: true
+      - every allocation a module makes, since it is the safest choice
+      - the result of every function call, so the caller can read it
+      - anything bigger than a page, since smaller contexts are chunked
+  - id: e-mc-own
+    question: "How many lines is a context of your own?"
+    options:
+      - text: three, which are create it, switch to it, and delete it
+        correct: true
+      - one, since the server creates and destroys it for you
+      - two, since the delete is implicit at the end of the function
+      - as many as the allocations in it, since each has to be registered
+  - id: e-mc-delete
+    question: "What does deleting a context of your own do?"
+    options:
+      - text: frees everything in it at once
+        correct: true
+      - frees only the allocations that are no longer referenced
+      - marks it for reuse without freeing anything
+      - returns the memory to the operating system one chunk at a time
+  - id: e-mc-raise-safe
+    question: "Why is a context of your own correct even if the function raised halfway through?"
+    options:
+      - text: because it is a child of a context the abort will reset
+        correct: true
+      - because the delete is registered as a cleanup callback
+      - because an error unwinds every context created since the statement began
+      - because the server tracks every allocation and frees it on error
+  - id: e-mc-leak
+    question: "What makes an allocation a leak in server code?"
+    options:
+      - text: a context whose lifetime is longer than the thing the allocation was for
+        correct: true
+      - a pointer that goes out of scope without a free
+      - any allocation in a context of your own
+      - an allocation larger than the context's block size
+  - id: e-mc-leak-visible
+    question: "Where does a leak in server code show up?"
+    options:
+      - text: as a named context in the memory contexts view with megabytes in it
+        correct: true
+      - in the log, as a warning per allocation
+      - in the statistics view, as a failed allocation count
+      - nowhere, until the backend runs out of memory
+  - id: e-mc-leak-reclaim
+    question: "What reclaims a leak in the top context while the connection is open?"
+    options:
+      - text: nothing at all
+        correct: true
+      - a rollback, which resets every context
+      - the statement that resets a session
+      - an explicit call to the context reset function, which the server makes between statements
+  - id: e-mc-fn-extra
+    question: "What does the function manager keep per function per plan?"
+    options:
+      - text: a context and a spare pointer
+        correct: true
+      - a snapshot and a plan
+      - a result cache keyed by the arguments
+      - one allocation per row of the query
+  - id: e-mc-fn-extra-use
+    question: "What goes into the function manager's spare pointer?"
+    options:
+      - text: a value computed from the arguments that is the same for every row, worked out once
+        correct: true
+      - the answer for the current row, so the next row can read it
+      - the arguments themselves, so they can be compared
+      - the result of the last SPI call
+  - id: e-mc-report-parts
+    question: "What does a report in server code carry?"
+    options:
+      - text: a level, a message, a detail, a hint and a five character code
+        correct: true
+      - a level and a message, and nothing else
+      - a severity number and a format string
+      - a message and a stack trace
+  - id: e-mc-own-code
+    question: "May a module make up its own error code?"
+    options:
+      - text: yes, and the five character code is the module's to choose
+        correct: true
+      - no, since the server validates every code against a list
+      - only within a range reserved for extensions in the catalogue
+      - only if the module registers the code from its entry point
+  - id: e-mc-levels
+    question: "Which statement about report levels is right?"
+    options:
+      - text: everything below the error level returns, the error level does not, the one above it ends the connection, and the one above that restarts the cluster
+        correct: true
+      - every level returns except the highest, which exits the process
+      - the error level returns a status the caller checks
+      - the levels differ only in where the message is written
+  - id: e-mc-where
+    question: "What decides where a report goes?"
+    options:
+      - text: two settings, one for the client and one for the log
+        correct: true
+      - the level alone, which maps to one destination
+      - the module, which names a destination in the report
+      - the hba file, which routes messages per connection
+  - id: e-mc-tracing
+    question: "Why is a report nobody is listening for the right way to leave tracing in a module?"
+    options:
+      - text: because it costs almost nothing when neither setting is low enough to collect it
+        correct: true
+      - because the server removes such calls at compile time
+      - because it is written to a ring buffer rather than to the log
+      - because the server collects it only once per session
+  - id: e-mc-catch
+    question: "What does catching an error in C take?"
+    options:
+      - text: two macros and a copy of the error structure
+        correct: true
+      - a signal handler and a longjmp of your own
+      - a callback registered with the error machinery
+      - a subtransaction and nothing else
+  - id: e-mc-catch-subtx
+    question: "Why is catching an error only safe around a subtransaction?"
+    options:
+      - text: because an abort is the only thing that puts back the state a failure left
+        correct: true
+      - because the macros are only defined inside a subtransaction
+      - because the error structure is allocated in the subtransaction's context
+      - because the server refuses to continue a transaction that has raised
+  - id: e-mc-handler-cost
+    question: "Why is a per row exception handler slower than no handler at all?"
+    options:
+      - text: because each one is a subtransaction, which costs something whether it is needed or not
+        correct: true
+      - because the handler is compiled rather than interpreted
+      - because the error structure is copied for every row
+      - because the planner refuses to cache a plan that has a handler in it
+  - id: e-mc-context-line
+    question: "Where does the context line in an error message come from?"
+    options:
+      - text: a callback the running code pushed onto a stack
+        correct: true
+      - the server, which records the function it was in
+      - the client, which adds it from the statement it sent
+      - the log settings, which decide how much detail to print
+  - id: e-mc-context-cost
+    question: "How much code is installing an error context callback, and what does leaving it out cost?"
+    options:
+      - text: three lines, and without it a module's errors say nothing about where they came from
+        correct: true
+      - one line, and nothing, since the server adds a default
+      - a whole structure, and only the detail line is lost
+      - nothing to install, and the cost is a slower error path
+  - id: e-mc-mysql
+    question: "What does MySQL have of this, and what does it not?"
+    options:
+      - text: the whole standard error vocabulary and no memory interface at all
+        correct: true
+      - a memory context interface and no error vocabulary
+      - both, under different names
+      - neither, since its plugins may not raise
+  - id: e-mc-mysql-same
+    question: "In MySQL, what decides whether the same condition arrives as an error or as a warning?"
+    options:
+      - text: a setting
+        correct: true
+      - the handler that declared it
+      - the statement that raised it
+      - the client's protocol version
+  - id: e-mc-sqlite
+    question: "What does SQLite offer in place of levels?"
+    options:
+      - text: one function that raises from a trigger and one that silently skips the row instead
+        correct: true
+      - three levels, which are notice, warning and error
+      - a callback per severity, registered by the program
+      - nothing at all, since an error there is a return code
+  - id: e-bw-what
+    question: "What is a background worker?"
+    options:
+      - text: a process the postmaster starts, running a function in a library of yours, with no client and no statement
+        correct: true
+      - a thread inside a backend, running while the client waits
+      - a process the client starts and the server supervises
+      - a scheduled statement the server runs on a timer
+  - id: e-bw-two-ways
+    question: "What are the two ways to register a worker?"
+    options:
+      - text: from the postmaster while it reads its preload libraries, or from a backend at run time
+        correct: true
+      - from a catalogue row, or from a configuration file
+      - from the entry point, or from a hook on the statement path
+      - from an extension script, or from a CALL
+  - id: e-bw-static-cost
+    question: "What does a registration from the postmaster need and what does it buy?"
+    options:
+      - text: it needs a restart, and the worker lasts for the life of the cluster
+        correct: true
+      - it needs a reload, and the worker lasts for one session
+      - it needs nothing, and the worker is started on demand
+      - it needs a free slot, and the worker lasts as long as the backend that asked
+  - id: e-bw-dynamic-cost
+    question: "What does a registration at run time need and what does it buy?"
+    options:
+      - text: it needs a free slot, and the worker lasts as long as the worker does
+        correct: true
+      - it needs a restart, and the worker is permanent
+      - it needs the preload setting, and the worker starts at every startup
+      - it needs a superuser, and the worker survives a restart
+  - id: e-bw-guard
+    question: "What does the guard on the first line of a static registration test?"
+    options:
+      - text: whether this process is the postmaster reading its preload libraries, which is the only place the call is legal
+        correct: true
+      - whether the cluster is in recovery
+      - whether a slot is free
+      - whether the module has already registered this worker
+  - id: e-bw-guard-fail
+    question: "What happens to a static registration call made from somewhere other than the postmaster?"
+    options:
+      - text: it ends the process rather than failing quietly
+        correct: true
+      - it returns false and the module carries on
+      - it is ignored and written to the log as a warning
+      - it registers the worker for that session only
+  - id: e-bw-signals
+    question: "What state does a worker start in?"
+    options:
+      - text: with every signal blocked and no transaction
+        correct: true
+      - with signals unblocked and a transaction already open
+      - connected to the database the registering backend was in
+      - inside the registering backend's snapshot
+  - id: e-bw-first-three
+    question: "What are a worker's first three jobs, in order?"
+    options:
+      - text: unblock its signals, install handlers for shutdown and reload, and connect to a database
+        correct: true
+      - connect to a database, take a snapshot, and install handlers
+      - install handlers, open a transaction, and unblock its signals
+      - connect, unblock its signals, and report its activity
+  - id: e-bw-blocked-why
+    question: "Why does a worker start with its signals blocked?"
+    options:
+      - text: because it makes the window just after the fork safe, since nothing can interrupt it until it unblocks them
+        correct: true
+      - because the postmaster has not yet recorded its pid
+      - because the handlers are installed by the postmaster afterwards
+      - because a worker may not be terminated at all
+  - id: e-bw-handler-flag
+    question: "Why does a worker's signal handler set a flag rather than doing the work?"
+    options:
+      - text: because a signal handler may not do the work
+        correct: true
+      - because the work has to happen in a transaction
+      - because the flag is what the postmaster reads
+      - because the handler runs in the postmaster rather than the worker
+  - id: e-bw-own-transaction
+    question: "Why does a worker have to make its own transaction and snapshot?"
+    options:
+      - text: because there is no outer statement to inherit them from
+        correct: true
+      - because its connection is read only until it does
+      - because SPI refuses to connect otherwise
+      - because the postmaster resets them between rounds
+  - id: e-bw-loop
+    question: "What is the shape of a worker that ticks?"
+    options:
+      - text: wait on the latch with a timeout, reset it, act on the flags, do the work, go round
+        correct: true
+      - sleep for the interval, do the work, go round
+      - block on a socket, read a request, answer it
+      - poll the catalogue for work and exit when there is none
+  - id: e-bw-latch
+    question: "What does waiting on a latch give a worker that a sleep does not?"
+    options:
+      - text: a wait that returns at once when a shutdown or a reload sets it
+        correct: true
+      - a wait that cannot be interrupted
+      - a wait the server counts in the statistics
+      - a wait that releases the worker's slot while it is waiting
+  - id: e-bw-restart-zero
+    question: "What happens to a worker that exits with a status of zero?"
+    options:
+      - text: it has finished, and it is never restarted
+        correct: true
+      - it is restarted after the interval, like any other exit
+      - it is restarted at once, since zero means it wants to run again
+      - the postmaster logs a crash and restarts the cluster
+  - id: e-bw-restart-nonzero
+    question: "What happens to a worker that exits with any status other than zero?"
+    options:
+      - text: the postmaster treats it as a crash and starts it again after the restart interval
+        correct: true
+      - it is never restarted, since a crashed worker is a broken worker
+      - the cluster is restarted, since a worker crash is a backend crash
+      - it is restarted at once, with no interval
+  - id: e-bw-interval
+    question: "What does the restart interval actually control?"
+    options:
+      - text: how long the postmaster waits before starting a crashed worker again
+        correct: true
+      - how often the worker runs, like a schedule
+      - how long the worker may run before it is restarted
+      - how long the postmaster waits before giving up on a worker
+  - id: e-bw-terminate
+    question: "A worker is terminated. Does it come back?"
+    options:
+      - text: no, because it exits cleanly, and a clean exit means it has finished
+        correct: true
+      - yes, after the restart interval, because it did not choose to stop
+      - yes, at once, since the postmaster keeps its registration
+      - only if the interval is set to never
+  - id: e-bw-get-back
+    question: "How do you get a statically registered worker back after it has stopped?"
+    options:
+      - text: restart the cluster, since the registration list is built while the preload libraries are read
+        correct: true
+      - reload the configuration, which rebuilds the list
+      - call the registration function from a session
+      - drop and recreate the extension that owns it
+  - id: e-bw-slots
+    question: "What does max_worker_processes count?"
+    options:
+      - text: a fixed number of slots for the whole cluster, shared with the server's own workers and with parallel query
+        correct: true
+      - the workers one module may register
+      - the workers per database
+      - the parallel workers only, since background workers have their own limit
+  - id: e-bw-slots-full
+    question: "What happens to a dynamic registration when every slot is taken?"
+    options:
+      - text: it fails, and the module has to decide what to say
+        correct: true
+      - it waits in a queue until a slot frees
+      - it starts the worker without a slot
+      - the postmaster raises the limit
+  - id: e-bw-notify-pid
+    question: "What does a run time registration set that a static one does not?"
+    options:
+      - text: the pid to notify, which is the registering backend
+        correct: true
+      - the library name, which the postmaster resolves
+      - the restart interval, which only applies at run time
+      - the worker's database, which a static worker cannot choose
+  - id: e-bw-wait-for
+    question: "Why does a run time registration have to wait for the worker after registering it?"
+    options:
+      - text: because registration only puts the worker in a slot, and the wait is what turns that into a pid or a status
+        correct: true
+      - because the worker cannot start until the registering backend commits
+      - because the postmaster needs the backend to hand over the library
+      - because the slot is not reserved until the wait begins
+  - id: e-bw-entry-every
+    question: "Which processes run a module's entry point?"
+    options:
+      - text: every process that opens the library, including the worker process itself
+        correct: true
+      - the postmaster only
+      - the first backend to load the library in each database
+      - only processes that were started before the library was preloaded
+  - id: e-bw-mysql
+    question: "What does MySQL have in place of a worker you write?"
+    options:
+      - text: an event scheduler, which is SQL on a timetable with no code of yours in the server at all
+        correct: true
+      - a plugin that the server calls on a timer
+      - a thread pool a plugin may add threads to
+      - nothing at all, since no work happens without a client
+  - id: e-bw-sqlite
+    question: "Why does SQLite have no background process of any kind?"
+    options:
+      - text: because the library is your program, so there is no process to put one in
+        correct: true
+      - because its threading model forbids it
+      - because it has no scheduler
+      - because background work happens in the operating system instead
+  - id: e-am-ready
+    question: "What does a cluster with archiving on do with a finished segment?"
+    options:
+      - text: marks it ready and stops there
+        correct: true
+      - copies it to the archive itself
+      - deletes it once the checkpoint has passed
+      - hands it to the backend that filled it
+  - id: e-am-archiver
+    question: "Which process picks up a ready segment, and what does it do with it?"
+    options:
+      - text: the archiver, and it runs either a shell command or a library you wrote
+        correct: true
+      - the checkpointer, which copies the file itself
+      - the walwriter, which writes it twice
+      - any backend that happens to be committing
+  - id: e-am-symbol
+    question: "What makes a shared library an archive module?"
+    options:
+      - text: one exported function the server looks up by name, which returns the structure of callbacks
+        correct: true
+      - a row in a catalogue naming the library
+      - a manifest beside the library listing its callbacks
+      - the entry point every module has, which installs the callbacks as hooks
+  - id: e-am-four
+    question: "How many callbacks does the interface have, and how many are required?"
+    options:
+      - text: four, and only the one that archives a file
+        correct: true
+      - four, and all of them
+      - two, and both
+      - one, which is why the interface is the smallest in the module
+  - id: e-am-when
+    question: "When do the three optional callbacks run?"
+    options:
+      - text: once at load, once before each round, and once at shutdown
+        correct: true
+      - once per file, before and after and on error
+      - once per segment, once per checkpoint, and once per restart
+      - whenever the archiver is signalled
+  - id: e-am-check-false
+    question: "What does a false return from the check callback mean?"
+    options:
+      - text: not ready, so the archiver waits and asks again
+        correct: true
+      - failed, so the attempt is counted against the module
+      - the module is shutting down
+      - the segment should be skipped
+  - id: e-am-file-false
+    question: "What does a false return from the file callback mean?"
+    options:
+      - text: it tried and failed, and the segment stays ready for another attempt
+        correct: true
+      - not ready, so the archiver waits
+      - the file was already archived
+      - the archiver should exit and be restarted
+  - id: e-am-file-true
+    question: "What does a true return from the file callback promise?"
+    options:
+      - text: that the file is durably stored, so the segment may be recycled
+        correct: true
+      - that the file was read without error
+      - that the module has queued the file for later
+      - that the archiver may move on to the next file
+  - id: e-am-flush-rename
+    question: "Given that promise, where do the flush and the rename belong?"
+    options:
+      - text: the flush before the return, and the rename after the flush
+        correct: true
+      - the rename before the flush, so the name is right if the flush fails
+      - both after the return, since the promise is about intent
+      - neither, since the file system orders them for you
+  - id: e-am-half-written
+    question: "Why does the rename come after the flush?"
+    options:
+      - text: because a rename is atomic, and a half written file under the final name is what a hole in an archive looks like
+        correct: true
+      - because the flush fails if the file has been renamed
+      - because the archiver checks the temporary name
+      - because the server renames the file itself on a true return
+  - id: e-am-three-attempts
+    question: "What happens after three failed attempts on one file?"
+    options:
+      - text: the round ends with a warning and a pause, and the segment stays ready
+        correct: true
+      - the archiver exits and the postmaster restarts it
+      - the segment is skipped and the next one is tried
+      - the server turns archiving off
+  - id: e-am-stats
+    question: "Where does an archive that has stopped working show up?"
+    options:
+      - text: in the statistics view, which counts every attempt, and nowhere else
+        correct: true
+      - in the activity view, as a waiting backend
+      - in an error at commit time
+      - in a warning to every client
+  - id: e-am-count
+    question: "What does the failure count in that view count?"
+    options:
+      - text: every attempt, rather than every file
+        correct: true
+      - every file that has failed at least once
+      - every round in which something failed
+      - every segment still waiting to be archived
+  - id: e-am-swap
+    question: "The library setting is changed under a running cluster. What happens?"
+    options:
+      - text: the old module's shutdown callback runs, the archiver exits, and a new one loads the new library
+        correct: true
+      - the running archiver loads the new library in place
+      - nothing until the cluster is restarted
+      - the server refuses the change, since the setting needs a restart
+  - id: e-am-process-unit
+    question: "Why is the archiver process the unit of change for an archive module?"
+    options:
+      - text: because there is no way to unload a library, so a new library means a new process
+        correct: true
+      - because the archiver holds a lock on the library file
+      - because the module's callbacks are copied into shared memory at startup
+      - because the postmaster caches the library per process
+  - id: e-am-missing
+    question: "A library named as the archive module cannot be loaded. What happens?"
+    options:
+      - text: the archiver dies, over and over, while every client carries on as if nothing were wrong
+        correct: true
+      - the server refuses to start
+      - archiving is turned off and a warning is written for every client
+      - the shell command is used instead
+  - id: e-am-quiet
+    question: "Why is a broken archive the quietest serious failure in this part of the server?"
+    options:
+      - text: because every commit still succeeds, and only the log and the statistics view say otherwise
+        correct: true
+      - because the log says nothing about it
+      - because the segments are deleted anyway
+      - because the archiver reports success when it cannot load the library
+  - id: e-am-shell-same
+    question: "What is the relationship between the shell command and an archive module?"
+    options:
+      - text: the supplied shell implementation is itself a module of this kind, so they are the same interface underneath
+        correct: true
+      - the command is run by the postmaster and the module by the archiver
+      - the command is the old interface and the module replaced it entirely
+      - they are separate code paths with separate settings and separate statistics
+  - id: e-am-both
+    question: "What does the server do when both the command and the library are set?"
+    options:
+      - text: refuses to start, with a fatal error naming the two settings and a detail saying only one may be set
+        correct: true
+      - uses the library and ignores the command
+      - uses the command and ignores the library
+      - runs both, in that order
+  - id: e-am-durability
+    question: "Which of the two can promise anything about durability?"
+    options:
+      - text: the module, because the promise is a return value from code you wrote
+        correct: true
+      - the command, because its exit status is checked
+      - both, since the archiver checks the file afterwards
+      - neither, since durability is the file system's business
+  - id: e-am-restart-setting
+    question: "Which of the archiving settings needs a restart?"
+    options:
+      - text: the one that turns archiving on
+        correct: true
+      - the one that names the library
+      - the one that sets the timeout
+      - all of them, since the archiver is started at startup
+  - id: e-am-state
+    question: "What does the server hand each callback, and what is in it for the module?"
+    options:
+      - text: a state structure the server allocates, with a pointer in it that is the module's to use
+        correct: true
+      - nothing, since the callbacks are stateless
+      - a copy of the settings, which the module may change
+      - the archiver's own process structure
+  - id: e-am-filename-path
+    question: "Why does the file callback take the name and the path separately?"
+    options:
+      - text: because the name is what the archive is keyed by and the path is where to read it from
+        correct: true
+      - because the path may be relative and the name absolute
+      - because the name is the temporary file and the path is the final one
+      - because the server does not know which directory the module wants
+  - id: e-am-mysql
+    question: "Why does MySQL have nothing of this kind?"
+    options:
+      - text: because there is no point in its pipeline where the server asks anybody what to do with a finished file
+        correct: true
+      - because its binary log is never finished
+      - because archiving there is a client's job by design
+      - because its plugins may not do file input and output
+  - id: e-am-sqlite
+    question: "What is the nearest thing to finishing with a log in SQLite?"
+    options:
+      - text: a truncating checkpoint, since its write ahead log is one file beside the database rather than a sequence to archive
+        correct: true
+      - a backup, which rotates the log
+      - a vacuum, which deletes the log
+      - nothing, since its log is never written to disk
+  - id: e-gc-define
+    question: "How does a module give itself a setting?"
+    options:
+      - text: one call per setting from its entry point, with the name and the address of the C variable and the rest as arguments
+        correct: true
+      - a row in a catalogue, written by an extension script
+      - a line in the configuration file, which the module reads itself
+      - a declaration in the module's header the server scans
+  - id: e-gc-after
+    question: "What is true of a setting after that call?"
+    options:
+      - text: it behaves like the server's own in every statement and every view
+        correct: true
+      - it is visible only to the module that defined it
+      - it cannot be changed, since the module set it
+      - it appears in the view but cannot be read with the usual function
+  - id: e-gc-five
+    question: "How many definition functions does the header offer, and what divides them?"
+    options:
+      - text: five, one per type
+        correct: true
+      - two, one for session settings and one for the rest
+      - seven, one per context
+      - one, which takes the type as an argument
+  - id: e-gc-userset
+    question: "What may a role do with a setting of the ordinary session context?"
+    options:
+      - text: change it in their own session, with no privilege needed
+        correct: true
+      - read it but not change it
+      - change it only in the configuration file
+      - change it for every session, since the setting is global
+  - id: e-gc-suset
+    question: "What does the privileged context require?"
+    options:
+      - text: privilege to change, which an ordinary role does not have
+        correct: true
+      - a restart, since it is read at startup
+      - a reload, since it lives in the file
+      - nothing, since it is about reading rather than writing
+  - id: e-gc-sighup
+    question: "Where can a setting of the reload context be changed?"
+    options:
+      - text: only in the file, which is read again on a reload
+        correct: true
+      - in any session, by a superuser
+      - only before the server starts
+      - in the file or in a session, but not per role
+  - id: e-gc-postmaster
+    question: "What can a session do with a module that defines a setting of the strictest context?"
+    options:
+      - text: nothing, because loading it is fatal, so such a module has to be preloaded
+        correct: true
+      - load it, and the setting simply does not appear
+      - load it, and the setting appears with no default
+      - load it, as long as the role is a superuser
+  - id: e-gc-fatal-line
+    question: "What does the server say when a session loads a module with a setting of that context?"
+    options:
+      - text: that a variable of that kind cannot be created after startup
+        correct: true
+      - that the module is not in the preload list
+      - that the setting already exists
+      - that the role may not define settings
+  - id: e-gc-placeholder
+    question: "What is a placeholder?"
+    options:
+      - text: a name with a dot and a string value, with no type, no default and no row in the settings view
+        correct: true
+      - a setting whose module has been unloaded
+      - a setting with a default but no value
+      - a reserved name the server keeps for a future module
+  - id: e-gc-placeholder-why
+    question: "What are placeholders for?"
+    options:
+      - text: they let a configuration file mention a module's settings before the module is loaded
+        correct: true
+      - they let a module be configured without a restart
+      - they keep a value for a session that has not loaded the module
+      - they record a typo so an administrator can find it
+  - id: e-gc-dot
+    question: "What does a name without a dot in it get?"
+    options:
+      - text: refused, since an unknown name with no prefix is simply unknown
+        correct: true
+      - the same treatment as a name with a dot
+      - a placeholder under the default prefix
+      - a warning, and the value is kept
+  - id: e-gc-claim
+    question: "What does claiming a prefix change?"
+    options:
+      - text: an unknown name under it becomes an error rather than a placeholder quietly holding a typo
+        correct: true
+      - every setting under it becomes read only
+      - the module's settings can no longer be set in the file
+      - only the module may read settings under it
+  - id: e-gc-check-hook
+    question: "What can a check hook do?"
+    options:
+      - text: refuse the value or change it, and set the detail and the hint and the code of the error the server raises
+        correct: true
+      - only refuse the value, since changing it is the assign hook's job
+      - write to the log and nothing else
+      - roll back the transaction that set the value
+  - id: e-gc-check-raises
+    question: "Who raises the error when a check hook refuses a value?"
+    options:
+      - text: the server, because the hook returns a boolean
+        correct: true
+      - the hook, with a report of its own
+      - the client, which validates the value it was sent
+      - nobody, since the value is silently ignored
+  - id: e-gc-assign
+    question: "What is true of an assign hook?"
+    options:
+      - text: it runs after the value is accepted and cannot fail
+        correct: true
+      - it runs before the value is stored and may refuse it
+      - it runs once per statement that reads the setting
+      - it runs only for settings of the session context
+  - id: e-gc-assign-first
+    question: "When does an assign hook run for the first time?"
+    options:
+      - text: at startup, with the default, before any client has set anything
+        correct: true
+      - at the first set statement in each session
+      - at the first read of the setting
+      - at the first reload after the module is loaded
+  - id: e-gc-unit
+    question: "What does a unit flag buy?"
+    options:
+      - text: the server parses a value with a unit on the way in, shows one on the way out, and the C variable holds the converted number
+        correct: true
+      - the server refuses a value without a unit
+      - the view shows the unit in a column of its own and nothing else changes
+      - the module converts the value itself in its assign hook
+  - id: e-gc-superuser-flag
+    question: "What is the superuser flag about?"
+    options:
+      - text: reading, since a setting with it is missing from the settings view for a role that may not read it
+        correct: true
+      - writing, since it is what makes a setting privileged
+      - the module, since only a superuser may load it
+      - the file, since the setting may only be set there
+  - id: e-gc-superuser-set
+    question: "What refuses an attempt by such a role to set that setting?"
+    options:
+      - text: a separate check, since the context is what refuses the set
+        correct: true
+      - the same flag, which covers reading and writing
+      - the check hook, which tests the role
+      - nothing, since the role cannot see the setting to set it
+  - id: e-gc-defaults
+    question: "Where do per database and per role defaults live?"
+    options:
+      - text: in one catalogue table whose rows are arrays of name equals value
+        correct: true
+      - in the configuration file, one line per role
+      - in the settings view, as rows with a source of role
+      - in each database's own catalogue
+  - id: e-gc-validator-callbacks
+    question: "What is an OAuth validator module made of?"
+    options:
+      - text: three callbacks of which only the one that validates is required, plus a magic number and one exported symbol
+        correct: true
+      - one function the server calls per connection
+      - a hook installed from the entry point
+      - a background worker that holds a connection to the issuer
+  - id: e-gc-validator-setting
+    question: "What does an hba line asking for this method do when no validator is permitted?"
+    options:
+      - text: makes the whole file fail to reload, and the running server keeps the rules it had
+        correct: true
+      - fails only for clients matching that line
+      - is skipped with a warning
+      - falls back to password authentication
+  - id: e-gc-validator-true
+    question: "What does a true return from the validator mean?"
+    options:
+      - text: that the module reached a decision, not that the token was good
+        correct: true
+      - that the token was valid and the client is in
+      - that the issuer answered
+      - that the identity string may be ignored
+  - id: e-gc-validator-business
+    question: "What is the module's business rather than the server's?"
+    options:
+      - text: the signature, the issuer, the audience, the scope and the expiry
+        correct: true
+      - the mapping from the identity to a role
+      - the hba line that matched
+      - the connection's encryption
+  - id: e-gc-validator-issuer
+    question: "Which part of the arrangement contacts the issuer?"
+    options:
+      - text: none of the server, since the client is the part that gets the token
+        correct: true
+      - the validator module, on every connection
+      - the postmaster, once at startup
+      - the archiver, which has no client to wait for
+  - id: e-lh-made-of
+    question: "What is a procedural language made of?"
+    options:
+      - text: three functions and a row, of which only the call handler is required
+        correct: true
+      - a parser, a compiler and a runtime, all in one library
+      - a catalogue row and nothing else
+      - an extension script and a validator
+  - id: e-lh-return-type
+    question: "What is the one thing the server checks before trusting a handler?"
+    options:
+      - text: that its return type is the pseudo type that exists for exactly this
+        correct: true
+      - that its library exports a magic block
+      - that it accepts one argument of the internal type
+      - that the role registering it owns the library
+  - id: e-lh-handed
+    question: "What does the server hand a call handler?"
+    options:
+      - text: nothing but the evaluated arguments and the oid of the function being called
+        correct: true
+      - the body of the function and its arguments
+      - the whole catalogue row, copied into the call structure
+      - the text of the statement that called it
+  - id: e-lh-body-where
+    question: "Where does the handler get the body from?"
+    options:
+      - text: out of the function's catalogue row, through the system cache, on every call
+        correct: true
+      - from an argument the server fills in
+      - from the library the language ships in
+      - from a cache the server keeps per language
+  - id: e-lh-source-column
+    question: "What does the source column of a function's row hold for a procedural language?"
+    options:
+      - text: text whose meaning is entirely the language's business
+        correct: true
+      - the compiled form of the body
+      - the symbol name, as it does for a C function
+      - a pointer into the language's own catalogue
+  - id: e-lh-same-columns
+    question: "For a C function, what do those same two columns mean?"
+    options:
+      - text: the symbol and the library
+        correct: true
+      - the body and the language
+      - the source file and the line number
+      - nothing, since a C function uses neither
+  - id: e-lh-owes
+    question: "What does the handler owe the server?"
+    options:
+      - text: a datum of the function's declared return type
+        correct: true
+      - a status code saying whether the body ran
+      - the number of rows it produced
+      - nothing, since the server reads the result from a global
+  - id: e-lh-text-route
+    question: "How does a language that works in text produce that datum?"
+    options:
+      - text: through the return type's input function, which is the same path a client's text value takes
+        correct: true
+      - by casting the string to the type with a cast the language registers
+      - by writing the bytes of the type itself
+      - by returning the string and letting the server convert it
+  - id: e-lh-wrong-string
+    question: "A handler hands back a string the declared return type will not take. Whose complaint is it?"
+    options:
+      - text: the type's, which names the type and the value and says nothing about the language
+        correct: true
+      - the handler's, since it chose the string
+      - the planner's, since the type was declared at creation
+      - the validator's, since it should have caught it
+  - id: e-lh-arg-types
+    question: "How does a handler learn the types of its arguments?"
+    options:
+      - text: from the catalogue row, since the values come from the call and the types come from the row
+        correct: true
+      - from the datums, which carry their type
+      - from the language's own declaration of them
+      - from the client, which sends them with the call
+  - id: e-lh-text-cost
+    question: "What does a language that works in text pay that one working in C types does not?"
+    options:
+      - text: a conversion through the type's output function on every argument of every call
+        correct: true
+      - a catalogue lookup per argument
+      - a copy of the body for every call
+      - a subtransaction per call
+  - id: e-lh-strict
+    question: "What happens when a strict function in such a language is called with a null argument?"
+    options:
+      - text: it returns null and the language is never called
+        correct: true
+      - the handler is called and told the argument is null
+      - the server raises, since a null cannot be converted to text
+      - the validator refuses the call
+  - id: e-lh-nonstrict
+    question: "And when the function is not strict?"
+    options:
+      - text: the handler gets the null and has to decide what it means, per argument, every time
+        correct: true
+      - the server substitutes the type's default
+      - the handler is called once with the nulls removed
+      - the language declares what a null means when it is registered
+  - id: e-lh-strict-where
+    question: "Where does strictness live?"
+    options:
+      - text: on the function, as a flag the server reads before calling anything
+        correct: true
+      - on the language, as a property of its handler
+      - on the argument type
+      - in the handler, which decides for itself
+  - id: e-lh-validator-when
+    question: "When does a validator run, and what is it for?"
+    options:
+      - text: at creation, to move a complaint from the first call to the create
+        correct: true
+      - at every call, to check the body has not changed
+      - at creation and at every call
+      - when the language is registered, to check the handler
+  - id: e-lh-validator-checks
+    question: "What does a validator have to check that nothing checks for it?"
+    options:
+      - text: the access function, and the setting that turns body checking off
+        correct: true
+      - the return type, and the argument count
+      - the language's row, and the library's magic block
+      - the role's privileges on the schema
+  - id: e-lh-validator-restore
+    question: "Why does the setting that turns body checking off matter to a validator?"
+    options:
+      - text: because it is turned off on purpose during a restore, and a validator that ignores it keeps checking bodies then
+        correct: true
+      - because it makes the validator optional
+      - because it is the only way to create a function with a bad body
+      - because the server refuses to load a language while it is off
+  - id: e-lh-no-validator
+    question: "What does a language with no validator do?"
+    options:
+      - text: accepts any body, and the complaint arrives at the first call
+        correct: true
+      - refuses every create, since a body cannot be checked
+      - uses the server's own validator for the SQL language
+      - cannot be registered at all
+  - id: e-lh-inline
+    question: "What does an inline handler get?"
+    options:
+      - text: the text of the block and a flag saying whether the caller has already started a transaction
+        correct: true
+      - the oid of a function created for the block
+      - the arguments of the enclosing statement
+      - nothing, since a block has no arguments
+  - id: e-lh-no-inline
+    question: "What can a language with no inline handler not do?"
+    options:
+      - text: be used in a block at all
+        correct: true
+      - be used in a function that returns a set
+      - be used by a role that is not a superuser
+      - be used inside a transaction block
+  - id: e-lh-trusted
+    question: "What does the trusted keyword mean?"
+    options:
+      - text: that a role which is not a superuser may write functions in this language
+        correct: true
+      - that the server has checked what the language can do
+      - that the language's library is in a directory only root can write
+      - that the handler runs with the privileges of the language's owner
+  - id: e-lh-trusted-check
+    question: "What does the server verify about that claim?"
+    options:
+      - text: nothing, since it is the registering superuser's claim and the server takes it on trust
+        correct: true
+      - that the handler installs no hooks
+      - that the handler does no file input or output
+      - that the language has a validator
+  - id: e-lh-untrusted-grant
+    question: "What does a grant of usage on an untrusted language get?"
+    options:
+      - text: refused, with the reason that the only roles which may use it are the ones that may do anything anyway
+        correct: true
+      - accepted, and the role may then create functions in it
+      - accepted, but only for the duration of the session
+      - refused, because usage is not a privilege a language has
+  - id: e-lh-depends
+    question: "Why can a language not be dropped while a function written in it exists?"
+    options:
+      - text: because every such function depends on the language's row
+        correct: true
+      - because the handler is still loaded in some process
+      - because the body would become unreadable text
+      - because the server cannot tell which functions use it
+  - id: e-lh-mysql-language
+    question: "What does MySQL do with the language clause on a create function statement?"
+    options:
+      - text: records the name as given and checks nothing, so the complaint arrives when the function is called
+        correct: true
+      - refuses any name the build cannot run
+      - checks the name against a catalogue of languages
+      - ignores the clause entirely
+  - id: e-oc-where
+    question: "What makes a bug in a loaded module different from a bug in SQL?"
+    options:
+      - text: it is in the server's process, with the server's privileges, holding the server's memory
+        correct: true
+      - it is harder to find, since there is no stack trace
+      - it affects only the session that loaded the module
+      - it is caught by the server before it can do damage
+  - id: e-oc-standing
+    question: "What stands between such a bug and every other session?"
+    options:
+      - text: only what the module does on purpose
+        correct: true
+      - the backend's own address space, which is private
+      - the transaction, which rolls back whatever the module did
+      - the planner, which refuses a plan with a faulty function in it
+  - id: e-oc-flags
+    question: "What do a cancel, a terminate, a statement timeout and a shutdown have in common?"
+    options:
+      - text: they are all flags, and nothing happens until the backend looks at them
+        correct: true
+      - they all send a signal the kernel delivers to the right place
+      - they all go through the postmaster, which stops the process
+      - they all end the statement at once, in different ways
+  - id: e-oc-cancel-return
+    question: "A function that asks the server to cancel a statement in another backend returns true. What does that say?"
+    options:
+      - text: that the signal was sent, and nothing more
+        correct: true
+      - that the statement has stopped
+      - that the backend has acknowledged the request
+      - that the statement will stop within the timeout
+  - id: e-oc-terminate-spin
+    question: "A backend is in a loop in server side C that never looks at the flags. What does terminating it do?"
+    options:
+      - text: nothing until the loop ends on its own, since the request is deferred rather than ignored
+        correct: true
+      - kills the process at once, losing the uncommitted work
+      - ends the statement and leaves the connection open
+      - restarts the cluster, since a terminate is enforced by the postmaster
+  - id: e-oc-client-end
+    question: "What does the client of such a backend eventually get?"
+    options:
+      - text: its answer, once the loop finishes and the executor reaches its own check
+        correct: true
+      - an error saying the statement was cancelled
+      - nothing, since the connection is dropped
+      - a warning that the request was ignored
+  - id: e-oc-cancellable
+    question: "What makes a long loop in server side C cancellable?"
+    options:
+      - text: one macro in the loop that asks the server whether anybody has asked this backend to stop
+        correct: true
+      - a timeout set in the module's own settings
+      - a signal handler installed from the entry point
+      - a check of the connection, since a dead client means a cancelled statement
+  - id: e-oc-how-often
+    question: "How often does that macro belong in a loop?"
+    options:
+      - text: once per iteration, or once per batch if an iteration is very short
+        correct: true
+      - once before the loop, which covers the whole of it
+      - once per thousand iterations, since more is wasteful
+      - only on the error path
+  - id: e-oc-timeout
+    question: "What is a statement timeout, as far as a module is concerned?"
+    options:
+      - text: a timer whose handler sets the same flag a cancel sets, collected at the same place
+        correct: true
+      - a watchdog that kills the process when the time is up
+      - a limit the planner enforces before the statement runs
+      - a promise the server makes to the client
+  - id: e-oc-timeout-late
+    question: "A one second statement timeout is set against a loop that does not check. When does the error arrive?"
+    options:
+      - text: when the loop ends, which may be any amount of time later
+        correct: true
+      - after one second, since the timer is enforced by the postmaster
+      - never, since the timeout is cleared by the loop
+      - after the server's own grace period of five seconds
+  - id: e-oc-setting-cannot
+    question: "What is the general rule about a setting and a module that does not cooperate?"
+    options:
+      - text: a setting cannot protect a cluster from such a module, since inside the server there is no enforcement, only convention
+        correct: true
+      - a setting protects the cluster, since the server checks it
+      - a setting protects the cluster only if the module declares it
+      - a setting is enforced for C and advisory for other languages
+  - id: e-oc-static-scope
+    question: "What is the scope of a static variable in a module?"
+    options:
+      - text: per process and per session
+        correct: true
+      - per transaction
+      - per statement
+      - per database, since the library is loaded once
+  - id: e-oc-static-reset
+    question: "What in the server resets such a variable?"
+    options:
+      - text: nothing, which includes a rollback and a reset of the session
+        correct: true
+      - a rollback, since it is part of the transaction
+      - the statement that resets a session for a connection pool
+      - the end of every statement
+  - id: e-oc-discard
+    question: "Why does the statement a connection pool uses to reset a session not help?"
+    options:
+      - text: because it frees plans and temporary tables and resets settings, which are all things the server knows about, and a static in a shared library is not one of them
+        correct: true
+      - because it only runs at the start of a session
+      - because it needs a superuser
+      - because it resets the variable to the last value it was set to
+  - id: e-oc-cure
+    question: "What is the one cure for a session wedged by a module's own state?"
+    options:
+      - text: a new connection, which is a new process, so the state starts again from its initial values
+        correct: true
+      - a rollback of the transaction that failed
+      - a reload of the configuration
+      - unloading the module from that session
+  - id: e-oc-pool
+    question: "What does that make a wedged session, for a pooled application?"
+    options:
+      - text: a connection to throw away rather than return to the pool
+        correct: true
+      - a connection to reset and reuse
+      - a connection to keep open and watch
+      - a reason to restart the cluster
+  - id: e-oc-restore
+    question: "Where does the code that restores a module's state belong?"
+    options:
+      - text: in a block that runs on the way out, whether the work finished or raised
+        correct: true
+      - at the end of the happy path, which is where the work finishes
+      - in the module's entry point, which runs once per process
+      - in a signal handler, which runs whatever happens
+  - id: e-oc-last-line
+    question: "What is true of a module whose cleanup is the last line of its happy path?"
+    options:
+      - text: it works until the first error
+        correct: true
+      - it works, since an error rolls back the transaction
+      - it leaks memory but keeps its state consistent
+      - it cannot be compiled, since the compiler checks the error path
+  - id: e-oc-try-finally
+    question: "What are the two macros that put a module's state back whatever happens?"
+    options:
+      - text: a setjmp and a longjmp with the server's error stack around them, where the second block runs on the way out either way
+        correct: true
+      - a lock and an unlock around the critical section
+      - a subtransaction start and a subtransaction commit
+      - a signal block and a signal unblock
+  - id: e-oc-error-propagates
+    question: "What happens to the error when such a block is used?"
+    options:
+      - text: it still propagates, and the only change is that the module's own state is consistent on the way past
+        correct: true
+      - it is swallowed, which is the point of the block
+      - it is turned into a warning
+      - it is raised again at the end of the statement
+  - id: e-oc-fn-extra
+    question: "What belongs in the function manager's spare pointer?"
+    options:
+      - text: what does not change while the query runs
+        correct: true
+      - the answer for the row being computed
+      - a cache of answers keyed by the argument
+      - anything the function wants to keep between statements
+  - id: e-oc-fn-extra-bug
+    question: "What happens when an answer that depends on an argument is kept there?"
+    options:
+      - text: the right answer on the first row of every query and the wrong one on the rest
+        correct: true
+      - the wrong answer on every row
+      - an error on the second row
+      - a right answer, since the pointer is reset per row
+  - id: e-oc-fn-extra-ship
+    question: "Why is that the easiest kind of bug to ship?"
+    options:
+      - text: because nothing fails, nothing is logged, and a test over one row of one expression passes
+        correct: true
+      - because the compiler cannot see it
+      - because it only happens under load
+      - because it depends on the planner's choice of plan
+  - id: e-oc-fn-extra-scope
+    question: "A test calls the same broken function twice in one statement and gets two right answers. Why?"
+    options:
+      - text: because the structure is per function per expression, and two calls are two expressions
+        correct: true
+      - because the cache is reset between calls
+      - because the planner inlined one of them
+      - because the second call was given a fresh context
+  - id: e-oc-leak
+    question: "What is a leak in server side C?"
+    options:
+      - text: an allocation in a context whose lifetime is longer than the thing it was for
+        correct: true
+      - a pointer that goes out of scope without a free
+      - an allocation the server could not account for
+      - any allocation that is never freed
+  - id: e-oc-leak-cure
+    question: "What is the cure for such a leak?"
+    options:
+      - text: allocate in the context the server already resets
+        correct: true
+      - free every allocation on the way out
+      - allocate in a context of your own and never delete it
+      - reduce the size of each allocation
+  - id: e-oc-leak-watch
+    question: "Where can a leak in the longest lived context be watched from?"
+    options:
+      - text: from SQL, in the view of the backend's memory contexts
+        correct: true
+      - in the log, which records every allocation
+      - in the statistics view, as a memory column
+      - nowhere, until the backend is killed
+  - id: e-oc-leak-session
+    question: "What brings the longest lived context back to its baseline?"
+    options:
+      - text: a new session, since that is a new process
+        correct: true
+      - the end of the statement
+      - a rollback
+      - a reset of the session
+  - id: e-oc-pgxs-warnings
+    question: "Where do a module's twenty two warning options come from?"
+    options:
+      - text: the server's own flags, which PGXS puts into every module built against it
+        correct: true
+      - the module's makefile, which lists them
+      - the compiler's defaults
+      - the header, which sets them with a pragma
+  - id: e-oc-pgxs-errors
+    question: "Three of those options are errors rather than warnings. What does the middle one catch?"
+    options:
+      - text: a call to a function with no declaration, which is exactly how a module ends up passing the wrong arguments to something in the server
+        correct: true
+      - an unused variable, which is a sign of dead code
+      - a missing return, which leaves the result undefined
+      - a shadowed variable, which hides a server global
+  - id: e-oc-regress-line
+    question: "What does one line in the makefile give a module?"
+    options:
+      - text: the server's own test runner, with a directory of SQL and a directory of expected output
+        correct: true
+      - a build that runs the tests before installing
+      - a coverage report
+      - a cluster of its own for the tests to run against
+  - id: e-oc-regress-cluster
+    question: "What does that test runner need?"
+    options:
+      - text: a cluster that is already up, which it is pointed at through the environment
+        correct: true
+      - a cluster of its own, which it starts and stops
+      - nothing, since it runs the SQL in a process of its own
+      - the module to be loaded as a preload library
+  - id: e-oc-judgement
+    question: "Where does the judgement in a regression suite live?"
+    options:
+      - text: in the expected output, which is written by a person
+        correct: true
+      - in the test script, which chooses the statements
+      - in the comparison program, which knows what to ignore
+      - in the makefile, which decides which tests run
+  - id: e-oc-fail-files
+    question: "What does a failing run leave on disk?"
+    options:
+      - text: a diff and a summary
+        correct: true
+      - a core file and a log
+      - the expected output, rewritten with what happened
+      - nothing, since the exit status is the result
+  - id: e-oc-pass-diff
+    question: "What happens to the diff when a run passes?"
+    options:
+      - text: it is deleted, which is worth knowing because a stale diff sends somebody hunting for a bug that was fixed yesterday
+        correct: true
+      - it is kept, empty, as a record of the run
+      - it is moved into the results directory
+      - it is appended to the summary
+  - id: e-oc-exit-status
+    question: "Who reads the exit status and who reads the summary?"
+    options:
+      - text: a continuous integration system reads the status and a person reads the summary
+        correct: true
+      - both are for the person, since the status is printed
+      - the status is for the server and the summary for the module
+      - neither matters once the diff exists
+  - id: e-oc-four-costs
+    question: "Why can none of the four costs in this lesson arise in the other two engines?"
+    options:
+      - text: because neither has a way for your code to run inside the server
+        correct: true
+      - because both check a module before loading it
+      - because both run modules in a process of their own
+      - because both forbid loops in stored code
+  - id: e-oc-mysql-loop
+    question: "Why can a loop in a MySQL stored routine always be interrupted?"
+    options:
+      - text: because the server is executing it statement by statement, so it looks at its own flags between statements
+        correct: true
+      - because the server runs it with a timeout it enforces
+      - because every loop there is rewritten as a set operation
+      - because the routine runs in a thread the server can kill
+  - id: e-oc-mysql-sleep
+    question: "What does a kill of a sleeping statement in that engine produce?"
+    options:
+      - text: the sleep's own result rather than an error, because it reports an interruption by returning one
+        correct: true
+      - an error saying the query was interrupted
+      - nothing, since a sleep cannot be interrupted
+      - a warning and the full sleep
+  - id: e-oc-sqlite-cost
+    question: "Where does the cost of a bad C function go in SQLite?"
+    options:
+      - text: nowhere, because the library runs in your own program, so a loop that will not stop and a leak and a crash are all your application's
+        correct: true
+      - into the database file, which records the failure
+      - into the connection, which is closed and reopened
+      - into a helper process the library starts
+  - id: e-oc-sqlite-check
+    question: "What does SQLite offer in place of checksums and a write ahead log for asking whether the file is still sound?"
+    options:
+      - text: two integrity checks, of which the second skips the index to row cross check
+        correct: true
+      - a repair command that rewrites the file
+      - a checksum column on every table
+      - nothing, since the file is checked on every open
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds its own C against the server headers, installs it as root into the directory the server reads, uses it, and takes it out again on the way through, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Name every object of your own with the prefix the module uses and drop anything an earlier run left before you start. A library has to live where the server process can read it, which is a directory owned by root, so the install and the uninstall are both privileged commands and the uninstall is the last thing each task does. Many of the readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. Two of the readings are timings that are different on every run, which are the milliseconds a test took and the pid of a process, so each of those is either masked or turned into a comparison. The third task needs a cluster of your own, because a module that defines a setting of the strictest context cannot be loaded by a session and because the course cluster log is not yours to read; start it on a port of its own with a socket directory you can write to, and stop it and remove it on the way out. The last reading of each file is the count or the missing file that proves nothing was left behind.
+  tasks:
+    - id: p-spc-hooks
+      title: A hook, and SQL from C
+      goal: |
+        Work in `/home/learner/lab/exam-m53/one`. The folder holds `obh.c`, which counts what the server does by installing three hooks, and `obs.c`, which runs SQL from C through the server programming interface, and a makefile that names both. Nothing is built for you.
+
+        Record in `build.txt` the line count of the hooks module, then the lines that name a hook type or assign one, then how many lines mention the value the hooks were found at, then the line its entry point begins on, then the line count of the other module and how many entry points it declares, then the lines that quote an identifier or copy a string out of the interface or keep a plan or connect in the other mode, then how many lines make printed and how many of them were warnings or errors, then how many files the install put in place and the mode and owner of both libraries.
+
+        Record in `hooks.txt` the three preload settings with their context and whether a restart is pending, then a session that loads the module by hand and what the counters say after one statement, then what the same kind of session says after three more statements of three kinds, then what a fresh session says, then how many functions name either library.
+
+        Record in `spi.txt` the count of a five row table taken through the interface, then the same for a table whose name is a statement in itself and the proof that table is still there, then what the result looked like rather than what was in it, then a count with the value passed as a parameter, then a plan prepared once and used three times in one session and once in a new one, then the refusal a write gets under the read only flag and the row it writes without it, then a procedure that commits between its statements called outside a transaction block and then inside one, then how many rows are in the table at the end.
+
+        Record in `clean.txt` how many functions name either library and how many tables of yours are left, then the two missing libraries that prove the install was undone.
+      folder: /home/learner/lab/exam-m53/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m53/one
+        cd /home/learner/lab/exam-m53/one
+        rm -f build.txt hooks.txt spi.txt clean.txt
+        rm -f Makefile make.log install.log obh.c obh.so obh.o obh.bc obs.c obs.so obs.o obs.bc
+        sudo rm -f /usr/lib/postgresql/18/lib/obh.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obh
+        sudo rm -f /usr/lib/postgresql/18/lib/obs.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obs
+        rm -f logs.txt counts.txt one.log two.log batch.log
+        psql -w -X -q -d learner -c "drop table if exists obs_t cascade" -c "drop function if exists obh_counts()" -c "drop function if exists obs_count(text)" -c "drop function if exists obs_describe(text)" -c "drop function if exists obs_count_args(text, int)" -c "drop function if exists obs_plan(int)" -c "drop function if exists obs_insert(int, boolean)" -c "drop procedure if exists obs_batch(int)" > /dev/null 2>&1
+        cat > obh.c <<'XEH1'
+        /* obh -- a module that counts what the server does, by installing three hooks. */
+        #include "postgres.h"
+
+        #include "executor/executor.h"
+        #include "fmgr.h"
+        #include "miscadmin.h"
+        #include "optimizer/planner.h"
+        #include "tcop/utility.h"
+        #include "utils/builtins.h"
+
+        PG_MODULE_MAGIC;
+
+        /* the hook pointers as we found them, so the next module in the chain still runs */
+        static ExecutorEnd_hook_type prev_ExecutorEnd = NULL;
+        static planner_hook_type prev_planner = NULL;
+        static ProcessUtility_hook_type prev_ProcessUtility = NULL;
+
+        /* three counters, private to this backend */
+        static int64 obh_executed = 0;
+        static int64 obh_planned = 0;
+        static int64 obh_utility = 0;
+
+        static void
+        obh_ExecutorEnd(QueryDesc *queryDesc)
+        {
+        	obh_executed++;
+        	if (prev_ExecutorEnd)
+        		prev_ExecutorEnd(queryDesc);
+        	else
+        		standard_ExecutorEnd(queryDesc);
+        }
+
+        static PlannedStmt *
+        obh_planner(Query *parse, const char *query_string, int cursorOptions,
+        			ParamListInfo boundParams)
+        {
+        	obh_planned++;
+        	if (prev_planner)
+        		return prev_planner(parse, query_string, cursorOptions, boundParams);
+        	return standard_planner(parse, query_string, cursorOptions, boundParams);
+        }
+
+        static void
+        obh_ProcessUtility(PlannedStmt *pstmt, const char *queryString,
+        				   bool readOnlyTree, ProcessUtilityContext context,
+        				   ParamListInfo params, QueryEnvironment *queryEnv,
+        				   DestReceiver *dest, QueryCompletion *qc)
+        {
+        	obh_utility++;
+        	if (prev_ProcessUtility)
+        		prev_ProcessUtility(pstmt, queryString, readOnlyTree, context,
+        							params, queryEnv, dest, qc);
+        	else
+        		standard_ProcessUtility(pstmt, queryString, readOnlyTree, context,
+        								params, queryEnv, dest, qc);
+        }
+
+        void
+        _PG_init(void)
+        {
+        	ereport(LOG, (errmsg("obh: loaded into process %d", MyProcPid)));
+
+        	prev_ExecutorEnd = ExecutorEnd_hook;
+        	ExecutorEnd_hook = obh_ExecutorEnd;
+
+        	prev_planner = planner_hook;
+        	planner_hook = obh_planner;
+
+        	prev_ProcessUtility = ProcessUtility_hook;
+        	ProcessUtility_hook = obh_ProcessUtility;
+        }
+
+        PG_FUNCTION_INFO_V1(obh_counts);
+
+        Datum
+        obh_counts(PG_FUNCTION_ARGS)
+        {
+        	char		buf[64];
+
+        	snprintf(buf, sizeof(buf), "%lld %lld %lld",
+        			 (long long) obh_executed, (long long) obh_planned,
+        			 (long long) obh_utility);
+        	PG_RETURN_TEXT_P(cstring_to_text(buf));
+        }
+        XEH1
+        cat > obs.c <<'XES1'
+        /* obs -- running SQL from C with the server programming interface. */
+        #include "postgres.h"
+
+        #include "catalog/pg_type.h"
+        #include "executor/spi.h"
+        #include "fmgr.h"
+        #include "nodes/parsenodes.h"
+        #include "utils/builtins.h"
+
+        PG_MODULE_MAGIC;
+
+        /*
+         * The smallest useful SPI function: connect, run one query, read one value
+         * out of the one row it returned, disconnect.
+         */
+        PG_FUNCTION_INFO_V1(obs_count);
+
+        Datum
+        obs_count(PG_FUNCTION_ARGS)
+        {
+        	char	   *name = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	char	   *sql;
+        	int			ret;
+        	bool		isnull;
+        	int64		n;
+
+        	SPI_connect();
+
+        	sql = psprintf("select count(*) from %s", quote_identifier(name));
+        	ret = SPI_execute(sql, true, 0);
+
+        	if (ret != SPI_OK_SELECT)
+        		ereport(ERROR,
+        				(errmsg("obs_count: expected a select, got %s",
+        						SPI_result_code_string(ret))));
+
+        	n = DatumGetInt64(SPI_getbinval(SPI_tuptable->vals[0],
+        									SPI_tuptable->tupdesc, 1, &isnull));
+
+        	SPI_finish();
+
+        	PG_RETURN_INT64(n);
+        }
+
+        /*
+         * What the result looks like, rather than what is in it.  The string is built
+         * while SPI is connected, so it has to be copied with SPI_palloc to survive
+         * SPI_finish, which frees everything allocated in between.
+         */
+        PG_FUNCTION_INFO_V1(obs_describe);
+
+        Datum
+        obs_describe(PG_FUNCTION_ARGS)
+        {
+        	char	   *name = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	char	   *sql;
+        	char	   *desc;
+        	char	   *out;
+
+        	SPI_connect();
+
+        	sql = psprintf("select * from %s", quote_identifier(name));
+        	SPI_execute(sql, true, 1);
+
+        	desc = psprintf("%d columns, first is %s of type %s, %lu rows fetched",
+        					SPI_tuptable->tupdesc->natts,
+        					SPI_fname(SPI_tuptable->tupdesc, 1),
+        					SPI_gettype(SPI_tuptable->tupdesc, 1),
+        					(unsigned long) SPI_processed);
+
+        	out = (char *) SPI_palloc(strlen(desc) + 1);
+        	strcpy(out, desc);
+
+        	SPI_finish();
+
+        	PG_RETURN_TEXT_P(cstring_to_text(out));
+        }
+
+        /* The same count, with the value passed as a parameter instead of pasted in. */
+        PG_FUNCTION_INFO_V1(obs_count_args);
+
+        Datum
+        obs_count_args(PG_FUNCTION_ARGS)
+        {
+        	char	   *name = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	Oid			argtypes[1] = {INT4OID};
+        	Datum		values[1];
+        	char	   *sql;
+        	bool		isnull;
+        	int64		n;
+
+        	values[0] = Int32GetDatum(PG_GETARG_INT32(1));
+
+        	SPI_connect();
+
+        	sql = psprintf("select count(*) from %s where a >= $1",
+        				   quote_identifier(name));
+        	SPI_execute_with_args(sql, 1, argtypes, values, NULL, true, 0);
+
+        	n = DatumGetInt64(SPI_getbinval(SPI_tuptable->vals[0],
+        									SPI_tuptable->tupdesc, 1, &isnull));
+
+        	SPI_finish();
+
+        	PG_RETURN_INT64(n);
+        }
+
+        /*
+         * A plan prepared once and kept for the life of the process.  SPI_keepplan
+         * moves the plan out of the memory SPI_finish frees; the static variables are
+         * this backend's, like every static variable in a module.
+         */
+        static SPIPlanPtr obs_saved_plan = NULL;
+        static int64 obs_plan_uses = 0;
+
+        PG_FUNCTION_INFO_V1(obs_plan);
+
+        Datum
+        obs_plan(PG_FUNCTION_ARGS)
+        {
+        	Datum		values[1];
+        	bool		isnull;
+        	int64		n;
+        	char	   *desc;
+        	char	   *out;
+
+        	values[0] = Int32GetDatum(PG_GETARG_INT32(0));
+
+        	SPI_connect();
+
+        	if (obs_saved_plan == NULL)
+        	{
+        		Oid			argtypes[1] = {INT4OID};
+        		SPIPlanPtr	plan;
+
+        		plan = SPI_prepare("select count(*) from obs_t where a >= $1",
+        						   1, argtypes);
+        		if (plan == NULL)
+        			ereport(ERROR, (errmsg("obs_plan: could not prepare")));
+        		if (SPI_keepplan(plan) != 0)
+        			ereport(ERROR, (errmsg("obs_plan: could not keep the plan")));
+        		obs_saved_plan = plan;
+        	}
+
+        	obs_plan_uses++;
+        	SPI_execute_plan(obs_saved_plan, values, NULL, true, 0);
+
+        	n = DatumGetInt64(SPI_getbinval(SPI_tuptable->vals[0],
+        									SPI_tuptable->tupdesc, 1, &isnull));
+
+        	desc = psprintf("%lld rows, one plan used %lld times, still valid: %s",
+        					(long long) n, (long long) obs_plan_uses,
+        					SPI_plan_is_valid(obs_saved_plan) ? "yes" : "no");
+        	out = (char *) SPI_palloc(strlen(desc) + 1);
+        	strcpy(out, desc);
+
+        	SPI_finish();
+
+        	PG_RETURN_TEXT_P(cstring_to_text(out));
+        }
+
+        /* A write through SPI, with the read only flag left to the caller. */
+        PG_FUNCTION_INFO_V1(obs_insert);
+
+        Datum
+        obs_insert(PG_FUNCTION_ARGS)
+        {
+        	int32		a = PG_GETARG_INT32(0);
+        	bool		read_only = PG_GETARG_BOOL(1);
+        	char	   *sql;
+        	int			ret;
+        	int64		n;
+
+        	SPI_connect();
+
+        	sql = psprintf("insert into obs_t values (%d)", a);
+        	ret = SPI_execute(sql, read_only, 0);
+
+        	if (ret != SPI_OK_INSERT)
+        		ereport(ERROR,
+        				(errmsg("obs_insert: expected an insert, got %s",
+        						SPI_result_code_string(ret))));
+
+        	n = SPI_processed;
+
+        	SPI_finish();
+
+        	PG_RETURN_INT64(n);
+        }
+
+        /*
+         * A procedure that commits between its statements.  SPI will only allow that
+         * if it was connected in non atomic mode, which is only right if the caller
+         * is a CALL that is not inside a transaction block of its own.
+         */
+        PG_FUNCTION_INFO_V1(obs_batch);
+
+        Datum
+        obs_batch(PG_FUNCTION_ARGS)
+        {
+        	int32		rows = PG_GETARG_INT32(0);
+        	bool		nonatomic;
+        	int32		i;
+
+        	nonatomic = fcinfo->context != NULL &&
+        		IsA(fcinfo->context, CallContext) &&
+        		!((CallContext *) fcinfo->context)->atomic;
+
+        	SPI_connect_ext(nonatomic ? SPI_OPT_NONATOMIC : 0);
+
+        	for (i = 1; i <= rows; i++)
+        	{
+        		char	   *sql = psprintf("insert into obs_t values (%d)", 1000 + i);
+
+        		SPI_execute(sql, false, 0);
+        		SPI_commit();
+        	}
+
+        	SPI_finish();
+
+        	PG_RETURN_VOID();
+        }
+        XES1
+        cat > Makefile <<'XEMK1'
+        MODULES = obh obs
+        PG_CONFIG = pg_config
+        PGXS := $(shell $(PG_CONFIG) --pgxs)
+        include $(PGXS)
+        XEMK1
+      hints:
+        - 'A module is opened once per process, so a counter in it counts what that one connection did.'
+        - 'Every hook a module installs should save the value it found and call it, or every module loaded before it stops running.'
+        - 'A name from outside goes into the statement through the function that quotes an identifier, and a value goes in as a parameter.'
+        - 'A string built while the interface is connected has to be copied out, because the disconnect frees everything allocated in between.'
+      checks:
+        - name: "The two modules, and the build"
+          run: cd /home/learner/lab/exam-m53/one && test -s build.txt && cat build.txt
+          expect: |
+            84
+            14:static ExecutorEnd_hook_type prev_ExecutorEnd = NULL;
+            15:static planner_hook_type prev_planner = NULL;
+            16:static ProcessUtility_hook_type prev_ProcessUtility = NULL;
+            64:	ExecutorEnd_hook = obh_ExecutorEnd;
+            67:	planner_hook = obh_planner;
+            70:	ProcessUtility_hook = obh_ProcessUtility;
+            12
+            59:_PG_init(void)
+            222
+            6
+            29:	sql = psprintf("select count(*) from %s", quote_identifier(name));
+            47: * while SPI is connected, so it has to be copied with SPI_palloc to survive
+            62:	sql = psprintf("select * from %s", quote_identifier(name));
+            71:	out = (char *) SPI_palloc(strlen(desc) + 1);
+            97:				   quote_identifier(name));
+            109: * A plan prepared once and kept for the life of the process.  SPI_keepplan
+            140:		if (SPI_keepplan(plan) != 0)
+            154:	out = (char *) SPI_palloc(strlen(desc) + 1);
+            209:	SPI_connect_ext(nonatomic ? SPI_OPT_NONATOMIC : 0);
+            6
+            0
+            3
+            755 root:root
+            755 root:root
+        - name: "Three hooks, and what they counted"
+          run: cd /home/learner/lab/exam-m53/one && test -s hooks.txt && cat hooks.txt
+          expect: |
+            local_preload_libraries||user|f
+            session_preload_libraries||superuser|f
+            shared_preload_libraries||postmaster|f
+            LOAD
+            1 2 0
+            2 3 1
+            0 0 0
+            1
+        - name: "SQL from C"
+          run: cd /home/learner/lab/exam-m53/one && test -s spi.txt && cat spi.txt
+          expect: |
+            5
+            1
+            5
+            1 columns, first is a of type int4, 1 rows fetched
+            3
+            5 rows, one plan used 1 times, still valid: yes
+            5 rows, one plan used 2 times, still valid: yes
+            5 rows, one plan used 3 times, still valid: yes
+            5 rows, one plan used 1 times, still valid: yes
+            ERROR:  INSERT is not allowed in a non-volatile function
+            CONTEXT:  SQL statement "insert into obs_t values (42)"
+            1
+            CALL
+            BEGIN
+            ERROR:  invalid transaction termination
+            ROLLBACK
+            8
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m53/one && test -s clean.txt && cat clean.txt
+          expect: |
+            0
+            0
+            ls: cannot access '/usr/lib/postgresql/18/lib/obh.so': No such file or directory
+            ls: cannot access '/usr/lib/postgresql/18/lib/obs.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m53/one
+        grep -c "" obh.c > build.txt
+        grep -n "_hook_type\|_hook =" obh.c >> build.txt
+        grep -c "prev_" obh.c >> build.txt
+        grep -n "_PG_init" obh.c >> build.txt
+        grep -c "" obs.c >> build.txt
+        grep -c "PG_FUNCTION_INFO_V1" obs.c >> build.txt
+        grep -n "quote_identifier\|SPI_palloc\|SPI_keepplan\|SPI_connect_ext" obs.c >> build.txt
+        make > make.log 2>&1
+        grep -c "" make.log >> build.txt
+        grep -c -i -E "warning:|error:" make.log >> build.txt
+        sudo make install > install.log 2>&1
+        grep -c "install -c" install.log >> build.txt
+        stat -c '%a %U:%G' /usr/lib/postgresql/18/lib/obh.so /usr/lib/postgresql/18/lib/obs.so >> build.txt
+        Q="psql -w -X -d learner"
+        $Q -tAc "select name, setting, context, pending_restart from pg_settings where name like '%preload_libraries' order by name" > hooks.txt
+        $Q -q -c "create function obh_counts() returns text as 'obh', 'obh_counts' language c" > /dev/null
+        $Q -tAc "load 'obh'" -c "select 1 as one" -c "select obh_counts() as executed_planned_utility" > one.log 2>&1
+        grep -v "^1$" one.log >> hooks.txt
+        $Q -tAc "load 'obh'" -c "select 2 as two" -c "select 3 as three" -c "create temp table t (a int)" -c "select obh_counts() as executed_planned_utility" > two.log 2>&1
+        tail -1 two.log >> hooks.txt
+        $Q -tAc "select obh_counts() as a_fresh_session_loads_it_too" >> hooks.txt
+        $Q -tAc "select count(*) as functions_naming_the_libraries from pg_proc where probin in ('obh', 'obs')" >> hooks.txt
+        $Q -q -c "create function obs_count(text) returns bigint as 'obs', 'obs_count' language c strict" -c "create function obs_describe(text) returns text as 'obs', 'obs_describe' language c strict" -c "create function obs_count_args(text, int) returns bigint as 'obs', 'obs_count_args' language c strict" -c "create function obs_plan(int) returns text as 'obs', 'obs_plan' language c strict" -c "create function obs_insert(int, boolean) returns bigint as 'obs', 'obs_insert' language c strict" > /dev/null
+        $Q -q -c "create table obs_t (a int)" -c "insert into obs_t select generate_series(1, 5)" > /dev/null
+        $Q -q -c 'create table "obs t; drop table obs_t" (a int)' -c 'insert into "obs t; drop table obs_t" values (7)' > /dev/null
+        $Q -tAc "select obs_count('obs_t') as rows" > spi.txt
+        $Q -tAc "select obs_count('obs t; drop table obs_t') as rows_in_the_ridiculous_name" >> spi.txt
+        $Q -tAc "select count(*) as the_table_is_still_there from obs_t" >> spi.txt
+        $Q -tAc "select obs_describe('obs_t') as described" >> spi.txt
+        $Q -tAc "select obs_count_args('obs_t', 3) as at_least_three" >> spi.txt
+        $Q -tAc "select obs_plan(1) as first" -c "select obs_plan(1) as second" -c "select obs_plan(1) as third" >> spi.txt
+        $Q -tAc "select obs_plan(1) as in_a_new_session" >> spi.txt
+        $Q -c "select obs_insert(42, true) as read_only" >> spi.txt 2>&1
+        $Q -tAc "select obs_insert(42, false) as inserted" >> spi.txt
+        $Q -q -c "create procedure obs_batch(int) language c as 'obs', 'obs_batch'" > /dev/null
+        $Q -c "call obs_batch(2)" > batch.log 2>&1
+        cat batch.log >> spi.txt
+        $Q -c "begin" -c "call obs_batch(2)" -c "rollback" >> spi.txt 2>&1
+        $Q -tAc "select count(*) as rows_now from obs_t" >> spi.txt
+        $Q -q -c "drop table obs_t" -c 'drop table "obs t; drop table obs_t"' -c "drop function obs_count(text)" -c "drop function obs_describe(text)" -c "drop function obs_count_args(text, int)" -c "drop function obs_plan(int)" -c "drop function obs_insert(int, boolean)" -c "drop procedure obs_batch(int)" -c "drop function obh_counts()" > /dev/null
+        $Q -tAc "select count(*) as functions_left from pg_proc where probin in ('obh', 'obs')" > clean.txt
+        $Q -tAc "select count(*) as tables_left from pg_class where relname like 'obs%'" >> clean.txt
+        sudo make uninstall > /dev/null 2>&1; ls -1 /usr/lib/postgresql/18/lib/obh.so /usr/lib/postgresql/18/lib/obs.so >> clean.txt 2>&1; sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obh /usr/lib/postgresql/18/lib/bitcode/obs > /dev/null 2>&1
+    - id: p-spc-cost
+      title: Contexts, reports, and what a bug costs
+      goal: |
+        Work in `/home/learner/lab/exam-m53/two`. The folder holds `obm.c`, which allocates and reports and catches, and `obc.c`, which is eight entry points of which four are deliberately wrong, and a makefile that names both. Nothing is built for you.
+
+        Record in `contexts.txt` the line count of the first module, then the lines that create a context and the lines that switch or delete one, then the lines that use the function manager spare pointer or its context, then the line count of the second module and its four static variables, then how many lines make printed and how many were warnings, then the install count and the mode and owner of both libraries, then how many functions name either library, then which context a function runs in, then the bytes a context of its own built and how many contexts of that name are left, then a context that outlives the call with four columns of its row, then two thousand allocations in it with the two readings that show where the memory went, then the context freed with the count and what a second free says, then the per call counter over five rows and twice in one statement over three rows and once in a new query.
+
+        Record in `reports.txt` the two settings that decide where a report goes, then a report at notice and at warning and at error with the detail and the hint of each, then the refusal a level nobody has heard of gets, then the same error in verbose mode with the code the module made up and the line it came from, then the same error caught by a handler that names that code, then an error whose context line came from a callback, then four readings of a statement run and caught inside C, of which two are errors and one is the proof the session is still fine.
+
+        Record in `costs.txt` one clean call with what the module says about itself, then four statements in one session where the second is asked to fail and the fourth is refused, then the same with a reset of the session, then the same inside a transaction that rolls back, then what a new session says, then the same four statements against the function that puts its flag back whatever happens, then the cached and the plain function over three rows and the cached one twice in one statement, then the longest lived context before and after four thousand allocations and in a new session.
+
+        Record in `clean.txt` how many functions name either library and how many contexts of yours are left, then the two missing libraries.
+      folder: /home/learner/lab/exam-m53/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m53/two
+        cd /home/learner/lab/exam-m53/two
+        rm -f contexts.txt reports.txt costs.txt clean.txt
+        rm -f Makefile make.log install.log obm.c obm.so obm.o obm.bc obc.c obc.so obc.o obc.bc
+        sudo rm -f /usr/lib/postgresql/18/lib/obm.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obm
+        sudo rm -f /usr/lib/postgresql/18/lib/obc.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obc
+        rm -f said.log try.log
+        psql -w -X -q -d learner -c "drop function if exists obm_where()" -c "drop function if exists obm_keep(int)" -c "drop function if exists obm_free()" -c "drop function if exists obm_scratch(int)" -c "drop function if exists obm_cache()" -c "drop function if exists obm_say(text)" -c "drop function if exists obm_context(text)" -c "drop function if exists obc_cached(int)" -c "drop function if exists obc_fresh(int)" -c "drop function if exists obc_work()" -c "drop function if exists obc_work_safe()" -c "drop function if exists obc_state()" -c "drop function if exists obc_grow(int)" > /dev/null 2>&1
+        cat > obm.c <<'XEM2'
+        #include "postgres.h"
+
+        #include "access/xact.h"
+        #include "executor/spi.h"
+        #include "fmgr.h"
+        #include "nodes/memnodes.h"
+        #include "utils/builtins.h"
+        #include "utils/elog.h"
+        #include "utils/memutils.h"
+
+        PG_MODULE_MAGIC;
+
+        /*
+         * obm_where: which memory context is current while a function runs, and
+         * what the context above it is called.
+         */
+        PG_FUNCTION_INFO_V1(obm_where);
+
+        Datum
+        obm_where(PG_FUNCTION_ARGS)
+        {
+        	MemoryContext me = CurrentMemoryContext;
+        	const char *up = me->parent ? me->parent->name : "nothing";
+        	char	   *s = psprintf("%s, inside %s", me->name, up);
+
+        	PG_RETURN_TEXT_P(cstring_to_text(s));
+        }
+
+        /*
+         * obm_keep: a context of our own, created once per process under the
+         * longest lived context there is, and never reset.
+         */
+        static MemoryContext obm_ctx = NULL;
+
+        PG_FUNCTION_INFO_V1(obm_keep);
+
+        Datum
+        obm_keep(PG_FUNCTION_ARGS)
+        {
+        	int32		bytes = PG_GETARG_INT32(0);
+        	MemoryContext old;
+
+        	if (obm_ctx == NULL)
+        		obm_ctx = AllocSetContextCreate(TopMemoryContext,
+        										"obm kept",
+        										ALLOCSET_SMALL_SIZES);
+
+        	old = MemoryContextSwitchTo(obm_ctx);
+        	(void) palloc0(bytes);
+        	MemoryContextSwitchTo(old);
+
+        	PG_RETURN_TEXT_P(cstring_to_text("allocated in obm kept"));
+        }
+
+        /*
+         * obm_free: one call frees everything in that context at once.
+         */
+        PG_FUNCTION_INFO_V1(obm_free);
+
+        Datum
+        obm_free(PG_FUNCTION_ARGS)
+        {
+        	if (obm_ctx == NULL)
+        		PG_RETURN_BOOL(false);
+
+        	MemoryContextDelete(obm_ctx);
+        	obm_ctx = NULL;
+        	PG_RETURN_BOOL(true);
+        }
+
+        /*
+         * obm_scratch: the ordinary pattern. A context for the duration of one
+         * call, everything allocated in it, one delete at the end.
+         */
+        PG_FUNCTION_INFO_V1(obm_scratch);
+
+        Datum
+        obm_scratch(PG_FUNCTION_ARGS)
+        {
+        	int32		rows = PG_GETARG_INT32(0);
+        	MemoryContext ctx;
+        	MemoryContext old;
+        	int64		total = 0;
+        	int32		i;
+
+        	ctx = AllocSetContextCreate(CurrentMemoryContext,
+        								"obm scratch",
+        								ALLOCSET_SMALL_SIZES);
+        	old = MemoryContextSwitchTo(ctx);
+
+        	for (i = 1; i <= rows; i++)
+        	{
+        		char	   *s = psprintf("row %d of %d", i, rows);
+
+        		total += strlen(s);
+        	}
+
+        	MemoryContextSwitchTo(old);
+        	MemoryContextDelete(ctx);
+
+        	PG_RETURN_INT64(total);
+        }
+
+        /*
+         * obm_cache: state in the context the function manager keeps for one
+         * function in one plan.
+         */
+        PG_FUNCTION_INFO_V1(obm_cache);
+
+        Datum
+        obm_cache(PG_FUNCTION_ARGS)
+        {
+        	int64	   *calls = (int64 *) fcinfo->flinfo->fn_extra;
+
+        	if (calls == NULL)
+        	{
+        		calls = (int64 *) MemoryContextAlloc(fcinfo->flinfo->fn_mcxt,
+        											 sizeof(int64));
+        		*calls = 0;
+        		fcinfo->flinfo->fn_extra = calls;
+        	}
+
+        	(*calls)++;
+
+        	PG_RETURN_INT64(*calls);
+        }
+
+        /*
+         * obm_say: one report, at whichever level was asked for, with every part
+         * of a message the server knows about.
+         */
+        PG_FUNCTION_INFO_V1(obm_say);
+
+        Datum
+        obm_say(PG_FUNCTION_ARGS)
+        {
+        	char	   *level = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	int			elevel;
+
+        	if (strcmp(level, "debug") == 0)
+        		elevel = DEBUG1;
+        	else if (strcmp(level, "log") == 0)
+        		elevel = LOG;
+        	else if (strcmp(level, "info") == 0)
+        		elevel = INFO;
+        	else if (strcmp(level, "notice") == 0)
+        		elevel = NOTICE;
+        	else if (strcmp(level, "warning") == 0)
+        		elevel = WARNING;
+        	else if (strcmp(level, "error") == 0)
+        		elevel = ERROR;
+        	else if (strcmp(level, "fatal") == 0)
+        		elevel = FATAL;
+        	else
+        		ereport(ERROR,
+        				(errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+        				 errmsg("obm: no such level: %s", level)));
+
+        	ereport(elevel,
+        			(errcode(MAKE_SQLSTATE('O', 'B', '0', '0', '1')),
+        			 errmsg("obm: a report at %s", level),
+        			 errdetail("The detail line says more about the same thing."),
+        			 errhint("The hint line says what to do about it.")));
+
+        	PG_RETURN_TEXT_P(cstring_to_text("the call returned"));
+        }
+
+        /*
+         * obm_try: run a statement and catch whatever it raises. The subtransaction
+         * is what makes the catch safe for a statement that touched the database.
+         */
+        PG_FUNCTION_INFO_V1(obm_try);
+
+        Datum
+        obm_try(PG_FUNCTION_ARGS)
+        {
+        	char	   *sql = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	MemoryContext caller = CurrentMemoryContext;
+        	ResourceOwner owner = CurrentResourceOwner;
+        	char	   *out;
+        	uint64		processed = 0;
+
+        	SPI_connect();
+        	BeginInternalSubTransaction(NULL);
+
+        	PG_TRY();
+        	{
+        		(void) SPI_execute(sql, true, 0);
+        		processed = SPI_processed;
+
+        		ReleaseCurrentSubTransaction();
+        		MemoryContextSwitchTo(caller);
+        		CurrentResourceOwner = owner;
+
+        		out = psprintf("ran, %lu rows", (unsigned long) processed);
+        	}
+        	PG_CATCH();
+        	{
+        		ErrorData  *ed;
+
+        		MemoryContextSwitchTo(caller);
+        		ed = CopyErrorData();
+        		FlushErrorState();
+
+        		RollbackAndReleaseCurrentSubTransaction();
+        		MemoryContextSwitchTo(caller);
+        		CurrentResourceOwner = owner;
+
+        		out = psprintf("caught %s: %s",
+        					   unpack_sql_state(ed->sqlerrcode), ed->message);
+        		FreeErrorData(ed);
+        	}
+        	PG_END_TRY();
+
+        	SPI_finish();
+
+        	PG_RETURN_TEXT_P(cstring_to_text(out));
+        }
+
+        /*
+         * obm_context: the line a message gets when running code pushes a callback
+         * onto the error context stack.
+         */
+        static void
+        obm_callback(void *arg)
+        {
+        	errcontext("obm was busy with %s", (char *) arg);
+        }
+
+        PG_FUNCTION_INFO_V1(obm_context);
+
+        Datum
+        obm_context(PG_FUNCTION_ARGS)
+        {
+        	char	   *what = text_to_cstring(PG_GETARG_TEXT_PP(0));
+        	ErrorContextCallback ecb;
+
+        	ecb.callback = obm_callback;
+        	ecb.arg = (void *) what;
+        	ecb.previous = error_context_stack;
+        	error_context_stack = &ecb;
+
+        	ereport(ERROR,
+        			(errcode(ERRCODE_RAISE_EXCEPTION),
+        			 errmsg("obm: the error itself")));
+
+        	error_context_stack = ecb.previous;
+        	PG_RETURN_NULL();
+        }
+        XEM2
+        cat > obc.c <<'XEC2'
+        /* obc -- what a bug in server code costs, and what to test before one ships */
+        #include "postgres.h"
+
+        #include <time.h>
+
+        #include "fmgr.h"
+        #include "funcapi.h"
+        #include "miscadmin.h"
+        #include "utils/builtins.h"
+        #include "utils/memutils.h"
+
+        PG_MODULE_MAGIC;
+
+        PG_FUNCTION_INFO_V1(obc_spin);
+        PG_FUNCTION_INFO_V1(obc_spin_ok);
+        PG_FUNCTION_INFO_V1(obc_cached);
+        PG_FUNCTION_INFO_V1(obc_fresh);
+        PG_FUNCTION_INFO_V1(obc_work);
+        PG_FUNCTION_INFO_V1(obc_work_safe);
+        PG_FUNCTION_INFO_V1(obc_state);
+        PG_FUNCTION_INFO_V1(obc_grow);
+
+        /* the session state a module keeps between calls */
+        static bool obc_busy = false;
+        static bool obc_busy_safe = false;
+        static int	obc_calls = 0;
+        static int	obc_kept = 0;
+
+        /* a loop with no way out: the server cannot interrupt this */
+        Datum
+        obc_spin(PG_FUNCTION_ARGS)
+        {
+        	int			secs = PG_GETARG_INT32(0);
+        	time_t		stop = time(NULL) + secs;
+        	volatile double x = 0;
+
+        	while (time(NULL) < stop)
+        		x += 1;
+
+        	PG_RETURN_INT32(secs);
+        }
+
+        /* the same loop, with the one line that makes it cancellable */
+        Datum
+        obc_spin_ok(PG_FUNCTION_ARGS)
+        {
+        	int			secs = PG_GETARG_INT32(0);
+        	time_t		stop = time(NULL) + secs;
+        	volatile double x = 0;
+
+        	while (time(NULL) < stop)
+        	{
+        		CHECK_FOR_INTERRUPTS();
+        		x += 1;
+        	}
+
+        	PG_RETURN_INT32(secs);
+        }
+
+        /* per call state, cached on the first row and wrong on every later one */
+        Datum
+        obc_cached(PG_FUNCTION_ARGS)
+        {
+        	int			n = PG_GETARG_INT32(0);
+        	int		   *cache = (int *) fcinfo->flinfo->fn_extra;
+
+        	if (cache == NULL)
+        	{
+        		cache = (int *) MemoryContextAlloc(fcinfo->flinfo->fn_mcxt,
+        										   sizeof(int));
+        		*cache = n * 2;
+        		fcinfo->flinfo->fn_extra = cache;
+        	}
+
+        	PG_RETURN_INT32(*cache);
+        }
+
+        /* the same answer, worked out every time */
+        Datum
+        obc_fresh(PG_FUNCTION_ARGS)
+        {
+        	PG_RETURN_INT32(PG_GETARG_INT32(0) * 2);
+        }
+
+        /* a flag taken on the way in and put back on the way out, unless we raise */
+        Datum
+        obc_work(PG_FUNCTION_ARGS)
+        {
+        	if (obc_busy)
+        		ereport(ERROR,
+        				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+        				 errmsg("obc: this module is already busy in this session"),
+        				 errhint("Open a new connection.")));
+
+        	obc_busy = true;
+        	obc_calls++;
+
+        	if (PG_GETARG_BOOL(0))
+        		ereport(ERROR,
+        				(errmsg("obc: asked to fail, call number %d", obc_calls)));
+
+        	obc_busy = false;
+        	PG_RETURN_INT32(obc_calls);
+        }
+
+        /* the same thing, where the flag is put back whatever happens */
+        Datum
+        obc_work_safe(PG_FUNCTION_ARGS)
+        {
+        	if (obc_busy_safe)
+        		ereport(ERROR,
+        				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+        				 errmsg("obc: this module is already busy in this session"),
+        				 errhint("Open a new connection.")));
+
+        	obc_busy_safe = true;
+
+        	PG_TRY();
+        	{
+        		obc_calls++;
+
+        		if (PG_GETARG_BOOL(0))
+        			ereport(ERROR,
+        					(errmsg("obc: asked to fail, call number %d", obc_calls)));
+        	}
+        	PG_FINALLY();
+        	{
+        		obc_busy_safe = false;
+        	}
+        	PG_END_TRY();
+
+        	PG_RETURN_INT32(obc_calls);
+        }
+
+        /* what this session's copy of the module is holding */
+        Datum
+        obc_state(PG_FUNCTION_ARGS)
+        {
+        	char		buf[128];
+
+        	snprintf(buf, sizeof(buf), "busy=%s busy_safe=%s calls=%d kept=%d",
+        			 obc_busy ? "true" : "false",
+        			 obc_busy_safe ? "true" : "false",
+        			 obc_calls, obc_kept);
+
+        	PG_RETURN_TEXT_P(cstring_to_text(buf));
+        }
+
+        /* n blocks of a kilobyte each, in a context nothing resets */
+        Datum
+        obc_grow(PG_FUNCTION_ARGS)
+        {
+        	int			n = PG_GETARG_INT32(0);
+        	int			i;
+
+        	for (i = 0; i < n; i++)
+        	{
+        		(void) MemoryContextAlloc(TopMemoryContext, 1024);
+        		obc_kept++;
+        	}
+
+        	PG_RETURN_INT32(obc_kept);
+        }
+        XEC2
+        cat > Makefile <<'XEMK2'
+        MODULES = obm obc
+        PG_CONFIG = pg_config
+        PGXS := $(shell $(PG_CONFIG) --pgxs)
+        include $(PGXS)
+        XEMK2
+      hints:
+        - 'The context to allocate in is the decision, and the one the server resets after every row costs nothing at all.'
+        - 'A report carries a level and a message and a detail and a hint and a five character code, and a module may make up the code.'
+        - 'A static variable in a module is per process and per session, and nothing in the server resets it.'
+        - 'The function manager spare pointer is for what does not change while the query runs, which is why an answer that depends on an argument does not belong there.'
+      checks:
+        - name: "Contexts, and what they hold"
+          run: cd /home/learner/lab/exam-m53/two && test -s contexts.txt && cat contexts.txt
+          expect: |
+            249
+            44:		obm_ctx = AllocSetContextCreate(TopMemoryContext,
+            86:	ctx = AllocSetContextCreate(CurrentMemoryContext,
+            48:	old = MemoryContextSwitchTo(obm_ctx);
+            50:	MemoryContextSwitchTo(old);
+            66:	MemoryContextDelete(obm_ctx);
+            89:	old = MemoryContextSwitchTo(ctx);
+            98:	MemoryContextSwitchTo(old);
+            99:	MemoryContextDelete(ctx);
+            192:		MemoryContextSwitchTo(caller);
+            201:		MemoryContextSwitchTo(caller);
+            206:		MemoryContextSwitchTo(caller);
+            113:	int64	   *calls = (int64 *) fcinfo->flinfo->fn_extra;
+            117:		calls = (int64 *) MemoryContextAlloc(fcinfo->flinfo->fn_mcxt,
+            120:		fcinfo->flinfo->fn_extra = calls;
+            163
+            24:static bool obc_busy = false;
+            25:static bool obc_busy_safe = false;
+            26:static int	obc_calls = 0;
+            27:static int	obc_kept = 0;
+            6
+            0
+            3
+            755 root:root
+            755 root:root
+            8
+            ExprContext, inside ExecutorState
+            14893
+            0
+            allocated in obm kept
+            obm kept|AllocSet|2|t
+            2000
+            t|t
+            t
+            t
+            0
+            f
+            1
+            2
+            3
+            4
+            5
+            1|1
+            2|2
+            3|3
+            1
+        - name: "Reports, levels and a catch"
+          run: cd /home/learner/lab/exam-m53/two && test -s reports.txt && cat reports.txt
+          expect: |
+            notice
+            warning
+            NOTICE:  obm: a report at notice
+            DETAIL:  The detail line says more about the same thing.
+            HINT:  The hint line says what to do about it.
+            WARNING:  obm: a report at warning
+            DETAIL:  The detail line says more about the same thing.
+            HINT:  The hint line says what to do about it.
+            ERROR:  obm: a report at error
+            DETAIL:  The detail line says more about the same thing.
+            HINT:  The hint line says what to do about it.
+            ERROR:  obm: no such level: nosuchlevel
+            ERROR:  OB001: obm: a report at error
+            DETAIL:  The detail line says more about the same thing.
+            HINT:  The hint line says what to do about it.
+            LOCATION:  obm_say, obm.c:159
+            NOTICE:  the handler got obm: a report at error
+            DO
+            ERROR:  obm: the error itself
+            CONTEXT:  obm was busy with a job of some kind
+            ran, 1 rows
+            caught 22012: division by zero
+            caught 42P01: relation "nosuchtable" does not exist
+            ran, 1 rows
+        - name: "State, a wrong answer and memory"
+          run: cd /home/learner/lab/exam-m53/two && test -s costs.txt && cat costs.txt
+          expect: |
+            1
+            busy=false busy_safe=false calls=1 kept=0
+            1
+            ERROR:  obc: asked to fail, call number 2
+            busy=true busy_safe=false calls=2 kept=0
+            ERROR:  obc: this module is already busy in this session
+            HINT:  Open a new connection.
+            ERROR:  obc: asked to fail, call number 1
+            DISCARD ALL
+            busy=true busy_safe=false calls=1 kept=0
+            BEGIN
+            ERROR:  obc: asked to fail, call number 1
+            ROLLBACK
+            busy=true busy_safe=false calls=1 kept=0
+            busy=false busy_safe=false calls=0 kept=0
+            1
+            ERROR:  obc: asked to fail, call number 2
+            busy=false busy_safe=false calls=2 kept=0
+            3
+            1|2|2
+            2|2|4
+            3|2|6
+            2|4
+            97
+            4000
+            4161
+            97
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m53/two && test -s clean.txt && cat clean.txt
+          expect: |
+            0
+            0
+            ls: cannot access '/usr/lib/postgresql/18/lib/obm.so': No such file or directory
+            ls: cannot access '/usr/lib/postgresql/18/lib/obc.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m53/two
+        grep -c "" obm.c > contexts.txt
+        grep -n "AllocSetContextCreate" obm.c >> contexts.txt
+        grep -n "MemoryContextDelete\|MemoryContextSwitchTo" obm.c >> contexts.txt
+        grep -n "fn_extra\|fn_mcxt" obm.c >> contexts.txt
+        grep -c "" obc.c >> contexts.txt
+        grep -n "^static" obc.c >> contexts.txt
+        make > make.log 2>&1
+        grep -c "" make.log >> contexts.txt
+        grep -c -i -E "warning:|error:" make.log >> contexts.txt
+        sudo make install > install.log 2>&1
+        grep -c "install -c" install.log >> contexts.txt
+        stat -c '%a %U:%G' /usr/lib/postgresql/18/lib/obm.so /usr/lib/postgresql/18/lib/obc.so >> contexts.txt
+        Q="psql -w -X -d learner"
+        $Q -q -c "create function obm_where() returns text as 'obm', 'obm_where' language c" -c "create function obm_keep(int) returns text as 'obm', 'obm_keep' language c strict" -c "create function obm_free() returns boolean as 'obm', 'obm_free' language c" -c "create function obm_scratch(int) returns bigint as 'obm', 'obm_scratch' language c strict" -c "create function obm_cache() returns bigint as 'obm', 'obm_cache' language c" -c "create function obm_say(text) returns text as 'obm', 'obm_say' language c strict" -c "create function obm_context(text) returns text as 'obm', 'obm_context' language c strict" -c "create function obm_try(text) returns text as 'obm', 'obm_try' language c strict" > /dev/null
+        $Q -tAc "select count(*) as functions_naming_the_libraries from pg_proc where probin in ('obm', 'obc')" >> contexts.txt
+        $Q -tAc "select obm_where() as which_context" >> contexts.txt
+        $Q -tAc "select obm_scratch(1000) as bytes_of_strings_built" >> contexts.txt
+        $Q -tAc "select count(*) as contexts_called_obm_scratch from pg_backend_memory_contexts where name = 'obm scratch'" >> contexts.txt
+        $Q -tAc "select obm_keep(4096) as kept" -c "select name, type, level, (total_bytes > 0) as has_memory from pg_backend_memory_contexts where name = 'obm kept'" >> contexts.txt
+        $Q -tAc "select count(*) as calls from (select obm_keep(4096) from generate_series(1, 2000)) s" -c "select (total_bytes > 8000000) as over_eight_megabytes, (free_bytes < total_bytes) as most_of_it_is_in_use from pg_backend_memory_contexts where name = 'obm kept'" >> contexts.txt
+        $Q -tAc "select obm_keep(4096) is not null as allocated" -c "select obm_free() as freed" -c "select count(*) as kept_contexts_now from pg_backend_memory_contexts where name = 'obm kept'" -c "select obm_free() as a_second_free" >> contexts.txt
+        $Q -tAc "select obm_cache() as calls from generate_series(1, 5)" >> contexts.txt
+        $Q -tAc "select obm_cache() as one, obm_cache() as the_other from generate_series(1, 3)" >> contexts.txt
+        $Q -tAc "select obm_cache() as a_new_query" >> contexts.txt
+        $Q -tAc "show client_min_messages" -c "show log_min_messages" > reports.txt 2>&1
+        $Q -c "select obm_say('notice')" 2>&1 | head -3 >> reports.txt
+        $Q -c "select obm_say('warning')" 2>&1 | head -3 >> reports.txt
+        $Q -c "select obm_say('error')" 2>&1 | head -3 >> reports.txt
+        $Q -c "select obm_say('nosuchlevel')" 2>&1 | head -2 >> reports.txt
+        $Q -c "\set VERBOSITY verbose" -c "select obm_say('error')" 2>&1 | head -5 >> reports.txt
+        $Q -c "do \$d\$ begin perform obm_say('error'); exception when sqlstate 'OB001' then raise notice 'the handler got %', sqlerrm; end \$d\$" 2>&1 | head -3 >> reports.txt
+        $Q -c "select obm_context('a job of some kind')" 2>&1 | head -3 >> reports.txt
+        $Q -tAc "select obm_try('select 1') as one" >> reports.txt
+        $Q -tAc "select obm_try('select 1/0') as divided" >> reports.txt
+        $Q -tAc "select obm_try('select * from nosuchtable') as missing" >> reports.txt
+        $Q -tAc "select obm_try('select 1') as the_session_is_still_fine" >> reports.txt
+        $Q -q -c "create function obc_state() returns text as 'obc' language c" -c "create function obc_work(boolean) returns int as 'obc' language c strict" -c "create function obc_work_safe(boolean) returns int as 'obc' language c strict" -c "create function obc_cached(int) returns int as 'obc' language c strict" -c "create function obc_fresh(int) returns int as 'obc' language c strict" -c "create function obc_grow(int) returns int as 'obc' language c strict" > /dev/null
+        $Q -tAc "select obc_work(false) as ok" -c "select obc_state() as after_a_clean_call" > costs.txt 2>&1
+        $Q -tAc "select obc_work(false) as first" -c "select obc_work(true) as second" -c "select obc_state() as in_the_middle" -c "select obc_work(false) as fourth" >> costs.txt 2>&1
+        $Q -tAc "select obc_work(true) as asked_to_fail" -c "discard all" -c "select obc_state() as after_a_reset" >> costs.txt 2>&1
+        $Q -tAc "begin" -c "select obc_work(true) as asked_to_fail" -c "rollback" -c "select obc_state() as after_a_rollback" >> costs.txt 2>&1
+        $Q -tAc "select obc_state() as in_a_new_session" >> costs.txt 2>&1
+        $Q -tAc "select obc_work_safe(false) as first" -c "select obc_work_safe(true) as second" -c "select obc_state() as in_the_middle" -c "select obc_work_safe(false) as fourth" >> costs.txt 2>&1
+        $Q -tAc "select a, obc_cached(a) as cached, obc_fresh(a) as fresh from (values (1), (2), (3)) t(a)" >> costs.txt
+        $Q -tAc "select obc_cached(1) as one, obc_cached(2) as two" >> costs.txt
+        $Q -tAc "select total_bytes / 1024 as kb_before from pg_backend_memory_contexts where name = 'TopMemoryContext'" -c "select obc_grow(4000) as blocks" -c "select total_bytes / 1024 as kb_after from pg_backend_memory_contexts where name = 'TopMemoryContext'" >> costs.txt
+        $Q -tAc "select total_bytes / 1024 as kb_in_a_new_session from pg_backend_memory_contexts where name = 'TopMemoryContext'" >> costs.txt
+        $Q -q -c "drop function obm_where()" -c "drop function obm_keep(int)" -c "drop function obm_free()" -c "drop function obm_scratch(int)" -c "drop function obm_cache()" -c "drop function obm_say(text)" -c "drop function obm_context(text)" -c "drop function obm_try(text)" -c "drop function obc_state()" -c "drop function obc_work(boolean)" -c "drop function obc_work_safe(boolean)" -c "drop function obc_cached(int)" -c "drop function obc_fresh(int)" -c "drop function obc_grow(int)" > /dev/null
+        $Q -tAc "select count(*) as functions_left from pg_proc where probin in ('obm', 'obc')" > clean.txt
+        $Q -tAc "select count(*) as contexts_of_ours_left from pg_backend_memory_contexts where name in ('obm kept', 'obm scratch')" >> clean.txt
+        sudo make uninstall > /dev/null 2>&1; ls -1 /usr/lib/postgresql/18/lib/obm.so /usr/lib/postgresql/18/lib/obc.so >> clean.txt 2>&1; sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obm /usr/lib/postgresql/18/lib/bitcode/obc > /dev/null 2>&1
+    - id: p-spc-worker
+      title: A worker, and settings of your own
+      goal: |
+        Work in `/home/learner/lab/exam-m53/three`. The folder holds `obw.c`, which registers one worker at startup and three more on request, and `obg.c`, which gives itself six settings with a check hook and an assign hook, and a makefile that names both. Nothing is built for you, and the course cluster is not yours to restart.
+
+        Record in `cluster.txt` the line count of the worker module and how many of its lines mention the structure a worker is registered with, then the line that guards the registration, then the lines that unblock the signals or connect to a database, then the line count of the settings module and the lines that define a setting or claim its prefix, then how many lines make printed and how many were warnings, then the install count and the mode and owner of both libraries, then the two lines a session gets when it loads the settings module itself, then the three settings of a cluster of your own with both libraries preloaded, then every line the worker module wrote into that cluster log.
+
+        Record in `worker.txt` the worker in the activity view with its state and its wait event, then how many processes have written to its table, then a worker started at run time with the rows it wrote and how many are left afterwards, then two workers that hold a slot and the refusal the third gets with its hint, then the workers grouped by type, then that the slots came free, then the ticker asked to stop with the line it wrote on its way out and how many are running eight seconds later, then how many there are after the cluster is restarted and how many lines say one ever started.
+
+        Record in `settings.txt` the six settings with their unit and type and context and default, then the two refusals the check hook makes with the detail and the hint of one and the code and the location of the other, then what the module says its C variables hold in a fresh session and after four changes, then how many lines the assign hook has written, then the refusal the setting that needs a restart gets in a session, then its row after the file is written and reloaded and again after the restart, then the refusal an unknown name under the claimed prefix gets, then what a role that is not a superuser reads and is refused and how many rows it finds for the setting it may not read.
+
+        Record in `clean.txt` how many lines either module wrote into the cluster log, then the processes left once it is stopped, then the functions left in the course cluster, then the two missing libraries.
+      folder: /home/learner/lab/exam-m53/three
+      setup: |
+        pg_ctl -D /home/learner/lab/exam-m53/three/pgd -m fast stop > /dev/null 2>&1
+        mkdir -p /home/learner/lab/exam-m53/three
+        cd /home/learner/lab/exam-m53/three
+        rm -f cluster.txt worker.txt settings.txt clean.txt
+        rm -f Makefile make.log install.log obw.c obw.so obw.o obw.bc obg.c obg.so obg.o obg.bc
+        sudo rm -f /usr/lib/postgresql/18/lib/obw.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obw
+        sudo rm -f /usr/lib/postgresql/18/lib/obg.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obg
+        rm -f initdb.log pg.log start.log restart.log
+        rm -rf /home/learner/lab/exam-m53/three/pgd /home/learner/lab/exam-m53/three/sock
+        cat > obw.c <<'XEW3'
+        #include "postgres.h"
+
+        #include "access/xact.h"
+        #include "executor/spi.h"
+        #include "fmgr.h"
+        #include "miscadmin.h"
+        #include "pgstat.h"
+        #include "postmaster/bgworker.h"
+        #include "postmaster/interrupt.h"
+        #include "storage/ipc.h"
+        #include "storage/latch.h"
+        #include "utils/builtins.h"
+        #include "utils/guc.h"
+        #include "utils/snapmgr.h"
+        #include "utils/timestamp.h"
+        #include "utils/wait_event.h"
+
+        PG_MODULE_MAGIC;
+
+        PGDLLEXPORT void obw_ticker(Datum main_arg);
+        PGDLLEXPORT void obw_once(Datum main_arg);
+        PGDLLEXPORT void obw_sleeper(Datum main_arg);
+        PGDLLEXPORT void obw_crasher(Datum main_arg);
+
+        #define OBW_NAPTIME 2000L
+
+        /*
+         * One statement, in a transaction of its own, the way a worker has to do it:
+         * a worker has no outer transaction and no snapshot until it makes them.
+         */
+        static void
+        obw_run(const char *sql)
+        {
+        	StartTransactionCommand();
+        	SPI_connect();
+        	PushActiveSnapshot(GetTransactionSnapshot());
+        	pgstat_report_activity(STATE_RUNNING, sql);
+
+        	(void) SPI_execute(sql, false, 0);
+
+        	SPI_finish();
+        	PopActiveSnapshot();
+        	CommitTransactionCommand();
+        	pgstat_report_activity(STATE_IDLE, NULL);
+        }
+
+        /*
+         * The worker registered at postmaster start. It writes one row every two
+         * seconds until it is asked to stop.
+         */
+        void
+        obw_ticker(Datum main_arg)
+        {
+        	int32		arg = DatumGetInt32(main_arg);
+
+        	pqsignal(SIGHUP, SignalHandlerForConfigReload);
+        	pqsignal(SIGTERM, SignalHandlerForShutdownRequest);
+        	BackgroundWorkerUnblockSignals();
+
+        	ereport(LOG, (errmsg("obw: ticker started, argument %d", arg)));
+
+        	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+
+        	obw_run("create table if not exists obw_ticks "
+        			"(id bigserial, who text, pid int, at timestamptz default now())");
+
+        	while (!ShutdownRequestPending)
+        	{
+        		(void) WaitLatch(MyLatch,
+        						 WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
+        						 OBW_NAPTIME,
+        						 PG_WAIT_EXTENSION);
+        		ResetLatch(MyLatch);
+
+        		if (ConfigReloadPending)
+        		{
+        			ConfigReloadPending = false;
+        			ProcessConfigFile(PGC_SIGHUP);
+        			ereport(LOG, (errmsg("obw: ticker reread its settings")));
+        		}
+
+        		obw_run("insert into obw_ticks (who, pid) "
+        				"values ('ticker', pg_backend_pid())");
+        	}
+
+        	ereport(LOG, (errmsg("obw: ticker shutting down")));
+        	proc_exit(0);
+        }
+
+        /*
+         * A worker registered at run time that does one job and leaves.
+         */
+        void
+        obw_once(Datum main_arg)
+        {
+        	int32		arg = DatumGetInt32(main_arg);
+        	char	   *sql;
+
+        	pqsignal(SIGTERM, SignalHandlerForShutdownRequest);
+        	BackgroundWorkerUnblockSignals();
+
+        	ereport(LOG, (errmsg("obw: one job worker started, argument %d", arg)));
+
+        	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+
+        	sql = psprintf("insert into obw_ticks (who, pid) "
+        				   "values ('one job %d', pg_backend_pid())", arg);
+        	obw_run(sql);
+
+        	ereport(LOG, (errmsg("obw: one job worker finished")));
+        	proc_exit(0);
+        }
+
+        /*
+         * A worker that holds its slot for a while and writes nothing.
+         */
+        void
+        obw_sleeper(Datum main_arg)
+        {
+        	int32		seconds = DatumGetInt32(main_arg);
+        	TimestampTz deadline;
+
+        	pqsignal(SIGTERM, SignalHandlerForShutdownRequest);
+        	BackgroundWorkerUnblockSignals();
+
+        	ereport(LOG, (errmsg("obw: sleeper started for %d seconds", seconds)));
+
+        	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+
+        	deadline = GetCurrentTimestamp() + seconds * USECS_PER_SEC;
+
+        	while (!ShutdownRequestPending)
+        	{
+        		long		left = (long) ((deadline - GetCurrentTimestamp()) / 1000);
+
+        		if (left <= 0)
+        			break;
+
+        		ResetLatch(MyLatch);
+        		(void) WaitLatch(MyLatch,
+        						 WL_LATCH_SET | WL_TIMEOUT | WL_EXIT_ON_PM_DEATH,
+        						 left,
+        						 PG_WAIT_EXTENSION);
+        	}
+
+        	ereport(LOG, (errmsg("obw: sleeper finished")));
+        	proc_exit(0);
+        }
+
+        /*
+         * Registering a worker at run time, from an ordinary function call. The
+         * function waits until the postmaster has started it and reports the pid.
+         */
+        static int32
+        obw_start_at(const char *fn, const char *type, const char *name, int32 arg,
+        			 int restart)
+        {
+        	BackgroundWorker worker;
+        	BackgroundWorkerHandle *handle;
+        	BgwHandleStatus status;
+        	pid_t		pid;
+
+        	memset(&worker, 0, sizeof(worker));
+        	worker.bgw_flags = BGWORKER_SHMEM_ACCESS |
+        		BGWORKER_BACKEND_DATABASE_CONNECTION;
+        	worker.bgw_start_time = BgWorkerStart_RecoveryFinished;
+        	worker.bgw_restart_time = restart;
+        	snprintf(worker.bgw_library_name, MAXPGPATH, "obw");
+        	snprintf(worker.bgw_function_name, BGW_MAXLEN, "%s", fn);
+        	snprintf(worker.bgw_name, BGW_MAXLEN, "%s", name);
+        	snprintf(worker.bgw_type, BGW_MAXLEN, "%s", type);
+        	worker.bgw_main_arg = Int32GetDatum(arg);
+        	worker.bgw_notify_pid = MyProcPid;
+
+        	if (!RegisterDynamicBackgroundWorker(&worker, &handle))
+        		ereport(ERROR,
+        				(errcode(ERRCODE_INSUFFICIENT_RESOURCES),
+        				 errmsg("obw: no slot for another worker"),
+        				 errhint("Consider increasing max_worker_processes.")));
+
+        	status = WaitForBackgroundWorkerStartup(handle, &pid);
+
+        	if (status != BGWH_STARTED)
+        		ereport(ERROR,
+        				(errmsg("obw: the worker did not start, status %d",
+        						(int) status)));
+
+        	return (int32) pid;
+        }
+
+        static int32
+        obw_start(const char *fn, const char *type, const char *name, int32 arg)
+        {
+        	return obw_start_at(fn, type, name, arg, BGW_NEVER_RESTART);
+        }
+
+        static int32
+        obw_start_restarting(const char *fn, const char *type, const char *name,
+        					 int32 arg)
+        {
+        	return obw_start_at(fn, type, name, arg, 5);
+        }
+
+        PG_FUNCTION_INFO_V1(obw_launch);
+
+        Datum
+        obw_launch(PG_FUNCTION_ARGS)
+        {
+        	int32		arg = PG_GETARG_INT32(0);
+
+        	PG_RETURN_INT32(obw_start("obw_once", "obw once",
+        							  "obw one job", arg));
+        }
+
+        /*
+         * A worker that fails. It counts its own runs in the table, fails on the
+         * first one, and gives up on the second.
+         */
+        void
+        obw_crasher(Datum main_arg)
+        {
+        	int64		runs;
+        	bool		isnull;
+
+        	pqsignal(SIGTERM, SignalHandlerForShutdownRequest);
+        	BackgroundWorkerUnblockSignals();
+
+        	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+
+        	StartTransactionCommand();
+        	SPI_connect();
+        	PushActiveSnapshot(GetTransactionSnapshot());
+
+        	(void) SPI_execute("insert into obw_ticks (who, pid) "
+        					   "values ('crasher', pg_backend_pid())", false, 0);
+        	/* not read only: a read only execute cannot see the row just written */
+        	(void) SPI_execute("select count(*) from obw_ticks where who = 'crasher'",
+        					   false, 0);
+        	runs = DatumGetInt64(SPI_getbinval(SPI_tuptable->vals[0],
+        									   SPI_tuptable->tupdesc, 1, &isnull));
+
+        	SPI_finish();
+        	PopActiveSnapshot();
+        	CommitTransactionCommand();
+
+        	ereport(LOG, (errmsg("obw: crasher started, run %ld", (long) runs)));
+
+        	if (runs < 2)
+        	{
+        		ereport(LOG, (errmsg("obw: crasher is about to fail")));
+        		proc_exit(1);
+        	}
+
+        	ereport(LOG, (errmsg("obw: crasher is giving up")));
+        	proc_exit(0);
+        }
+
+        PG_FUNCTION_INFO_V1(obw_launch_crasher);
+
+        Datum
+        obw_launch_crasher(PG_FUNCTION_ARGS)
+        {
+        	PG_RETURN_INT32(obw_start_restarting("obw_crasher", "obw crasher",
+        										 "obw crasher", 0));
+        }
+
+        PG_FUNCTION_INFO_V1(obw_launch_sleeper);
+
+        Datum
+        obw_launch_sleeper(PG_FUNCTION_ARGS)
+        {
+        	int32		seconds = PG_GETARG_INT32(0);
+
+        	PG_RETURN_INT32(obw_start("obw_sleeper", "obw sleeper",
+        							  "obw sleeper", seconds));
+        }
+
+        /*
+         * The only place a worker may be registered for postmaster start. This runs
+         * in the postmaster, before any connection exists.
+         */
+        void
+        _PG_init(void)
+        {
+        	BackgroundWorker worker;
+
+        	if (!process_shared_preload_libraries_in_progress)
+        	{
+        		ereport(LOG, (errmsg("obw: loaded into a session, no worker registered")));
+        		return;
+        	}
+
+        	memset(&worker, 0, sizeof(worker));
+        	worker.bgw_flags = BGWORKER_SHMEM_ACCESS |
+        		BGWORKER_BACKEND_DATABASE_CONNECTION;
+        	worker.bgw_start_time = BgWorkerStart_RecoveryFinished;
+        	worker.bgw_restart_time = 5;
+        	snprintf(worker.bgw_library_name, MAXPGPATH, "obw");
+        	snprintf(worker.bgw_function_name, BGW_MAXLEN, "obw_ticker");
+        	snprintf(worker.bgw_name, BGW_MAXLEN, "obw ticker, every two seconds");
+        	snprintf(worker.bgw_type, BGW_MAXLEN, "obw ticker");
+        	worker.bgw_main_arg = Int32GetDatum(42);
+
+        	RegisterBackgroundWorker(&worker);
+
+        	ereport(LOG, (errmsg("obw: one worker registered from the postmaster")));
+        }
+        XEW3
+        cat > obg.c <<'XEG3'
+        /*
+         * obg.c -- a module with settings of its own
+         *
+         * Every setting here is defined in _PG_init, which means the server knows
+         * nothing about any of them until the library is loaded.
+         */
+        #include "postgres.h"
+
+        #include "fmgr.h"
+        #include "lib/stringinfo.h"
+        #include "miscadmin.h"
+        #include "utils/builtins.h"
+        #include "utils/guc.h"
+
+        PG_MODULE_MAGIC;
+
+        /* the C variables the settings write into */
+        static bool obg_enabled = false;
+        static int	obg_delay_ms = 250;
+        static int	obg_pool_kb = 1024;
+        static char *obg_label = NULL;
+        static int	obg_mode = 1;
+        static char *obg_file = NULL;
+
+        /* how many times the assign hook has run in this process */
+        static int	obg_assigns = 0;
+
+        static const struct config_enum_entry obg_mode_options[] = {
+        	{"quiet", 0, false},
+        	{"normal", 1, false},
+        	{"loud", 2, false},
+        	{NULL, 0, false}
+        };
+
+        /*
+         * The validator. It runs before the value is stored, and a false return
+         * turns into an error for whoever was setting the value.
+         */
+        static bool
+        obg_check_label(char **newval, void **extra, GucSource source)
+        {
+        	const char *v = *newval;
+        	const char *p;
+
+        	if (v == NULL || *v == '\0')
+        		return true;
+
+        	if (strlen(v) > 8)
+        	{
+        		GUC_check_errdetail("A label may be at most 8 characters, and this one is %d.",
+        							(int) strlen(v));
+        		GUC_check_errhint("Try a shorter label.");
+        		return false;
+        	}
+
+        	for (p = v; *p; p++)
+        	{
+        		if (*p == ' ')
+        		{
+        			GUC_check_errcode(ERRCODE_SYNTAX_ERROR);
+        			GUC_check_errdetail("A label may not contain a space.");
+        			return false;
+        		}
+        	}
+
+        	return true;
+        }
+
+        /*
+         * The assign hook. It runs after the value is known to be good, and it may
+         * not fail, so everything that can be refused belongs in the check hook.
+         */
+        static void
+        obg_assign_label(const char *newval, void *extra)
+        {
+        	obg_assigns++;
+
+        	if (IsUnderPostmaster)
+        		ereport(LOG,
+        				(errmsg("obg: label is now %s",
+        						(newval && *newval) ? newval : "unset")));
+        }
+
+        void
+        _PG_init(void)
+        {
+        	DefineCustomBoolVariable("obg.enabled",
+        							 "Whether the module does its work.",
+        							 NULL,
+        							 &obg_enabled,
+        							 false,
+        							 PGC_USERSET,
+        							 0,
+        							 NULL, NULL, NULL);
+
+        	DefineCustomIntVariable("obg.delay",
+        							"How long the module waits between passes.",
+        							NULL,
+        							&obg_delay_ms,
+        							250,
+        							0, 60000,
+        							PGC_USERSET,
+        							GUC_UNIT_MS,
+        							NULL, NULL, NULL);
+
+        	DefineCustomStringVariable("obg.label",
+        							   "A short name the module puts in its log lines.",
+        							   NULL,
+        							   &obg_label,
+        							   "",
+        							   PGC_USERSET,
+        							   0,
+        							   obg_check_label,
+        							   obg_assign_label,
+        							   NULL);
+
+        	DefineCustomEnumVariable("obg.mode",
+        							 "How much the module says.",
+        							 NULL,
+        							 &obg_mode,
+        							 1,
+        							 obg_mode_options,
+        							 PGC_USERSET,
+        							 0,
+        							 NULL, NULL, NULL);
+
+        	DefineCustomIntVariable("obg.pool_size",
+        							"How much memory the module reserves at startup.",
+        							NULL,
+        							&obg_pool_kb,
+        							1024,
+        							64, 65536,
+        							PGC_POSTMASTER,
+        							GUC_UNIT_KB,
+        							NULL, NULL, NULL);
+
+        	DefineCustomStringVariable("obg.file",
+        							   "Where the module keeps its private file.",
+        							   NULL,
+        							   &obg_file,
+        							   "",
+        							   PGC_SUSET,
+        							   GUC_SUPERUSER_ONLY,
+        							   NULL, NULL, NULL);
+
+        	MarkGUCPrefixReserved("obg");
+        }
+
+        /* so that a query can read the C variables rather than the settings */
+        PG_FUNCTION_INFO_V1(obg_report);
+
+        Datum
+        obg_report(PG_FUNCTION_ARGS)
+        {
+        	StringInfoData buf;
+
+        	initStringInfo(&buf);
+        	appendStringInfo(&buf,
+        					 "enabled=%s delay=%d pool=%d mode=%d label=%s assigns=%d",
+        					 obg_enabled ? "true" : "false",
+        					 obg_delay_ms,
+        					 obg_pool_kb,
+        					 obg_mode,
+        					 (obg_label && *obg_label) ? obg_label : "(none)",
+        					 obg_assigns);
+
+        	PG_RETURN_TEXT_P(cstring_to_text(buf.data));
+        }
+        XEG3
+        cat > Makefile <<'XEMK3'
+        MODULES = obw obg
+        PG_CONFIG = pg_config
+        PGXS := $(shell $(PG_CONFIG) --pgxs)
+        include $(PGXS)
+        XEMK3
+      hints:
+        - 'A worker registered from the postmaster is registered while the preload libraries are read, and nowhere else.'
+        - 'A worker that exits with a status of zero has finished, so a worker you terminate does not come back and a restart of the cluster is what brings it back.'
+        - 'A module that defines a setting of the strictest context cannot be loaded by a session at all, which is why this task needs a cluster of its own.'
+        - 'A check hook may refuse a value and set the detail and the hint and the code, and the server is what raises the error.'
+      checks:
+        - name: "Two modules, and a cluster of your own"
+          run: cd /home/learner/lab/exam-m53/three && test -s cluster.txt && cat cluster.txt
+          expect: |
+            307
+            31
+            287:	if (!process_shared_preload_libraries_in_progress)
+            58:	BackgroundWorkerUnblockSignals();
+            62:	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+            100:	BackgroundWorkerUnblockSignals();
+            104:	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+            124:	BackgroundWorkerUnblockSignals();
+            128:	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+            226:	BackgroundWorkerUnblockSignals();
+            228:	BackgroundWorkerInitializeConnection("postgres", NULL, 0);
+            168
+            87:	DefineCustomBoolVariable("obg.enabled",
+            96:	DefineCustomIntVariable("obg.delay",
+            106:	DefineCustomStringVariable("obg.label",
+            117:	DefineCustomEnumVariable("obg.mode",
+            127:	DefineCustomIntVariable("obg.pool_size",
+            137:	DefineCustomStringVariable("obg.file",
+            146:	MarkGUCPrefixReserved("obg");
+            6
+            0
+            3
+            755 root:root
+            755 root:root
+            FATAL:  cannot create PGC_POSTMASTER variables after startup
+            server closed the connection unexpectedly
+            obw,obg
+            4
+            5502
+            LOG:  obw: one worker registered from the postmaster
+            LOG:  obw: ticker started, argument 42
+        - name: "What the worker did"
+          run: cd /home/learner/lab/exam-m53/three && test -s worker.txt && cat worker.txt
+          expect: |
+            obw ticker|idle|Extension|Extension
+            1
+            t
+            1
+            0
+            t
+            t
+            ERROR:  obw: no slot for another worker
+            HINT:  Consider increasing max_worker_processes.
+            obw sleeper|2
+            obw ticker|1
+            sleepers left: 0
+            t
+            lines saying the ticker shut down: 1
+            0
+            tickers after a restart: 1
+            2
+        - name: "Six settings, two hooks and a restart"
+          run: cd /home/learner/lab/exam-m53/three && test -s settings.txt && cat settings.txt
+          expect: |
+            obg.delay|250|ms|integer|user|250
+            obg.enabled|off||bool|user|off
+            obg.file|||string|superuser|
+            obg.label|||string|user|
+            obg.mode|normal||enum|user|normal
+            obg.pool_size|1024|kB|integer|postmaster|1024
+            ERROR:  invalid value for parameter "obg.label": "much too long"
+            DETAIL:  A label may be at most 8 characters, and this one is 13.
+            HINT:  Try a shorter label.
+            ERROR:  42601: invalid value for parameter "obg.label": "a b"
+            DETAIL:  A label may not contain a space.
+            LOCATION:  call_string_check_hook, guc.c:6936
+            enabled=false delay=250 pool=1024 mode=1 label=(none) assigns=1
+            SET
+            SET
+            SET
+            SET
+            enabled=true delay=2000 pool=1024 mode=2 label=abc assigns=2
+            1
+            ERROR:  parameter "obg.pool_size" cannot be changed without restarting the server
+            1024|1024|t|default
+            4096|f|configuration file|t
+            ERROR:  invalid configuration parameter name "obg.nosuch"
+            DETAIL:  "obg" is a reserved prefix.
+            off
+            ERROR:  permission denied to examine "obg.file"
+            DETAIL:  Only roles with privileges of the "pg_read_all_settings" role may examine this parameter.
+            0
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m53/three && test -s clean.txt && cat clean.txt
+          expect: |
+            18
+            9
+            0
+            ls: cannot access '/usr/lib/postgresql/18/lib/obw.so': No such file or directory
+            ls: cannot access '/usr/lib/postgresql/18/lib/obg.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m53/three
+        grep -c "" obw.c > cluster.txt
+        grep -c "BackgroundWorker\|bgw_" obw.c >> cluster.txt
+        grep -n "process_shared_preload_libraries_in_progress" obw.c >> cluster.txt
+        grep -n "BackgroundWorkerUnblockSignals\|BackgroundWorkerInitializeConnection" obw.c >> cluster.txt
+        grep -c "" obg.c >> cluster.txt
+        grep -n "DefineCustom\|MarkGUCPrefixReserved" obg.c >> cluster.txt
+        make > make.log 2>&1
+        grep -c "" make.log >> cluster.txt
+        grep -c -i -E "warning:|error:" make.log >> cluster.txt
+        sudo make install > install.log 2>&1
+        grep -c "install -c" install.log >> cluster.txt
+        stat -c '%a %U:%G' /usr/lib/postgresql/18/lib/obw.so /usr/lib/postgresql/18/lib/obg.so >> cluster.txt
+        psql -w -X -d learner -c "load 'obg'" 2>&1 | head -2 >> cluster.txt
+        mkdir -p sock
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf "port = 5502\nunix_socket_directories = '/home/learner/lab/exam-m53/three/sock'\nshared_preload_libraries = 'obw,obg'\nmax_worker_processes = 4\nlogging_collector = off\nlog_line_prefix = ''\n" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l pg.log start > start.log 2>&1
+        Q="psql -w -X -h 127.0.0.1 -p 5502 -d postgres"
+        $Q -tAc "show shared_preload_libraries" -c "show max_worker_processes" -c "show port" >> cluster.txt
+        grep -a "obw:" pg.log >> cluster.txt
+        N=0; I=0; while [ "$N" = "0" ] && [ $I -lt 60 ]; do N=$($Q -tAc "select count(*) from obw_ticks"); I=$((I+1)); sleep 0.5; done
+        $Q -tAc "select backend_type, state, wait_event_type, wait_event from pg_stat_activity where backend_type like 'obw%'" > worker.txt
+        $Q -tAc "select count(distinct pid) as pids_that_have_written from obw_ticks" >> worker.txt
+        $Q -q -c "create function obw_launch(int) returns int as 'obw', 'obw_launch' language c strict" -c "create function obw_launch_sleeper(int) returns int as 'obw', 'obw_launch_sleeper' language c strict" > /dev/null
+        $Q -tAc "select obw_launch(7) > 0 as a_pid_came_back" >> worker.txt
+        $Q -tAc "select count(*) as rows_the_one_job_worker_wrote from obw_ticks where who = 'one job 7'" >> worker.txt
+        $Q -tAc "select count(*) as one_job_workers_now from pg_stat_activity where backend_type = 'obw once'" >> worker.txt
+        $Q -tAc "select obw_launch_sleeper(12) > 0 as the_first_sleeper" >> worker.txt
+        $Q -tAc "select obw_launch_sleeper(12) > 0 as the_second_sleeper" >> worker.txt
+        $Q -c "select obw_launch_sleeper(12)" 2>&1 | head -3 >> worker.txt
+        $Q -tAc "select backend_type, count(*) from pg_stat_activity where backend_type like 'obw%' group by backend_type order by backend_type" >> worker.txt
+        N=1; I=0; while [ "$N" != "0" ] && [ $I -lt 80 ]; do N=$($Q -tAc "select count(*) from pg_stat_activity where backend_type = 'obw sleeper'"); I=$((I+1)); sleep 0.5; done
+        echo "sleepers left: $N" >> worker.txt
+        P=$($Q -tAc "select pid from pg_stat_activity where backend_type = 'obw ticker'")
+        $Q -tAc "select pg_terminate_backend($P) as asked_the_ticker_to_stop" >> worker.txt
+        S=0; I=0; while [ "$S" != "1" ] && [ $I -lt 40 ]; do S=$(grep -a -c "ticker shutting down" pg.log); I=$((I+1)); sleep 0.5; done
+        echo "lines saying the ticker shut down: $S" >> worker.txt
+        sleep 8
+        $Q -tAc "select count(*) as tickers_eight_seconds_later from pg_stat_activity where backend_type = 'obw ticker'" >> worker.txt
+        pg_ctl -D pgd -l pg.log -m fast restart > restart.log 2>&1
+        I=0; T=0; while [ "$T" != "1" ] && [ $I -lt 60 ]; do T=$($Q -tAc "select count(*) from pg_stat_activity where backend_type = 'obw ticker'"); I=$((I+1)); sleep 0.5; done
+        echo "tickers after a restart: $T" >> worker.txt
+        grep -a -c "ticker started" pg.log >> worker.txt
+        $Q -tAc "select name, setting, unit, vartype, context, boot_val from pg_settings where name like 'obg.%' order by name" > settings.txt
+        $Q -c "set obg.label = 'much too long'" 2>&1 | head -3 >> settings.txt
+        $Q -c "\set VERBOSITY verbose" -c "set obg.label = 'a b'" 2>&1 | head -4 >> settings.txt
+        $Q -q -c "create function obg_report() returns text as 'obg', 'obg_report' language c" > /dev/null
+        $Q -tAc "select obg_report() as a_fresh_session" >> settings.txt
+        $Q -c "set obg.enabled = on" -c "set obg.delay = '2s'" -c "set obg.mode = 'loud'" -c "set obg.label = 'abc'" -tAc "select obg_report() as after_four_changes" >> settings.txt
+        grep -a -c "obg: label" pg.log >> settings.txt
+        $Q -c "set obg.pool_size = 2048" 2>&1 | head -2 >> settings.txt
+        $Q -q -c "alter system set obg.pool_size = '4MB'" -c "select pg_reload_conf()" > /dev/null
+        $Q -tAc "select setting, reset_val, pending_restart, source from pg_settings where name = 'obg.pool_size'" >> settings.txt
+        pg_ctl -D pgd -l pg.log -m fast restart > restart.log 2>&1
+        $Q -tAc "select setting, pending_restart, source, sourcefile is not null as from_a_file from pg_settings where name = 'obg.pool_size'" >> settings.txt
+        $Q -c "set obg.nosuch = 1" 2>&1 | head -2 >> settings.txt
+        $Q -q -c "create role obgplain login" > /dev/null
+        P2="psql -w -X -h 127.0.0.1 -p 5502 -U obgplain -d postgres"
+        $P2 -tAc "select current_setting('obg.enabled') as a_plain_role_reads_it" >> settings.txt
+        $P2 -c "show obg.file" 2>&1 | head -3 >> settings.txt
+        $P2 -tAc "select count(*) as rows_for_the_file_setting from pg_settings where name = 'obg.file'" >> settings.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        grep -a -c "obg:\|obw:" pg.log > clean.txt
+        /bin/rm -rf /home/learner/lab/exam-m53/three/pgd /home/learner/lab/exam-m53/three/sock
+        pgrep -c -x postgres >> clean.txt
+        psql -w -X -d learner -tAc "select count(*) as functions_in_the_course_cluster from pg_proc where probin in ('obw', 'obg')" >> clean.txt
+        sudo make uninstall > /dev/null 2>&1; ls -1 /usr/lib/postgresql/18/lib/obw.so /usr/lib/postgresql/18/lib/obg.so >> clean.txt 2>&1; sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obw /usr/lib/postgresql/18/lib/bitcode/obg > /dev/null 2>&1
+    - id: p-spc-lang
+      title: A language, a suite, and the other engines
+      goal: |
+        Work in `/home/learner/lab/exam-m53/four`. The folder holds `obl.c`, which is a call handler and an inline handler and a validator, and `obc.c`, whose cached function is still wrong, and a makefile that names both and one test, and the test script and the output it is supposed to produce.
+
+        Record in `lang.txt` the line count of the language module and its three information macros, then how many lines use the system cache, then the lines that reach for the oid of a function or the text of a block, then how many of the build lines were warnings, then the install count and the mode and owner of both libraries, then the three functions with their result and argument types, then the refusal a zero argument function that returns an integer gets when offered as a handler, then the language created from the three with four columns of its row, then a function in it created and called with everything the handler reported, then how many notices the same function writes over two rows, then what the handler was told about a null argument to a function that is not strict and what a strict one returns and how many notices it wrote, then the error a body that will not parse as a boolean gets, then the two refusals the validator makes at creation, then the flag an inline block gets outside a transaction and inside one, then the refusal a role that is not a superuser gets and the refusal the grant gets, then the same role creating and calling a function in a trusted language, then how many objects depend on the untrusted one and the refusal dropping it gets with the functions named.
+
+        Record in `suite.txt` the line count of the test script and the lines of the expected output that hold the interesting answer, then the two makefile lines that give the module a test, then the exit status of the run and its summary with the timing masked and the diff with its header dropped, then the one line of C moved and the second install count, then the exit status of the second run and its summary, then what is left in the results directory and what is left of the diff file.
+
+        Record in `engines.txt` the MySQL header that is not there, then a function created in a language that exists in no engine at all with the two columns the catalogue kept, then what calling it says, then the refusal the compiled route gets, then the SQLite header that is not there, then what that engine says to a create function statement, then how many functions it has, then its two integrity checks.
+
+        Record in `clean.txt` the languages and the public functions and the test database left in Postgres, then the routines left in MySQL, then the server processes, then the two missing libraries.
+      folder: /home/learner/lab/exam-m53/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m53/four/sql /home/learner/lab/exam-m53/four/expected
+        cd /home/learner/lab/exam-m53/four
+        rm -f lang.txt suite.txt engines.txt clean.txt
+        rm -f Makefile make.log install.log obl.c obl.so obl.o obl.bc obc.c obc.so obc.o obc.bc
+        sudo rm -f /usr/lib/postgresql/18/lib/obl.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obl
+        sudo rm -f /usr/lib/postgresql/18/lib/obc.so
+        sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obc
+        rm -f regression.out regression.diffs ic1.log ic2.log lang.log x4.db sql/obc.sql expected/obc.out
+        rm -rf /home/learner/lab/exam-m53/four/results
+        psql -w -X -q -d learner -c "drop language if exists oblang cascade" -c "drop language if exists oblsafe cascade" -c "drop language if exists oblbad cascade" -c "drop schema if exists oblp cascade" -c "drop owned by oblplain" -c "drop role if exists oblplain" -c "drop function if exists obl_handler()" -c "drop function if exists obl_inline(internal)" -c "drop function if exists obl_validator(oid)" -c "drop function if exists obl_notahandler()" -c "drop database if exists contrib_regression" > /dev/null 2>&1
+        mysql learner -e "drop function if exists mobl" > /dev/null 2>&1
+        cat > obl.c <<'XEL4'
+        /* obl.c -- a procedural language for the lesson on language handlers */
+
+        #include "postgres.h"
+
+        #include <ctype.h>
+
+        #include "access/htup_details.h"
+        #include "catalog/pg_proc.h"
+        #include "catalog/pg_type.h"
+        #include "fmgr.h"
+        #include "funcapi.h"
+        #include "lib/stringinfo.h"
+        #include "nodes/parsenodes.h"
+        #include "utils/builtins.h"
+        #include "utils/guc.h"
+        #include "utils/lsyscache.h"
+        #include "utils/syscache.h"
+
+        PG_MODULE_MAGIC;
+
+        PG_FUNCTION_INFO_V1(obl_handler);
+        PG_FUNCTION_INFO_V1(obl_inline);
+        PG_FUNCTION_INFO_V1(obl_validator);
+
+        /*
+         * Split a body into its first word and the rest.  The first word is the
+         * operation; what follows is the operation's own business.
+         */
+        static char *
+        obl_split(const char *source, char **rest)
+        {
+        	char	   *op = pstrdup(source);
+        	char	   *p = op;
+
+        	while (*p && isspace((unsigned char) *p))
+        		p++;
+        	op = p;
+        	while (*p && !isspace((unsigned char) *p))
+        		p++;
+        	if (*p)
+        	{
+        		*p = '\0';
+        		p++;
+        		while (*p && isspace((unsigned char) *p))
+        			p++;
+        	}
+        	*rest = p;
+        	return op;
+        }
+
+        static bool
+        obl_known(const char *op)
+        {
+        	return (strcmp(op, "sum") == 0 ||
+        			strcmp(op, "join") == 0 ||
+        			strcmp(op, "len") == 0);
+        }
+
+        /*
+         * The call handler.  The server has already evaluated the arguments and
+         * knows the declared types; everything else is ours.
+         */
+        Datum
+        obl_handler(PG_FUNCTION_ARGS)
+        {
+        	Oid			fnoid = fcinfo->flinfo->fn_oid;
+        	HeapTuple	proctup;
+        	Form_pg_proc proc;
+        	char	   *source;
+        	char	   *op;
+        	char	   *rest;
+        	StringInfoData result;
+        	int64		total = 0;
+        	int			i;
+        	Oid			rettype;
+        	Oid			infunc;
+        	Oid			typioparam;
+        	Datum		converted;
+
+        	proctup = SearchSysCache1(PROCOID, ObjectIdGetDatum(fnoid));
+        	if (!HeapTupleIsValid(proctup))
+        		elog(ERROR, "obl: no pg_proc row for function %u", fnoid);
+        	proc = (Form_pg_proc) GETSTRUCT(proctup);
+        	source = TextDatumGetCString(SysCacheGetAttrNotNull(PROCOID, proctup,
+        														Anum_pg_proc_prosrc));
+        	rettype = proc->prorettype;
+
+        	ereport(NOTICE,
+        			(errmsg("obl: %s takes %d argument(s) and returns %s",
+        					NameStr(proc->proname), proc->pronargs,
+        					format_type_be(rettype))));
+        	ereport(NOTICE, (errmsg("obl: body is [%s]", source)));
+
+        	op = obl_split(source, &rest);
+        	initStringInfo(&result);
+
+        	for (i = 0; i < proc->pronargs; i++)
+        	{
+        		Oid			argtype = proc->proargtypes.values[i];
+        		Oid			outfunc;
+        		bool		varlena;
+        		char	   *value;
+
+        		if (PG_ARGISNULL(i))
+        		{
+        			ereport(NOTICE,
+        					(errmsg("obl: argument %d of type %s is null", i + 1,
+        							format_type_be(argtype))));
+        			continue;
+        		}
+
+        		getTypeOutputInfo(argtype, &outfunc, &varlena);
+        		value = OidOutputFunctionCall(outfunc, PG_GETARG_DATUM(i));
+        		ereport(NOTICE,
+        				(errmsg("obl: argument %d of type %s is [%s]", i + 1,
+        						format_type_be(argtype), value)));
+
+        		if (strcmp(op, "sum") == 0)
+        			total += strtoll(value, NULL, 10);
+        		else if (strcmp(op, "join") == 0)
+        		{
+        			if (result.len > 0)
+        				appendStringInfoString(&result, rest);
+        			appendStringInfoString(&result, value);
+        		}
+        		else if (strcmp(op, "len") == 0 && i == 0)
+        			appendStringInfo(&result, "%d", (int) strlen(value));
+        	}
+
+        	if (strcmp(op, "sum") == 0)
+        		appendStringInfo(&result, INT64_FORMAT, total);
+        	else if (!obl_known(op))
+        		ereport(ERROR,
+        				(errcode(ERRCODE_SYNTAX_ERROR),
+        				 errmsg("obl: unknown operation [%s]", op),
+        				 errhint("The operations are sum, join and len.")));
+
+        	ereport(NOTICE, (errmsg("obl: result text is [%s]", result.data)));
+
+        	getTypeInputInfo(rettype, &infunc, &typioparam);
+        	converted = OidInputFunctionCall(infunc, result.data, typioparam, -1);
+
+        	ReleaseSysCache(proctup);
+        	PG_RETURN_DATUM(converted);
+        }
+
+        /*
+         * The inline handler.  There is no pg_proc row and there are no arguments:
+         * the whole input is the text of the block.
+         */
+        Datum
+        obl_inline(PG_FUNCTION_ARGS)
+        {
+        	InlineCodeBlock *block = (InlineCodeBlock *) DatumGetPointer(PG_GETARG_DATUM(0));
+        	char	   *op;
+        	char	   *rest;
+
+        	Assert(IsA(block, InlineCodeBlock));
+
+        	ereport(NOTICE, (errmsg("obl: inline body is [%s]", block->source_text)));
+        	ereport(NOTICE,
+        			(errmsg("obl: inline atomic flag is %s",
+        					block->atomic ? "true" : "false")));
+
+        	op = obl_split(block->source_text, &rest);
+        	if (!obl_known(op))
+        		ereport(ERROR,
+        				(errcode(ERRCODE_SYNTAX_ERROR),
+        				 errmsg("obl: unknown operation [%s]", op),
+        				 errhint("The operations are sum, join and len.")));
+
+        	ereport(NOTICE, (errmsg("obl: inline operation is %s with nothing to work on", op)));
+
+        	PG_RETURN_VOID();
+        }
+
+        /*
+         * The validator.  Called once, at creation time, with the oid of the new
+         * function, unless the server has been told not to check function bodies.
+         */
+        Datum
+        obl_validator(PG_FUNCTION_ARGS)
+        {
+        	Oid			fnoid = PG_GETARG_OID(0);
+        	HeapTuple	proctup;
+        	Form_pg_proc proc;
+        	char	   *source;
+        	char	   *op;
+        	char	   *rest;
+
+        	if (!CheckFunctionValidatorAccess(fcinfo->flinfo->fn_oid, fnoid))
+        		PG_RETURN_VOID();
+
+        	if (!check_function_bodies)
+        	{
+        		ereport(NOTICE,
+        				(errmsg("obl: bodies are not being checked, so nothing to do")));
+        		PG_RETURN_VOID();
+        	}
+
+        	proctup = SearchSysCache1(PROCOID, ObjectIdGetDatum(fnoid));
+        	if (!HeapTupleIsValid(proctup))
+        		elog(ERROR, "obl: no pg_proc row for function %u", fnoid);
+        	proc = (Form_pg_proc) GETSTRUCT(proctup);
+        	source = TextDatumGetCString(SysCacheGetAttrNotNull(PROCOID, proctup,
+        														Anum_pg_proc_prosrc));
+
+        	ereport(NOTICE, (errmsg("obl: validating %s", NameStr(proc->proname))));
+
+        	if (proc->proretset)
+        		ereport(ERROR,
+        				(errcode(ERRCODE_FEATURE_NOT_SUPPORTED),
+        				 errmsg("obl: a set returning function is not supported")));
+
+        	op = obl_split(source, &rest);
+        	if (!obl_known(op))
+        		ereport(ERROR,
+        				(errcode(ERRCODE_SYNTAX_ERROR),
+        				 errmsg("obl: unknown operation [%s]", op),
+        				 errhint("The operations are sum, join and len.")));
+
+        	if (strcmp(op, "join") == 0 && rest[0] == '\0')
+        		ereport(ERROR,
+        				(errcode(ERRCODE_SYNTAX_ERROR),
+        				 errmsg("obl: join needs a separator after it")));
+
+        	ReleaseSysCache(proctup);
+        	PG_RETURN_VOID();
+        }
+        XEL4
+        cat > obc.c <<'XEC4'
+        /* obc -- what a bug in server code costs, and what to test before one ships */
+        #include "postgres.h"
+
+        #include <time.h>
+
+        #include "fmgr.h"
+        #include "funcapi.h"
+        #include "miscadmin.h"
+        #include "utils/builtins.h"
+        #include "utils/memutils.h"
+
+        PG_MODULE_MAGIC;
+
+        PG_FUNCTION_INFO_V1(obc_spin);
+        PG_FUNCTION_INFO_V1(obc_spin_ok);
+        PG_FUNCTION_INFO_V1(obc_cached);
+        PG_FUNCTION_INFO_V1(obc_fresh);
+        PG_FUNCTION_INFO_V1(obc_work);
+        PG_FUNCTION_INFO_V1(obc_work_safe);
+        PG_FUNCTION_INFO_V1(obc_state);
+        PG_FUNCTION_INFO_V1(obc_grow);
+
+        /* the session state a module keeps between calls */
+        static bool obc_busy = false;
+        static bool obc_busy_safe = false;
+        static int	obc_calls = 0;
+        static int	obc_kept = 0;
+
+        /* a loop with no way out: the server cannot interrupt this */
+        Datum
+        obc_spin(PG_FUNCTION_ARGS)
+        {
+        	int			secs = PG_GETARG_INT32(0);
+        	time_t		stop = time(NULL) + secs;
+        	volatile double x = 0;
+
+        	while (time(NULL) < stop)
+        		x += 1;
+
+        	PG_RETURN_INT32(secs);
+        }
+
+        /* the same loop, with the one line that makes it cancellable */
+        Datum
+        obc_spin_ok(PG_FUNCTION_ARGS)
+        {
+        	int			secs = PG_GETARG_INT32(0);
+        	time_t		stop = time(NULL) + secs;
+        	volatile double x = 0;
+
+        	while (time(NULL) < stop)
+        	{
+        		CHECK_FOR_INTERRUPTS();
+        		x += 1;
+        	}
+
+        	PG_RETURN_INT32(secs);
+        }
+
+        /* per call state, cached on the first row and wrong on every later one */
+        Datum
+        obc_cached(PG_FUNCTION_ARGS)
+        {
+        	int			n = PG_GETARG_INT32(0);
+        	int		   *cache = (int *) fcinfo->flinfo->fn_extra;
+
+        	if (cache == NULL)
+        	{
+        		cache = (int *) MemoryContextAlloc(fcinfo->flinfo->fn_mcxt,
+        										   sizeof(int));
+        		*cache = n * 2;
+        		fcinfo->flinfo->fn_extra = cache;
+        	}
+
+        	PG_RETURN_INT32(*cache);
+        }
+
+        /* the same answer, worked out every time */
+        Datum
+        obc_fresh(PG_FUNCTION_ARGS)
+        {
+        	PG_RETURN_INT32(PG_GETARG_INT32(0) * 2);
+        }
+
+        /* a flag taken on the way in and put back on the way out, unless we raise */
+        Datum
+        obc_work(PG_FUNCTION_ARGS)
+        {
+        	if (obc_busy)
+        		ereport(ERROR,
+        				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+        				 errmsg("obc: this module is already busy in this session"),
+        				 errhint("Open a new connection.")));
+
+        	obc_busy = true;
+        	obc_calls++;
+
+        	if (PG_GETARG_BOOL(0))
+        		ereport(ERROR,
+        				(errmsg("obc: asked to fail, call number %d", obc_calls)));
+
+        	obc_busy = false;
+        	PG_RETURN_INT32(obc_calls);
+        }
+
+        /* the same thing, where the flag is put back whatever happens */
+        Datum
+        obc_work_safe(PG_FUNCTION_ARGS)
+        {
+        	if (obc_busy_safe)
+        		ereport(ERROR,
+        				(errcode(ERRCODE_OBJECT_NOT_IN_PREREQUISITE_STATE),
+        				 errmsg("obc: this module is already busy in this session"),
+        				 errhint("Open a new connection.")));
+
+        	obc_busy_safe = true;
+
+        	PG_TRY();
+        	{
+        		obc_calls++;
+
+        		if (PG_GETARG_BOOL(0))
+        			ereport(ERROR,
+        					(errmsg("obc: asked to fail, call number %d", obc_calls)));
+        	}
+        	PG_FINALLY();
+        	{
+        		obc_busy_safe = false;
+        	}
+        	PG_END_TRY();
+
+        	PG_RETURN_INT32(obc_calls);
+        }
+
+        /* what this session's copy of the module is holding */
+        Datum
+        obc_state(PG_FUNCTION_ARGS)
+        {
+        	char		buf[128];
+
+        	snprintf(buf, sizeof(buf), "busy=%s busy_safe=%s calls=%d kept=%d",
+        			 obc_busy ? "true" : "false",
+        			 obc_busy_safe ? "true" : "false",
+        			 obc_calls, obc_kept);
+
+        	PG_RETURN_TEXT_P(cstring_to_text(buf));
+        }
+
+        /* n blocks of a kilobyte each, in a context nothing resets */
+        Datum
+        obc_grow(PG_FUNCTION_ARGS)
+        {
+        	int			n = PG_GETARG_INT32(0);
+        	int			i;
+
+        	for (i = 0; i < n; i++)
+        	{
+        		(void) MemoryContextAlloc(TopMemoryContext, 1024);
+        		obc_kept++;
+        	}
+
+        	PG_RETURN_INT32(obc_kept);
+        }
+        XEC4
+        cat > Makefile <<'XEMK4'
+        MODULES = obl obc
+        REGRESS = obc
+        PG_CONFIG = pg_config
+        PGXS := $(shell $(PG_CONFIG) --pgxs)
+        include $(PGXS)
+        XEMK4
+        cat > sql/obc.sql <<'XESQ4'
+        -- a test for this module: statements, and what they are supposed to print
+        create function obc_cached(int) returns int as 'obc' language c strict;
+        create function obc_fresh(int) returns int as 'obc' language c strict;
+        -- twice twenty one
+        select obc_fresh(21) as twice;
+        -- the same two functions over three rows, which is where a cache shows
+        select a, obc_cached(a) as cached, obc_fresh(a) as fresh from (values (1), (2), (3)) t(a);
+        -- a null argument, which strict handles for us
+        select obc_cached(null) is null as null_in_null_out;
+        XESQ4
+        cat > expected/obc.out <<'XEEX4'
+        -- a test for this module: statements, and what they are supposed to print
+        create function obc_cached(int) returns int as 'obc' language c strict;
+        create function obc_fresh(int) returns int as 'obc' language c strict;
+        -- twice twenty one
+        select obc_fresh(21) as twice;
+         twice 
+        -------
+            42
+        (1 row)
+
+        -- the same two functions over three rows, which is where a cache shows
+        select a, obc_cached(a) as cached, obc_fresh(a) as fresh from (values (1), (2), (3)) t(a);
+         a | cached | fresh 
+        ---+--------+-------
+         1 |      2 |     2
+         2 |      4 |     4
+         3 |      6 |     6
+        (3 rows)
+
+        -- a null argument, which strict handles for us
+        select obc_cached(null) is null as null_in_null_out;
+         null_in_null_out 
+        ------------------
+         t
+        (1 row)
+
+        XEEX4
+      hints:
+        - 'The handler is handed the arguments and the oid of the function, and everything else including the body comes out of the catalogue through the system cache.'
+        - 'Strictness is decided before the handler runs, so a strict function with a null argument never reaches the language at all.'
+        - 'The expected output is the part of a regression suite that holds any judgement, because it says what the module is supposed to print.'
+        - 'A run that matches deletes the diff file, which is worth knowing when a stale diff is lying around from yesterday.'
+      checks:
+        - name: "A language of your own"
+          run: cd /home/learner/lab/exam-m53/four && test -s lang.txt && cat lang.txt
+          expect: |
+            229
+            21:PG_FUNCTION_INFO_V1(obl_handler);
+            22:PG_FUNCTION_INFO_V1(obl_inline);
+            23:PG_FUNCTION_INFO_V1(obl_validator);
+            4
+            66:	Oid			fnoid = fcinfo->flinfo->fn_oid;
+            154:	InlineCodeBlock *block = (InlineCodeBlock *) DatumGetPointer(PG_GETARG_DATUM(0));
+            158:	Assert(IsA(block, InlineCodeBlock));
+            184:	Oid			fnoid = PG_GETARG_OID(0);
+            191:	if (!CheckFunctionValidatorAccess(fcinfo->flinfo->fn_oid, fnoid))
+            0
+            3
+            755 root:root
+            755 root:root
+            obl_handler|language_handler|{}
+            obl_inline|void|[0:0]={internal}
+            obl_validator|void|[0:0]={oid}
+            ERROR:  function obl_notahandler must return type language_handler
+            CREATE LANGUAGE
+            oblang|learner|t|f
+            NOTICE:  obl: validating osum
+            CREATE FUNCTION
+            NOTICE:  obl: osum takes 2 argument(s) and returns integer
+            NOTICE:  obl: body is [sum]
+            NOTICE:  obl: argument 1 of type integer is [2]
+            NOTICE:  obl: argument 2 of type integer is [40]
+            NOTICE:  obl: result text is [42]
+             osum 
+            ------
+               42
+            (1 row)
+            10
+            NOTICE:  obl: argument 2 of type integer is null
+            t
+            0
+            ERROR:  invalid input syntax for type boolean: "42"
+            ERROR:  obl: unknown operation [multiply]
+            ERROR:  obl: a set returning function is not supported
+            ERROR:  permission denied for language oblang
+            ERROR:  language "oblang" is not trusted
+            DETAIL:  GRANT and REVOKE are not allowed on untrusted languages, because only superusers can use untrusted languages.
+            CREATE FUNCTION
+            5
+            3
+            ERROR:  cannot drop language oblang because other objects depend on it
+            DETAIL:  function osum(integer,integer) depends on language oblang
+            function osums(integer,integer) depends on language oblang
+        - name: "A suite, a diff and a fix"
+          run: cd /home/learner/lab/exam-m53/four && test -s suite.txt && cat suite.txt
+          expect: |
+            9
+            2:create function obc_cached(int) returns int as 'obc' language c strict;
+            12:select a, obc_cached(a) as cached, obc_fresh(a) as fresh from (values (1), (2), (3)) t(a);
+            13: a | cached | fresh 
+            21:select obc_cached(null) is null as null_in_null_out;
+            1:MODULES = obl obc
+            2:REGRESS = obc
+            exit status 2
+            # using postmaster on Unix socket, default port
+            not ok 1     - obc <ms>
+            1..1
+            # 1 of 1 tests failed.
+            diff -U3 /home/learner/lab/exam-m53/four/expected/obc.out /home/learner/lab/exam-m53/four/results/obc.out
+            @@ -13,8 +13,8 @@
+              a | cached | fresh 
+             ---+--------+-------
+              1 |      2 |     2
+            - 2 |      4 |     4
+            - 3 |      6 |     6
+            + 2 |      2 |     4
+            + 3 |      2 |     6
+             (3 rows)
+
+             -- a null argument, which strict handles for us
+            74:	*cache = n * 2;
+            3
+            exit status 0
+            # using postmaster on Unix socket, default port
+            ok 1         - obc <ms>
+            1..1
+            # All 1 tests passed.
+            obc.out
+            ls: cannot access 'regression.diffs': No such file or directory
+        - name: "What the other engines have"
+          run: cd /home/learner/lab/exam-m53/four && test -s engines.txt && cat engines.txt
+          expect: |
+            ls: cannot access '/usr/include/mysql/mysql.h': No such file or directory
+            ROUTINE_NAME	EXTERNAL_LANGUAGE	ROUTINE_BODY
+            mobl	OBLANG	EXTERNAL
+            ERROR 6001 (HY000) at line 1: Language component: Not available.
+            ERROR 1126 (HY000) at line 1: Can't open shared library 'obl.so' (errno: 11 /usr/lib/mysql/plugin/obl.so: cannot open shared object file: No such file or directory)
+            ls: cannot access '/usr/include/sqlite3ext.h': No such file or directory
+            Error: in prepare, near "function": syntax error
+            211
+            ok
+            ok
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m53/four && test -s clean.txt && cat clean.txt
+          expect: |
+            0
+            0
+            0
+            routines
+            0
+            9
+            ls: cannot access '/usr/lib/postgresql/18/lib/obl.so': No such file or directory
+            ls: cannot access '/usr/lib/postgresql/18/lib/obc.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m53/four
+        grep -c "" obl.c > lang.txt
+        grep -n "^PG_FUNCTION_INFO_V1" obl.c >> lang.txt
+        grep -c "SearchSysCache\|ReleaseSysCache" obl.c >> lang.txt
+        grep -n "fn_oid\|InlineCodeBlock\|PG_GETARG_OID" obl.c >> lang.txt
+        make > make.log 2>&1
+        grep -c -i -E "warning:|error:" make.log >> lang.txt
+        sudo make install > install.log 2>&1
+        grep -c "install -c" install.log >> lang.txt
+        stat -c '%a %U:%G' /usr/lib/postgresql/18/lib/obl.so /usr/lib/postgresql/18/lib/obc.so >> lang.txt
+        Q="psql -w -X -d learner"
+        $Q -q -c "create function obl_handler() returns language_handler as 'obl' language c" -c "create function obl_inline(internal) returns void as 'obl' language c" -c "create function obl_validator(oid) returns void as 'obl' language c" > /dev/null
+        $Q -tAc "select proname, prorettype::regtype::text as result, proargtypes::regtype[]::text as args from pg_proc where proname like 'obl#_%' escape '#' order by 1" >> lang.txt
+        $Q -q -c "create function obl_notahandler() returns int as 'obl', 'obl_handler' language c" > /dev/null
+        $Q -c "create language oblbad handler obl_notahandler" 2>&1 | head -2 >> lang.txt
+        $Q -q -c "drop function obl_notahandler()" > /dev/null
+        $Q -c "create language oblang handler obl_handler inline obl_inline validator obl_validator" >> lang.txt 2>&1
+        $Q -tAc "select lanname, lanowner::regrole::text as owner, lanispl, lanpltrusted from pg_language where lanname = 'oblang'" >> lang.txt
+        $Q -c "create function osum(int, int) returns int as 'sum' language oblang" 2>&1 | head -2 >> lang.txt
+        $Q -c "select osum(2, 40)" 2>&1 | head -9 >> lang.txt
+        $Q -c "select osum(a, 10) from (values (1), (2)) t(a)" 2>&1 | grep -c "NOTICE" >> lang.txt
+        $Q -c "select osum(1, null)" 2>&1 | grep "argument 2" >> lang.txt
+        $Q -q -c "create function osums(int, int) returns int as 'sum' language oblang strict" > /dev/null 2>&1
+        $Q -tAc "select osums(1, null) is null as a_strict_function_with_a_null" >> lang.txt
+        $Q -c "select osums(1, null)" 2>&1 | grep -c "NOTICE" >> lang.txt
+        $Q -q -c "create function osumb(int, int) returns boolean as 'sum' language oblang" > /dev/null 2>&1
+        $Q -c "select osumb(2, 40)" 2>&1 | grep "^ERROR" >> lang.txt
+        $Q -c "create function obad(int) returns int as 'multiply' language oblang" 2>&1 | grep "^ERROR" >> lang.txt
+        $Q -c "create function oset(int) returns setof int as 'sum' language oblang" 2>&1 | grep "^ERROR" >> lang.txt
+        $Q -c "do 'sum' language oblang" 2>&1 | grep "block" >> lang.txt
+        $Q -c "begin" -c "do 'len' language oblang" -c "commit" 2>&1 | grep "block" >> lang.txt
+        $Q -q -c "create role oblplain login password 'labpass'" -c "create schema oblp authorization oblplain" > /dev/null 2>&1
+        P="psql -w -X -h 127.0.0.1 -d learner -U oblplain"
+        PGPASSWORD=labpass $P -c "create function oblp.p1(int) returns int as 'sum' language oblang" 2>&1 | head -2 >> lang.txt
+        $Q -c "grant usage on language oblang to oblplain" 2>&1 | head -2 >> lang.txt
+        $Q -q -c "create trusted language oblsafe handler obl_handler inline obl_inline validator obl_validator" > /dev/null 2>&1
+        PGPASSWORD=labpass $P -c "create function oblp.p1(int) returns int as 'sum' language oblsafe" 2>&1 | tail -1 >> lang.txt
+        PGPASSWORD=labpass $P -tAc "select oblp.p1(5) as the_plain_role_calls_it" 2>&1 | tail -1 >> lang.txt
+        $Q -tAc "select count(*) as objects_depending_on_oblang from pg_depend where refclassid = 'pg_language'::regclass and refobjid = (select oid from pg_language where lanname = 'oblang')" >> lang.txt
+        $Q -c "drop language oblang" 2>&1 | head -3 >> lang.txt
+        grep -c "" sql/obc.sql > suite.txt
+        grep -n "cached" expected/obc.out >> suite.txt
+        grep -n "MODULES\|REGRESS" Makefile >> suite.txt
+        make installcheck > ic1.log 2>&1
+        echo "exit status $?" >> suite.txt
+        sed -n '3,6p' ic1.log | sed -E 's/ +[0-9]+ ms$/ <ms>/' >> suite.txt
+        sed -E '2,3d' regression.diffs >> suite.txt
+        sed -i '/^\t\t\*cache = n \* 2;$/d' obc.c
+        sed -i 's/^\tPG_RETURN_INT32(\*cache);$/\t*cache = n * 2;\n\tPG_RETURN_INT32(*cache);/' obc.c
+        grep -n "cache = n" obc.c >> suite.txt
+        make > make2.log 2>&1
+        sudo make install > install2.log 2>&1
+        grep -c "install -c" install2.log >> suite.txt
+        make installcheck > ic2.log 2>&1
+        echo "exit status $?" >> suite.txt
+        sed -n '3,6p' ic2.log | sed -E 's/ +[0-9]+ ms$/ <ms>/' >> suite.txt
+        ls -1 results >> suite.txt
+        ls -1 regression.diffs >> suite.txt 2>&1
+        ls -1 /usr/include/mysql/mysql.h > engines.txt 2>&1
+        mysql learner -e "create function mobl(a int) returns int deterministic language oblang as 'sum'" >> engines.txt 2>&1
+        mysql learner -e "select routine_name, external_language, routine_body from information_schema.routines where routine_schema = 'learner' order by 1" >> engines.txt 2>&1
+        mysql learner -e "select mobl(1) as r" 2>&1 | tail -1 >> engines.txt
+        mysql learner -e "create function cobl returns integer soname 'obl.so'" 2>&1 | tail -1 >> engines.txt
+        ls -1 /usr/include/sqlite3ext.h >> engines.txt 2>&1
+        sqlite3 x4.db "create function f(a) returns int as 'sum'" 2>&1 | head -1 >> engines.txt
+        sqlite3 x4.db "select count(*) as functions from pragma_function_list" >> engines.txt
+        sqlite3 x4.db "create table t (a int)" "insert into t values (1)" "pragma integrity_check" "pragma quick_check" >> engines.txt
+        $Q -q -c "drop language oblang cascade" -c "drop language oblsafe cascade" -c "drop schema oblp cascade" -c "drop owned by oblplain" -c "drop role oblplain" -c "drop function obl_handler()" -c "drop function obl_inline(internal)" -c "drop function obl_validator(oid)" -c "drop database contrib_regression" > /dev/null 2>&1
+        mysql learner -e "drop function mobl" > /dev/null 2>&1
+        $Q -tAc "select count(*) as languages_left_called_obl from pg_language where lanname like 'obl%'" > clean.txt
+        $Q -tAc "select count(*) as functions_in_public from pg_proc where pronamespace = 'public'::regnamespace" >> clean.txt
+        $Q -tAc "select count(*) as databases_called_contrib from pg_database where datname like 'contrib%'" >> clean.txt
+        mysql learner -e "select count(*) as routines from information_schema.routines where routine_schema = 'learner'" >> clean.txt
+        /bin/rm -f x4.db
+        make clean > /dev/null 2>&1
+        pgrep -c -x postgres >> clean.txt
+        sudo make uninstall > /dev/null 2>&1; ls -1 /usr/lib/postgresql/18/lib/obl.so /usr/lib/postgresql/18/lib/obc.so >> clean.txt 2>&1; sudo rm -rf /usr/lib/postgresql/18/lib/bitcode/obl /usr/lib/postgresql/18/lib/bitcode/obc > /dev/null 2>&1

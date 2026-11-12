@@ -17,7 +17,6 @@ import { PairOffer } from "@/sandbox/pair-offer"
 import { editorTarget, openEditor } from "@/sandbox/editor"
 import { sandboxReady } from "@/sandbox/runner-state"
 import { lessonSandboxHref } from "@/sandbox/setup"
-import { CatalogPage } from "@/pages/catalog"
 import { NotFound } from "@/pages/not-found"
 import { CoursePage, ExamPage, LessonPage, ModulePage, ProgressPage, ResourcesPage, ReviewPage, SandboxPage, prefetchPages } from "@/app/pages"
 import { StateBadge } from "@/blocks/state-badge"
@@ -95,8 +94,7 @@ function useTerminalOpen(req: SandboxReq | null | undefined) {
 
 function Page({ route, query }: { route: Route; query: URLSearchParams }) {
   switch (route.page) {
-    case "catalog":
-      return <CatalogPage />
+    // the catalog renders in its own landing shell (app.tsx), never here
     case "course":
       return <CoursePage courseId={route.course} />
     case "module":

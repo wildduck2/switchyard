@@ -1,0 +1,2684 @@
+id: functions-and-procedures-exam
+title: "Exam: [[functions-and-procedures]]"
+intro: |
+  Seven lessons of code that runs inside the server. The first of them is
+  about a function that is not really code at all, because the planner
+  pastes its body into the calling query. The next four are about the
+  procedural language, its loops and cursors, the functions that return
+  tables, and the two labels every function carries that nothing validates.
+  The last two are about the only routine that may commit, and the only
+  clause that makes a body run as somebody other than its caller.
+
+  The questions are about what each form stores, what it refuses, what the
+  planner does with it, and which of the readings in these lessons is the
+  one that costs data rather than time. The practical section builds
+  routines of its own and reads the catalogue and the plans against them.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-fp-inline-what
+    question: "What does the planner do with an ordinary scalar SQL function in the common case?"
+    options:
+      - text: It pastes the body into the calling query and plans the result as one statement
+        correct: true
+      - It compiles the body once and caches the compiled form for the session
+      - It runs the body once per row and caches the answer per argument value
+      - It rewrites the call into a subquery that runs before the outer query
+  - id: e-fp-inline-index
+    question: "Why can a SQL function reach an index that the same logic in PL/pgSQL never will?"
+    options:
+      - text: Because after inlining the expression is part of the query, and an index can only match an expression the planner can see
+        correct: true
+      - Because SQL functions are always marked immutable and PL/pgSQL functions are not
+      - Because the planner evaluates a SQL function at plan time and uses the constant
+      - Because PL/pgSQL functions cannot be declared stable
+  - id: e-fp-two-bodies
+    question: "What is the difference between a body written as a string and one written between BEGIN ATOMIC and END?"
+    options:
+      - text: The string is stored as characters and the standard body is stored as a parsed tree
+        correct: true
+      - The string is parsed at creation and the standard body at every call
+      - The standard body may only hold one statement and the string may hold several
+      - The standard body is only available in PL/pgSQL
+  - id: e-fp-body-columns
+    question: "Which two catalogue columns hold the two body forms?"
+    options:
+      - text: prosrc holds the source text and prosqlbody holds the parsed body
+        correct: true
+      - probody holds the text and protree holds the parsed form
+      - prosrc holds both, and prokind says which form it is
+      - prosrc holds the text and pg_rewrite holds the parsed body
+  - id: e-fp-body-printed
+    question: "A standard body is printed back by pg_get_functiondef with parentheses that were never typed. Why?"
+    options:
+      - text: Because what is stored is the parse tree, and printing it turns the tree back into SQL
+        correct: true
+      - Because the client reformats every definition it prints
+      - Because the server normalises the text of every body at creation
+      - Because the parentheses were added by the validator to make the body unambiguous
+  - id: e-fp-prosrc-empty
+    question: "What does prosrc hold for a function written as a standard body?"
+    options:
+      - text: An empty string, so a query looking for a function with no source must compare the length rather than test for null
+        correct: true
+      - Null, which is how the two forms are told apart
+      - The statement as typed, kept for display only
+      - The parse tree rendered as text
+  - id: e-fp-defaults-volatility
+    question: "A function is created with no volatility and no parallel marking. What does it get?"
+    options:
+      - text: Volatile and parallel unsafe, which are the most pessimistic values of both
+        correct: true
+      - Stable and parallel safe, since a SQL body cannot write
+      - Immutable and parallel safe, inferred from the body
+      - Volatile and parallel restricted
+  - id: e-fp-defaults-cost
+    question: "What cost and row estimate does a function get when the author says nothing?"
+    options:
+      - text: A cost of a hundred and a row estimate of zero
+        correct: true
+      - A cost of one and a row estimate of a thousand
+      - A cost of a hundred and a row estimate of a thousand
+      - A cost of ten and no row estimate at all
+  - id: e-fp-named-args
+    question: "What is the arrow form in a function call for?"
+    options:
+      - text: Passing an argument by its declared name rather than by position
+        correct: true
+      - Casting the argument to the declared type
+      - Marking an argument as variadic at the call site
+      - Passing an output parameter a placeholder
+  - id: e-fp-default-arg
+    question: "What does a DEFAULT on an argument change?"
+    options:
+      - text: The argument becomes optional at the call site
+        correct: true
+      - The argument is replaced by the default whenever null is passed
+      - The function becomes strict for that argument
+      - The default is evaluated once at creation and stored
+  - id: e-fp-overload-drop
+    question: "Two functions share a name and differ in their argument lists. What happens to a DROP FUNCTION that names only the name?"
+    options:
+      - text: It is refused as ambiguous, with a hint saying to specify the argument list
+        correct: true
+      - It drops both of them
+      - It drops the one created first
+      - It succeeds, because a drop matches on the name alone
+  - id: e-fp-rowtype-two-places
+    question: "A function returning a table's row type is read once in a FROM clause and once in a select list. What is the difference?"
+    options:
+      - text: In the FROM clause the row expands into columns, and in the select list it stays one composite value printed with parentheses and commas
+        correct: true
+      - In the select list it is refused, because a composite cannot be a column
+      - In the FROM clause it needs a column definition list and in the select list it does not
+      - There is no difference, both expand into columns
+  - id: e-fp-out-args
+    question: "A function declares one input and two output arguments. What return type does the catalogue record?"
+    options:
+      - text: record, because the shape is described by the argument list rather than by a named type
+        correct: true
+      - The type of the first output argument
+      - void, since the real results are the output arguments
+      - A composite type the server creates for it
+  - id: e-fp-record-no-out
+    question: "A function returns record and has no output arguments. What happens when it is read in a FROM clause with no more said?"
+    options:
+      - text: It is refused with a message saying a column definition list is required
+        correct: true
+      - It returns one column of type record
+      - It returns the columns the body happened to select
+      - It is refused at creation rather than at the call
+  - id: e-fp-shape-checked
+    question: "A function declared to return a table of two columns has a body selecting one. When is that caught?"
+    options:
+      - text: At creation, with the function named in a context line because the error is about the body
+        correct: true
+      - At the first call, with a detail line giving both numbers
+      - Never, the missing column comes back null
+      - At creation, but only if the body is a standard body
+  - id: e-fp-check-bodies
+    question: "What does turning check_function_bodies off allow?"
+    options:
+      - text: A string body naming an object that does not exist is accepted, and the error arrives at the first call
+        correct: true
+      - A standard body naming a missing object is accepted too
+      - A body in a language the database does not have is accepted
+      - A body with a syntax error is accepted in either form
+  - id: e-fp-inline-context
+    question: "A string body created with the check off fails at its first call. What does the context line say the failure happened during?"
+    options:
+      - text: Inlining, because the body was pasted into the calling query rather than run
+        correct: true
+      - Compilation of the function
+      - Execution of statement one of the function
+      - Parsing of the function definition
+  - id: e-fp-check-bodies-limit
+    question: "Why does the same setting not help a bad standard body?"
+    options:
+      - text: Because a standard body is stored as a parse tree, so parsing it is the storage and cannot be deferred
+        correct: true
+      - Because the setting only applies to PL/pgSQL
+      - Because a standard body is validated by the extension rather than by the server
+      - Because the setting is superuser only and a standard body needs no superuser
+  - id: e-fp-dependency
+    question: "Which body form creates a dependency row on the table it reads?"
+    options:
+      - text: The standard body, because a parse tree holds object identifiers while a string holds characters
+        correct: true
+      - The string body, because the string names the table
+      - Both of them, in the same way
+      - Neither, a function never depends on a table
+  - id: e-fp-rename-column
+    question: "A column a function reads is renamed. What happens to the two body forms?"
+    options:
+      - text: The standard body prints itself back with the new name and still works, and the string body still says the old name and fails
+        correct: true
+      - Both print the old name and both fail
+      - Both are updated, because the server rewrites every body on a rename
+      - The standard body is refused the rename and the string body is unaffected
+  - id: e-fp-search-path-bodies
+    question: "Two tables of the same name sit in two schemas. A caller puts the second schema first on its path. What do the two body forms answer?"
+    options:
+      - text: The standard body answers from the table it was created against and the string body answers from the caller's table
+        correct: true
+      - Both answer from the caller's table
+      - Both answer from the table they were created against
+      - The string body is refused as ambiguous
+  - id: e-fp-stops-inlining
+    question: "Which four things stop a scalar SQL function from being inlined?"
+    options:
+      - text: Being security definer, carrying a SET clause, having more than one statement, and being strict with a body that is not itself null for a null input
+        correct: true
+      - Being volatile, carrying a cost, returning a set, and being overloaded
+      - Being parallel unsafe, having a default argument, being variadic, and being written as a string
+      - Being immutable, having an output argument, being leakproof, and taking no arguments
+  - id: e-fp-inline-volatility
+    question: "A volatile SQL function is applied to a column in a where clause. What does the plan show?"
+    options:
+      - text: The body, inlined, because inlining does not consult the volatility marking at all
+        correct: true
+      - A function call, because a volatile function may not be moved
+      - A function call evaluated once, because volatile means once per statement
+      - An error, because a volatile function cannot be used in a where clause
+  - id: e-fp-cost-inlined
+    question: "A function's cost is raised a thousandfold and it is still inlined. What happens to the plan?"
+    options:
+      - text: Nothing, because there is no function call left in the query to charge the cost against
+        correct: true
+      - The plan changes shape, since the cost is charged at plan time
+      - The function stops being inlined, because the cost is now worth avoiding
+      - The plan keeps its shape but its total cost rises
+  - id: e-fp-cost-not-inlined
+    question: "What does a high cost do to a function the planner has to call?"
+    options:
+      - text: The planner arranges for fewer rows to reach the filter, since it expects to pay the cost once per row
+        correct: true
+      - The planner evaluates the function at plan time instead
+      - The planner refuses the plan and asks for an index
+      - Nothing, a cost is only used when comparing two functions
+  - id: e-fp-srf-inline
+    question: "What decides whether a set returning SQL function in a FROM clause is inlined?"
+    options:
+      - text: It must not be volatile, because a volatile function in a FROM clause has to be called exactly once
+        correct: true
+      - It must be immutable, since stable is not enough
+      - It must return a table rather than a set of a single type
+      - It must be written as a standard body
+  - id: e-fp-mysql-determinism
+    question: "Why does MySQL refuse to create a stored function that declares neither determinism nor its data access?"
+    options:
+      - text: Because binary logging is on, and the server cannot know whether replaying a statement that calls it would produce the same rows
+        correct: true
+      - Because every MySQL function must be deterministic
+      - Because the function would not be usable in a functional index
+      - Because the default security type is DEFINER and that needs the declaration
+  - id: e-fp-mysql-inline
+    question: "What does MySQL do with a stored function in a where clause?"
+    options:
+      - text: It calls it once per row, since there is no inlining and nothing about it can be matched against an index
+        correct: true
+      - It inlines it exactly as Postgres does
+      - It evaluates it once when every argument is constant and otherwise per row
+      - It refuses the query unless a functional index on the function exists
+  - id: e-fp-sqlite-functions
+    question: "Where do SQLite functions come from?"
+    options:
+      - text: The program that opened the database file, which registers them through the library interface
+        correct: true
+      - A CREATE FUNCTION statement stored in the file
+      - A table in the file that the parser reads at startup
+      - An extension loaded by a pragma in the file
+  - id: e-fp-sqlite-nearest
+    question: "What are the two nearest things to a function that a SQLite file can hold?"
+    options:
+      - text: A view and a generated column, neither of which takes an argument
+        correct: true
+      - A trigger and an index expression
+      - A virtual table and a collation
+      - A common table expression and a partial index
+  - id: e-fp-pl-language-row
+    question: "What does the language catalogue say about PL/pgSQL that it does not say about sql?"
+    options:
+      - text: It is trusted and it has a call handler, where the sql language has neither
+        correct: true
+      - It is untrusted, which is why it needs an extension
+      - It is relocatable, so its functions can live in any schema
+      - It has a validator and the sql language does not
+  - id: e-fp-pl-settings-absent
+    question: "A fresh session queries pg_settings for the PL/pgSQL settings and finds none. Why?"
+    options:
+      - text: The settings arrive with the library, which is not loaded until the session compiles or calls a function in that language
+        correct: true
+      - They are superuser only and are hidden from an ordinary role
+      - They live in the extension's own catalogue rather than in pg_settings
+      - They only exist in a session that has a transaction open
+  - id: e-fp-pl-dollar-quoting
+    question: "Why is dollar quoting the usual way to write a procedural body?"
+    options:
+      - text: Because the body is handed to the server as a string literal, so one apostrophe in the body needs four quote characters in a row without it
+        correct: true
+      - Because a dollar quoted body is stored as a parse tree
+      - Because the server refuses a procedural body written with ordinary quotes
+      - Because dollar quoting is what makes the body trusted
+  - id: e-fp-pl-no-parse-tree
+    question: "What does the catalogue hold for the parsed body of a PL/pgSQL function?"
+    options:
+      - text: Null, because there is never a parse tree for a procedural body
+        correct: true
+      - The tree, exactly as for a standard SQL body
+      - An empty string, which is how the two forms are told apart
+      - The tree, but only once the function has been called
+  - id: e-fp-pl-validator-missing-table
+    question: "A PL/pgSQL body names a table that does not exist. What does the server do at creation?"
+    options:
+      - text: It creates the function without a word, because resolving that name belongs to a statement that has not been prepared yet
+        correct: true
+      - It refuses the creation with a missing relation error
+      - It creates the function and logs a warning
+      - It refuses the creation unless the body check is turned off
+  - id: e-fp-pl-raise-placeholders
+    question: "A RAISE with two placeholders is given one value. When is that caught?"
+    options:
+      - text: At creation, with a context line saying compilation, because placeholders belong to the language rather than to SQL
+        correct: true
+      - At the first call, as a failure of the statement inside the body
+      - Never, the missing value is printed as an empty string
+      - At the first call, with the function named in a context line
+  - id: e-fp-pl-select-into-missing
+    question: "A plain SELECT INTO finds no row. What does the variable hold and what is logged?"
+    options:
+      - text: Null, and nothing at all is logged
+        correct: true
+      - Null, and a warning is logged naming the statement
+      - Nothing changes and the previous value is kept
+      - The statement raises a no data found error
+  - id: e-fp-pl-strict
+    question: "What does the STRICT modifier on a SELECT INTO change?"
+    options:
+      - text: Both no rows and too many rows become errors, with a context line naming the function and the line
+        correct: true
+      - Only too many rows becomes an error
+      - The variable is left untouched rather than set to null
+      - The statement is planned once and cached
+  - id: e-fp-pl-print-strict-params
+    question: "What does plpgsql.print_strict_params add to a strict failure?"
+    options:
+      - text: A detail line listing the arguments the function was called with
+        correct: true
+      - A second context line naming the caller
+      - The text of the statement that failed
+      - The number of rows the statement actually returned
+  - id: e-fp-pl-multiple-assignments
+    question: "Which check finds a SELECT of two columns into one variable?"
+    options:
+      - text: The multiple assignments check, which otherwise discards the second column silently
+        correct: true
+      - The too many rows check
+      - The strict multi assignment check, which is on by default
+      - The shadowed variables check
+  - id: e-fp-pl-shadowed
+    question: "A block redeclares a name that already exists in the enclosing block. What happens?"
+    options:
+      - text: It is accepted silently, the inner declaration wins for the rest of that block, and a warning appears only if the shadowed variable check is asked for
+        correct: true
+      - It is refused at creation as a duplicate declaration
+      - It is accepted and the outer declaration wins
+      - It is accepted and a warning is always raised
+  - id: e-fp-pl-conflict-default
+    question: "A name in a SQL statement inside a body is both a column of the queried table and a variable of the function. What is the default behaviour?"
+    options:
+      - text: The statement is refused with an ambiguous reference error whose detail line says it could be either
+        correct: true
+      - The column wins, because a statement is about tables
+      - The variable wins, because the body declared it
+      - The statement is refused at creation rather than at the call
+  - id: e-fp-pl-conflict-directive
+    question: "What does a comment shaped variable conflict directive on the first line of a body do?"
+    options:
+      - text: It pins the choice for that body alone and wins over whatever the session is set to
+        correct: true
+      - It sets the choice for every function in the schema
+      - It is advice only, and the session setting still decides
+      - It is refused unless the caller is a superuser
+  - id: e-fp-pl-conflict-danger
+    question: "Why is setting the variable conflict resolution for a session dangerous?"
+    options:
+      - text: Because the two values that are not an error silently pick one meaning, so the same function returns a different number with nothing saying which
+        correct: true
+      - Because it needs a superuser and will fail for an ordinary role
+      - Because it is not reset at the end of the transaction
+      - Because it changes the resolution of table names as well
+  - id: e-fp-pl-case-no-else
+    question: "A CASE statement with no ELSE branch matches nothing. What happens?"
+    options:
+      - text: An error is raised with a hint, which is the opposite of what the SQL CASE expression does
+        correct: true
+      - It returns null, exactly as the SQL CASE expression does
+      - It falls through to the first branch
+      - The function returns without setting anything
+  - id: e-fp-pl-raise-percent
+    question: "How is a literal per cent sign written in a RAISE format string?"
+    options:
+      - text: Doubled, because a single one marks a value to be substituted
+        correct: true
+      - Escaped with a backslash
+      - Written inside single quotes of its own
+      - It needs nothing, since the format only reads placeholders at the end of the string
+  - id: e-fp-pl-notice-threshold
+    question: "Why is a NOTICE no way to return information to a caller?"
+    options:
+      - text: Because a client that raises its message threshold never sees it
+        correct: true
+      - Because notices are only written to the server log
+      - Because a notice is discarded when the transaction commits
+      - Because a notice cannot carry a value, only a fixed string
+  - id: e-fp-pl-raise-clauses
+    question: "Which clauses can a RAISE at the exception level carry?"
+    options:
+      - text: Detail, hint and an error code, all of which appear in the refusal
+        correct: true
+      - Detail and hint, but the error code is chosen by the server
+      - Only a message and an error code
+      - A message, a hint and a context line of your own
+  - id: e-fp-pl-handler-savepoint
+    question: "A block with an exception section writes a log row, then fails, and the handler catches it. What is left behind?"
+    options:
+      - text: Nothing, because entering such a block takes a savepoint and catching the error rolls back to it
+        correct: true
+      - The log row, because it was written before the failure
+      - The log row, but only if the handler commits
+      - Nothing, and the whole transaction is aborted as well
+  - id: e-fp-pl-stacked-hint
+    question: "A handler reads the hint of the error it is handling out of the stacked diagnostics. What does it get when there was no hint?"
+    options:
+      - text: An empty string rather than a null, so a coalesce over it does nothing
+        correct: true
+      - A null, which a coalesce can replace
+      - The text of the message instead
+      - The read is refused because the field is not set
+  - id: e-fp-pl-context-stack
+    question: "Three functions each call the next and the innermost fails. How is the context stack read?"
+    options:
+      - text: Three lines, innermost first, so the entry point is the bottom line and the failure the top one
+        correct: true
+      - Three lines, outermost first
+      - One line, naming only the function that failed
+      - One line per statement rather than per function
+  - id: e-fp-pl-plain-statement-context
+    question: "What context does the same error carry when it comes from a plain statement rather than from a function?"
+    options:
+      - text: None at all
+        correct: true
+      - One line naming the client
+      - One line naming the statement
+      - The same stack, with the client as the outermost frame
+  - id: e-fp-pl-assert
+    question: "What makes ASSERT different from a RAISE?"
+    options:
+      - text: It raises an error no handler written for a named data condition will catch, and it can be turned off for a session so the condition is not even evaluated
+        correct: true
+      - It is caught by every handler, because its condition is a data condition
+      - It writes to the server log rather than raising anything
+      - It can only be used outside a transaction
+  - id: e-fp-pl-row-count
+    question: "How does a body learn how many rows its own UPDATE touched?"
+    options:
+      - text: GET DIAGNOSTICS, outside any handler, reading the row count
+        correct: true
+      - The found flag, which holds the number
+      - A SELECT of the statement's own tag
+      - GET STACKED DIAGNOSTICS, which is available after any statement
+  - id: e-fp-pl-setting-typo
+    question: "A connection string sets one of the PL/pgSQL check lists to a name that is not a check. When is the mistake reported?"
+    options:
+      - text: Not at the point of the mistake at all, because the session has not loaded the library yet, and only as a warning when a function is finally called
+        correct: true
+      - At connection time, with the connection refused
+      - At connection time, as a warning
+      - Never, because an unknown name in the list is ignored
+  - id: e-fp-pl-mysql-declare-order
+    question: "A MySQL routine has a statement before one of its declarations. What happens?"
+    options:
+      - text: It is refused, with the message pointing at the declaration and not saying that declarations must come first
+        correct: true
+      - It is accepted, since MySQL allows a declaration anywhere in a block
+      - It is accepted with a warning
+      - It is refused with a message naming the rule in as many words
+  - id: e-fp-pl-mysql-signal
+    question: "How much does a MySQL refusal raised with SIGNAL print?"
+    options:
+      - text: One line with a number and a state and a message, and no detail, hint or context at all
+        correct: true
+      - Four lines, as the Postgres equivalent does
+      - One line and a context line naming the routine
+      - A message and a hint, with the state available through a diagnostics read
+  - id: e-fp-pl-mysql-nesting
+    question: "A MySQL procedure calls a procedure and the inner one raises an error. What is the strongest practical complaint about the output?"
+    options:
+      - text: One error line is printed with nothing in it saying which of the two routines raised it
+        correct: true
+      - The error is printed twice, once for each routine
+      - The error is swallowed unless the outer routine has a handler
+      - The inner routine's name is printed but the outer one's is not
+  - id: e-fp-pl-sqlite-raise
+    question: "In SQLite, what is the nearest thing to raising an error from stored code, and why is its body shaped the way it is?"
+    options:
+      - text: A trigger, whose body must be a select of a case expression because raise is a function rather than a statement there
+        correct: true
+      - A check constraint, because a trigger cannot raise
+      - A generated column, which raises when its expression fails
+      - A view with a case expression, since a trigger body cannot hold one
+  - id: e-fp-pl-sqlite-three-words
+    question: "What do the three words a SQLite raise can take do?"
+    options:
+      - text: One stops at the failing row and keeps the rows already written, one undoes the whole statement, and one ends the transaction so that the commit after it fails
+        correct: true
+      - All three undo the whole statement and differ only in the message
+      - One raises a warning, one raises an error and one ends the connection
+      - One keeps the rows, one undoes the statement and one retries it
+  - id: e-fp-lo-reverse
+    question: "An integer FOR loop is written with the word REVERSE. In what order are its two bounds written?"
+    options:
+      - text: The same order as without it, which is what catches people
+        correct: true
+      - Swapped, so the larger bound comes first
+      - The larger bound first and the step last
+      - Either way, the server works out which is the start
+  - id: e-fp-lo-labels
+    question: "What are loop labels for?"
+    options:
+      - text: So that a single EXIT can leave an outer loop from inside an inner one
+        correct: true
+      - So that a loop can be restarted from the top by name
+      - So that the error context names the loop that failed
+      - So that two loops in the same block may declare the same variable
+  - id: e-fp-lo-exit-outside
+    question: "A body has an EXIT outside any loop. What happens, and what is the exit status of a plain run?"
+    options:
+      - text: It is a compile error quoting the line, and the run still exits zero unless the client was told to stop at the first error
+        correct: true
+      - It is accepted and behaves as a RETURN, so the run exits zero
+      - It is a compile error and the run exits one
+      - It is caught at the first call rather than at creation
+  - id: e-fp-lo-step-zero
+    question: "A loop is written with a step of zero. When is that caught?"
+    options:
+      - text: At the first call, because the compiler does not evaluate the expression, with a context line naming the function and the line
+        correct: true
+      - At creation, as a compile error
+      - Never, a step of zero simply makes the loop run once
+      - At the first call, but only when the body check is on
+  - id: e-fp-lo-found
+    question: "What does the found flag hold after a query loop that ran zero times, and how long is it good for?"
+    options:
+      - text: False, and only until the next statement that sets it, so it has to be read at once
+        correct: true
+      - False, and it keeps that value for the rest of the block
+      - Null, since no row was ever read
+      - True, because the loop statement itself succeeded
+  - id: e-fp-lo-slice
+    question: "What does the SLICE clause on an array walking loop change?"
+    options:
+      - text: The loop variable becomes an array, because a slice of one dimension out of two is a one dimensional array
+        correct: true
+      - The loop walks the array backwards
+      - The loop variable becomes a record of the slice's elements
+      - The loop skips the first element of every row
+  - id: e-fp-lo-snapshot
+    question: "A query loop inserts a row into the very table it is walking. How many rows does the loop see?"
+    options:
+      - text: The number the table had when the query started, because the result was fixed then and that holds for the loop's own writes as much as anybody else's
+        correct: true
+      - One more than it started with, since the loop sees its own writes
+      - It is refused, because a loop may not write to the table it reads
+      - It loops for ever, because every pass adds a row
+  - id: e-fp-lo-handler-in-body
+    question: "A loop body is a block with its own exception section and one row divides by zero. What happens?"
+    options:
+      - text: That row is skipped and the loop carries on, where the same handler on the function would have abandoned the pass at the first bad row
+        correct: true
+      - The loop stops at the bad row, exactly as it would with the handler on the function
+      - The handler is refused inside a loop body
+      - The loop restarts from the top with the bad row skipped
+  - id: e-fp-lo-cursor-default
+    question: "Why is a written out cursor the wrong default for walking a query inside a function?"
+    options:
+      - text: Because it is a query loop with four extra statements and no extra ability unless you need one of three things
+        correct: true
+      - Because a cursor cannot be used inside a function at all
+      - Because a cursor holds a lock the query loop does not
+      - Because a cursor does not set the found flag
+  - id: e-fp-lo-cursor-why
+    question: "Which three things are reasons to reach for a cursor rather than a query loop?"
+    options:
+      - text: Passing it somewhere else, moving backwards, and stopping and resuming
+        correct: true
+      - Locking rows, avoiding a snapshot, and reading a temporary table
+      - Reducing memory, using an index, and skipping rows
+      - Returning a set, raising a notice per row, and catching an error
+  - id: e-fp-lo-current-of
+    question: "What does the clause naming the cursor's current row actually require?"
+    options:
+      - text: Only a cursor positioned on an identifiable row, since the FOR UPDATE declaration buys the row lock and is not required by the clause
+        correct: true
+      - A cursor declared FOR UPDATE, or the clause is refused
+      - A scrollable cursor, so that the row can be found again
+      - A cursor declared WITH HOLD
+  - id: e-fp-lo-no-for-update
+    question: "What is given up by using the current row clause on a cursor that was not declared FOR UPDATE?"
+    options:
+      - text: The row lock, so another transaction can change the row between the fetch and the update
+        correct: true
+      - Nothing at all, the two forms are identical
+      - The ability to move the cursor afterwards
+      - The snapshot, so the cursor starts seeing other sessions' writes
+  - id: e-fp-lo-portal-name
+    question: "A cursor opened twice inside a function is refused with a message naming a portal rather than the variable. Why?"
+    options:
+      - text: Because a cursor declared in a function is named by the server, and that is the name every error about it will use
+        correct: true
+      - Because the variable name is only used by the compiler and is discarded
+      - Because the refusal comes from the client rather than from the server
+      - Because the portal is the transaction's name for the cursor and the variable is the session's
+  - id: e-fp-lo-fetch-before-open
+    question: "A fetch before any open names the variable rather than a portal. Why?"
+    options:
+      - text: Because without an open there is no portal, so the message is that the variable is null
+        correct: true
+      - Because fetching is checked by the compiler and opening is not
+      - Because the variable has not been declared yet at that point
+      - Because the server names the error after the statement rather than the object
+  - id: e-fp-lo-two-into-one
+    question: "A cursor over two columns is fetched into one target. What happens?"
+    options:
+      - text: The first column arrives, nothing at all is said about the second, and no setting produces a warning
+        correct: true
+      - The fetch is refused, naming the number of targets
+      - The two columns are concatenated into the target
+      - A warning is raised and the second column is discarded
+  - id: e-fp-lo-exit-order
+    question: "A labelled exit tests both the end of the rows and a value in the row. Why must the end of the rows be tested first?"
+    options:
+      - text: Because the record holds nothing after a fetch that found none
+        correct: true
+      - Because the found flag is cleared by reading the record
+      - Because the label can only be used in the first condition
+      - Because testing a value closes the cursor
+  - id: e-fp-lo-handing-over
+    question: "How does a function hand a large result to the client without materialising it?"
+    options:
+      - text: It returns the cursor's name, having opened an unbound cursor for the query, and the client fetches by that name inside the same transaction
+        correct: true
+      - It returns a set, which the client reads a row at a time
+      - It returns the cursor itself, which the client may hold across transactions
+      - It writes the rows to a temporary table and returns its name
+  - id: e-fp-lo-declare-outside
+    question: "A client declares a cursor with no transaction open. What happens?"
+    options:
+      - text: It is refused, because a cursor outside a transaction would have nothing to hold its snapshot
+        correct: true
+      - It is accepted and behaves as a held cursor
+      - It is accepted and a transaction is started implicitly
+      - It is refused unless the cursor is declared WITH HOLD
+  - id: e-fp-lo-no-backward
+    question: "A cursor over a grouped query is asked to fetch backwards. What happens and why?"
+    options:
+      - text: It is refused with a message saying the cursor can only scan forward, because the node that computes a group cannot be run in reverse
+        correct: true
+      - It is refused because a grouped query has no stable order
+      - It works, after the server materialises the whole result
+      - It is refused unless the cursor was declared INSENSITIVE
+  - id: e-fp-lo-sees-own-writes
+    question: "Two rows are fetched, a row further down the table is then set to a wild value, and the rest are fetched. What comes back for that row?"
+    options:
+      - text: Its original value, because the cursor is reading the snapshot its query started with and the transaction's own later writes are not in it
+        correct: true
+      - The new value, because a transaction always sees its own writes
+      - Nothing, the row is skipped
+      - The new value, unless the cursor was declared INSENSITIVE
+  - id: e-fp-lo-with-hold
+    question: "What has happened to a held cursor by the time the commit that it survived has finished?"
+    options:
+      - text: It has been materialised, so the work it was deferring is all done and it is no longer cheap
+        correct: true
+      - Nothing, it simply keeps its snapshot across the commit
+      - It has been re-planned against the new transaction's snapshot
+      - It has been converted to a temporary table
+  - id: e-fp-lo-pg-cursors
+    question: "What is the one place to look when a session has cursors nobody can account for?"
+    options:
+      - text: The catalogue view that keeps the text of every declaration
+        correct: true
+      - The server log, which records every open
+      - The statistics view for user functions
+      - The lock view, since every cursor holds a lock
+  - id: e-fp-lo-tuple-fraction
+    question: "What does the cursor tuple fraction setting say, and what is its default?"
+    options:
+      - text: What fraction of the result will actually be fetched, defaulting to a tenth
+        correct: true
+      - How many rows a fetch with no count returns, defaulting to a tenth of the result
+      - What fraction of the result a held cursor materialises, defaulting to all of it
+      - How much of the work the server does at open, defaulting to a tenth
+  - id: e-fp-lo-cursor-plan
+    question: "A filtered and ordered query over fifty thousand rows is planned plainly and then as a cursor. How do the two plans differ?"
+    options:
+      - text: Plainly it is a sequential scan and a sort, and as a cursor it is an index scan with no sort at all
+        correct: true
+      - Plainly it is an index scan and as a cursor a sequential scan, because a cursor reads everything
+      - The two plans are the same, since the cursor is only a way of reading the result
+      - As a cursor it gains a materialise node above the sort
+  - id: e-fp-lo-merge-join
+    question: "Why does a join planned as a cursor come out as a merge join?"
+    options:
+      - text: Because a merge join can produce its first row without reading either input to the end, which is what a cheap first fraction asks for
+        correct: true
+      - Because a hash join cannot be used under a cursor at all
+      - Because a cursor forces an ordered plan and a merge join is the only ordered join
+      - Because the fraction setting disables hashing
+  - id: e-fp-lo-measure-join
+    question: "Three measurements compare a loop against the one statement it replaced. Which case was more than fifty times as slow, and why?"
+    options:
+      - text: Three hundred counts filtered on an unindexed column against one join, because the loop did three hundred scans of the same table to the statement's one
+        correct: true
+      - Fifty thousand updates by key against one update of everything, because a loop plans each statement again
+      - Twenty thousand single inserts against one insert of twenty thousand, because each insert is its own transaction
+      - All three were within five times, so none of them was
+  - id: e-fp-lo-measure-lesson
+    question: "What is the question to ask of a slow loop?"
+    options:
+      - text: What the single statement would have been allowed to share across the rows
+        correct: true
+      - How many statements the loop runs per pass
+      - Whether the loop variable is a record or a list of variables
+      - Whether the loop could be written as a cursor instead
+  - id: e-fp-lo-mysql-not-found
+    question: "Why does every MySQL cursor example carry a not found handler?"
+    options:
+      - text: Because there is no found flag there, and a cursor without the handler fails at the end of the rows with the standard no data condition so that nothing after the fetch runs
+        correct: true
+      - Because the handler is what opens the cursor
+      - Because a cursor declaration is refused without one
+      - Because without it the cursor silently returns the first row for ever
+  - id: e-fp-lo-mysql-stricter
+    question: "Which of the five ways a cursor goes wrong is the one place MySQL is stricter than Postgres?"
+    options:
+      - text: Fetching two columns into one variable, which MySQL refuses while naming the number of variables
+        correct: true
+      - Opening a cursor twice, which MySQL names the variable for
+      - Fetching before any open, which MySQL catches at creation
+      - Declaring a cursor outside a transaction, which MySQL refuses
+  - id: e-fp-lo-sqlite-nearest
+    question: "SQLite has no procedural language. Where does each half of this lesson's subject live there instead?"
+    options:
+      - text: Iteration is a recursive common table expression, and the cursor is the client library's prepared statement stepped one row at a time
+        correct: true
+      - Both live in a trigger, which can loop and can hold a cursor
+      - Iteration is a virtual table and the cursor is a view
+      - Neither exists in any form
+  - id: e-fp-rs-materialise
+    question: "A set returning PL/pgSQL function is called with a limit of one. How much of the work does it do?"
+    options:
+      - text: All of it, because the function builds the entire result before the caller sees the first row
+        correct: true
+      - Enough for one row, because the limit is pushed into the function
+      - All of it, but only when the function returns a table rather than a set of a single type
+      - One row, and the rest is computed lazily if more are asked for
+  - id: e-fp-rs-temp-file
+    question: "A set returning function produces two hundred thousand rows under a limit of one with a small working memory setting. What does the per database statistics view show?"
+    options:
+      - text: A temporary file written, holding the whole result
+        correct: true
+      - Nothing, because the limit stopped the function before it spilled
+      - A temporary file of one row
+      - A rise in the block read counters only
+  - id: e-fp-rs-five-forms
+    question: "What do the five ways of declaring a set returning function have in common in the catalogue?"
+    options:
+      - text: The same set flag and the same default row estimate, differing only in the printed result type
+        correct: true
+      - The same printed result type, differing only in the set flag
+      - The same argument modes, differing in the row estimate
+      - Nothing, each form is recorded differently
+  - id: e-fp-rs-bare-record
+    question: "A function returning a set of bare record is read with a plain select from it. What happens?"
+    options:
+      - text: It is refused with a message saying a column definition list is required
+        correct: true
+      - It returns one column of type record
+      - It returns the columns the body selected, with invented names
+      - It is refused at creation rather than at the call
+  - id: e-fp-rs-column-list-unchecked
+    question: "A bare record function is called with a column definition list after its alias. When are the names and types in that list checked?"
+    options:
+      - text: Not until the rows arrive, because the list is the caller's invention
+        correct: true
+      - At parse time, against the function's body
+      - At creation of the function, which records them
+      - Never, the list is advice only
+  - id: e-fp-rs-out-params
+    question: "Why are output parameters the form to prefer when the shape of the result is fixed?"
+    options:
+      - text: Because they give the same record result type and name the columns without any list at the call site
+        correct: true
+      - Because they are the only form the planner can estimate
+      - Because they allow a limit to be pushed into the function
+      - Because they are the only form that can be used in a lateral join
+  - id: e-fp-rs-select-list-shape
+    question: "A function declared to return a table of two columns is called in a select list rather than in a FROM clause. What comes back?"
+    options:
+      - text: One column of composite values, with the columns packed into parentheses
+        correct: true
+      - Two columns, exactly as in a FROM clause
+      - A refusal, because a table function may only appear in a FROM clause
+      - One column holding the first of the two
+  - id: e-fp-rs-bare-return
+    question: "A function returning a set has a body consisting only of a bare RETURN. How many rows does it produce?"
+    options:
+      - text: Zero, because a bare return ends the function with however many rows it has accumulated
+        correct: true
+      - One, which is null
+      - One, which is empty
+      - It is refused at creation, since a set function must produce something
+  - id: e-fp-rs-return-next-null
+    question: "A body does a RETURN NEXT of a null. What do a count and a sum over the function report?"
+    options:
+      - text: A count of one and a sum of null, because the row exists and is null
+        correct: true
+      - A count of zero and a sum of null, because a null row is not a row
+      - A count of one and a sum of zero
+      - The call is refused, since a null cannot be returned next
+  - id: e-fp-rs-row-count
+    question: "Which statement in the language sets the row count, and what does a diagnostics read after it report?"
+    options:
+      - text: RETURN QUERY, and the read reports the rows that statement moved rather than the rows the function will return
+        correct: true
+      - RETURN NEXT, and the read reports the running total
+      - Both of them, and the read reports the total so far
+      - Neither, so the read reports the row count of the last SQL statement in the body
+  - id: e-fp-rs-ambiguous-output
+    question: "Why is a body whose query names one of its own declared output columns ambiguous?"
+    options:
+      - text: Because the named output columns of a table declaration are variables of the function, exactly like a declared variable
+        correct: true
+      - Because the output column has no table to qualify it with
+      - Because the query is prepared before the output columns exist
+      - Because the output column is reserved until the first RETURN NEXT
+  - id: e-fp-rs-directive-purpose
+    question: "What is the comment shaped variable conflict directive really for?"
+    options:
+      - text: Pinning the choice to the column for one body alone, which is the only reason it exists
+        correct: true
+      - Turning off the ambiguity check for the whole session
+      - Declaring that the body contains dynamic SQL
+      - Making the output columns read only
+  - id: e-fp-rs-when-checked
+    question: "A set returning function's body returns too few columns. When is that caught?"
+    options:
+      - text: At the first call, with a detail line giving the number returned against the number expected
+        correct: true
+      - At creation, with a context line naming the compilation
+      - Never, the missing columns come back null
+      - At the first call, but only when the body check is on
+  - id: e-fp-rs-return-query-nonset
+    question: "A RETURN QUERY appears in a function that does not return a set. When is that caught?"
+    options:
+      - text: At creation, with a context line naming the compilation
+        correct: true
+      - At the first call, as a wrong shape error
+      - Never, the query's rows are discarded
+      - At creation, but only for a table declaration
+  - id: e-fp-rs-ordinality
+    question: "What does the ordinality clause number?"
+    options:
+      - text: The rows the function produced, rather than any column of them
+        correct: true
+      - The rows the surrounding query returned
+      - The columns of the function's result
+      - The calls the function made, one per lateral row
+  - id: e-fp-rs-implicit-lateral
+    question: "A set returning function is named after a table with a comma and sees one of its columns. What does that form silently do?"
+    options:
+      - text: It drops every row whose series came out empty, because an inner join of a row against no rows is no rows
+        correct: true
+      - It crosses the two, producing every combination
+      - It pads the empty rows with nulls
+      - It refuses the query unless the word LATERAL is written
+  - id: e-fp-rs-rows-from
+    question: "What does a ROWS FROM list of two set returning functions do?"
+    options:
+      - text: It runs them in step and pads the shorter one with nulls
+        correct: true
+      - It crosses them, producing every combination
+      - It concatenates their results one after the other
+      - It is refused unless both functions return the same number of rows
+  - id: e-fp-rs-two-in-from
+    question: "The same two set returning functions are instead written in a FROM clause separated by a comma. What happens?"
+    options:
+      - text: They are crossed rather than run in step
+        correct: true
+      - They are run in step, exactly as in a ROWS FROM list
+      - The second one is refused as a duplicate
+      - They are concatenated
+  - id: e-fp-rs-srf-beside-column
+    question: "A set returning function sits in a select list beside an ordinary column. What happens to the column?"
+    options:
+      - text: It is repeated for every row the function produced
+        correct: true
+      - It is returned once, with nulls for the other rows
+      - The query is refused as ambiguous
+      - The function is called once per row of the column
+  - id: e-fp-rs-estimate-zero
+    question: "A function's row estimate is set to zero. What happens?"
+    options:
+      - text: It is refused outright
+        correct: true
+      - It is accepted and the planner uses one instead
+      - It is accepted and the planner uses the default of a thousand
+      - It is accepted and the function scan is estimated at no rows
+  - id: e-fp-rs-filter-above
+    question: "A filter is written on one of a set returning function's own output columns. Where is it applied?"
+    options:
+      - text: Above the function scan, so the function produced every row and the filter threw the unwanted ones away
+        correct: true
+      - Inside the function, which stops producing rows that do not match
+      - Below the scan, as a condition on the function's arguments
+      - It is refused, because an output column cannot be filtered
+  - id: e-fp-rs-limit-notices
+    question: "A function that raises a notice for every row it produces is called with a limit of one. How many notices arrive?"
+    options:
+      - text: All of them, because the limit stopped the caller and not the function
+        correct: true
+      - One, matching the one row
+      - None, because notices are discarded under a limit
+      - All of them, but only when the function is volatile
+  - id: e-fp-rs-plain-sql-inline
+    question: "The same one query body is written in plain SQL and declared stable. What does its plan look like?"
+    options:
+      - text: There is no function scan at all, because the body became part of the query
+        correct: true
+      - A function scan, as for the procedural twin
+      - A function scan with a corrected row estimate
+      - A materialise node above a function scan
+  - id: e-fp-rs-conclusion
+    question: "What is the practical conclusion of this lesson?"
+    options:
+      - text: A set returning function whose body is one query belongs in plain SQL
+        correct: true
+      - A set returning function should always declare a table of named columns
+      - A set returning function should always be called through a lateral join
+      - A set returning function should set its own row estimate before use
+  - id: e-fp-rs-mysql-table
+    question: "What happens when a MySQL function tries to declare a table result?"
+    options:
+      - text: A syntax error pointing at the word table, since the engine has no such declaration
+        correct: true
+      - It is accepted but the result can only be read by the client
+      - It is accepted and behaves as a procedure's result set
+      - It is refused with a message naming the missing privilege
+  - id: e-fp-rs-mysql-result-set
+    question: "Why can a MySQL procedure's result set not be put in a FROM clause?"
+    options:
+      - text: Because it is a thing the client receives rather than a thing a query can read
+        correct: true
+      - Because a procedure may only be called from a trigger
+      - Because the result set has no column names
+      - Because a procedure cannot be called inside a transaction
+  - id: e-fp-rs-mysql-workaround
+    question: "What is the practical MySQL workaround, and why must the fill and the read be one client call?"
+    options:
+      - text: A procedure fills a temporary table which the same connection then selects from, and the temporary table belongs to the connection
+        correct: true
+      - A procedure writes to a permanent table, which any connection may read afterwards
+      - A function returns a JSON document, which the client walks
+      - A view is created over the procedure, which the client then selects from
+  - id: e-fp-rs-mysql-only-tvf
+    question: "What is the only table valued function MySQL has?"
+    options:
+      - text: The one that walks a JSON document, which does join correlated against a table
+        correct: true
+      - The one that generates a series of integers
+      - The one that reads the slow query log
+      - There is none at all
+  - id: e-fp-rs-sqlite-modules
+    question: "What are the two things this lesson is about in SQLite, and in what form does each exist?"
+    options:
+      - text: A table valued function as a virtual table written in C, and iteration as a recursive common table expression
+        correct: true
+      - Both as virtual tables, one of which is built in
+      - A table valued function as a view, and iteration as a trigger
+      - Neither exists in any form
+  - id: e-fp-vp-unchecked
+    question: "What validates a function's volatility and parallel safety markings?"
+    options:
+      - text: Nothing at all, so both are promises the author makes and the server believes completely
+        correct: true
+      - The validator, which inspects the body at creation
+      - The planner, which demotes a mark it finds to be wrong
+      - The extension that provides the language
+  - id: e-fp-vp-immutable-safe
+    question: "Every immutable function the server ships is also parallel safe. Why does that stand to reason?"
+    options:
+      - text: Because a function that cannot read anything cannot depend on where it runs
+        correct: true
+      - Because immutability implies the function is written in C
+      - Because the planner folds every immutable function away before parallelism is considered
+      - Because the two attributes are stored in the same catalogue column
+  - id: e-fp-vp-clock
+    question: "Why is the clock reading function volatile while the one that reports the statement's time is stable?"
+    options:
+      - text: Because the clock moves while a statement runs and the other is frozen for the statement, which is exactly what stable means
+        correct: true
+      - Because the clock reads the operating system and the other reads a cached value
+      - Because the clock may be called in a worker and the other may not
+      - Because the clock returns a different type
+  - id: e-fp-vp-random
+    question: "Why is the random function parallel restricted as well as volatile?"
+    options:
+      - text: Because the seed is per session, and a worker is a different process
+        correct: true
+      - Because it writes to a sequence
+      - Because it reads the session locale
+      - Because restricted is the default for every volatile function
+  - id: e-fp-vp-to-char
+    question: "Why is the date formatting function stable rather than immutable, which is the thing most people get wrong?"
+    options:
+      - text: Because it reads the session locale and the time zone, so the same arguments give different answers in two sessions
+        correct: true
+      - Because it may raise an error for a malformed pattern
+      - Because its result type depends on its arguments
+      - Because it is written in C and C functions may not be immutable
+  - id: e-fp-vp-default
+    question: "What does a function get for these two attributes when the author says nothing?"
+    options:
+      - text: Volatile and parallel unsafe, the most pessimistic value of both
+        correct: true
+      - Stable and parallel safe
+      - Volatile and parallel restricted
+      - Whatever the planner infers from the body
+  - id: e-fp-vp-printed-silence
+    question: "A definition in somebody else's dump has no volatility line and no parallel line. What does that silence mean?"
+    options:
+      - text: The function is volatile and parallel unsafe, because the command prints only what differs from the default
+        correct: true
+      - The function is immutable and parallel safe, which is why nothing needed saying
+      - The dump was taken with a setting that suppresses those lines
+      - The function was created before those attributes existed
+  - id: e-fp-vp-folding
+    question: "What does the immutable mark buy in a plan where the argument is a constant?"
+    options:
+      - text: The call disappears and its answer is left in its place, because the planner evaluated it while planning
+        correct: true
+      - The call is evaluated once per statement and cached
+      - The call is moved below the scan
+      - Nothing, folding depends on the cost rather than the mark
+  - id: e-fp-vp-no-cache
+    question: "A stable function appears in a select list over three rows. How many times does it run, and why?"
+    options:
+      - text: Three times, because stable is a promise that the answer would be the same if asked again and not a cache, and there is no result cache in the server
+        correct: true
+      - Once, because stable means frozen for the statement
+      - Once per distinct argument value
+      - Three times for a volatile function and once for a stable one
+  - id: e-fp-vp-where-clause
+    question: "Where does the difference between a stable and a volatile function actually show?"
+    options:
+      - text: In a where clause, where the stable one becomes an index condition called twice for the statement and the volatile one gets a sequential scan with a filter called once per row
+        correct: true
+      - In a select list, where the stable one is called once
+      - In a join, where only the stable one may be used
+      - In a group by clause, where the volatile one is refused
+  - id: e-fp-vp-plan-side-effect
+    question: "A function marked immutable has a sequence call in its body. What happens when a query using it is explained?"
+    options:
+      - text: The sequence advances, because the planner folded the call at plan time, so explaining that query is not a read only operation
+        correct: true
+      - Nothing, because explain does not evaluate functions
+      - The explain is refused, because a volatile operation appeared in an immutable function
+      - The sequence advances once per estimated row
+  - id: e-fp-vp-lie-result
+    question: "That same lying immutable function is selected three times in one query. What comes back?"
+    options:
+      - text: The same value three times, because the planner folded the call once, while the volatile twin returns three different values
+        correct: true
+      - Three different values, exactly as for the volatile twin
+      - An error, because a sequence call may not be folded
+      - The same value three times for both of them
+  - id: e-fp-vp-three-places
+    question: "Which three places does the server insist on an immutable mark?"
+    options:
+      - text: An index on an expression, an index predicate, and a generated column
+        correct: true
+      - A check constraint, a column default, and an index on an expression
+      - A view, a trigger, and a generated column
+      - A unique constraint, a foreign key, and an index predicate
+  - id: e-fp-vp-two-holes
+    question: "Which two places accept a volatile function with no complaint, and which of them is a real hole?"
+    options:
+      - text: A check constraint and a column default, and the constraint is the hole
+        correct: true
+      - A generated column and a column default, and the generated column is the hole
+      - An index predicate and a check constraint, and the predicate is the hole
+      - Neither of them accepts one
+  - id: e-fp-vp-check-constraint
+    question: "Why is a volatile check constraint a real hole?"
+    options:
+      - text: Because a check constraint is evaluated when a row is written and never again, so a row let in today would be rejected tomorrow and nothing will re-examine it
+        correct: true
+      - Because the constraint is evaluated on every read as well as every write
+      - Because the constraint silently becomes a trigger
+      - Because a volatile constraint is skipped entirely
+  - id: e-fp-vp-stale-index
+    question: "An index is built on a function marked immutable that reads a configuration table, and the configuration row is then changed. What does the query return?"
+    options:
+      - text: One answer through the index and a different one through a sequential scan, with the sequential scan being the right one and nothing anywhere logged
+        correct: true
+      - The right answer either way, because changing the table invalidates the index
+      - An error, because the index is now inconsistent
+      - The right answer, after the server rebuilds the index automatically
+  - id: e-fp-vp-stale-cure
+    question: "What is the only cure for that index?"
+    options:
+      - text: Rebuilding it, which recomputes every entry from the function as it behaves now
+        correct: true
+      - Running a vacuum over the table
+      - Analysing the table so the planner stops choosing it
+      - Correcting the function's mark, which invalidates the index
+  - id: e-fp-vp-stable-at-best
+    question: "What is the rule to draw from that failure?"
+    options:
+      - text: Any function that reads a table or a setting, or depends on the locale or the time zone, is stable at best
+        correct: true
+      - A function that reads a table should be marked volatile and never indexed
+      - A function used in an index should always be written in plain SQL
+      - A configuration table should never be read from a function
+  - id: e-fp-vp-alter-after-index
+    question: "An index is built on an honest immutable function, and the function is then altered to volatile. What happens?"
+    options:
+      - text: The alteration succeeds and the index stays in place and is still chosen, because the rule is enforced when the index is created and at no other moment
+        correct: true
+      - The alteration is refused while the index exists
+      - The alteration succeeds and the index is marked invalid
+      - The alteration succeeds and the planner stops using the index
+  - id: e-fp-vp-default-no-parallel
+    question: "What is the single most common reason a query that should go parallel does not?"
+    options:
+      - text: A function in it carries the default parallel unsafe mark, which costs one clause to fix
+        correct: true
+      - The parallel setup cost is too high for the table
+      - The function is volatile rather than stable
+      - The table has no index to scan in parallel
+  - id: e-fp-vp-safe-shape
+    question: "What shape does an aggregate query get when the function in it is marked parallel safe?"
+    options:
+      - text: A partial aggregate inside each worker, a gather, and a final aggregate
+        correct: true
+      - A gather above the aggregate, so the aggregate runs in the leader
+      - A single aggregate with no gather at all
+      - A parallel append over the workers
+  - id: e-fp-vp-restricted
+    question: "What does the parallel restricted mark do to a plan, and what kind of function is it for?"
+    options:
+      - text: The plan is still parallel but the aggregate moves above the gather so the function runs in the leader, and the mark is for a function touching something a worker has no access to, such as a temporary table
+        correct: true
+      - The plan loses its parallelism entirely, and the mark is for a function that writes
+      - The plan keeps its partial aggregate but limits the number of workers
+      - The plan is unchanged, and the mark is advice only
+  - id: e-fp-vp-unsafe-whole-query
+    question: "A restricted and an unsafe function are each placed above a subquery that aggregates the whole table, where nothing would have needed to move. What is the difference?"
+    options:
+      - text: The restricted one still gets a full parallel plan and the unsafe one does not, because unsafe is a judgement about the whole query rather than about one node of it
+        correct: true
+      - Both get a full parallel plan, since neither is below the gather
+      - Neither gets a parallel plan, since the function is above the aggregate
+      - The unsafe one gets a parallel plan and the restricted one does not
+  - id: e-fp-vp-safe-writes
+    question: "A function marked parallel safe writes a row. What happens when a parallel plan calls it?"
+    options:
+      - text: The query is refused, naming the statement inside the body and the line, because a worker runs in a transaction it did not start and cannot write
+        correct: true
+      - It works, because only the leader runs the writing part
+      - It works, and the writes are discarded at the end of the query
+      - The planner silently demotes the function to unsafe
+  - id: e-fp-vp-calls-per-row
+    question: "That same function, once its mark is corrected, matches five rows and writes five hundred log rows. What do the two numbers show?"
+    options:
+      - text: That the function ran once for every row the plan asked about rather than once for every row that matched
+        correct: true
+      - That each matching row wrote a hundred log rows
+      - That the workers each wrote their own copy of the log
+      - That the function was called once per plan node
+  - id: e-fp-vp-mysql-enforced
+    question: "MySQL enforces one of its two declarations at creation. Which one, and why?"
+    options:
+      - text: The one describing what the body does with data, and only because binary logging is on, since the rule is about replication rather than optimisation
+        correct: true
+      - The determinism one, because the planner needs it
+      - Both of them, since neither has a default
+      - The determinism one, and only when a functional index exists
+  - id: e-fp-vp-mysql-buys
+    question: "What does the determinism declaration buy in MySQL, measured by a function that counts its own calls?"
+    options:
+      - text: Permission to evaluate the call once when every argument is constant and the call is being compared against something, which is the Postgres folding arriving at execution rather than at planning
+        correct: true
+      - Permission to be used in a functional index
+      - Permission to be cached per argument value for the session
+      - Nothing measurable, since the declaration is only about replication
+  - id: e-fp-vp-mysql-stricter
+    question: "Where is MySQL stricter than Postgres about these attributes?"
+    options:
+      - text: It bans every stored function from a functional index and from a generated column whatever its declaration says, so the whole stale index failure cannot happen there
+        correct: true
+      - It refuses a function that reads a table unless it is declared to read data
+      - It refuses an index on any expression at all
+      - It validates the determinism declaration against the body
+  - id: e-fp-vp-sqlite-flag
+    question: "Where does SQLite keep the same attribute, and how is it reached?"
+    options:
+      - text: As a single bit of a flags integer in the pragma that lists functions, and it is not reachable from SQL at all because a function is registered by the program that opened the file
+        correct: true
+      - As a column of a table in the file, set by a create function statement
+      - As a pragma that can be set per connection
+      - It has no such attribute
+  - id: e-fp-vp-sqlite-same
+    question: "How does SQLite's enforcement of that attribute compare with Postgres?"
+    options:
+      - text: The same three refusals for an index expression, a partial index predicate and a generated column, and the same two holes for a check constraint and a column default
+        correct: true
+      - Stricter, since it also refuses a check constraint
+      - Looser, since it accepts every one of the five
+      - It refuses only the generated column
+  - id: e-fp-pc-difference
+    question: "What is the single difference between a procedure and a function?"
+    options:
+      - text: Where it is called from, since a function is always evaluated inside a statement that is inside a transaction and a procedure is called on its own with nothing waiting for a value
+        correct: true
+      - What it computes, since a procedure may not compute anything
+      - How it is declared, since a procedure has no return type
+      - Which language it may be written in
+  - id: e-fp-pc-none-shipped
+    question: "How many procedures does the server ship in its own schemas?"
+    options:
+      - text: None at all, so every example of one anybody reads is somebody's application code
+        correct: true
+      - A handful, all of them for maintenance
+      - About as many as there are window functions
+      - One per system schema
+  - id: e-fp-pc-return-type
+    question: "What return type does the catalogue record for a procedure with no output parameters, and for one with any?"
+    options:
+      - text: void for the first and record for the second no matter how many there are
+        correct: true
+      - void for the first and the type of the first output parameter for the second
+      - Null for the first and record for the second
+      - record for both of them
+  - id: e-fp-pc-select-list
+    question: "A procedure is used in a select list. What does the refusal say?"
+    options:
+      - text: It is refused with a hint naming the call statement, and the decision comes from the one letter in the catalogue rather than from anything the body does
+        correct: true
+      - It is accepted if the body is a single select
+      - It is refused with no hint, since the two kinds share a namespace
+      - It is accepted and returns void
+  - id: e-fp-pc-output-placeholders
+    question: "A client calls a procedure with two output parameters. What must the call supply for them, and why?"
+    options:
+      - text: A value for each, which is thrown away, because the parser needs the argument list to have the right length
+        correct: true
+      - Nothing, since output parameters are filled in by the body
+      - A variable for each, which the body writes into
+      - A type name for each, so the result shape is known
+  - id: e-fp-pc-no-result-set
+    question: "A procedure's body ends with a bare select. What happens?"
+    options:
+      - text: It is refused with a hint suggesting the statement that discards the rows, because a procedure has nowhere to put them
+        correct: true
+      - It is accepted and the rows reach the client
+      - It is accepted and the rows are discarded silently
+      - It is refused at the call rather than at creation
+  - id: e-fp-pc-no-value
+    question: "A procedure's body has a return with a value. When is that caught and what does it say?"
+    options:
+      - text: At creation, with a message saying a return cannot have a parameter in a procedure, while a bare return is legal and ends the body
+        correct: true
+      - At the call, with a message saying the procedure returns void
+      - At creation, with a message saying the return type is missing
+      - Never, the value is discarded
+  - id: e-fp-pc-commit-twice
+    question: "A procedure commits twice and nothing in its body says where the first transaction began. Why not?"
+    options:
+      - text: Because the call started it, so a procedure body is always inside a transaction and a commit ends the current one and starts a fresh one at the same point
+        correct: true
+      - Because the first commit is ignored, since no transaction was open
+      - Because the body opens its own transaction implicitly at the first write
+      - Because a commit in a procedure only takes effect at the end of the body
+  - id: e-fp-pc-transaction-block
+    question: "The same call is made inside an explicit transaction block. What happens?"
+    options:
+      - text: The commit is refused with a context line naming the line of the body, and nothing is written, because a procedure may commit only when the call is the outermost thing happening
+        correct: true
+      - The commit is ignored and the block's own commit writes everything
+      - The commit ends the block, and the rest of the block runs in a new transaction
+      - The call is refused before the body runs at all
+  - id: e-fp-pc-round-trip
+    question: "What is the most common way that refusal is first met?"
+    options:
+      - text: A client sends a select and the call in one round trip, which wraps them in a transaction block of its own although no begin was written anywhere
+        correct: true
+      - A client opens a transaction and forgets to close it
+      - A procedure is called from a trigger
+      - A connection pooler keeps a transaction open between calls
+  - id: e-fp-pc-from-function
+    question: "A function whose body contains no transaction control at all calls a procedure that commits. What happens?"
+    options:
+      - text: It is refused anyway, with three context lines, and no arrangement of functions gets around it
+        correct: true
+      - It works, because the function itself does not commit
+      - It works, and the commit is deferred to the end of the statement
+      - It is refused at creation of the function
+  - id: e-fp-pc-rollback
+    question: "A procedure writes a row, commits, writes a second, rolls back, and writes a third. What survives?"
+    options:
+      - text: The first and the third, because a rollback is not an abort and the body carried on past it in the transaction the rollback started
+        correct: true
+      - Only the first, because the rollback ended the body
+      - All three, because the implicit commit at the end writes everything
+      - None of them, because the rollback undid the whole call
+  - id: e-fp-pc-exception-savepoint
+    question: "Why does a commit inside a block with an exception section fail?"
+    options:
+      - text: Because an exception section is a savepoint taken on entry, and a commit cannot happen while a subtransaction is active
+        correct: true
+      - Because the handler has already rolled the transaction back
+      - Because a handler may not contain transaction control
+      - Because the block's own commit happens first
+  - id: e-fp-pc-handler-rollback
+    question: "The same commit sits in a procedure whose whole body has an exception section. What is left behind, and why is that different?"
+    options:
+      - text: Nothing, because the savepoint the handler rolled back to was taken before the insert
+        correct: true
+      - The row, because the implicit commit at the end wrote it
+      - The row, because the handler swallowed the error after the insert
+      - Nothing, because a procedure with a handler may not commit at all
+  - id: e-fp-pc-batch-mistake
+    question: "What is the shape of the mistake that follows from all of that?"
+    options:
+      - text: Wrapping a batch loop in a handler so a bad batch does not abandon the job turns every commit in the loop into a caught failure and rolls the work back silently
+        correct: true
+      - Committing inside the loop rather than after it, which doubles the work
+      - Putting the handler inside the loop, which catches errors the caller needed to see
+      - Opening a cursor outside the loop, which holds a snapshot open
+  - id: e-fp-pc-nested-commit
+    question: "A procedure calls a procedure and only the inner one commits. What does the outer one's rollback afterwards undo?"
+    options:
+      - text: Nothing, because the inner commit committed the outer procedure's insert along with its own
+        correct: true
+      - The outer procedure's own insert, which was in a separate transaction
+      - Everything the inner procedure wrote
+      - Nothing, because a rollback in a procedure is always a no operation
+  - id: e-fp-pc-autonomous
+    question: "What does that mean for a library of procedures?"
+    options:
+      - text: There are no autonomous transactions, so a procedure that commits is a declaration that the caller's transaction ends here and such procedures cannot be composed
+        correct: true
+      - Each procedure gets its own transaction, so they compose freely
+      - Only the outermost procedure may commit, so the library is safe
+      - A commit in a leaf is private to that leaf
+  - id: e-fp-pc-cursor
+    question: "A cursor declared in a procedural body is fetched after a commit. What happens, and what does the message name?"
+    options:
+      - text: It is refused, and the message names an unnamed portal because such a cursor is named by the server
+        correct: true
+      - It works, because a procedural cursor is holdable by default
+      - It is refused, and the message names the cursor variable
+      - It works, but returns no rows
+  - id: e-fp-pc-holdable
+    question: "How is a holdable cursor declared in a procedural body, and what does it cost?"
+    options:
+      - text: Through a string, since the language has no syntax for it, and it is materialised at the commit
+        correct: true
+      - With a clause on the declaration, and it costs nothing
+      - It cannot be declared there at all
+      - Through a string, and it keeps its snapshot without materialising
+  - id: e-fp-pc-vacuum
+    question: "A vacuum and a concurrent index build are attempted after a commit inside a procedure. What happens, and what does the message say?"
+    options:
+      - text: Both are refused with messages saying from a function, which is the server's word for any routine body, because they manage their own transactions
+        correct: true
+      - Both work, because the commit left no transaction open
+      - The vacuum works and the index build is refused
+      - Both are refused with a message about an active subtransaction
+  - id: e-fp-pc-call-variable
+    question: "How does a procedure hand something back to a procedural caller?"
+    options:
+      - text: Through an output parameter, because a call statement inside a body takes a variable, where a literal is refused as not writable
+        correct: true
+      - Through a return value, which a procedure may have inside a body
+      - Through a session variable, as in MySQL
+      - Through a temporary table, since a procedure cannot return anything
+  - id: e-fp-pc-measure
+    question: "The same batch loop runs with and without a commit between passes. What do the readings show?"
+    options:
+      - text: Four distinct transaction ids and a snapshot that moved every time with the commit, against one transaction id and a snapshot that moved once and then never again without it
+        correct: true
+      - Four transaction ids either way, differing only in elapsed time
+      - One transaction id either way, since the body is one call
+      - Four ids with the commit and four snapshots that never moved
+  - id: e-fp-pc-visibility
+    question: "A second session watches a slow batch job. What does it see in each form?"
+    options:
+      - text: The first batch before the job is half done with the commit, and nothing at all without it until the whole call finishes and everything appears at once
+        correct: true
+      - The same partial progress either way, since both forms write the same rows
+      - Nothing in either form, since a batch job holds a lock on the table
+      - Everything at the end with the commit and partial progress without it
+  - id: e-fp-pc-long-transaction
+    question: "What is the second consequence of a batch loop that never commits, stated plainly rather than measured?"
+    options:
+      - text: A transaction that stays open holds back the oldest snapshot the server must preserve, so nothing can clean up a row version it might still need
+        correct: true
+      - The transaction log grows without bound and cannot be archived
+      - The planner stops using indexes because the statistics are frozen
+      - The connection is terminated by the idle transaction timeout
+  - id: e-fp-pc-revoke-kind
+    question: "A revoke of execute from everybody is written with the word function. What does it touch?"
+    options:
+      - text: Only functions, so a careful lockdown has to use both words or the one that means both
+        correct: true
+      - Both kinds, since they live in the same catalogue table
+      - Only procedures, since functions have no default grant
+      - Neither, since neither kind records a grant until one is made
+  - id: e-fp-pc-mysql-result-set
+    question: "What can a MySQL procedure do that no Postgres routine of any kind can?"
+    options:
+      - text: Return a result set from a bare select in its body, and more than one of them
+        correct: true
+      - Commit inside a function
+      - Take an output parameter without a placeholder
+      - Be used in a select list
+  - id: e-fp-pc-mysql-kinds-error
+    question: "A MySQL function is called with the call statement. What is the message, and why is it less helpful than the Postgres one?"
+    options:
+      - text: It says the routine does not exist, because the two kinds live in separate namespaces and there is no hint telling you to use the other word
+        correct: true
+      - It says the routine is of the wrong kind, with a hint naming select
+      - It says the argument count is wrong
+      - It is accepted, and the function's value is discarded
+  - id: e-fp-pc-mysql-permission
+    question: "How does MySQL's permission to commit inside a procedure differ from Postgres?"
+    options:
+      - text: It is not conditional at all, so a procedure may commit even inside a transaction the client started
+        correct: true
+      - It is the same rule, refused when a transaction block is open
+      - It is narrower, since a MySQL procedure may only commit when autocommit is off
+      - It does not exist, since no MySQL routine may commit
+  - id: e-fp-pc-mysql-client-transaction
+    question: "The same procedure is called inside a transaction the client started, and the client's rollback undoes nothing. Why is that the best argument for the Postgres refusal?"
+    options:
+      - text: Because the procedure's commit committed the client's own insert, and a caller has no way to know whether a procedure will respect the transaction it was given
+        correct: true
+      - Because the client's rollback should have been a savepoint rollback
+      - Because the procedure should have been declared not to commit
+      - Because the client's transaction was never really open
+  - id: e-fp-pc-sqlite-shape
+    question: "Where does a batch job live in SQLite, and why is that not a gap?"
+    options:
+      - text: In the program that opened the file, because there is no server to run a procedure in and no second connection to be isolated from
+        correct: true
+      - In a trigger, which can hold the transaction statements
+      - In a recursive common table expression, which commits between passes
+      - It cannot be written at all
+  - id: e-fp-sd-what
+    question: "What is a SECURITY DEFINER function for?"
+    options:
+      - text: Lending out one carefully chosen piece of access without handing over the privilege it rests on
+        correct: true
+      - Making a function callable by roles that have no execute grant on it
+      - Letting a function bypass row level security on every table it reads
+      - Making a function run with the privileges of the database owner
+  - id: e-fp-sd-server-count
+    question: "How many of the functions in the two system schemas are definer functions, and how many carry a SET clause?"
+    options:
+      - text: None of either, because the server's own functions are written in C and enforce their privileges there
+        correct: true
+      - A few dozen definer functions and none with a SET clause
+      - None that are definer functions, but every one of them carries a SET clause
+      - About half of each, which is why both clauses exist
+  - id: e-fp-sd-public-schema
+    question: "What does the public schema's access control list grant to everybody since PostgreSQL 15?"
+    options:
+      - text: Usage but not create
+        correct: true
+      - Usage and create, as it always has
+      - Create but not usage
+      - Nothing at all, since the owner must grant it
+  - id: e-fp-sd-context-line
+    question: "An invoker function is refused for want of a privilege. What names the function?"
+    options:
+      - text: The context line, since the error itself names the table, and that line is the only clue the failure happened inside a function at all
+        correct: true
+      - The error line, which names the function and the table
+      - The hint, which suggests granting execute on the function
+      - Nothing does, which is why the two cases look identical
+  - id: e-fp-sd-identities
+    question: "Which of the three identity functions changes inside a definer function, and which does not?"
+    options:
+      - text: The current user changes and so does its exact synonym, and the session user does not
+        correct: true
+      - The session user changes and the current user does not
+      - All three change to the owner
+      - None of them change, because the clause only affects privilege checks
+  - id: e-fp-sd-log-which
+    question: "Which identity should an audit column record, and why?"
+    options:
+      - text: The session user, because it is the only one of the three that a definer function cannot change
+        correct: true
+      - The current user, because it is the role whose privileges were used
+      - The current role, because it is the only one a trigger can read
+      - Either, since inside a definer function they are the same
+  - id: e-fp-sd-null-acl
+    question: "A brand new function has a null access control list. What does that mean?"
+    options:
+      - text: That nobody has changed the defaults, and the defaults include an execute grant to everybody
+        correct: true
+      - That nobody at all may call it until a grant is made
+      - That only the owner may call it
+      - That the function has not been validated yet
+  - id: e-fp-sd-compose-badly
+    question: "Why do the two clauses in this lesson compose badly by default?"
+    options:
+      - text: Because a definer function with no revoke is a privilege granted to everyone who can connect, and nothing warns you
+        correct: true
+      - Because a definer function cannot carry a SET clause
+      - Because a revoke of execute removes the definer attribute as well
+      - Because a definer function is created parallel unsafe
+  - id: e-fp-sd-blocked
+    question: "Which two settings may a definer function not touch?"
+    options:
+      - text: The role and the session authorization
+        correct: true
+      - The search path and the role
+      - The search path and the time zone
+      - The statement timeout and the session authorization
+  - id: e-fp-sd-set-local-path
+    question: "A definer function sets its own search path locally inside the body. What happens?"
+    options:
+      - text: It is allowed, the body sees what it set, and the session's own path is untouched afterwards
+        correct: true
+      - It is refused, exactly as changing the role is
+      - It is allowed and the session's path keeps the new value
+      - It is allowed only if the function carries no SET clause
+  - id: e-fp-sd-not-only-tables
+    question: "Why is qualifying every table name in a definer body not sufficient?"
+    options:
+      - text: Because the path resolves functions, operators, types and casts as well, so a body calling a built in by its bare name is still choosing it at run time
+        correct: true
+      - Because a qualified name is still resolved through the path
+      - Because the body may contain dynamic SQL
+      - Because a qualified name is refused on an empty path
+  - id: e-fp-sd-pg-catalog-rule
+    question: "What is the rule about where the system catalogue schema sits on the path?"
+    options:
+      - text: If it is not named in the path it is searched first, and if it is named it is searched in the position given
+        correct: true
+      - It is always searched first, whatever the path says
+      - It is always searched last, so a built in can be shadowed by anything
+      - It is only searched when the path is empty
+  - id: e-fp-sd-pg-temp
+    question: "How does the temporary schema differ from the catalogue schema on the path?"
+    options:
+      - text: When it is not named it is searched first, ahead of everything including the catalogue
+        correct: true
+      - When it is not named it is searched last
+      - It is never searched unless the session has a temporary table
+      - It cannot be named in a path at all
+  - id: e-fp-sd-public-only-clause
+    question: "A definer function's SET clause names only the public schema. What has it pinned?"
+    options:
+      - text: The tail of the path, leaving the front of it to the caller, because the temporary schema still comes first
+        correct: true
+      - The whole path, since the catalogue and the temporary schema are implicit
+      - Nothing at all, because a clause naming one schema is ignored
+      - The whole path, but only for tables and not for functions
+  - id: e-fp-sd-temp-table-route
+    question: "Why is a caller's temporary table the one shadowing route that careful schema permissions cannot close?"
+    options:
+      - text: Because every role may create a temporary table in every database with no grant of any kind
+        correct: true
+      - Because a temporary table is invisible in the catalogue
+      - Because a temporary table is created in the public schema
+      - Because the server searches the temporary schema even when it is named last
+  - id: e-fp-sd-recommended
+    question: "Why does the recommended SET clause name the temporary schema?"
+    options:
+      - text: To demote it, not to make temporary tables available to the body
+        correct: true
+      - To make temporary tables available to the body
+      - Because a path with fewer than two entries is refused
+      - Because the catalogue schema cannot be named without it
+  - id: e-fp-sd-best-form
+    question: "Which of the two correct spellings is the one to carry away, and why?"
+    options:
+      - text: A path of the catalogue and temporary schemas with qualified names in the body, because it cannot be broken by anybody creating anything anywhere
+        correct: true
+      - A path naming the public and temporary schemas with an unqualified body, because it is shorter
+      - An empty path, because then nothing resolves at all
+      - Either, since the two are identical in every respect
+  - id: e-fp-sd-empty-path
+    question: "What is the one thing an empty path does that catches people?"
+    options:
+      - text: The catalogue schema is not searched either, so calls to built in functions must be qualified as well as tables
+        correct: true
+      - It makes every unqualified name resolve to the public schema
+      - It is refused unless the function is a definer function
+      - It leaves the temporary schema first, exactly as no clause does
+  - id: e-fp-sd-two-immune
+    question: "Which two forms need none of this, and why?"
+    options:
+      - text: A standard body and a view, because both resolve their names once at creation and store object identifiers
+        correct: true
+      - A plain SQL string body and a view, because neither holds variables
+      - A procedural body with no dynamic SQL and a trigger function
+      - A function with an empty path and one with a default argument
+  - id: e-fp-sd-view-invoker
+    question: "What does the security invoker option on a view change?"
+    options:
+      - text: The base tables are checked against whoever is selecting, which is how you write a view that filters rather than one that grants
+        correct: true
+      - The view's own owner is checked rather than the caller
+      - The view stops being planned into the query that reads it
+      - The view's definition is resolved on every read
+  - id: e-fp-sd-powerless-owner
+    question: "A definer function is owned by a role that owns nothing, and the table's owner calls it. What happens, and what is the technique called for?"
+    options:
+      - text: It is refused, because the body ran as the powerless role, and the technique is a sandbox that may read one table and write one log and nothing else
+        correct: true
+      - It succeeds, because the caller owns the table
+      - It is refused, and the only fix is to change the function's owner
+      - It succeeds, because a definer function always runs as the caller when the caller owns more
+  - id: e-fp-sd-boundary
+    question: "An invoker function is called from inside a definer function. Which privileges does it run with?"
+    options:
+      - text: The definer's owner, because by then that is who the caller is, so a definer function is a boundary crossed once
+        correct: true
+      - Its own caller's original identity, since invoker means the session user
+      - Its own owner's, since every function consults its owner
+      - It is refused, because the two kinds may not be nested
+  - id: e-fp-sd-rls-mechanism
+    question: "What does a definer function do to row level security?"
+    options:
+      - text: It does not bypass it, but the policies are evaluated against a different user, which usually amounts to the same thing
+        correct: true
+      - It bypasses it entirely, since the owner is exempt
+      - It is refused on any table that has a policy
+      - It evaluates the policies against the caller, exactly as an invoker function does
+  - id: e-fp-sd-force-rls
+    question: "Which clause makes a definer function respect a table's policies?"
+    options:
+      - text: The one that forces row level security, because it makes the table's owner subject to its own policies
+        correct: true
+      - The one that enables row level security, which is enough on its own
+      - A policy naming the session user rather than the current user
+      - A revoke of the owner's own select privilege
+  - id: e-fp-sd-leakproof
+    question: "Why is the leakproof clause superuser only?"
+    options:
+      - text: Because the planner relies on it to decide whether a condition may be evaluated before a policy or a view's filter, so a false promise there defeats the filtering
+        correct: true
+      - Because it allows the function to be inlined past a security barrier
+      - Because it disables error reporting for the function
+      - Because it is the only attribute the server cannot store for an ordinary role
+  - id: e-fp-sd-trigger
+    question: "A definer trigger function fills an audit column with the current user. What must be remembered about that pattern?"
+    options:
+      - text: That it records the owner, so a trigger wanting the role that connected must read the session user instead
+        correct: true
+      - That the trigger must also be granted execute to the inserting role
+      - That the trigger cannot write to a table the inserting role lacks privileges on
+      - That the column must be generated rather than written by a trigger
+  - id: e-fp-sd-mysql-default
+    question: "What is the single most important line about MySQL's version of this clause?"
+    options:
+      - text: Every routine anybody writes there without thinking about it runs with its author's privileges, because DEFINER is the default
+        correct: true
+      - Every routine there runs as its caller unless it says otherwise
+      - A MySQL routine has no such attribute, only a definer account
+      - The attribute exists but is only enforced for views
+  - id: e-fp-sd-mysql-no-path
+    question: "Why does the second half of this lesson have no counterpart in MySQL?"
+    options:
+      - text: Because an unqualified name in a routine body resolves against the schema the routine belongs to, which is fixed at creation and cannot be influenced by the caller
+        correct: true
+      - Because a MySQL routine may not read a table at all without qualifying it
+      - Because MySQL has a search path but it is read only
+      - Because every MySQL routine is created with an empty path
+  - id: e-fp-sd-mysql-library
+    question: "How are the forty eight routines in MySQL's own helper schema declared, and what does that say?"
+    options:
+      - text: Every one of them is an invoker routine, so the vendor opts out of the default on every single object
+        correct: true
+      - Every one of them is a definer routine owned by the root account
+      - About half of each, depending on what the routine reads
+      - They carry no security type at all, since the schema is internal
+  - id: e-fp-sd-sqlite-no-user
+    question: "Why does the question this lesson asks have no form in SQLite?"
+    options:
+      - text: Because a database is a file and the only access control is the operating system's permissions on it, so whoever can open it can do everything
+        correct: true
+      - Because SQLite has users but no routines to attach the clause to
+      - Because every SQLite statement runs as the file's owner
+      - Because SQLite checks privileges in the client library instead
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, builds the tables and routines it needs, and drops anything it created on the way in, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Many of these readings are an error the server raised, which psql writes on its standard error stream, so redirect both streams into the file. Where a task asks for an exit status, write it as the word exit and the number on a line of its own, immediately after the output it belongs to, because a status read later is the status of whatever ran last.
+
+  tasks:
+    - id: p-fp-sql
+      title: The two body forms, the argument list and what stops inlining
+      goal: |
+        Work in `/home/learner/lab/exam-fp/one`. Nothing is built for you.
+
+        Build a table `k_t1` of twenty thousand rows with autovacuum off, analyse it, and write every function body into a file of its own so that it can be read before it is created. Name every function with a `k_` prefix and drop any that are left from an earlier run before you start.
+
+        Record in `bodies.txt` the catalogue row of a string bodied function and of a standard bodied one with the same body, giving the name and the length of the source text and whether the parsed body is absent and the volatility and parallel letters and the cost, then the printed definition of each, then the answer each one gives.
+
+        Record in `args.txt` the value a call by argument name returns, the two values a default left out and supplied return, the two values a variadic call returns with the recorded variadic type and argument list, both halves of an overloaded pair, and the error and hint and exit status of a drop that names no argument list.
+
+        Record in `inline.txt` the number of times the plan of a filtered count names the function for a plain SQL body and for the PL/pgSQL twin of the same body, the filter each plan ended up with, and the number of rows each of the two has in the function statistics view after both have been called with function tracking on.
+
+        Record in `stops.txt` the number of times the plan names the function for four bodies that cannot be inlined, which are one declared security definer and one carrying a set clause and one with two statements and one declared strict whose body does not propagate a null, then the same number for the twin of the last one without the strict declaration, then the answer the two statement body gives.
+      folder: /home/learner/lab/exam-fp/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-fp/one
+        rm -f /home/learner/lab/exam-fp/one/bodies.txt /home/learner/lab/exam-fp/one/args.txt /home/learner/lab/exam-fp/one/inline.txt /home/learner/lab/exam-fp/one/stops.txt
+      hints:
+        - 'A plan only names a function that survived into it, so count the name in the plan text rather than trying to read inlining off the node types.'
+        - 'Function call counts are only collected when tracking is on, and the setting has to be in force in the same session as the calls.'
+        - 'The four bodies that stop inlining each stop it for a different reason, so write four separate functions rather than one with four declarations.'
+        - 'A strict function whose body would have returned a value for a null argument is the case worth comparing, so give the twin the same body and leave the declaration off.'
+      checks:
+        - name: "The two body forms side by side"
+          run: cd /home/learner/lab/exam-fp/one && test -s bodies.txt && cat bodies.txt
+          expect: |
+            the catalogue row of each body form:
+            k_std|0|false|i|u|100
+            k_str|12|true|i|u|100
+            the standard body printed back:
+            CREATE OR REPLACE FUNCTION public.k_std(n integer)
+             RETURNS integer
+             LANGUAGE sql
+             IMMUTABLE
+            BEGIN ATOMIC
+             SELECT (n * 2);
+            END
+
+            the string body printed back:
+            CREATE OR REPLACE FUNCTION public.k_str(n integer)
+             RETURNS integer
+             LANGUAGE sql
+             IMMUTABLE
+            AS $function$select n * 2$function$
+
+            what each one answers:
+            42|42
+        - name: "Every argument list a function can take"
+          run: cd /home/learner/lab/exam-fp/one && test -s args.txt && cat args.txt
+          expect: |
+            a call by argument name:
+            10.0
+            a default left out and supplied:
+            6.0|8.00
+            a variadic call and the recorded type:
+            6|7
+            k_var|integer|VARIADIC ns integer[]
+            both halves of the overload:
+            the integer one|the text one
+            the drop that names no argument list:
+            ERROR:  function name "k_over" is not unique
+            HINT:  Specify the argument list to select the function unambiguously.
+            exit 1
+        - name: "What inlining does to the plan and the statistics"
+          run: cd /home/learner/lab/exam-fp/one && test -s inline.txt && cat inline.txt
+          expect: |
+            times the plan names the function, plain SQL then PL/pgSQL:
+            0|1
+            the filter each plan ended up with:
+            Filter: ((a * 2) = 40)
+            Filter: (k_pl(a) = 40)
+            rows each function has in the function statistics view:
+            0|1
+        - name: "The four declarations that stop it"
+          run: cd /home/learner/lab/exam-fp/one && test -s stops.txt && cat stops.txt
+          expect: |
+            times the plan names the function for the four that stop it:
+            1|1|1|1|
+            and the one that does not, which is the same body without strict:
+            0
+            the answer the two statement body gives:
+            42
+      solution: |
+        cd /home/learner/lab/exam-fp/one
+        rm -f bodies.txt args.txt inline.txt stops.txt
+        psql -tAc "select 'drop function if exists ' || p.oid::regprocedure || ' cascade;' from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'k#_%' escape '#'" > kdrop.sql
+        psql -q -f kdrop.sql
+        psql -q -c "drop table if exists k_t1 cascade" 2>/dev/null
+        psql -q -c "create table k_t1 (id int primary key, a int, b text) with (autovacuum_enabled = off)"
+        psql -q -c "insert into k_t1 select g, g % 50, 'row ' || g from generate_series(1, 20000) g"
+        psql -q -c "vacuum analyze k_t1"
+        cat > k1.sql <<'K1EOF'
+        create function k_str(n int) returns int language sql immutable as 'select n * 2';
+        create function k_std(n int) returns int language sql immutable
+        begin atomic
+          select n * 2;
+        end;
+        K1EOF
+        psql -q -f k1.sql
+        echo "the catalogue row of each body form:" > bodies.txt
+        psql -tA -F '|' -c "select proname, length(prosrc) as src_len, (prosqlbody is null)::text as no_tree, provolatile, proparallel, procost from pg_proc where proname in ('k_std', 'k_str') order by 1" >> bodies.txt
+        echo "the standard body printed back:" >> bodies.txt
+        psql -tAc "select pg_get_functiondef('k_std'::regproc)" >> bodies.txt
+        echo "the string body printed back:" >> bodies.txt
+        psql -tAc "select pg_get_functiondef('k_str'::regproc)" >> bodies.txt
+        echo "what each one answers:" >> bodies.txt
+        psql -tA -F '|' -c "select k_str(21) as from_the_string, k_std(21) as from_the_tree" >> bodies.txt
+        cat > k2.sql <<'K2EOF'
+        create function k_named(amount int, rate numeric) returns numeric language sql immutable as 'select amount * rate';
+        create function k_dflt(amount int, rate numeric default 1.5) returns numeric language sql immutable as 'select amount * rate';
+        create function k_var(variadic ns int[]) returns int language sql immutable as 'select coalesce(sum(x), 0)::int from unnest(ns) x';
+        create function k_over(n int) returns text language sql immutable as 'select ''the integer one''::text';
+        create function k_over(n text) returns text language sql immutable as 'select ''the text one''::text';
+        K2EOF
+        psql -q -f k2.sql
+        echo "a call by argument name:" > args.txt
+        psql -tAc "select k_named(rate => 2.5, amount => 4) as by_name" >> args.txt
+        echo "a default left out and supplied:" >> args.txt
+        psql -tA -F '|' -c "select k_dflt(4) as with_the_default, k_dflt(4, 2.00) as with_a_value" >> args.txt
+        echo "a variadic call and the recorded type:" >> args.txt
+        psql -tA -F '|' -c "select k_var(1, 2, 3) as three_arguments, k_var(7) as one_argument" >> args.txt
+        psql -tA -F '|' -c "select proname, provariadic::regtype::text as variadic_type, pg_get_function_arguments(oid) as arguments from pg_proc where proname = 'k_var'" >> args.txt
+        echo "both halves of the overload:" >> args.txt
+        psql -tA -F '|' -c "select k_over(1) as integer_half, k_over('x') as text_half" >> args.txt
+        echo "the drop that names no argument list:" >> args.txt
+        psql -c "drop function k_over" >> args.txt 2>&1
+        echo "exit $?" >> args.txt
+        cat > k3.sql <<'K3EOF'
+        create function k_pl(n int) returns int language plpgsql immutable as $$
+        begin
+          return n * 2;
+        end;
+        $$;
+        K3EOF
+        psql -q -f k3.sql
+        echo "times the plan names the function, plain SQL then PL/pgSQL:" > inline.txt
+        psql -X -c "explain (costs off) select count(*) from k_t1 where k_str(a) = 40" > p1.txt
+        psql -X -c "explain (costs off) select count(*) from k_t1 where k_pl(a) = 40" > p2.txt
+        printf '%s|%s\n' "$(grep -c k_str p1.txt)" "$(grep -c k_pl p2.txt)" >> inline.txt
+        echo "the filter each plan ended up with:" >> inline.txt
+        grep "Filter" p1.txt | sed -E 's|^ +||' >> inline.txt
+        grep "Filter" p2.txt | sed -E 's|^ +||' >> inline.txt
+        echo "rows each function has in the function statistics view:" >> inline.txt
+        psql -q -c "set track_functions = 'all'" -c "select count(*) from k_t1 where k_str(a) = 40" -c "select count(*) from k_t1 where k_pl(a) = 40" > /dev/null
+        psql -tA -F '|' -c "select (select count(*) from pg_stat_user_functions where funcname = 'k_str') as the_sql_one, (select count(*) from pg_stat_user_functions where funcname = 'k_pl') as the_plpgsql_one" >> inline.txt
+        cat > k4.sql <<'K4EOF'
+        create function k_def(n int) returns int language sql immutable security definer as 'select n * 2';
+        create function k_set(n int) returns int language sql immutable set timezone = 'UTC' as 'select n * 2';
+        create function k_two(n int) returns int language sql immutable as 'select 1; select n * 2;';
+        create function k_strict(n int) returns int language sql immutable strict as 'select coalesce(n, -1) * 2';
+        create function k_loose(n int) returns int language sql immutable as 'select coalesce(n, -1) * 2';
+        K4EOF
+        psql -q -f k4.sql
+        echo "times the plan names the function for the four that stop it:" > stops.txt
+        for F in k_def k_set k_two k_strict; do psql -X -c "explain (costs off) select count(*) from k_t1 where $F(a) = 40" > p3.txt; printf '%s|' "$(grep -c $F p3.txt)"; done >> stops.txt
+        echo "" >> stops.txt
+        echo "and the one that does not, which is the same body without strict:" >> stops.txt
+        psql -X -c "explain (costs off) select count(*) from k_t1 where k_loose(a) = 40" > p4.txt
+        grep -c k_loose p4.txt >> stops.txt
+        echo "the answer the two statement body gives:" >> stops.txt
+        psql -tAc "select k_two(21) as the_last_statement" >> stops.txt
+
+    - id: p-fp-pl
+      title: Variables, handlers, loops and cursors
+      goal: |
+        Work in `/home/learner/lab/exam-fp/two`. Nothing is built for you.
+
+        Build a table `l_t1` of five rows, name every function with an `l_` prefix, drop any left from an earlier run, and keep each body in a file so that it can be read before it is created.
+
+        Record in `vars.txt` what a plain select into returns when the query found nothing, then the error and context and exit status of the strict form on the same row, then the error and hint and context and status of the strict form given too many rows, then the same refusal once the parameter printing setting is on, which adds one more line.
+
+        Record in `handle.txt` the error and detail and hint and context and exit status of a raise statement that supplies all three, then what a handler reports when it reads the state and the message of a division by zero, then the notice a handler raises in a body that inserted a row before it failed, with the number of rows in the table afterwards.
+
+        Record in `loops.txt` the notices an integer loop raises counting up and then in reverse, then the notices reporting the found flag after a query loop that ran no passes and after one that ran, then the notices a loop raises whose body has a handler of its own when one of the five rows divides by zero.
+
+        Record in `cursor.txt` what a function returns that opens a cursor and walks it from end to end, then what a scrollable one returns that moves past two rows and then fetches the next and the prior and the last and the second, then the error and context and exit status of a cursor opened twice, then the same for one fetched before it was opened.
+      folder: /home/learner/lab/exam-fp/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-fp/two
+        rm -f /home/learner/lab/exam-fp/two/vars.txt /home/learner/lab/exam-fp/two/handle.txt /home/learner/lab/exam-fp/two/loops.txt /home/learner/lab/exam-fp/two/cursor.txt
+      hints:
+        - 'A block that only raises notices is cleanest captured from an anonymous block in a file, since that produces no result rows for the notices to interleave with.'
+        - 'Notices arrive on standard error, so the redirection has to send the file first and then point the error stream at it.'
+        - 'The found flag is overwritten by the next statement that sets one, so read it immediately after the loop it belongs to.'
+        - 'A cursor declared in a function is named by the server, so expect the error from a double open to name a portal rather than your variable.'
+      checks:
+        - name: "A variable, and the strict form that refuses"
+          run: cd /home/learner/lab/exam-fp/two && test -s vars.txt && cat vars.txt
+          expect: |
+            a plain select into that found nothing:
+            the variable was left null
+            the same row through the strict form:
+            ERROR:  query returned no rows
+            CONTEXT:  PL/pgSQL function l_strict(integer) line 5 at SQL statement
+            exit 1
+            the strict form with too many rows:
+            ERROR:  query returned more than one row
+            HINT:  Make sure the query returns a single row, or use LIMIT 1.
+            CONTEXT:  PL/pgSQL function l_many() line 5 at SQL statement
+            exit 1
+            the detail line the parameter setting adds:
+            SET
+            ERROR:  query returned no rows
+            DETAIL:  parameters: k = '99'
+            CONTEXT:  PL/pgSQL function l_strict(integer) line 5 at SQL statement
+            exit 1
+        - name: "Raising an error and catching one"
+          run: cd /home/learner/lab/exam-fp/two && test -s handle.txt && cat handle.txt
+          expect: |
+            every part of a raise statement:
+            ERROR:  the quantity -1 is out of range
+            DETAIL:  quantities are counted from zero upwards
+            HINT:  store the sign in a column of its own
+            CONTEXT:  PL/pgSQL function l_raise() line 3 at RAISE
+            exit 1
+            what a handler can read about the error:
+            the state was 22012 and the message was division by zero
+            the notice a handler raises, and the rows left behind:
+            NOTICE:  the handler ran, and the insert above it is gone
+            5
+        - name: "Every loop, and a handler inside one"
+          run: cd /home/learner/lab/exam-fp/two && test -s loops.txt && cat loops.txt
+          expect: |
+            an integer loop up and then in reverse:
+            psql:l3.sql:12: NOTICE:  counting up, n is 1
+            psql:l3.sql:12: NOTICE:  counting up, n is 2
+            psql:l3.sql:12: NOTICE:  counting up, n is 3
+            psql:l3.sql:12: NOTICE:  counting down, n is 3
+            psql:l3.sql:12: NOTICE:  counting down, n is 2
+            psql:l3.sql:12: NOTICE:  counting down, n is 1
+            the found flag after an empty loop and a full one:
+            psql:l4.sql:14: NOTICE:  found after a loop that ran no passes is f
+            psql:l4.sql:14: NOTICE:  found after a loop that ran is t
+            a loop whose body has a handler of its own:
+            psql:l5.sql:19: NOTICE:  row 5 divided by zero and was skipped
+            psql:l5.sql:19: NOTICE:  the loop kept 4 rows and skipped 1
+        - name: "A cursor walked, scrolled and misused"
+          run: cd /home/learner/lab/exam-fp/two && test -s cursor.txt && cat cursor.txt
+          expect: |
+            a cursor walked from end to end:
+            1:bolt 2:nut 3:washer 4:screw 5:nail
+            the four movements a scrollable cursor allows:
+            after moving past two, the next one is washer; the prior one is nut; the last one is nail; the second one is nut
+            a cursor opened twice:
+            ERROR:  cursor "<unnamed portal 1>" already in use
+            CONTEXT:  PL/pgSQL function l_twice() line 6 at OPEN
+            exit 1
+            a cursor fetched before it was opened:
+            ERROR:  cursor variable "c" is null
+            CONTEXT:  PL/pgSQL function l_early() line 6 at FETCH
+            exit 1
+      solution: |
+        cd /home/learner/lab/exam-fp/two
+        rm -f vars.txt handle.txt loops.txt cursor.txt
+        psql -tAc "select 'drop function if exists ' || p.oid::regprocedure || ' cascade;' from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'l#_%' escape '#'" > ldrop.sql
+        psql -q -f ldrop.sql
+        psql -q -c "drop table if exists l_t1 cascade" 2>/dev/null
+        psql -q -c "create table l_t1 (id int primary key, name text, qty int) with (autovacuum_enabled = off)"
+        psql -q -c "insert into l_t1 values (1, 'bolt', 10), (2, 'nut', 25), (3, 'washer', 5), (4, 'screw', 40), (5, 'nail', 0)"
+        cat > l1.sql <<'L1EOF'
+        create function l_plain(k int) returns text language plpgsql as $$
+        declare
+          v text;
+        begin
+          select name into v from l_t1 where id = k;
+          return coalesce(v, 'the variable was left null');
+        end;
+        $$;
+        create function l_strict(k int) returns text language plpgsql as $$
+        declare
+          v text;
+        begin
+          select name into strict v from l_t1 where id = k;
+          return v;
+        end;
+        $$;
+        create function l_many() returns text language plpgsql as $$
+        declare
+          v text;
+        begin
+          select name into strict v from l_t1;
+          return v;
+        end;
+        $$;
+        L1EOF
+        psql -q -f l1.sql
+        echo "a plain select into that found nothing:" > vars.txt
+        psql -tAc "select l_plain(99)" >> vars.txt
+        echo "the same row through the strict form:" >> vars.txt
+        psql -c "select l_strict(99)" >> vars.txt 2>&1
+        echo "exit $?" >> vars.txt
+        echo "the strict form with too many rows:" >> vars.txt
+        psql -c "select l_many()" >> vars.txt 2>&1
+        echo "exit $?" >> vars.txt
+        echo "the detail line the parameter setting adds:" >> vars.txt
+        psql -c "set plpgsql.print_strict_params = on" -c "select l_strict(99)" >> vars.txt 2>&1
+        echo "exit $?" >> vars.txt
+        cat > l2.sql <<'L2EOF'
+        create function l_raise() returns void language plpgsql as $$
+        begin
+          raise exception 'the quantity % is out of range', -1
+            using detail = 'quantities are counted from zero upwards',
+                  hint = 'store the sign in a column of its own',
+                  errcode = 'check_violation';
+        end;
+        $$;
+        create function l_catch() returns text language plpgsql as $$
+        begin
+          perform 1 / 0;
+          return 'the division worked';
+        exception
+          when division_by_zero then
+            return 'the state was ' || sqlstate || ' and the message was ' || sqlerrm;
+        end;
+        $$;
+        create function l_rollback() returns void language plpgsql as $$
+        begin
+          insert into l_t1 values (6, 'tack', 1);
+          perform 1 / 0;
+        exception
+          when division_by_zero then
+            raise notice 'the handler ran, and the insert above it is gone';
+        end;
+        $$;
+        L2EOF
+        psql -q -f l2.sql
+        echo "every part of a raise statement:" > handle.txt
+        psql -c "select l_raise()" >> handle.txt 2>&1
+        echo "exit $?" >> handle.txt
+        echo "what a handler can read about the error:" >> handle.txt
+        psql -tAc "select l_catch()" >> handle.txt
+        echo "the notice a handler raises, and the rows left behind:" >> handle.txt
+        psql -q -c "select l_rollback()" > /dev/null 2>> handle.txt
+        psql -tAc "select count(*) as rows_in_the_table from l_t1" >> handle.txt
+        cat > l3.sql <<'L3EOF'
+        do $$
+        declare
+          n int;
+        begin
+          for n in 1 .. 3 loop
+            raise notice 'counting up, n is %', n;
+          end loop;
+          for n in reverse 3 .. 1 loop
+            raise notice 'counting down, n is %', n;
+          end loop;
+        end;
+        $$;
+        L3EOF
+        cat > l4.sql <<'L4EOF'
+        do $$
+        declare
+          r record;
+        begin
+          for r in select id from l_t1 where qty > 1000 loop
+            raise notice 'this never runs';
+          end loop;
+          raise notice 'found after a loop that ran no passes is %', found;
+          for r in select id from l_t1 order by id loop
+            null;
+          end loop;
+          raise notice 'found after a loop that ran is %', found;
+        end;
+        $$;
+        L4EOF
+        cat > l5.sql <<'L5EOF'
+        do $$
+        declare
+          r record;
+          kept int := 0;
+          skipped int := 0;
+        begin
+          for r in select id, qty from l_t1 order by id loop
+            begin
+              perform 100 / r.qty;
+              kept := kept + 1;
+            exception
+              when division_by_zero then
+                skipped := skipped + 1;
+                raise notice 'row % divided by zero and was skipped', r.id;
+            end;
+          end loop;
+          raise notice 'the loop kept % rows and skipped %', kept, skipped;
+        end;
+        $$;
+        L5EOF
+        echo "an integer loop up and then in reverse:" > loops.txt
+        psql -q -f l3.sql >> loops.txt 2>&1
+        echo "the found flag after an empty loop and a full one:" >> loops.txt
+        psql -q -f l4.sql >> loops.txt 2>&1
+        echo "a loop whose body has a handler of its own:" >> loops.txt
+        psql -q -f l5.sql >> loops.txt 2>&1
+        cat > l6.sql <<'L6EOF'
+        create function l_walk() returns text language plpgsql as $$
+        declare
+          c cursor for select id, name from l_t1 order by id;
+          r record;
+          out_text text := '';
+        begin
+          open c;
+          loop
+            fetch c into r;
+            exit when not found;
+            out_text := out_text || r.id || ':' || r.name || ' ';
+          end loop;
+          close c;
+          return rtrim(out_text);
+        end;
+        $$;
+        create function l_scroll() returns text language plpgsql as $$
+        declare
+          c scroll cursor for select id, name from l_t1 order by id;
+          r record;
+          out_text text := '';
+        begin
+          open c;
+          move forward 2 from c;
+          fetch c into r;
+          out_text := out_text || 'after moving past two, the next one is ' || r.name;
+          fetch prior from c into r;
+          out_text := out_text || '; the prior one is ' || r.name;
+          fetch last from c into r;
+          out_text := out_text || '; the last one is ' || r.name;
+          fetch absolute 2 from c into r;
+          out_text := out_text || '; the second one is ' || r.name;
+          close c;
+          return out_text;
+        end;
+        $$;
+        create function l_twice() returns void language plpgsql as $$
+        declare
+          c cursor for select id from l_t1;
+        begin
+          open c;
+          open c;
+        end;
+        $$;
+        create function l_early() returns void language plpgsql as $$
+        declare
+          c cursor for select id from l_t1;
+          r record;
+        begin
+          fetch c into r;
+        end;
+        $$;
+        L6EOF
+        psql -q -f l6.sql
+        echo "a cursor walked from end to end:" > cursor.txt
+        psql -tAc "select l_walk()" >> cursor.txt
+        echo "the four movements a scrollable cursor allows:" >> cursor.txt
+        psql -tAc "select l_scroll()" >> cursor.txt
+        echo "a cursor opened twice:" >> cursor.txt
+        psql -c "select l_twice()" >> cursor.txt 2>&1
+        echo "exit $?" >> cursor.txt
+        echo "a cursor fetched before it was opened:" >> cursor.txt
+        psql -c "select l_early()" >> cursor.txt 2>&1
+        echo "exit $?" >> cursor.txt
+
+    - id: p-fp-sets
+      title: Returning a set, and the two labels every function carries
+      goal: |
+        Work in `/home/learner/lab/exam-fp/three`. Nothing is built for you.
+
+        Build a table `m_t1` of fifty thousand rows with an index on its second column and autovacuum off, analyse it, add an empty log table `m_log`, name every function with an `m_` prefix and drop any left from an earlier run.
+
+        Record in `shapes.txt` the catalogue row of five declarations of the same kind of query, giving the name and the set flag and the row estimate and the printed result type, then the error and exit status of calling the bare record one with no column list, then the rows the same call returns with a list after its alias, then the rows the output parameter form returns, which needs no list.
+
+        Record in `rows.txt` the number of rows a bare return gives, then the row count and the count of values that are not null and the sum for a body that returns a null and then a number, then the notice reporting what a return query statement set the row count to with the number of rows that function actually returns, then the error and detail and context and exit status of a body that names one of its own output columns.
+
+        Record in `marks.txt` the volatility and parallel letters of three functions differing only by their mark, then the number of times the verbose plan of a constant call still names the function for each of the three, then what each of those plans was left to compute, then the number of notices the same where clause raises over fifty thousand rows for the stable one and for the volatile one.
+
+        Record in `parallel.txt` the parallel letter of four functions differing only by their parallel declaration, then the number of gather nodes in the plan of an aggregate over each of the four with the costs of going parallel set to nothing, then the shape the safe one got, then the error and context and exit status a parallel safe function that writes gets in a parallel query, with the number of rows it managed to log.
+      folder: /home/learner/lab/exam-fp/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-fp/three
+        rm -f /home/learner/lab/exam-fp/three/shapes.txt /home/learner/lab/exam-fp/three/rows.txt /home/learner/lab/exam-fp/three/marks.txt /home/learner/lab/exam-fp/three/parallel.txt
+      hints:
+        - 'A plain plan does not print the target list, so the folding reading needs the verbose form.'
+        - 'A parallel plan will not be chosen at the default costs on a table this size, so set the setup and tuple costs and the minimum scan size to nothing and allow two workers.'
+        - 'The function that writes needs a query that really goes parallel, so aggregate over the whole table rather than a filtered part of it.'
+        - 'Notices raised by a function are counted most simply by sending the error stream to a file of its own and grepping it.'
+      checks:
+        - name: "Every way a function can declare a set"
+          run: cd /home/learner/lab/exam-fp/three && test -s shapes.txt && cat shapes.txt
+          expect: |
+            the catalogue row of all five declarations:
+            m_out|true|1000|SETOF record
+            m_rec|true|1000|SETOF record
+            m_rowtype|true|1000|SETOF m_t1
+            m_setof|true|1000|SETOF integer
+            m_table|true|1000|TABLE(fid integer, label text)
+            the bare record one called with no column list:
+            ERROR:  a column definition list is required for functions returning "record"
+            LINE 1: select * from m_rec()
+                                  ^
+            exit 1
+            and the same call with a list after its alias:
+            1|row 1
+            2|row 2
+            the out parameter form, which needs no list:
+            1|one
+            2|two
+        - name: "What the statements that produce rows do"
+          run: cd /home/learner/lab/exam-fp/three && test -s rows.txt && cat rows.txt
+          expect: |
+            the rows a bare return gives:
+            0
+            a returned null is a row, and it is null:
+            2|1|7
+            the row count a return query leaves behind, and the rows the function returns:
+            NOTICE:  the return query statement set the row count to 3
+            4
+            an output column name used in the body:
+            ERROR:  column reference "id" is ambiguous
+            LINE 1: select id, b from m_t1 where id <= 2 order by id
+                           ^
+            DETAIL:  It could refer to either a PL/pgSQL variable or a table column.
+            QUERY:  select id, b from m_t1 where id <= 2 order by id
+            CONTEXT:  PL/pgSQL function m_amb() line 3 at RETURN QUERY
+            exit 1
+        - name: "The three marks and what each one buys"
+          run: cd /home/learner/lab/exam-fp/three && test -s marks.txt && cat marks.txt
+          expect: |
+            the two labels on the three marks:
+            m_imm|i|u
+            m_sta|s|u
+            m_vol|v|u
+            times the verbose plan of a constant call still names the function:
+            0|1|1
+            what each plan was left to compute, in the same order:
+            Output: 42
+            Output: m_sta(21)
+            Output: m_vol(21)
+            notices raised by the same where clause over fifty thousand rows, stable then volatile:
+            2|50000
+        - name: "The parallel label and the one place it is enforced"
+          run: cd /home/learner/lab/exam-fp/three && test -s parallel.txt && cat parallel.txt
+          expect: |
+            the parallel label of each of the four:
+            m_dflt|u
+            m_rest|r
+            m_safe|s
+            m_unsafe|u
+            gather nodes in the plan of an aggregate over each, in that order:
+            0|1|1|0|
+            the shape the safe one got:
+            Finalize Aggregate
+            ->  Gather
+            Workers Planned: 2
+            ->  Partial Aggregate
+            ->  Parallel Seq Scan on m_t1
+            a parallel safe function that writes, called in a parallel query:
+            ERROR:  cannot execute INSERT during a parallel operation
+            CONTEXT:  SQL statement "insert into m_log (note) values ('called with ' || n)"
+            PL/pgSQL function m_writes(integer) line 3 at SQL statement
+            exit 1
+            rows it managed to log:
+            0
+      solution: |
+        cd /home/learner/lab/exam-fp/three
+        rm -f shapes.txt rows.txt marks.txt parallel.txt
+        psql -tAc "select 'drop function if exists ' || p.oid::regprocedure || ' cascade;' from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'public' and p.proname like 'm#_%' escape '#'" > mdrop.sql
+        psql -q -f mdrop.sql
+        psql -q -c "drop table if exists m_t1 cascade" 2>/dev/null
+        psql -q -c "drop table if exists m_log cascade" 2>/dev/null
+        psql -q -c "create table m_t1 (id int primary key, a int, b text) with (autovacuum_enabled = off)"
+        psql -q -c "insert into m_t1 select g, g % 500, 'row ' || g from generate_series(1, 50000) g"
+        psql -q -c "create index m_t1_a on m_t1 (a)"
+        psql -q -c "create table m_log (id serial primary key, note text) with (autovacuum_enabled = off)"
+        psql -q -c "vacuum analyze m_t1"
+        cat > m1.sql <<'M1EOF'
+        create function m_setof() returns setof int language plpgsql as $$
+        begin
+          return query select id from m_t1 where id <= 3 order by id;
+          return;
+        end;
+        $$;
+        create function m_rowtype() returns setof m_t1 language plpgsql as $$
+        begin
+          return query select * from m_t1 where id <= 2 order by id;
+          return;
+        end;
+        $$;
+        create function m_table() returns table (fid int, label text) language plpgsql as $$
+        begin
+          return query select id, b from m_t1 where id <= 2 order by id;
+          return;
+        end;
+        $$;
+        create function m_out(out a int, out b text) returns setof record language plpgsql as $$
+        begin
+          a := 1; b := 'one'; return next;
+          a := 2; b := 'two'; return next;
+          return;
+        end;
+        $$;
+        create function m_rec() returns setof record language plpgsql as $$
+        begin
+          return query select id, b from m_t1 where id <= 2 order by id;
+          return;
+        end;
+        $$;
+        M1EOF
+        psql -q -f m1.sql
+        echo "the catalogue row of all five declarations:" > shapes.txt
+        psql -tA -F '|' -c "select proname, proretset::text, prorows, pg_get_function_result(oid) from pg_proc where proname like 'm#_%' escape '#' order by 1" >> shapes.txt
+        echo "the bare record one called with no column list:" >> shapes.txt
+        psql -c "select * from m_rec()" >> shapes.txt 2>&1
+        echo "exit $?" >> shapes.txt
+        echo "and the same call with a list after its alias:" >> shapes.txt
+        psql -tA -F '|' -c "select * from m_rec() as t(the_id int, the_name text)" >> shapes.txt
+        echo "the out parameter form, which needs no list:" >> shapes.txt
+        psql -tA -F '|' -c "select * from m_out()" >> shapes.txt
+        cat > m2.sql <<'M2EOF'
+        create function m_empty() returns setof int language plpgsql as $$
+        begin
+          return;
+        end;
+        $$;
+        create function m_null() returns setof int language plpgsql as $$
+        begin
+          return next null;
+          return next 7;
+          return;
+        end;
+        $$;
+        create function m_rc() returns setof int language plpgsql as $$
+        declare
+          n int;
+        begin
+          return query select id from m_t1 where id <= 3 order by id;
+          get diagnostics n = row_count;
+          raise notice 'the return query statement set the row count to %', n;
+          return next 100;
+          return;
+        end;
+        $$;
+        create function m_amb() returns table (id int, label text) language plpgsql as $$
+        begin
+          return query select id, b from m_t1 where id <= 2 order by id;
+          return;
+        end;
+        $$;
+        M2EOF
+        psql -q -f m2.sql
+        echo "the rows a bare return gives:" > rows.txt
+        psql -tAc "select count(*) as rows_returned from m_empty()" >> rows.txt
+        echo "a returned null is a row, and it is null:" >> rows.txt
+        psql -tA -F '|' -c "select count(*) as rows_returned, count(x) as rows_that_are_not_null, coalesce(sum(x), -1) as the_sum from m_null() x" >> rows.txt
+        echo "the row count a return query leaves behind, and the rows the function returns:" >> rows.txt
+        psql -q -c "select count(*) from m_rc()" > /dev/null 2>> rows.txt
+        psql -tAc "select count(*) as rows_returned from m_rc()" 2>/dev/null >> rows.txt
+        echo "an output column name used in the body:" >> rows.txt
+        psql -c "select * from m_amb()" >> rows.txt 2>&1
+        echo "exit $?" >> rows.txt
+        cat > m3.sql <<'M3EOF'
+        create function m_imm(n int) returns int language plpgsql immutable as $$
+        begin
+          raise notice 'the immutable one was called';
+          return n * 2;
+        end;
+        $$;
+        create function m_sta(n int) returns int language plpgsql stable as $$
+        begin
+          raise notice 'the stable one was called';
+          return n * 2;
+        end;
+        $$;
+        create function m_vol(n int) returns int language plpgsql volatile as $$
+        begin
+          raise notice 'the volatile one was called';
+          return n * 2;
+        end;
+        $$;
+        M3EOF
+        psql -q -f m3.sql
+        echo "the two labels on the three marks:" > marks.txt
+        psql -tA -F '|' -c "select proname, provolatile, proparallel from pg_proc where proname in ('m_imm', 'm_sta', 'm_vol') order by 1" >> marks.txt
+        echo "times the verbose plan of a constant call still names the function:" >> marks.txt
+        psql -q -X -At -c "explain (verbose, costs off) select m_imm(21)" > c1.txt 2>/dev/null
+        psql -q -X -At -c "explain (verbose, costs off) select m_sta(21)" > c2.txt 2>/dev/null
+        psql -q -X -At -c "explain (verbose, costs off) select m_vol(21)" > c3.txt 2>/dev/null
+        printf '%s|%s|%s\n' "$(grep -c m_imm c1.txt)" "$(grep -c m_sta c2.txt)" "$(grep -c m_vol c3.txt)" >> marks.txt
+        echo "what each plan was left to compute, in the same order:" >> marks.txt
+        grep "Output" c1.txt c2.txt c3.txt | sed -E 's|^c[0-9]+.txt: *||' >> marks.txt
+        echo "notices raised by the same where clause over fifty thousand rows, stable then volatile:" >> marks.txt
+        psql -X -c "select count(*) from m_t1 where a = m_sta(5)" > /dev/null 2> n1.txt
+        psql -X -c "select count(*) from m_t1 where a = m_vol(5)" > /dev/null 2> n2.txt
+        printf '%s|%s\n' "$(grep -c NOTICE n1.txt)" "$(grep -c NOTICE n2.txt)" >> marks.txt
+        cat > m4.sql <<'M4EOF'
+        create function m_dflt(n int) returns int language plpgsql immutable as $$
+        begin
+          return n * 2;
+        end;
+        $$;
+        create function m_safe(n int) returns int language plpgsql immutable parallel safe as $$
+        begin
+          return n * 2;
+        end;
+        $$;
+        create function m_rest(n int) returns int language plpgsql immutable parallel restricted as $$
+        begin
+          return n * 2;
+        end;
+        $$;
+        create function m_unsafe(n int) returns int language plpgsql immutable parallel unsafe as $$
+        begin
+          return n * 2;
+        end;
+        $$;
+        create function m_writes(n int) returns int language plpgsql parallel safe as $$
+        begin
+          insert into m_log (note) values ('called with ' || n);
+          return n * 2;
+        end;
+        $$;
+        M4EOF
+        psql -q -f m4.sql
+        echo "the parallel label of each of the four:" > parallel.txt
+        psql -tA -F '|' -c "select proname, proparallel from pg_proc where proname in ('m_dflt', 'm_safe', 'm_rest', 'm_unsafe') order by 1" >> parallel.txt
+        echo "gather nodes in the plan of an aggregate over each, in that order:" >> parallel.txt
+        P1="set parallel_setup_cost = 0"
+        P2="set parallel_tuple_cost = 0"
+        P3="set min_parallel_table_scan_size = 0"
+        P4="set max_parallel_workers_per_gather = 2"
+        for F in m_dflt m_safe m_rest m_unsafe; do psql -X -c "$P1" -c "$P2" -c "$P3" -c "$P4" -c "explain (costs off) select sum($F(a)) from m_t1" > g1.txt 2>/dev/null; printf '%s|' "$(grep -c Gather g1.txt)"; done >> parallel.txt
+        echo "" >> parallel.txt
+        echo "the shape the safe one got:" >> parallel.txt
+        psql -q -X -At -c "$P1" -c "$P2" -c "$P3" -c "$P4" -c "explain (costs off) select sum(m_safe(a)) from m_t1" 2>/dev/null | sed -E 's|^ +||' >> parallel.txt
+        echo "a parallel safe function that writes, called in a parallel query:" >> parallel.txt
+        psql -q -X -c "$P1" -c "$P2" -c "$P3" -c "$P4" -c "select sum(m_writes(a)) from m_t1" >> parallel.txt 2>&1
+        echo "exit $?" >> parallel.txt
+        echo "rows it managed to log:" >> parallel.txt
+        psql -tAc "select count(*) as rows_logged from m_log" >> parallel.txt
+
+    - id: p-fp-txn
+      title: Procedures, transaction control and the definer clause
+      goal: |
+        Work in `/home/learner/lab/exam-fp/four`. Nothing is built for you.
+
+        Build a table `n_t1` of three rows and a log table `n_log` in the public schema, a second schema `n_alt` holding a table of the same name with one row, and a role `n_r1` that owns nothing. Name every routine with an `n_` prefix, and drop every routine and the schema and the role left from an earlier run before you start.
+
+        Record in `kinds.txt` the catalogue row of two procedures and a function, giving the name and the kind and the printed result and the argument list with its modes, then the error and hint and exit status of a procedure in a select list, then the same for a function called with the call statement, then the error and status of a call with no parentheses, then the row a call with an inout and an output parameter returns.
+
+        Record in `commit.txt` the notice a procedure that commits twice raises with the number of rows it left, then the error and context and exit status of the same call inside a transaction block with the rows afterwards, then the same for the call sent in one round trip after a select, then the same for the call made from inside a function, which carries two more context lines.
+
+        Record in `definer.txt` the security flag of two functions over the same unreadable table and whether either has any grants yet, then what each one answers for the role that owns nothing with the second one's error and context and exit status, then the same role's own error and status reading the table, then the default access list for a function owned by your role, then what that role gets calling a brand new function, then the list after revoking execute from everybody with the error and status the same call then gives.
+
+        Record in `path.txt` the count an unpinned definer body gives on the default path and with the other schema put first, then the count the pinned twin gives under the same attack, then the three assembled paths reported from a session that has a temporary table by functions carrying no clause and a clause naming only the public schema and one naming the public and temporary schemas, then the counts the unpinned and pinned bodies give with a caller created temporary table of the same name in the way.
+      folder: /home/learner/lab/exam-fp/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-fp/four
+        rm -f /home/learner/lab/exam-fp/four/kinds.txt /home/learner/lab/exam-fp/four/commit.txt /home/learner/lab/exam-fp/four/definer.txt /home/learner/lab/exam-fp/four/path.txt
+      hints:
+        - 'A procedure may commit only when the call is the outermost thing happening, so produce the refusals by putting the same call somewhere that is not.'
+        - 'Two statements sent in one command are wrapped in a transaction block of their own, which is enough to produce the refusal with no begin anywhere.'
+        - 'The temporary schema is named after the backend that owns it, so replace the number in the assembled path before writing it down.'
+        - 'The three path readings only differ once a temporary schema exists, so create a temporary table in the same session that calls the three reporting functions.'
+      checks:
+        - name: "What a procedure is and what it is not"
+          run: cd /home/learner/lab/exam-fp/four && test -s kinds.txt && cat kinds.txt
+          expect: |
+            the catalogue row of a procedure, a procedure with parameters and a function:
+            n_fn|f|integer|k integer
+            n_pair|p||INOUT a integer, OUT b text
+            n_plain|p||IN k integer
+            a procedure in a select list:
+            ERROR:  n_plain(integer) is a procedure
+            LINE 1: select n_plain(1)
+                           ^
+            HINT:  To call a procedure, use CALL.
+            exit 1
+            a function called with the call statement:
+            ERROR:  n_fn(integer) is not a procedure
+            LINE 1: call n_fn(1)
+                         ^
+            HINT:  To call a function, use SELECT.
+            exit 1
+            a call with no parentheses:
+            ERROR:  syntax error at end of input
+            LINE 1: call n_plain
+                                ^
+            exit 1
+            the row a call with an inout and an out parameter returns:
+            42|doubled
+        - name: "Committing inside a body, and where it is refused"
+          run: cd /home/learner/lab/exam-fp/four && test -s commit.txt && cat commit.txt
+          expect: |
+            the notice a procedure that commits twice raises, and the rows it left:
+            NOTICE:  the body committed twice and is still running
+            2
+            the same call inside a transaction block, and the rows afterwards:
+            ERROR:  invalid transaction termination
+            CONTEXT:  PL/pgSQL function n_two() line 4 at COMMIT
+            exit 1
+            0
+            the same call sent in one round trip after a select, and the rows afterwards:
+            1
+            ERROR:  invalid transaction termination
+            CONTEXT:  PL/pgSQL function n_two() line 4 at COMMIT
+            exit 1
+            0
+            the same call from inside a function:
+            ERROR:  invalid transaction termination
+            CONTEXT:  PL/pgSQL function n_two() line 4 at COMMIT
+            SQL statement "call n_two()"
+            PL/pgSQL function n_caller() line 3 at CALL
+            exit 1
+            0
+        - name: "The definer clause and who may call one"
+          run: cd /home/learner/lab/exam-fp/four && test -s definer.txt && cat definer.txt
+          expect: |
+            the security flag of the two twins:
+            n_def|true|t
+            n_inv|false|t
+            what each one answers for a role that owns nothing:
+            3
+            ERROR:  permission denied for table n_t1
+            CONTEXT:  SQL function "n_inv" statement 1
+            exit 1
+            and the same role reading the table itself:
+            ERROR:  permission denied for table n_t1
+            exit 1
+            the default list for a function owned by this role:
+            {=X/learner,learner=X/learner}
+            a role granted nothing calling a brand new function:
+            1
+            the list after revoking execute from everybody, and the same call again:
+            {learner=X/learner}
+            ERROR:  permission denied for function n_open
+            exit 1
+        - name: "The path, and the one clause that pins it"
+          run: cd /home/learner/lab/exam-fp/four && test -s path.txt && cat path.txt
+          expect: |
+            the count an unpinned body gives on the default path and with the other schema first:
+            3
+            1
+            and the pinned twin under the same attack:
+            3
+            the three assembled paths, read from a session that has a temporary table:
+            pg_temp,pg_catalog,public
+            pg_temp,pg_catalog,public
+            pg_catalog,public,pg_temp
+            the counts with a caller created temporary table in the way:
+            1|3
+      solution: |
+        cd /home/learner/lab/exam-fp/four
+        rm -f kinds.txt commit.txt definer.txt path.txt
+        psql -tAc "select 'drop function if exists ' || p.oid::regprocedure || ' cascade;' from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'n_alt') and p.prokind = 'f' and p.proname like 'n#_%' escape '#'" > ndropf.sql
+        psql -tAc "select 'drop procedure if exists ' || p.oid::regprocedure || ' cascade;' from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname in ('public', 'n_alt') and p.prokind = 'p' and p.proname like 'n#_%' escape '#'" > ndropp.sql
+        psql -q -f ndropf.sql
+        psql -q -f ndropp.sql
+        psql -q -c "drop table if exists n_t1 cascade" 2>/dev/null
+        psql -q -c "drop table if exists n_log cascade" 2>/dev/null
+        psql -q -c "drop schema if exists n_alt cascade" 2>/dev/null
+        psql -q -c "drop owned by n_r1 cascade" 2>/dev/null
+        psql -q -c "drop role if exists n_r1" 2>/dev/null
+        psql -q -c "create table n_t1 (id int primary key, name text)"
+        psql -q -c "insert into n_t1 values (1, 'bolt'), (2, 'nut'), (3, 'washer')"
+        psql -q -c "create table n_log (id serial primary key, note text)"
+        psql -q -c "create role n_r1 login"
+        psql -q -c "create schema n_alt"
+        psql -q -c "create table n_alt.n_t1 (id int primary key, name text)"
+        psql -q -c "insert into n_alt.n_t1 values (9, 'from the other schema')"
+        cat > n1.sql <<'N1EOF'
+        create procedure n_plain(k int) as $$
+        begin
+          raise notice 'the procedure was called with %', k;
+        end;
+        $$ language plpgsql;
+        create procedure n_pair(inout a int, out b text) as $$
+        begin
+          a := a * 2;
+          b := 'doubled';
+        end;
+        $$ language plpgsql;
+        create function n_fn(k int) returns int language plpgsql as $$
+        begin
+          return k * 2;
+        end;
+        $$;
+        N1EOF
+        psql -q -f n1.sql
+        echo "the catalogue row of a procedure, a procedure with parameters and a function:" > kinds.txt
+        psql -tA -F '|' -c "select proname, prokind, pg_get_function_result(oid) as result, pg_get_function_arguments(oid) as arguments from pg_proc where proname like 'n#_%' escape '#' order by 1" >> kinds.txt
+        echo "a procedure in a select list:" >> kinds.txt
+        psql -c "select n_plain(1)" >> kinds.txt 2>&1
+        echo "exit $?" >> kinds.txt
+        echo "a function called with the call statement:" >> kinds.txt
+        psql -c "call n_fn(1)" >> kinds.txt 2>&1
+        echo "exit $?" >> kinds.txt
+        echo "a call with no parentheses:" >> kinds.txt
+        psql -c "call n_plain" >> kinds.txt 2>&1
+        echo "exit $?" >> kinds.txt
+        echo "the row a call with an inout and an out parameter returns:" >> kinds.txt
+        psql -tA -F '|' -c "call n_pair(21, null)" >> kinds.txt
+        cat > n2.sql <<'N2EOF'
+        create procedure n_two() as $$
+        begin
+          insert into n_log (note) values ('the first one');
+          commit;
+          insert into n_log (note) values ('the second one');
+          commit;
+          raise notice 'the body committed twice and is still running';
+        end;
+        $$ language plpgsql;
+        create function n_caller() returns void language plpgsql as $$
+        begin
+          call n_two();
+        end;
+        $$;
+        N2EOF
+        psql -q -f n2.sql
+        echo "the notice a procedure that commits twice raises, and the rows it left:" > commit.txt
+        psql -q -c "truncate n_log" -c "call n_two()" >> commit.txt 2>&1
+        psql -tAc "select count(*) as rows_left from n_log" >> commit.txt
+        echo "the same call inside a transaction block, and the rows afterwards:" >> commit.txt
+        psql -q -c "truncate n_log" -c "begin" -c "call n_two()" >> commit.txt 2>&1
+        echo "exit $?" >> commit.txt
+        psql -tAc "select count(*) as rows_left from n_log" >> commit.txt
+        echo "the same call sent in one round trip after a select, and the rows afterwards:" >> commit.txt
+        psql -q -c "truncate n_log" >> commit.txt 2>&1
+        psql -q -tA -c "select 1 as one; call n_two();" >> commit.txt 2>&1
+        echo "exit $?" >> commit.txt
+        psql -tAc "select count(*) as rows_left from n_log" >> commit.txt
+        echo "the same call from inside a function:" >> commit.txt
+        psql -q -c "truncate n_log" -c "select n_caller()" >> commit.txt 2>&1
+        echo "exit $?" >> commit.txt
+        psql -tAc "select count(*) as rows_left from n_log" >> commit.txt
+        cat > n3.sql <<'N3EOF'
+        create function n_def() returns bigint language sql security definer as 'select count(*) from public.n_t1';
+        create function n_inv() returns bigint language sql security invoker as 'select count(*) from public.n_t1';
+        create function n_open() returns int language sql security definer as 'select 1';
+        N3EOF
+        psql -q -f n3.sql
+        echo "the security flag of the two twins:" > definer.txt
+        psql -tA -F '|' -c "select proname, prosecdef::text, proacl is null as no_grants_yet from pg_proc where proname in ('n_def', 'n_inv') order by 1" >> definer.txt
+        psql -q -c "revoke all on n_t1 from public" -c "grant execute on function n_def() to n_r1" -c "grant execute on function n_inv() to n_r1"
+        echo "what each one answers for a role that owns nothing:" >> definer.txt
+        psql -q -X -tA -c "set role n_r1" -c "select n_def()" >> definer.txt 2>&1
+        psql -q -X -tA -c "set role n_r1" -c "select n_inv()" >> definer.txt 2>&1
+        echo "exit $?" >> definer.txt
+        echo "and the same role reading the table itself:" >> definer.txt
+        psql -q -X -tA -c "set role n_r1" -c "select count(*) from n_t1" >> definer.txt 2>&1
+        echo "exit $?" >> definer.txt
+        echo "the default list for a function owned by this role:" >> definer.txt
+        psql -tAc "select acldefault('f', 'learner'::regrole)::text" >> definer.txt
+        echo "a role granted nothing calling a brand new function:" >> definer.txt
+        psql -q -X -tA -c "set role n_r1" -c "select n_open()" >> definer.txt 2>&1
+        echo "the list after revoking execute from everybody, and the same call again:" >> definer.txt
+        psql -q -c "revoke execute on function n_open() from public"
+        psql -tAc "select coalesce(proacl::text, 'null') from pg_proc where proname = 'n_open'" >> definer.txt
+        psql -q -X -tA -c "set role n_r1" -c "select n_open()" >> definer.txt 2>&1
+        echo "exit $?" >> definer.txt
+        cat > n4.sql <<'N4EOF'
+        create function n_path_none() returns bigint language plpgsql security definer as $$
+        declare
+          n bigint;
+        begin
+          select count(*) into n from n_t1;
+          return n;
+        end;
+        $$;
+        create function n_path_pin() returns bigint language plpgsql security definer
+          set search_path = pg_catalog, pg_temp as $$
+        declare
+          n bigint;
+        begin
+          select count(*) into n from public.n_t1;
+          return n;
+        end;
+        $$;
+        create function n_show_none() returns text language sql as 'select regexp_replace(array_to_string(current_schemas(true), '',''), ''pg_temp_[0-9]+'', ''pg_temp'')';
+        create function n_show_public() returns text language sql set search_path = public as 'select regexp_replace(array_to_string(current_schemas(true), '',''), ''pg_temp_[0-9]+'', ''pg_temp'')';
+        create function n_show_temp() returns text language sql set search_path = public, pg_temp as 'select regexp_replace(array_to_string(current_schemas(true), '',''), ''pg_temp_[0-9]+'', ''pg_temp'')';
+        N4EOF
+        psql -q -f n4.sql
+        echo "the count an unpinned body gives on the default path and with the other schema first:" > path.txt
+        psql -tA -F '|' -c "select n_path_none() as on_the_default_path" >> path.txt
+        psql -q -X -tA -F '|' -c "set search_path = n_alt, public" -c "select n_path_none() as with_the_other_schema_first" >> path.txt
+        echo "and the pinned twin under the same attack:" >> path.txt
+        psql -q -X -tA -F '|' -c "set search_path = n_alt, public" -c "select n_path_pin() as with_the_other_schema_first" >> path.txt
+        echo "the three assembled paths, read from a session that has a temporary table:" >> path.txt
+        psql -q -X -tA -c "create temp table n_tmp (id int)" -c "select n_show_none()" -c "select n_show_public()" -c "select n_show_temp()" >> path.txt
+        echo "the counts with a caller created temporary table in the way:" >> path.txt
+        psql -q -X -tA -F '|' -c "create temp table n_t1 (id int)" -c "insert into n_t1 values (1)" -c "select n_path_none() as through_the_unpinned_one, n_path_pin() as through_the_pinned_one" >> path.txt

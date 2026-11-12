@@ -501,6 +501,7 @@ it("writes every add-on's scripts as plain sh and its settings as JSON, and the 
     "linux-x11",
     "rust",
     "sql",
+    "typescript",
   ])
   for (const la of l.addons) {
     const a = la.addon

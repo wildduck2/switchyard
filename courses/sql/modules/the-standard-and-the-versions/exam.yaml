@@ -1,0 +1,880 @@
+id: the-standard-and-the-versions-exam
+title: "[[the-standard-and-the-versions]] exam: the standard, the versions and the limits"
+intro: |
+  Seventy questions on what the SQL standard mandates and what PostgreSQL documents against it, the key words the parser owns and the names a schema may not take as its own, the SQLSTATE an application branches on where the message is not to be trusted, the documented limits and the single one that fails in silence, the features PostgreSQL has left behind -- serial, WITH OIDS, the money type, the renamed parameters -- the version number that decides what an upgrade costs, and how to find an answer in the manual the server itself ships. Fifteen are drawn per attempt.
+
+  The practical part hands you a cluster of its own for each task and asks you to make a reserved word refuse to parse and read the codes three integrity violations raise, to cross the documented limits and catch the one that truncates in silence, to show what serial leaves behind and split a version number into the major and minor that decide an upgrade, and to find a command, a setting, a function and a term in the manual and confirm each answer against the running server.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-cf-what-standard-is
+    question: "What is the SQL standard, as the module uses the word?"
+    options:
+      - text: "A published ISO/IEC specification for SQL that no product implements in full and every product extends"
+        correct: true
+      - "A reference implementation that PostgreSQL and other databases compile against"
+      - "A test suite each database must pass before it may be called an SQL database"
+      - "The subset of SQL that every database happens to share in practice"
+    explain: "The standard is a written specification. It is not code and not a test suite; no database implements all of it, and each one adds features of its own."
+  - id: e-cf-core-and-optional
+    question: "How is the standard organized with respect to what a product must support?"
+    options:
+      - text: "A mandatory Core plus many optional feature packages; a product supports Core and whichever optional features it chooses"
+        correct: true
+      - "A single flat list that a product must support in full or not claim SQL at all"
+      - "Three tiers -- bronze, silver and gold -- that a product is certified into"
+      - "A mandatory part that changes every year and an optional part that never changes"
+    explain: "The standard mandates a Core and leaves a large number of features optional. Conformance is Core plus the optional pieces a product elects to implement."
+  - id: e-cf-postgres-claim
+    question: "What conformance claim does PostgreSQL actually make?"
+    options:
+      - text: "It supports most of Core SQL and documents, feature by feature, what it does and does not implement"
+        correct: true
+      - "It claims full conformance with the latest SQL standard"
+      - "It claims conformance only with the oldest SQL standard, SQL-92"
+      - "It makes no conformance statement at all"
+    explain: "PostgreSQL supports the bulk of Core SQL and publishes a feature-by-feature list rather than claiming full conformance with any one revision."
+  - id: e-cf-sql-features
+    question: "Where can you read, at runtime, which standard features the server supports?"
+    options:
+      - text: "information_schema.sql_features, one row per feature with a yes or no"
+        correct: true
+      - "pg_settings, one row per feature with its on/off value"
+      - "pg_stat_features, refreshed each time the server starts"
+      - "There is no runtime source; the feature list exists only in the printed standard"
+    explain: "The standard-defined view information_schema.sql_features lists each feature and whether this server supports it, so the claim is queryable, not just documented."
+  - id: e-cf-feature-id
+    question: "How is a standard feature identified in the conformance list?"
+    options:
+      - text: "By a feature ID such as a letter-and-number code, not by name alone"
+        correct: true
+      - "By the year of the standard revision that introduced it"
+      - "By the PostgreSQL version that first supported it"
+      - "By an ISO barcode unique to each database product"
+    explain: "Each feature carries an ID (for example a code like E011). The ID is the stable handle; the human name can be ambiguous or change between revisions."
+  - id: e-cf-core-required
+    question: "For any conformance claim at all, which part of the standard must a product support?"
+    options:
+      - text: "The mandatory Core"
+        correct: true
+      - "Every optional feature package"
+      - "At least half of the optional features"
+      - "Whichever features the product's vendor declares mandatory"
+    explain: "Core is the mandatory floor. Optional packages are elective, but a product that does not support Core cannot claim conformance."
+  - id: e-cf-extends
+    question: "What does it mean that PostgreSQL extends the standard?"
+    options:
+      - text: "It adds types, functions and syntax the standard never defined, such as arrays and RETURNING"
+        correct: true
+      - "It re-implements standard features with faster but incompatible syntax"
+      - "It removes standard features it considers obsolete"
+      - "It renames standard keywords to avoid collisions"
+    explain: "Extensions are features beyond the standard -- extra types, functions and syntax. Using them is fine, but they are the parts least likely to port to another engine."
+  - id: e-cf-omission-substitute
+    question: "When PostgreSQL omits a standard feature, what does the documentation typically give you?"
+    options:
+      - text: "A documented substitute or the reason the feature is absent"
+        correct: true
+      - "A promise that the feature will arrive in the next minor release"
+      - "A silent failure, with no note that the feature is missing"
+      - "A configuration switch that turns the missing feature on"
+    explain: "Omissions are documented, usually alongside the substitute PostgreSQL offers instead, so the gap is visible rather than a surprise at runtime."
+  - id: e-cf-version-specific
+    question: "What is true of the conformance information for a given server?"
+    options:
+      - text: "It is version-specific: a later major version can support features an earlier one did not"
+        correct: true
+      - "It is fixed for all time once a product first ships"
+      - "It is identical across every database that claims SQL support"
+      - "It describes only the standard, never this particular server"
+    explain: "Support grows release to release, so the feature list belongs to a specific server version. Read the appendix for the version you are running."
+  - id: e-cf-why-portable
+    question: "Why does conformance matter when you want portable SQL?"
+    options:
+      - text: "SQL that stays within what the standard mandates is the SQL most likely to run on more than one engine"
+        correct: true
+      - "Conformance guarantees identical performance across engines"
+      - "Only conformant SQL can be stored in version control"
+      - "Non-conformant SQL cannot be executed by PostgreSQL"
+    explain: "Portability comes from writing to the shared, mandated subset. Engine extensions are where portable SQL breaks, so staying near the standard is the safe path."
+  - id: e-kw-one-namespace
+    question: "What is the root of the trouble with naming a column `order` or `user`?"
+    options:
+      - text: "Key words and identifiers share one namespace, and the parser resolves the overlap in the key words' favour"
+        correct: true
+      - "Column names must be unique across the whole database, and those names are taken"
+      - "PostgreSQL reserves those names for system catalogs you cannot write to"
+      - "Those words are too short to be legal identifiers"
+    explain: "A name you choose and a word the parser owns come from the same namespace. When they collide the parser reads the key word as a key word, so the bare name does not parse."
+  - id: e-kw-pg-get-keywords
+    question: "What does pg_get_keywords() give you?"
+    options:
+      - text: "Every key word the parser knows, each with a category"
+        correct: true
+      - "Only the reserved words, as a flat list"
+      - "The key words your current query used"
+      - "The identifiers already taken by tables and columns"
+    explain: "pg_get_keywords() lists every key word with a category. The category -- not the count -- is the point: it tells you whether a given word can be a bare name."
+  - id: e-kw-four-categories
+    question: "The catalog sorts key words into four categories. Which split decides whether a word can be a bare column name?"
+    options:
+      - text: "Reserved (categories R and T) cannot be a bare identifier; unreserved (U and C) can"
+        correct: true
+      - "Short words can be bare identifiers; long words cannot"
+      - "Categories A and B can be bare; categories C and D cannot"
+      - "Only category R can be a bare identifier; the other three cannot"
+    explain: "Reserved words -- R and T -- cannot be used as a bare column name; unreserved words -- U and C -- can. The finer function-or-type distinction is why there are four buckets, not two."
+  - id: e-kw-reserved-as-name
+    question: "You write `create table t (order int)` with `order` unquoted. What happens?"
+    options:
+      - text: "It fails to parse: a syntax error where the column name should be"
+        correct: true
+      - "It succeeds, and the column is silently renamed"
+      - "It succeeds, because `order` is only reserved inside ORDER BY"
+      - "It succeeds, but a warning is logged"
+    explain: "`order` is reserved, so the parser reads it as the key word and the statement does not parse. A reserved word used as a bare identifier is a syntax error, not a warning."
+  - id: e-kw-quote-forever
+    question: "You quote a reserved word so you can use it as a column name. What is the lasting cost?"
+    options:
+      - text: "The column must be written quoted in every query, view and migration from then on"
+        correct: true
+      - "The column cannot be indexed"
+      - "The quotes are removed automatically after the first query"
+      - "The column is read-only"
+    explain: "Quoting turns the word into an identifier, but the column is that quoted name forever: every later reference must quote it too. That is why a rename is usually the better fix."
+  - id: e-kw-unreserved-bare
+    question: "An unreserved key word such as `value` is used as a bare column name. What happens?"
+    options:
+      - text: "It works without quotes, because unreserved words are allowed as identifiers"
+        correct: true
+      - "It fails to parse, like any key word"
+      - "It works only inside a function body"
+      - "It works but folds to a different name"
+    explain: "Unreserved words (U and C) are allowed as bare identifiers. PostgreSQL keeps the reserved set as small as the grammar allows so common words stay usable."
+  - id: e-kw-quote-pins-case
+    question: "What does quoting an identifier do to its case?"
+    options:
+      - text: "It pins the case: a quoted MixedCase keeps its capitals, while a bare name folds to lower case"
+        correct: true
+      - "It upper-cases the whole name"
+      - "It has no effect on case either way"
+      - "It lower-cases the name, quotes or not"
+    explain: "A bare identifier folds to lower case; a quoted one is kept verbatim. So a quoted MixedCase will not match a later bare MixedCase, which folds to mixedcase. Lower case with underscores avoids the trap."
+  - id: e-kw-standard-stricter
+    question: "A column named `value` works on PostgreSQL. Why can the same name break on another database?"
+    options:
+      - text: "The SQL standard reserves a larger set of words than PostgreSQL, so a word unreserved here can be reserved there"
+        correct: true
+      - "Other databases fold identifiers to upper case"
+      - "Other databases forbid English words as identifiers"
+      - "PostgreSQL stores the name in a way other engines cannot read"
+    explain: "The standard's reserved list is larger than PostgreSQL's. A name that is free here may be reserved on a stricter engine, so portable SQL follows the larger standard list."
+  - id: e-kw-look-up-first
+    question: "What is the one query that turns a guess about a name into a lookup?"
+    options:
+      - text: "Ask pg_get_keywords() for the word's category -- no row at all means it is not a key word and is always safe"
+        correct: true
+      - "Run EXPLAIN on a SELECT that uses the name"
+      - "Check pg_settings for the name"
+      - "Try to create the column and see whether it fails"
+    explain: "pg_get_keywords() answers whether a name will parse: no row means it is not a key word; R or T means reserved; U or C means free. One query replaces the guess."
+  - id: e-kw-rename-over-quote
+    question: "A column is named `user`, which is reserved. Which fix does the module prefer, and why?"
+    options:
+      - text: "Rename it (for example to username): you spend the name once and buy back plain, unquoted SQL"
+        correct: true
+      - "Quote it everywhere: the quotes document that the name is special"
+      - "Leave it bare and set a compatibility flag"
+      - "Store it in a separate table so the name never appears in a query"
+    explain: "Quoting a reserved word is a cost that can never be removed; renaming spends the name once and returns to unquoted SQL. Prefer the rename."
+  - id: e-ec-branch-on-code
+    question: "When a statement fails, what should an application branch on?"
+    options:
+      - text: "The SQLSTATE code, which is stable across versions and locales"
+        correct: true
+      - "The error message text, which is the most human-readable part"
+      - "The line number the error reports"
+      - "The time the error occurred"
+    explain: "The message changes with the version and the locale; the SQLSTATE does not. Handling that reads the message breaks on an upgrade; handling that reads the code does not."
+  - id: e-ec-structure
+    question: "How is a five-character SQLSTATE structured?"
+    options:
+      - text: "A two-character class followed by a three-character subclass"
+        correct: true
+      - "A three-character class followed by a two-character subclass"
+      - "Five independent digits with no grouping"
+      - "A one-character severity followed by a four-character code"
+    explain: "The first two characters are the class (the category); the last three are the subclass (the specific fault). You branch on the class for the category or the full code for the exact error."
+  - id: e-ec-appendix-condition-name
+    question: "What does the error code appendix give you for a code such as 23505?"
+    options:
+      - text: "A stable, readable condition name, here unique_violation"
+        correct: true
+      - "The English message text for the current locale"
+      - "The C source line that raised it"
+      - "The list of tables that can raise it"
+    explain: "The appendix maps each code to a condition name -- 23505 is unique_violation. Drivers expose the same names as exception classes, so the code resolves to a readable handle."
+  - id: e-ec-read-class-first
+    question: "Why read the class before the full code?"
+    options:
+      - text: "The class is the general category and often the level an application should branch on"
+        correct: true
+      - "The subclass is unreliable and should be ignored"
+      - "The class alone names the exact fault"
+      - "Only the class is stable; the subclass changes per version"
+    explain: "The class groups errors into categories -- 22 bad data, 23 a broken constraint, 42 a statement the server cannot parse -- which is usually the level a handler branches on."
+  - id: e-ec-integrity-no-retry
+    question: "A write fails with a class 23 integrity violation. What is the right response?"
+    options:
+      - text: "Fix the data; never retry, because the same write fails the same way every time"
+        correct: true
+      - "Retry immediately; it will usually succeed on the second attempt"
+      - "Roll back and reconnect, then retry"
+      - "Lower the isolation level and retry"
+    explain: "Integrity violations are deterministic: the same write is rejected the same way each time. Retrying cannot help -- the fix is in the data."
+  - id: e-ec-transient-retry
+    question: "Which class of errors is safe to retry?"
+    options:
+      - text: "Class 40 transaction rollback -- for example 40001 serialization_failure and 40P01 deadlock_detected"
+        correct: true
+      - "Class 42 syntax or access rule violations"
+      - "Class 23 integrity violations"
+      - "Class 0A feature_not_supported"
+    explain: "Class 40 errors arise from concurrency; the server is asking you to run the whole transaction again. They, and class 08 connection errors, are the ones safe to retry."
+  - id: e-ec-bug-class
+    question: "A statement fails with class 42 (for example a syntax error or an undefined column). What does retrying do?"
+    options:
+      - text: "Nothing useful: the fix is in the code or schema, not in running it again"
+        correct: true
+      - "It succeeds once the server's cache warms up"
+      - "It succeeds because class 42 errors are transient"
+      - "It rolls the error back and clears it"
+    explain: "Class 42 means a broken statement -- a typo, a missing column, a missing function. Retrying never helps; the statement or schema has to change."
+  - id: e-ec-aborted-txn
+    question: "Inside a transaction, one statement fails; every later statement, however correct, then fails with 25P02 in_failed_sql_transaction. What must you do?"
+    options:
+      - text: "Roll the transaction back and start over; it is poisoned until you do"
+        correct: true
+      - "Re-run only the failed statement in place"
+      - "Commit, which clears the error"
+      - "Ignore 25P02; it is only a warning"
+    explain: "A failed statement poisons the whole transaction: everything after it fails with 25P02 until a rollback. The trap is that 25P02 names an innocent statement while the real fault was earlier."
+  - id: e-ec-pg-own-code
+    question: "How can you tell a PostgreSQL-defined SQLSTATE from a standard one?"
+    options:
+      - text: "PostgreSQL's own codes carry a letter in the subclass; the standard's subclasses are all digits"
+        correct: true
+      - "PostgreSQL's codes always start with 9"
+      - "PostgreSQL's codes are six characters, not five"
+      - "There is no way to tell them apart"
+    explain: "The standard does not name every error, so PostgreSQL defines its own and marks them with a letter in the subclass -- 22P02, 42P01, 42P07 -- where the standard's are all digits."
+  - id: e-ec-unknown-code
+    question: "You meet a SQLSTATE you have never seen. What is the method?"
+    options:
+      - text: "Look the code up in the appendix for its condition name, then branch on its class -- integrity, transient, your-bug, or a poisoned transaction"
+        correct: true
+      - "Retry it a fixed number of times and give up if it persists"
+      - "Match the message text against a list of known strings"
+      - "Treat every unknown code as fatal and crash"
+    explain: "The appendix gives the condition name; the class gives the category to handle -- integrity (fix the data), transient (retry), your-bug (fix the code), poisoned transaction (roll back)."
+  - id: e-dl-sql-sizing
+    question: "Where can you read many of PostgreSQL's documented limits at runtime?"
+    options:
+      - text: "The standard view information_schema.sql_sizing, one row per limit with this server's value"
+        correct: true
+      - "pg_settings, one row per limit"
+      - "The server log at startup"
+      - "There is no runtime source; the limits are only in the printed appendix"
+    explain: "sql_sizing is a standard-defined view with a row per limit and the server's value -- name length 63, table width 1600, SELECT width 1664, and more."
+  - id: e-dl-identifier-truncate
+    question: "You create a table whose name is 78 bytes long. What happens?"
+    options:
+      - text: "It succeeds silently with the name truncated to its first 63 bytes -- no error is raised"
+        correct: true
+      - "It fails with a class 54 error"
+      - "It fails with a syntax error"
+      - "It succeeds and the full 78-byte name is stored"
+    explain: "The identifier limit is 63 bytes, and an over-long name is truncated, not rejected. Nothing tells you it happened, which is why two long names that agree in their first 63 bytes become the same name."
+  - id: e-dl-table-columns
+    question: "What is the cap on columns in a single table, and how does a violation fail?"
+    options:
+      - text: "At most 1600, a hard cap; 1601 is refused with 54011"
+        correct: true
+      - "At most 1600, but it is only a guideline and can be exceeded"
+      - "At most 250, refused with a syntax error"
+      - "There is no cap; a row can have any number of columns"
+    explain: "1600 is a hard upper bound; the 1601st column is refused with 54011. Wide column types lower the effective limit further, because a row must still fit."
+  - id: e-dl-index-columns
+    question: "What is the cap on columns in a single index?"
+    options:
+      - text: "At most 32; the 33rd is refused with 54011"
+        correct: true
+      - "At most 1600, the same as a table"
+      - "At most 16, refused with a syntax error"
+      - "There is no cap on index columns"
+    explain: "An index can have at most 32 columns; a wider one is refused with 54011. An index that wide rarely helps a query anyway, so the fix is the index design, not the limit."
+  - id: e-dl-function-args
+    question: "What is the cap on arguments to a function?"
+    options:
+      - text: "At most 100; the 101st is refused with 54023"
+        correct: true
+      - "At most 1600, the same as a table's columns"
+      - "At most 10, refused with a syntax error"
+      - "There is no cap on function arguments"
+    explain: "A function takes at most 100 arguments; 101 is refused with 54023. Past a handful of arguments, a composite type or row argument is the better design."
+  - id: e-dl-field-toast
+    question: "A single text field holds 100000 characters -- far more than an 8 KB page. Why is that allowed?"
+    options:
+      - text: "TOAST stores a large value out of line, so a field can climb to its documented 1 GB ceiling past the page size"
+        correct: true
+      - "The 8 KB page limit does not apply to text columns"
+      - "The value is silently truncated to fit one page"
+      - "The server rejects it with a class 54 error"
+    explain: "The 8 KB page is not the field limit. TOAST stores an oversized value out of line, letting a field reach its documented 1 GB ceiling."
+  - id: e-dl-class-54
+    question: "The table, index and function caps all fail loudly. What do their SQLSTATEs have in common?"
+    options:
+      - text: "They share class 54, program_limit_exceeded; only the subclass differs"
+        correct: true
+      - "They share class 42, syntax error"
+      - "They share class 23, integrity violation"
+      - "They each use a different class with no relation"
+    explain: "Every loud limit fails in class 54. The class is the signal that a hard, documented limit was reached -- not bad data and not a mistyped statement."
+  - id: e-dl-sizing-zero
+    question: "A row in sql_sizing reports a value of 0 for some limit. What does that mean?"
+    options:
+      - text: "No fixed limit is published for that item -- not a limit of zero"
+        correct: true
+      - "That feature is disabled on this server"
+      - "The limit is exactly zero, so the item cannot be used"
+      - "The row is corrupt and should be ignored"
+    explain: "A reported 0 means no fixed limit is published for that item, not that the limit is zero."
+  - id: e-dl-silent-one
+    question: "Of all the documented limits, which one is dangerous specifically because crossing it is silent?"
+    options:
+      - text: "The 63-byte identifier limit, which truncates instead of raising an error"
+        correct: true
+      - "The 1600-column table limit"
+      - "The 32-column index limit"
+      - "The 1 GB field limit"
+    explain: "The structural caps all raise class 54, loudly. The identifier limit is the exception: it truncates in silence, so nothing tells you two names have merged."
+  - id: e-dl-near-a-limit
+    question: "You find your schema is near one of these limits. What is almost always the right response?"
+    options:
+      - text: "Reshape the data -- the limits are generous, so being near one usually means the data is shaped wrong"
+        correct: true
+      - "Recompile PostgreSQL with the limit raised"
+      - "Switch to a different database that has no such limit"
+      - "Ignore it; the limit is a soft suggestion"
+    explain: "The limits are generous, so nearing one is a signal the data is shaped wrong: a table near 1600 columns wants rows or jsonb; a field near 1 GB wants the blob outside the row."
+  - id: e-ob-serial-really
+    question: "What is a `serial` column, really?"
+    options:
+      - text: "Not a type but a shorthand: an integer column whose default calls nextval on a sequence"
+        correct: true
+      - "A distinct auto-incrementing data type stored differently from integer"
+      - "A 64-bit integer that the server increments in the storage layer"
+      - "A constraint that forbids duplicate values"
+    explain: "serial is shorthand. It expands into a plain integer column with a default that calls nextval on a sequence; the auto-increment is the sequence behind it, not a special type."
+  - id: e-ob-drop-table-sequence
+    question: "You DROP TABLE a table that had a `serial` column. What happens to the sequence?"
+    options:
+      - text: "It is dropped too, because serial makes the sequence owned by the column"
+        correct: true
+      - "It is left behind and must be dropped by hand"
+      - "It is renamed and kept for the next table"
+      - "There was never a separate sequence to drop"
+    explain: "serial sets up an ownership link, so the sequence is owned by the column and a DROP TABLE drops it along with the table."
+  - id: e-ob-identity-replacement
+    question: "What is the modern replacement for `serial`?"
+    options:
+      - text: "An identity column, GENERATED AS IDENTITY, where the sequence is an internal part of the identity"
+        correct: true
+      - "A UUID column with a random default"
+      - "A trigger that increments the column on insert"
+      - "A money column, which auto-increments"
+    explain: "GENERATED AS IDENTITY is the standard-defined replacement. It gives the same key, but the sequence is an internal part of the identity rather than a separate object with a column default."
+  - id: e-ob-identity-always
+    question: "Why is an identity column declared ALWAYS safer than `serial`?"
+    options:
+      - text: "It refuses a hand-written explicit value (428C9); serial accepts one, which can leave the sequence behind and cause a future collision"
+        correct: true
+      - "It is stored in fewer bytes than a serial column"
+      - "It allows duplicate keys, which serial forbids"
+      - "It never needs a sequence, so it cannot run out of values"
+    explain: "serial lets you insert an explicit id the sequence never saw, so a later auto value can collide. An identity declared ALWAYS refuses the explicit value with 428C9, preventing the bug."
+  - id: e-ob-with-oids-removed
+    question: "What does the `WITH OIDS` table clause do now?"
+    options:
+      - text: "It was removed in version 12 and is now a syntax error, 42601"
+        correct: true
+      - "It still adds a hidden oid column, as it always did"
+      - "It is accepted and quietly ignored"
+      - "It adds an oid column only on system tables"
+    explain: "WITH OIDS was removed in version 12; the clause is now a syntax error (42601). WITHOUT OIDS is still tolerated as a no-op."
+  - id: e-ob-oid-column-gone
+    question: "Old code selects the hidden `oid` system column from a user table. What happens now?"
+    options:
+      - text: "It fails with 42703, column does not exist -- the oid column is gone from user tables"
+        correct: true
+      - "It returns a random 32-bit number per row"
+      - "It returns the row's ctid instead"
+      - "It still works; the oid column is always present"
+    explain: "The hidden oid column was removed from user tables. Reading it now fails with 42703; the OID survives only in the system catalogs."
+  - id: e-ob-money-locale
+    question: "Why is the `money` type discouraged?"
+    options:
+      - text: "Its representation -- the currency symbol, decimal mark and grouping -- depends on the server's lc_monetary locale, so it is a property of the server, not the data"
+        correct: true
+      - "It cannot store values larger than 1000"
+      - "It rounds every value to the nearest whole unit"
+      - "It is removed in version 12, like WITH OIDS"
+    explain: "money formats according to the server's lc_monetary. The same stored value prints differently under a different locale, so the amount is tangled up with a server setting."
+  - id: e-ob-numeric-instead
+    question: "What should you store monetary amounts as instead of `money`?"
+    options:
+      - text: "numeric -- exact, locale-free, with a scale you choose, formatted for people at the edge"
+        correct: true
+      - "float8, for speed"
+      - "text, so the currency symbol is preserved"
+      - "integer cents, with no decimal part"
+    explain: "Store the plain amount as numeric: exact and locale-free, the scale yours to set. Format it for a human only at the edge of the system."
+  - id: e-ob-renamed-param
+    question: "A configuration parameter such as `wal_keep_segments` is rejected. What does that tell you, and what is the error?"
+    options:
+      - text: "The parameter was renamed (to wal_keep_size in 13); the old name raises 42704, unrecognized configuration parameter"
+        correct: true
+      - "The parameter is spelled correctly but disabled; it raises 55P03"
+      - "The server is too old to have the parameter; it raises 54011"
+      - "The parameter needs quotes; it raises 42601"
+    explain: "Renamed GUCs -- wal_keep_segments to wal_keep_size, checkpoint_segments to max_wal_size -- reject the old name with 42704. The new name resolves."
+  - id: e-ob-read-old-code
+    question: "What is the module's stance on all these obsolete and renamed features?"
+    options:
+      - text: "None of them make old code wrong to read, but new code should use the current spelling"
+        correct: true
+      - "Any code using them must be rewritten before it will run at all"
+      - "They are bugs in PostgreSQL that will be fixed in a minor release"
+      - "They should be re-enabled with a compatibility flag"
+    explain: "Each feature is one PostgreSQL has moved past. Old code is still readable, but new code should use serial's replacement, numeric over money, and the current parameter names."
+  - id: e-vp-version-num-formula
+    question: "How is server_version_num built from the major and minor version?"
+    options:
+      - text: "major * 10000 + minor, so integer division by 10000 gives the major and the remainder the minor"
+        correct: true
+      - "major * 1000 + minor"
+      - "major concatenated with minor as a string"
+      - "major + minor, added directly"
+    explain: "server_version_num packs both numbers into one integer as major * 10000 + minor. 180006 is major 18, minor 6."
+  - id: e-vp-compare-integer
+    question: "When comparing two server versions in code, what should you compare?"
+    options:
+      - text: "server_version_num as an integer -- a bigger integer is a newer server"
+        correct: true
+      - "The dotted display string, compared character by character"
+      - "The output of version(), compared as text"
+      - "The release date, parsed from the build string"
+    explain: "The display string has dots and words and is awkward to compare -- is 18.9 newer than 18.10? The integer server_version_num removes the doubt: compare it, never the string."
+  - id: e-vp-numbering-scheme
+    question: "How does PostgreSQL's version numbering work from version 10 onward versus before?"
+    options:
+      - text: "From 10, the major is the first number alone; before 10, the major was the first two numbers (such as 9.6)"
+        correct: true
+      - "The major has always been the first two numbers"
+      - "The major has always been the first number alone"
+      - "The scheme is the same as a decimal number, so 18.6 is between 18 and 19"
+    explain: "The scheme changed at 10. From 10 the first number is the whole major; before 10 the major was the first two numbers, like 9.6. So 18.6 is major 18, minor 6."
+  - id: e-vp-1810-vs-186
+    question: "Is 18.10 a newer release than 18.6?"
+    options:
+      - text: "Yes -- the part after the dot is a minor number, and 10 is a later minor than 6, not a decimal fraction"
+        correct: true
+      - "No -- 18.10 reads as 18.1, which is older than 18.6"
+      - "No -- they are the same release written two ways"
+      - "It cannot be compared without the build date"
+    explain: "18.6 and 18.10 are both major 18; the second number is a minor counter, not a decimal. Minor 10 comes after minor 6, so 18.10 is newer."
+  - id: e-vp-minor-changes
+    question: "What does a minor release change?"
+    options:
+      - text: "Only bug and security fixes, with the on-disk format unchanged"
+        correct: true
+      - "The on-disk format, which is why it needs a conversion"
+      - "The major version number"
+      - "The catalog layout, which is why extensions must be rebuilt"
+    explain: "A minor release is fixes only. The on-disk format is unchanged -- the control file's catalog version is identical across minors -- so the data directory is untouched."
+  - id: e-vp-minor-upgrade
+    question: "What does doing a minor upgrade involve?"
+    options:
+      - text: "Install the new minor binaries and restart; no conversion, so the only cost is a brief downtime"
+        correct: true
+      - "Dump and restore the whole database"
+      - "Run pg_upgrade to convert the data directory"
+      - "Re-initdb and reload from backup"
+    explain: "Because the on-disk format is unchanged, a minor upgrade is new binaries and a restart. The data directory is read as-is; the only cost is the restart's brief downtime."
+  - id: e-vp-major-changes
+    question: "What can a major release change that a minor release cannot?"
+    options:
+      - text: "The on-disk format, so a different major records a catalog and control version an older major will not accept"
+        correct: true
+      - "Nothing structural; majors differ only in their version number"
+      - "Only the SQL syntax, never the storage"
+      - "Only the default configuration values"
+    explain: "A major release can change the on-disk format. The control file records a catalog version and a control version that a different major will not accept, so the data must be converted."
+  - id: e-vp-major-upgrade
+    question: "What does doing a major upgrade involve?"
+    options:
+      - text: "Dump and restore, or pg_upgrade in place -- either way after reading the major release notes for incompatibilities and testing on a copy"
+        correct: true
+      - "Install the new binaries and restart, with no data change"
+      - "Nothing; a major upgrade happens automatically on restart"
+      - "Editing PG_VERSION by hand to the new major"
+    explain: "A major upgrade is a real project: dump and restore (simple, slow) or pg_upgrade (in place, fast). Read the release notes for incompatibilities first and test on a copy."
+  - id: e-vp-pg-version-stamp
+    question: "What does the PG_VERSION file in a data directory hold, and what does it guard?"
+    options:
+      - text: "It holds only the major version, checked at startup; the server refuses to start if the binary's major does not match the stamp"
+        correct: true
+      - "It holds the full version string, used only for display"
+      - "It holds the server's uptime since the last restart"
+      - "It holds the list of installed extensions"
+    explain: "PG_VERSION stamps the data directory with its major. At startup the server refuses to run if its binary's major does not match the stamp -- the guard rail behind the upgrade story."
+  - id: e-vp-support-window
+    question: "How long is a PostgreSQL major version supported, and what should you do about it?"
+    options:
+      - text: "Five years from release, with minor releases throughout; plan the major upgrade before end-of-life, after which there are no more fixes"
+        correct: true
+      - "Indefinitely; a version is never end-of-lifed"
+      - "One year, after which it stops starting"
+      - "Until the next minor release, which replaces it entirely"
+    explain: "A major is supported about five years from release, receiving minor fixes throughout. After end-of-life there are no more fixes, security included, so upgrade before the window runs out."
+  - id: e-mn-h-command
+    question: "What does psql's \\h COMMAND give you, and why is it trustworthy?"
+    options:
+      - text: "The command's description, syntax synopsis and the manual URL for this exact server version"
+        correct: true
+      - "A guess at the syntax, generated from the command name"
+      - "The syntax as it was in the latest release, which may differ from yours"
+      - "Only the manual URL, with no syntax"
+    explain: "\\h prints the reference the installed server ships: description, synopsis and the manual URL for this version. It is the text this server carries, not a guess about a version."
+  - id: e-mn-synopsis-notation
+    question: "In a syntax synopsis, what do the brackets, bars, parentheses, ellipsis and capitals mean?"
+    options:
+      - text: "Square brackets optional, a bar an alternative, parentheses grouping, an ellipsis a repeat, capitals literal"
+        correct: true
+      - "Square brackets required, a bar a comment, parentheses optional, an ellipsis an error"
+      - "They are decorative and carry no fixed meaning"
+      - "Capitals are placeholders and lowercase words are literal"
+    explain: "The notation is fixed: [ ] optional, | alternatives, ( ) grouping, ... a repeat, CAPS literal. Read once, it reads the same way in every synopsis."
+  - id: e-mn-pg-settings
+    question: "What does pg_settings report for a configuration parameter?"
+    options:
+      - text: "A short_desc and a context (user, sighup, postmaster) that says when a change takes effect"
+        correct: true
+      - "Only the current value, with no description"
+      - "The parameter's full manual page as text"
+      - "The number of times the parameter has changed"
+    explain: "pg_settings is the configuration reference as a query: each parameter has a short_desc and a context -- user, sighup, postmaster -- telling you when a change takes effect."
+  - id: e-mn-pg-proc
+    question: "How do you find a function and read its signature from the catalog?"
+    options:
+      - text: "pg_proc with pg_get_function_arguments and pg_get_function_result, which print the signature and every overload"
+        correct: true
+      - "pg_settings, filtered by the function name"
+      - "pg_operator, which lists functions by symbol"
+      - "information_schema.sql_features"
+    explain: "pg_proc, with pg_get_function_arguments and pg_get_function_result, prints a function's signature and its overloads -- so a half-remembered name is found in the catalog."
+  - id: e-mn-pg-operator
+    question: "What does pg_operator tell you about an operator symbol?"
+    options:
+      - text: "Its operand types, its result type and the function behind it -- one symbol is overloaded by type"
+        correct: true
+      - "Only whether the symbol is valid SQL"
+      - "The manual URL for the operator"
+      - "The number of rows the operator has processed"
+    explain: "pg_operator names each operator's operand types, result type and backing function. One symbol, such as ||, is overloaded by operand type, so the catalog is the reference."
+  - id: e-mn-glossary-concrete
+    question: "How does the lesson make a glossary term such as tuple concrete?"
+    options:
+      - text: "A row's ctid and xmin are real system columns you can select, so the term names something you can see"
+        correct: true
+      - "By quoting the standard's definition of the word"
+      - "By linking to the glossary's web page only"
+      - "By showing the word's entry in pg_settings"
+    explain: "A glossary word is tied to something real: a tuple is a row, and its ctid and xmin are columns you can select. The term names something you can see on the server."
+  - id: e-mn-acronyms
+    question: "What are WAL, GUC, MVCC and OID, as the acronym list expands them?"
+    options:
+      - text: "Write-Ahead Log, Grand Unified Configuration, Multi-Version Concurrency Control, Object Identifier"
+        correct: true
+      - "Wide-Area Link, General User Config, Multi-Vendor Compatibility, Online Index"
+      - "Workload Average Limit, Global Update Counter, Managed Vacuum, Open Identifier"
+      - "They are not acronyms; they are table names"
+    explain: "WAL is the Write-Ahead Log, GUC the Grand Unified Configuration (a setting), MVCC Multi-Version Concurrency Control, OID an Object Identifier -- a real catalog value, pg_class being 1259."
+  - id: e-mn-confirm-on-server
+    question: "What is the last step of every lookup?"
+    options:
+      - text: "Confirm the answer against the running server -- for example SHOW max_identifier_length reading 63"
+        correct: true
+      - "Write the answer down and trust it until the next upgrade"
+      - "Post the answer to a forum for review"
+      - "Re-read the manual page a second time"
+    explain: "The last step is to prove the answer, not assume it: SHOW max_identifier_length reads 63 straight from the server. The manual tells you where to look; the server gives the final word."
+  - id: e-mn-match-reference
+    question: "How do you match a question to the reference that answers it?"
+    options:
+      - text: "Name the kind of thing you are missing: a statement goes to the command reference, a parameter to the configuration reference, a function or operator to the catalog, a term to the glossary, a short word to the acronym list"
+        correct: true
+      - "Always start with the glossary, whatever the question"
+      - "Search the whole manual front to back each time"
+      - "Ask the server to pick the reference for you"
+    explain: "The method is to name what kind of thing you are missing and go to its reference -- statement to the command reference, parameter to the configuration reference, and so on."
+  - id: e-mn-method
+    question: "What is the rule for reading the manual for an answer?"
+    options:
+      - text: "Name the kind of thing you are missing, read its reference in the shipped manual, then confirm the answer against the running server"
+        correct: true
+      - "Memorize the whole manual so you never have to look anything up"
+      - "Trust the first web result you find for the term"
+      - "Guess from the command name and move on"
+    explain: "Name the kind of thing you are missing, read its reference -- glossary, acronym list, command or configuration reference, or the catalog -- then confirm on the server, which has the last word."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task here is handed a cluster of its own, built with `initdb` in the folder it works in, on a port of its own, listening on `127.0.0.1` with its socket in that folder and autovacuum off. You write a Python program with `psycopg` (and, for the manual task, `psql`) and drive it to leave three files behind, and each task is graded by reading those files.
+
+    A psycopg connection is not autocommit by default. Where a task provokes an error and carries on, open the connection with `autocommit=True` so one failed statement does not poison the next; where it must show a transaction poisoned by a failure, open a plain connection and hold it. Figures a shared four-core machine cannot reproduce are not asked for: every line a check compares is an exact SQLSTATE, a category letter, a boolean, a fixed limit, a version number read from the server, or a manual URL. Begin each file with the heading the task names, written exactly, so the file says what it holds.
+  tasks:
+    - id: p-sv-keywords-and-codes
+      title: "Key words that will not parse, and the codes a statement raises"
+      goal: |
+        Work in `/home/learner/lab/exam-m64/t1`. A cluster has been built for you in `pgd` on port 6600 with a database `app`, autovacuum off. Write a program `prog.py` in that folder and drive it to leave three files behind.
+
+        Record in `keywords.txt`, beginning with the line `=== a reserved word will not parse as a name; an unreserved one will`, the line a key word draws between the parser and a name. Read `order`'s category from `pg_get_keywords()` and print `order, category <cat>, reserved: cannot be a bare column name`; try `create table bare_kw (order int)`, catch the failure and print `create table bare_kw (order int): <sqlstate> <class>`; create the column quoted and print `the quoted "order" column was created and stays quoted: True`; read `value`'s category and print `value, category <cat>, unreserved: usable as a bare column name`, then run `create table ok_kw (value int)` and print `create table ok_kw (value int): created`.
+
+        Record in `codes.txt`, beginning with the line `=== three integrity violations share class 23; the message is not the code`, the codes three bad writes raise. On a table with a primary key, a NOT NULL column and a CHECK constraint, provoke a duplicate key, a null in the NOT NULL column and a row that fails the CHECK, printing each as `<what>: <sqlstate> <class>`, then print `all three share class 23, integrity: True`.
+
+        Record in `aborted.txt`, beginning with the line `=== a failed statement poisons the transaction until it is rolled back`, what a failure does to the rest of a transaction. On a plain (non-autocommit) connection, run a statement that fails inside a transaction and print `inside a transaction, a bad statement failed: <sqlstate> <class>`; run a correct statement next and print `a later, correct statement now fails: <sqlstate> <class>`; roll back, run it again and print `after rollback, the same correct statement succeeds: True`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m64/t1
+      setup: |
+        mkdir -p /home/learner/lab/exam-m64/t1
+        cd /home/learner/lab/exam-m64/t1
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6600
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m64/t1'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6600 -U learner app
+      hints:
+        - 'pg_get_keywords() has a catcode for every key word; a reserved word (R or T) cannot be a bare identifier, an unreserved one (U or C) can'
+        - 'Open the connection with autocommit=True so a provoked failure does not poison the statements after it; e.sqlstate is the code and type(e).__name__ is the psycopg class'
+        - 'A transaction poisoned by a failure answers every later statement with 25P02 until you roll back, so run that part on a plain, non-autocommit connection'
+      checks:
+        - name: "a reserved word refuses to parse; an unreserved one does not"
+          run: cd /home/learner/lab/exam-m64/t1 && test -s keywords.txt && cat keywords.txt
+          expect: |
+            === a reserved word will not parse as a name; an unreserved one will
+            order, category R, reserved: cannot be a bare column name
+            create table bare_kw (order int): 42601 SyntaxError
+            the quoted "order" column was created and stays quoted: True
+            value, category U, unreserved: usable as a bare column name
+            create table ok_kw (value int): created
+        - name: "three integrity violations share class 23"
+          run: cd /home/learner/lab/exam-m64/t1 && test -s codes.txt && cat codes.txt
+          expect: |
+            === three integrity violations share class 23; the message is not the code
+            a duplicate key: 23505 UniqueViolation
+            a null in a NOT NULL column: 23502 NotNullViolation
+            a row that fails a CHECK: 23514 CheckViolation
+            all three share class 23, integrity: True
+        - name: "a failed statement poisons the transaction until rollback"
+          run: cd /home/learner/lab/exam-m64/t1 && test -s aborted.txt && cat aborted.txt
+          expect: |
+            === a failed statement poisons the transaction until it is rolled back
+            inside a transaction, a bad statement failed: 23505 UniqueViolation
+            a later, correct statement now fails: 25P02 InFailedSqlTransaction
+            after rollback, the same correct statement succeeds: True
+    - id: p-sv-documented-limits
+      title: "The documented limits, and the one that fails in silence"
+      goal: |
+        Work in `/home/learner/lab/exam-m64/t2`. A cluster has been built for you in `pgd` on port 6601, autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `names.txt`, beginning with the line `=== an over-long name is truncated to 63 bytes, with no error`, the one limit that fails in silence. Read the maximum identifier length from `information_schema.sql_sizing` and print `sql_sizing maximum identifier length: 63`; create a table whose name is 78 bytes long and print `a 78-byte table name was created without error: True`, `the stored name is 63 bytes: True` and `the stored name is the first 63 bytes of the requested name: True`.
+
+        Record in `structural.txt`, beginning with the line `=== the structural caps are hard and fail in class 54`, the caps that fail loudly. Create a table of 1600 columns and then one of 1601, an index of 32 columns and then one of 33, and a function of 100 arguments and then one of 101, printing each pair as `<thing>: created; <over>: <sqlstate> <class>`, then print `all three caps raise class 54: True`.
+
+        Record in `field.txt`, beginning with the line `=== a field climbs past the 8 KB page to TOAST, far above a page`, why a field can far exceed a page. Store a 100000-character text value and print `a 100000-character text value was stored: True`, `its length is 100000: True` and `the value is far larger than one 8192-byte page: True`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m64/t2
+      setup: |
+        mkdir -p /home/learner/lab/exam-m64/t2
+        cd /home/learner/lab/exam-m64/t2
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6601
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m64/t2'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6601 -U learner app
+      hints:
+        - 'information_schema.sql_sizing has a row MAXIMUM IDENTIFIER LENGTH whose supported_value is 63; an over-long name is truncated, not rejected, so compare the stored relname against the first 63 bytes'
+        - 'Build the wide CREATE TABLE, CREATE INDEX and CREATE FUNCTION statements by joining generated column or argument names; the over-limit one raises a class-54 error'
+        - 'A text value far larger than 8192 bytes is stored out of line by TOAST, so length() returns the full 100000'
+      checks:
+        - name: "an over-long identifier is truncated in silence"
+          run: cd /home/learner/lab/exam-m64/t2 && test -s names.txt && cat names.txt
+          expect: |
+            === an over-long name is truncated to 63 bytes, with no error
+            sql_sizing maximum identifier length: 63
+            a 78-byte table name was created without error: True
+            the stored name is 63 bytes: True
+            the stored name is the first 63 bytes of the requested name: True
+        - name: "the structural caps fail in class 54"
+          run: cd /home/learner/lab/exam-m64/t2 && test -s structural.txt && cat structural.txt
+          expect: |
+            === the structural caps are hard and fail in class 54
+            a table of 1600 columns: created; 1601 columns: 54011 TooManyColumns
+            an index of 32 columns: created; 33 columns: 54011 TooManyColumns
+            a function of 100 arguments: created; 101 arguments: 54023 TooManyArguments
+            all three caps raise class 54: True
+        - name: "a field climbs past the page via TOAST"
+          run: cd /home/learner/lab/exam-m64/t2 && test -s field.txt && cat field.txt
+          expect: |
+            === a field climbs past the 8 KB page to TOAST, far above a page
+            a 100000-character text value was stored: True
+            its length is 100000: True
+            the value is far larger than one 8192-byte page: True
+    - id: p-sv-obsolete-and-version
+      title: "What serial leaves behind, and what a version number tells you"
+      goal: |
+        Work in `/home/learner/lab/exam-m64/t3`. A cluster has been built for you in `pgd` on port 6602, autovacuum off. Write a program `prog.py` and drive it to leave three files behind.
+
+        Record in `serial.txt`, beginning with the line `=== serial is an integer plus an owned sequence; identity refuses an explicit id`, what serial is and why identity is safer. On a table with a `serial` column, print `a serial column is type integer: True` and `serial created an owned sequence: True`, drop the table and print `after DROP TABLE, the owned sequence is gone: True`; then on a table with a `generated always as identity` column, insert an explicit id, catch the failure and print `an identity column declared ALWAYS refuses an explicit id: <sqlstate> <class>`.
+
+        Record in `removed.txt`, beginning with the line `=== WITH OIDS and the oid column are gone; money is locale-bound`, three features PostgreSQL has moved past. Try `create table ... with oids`, catch it and print `create table ... with oids: <sqlstate> <class>`; select `oid` from a user table, catch it and print `select oid from a user table: <sqlstate> <class>`; with `lc_monetary` pinned to `C`, print `money under lc_monetary=C prints: $1,234.56` and `the same amount as numeric is locale-free: 1234.56`.
+
+        Record in `version.txt`, beginning with the line `=== the version number splits into a major and a minor you can compare`, the number that decides an upgrade. Read `server_version_num` and print `server_version_num: <num>`, then print `major = num / 10000 = 18`, `minor = num % 10000 = 6` and `PG_VERSION in the data directory holds the major: 18`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m64/t3
+      setup: |
+        mkdir -p /home/learner/lab/exam-m64/t3
+        cd /home/learner/lab/exam-m64/t3
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6602
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m64/t3'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6602 -U learner app
+      hints:
+        - 'pg_get_serial_sequence names the sequence serial owns; after DROP TABLE it is gone, so count pg_class rows with relkind S'
+        - 'WITH OIDS is a syntax error now and the oid column is gone from user tables; set lc_monetary to C in the session so the money output reproduces'
+        - 'server_version_num is major*10000+minor; read it with SHOW, and read the major from the PG_VERSION file in the data directory shown by SHOW data_directory'
+      checks:
+        - name: "serial's owned sequence, and identity ALWAYS"
+          run: cd /home/learner/lab/exam-m64/t3 && test -s serial.txt && cat serial.txt
+          expect: |
+            === serial is an integer plus an owned sequence; identity refuses an explicit id
+            a serial column is type integer: True
+            serial created an owned sequence: True
+            after DROP TABLE, the owned sequence is gone: True
+            an identity column declared ALWAYS refuses an explicit id: 428C9 GeneratedAlways
+        - name: "WITH OIDS and the oid column gone; money against numeric"
+          run: cd /home/learner/lab/exam-m64/t3 && test -s removed.txt && cat removed.txt
+          expect: |
+            === WITH OIDS and the oid column are gone; money is locale-bound
+            create table ... with oids: 42601 SyntaxError
+            select oid from a user table: 42703 UndefinedColumn
+            money under lc_monetary=C prints: $1,234.56
+            the same amount as numeric is locale-free: 1234.56
+        - name: "the version number split into major and minor"
+          run: cd /home/learner/lab/exam-m64/t3 && test -s version.txt && cat version.txt
+          expect: |
+            === the version number splits into a major and a minor you can compare
+            server_version_num: 180006
+            major = num / 10000 = 18
+            minor = num % 10000 = 6
+            PG_VERSION in the data directory holds the major: 18
+    - id: p-sv-reading-the-manual
+      title: "Finding an answer in the shipped manual, and confirming it"
+      goal: |
+        Work in `/home/learner/lab/exam-m64/t4`. A cluster has been built for you in `pgd` on port 6603, autovacuum off. Write a program `prog.py` (it may shell out to `psql`) and drive it to leave three files behind.
+
+        Record in `reference.txt`, beginning with the line `=== the command reference and the configuration reference, on this server`, where a statement and a setting are documented. From `psql`'s `\h TRUNCATE`, read the manual URL and print `psql \h TRUNCATE gives the manual URL: https://www.postgresql.org/docs/18/sql-truncate.html`; from `pg_settings`, print `pg_settings: work_mem has context user: True` and `pg_settings: max_connections has context postmaster: True`.
+
+        Record in `catalog.txt`, beginning with the line `=== a function, an operator and a glossary term, from the catalog`, three things the catalog answers. Print `date_trunc is in pg_proc with more than one overload: True`, `the operator || over (text, text) is backed by function textcat: True` and `a fresh row has a ctid and a non-null xmin: True`.
+
+        Record in `confirm.txt`, beginning with the line `=== every lookup ends by confirming the answer on the server`, the last step of a lookup. Print `SHOW max_identifier_length: 63`, `the acronym OID is an Object Identifier; pg_class has oid 1259: True` and `the answer is read from the server, not assumed: True`.
+
+        Stop the cluster and remove the directory on your way out if you wish; the grader reads the three files you leave behind.
+      folder: /home/learner/lab/exam-m64/t4
+      setup: |
+        mkdir -p /home/learner/lab/exam-m64/t4
+        cd /home/learner/lab/exam-m64/t4
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop >/dev/null 2>&1; fi
+        rm -rf pgd *.txt *.log prog.py
+        initdb -D pgd -U learner --auth=trust -E UTF8 --no-sync >/dev/null 2>&1
+        cat >> pgd/postgresql.conf <<'CONF'
+        port = 6603
+        listen_addresses = '127.0.0.1'
+        unix_socket_directories = '/home/learner/lab/exam-m64/t4'
+        fsync = off
+        autovacuum = off
+        log_min_messages = warning
+        deadlock_timeout = '250ms'
+        CONF
+        pg_ctl -D pgd -l pgd/server.log -w start >/dev/null
+        createdb -h 127.0.0.1 -p 6603 -U learner app
+      hints:
+        - 'psql''s \h COMMAND prints the command''s reference and ends with a URL line for this version; shell out to psql and read the URL line'
+        - 'pg_settings gives each parameter a context: work_mem is user, max_connections is postmaster'
+        - 'A tuple is a row: its ctid and xmin are real columns; pg_class has oid 1259, and SHOW max_identifier_length confirms the 63 from the limits lesson'
+      checks:
+        - name: "the command and configuration references"
+          run: cd /home/learner/lab/exam-m64/t4 && test -s reference.txt && cat reference.txt
+          expect: |
+            === the command reference and the configuration reference, on this server
+            psql \h TRUNCATE gives the manual URL: https://www.postgresql.org/docs/18/sql-truncate.html
+            pg_settings: work_mem has context user: True
+            pg_settings: max_connections has context postmaster: True
+        - name: "a function, an operator and a term from the catalog"
+          run: cd /home/learner/lab/exam-m64/t4 && test -s catalog.txt && cat catalog.txt
+          expect: |
+            === a function, an operator and a glossary term, from the catalog
+            date_trunc is in pg_proc with more than one overload: True
+            the operator || over (text, text) is backed by function textcat: True
+            a fresh row has a ctid and a non-null xmin: True
+        - name: "confirming the answer on the server"
+          run: cd /home/learner/lab/exam-m64/t4 && test -s confirm.txt && cat confirm.txt
+          expect: |
+            === every lookup ends by confirming the answer on the server
+            SHOW max_identifier_length: 63
+            the acronym OID is an Object Identifier; pg_class has oid 1259: True
+            the answer is read from the server, not assumed: True

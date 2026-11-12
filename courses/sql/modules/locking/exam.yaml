@@ -1,0 +1,1043 @@
+id: locking-exam
+title: "[[locking]] exam: who waits, who is blocking them, and what to do about it"
+intro: |
+  Questions on the four clauses that lock rows and the two places a row lock is actually recorded, the two words that turn a wait into a skip or an error, the eight table modes and the queue that forms behind a blocked migration, the cycle the server looks for one second after a session starts waiting and the victim it picks, the twenty-one functions that lock a number nobody interprets, the walk from a query that has not come back to the session responsible for it, the queue table that many workers drain without taking a job twice, the counter row that is a queue as long as the number of writers, and the notification that is sent at a commit and delivered to nobody who was not listening. Fifteen drawn per attempt.
+
+  The practical part asks you to lock a row and read the wait off the two views, to measure which table mode a statement asks for and build the queue that takes a site down, to provoke a deadlock and read the order out of the log before fixing it, and to drain a queue with three workers and then measure the contention a single counter row creates.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-rl-where-a-row-lock-lives
+    question: "Where is a row lock recorded?"
+    options:
+      - text: In the row version itself, on the page, which is why there is no row in pg_locks for it
+        correct: true
+      - In pg_locks, one row per locked row
+      - In a lock table in shared memory, sized by a setting
+      - In the index entry for the row
+    explain: "A row lock is written into the version's header, so locking a million rows costs nothing in memory and shows up in pg_locks only as the transaction's own identifier and a weak lock on the table."
+  - id: e-rl-what-the-waiter-waits-on
+    question: "One session holds a row with FOR UPDATE and another asks for the same row. What does the waiter wait on?"
+    options:
+      - text: A share lock on the holder's transaction identifier
+        correct: true
+      - An exclusive lock on the row
+      - An exclusive lock on the table
+      - A lock on the index entry for the row
+    explain: "Since the lock is in the page rather than in the lock manager, the only thing left to wait for is the transaction that wrote it, so the waiter queues on the holder's transaction identifier and is released when that transaction ends."
+  - id: e-rl-four-strengths
+    question: "Which of the four locking clauses is the weakest?"
+    options:
+      - text: FOR KEY SHARE
+        correct: true
+      - FOR SHARE
+      - FOR NO KEY UPDATE
+      - FOR UPDATE
+    explain: "The order from weakest to strongest is FOR KEY SHARE, FOR SHARE, FOR NO KEY UPDATE and FOR UPDATE. The weakest exists so that a foreign key check can pin a parent row without blocking an update of its other columns."
+  - id: e-rl-no-key-update
+    question: "Why does FOR NO KEY UPDATE exist?"
+    options:
+      - text: So an update that does not touch any key can proceed without conflicting with a foreign key check
+        correct: true
+      - So an update can proceed without taking any lock at all
+      - So a delete can be ordered ahead of an update
+      - So a row can be locked without being read
+    explain: "An ordinary update that changes no indexed key takes it automatically. It conflicts with FOR UPDATE and with itself, but not with the key share lock a child row's check takes on its parent."
+  - id: e-rl-tuple-lock
+    question: "Three sessions want the same locked row. What is the second and third waiting on?"
+    options:
+      - text: A tuple lock, which is the right to be the next session to take the row
+        correct: true
+      - The holder's transaction, like the first waiter
+      - A page lock on the page holding the row
+      - Nothing, because only one session may wait at a time
+    explain: "The first waiter queues on the holder's transaction. The others queue behind that waiter for the right to be next, which is what makes the service order the arrival order and stops a newcomer jumping the queue."
+  - id: e-rl-lock-timeout
+    question: "What does lock_timeout do to a statement that is waiting for a row?"
+    options:
+      - text: It gives up after the limit with an error that aborts the transaction
+        correct: true
+      - It skips the locked row and carries on
+      - It cancels the session holding the lock
+      - It applies only to table locks, not row locks
+    explain: "It bounds how long any lock wait may last. The statement fails rather than waiting, and in an explicit transaction that failure aborts the whole transaction, which is the difference between it and SKIP LOCKED."
+  - id: e-rl-for-update-and-the-table
+    question: "A SELECT FOR UPDATE of one row takes which lock on the table itself?"
+    options:
+      - text: ROW SHARE, which conflicts only with the two strongest modes
+        correct: true
+      - ROW EXCLUSIVE, the same as an update
+      - ACCESS SHARE, the same as a plain select
+      - ACCESS EXCLUSIVE, because it intends to write
+    explain: "Every statement takes a table lock on the way past. A locking select takes the second weakest mode, which is compatible with ordinary readers and writers and incompatible with a migration."
+  - id: e-rl-locked-rows-not-visible
+    question: "A row is locked by an uncommitted transaction. What does a plain SELECT of that row do?"
+    options:
+      - text: It returns the row as it was before, because a reader does not wait for a writer
+        correct: true
+      - It waits for the lock to be released
+      - It returns nothing until the transaction commits
+      - It returns an error about a locked row
+    explain: "Reading never blocks on a row lock. The reader sees the version its snapshot allows, which is the whole point of the version-based design."
+  - id: e-rl-mysql-default-wait
+    question: "In MySQL, how long does a transaction wait for a row lock by default before giving up?"
+    options:
+      - text: Fifty seconds
+        correct: true
+      - It waits for ever
+      - One second
+      - It does not wait at all
+    explain: "InnoDB bounds every row lock wait with innodb_lock_wait_timeout, whose default is fifty seconds. PostgreSQL waits for ever unless lock_timeout is set, which is the difference worth remembering when moving code between them."
+  - id: e-rl-sqlite-rows
+    question: "What is the equivalent of a row lock in SQLite?"
+    options:
+      - text: There is none, because the unit of locking is the whole database file
+        correct: true
+      - A row lock written into the page, as in PostgreSQL
+      - A lock table in the journal
+      - A lock on the index entry
+    explain: "One writer at a time holds the file. A second writer is refused or waits out its busy timeout, and the locking clauses parse but have nothing smaller than the database to lock."
+  - id: e-sn-skip-locked
+    question: "What does SKIP LOCKED do to a row another session holds?"
+    options:
+      - text: It leaves it out of the result as though it did not match
+        correct: true
+      - It waits for it, then returns it
+      - It returns it without locking it
+      - It raises an error naming the row
+    explain: "The row is invisible to this statement, so a queue of a thousand rows with one locked gives nine hundred and ninety-nine. It changes the result rather than the waiting, which is why a limit interacts with it."
+  - id: e-sn-nowait
+    question: "What does NOWAIT do instead?"
+    options:
+      - text: It fails immediately with an error naming the relation
+        correct: true
+      - It skips the locked row
+      - It waits for one second and then fails
+      - It takes the lock anyway
+    explain: "The statement errors at once rather than waiting, and in an explicit transaction that error aborts the transaction. It is the right choice when taking the lock later is worse than failing now."
+  - id: e-sn-limit-interaction
+    question: "A claim is SELECT with ORDER BY, LIMIT 1, FOR UPDATE and SKIP LOCKED. Two workers run it at the same time. What happens?"
+    options:
+      - text: Each gets a different row, because the second skips the one the first holds
+        correct: true
+      - Both get the same row and one of them fails at commit
+      - The second waits for the first to commit
+      - The second returns nothing
+    explain: "The limit is applied after the skipping, so the second worker's statement considers the next unlocked row. This is the whole basis of a queue that several workers can drain."
+  - id: e-sn-where-the-clause-goes
+    question: "Where may SKIP LOCKED appear?"
+    options:
+      - text: Only on a locking select, after the locking clause
+        correct: true
+      - On any select
+      - On an update or delete directly
+      - On a select and on a lock table statement
+    explain: "It qualifies a locking clause, so there must be one. An update that wants the same behaviour gets it by taking its row from a locking subquery, which is how the claim statement is written."
+  - id: e-sn-without-the-clause
+    question: "Two workers run the same claim without SKIP LOCKED. What is the symptom?"
+    options:
+      - text: The second waits behind the first, so the workers run one at a time however many there are
+        correct: true
+      - Both take the same job and it runs twice
+      - The second gets an error about a locked row
+      - The second silently gets no rows
+    explain: "Both want the earliest row, so the second queues on the first. Adding workers adds nothing, which is the usual reason somebody concludes a database cannot be a queue."
+  - id: e-sn-not-a-guarantee
+    question: "A claim with SKIP LOCKED returns no rows. What does that prove?"
+    options:
+      - text: Nothing about the queue being empty, since every ready row may be held right now
+        correct: true
+      - That the queue is empty
+      - That the worker has no permission on the table
+      - That every row is finished
+    explain: "An empty result means nothing claimable was visible to this statement. A worker that treats it as an empty queue and exits will stop while work remains, so it should wait a moment and ask again."
+  - id: e-sn-with-an-index
+    question: "What does SKIP LOCKED do to the plan of a claim over a well indexed queue table?"
+    options:
+      - text: It stays an index scan of a single row, with a locking step above it
+        correct: true
+      - It forces a sequential scan, because locked rows must be detected
+      - It adds a sort
+      - It adds a second index scan to find the locked rows
+    explain: "Skipping is decided as rows are locked, not by scanning everything first. The shape to recognise is a limit over a lock over an index scan, and a claim that becomes a sequential scan is scanning the finished jobs too."
+  - id: e-sn-mysql
+    question: "Which versions of MySQL have SKIP LOCKED?"
+    options:
+      - text: Version 8.0 and later
+        correct: true
+      - No version has it
+      - Every version since 5.6
+      - Only the enterprise builds
+    explain: "It arrived in 8.0 along with NOWAIT, which is what makes the queue design in this module transfer to MySQL. What does not transfer is the returning clause, so the claim becomes a transaction rather than a statement."
+  - id: e-sn-sqlite
+    question: "What does SKIP LOCKED mean in SQLite?"
+    options:
+      - text: Nothing, since there is one writer at a time and no row to skip
+        correct: true
+      - It skips rows locked by another connection
+      - It is a syntax error
+      - It skips rows in the write-ahead log
+    explain: "With a single writer holding the file, a second worker is refused outright rather than finding individual rows locked. A queue there needs no locking clause at all."
+  - id: e-tl-eight-modes
+    question: "How many table lock modes are there, and which conflicts with every one including itself?"
+    options:
+      - text: Eight, and ACCESS EXCLUSIVE conflicts with all of them
+        correct: true
+      - Four, and EXCLUSIVE conflicts with all of them
+      - Eight, and SHARE conflicts with all of them
+      - Six, and ACCESS EXCLUSIVE conflicts with all of them
+    explain: "The eight are ordered weakest to strongest, and each conflicts with everything from some point onwards. The strongest conflicts with the weakest, which is why a migration stops even a plain select."
+  - id: e-tl-default-mode
+    question: "LOCK TABLE with no mode named takes which lock?"
+    options:
+      - text: ACCESS EXCLUSIVE, the strongest there is
+        correct: true
+      - ACCESS SHARE, the weakest there is
+      - EXCLUSIVE
+      - SHARE
+    explain: "A sharp default worth knowing before typing the statement on a busy server. There is also no statement to release it, since a table lock ends with the transaction and only with the transaction."
+  - id: e-tl-outside-a-transaction
+    question: "What happens when LOCK TABLE runs outside a transaction?"
+    options:
+      - text: The server refuses it, because there would be nothing to hold the lock for
+        correct: true
+      - It takes the lock for the length of the statement
+      - It takes the lock for the session
+      - It succeeds and does nothing
+    explain: "The error says so outright rather than silently doing nothing. A table lock is held to the end of a transaction, so without one there is nothing to hold."
+  - id: e-tl-plain-select
+    question: "Which lock does a plain SELECT take on the table?"
+    options:
+      - text: ACCESS SHARE, which conflicts only with the strongest mode
+        correct: true
+      - None, because reading does not lock
+      - ROW SHARE
+      - SHARE
+    explain: "There is no lock-free read of a table in this server. The lock is weak enough to be forgotten about, which is exactly why a migration blocking on it is such a surprise."
+  - id: e-tl-create-index
+    question: "What does CREATE INDEX without the concurrent word do to writers?"
+    options:
+      - text: It blocks them for as long as the build takes, while readers continue
+        correct: true
+      - It blocks readers and writers both
+      - It blocks nothing
+      - It blocks writers only at the end of the build
+    explain: "It takes SHARE, which lets readers through and conflicts with ROW EXCLUSIVE. The concurrent form takes SHARE UPDATE EXCLUSIVE instead, whose entire purpose is to be compatible with reads and writes."
+  - id: e-tl-the-queue
+    question: "A reader holds ACCESS SHARE, a migration waits for ACCESS EXCLUSIVE, and a second reader asks for ACCESS SHARE. What happens to the second reader?"
+    options:
+      - text: It waits behind the migration, although its lock does not conflict with the first reader at all
+        correct: true
+      - It proceeds, because its lock is compatible with the first reader
+      - It waits for the first reader only
+      - It fails with a lock error
+    explain: "A request that cannot be granted queues on the table and later requests go behind it rather than past it. That is deliberate, since otherwise a migration would never run on a continuously read table, and it is how one blocked migration becomes a blocked application."
+  - id: e-tl-cancel-a-waiting-migration
+    question: "A migration has been waiting an hour for its lock and is cancelled. What has it left behind?"
+    options:
+      - text: Nothing, because a statement waiting for a table lock has not started doing anything
+        correct: true
+      - A partially added column
+      - An invalid index
+      - A lock that has to be cleared by hand
+    explain: "Waiting for the lock happens before the work. That is what makes cancelling a stuck migration safe, and it is worth knowing before anybody hesitates over it during an incident."
+  - id: e-tl-outage-length
+    question: "A migration's statement runs in four milliseconds inside a transaction that stays open for ten minutes. How long is the outage?"
+    options:
+      - text: Ten minutes, because the lock is released at the end of the transaction
+        correct: true
+      - Four milliseconds
+      - Ten minutes for writers and four milliseconds for readers
+      - It depends on lock_timeout
+    explain: "There is no statement that releases a table lock early. What matters is not how fast the migration runs but how soon the commit arrives, which is why a migration should be alone in its transaction."
+  - id: e-tl-row-locks-do-not-escalate
+    question: "One transaction updates a hundred thousand rows. How many entries does it have in pg_locks?"
+    options:
+      - text: Three, because row locks live in the pages rather than in the lock manager
+        correct: true
+      - A hundred thousand, one per row
+      - One per page touched
+      - A hundred thousand until they escalate to a table lock
+    explain: "A weak lock on the table, one on its own transaction identifier and one on its virtual identifier. There is no lock escalation here because there is nothing to escalate, which is also why the view is cheap enough for a monitoring check."
+  - id: e-tl-lock-timeout-on-a-migration
+    question: "Why is lock_timeout set on the migration session rather than globally?"
+    options:
+      - text: Because it bounds every lock wait in the session, so setting it globally is a decision about the whole application
+        correct: true
+      - Because it only works inside a transaction
+      - Because globally it would apply to deadlock detection
+      - Because a migration cannot read a global setting
+    explain: "It is a lock-wait setting rather than a migration setting, so once set every statement in that session gives up on a lock it cannot have. On a migration session that is nearly always right, which is why the one line is the most useful in the lesson."
+  - id: e-dl-what-a-deadlock-is
+    question: "What is a deadlock?"
+    options:
+      - text: Two or more sessions each holding something another needs next, so none can reach the point of letting go
+        correct: true
+      - A session waiting longer than deadlock_timeout
+      - A session waiting for a lock that no longer exists
+      - Two sessions updating the same row
+    explain: "Everything else about the subject follows from that one sentence. A queue always ends; a cycle never does, which is why the server has to break it."
+  - id: e-dl-when-it-is-detected
+    question: "When does the server look for a cycle?"
+    options:
+      - text: One second after a session starts waiting, which is what deadlock_timeout sets
+        correct: true
+      - Continuously, as the waits happen
+      - At every commit
+      - Only when a statement timeout fires
+    explain: "A session that has waited its configured interval checks once, which is also why a wait of under a second costs nothing extra. InnoDB instead maintains the graph as waits happen and notices a cycle the moment it closes."
+  - id: e-dl-which-one-dies
+    question: "Which transaction does PostgreSQL choose as the victim?"
+    options:
+      - text: Whichever session happens to check first after the cycle is complete
+        correct: true
+      - The one that has done the least work
+      - The one that started most recently
+      - The one holding the fewest locks
+    explain: "It is a consequence of the mechanism rather than a policy, so it is unpredictable from the application. MySQL does have a policy, rolling back the transaction that changed the fewest rows, and neither is something to rely on."
+  - id: e-dl-the-only-application-change
+    question: "Given that the victim cannot be predicted, what must an application do?"
+    options:
+      - text: Be able to retry any transaction that could be in a cycle, from the beginning
+        correct: true
+      - Set a longer deadlock_timeout
+      - Take locks with NOWAIT so it fails earlier
+      - Catch the error and continue the same transaction
+    explain: "There is no way to arrange to be the survivor, and the victim's transaction is aborted entirely. Retrying is the only part of this that belongs in application code."
+  - id: e-dl-the-fix
+    question: "What actually removes a deadlock?"
+    options:
+      - text: Making every transaction take the same things in the same order
+        correct: true
+      - A shorter deadlock_timeout
+      - A longer lock_timeout
+      - Raising max_locks_per_transaction
+    explain: "A deadlock is two pieces of code disagreeing about an order, so the fix is in the code rather than in the server. Neither session waits any less in total, but a queue always ends."
+  - id: e-dl-the-log
+    question: "What does the server log carry that the client's error message does not?"
+    options:
+      - text: The statement each process was running
+        correct: true
+      - The identity of the victim
+      - The cycle in the detail line
+      - The row the victim was changing
+    explain: "The client gets the condition, the cycle, the hint and a context line naming the row. The two extra lines in the log are the statements, which is where the pair of orders is read off a real server rather than guessed."
+  - id: e-dl-the-counter
+    question: "Which counter is the cheapest monitoring check for deadlocks?"
+    options:
+      - text: The deadlock count in the per-database statistics, which is normally zero
+        correct: true
+      - The count of sessions in pg_locks with granted false
+      - The number of log lines matching the error
+      - The lock wait count in the activity view
+    explain: "One row per database, never resetting by itself, so what matters is the difference between two readings. A daily graph of it is worth more than reading the log."
+  - id: e-dl-without-rows
+    question: "Two migrations lock two empty tables in opposite orders. Can they deadlock?"
+    options:
+      - text: Yes, and the detail names a lock on a relation rather than a transaction
+        correct: true
+      - No, because there are no rows to contend for
+      - No, because table locks are granted in order
+      - Only if the tables have indexes
+    explain: "This is the version that catches deployment scripts. Because a migration takes the strongest lock there is, there is no gentler lock that would avoid it, so the fix is to pick an order and write it down."
+  - id: e-dl-sqlite
+    question: "Two SQLite connections each read two rows and then try to write. What happens?"
+    options:
+      - text: The second writer is refused immediately, without waiting out its busy timeout
+        correct: true
+      - They deadlock and one is chosen as a victim
+      - The second waits out its busy timeout and then fails
+      - Both succeed, since reads do not conflict
+    explain: "The library can tell the difference between a lock it might get by waiting and one it can never get while holding what it holds. Waiting could only end in a deadlock, so it does not wait, and the application retries from the beginning."
+  - id: e-ad-what-they-lock
+    question: "What does an advisory lock lock?"
+    options:
+      - text: A number the server does not interpret, which means whatever the application decides
+        correct: true
+      - A row named by its primary key
+      - A table named by its identifier
+      - A named string registered with the server
+    explain: "That sounds weaker and is more useful, because the thing that usually needs serializing is a job that must not run twice rather than a row. The server will enforce it for any number and hold it as long as asked."
+  - id: e-ad-four-decisions
+    question: "The twenty-one function names spell out four decisions. Which is not one of them?"
+    options:
+      - text: Whether the lock survives the session that took it
+        correct: true
+      - The form of the key, one big number or two smaller ones
+      - The lifetime, a transaction or a session
+      - Whether to wait or to try
+    explain: "Nothing survives the session. The four are the key form, the lifetime, whether to wait, and the mode, shared or exclusive, and multiplying them out gives the whole family."
+  - id: e-ad-no-unlock-for-xact
+    question: "Why is there no function to release a transaction-level advisory lock?"
+    options:
+      - text: Because it is released when the transaction ends, which is the only way it is ever released
+        correct: true
+      - Because the session-level unlock releases both
+      - Because it is released when the statement ends
+      - Because there is one, with a different naming pattern
+    explain: "That is the whole appeal of the transaction form, since the only way to still hold it is to still be in the transaction. Asking for an unlock function that does not exist gives the ordinary error for a missing function."
+  - id: e-ad-two-key-forms
+    question: "One session takes an advisory lock on the single number form, another on the two-integer form with numbers that encode the same value. What happens?"
+    options:
+      - text: Nothing conflicts, because the two forms are different key spaces
+        correct: true
+      - The second waits for the first
+      - The second gets an error about a key form mismatch
+      - The server warns and treats them as the same key
+    explain: "The sub-identifier column in the lock view says which form was used, and the two spaces never meet. Two parts of an application disagreeing about the form will not exclude each other at all and nothing anywhere will warn them."
+  - id: e-ad-counting
+    question: "A session takes the same session-level advisory lock twice. What releases it?"
+    options:
+      - text: Two unlock calls, because the holds are counted
+        correct: true
+      - One unlock call, because the second take was a no-op
+      - The end of the transaction
+      - Any unlock call, since the count is not kept
+    explain: "The view shows one row throughout, so it cannot tell you how deep you are. That makes a function taking a lock and calling another that takes the same lock safe, and makes a cleanup path that unlocks once not enough."
+  - id: e-ad-unlock-what-you-do-not-hold
+    question: "A session releases an advisory lock it does not hold. What happens?"
+    options:
+      - text: A warning, a false return, and the transaction is not aborted
+        correct: true
+      - An error that aborts the transaction
+      - Nothing at all, and a true return
+      - The lock is taken and then released
+    explain: "Code that unlocks in a cleanup path and ignores the result will leave warnings in the log for somebody else to puzzle over. A false return means it released nothing."
+  - id: e-ad-try-form
+    question: "What makes the try form the right tool for a job that should not run twice?"
+    options:
+      - text: It returns false instead of waiting, so there is no error and nothing to clean up
+        correct: true
+      - It waits for a short time and then returns false
+      - It queues the second copy behind the first
+      - It cancels the session already holding the lock
+    explain: "A false return is the whole message, and the caller decides whether that means skip the work or report a problem. The patient form instead waits and can be bounded with lock_timeout, which fails with the ordinary lock timeout error."
+  - id: e-ad-the-leak
+    question: "What is the leak that makes people distrust advisory locks?"
+    options:
+      - text: A session-level lock held by a connection that has gone back to a pool
+        correct: true
+      - A transaction-level lock held after a rollback
+      - A lock whose key collided with another job's
+      - A lock left behind by a crashed server
+    explain: "Nothing in it is a bug. The holder is idle, outside any transaction, waiting for nothing, so no timeout will ever fire, and the connection will be handed to unrelated code that knows nothing about the lock."
+  - id: e-ad-the-three-habits
+    question: "Which habit is the only one that survives a bug in the others?"
+    options:
+      - text: Having the pool release every advisory lock when a connection is returned
+        correct: true
+      - Preferring the transaction-level form
+      - Releasing in a path that runs even when the work fails
+      - Remembering that a lock taken twice needs two releases
+    explain: "All three habits help and the first two are better practice, but the pool-level release is the one that catches the case where the other two were got wrong. The function that releases everything takes no arguments."
+  - id: e-ad-mysql-named-locks
+    question: "How does MySQL's equivalent differ?"
+    options:
+      - text: The key is a string, there is no transaction-level form, and the timeout is an argument
+        correct: true
+      - The key is a number and the lifetime is a transaction
+      - It has both lifetimes but no shared mode
+      - There is no equivalent at all
+    explain: "A string key removes the hashing and the two-form trap in one move. Every named lock there is session-level, so the leak is the only possibility and releasing in a cleanup path is not optional."
+  - id: e-fb-what-a-blocked-session-looks-like
+    question: "In the activity view, what distinguishes a blocked session from one doing hard work?"
+    options:
+      - text: Only the two wait columns, which read Lock and the transaction identifier
+        correct: true
+      - Its state, which reads waiting
+      - Its state, which reads idle in transaction
+      - Its query, which is empty
+    explain: "A blocked session is active and in no special state. Nothing in the state column tells them apart, which is why the wait columns are the ones to read."
+  - id: e-fb-blocking-pids
+    question: "What does pg_blocking_pids return for a session that is not waiting?"
+    options:
+      - text: An empty array
+        correct: true
+      - A null
+      - Its own process number
+      - The process numbers of every session holding a lock on the same table
+    explain: "An empty array means nothing is in the way. The function is not free, since it inspects the lock manager, so it belongs in a query somebody runs during an incident rather than in a dashboard that polls every second."
+  - id: e-fb-the-query-column
+    question: "A blocking session is idle in a transaction. What is in its query column?"
+    options:
+      - text: The statement it ran most recently, which has already finished
+        correct: true
+      - The statement it is running now
+      - Nothing, because it is idle
+      - The statement it is waiting on
+    explain: "This is the commonest misreading of the view. Killing a session on the strength of that column without reading the state means killing it for something it finished minutes ago."
+  - id: e-fb-the-commonest-blocker
+    question: "What is the commonest thing to find at the root of a blocking incident?"
+    options:
+      - text: A session idle inside a transaction it forgot to commit
+        correct: true
+      - A long-running analytical query
+      - A vacuum that has not finished
+      - A migration that is running slowly
+    explain: "It is not working, not slow and not stuck on anything, just sitting there with an open transaction. A connection in that state for minutes is a bug in an application that forgot to commit."
+  - id: e-fb-the-chain
+    question: "Three sessions are blocked in a chain. What does pg_blocking_pids say about the last one?"
+    options:
+      - text: It names only the session immediately in front of it
+        correct: true
+      - It names every session in front of it
+      - It names the session at the root of the chain
+      - It returns an empty array, because the chain is indirect
+    explain: "The function answers a local question. The pairs read as a chain, so the session actually at fault appears in the output only as a blocker and never as a blocked one."
+  - id: e-fb-the-root
+    question: "Which query names the session to deal with when more than one thing is stuck?"
+    options:
+      - text: The one that blocks somebody and is itself blocked by nobody
+        correct: true
+      - The one that has been waiting longest
+      - The one blocking the most sessions
+      - The one with the oldest transaction
+    explain: "It returns no rows on a healthy server and one row during an incident. Everything else resolves on its own the moment that session does."
+  - id: e-fb-cancel-versus-terminate
+    question: "A blocker is idle in a transaction. What does pg_cancel_backend achieve?"
+    options:
+      - text: Nothing, because there is no statement to cancel and a transaction is not a statement
+        correct: true
+      - It ends the transaction and releases the lock
+      - It ends the connection
+      - It returns false, saying it could not be done
+    explain: "It returns true, because true only means the signal reached a live process. For this blocker the only thing that works is terminating the connection, which rolls the transaction back and gives the waiter the row."
+  - id: e-fb-which-to-use
+    question: "What should the state column decide?"
+    options:
+      - text: Whether to cancel the statement or terminate the connection
+        correct: true
+      - Whether the session is at the root of the chain
+      - Whether the lock is a row lock or a table lock
+      - Whether to raise lock_timeout
+    explain: "An active blocker is running something, so cancelling the statement is the right first move and leaves the connection and its transaction intact. A blocker idle in a transaction has nothing to cancel."
+  - id: e-fb-the-setting-that-prevents-it
+    question: "Which setting means nobody has to run any of these queries?"
+    options:
+      - text: idle_in_transaction_session_timeout
+        correct: true
+      - statement_timeout
+      - lock_timeout
+      - log_lock_waits
+    explain: "A session idle inside a transaction for longer than the limit is disconnected and its transaction rolled back. It leaves alone a session idle outside a transaction, since that one is holding nothing, which makes it specific to the state that causes this problem."
+  - id: e-jq-the-claim
+    question: "Why is the claim written as an UPDATE with RETURNING rather than a select followed by an update?"
+    options:
+      - text: So there is no instant in which another worker could see the row unlocked and unclaimed
+        correct: true
+      - Because a select cannot take a row lock
+      - Because RETURNING is faster than a second statement
+      - Because an update can use the index and a select cannot
+    explain: "Everything happens in one statement. The inner select takes the row with the locking clause and the outer update marks it, counts the attempt and stamps the start, handing back the whole row the worker needs."
+  - id: e-jq-the-index
+    question: "Why is the index on the claim order a partial index?"
+    options:
+      - text: So it holds entries only for ready jobs and stays the size of the backlog rather than the history
+        correct: true
+      - So it can be built without locking the table
+      - So the planner prefers it over the primary key
+      - So finished jobs can be deleted without updating it
+    explain: "A queue table accumulates finished jobs. An index over all of them would grow for ever while the useful part stayed the same size, so the condition keeps it exactly as large as the work outstanding."
+  - id: e-jq-the-plan
+    question: "What shape should the claim's plan have?"
+    options:
+      - text: A limit over a locking step over an index scan
+        correct: true
+      - A limit over a sequential scan
+      - A sort over an index scan
+      - An index-only scan with no locking step
+    explain: "The locking clause means a row has to be fetched to be locked, so the scan is not index-only. A claim that ever becomes a sequential scan is reading every finished job to find one ready one."
+  - id: e-jq-the-recheck
+    question: "Under the locking clause the state appears as a filter as well as in the index condition. Why?"
+    options:
+      - text: Because the row the index entry pointed at may have changed before the lock was taken, so the condition is checked again
+        correct: true
+      - Because the planner cannot prove the index condition is enough
+      - Because the index is partial
+      - Because the state column is not indexed
+    explain: "That recheck is not a weakness but the reason the claim is safe. It is checked against what was actually locked rather than against what the index entry said."
+  - id: e-jq-work-outside-the-transaction
+    question: "A worker does the job inside the transaction that claimed it. What is wrong?"
+    options:
+      - text: Nobody outside can see the job as running, the reaper cannot find it, and the transaction stays open for the whole job
+        correct: true
+      - Another worker can claim the same job
+      - The claim is not safe without the locking clause
+      - The attempt counter is not incremented
+    explain: "Nothing is lost, since the row is locked and the commit lands eventually, but a dashboard counting running jobs reports none, a job running too long cannot be recovered, and a slow external call means a transaction open for minutes."
+  - id: e-jq-the-reaper
+    question: "A worker is killed with a job claimed. What recovers it?"
+    options:
+      - text: A statement on a timer that moves anything running longer than a threshold back to ready
+        correct: true
+      - The server, when the connection drops
+      - The next worker to claim, which notices the stale row
+      - Nothing, because the row is locked for ever
+    explain: "This is the one thing a queue table cannot do for itself and the reason for the start timestamp. The threshold has to be longer than the slowest job the queue runs, or it will take jobs away from workers still working on them."
+  - id: e-jq-retry-and-backoff
+    question: "How does one column give both retries with backoff and jobs scheduled for later?"
+    options:
+      - text: An eligible time that the claim compares against the present
+        correct: true
+      - An attempt counter the claim orders by
+      - A state value for scheduled jobs
+      - A separate table of future jobs
+    explain: "A failed job is set back to ready with its eligible time computed from the attempt count, and a job meant for tomorrow is a row with tomorrow in that column. There is no scheduler, which is the point."
+  - id: e-jq-dead-letter
+    question: "Why does a job that has used its last attempt go to a failed state rather than being deleted?"
+    options:
+      - text: So it is still there with its payload and its last error for somebody to look at
+        correct: true
+      - So the attempt counter can be reset automatically
+      - So the index stays the same size
+      - So the reaper can retry it later
+    explain: "A queue that deletes jobs it has given up on throws away the only record of what went wrong. The row can be moved back to ready by hand once the cause is fixed."
+  - id: e-jq-the-number-that-pages
+    question: "Which number should wake somebody up?"
+    options:
+      - text: The age of the oldest job that is due and still unclaimed
+        correct: true
+      - The number of ready jobs
+      - The number of failed jobs
+      - The number of jobs claimed per minute
+    explain: "A queue with a hundred thousand jobs whose oldest due job is three seconds old is working perfectly. A queue with four jobs whose oldest due job is an hour old has no workers running. Depth measures the backlog and age measures whether anything is happening."
+  - id: e-jq-mysql-claim
+    question: "What does the claim become in MySQL?"
+    options:
+      - text: A transaction with a locking select and then an update, because there is no returning clause
+        correct: true
+      - The same single statement, since MySQL has returning
+      - A select with a timeout, since MySQL has no skipping clause
+      - A stored procedure, since MySQL cannot lock in a subquery
+    explain: "It is still safe for the same reason, since the row is locked by the select and nothing else can take it before the update. It is a transaction rather than a statement, and it has to be committed before the worker starts the job."
+  - id: e-cc-lost-update
+    question: "Two sessions each read a counter and then write the value plus one, and both commit. What is the counter worth more than before?"
+    options:
+      - text: One
+        correct: true
+      - Two
+      - Zero, because the second write is rejected
+      - Two, but only at the default isolation level
+    explain: "Both read the same value and both wrote the same new one. Nothing conflicts and nothing errors, because the server was told what to store rather than asked to add."
+  - id: e-cc-the-right-form
+    question: "Why can an update written as a self-referencing increment not lose one?"
+    options:
+      - text: The server reads the current value at the moment it writes, under the row lock it already holds
+        correct: true
+      - It takes a stronger lock than an ordinary update
+      - The server retries it if the value changed
+      - Arithmetic inside a statement is atomic across the table
+    explain: "There is no window between reading and writing for anybody else to use. The lock is an ordinary row lock and there is no retry."
+  - id: e-cc-the-queue
+    question: "One session holds a counter row and four more try to increment it. How many are waiting?"
+    options:
+      - text: Four
+        correct: true
+      - One, and the other three fail
+      - One, because they share the wait
+      - None, because an increment needs no row lock
+    explain: "Each of them wants the same row, so each joins the same queue. The count of sessions with a non-empty blocking list goes up by one for every writer added."
+  - id: e-cc-what-spreading-does-not-change
+    question: "A counter spread over eight buckets takes the same three thousand two hundred increments as one row. What is identical?"
+    options:
+      - text: The number of row versions written
+        correct: true
+      - The number of sessions waiting
+      - The cost of reading the total
+      - The size of the primary key index
+    explain: "Spreading removes the queueing rather than the writes, so it fixes a contention problem and not a volume problem. If the disk or the replication stream is the limit, spreading changes nothing."
+  - id: e-cc-the-page
+    question: "After three thousand two hundred updates of one counter row, what does the table look like?"
+    options:
+      - text: One live row, dead versions present, and more than one page of storage
+        correct: true
+      - One live row and one page, because the row is tiny
+      - Three thousand two hundred live rows
+      - One live row and no dead versions, since updates replace in place
+    explain: "Every update wrote a new version and left the old one behind. A vacuum removes the dead versions and does not give the pages back, which is why a counter table needs an eager autovacuum set on it by name."
+  - id: e-cc-bucket-choice
+    question: "An application spreads a counter over sixty-four buckets and picks the bucket from the connection identifier. What does it get?"
+    options:
+      - text: As many buckets as the pool has connections, however many were created
+        correct: true
+      - Sixty-four buckets, evenly used
+      - One bucket, because the identifier is stable
+      - Buckets that even out over time as connections are recycled
+    explain: "The number of distinct values the expression can produce is the number of buckets in use. Hash a key when the counter is really many counters, and choose at random when there is one global number."
+  - id: e-cc-sequence-gaps
+    question: "A session takes a number from a sequence and rolls its transaction back. What happens to the number?"
+    options:
+      - text: It is gone, and the sequence carries on from where it was
+        correct: true
+      - It is returned to the sequence and given out again
+      - The rollback fails
+      - It is reused after the next checkpoint
+    explain: "A sequence is not transactional. Rolling the value back would mean holding a lock for the length of the transaction, which is the contention a sequence exists to avoid."
+  - id: e-cc-the-ledger
+    question: "Eight sessions insert four hundred event rows instead of updating a counter. What does the table's update count read?"
+    options:
+      - text: Zero, so no writer could have been waiting for another
+        correct: true
+      - Four hundred, one per row
+      - Zero, but the inserts still queue on the last page
+      - Zero, and the total is therefore free to read
+    explain: "Nobody updated anything, so there is no shared row to wait for. What it costs is the read, which becomes an aggregate over every event, and that is what a rollup row is for."
+  - id: e-cc-mysql-counter
+    question: "Which MySQL figure is the simplest check for this kind of contention?"
+    options:
+      - text: The cumulative count of row lock waits in the global status
+        correct: true
+      - The number of rows in the transaction table
+      - The lock wait timeout setting
+      - The number of open transactions
+    explain: "Read it twice and take the difference, exactly as the deadlock counter is read. A steady climb is an application queueing on rows, and a counter row is the commonest reason."
+  - id: e-nt-when-sent
+    question: "A transaction inserts a row and notifies a channel, then rolls back. What does a listener receive?"
+    options:
+      - text: Nothing, because notifications are released at the commit
+        correct: true
+      - The notification, since notify is not transactional
+      - The notification with an empty payload
+      - Nothing, and an error on its next statement
+    explain: "A notification is queued by the transaction and released when it commits, exactly like a row. That is what makes a trigger on the queue table safe, since the notification and the job become visible together."
+  - id: e-nt-when-the-client-finds-out
+    question: "A listener sits idle and a notification is sent. When does psql print it?"
+    options:
+      - text: After the result of the next statement it runs
+        correct: true
+      - Immediately, interrupting whatever it is doing
+      - When the connection closes
+      - At the end of the session
+    explain: "The server pushes it to the connection at the commit, but nothing interrupts the client. A worker should wait on the socket with its client library's wait function rather than run a statement to collect notifications."
+  - id: e-nt-collapsing
+    question: "One transaction notifies the same channel with the same payload three times and once with a different payload. How many notifications arrive?"
+    options:
+      - text: Two
+        correct: true
+      - Four
+      - One
+      - Three
+    explain: "Inside one transaction the server keeps one notification per distinct pair of channel and payload. Across separate transactions nothing collapses at all."
+  - id: e-nt-nobody-listening
+    question: "A notification is sent while nothing is listening to that channel. What happens to it?"
+    options:
+      - text: It is gone, and a session that starts listening a moment later receives nothing
+        correct: true
+      - It waits in the queue until a listener appears
+      - It is held for as long as the queue setting allows
+      - It is written to the log for replay
+    explain: "Delivery is to the sessions listening at the moment the sending transaction commits and to no others, which is why a worker restarting during a deploy misses everything sent while it was down."
+  - id: e-nt-still-poll
+    question: "What must a worker that relies on notifications still do?"
+    options:
+      - text: Read the queue table on startup, after every wake-up, and on a slow timer
+        correct: true
+      - Nothing, as long as it listens again after reconnecting
+      - Ask the server to replay what it missed
+      - Keep a second connection listening as a spare
+    explain: "A notification is an optimisation over polling rather than a replacement for it. What it buys is that the timer can be slow, and a thirty second poll with notifications beats a one second poll without."
+  - id: e-nt-in-a-transaction
+    question: "A listening session has a transaction open when a notification is sent to its channel. When is it delivered?"
+    options:
+      - text: When that transaction ends
+        correct: true
+      - Immediately, since listening is independent of transactions
+      - Never, because the session was busy
+      - At the next statement inside the transaction
+    explain: "Delivering one mid-transaction would tell a client about a change its snapshot cannot see. For a worker it means a transaction left open is a worker that has stopped hearing anything."
+  - id: e-nt-bulk
+    question: "A per-row trigger notifies with the row identity as the payload. One statement inserts a hundred rows. How many notifications arrive?"
+    options:
+      - text: A hundred, because every payload differs so nothing collapses
+        correct: true
+      - One, because it is one transaction
+      - One, because it is one statement
+      - Two, the first and the last
+    explain: "A statement-level trigger notifying with no payload delivers exactly one for the same hundred rows, which is all a worker that reads the table ever needed to know."
+  - id: e-nt-payload-is-a-hint
+    question: "Why should a worker not claim the row named in a notification's payload?"
+    options:
+      - text: Because between the commit that sent it and the claim, that row may have been taken, moved or cancelled
+        correct: true
+      - Because the payload is too small to hold an identity
+      - Because payloads arrive out of order
+      - Because the payload is not readable by the worker's role
+    explain: "A payload is a statement about the past, and the race does not appear in testing because testing has one worker. Use it to choose which queue to drain, or for the log, and claim from the table."
+  - id: e-nt-loop-order
+    question: "Why should a worker drain until the claim returns nothing before waiting for a notification?"
+    options:
+      - text: Because a notification that arrived while it was claiming has already been collected, so waiting first can sleep with a job in the table
+        correct: true
+      - Because waiting first holds a transaction open
+      - Because the claim is cheaper than the wait
+      - Because the server will not notify a session that has not claimed
+    explain: "Anything that arrives during the drain is a notification the worker has not yet collected, so it wakes immediately. Claim until empty, then wait."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, with a pipe between the fields, so `-tA` and `-F '|'` belong on most of these commands. Every task needs a session that holds something and does not let go, which means a background session fed from a pipe and a marker file to end it, and every one of them has to be confirmed in place before the session that waits for it is started, or the measurement is a race. Poll for the state you are waiting for rather than sleeping for a guess. Several statements inside one `-c` run in a single transaction, which matters in the last task.
+  tasks:
+    - id: p-the-row-and-the-queue
+      title: One row, one holder, and the three ways to meet it
+      goal: |
+        Work in `/home/learner/lab/exam-locking/one`. The table `xl_a (id int primary key, n int)` holds five rows whose column equals their identity.
+
+        Start a background session that opens a transaction, locks the row with id one for update, and holds it until a file called `release` appears. Confirm it is idle in its transaction before starting anything else.
+
+        Then start a second background session named `w1` that increments that same row, wait until it is actually blocked, and record in `wait.txt` one line of `wait_event_type|wait_event` for it.
+
+        With the row still held, record in `skip.txt` two lines, the first being how many rows a locking select that skips locked rows can see, and the second the identity of the one row such a select takes when it asks for the earliest single row.
+
+        Then record in `refused.txt` two lines, the first being the part of the error from asking for the held row without waiting, and the second the part of the error from asking for it with a lock timeout of three hundred milliseconds. Both files want only the sentence that names what went wrong.
+
+        Finally release the holder, wait for both sessions to finish, and record in `after.txt` one line of `id|n` for the row, showing what the waiter did once it had its turn.
+      folder: /home/learner/lab/exam-locking/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-locking/one
+        rm -f /home/learner/lab/exam-locking/one/*.txt /home/learner/lab/exam-locking/one/release
+        psql -q -c "drop table if exists xl_a" 2>/dev/null
+        psql -q -c "create table xl_a (id int primary key, n int)" -c "insert into xl_a select g, g from generate_series(1, 5) g"
+      hints:
+        - 'A background session is a brace block of printf piped into psql, with a wait loop between the statements that holds the transaction open until the marker file appears.'
+        - 'A session is confirmed in place when the activity view reports it as idle in transaction, and a waiter is confirmed blocked when pg_blocking_pids returns something for it.'
+        - 'The two error sentences are easiest to pull out of the combined output with grep for the exact phrase.'
+      checks:
+        - name: The waiter is active and waiting on a transaction
+          run: cd /home/learner/lab/exam-locking/one && test -s wait.txt && cat wait.txt
+          expect: |
+            Lock|transactionid
+        - name: Four rows are visible to a skipping select, and the earliest free one is the second
+          run: cd /home/learner/lab/exam-locking/one && test -s skip.txt && cat skip.txt
+          expect: |
+            4
+            2
+        - name: One form refuses at once and the other gives up after its limit
+          run: cd /home/learner/lab/exam-locking/one && test -s refused.txt && cat refused.txt
+          expect: |
+            could not obtain lock on row
+            canceling statement due to lock timeout
+        - name: The waiter's increment landed once the holder let go
+          run: cd /home/learner/lab/exam-locking/one && test -s after.txt && cat after.txt
+          expect: |
+            1|2
+      solution: |
+        cd /home/learner/lab/exam-locking/one
+        rm -f release
+        ( { printf "begin;\nselect n from xl_a where id = 1 for update;\n"; while [ ! -f release ]; do sleep 0.1; done; printf "rollback;\n"; } | PGAPPNAME=holder psql -q > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name = 'holder' and state = 'idle in transaction'")" = "1" ]; do sleep 0.1; done
+        ( PGAPPNAME=w1 psql -q -c "update xl_a set n = n + 1 where id = 1" > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name like 'w%' and cardinality(pg_blocking_pids(pid)) > 0")" = "1" ]; do sleep 0.1; done
+        psql -tA -F'|' -c "select wait_event_type, wait_event from pg_stat_activity where application_name = 'w1'" > wait.txt
+        psql -q -tAc "select count(*) from (select id from xl_a for update skip locked) s" > skip.txt
+        psql -q -tAc "select id from xl_a order by id limit 1 for update skip locked" >> skip.txt
+        psql -q -tAc "select id from xl_a where id = 1 for update nowait" 2>&1 | grep -o "could not obtain lock on row" > refused.txt
+        psql -q -tAc "set lock_timeout = '300ms'; update xl_a set n = n + 1 where id = 1" 2>&1 | grep -o "canceling statement due to lock timeout" >> refused.txt
+        touch release
+        wait
+        psql -tA -F'|' -c "select id, n from xl_a where id = 1" > after.txt
+    - id: p-the-mode-and-the-queue-behind-it
+      title: Which mode each statement takes, and the queue one migration makes
+      goal: |
+        Work in `/home/learner/lab/exam-locking/two`. The table `xl_b (id int primary key, n int)` holds five rows.
+
+        Record in `modes.txt` four lines, one per statement, naming the lock each one takes on the table itself. In order, a plain count of the rows, an update of one row, a locking select of one row, and adding a column. Each statement belongs in its own transaction that is rolled back afterwards, and each line is the mode as the lock view spells it, for this session only.
+
+        Then build the queue that takes a site down. Start a background reader that counts the rows inside a transaction and holds it open until a file called `release` appears, and confirm it is idle in its transaction. Start a background migration named `migration` that adds a column called `note`, and wait until it is blocked. Then start a second background reader named `reader2` that counts the rows, and wait until it too is blocked.
+
+        Record in `queue.txt` one line of `mode|granted` per ungranted lock on that table, ordered by the mode.
+
+        Record in `root.txt` the application name of the session that is blocking somebody and is itself blocked by nobody.
+
+        Finally release the reader, wait for everything to finish, and record in `done.txt` one line of `column|blocked`, where the first field is how many columns called `note` the table now has and the second is how many sessions are still blocked.
+      folder: /home/learner/lab/exam-locking/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-locking/two
+        rm -f /home/learner/lab/exam-locking/two/*.txt /home/learner/lab/exam-locking/two/release
+        psql -q -c "drop table if exists xl_b" 2>/dev/null
+        psql -q -c "create table xl_b (id int primary key, n int)" -c "insert into xl_b select g, g from generate_series(1, 5) g"
+      hints:
+        - 'Several statements in one -c share a transaction, so a begin, the statement, the lock query and a rollback fit in one string, and the last line of its output is the mode.'
+        - 'Restrict the lock query to this session with pg_backend_pid, and to this table by casting its name to regclass.'
+        - 'The root of a chain is found by expanding every blocked session''s blockers and keeping the ones whose own blocker list is empty.'
+      checks:
+        - name: Four statements, four modes, weakest to strongest and back
+          run: cd /home/learner/lab/exam-locking/two && test -s modes.txt && cat modes.txt
+          expect: |
+            AccessShareLock
+            RowExclusiveLock
+            RowShareLock
+            AccessExclusiveLock
+        - name: The migration and the reader behind it are both waiting
+          run: cd /home/learner/lab/exam-locking/two && test -s queue.txt && cat queue.txt
+          expect: |
+            AccessExclusiveLock|f
+            AccessShareLock|f
+        - name: The session at fault is the idle reader
+          run: cd /home/learner/lab/exam-locking/two && test -s root.txt && cat root.txt
+          expect: |
+            reader1
+        - name: The column arrived and nobody is waiting any more
+          run: cd /home/learner/lab/exam-locking/two && test -s done.txt && cat done.txt
+          expect: |
+            1|0
+      solution: |
+        cd /home/learner/lab/exam-locking/two
+        psql -q -tAc "begin; select count(*) from xl_b; select mode from pg_locks where relation = 'xl_b'::regclass and pid = pg_backend_pid(); rollback;" | tail -1 > modes.txt
+        psql -q -tAc "begin; update xl_b set n = n where id = 1; select mode from pg_locks where relation = 'xl_b'::regclass and pid = pg_backend_pid(); rollback;" | tail -1 >> modes.txt
+        psql -q -tAc "begin; select n from xl_b where id = 1 for update; select mode from pg_locks where relation = 'xl_b'::regclass and pid = pg_backend_pid(); rollback;" | tail -1 >> modes.txt
+        psql -q -tAc "begin; alter table xl_b add column note text; select mode from pg_locks where relation = 'xl_b'::regclass and pid = pg_backend_pid(); rollback;" | tail -1 >> modes.txt
+        rm -f release
+        ( { printf "begin;\nselect count(*) from xl_b;\n"; while [ ! -f release ]; do sleep 0.1; done; printf "commit;\n"; } | PGAPPNAME=reader1 psql -q > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name = 'reader1' and state = 'idle in transaction'")" = "1" ]; do sleep 0.1; done
+        ( PGAPPNAME=migration psql -q -c "alter table xl_b add column note text" > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name = 'migration' and cardinality(pg_blocking_pids(pid)) > 0")" = "1" ]; do sleep 0.1; done
+        ( PGAPPNAME=reader2 psql -q -c "select count(*) from xl_b" > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name = 'reader2' and cardinality(pg_blocking_pids(pid)) > 0")" = "1" ]; do sleep 0.1; done
+        psql -tA -F'|' -c "select mode, granted from pg_locks where relation = 'xl_b'::regclass and not granted order by mode" > queue.txt
+        psql -tAc "select distinct b.application_name from pg_stat_activity a cross join lateral unnest(pg_blocking_pids(a.pid)) bp join pg_stat_activity b on b.pid = bp where cardinality(pg_blocking_pids(b.pid)) = 0" > root.txt
+        touch release
+        wait
+        psql -tA -F'|' -c "select (select count(*) from information_schema.columns where table_name = 'xl_b' and column_name = 'note'), (select count(*) from pg_stat_activity where cardinality(pg_blocking_pids(pid)) > 0)" > done.txt
+    - id: p-the-cycle-and-the-number-nobody-interprets
+      title: A cycle the server breaks, and a lock on a number
+      goal: |
+        Work in `/home/learner/lab/exam-locking/three`. The table `xl_c (id int primary key, n int)` holds two rows whose column equals their identity.
+
+        Record the current deadlock count for this database somewhere, then provoke a deadlock. Start two background sessions, one that increments the row with id one and one that increments the row with id two, each holding its transaction open until a file called `cross` appears and then incrementing the other row and committing. Wait until both sessions are holding a write before creating that file, or there is no cycle to find.
+
+        Record in `dead.txt` the part of the error that names what happened, taken from the output of both sessions so that the file proves exactly one of them was chosen.
+
+        Then record in `count.txt` two lines, the first being how much the deadlock count went up by, read after waiting for it to move rather than straight away, and the second one line of `n1|n2` for the two rows, showing what survived.
+
+        Then record in `adv.txt` five lines about locks on the number forty-two, all from this session's own rows in the lock view. The first is how many advisory locks remain after a transaction that took the transaction-level form commits. The second is how many remain after a transaction that took the session-level form rolls back. The last three are what three successive release calls return after the same session-level key was taken twice.
+
+        Finally start a background session that takes the session-level lock on the number seven and holds it until a file called `release` appears, confirm it holds it, and record in `try.txt` three lines, being what the try form returns for the same number, what it returns for the two-integer form of one and seven, and what the shared try form returns for the same number.
+      folder: /home/learner/lab/exam-locking/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-locking/three
+        rm -f /home/learner/lab/exam-locking/three/*.txt /home/learner/lab/exam-locking/three/*.out
+        rm -f /home/learner/lab/exam-locking/three/cross /home/learner/lab/exam-locking/three/release
+        psql -q -c "drop table if exists xl_c" 2>/dev/null
+        psql -q -c "create table xl_c (id int primary key, n int)" -c "insert into xl_c select g, g from generate_series(1, 2) g"
+      hints:
+        - 'A session that has written a row holds an exclusive lock on its own transaction identifier, so waiting until two such locks exist is how you know both sessions are in position.'
+        - 'The deadlock count lives in the per-database statistics and arrives a moment late, so poll until it differs from what you recorded.'
+        - 'A function returning void prints an empty line, so the useful answers are at the end of the output and tail is the easiest way to keep them.'
+      checks:
+        - name: Exactly one session was the victim
+          run: cd /home/learner/lab/exam-locking/three && test -s dead.txt && cat dead.txt
+          expect: |
+            deadlock detected
+        - name: One deadlock, and one increment each survived
+          run: cd /home/learner/lab/exam-locking/three && test -s count.txt && cat count.txt
+          expect: |
+            1
+            2|3
+        - name: The two lifetimes, and the key that was taken twice
+          run: cd /home/learner/lab/exam-locking/three && test -s adv.txt && cat adv.txt
+          expect: |
+            0
+            1
+            t
+            t
+            f
+        - name: Refused, allowed, refused
+          run: cd /home/learner/lab/exam-locking/three && test -s try.txt && cat try.txt
+          expect: |
+            f
+            t
+            f
+      solution: |
+        cd /home/learner/lab/exam-locking/three
+        psql -tAc "select deadlocks from pg_stat_database where datname = current_database()" > base.txt
+        rm -f cross
+        ( { printf "begin;\nupdate xl_c set n = n + 1 where id = 1;\n"; while [ ! -f cross ]; do sleep 0.1; done; printf "update xl_c set n = n + 1 where id = 2;\ncommit;\n"; } | PGAPPNAME=sa psql -q > a.out 2>&1 ) &
+        ( { printf "begin;\nupdate xl_c set n = n + 1 where id = 2;\n"; while [ ! -f cross ]; do sleep 0.1; done; printf "update xl_c set n = n + 1 where id = 1;\ncommit;\n"; } | PGAPPNAME=sb psql -q > b.out 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_locks l join pg_stat_activity a using (pid) where a.application_name in ('sa', 'sb') and l.locktype = 'transactionid' and l.mode = 'ExclusiveLock'")" = "2" ]; do sleep 0.1; done
+        touch cross
+        wait
+        grep -h -o "deadlock detected" a.out b.out > dead.txt
+        until [ "$(psql -tAc "select deadlocks from pg_stat_database where datname = current_database()")" != "$(cat base.txt)" ]; do sleep 0.2; done
+        psql -tAc "select deadlocks - $(cat base.txt) from pg_stat_database where datname = current_database()" > count.txt
+        psql -tA -F'|' -c "select (select n from xl_c where id = 1), (select n from xl_c where id = 2)" >> count.txt
+        psql -q -tAc "begin; select pg_advisory_xact_lock(42); commit; select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()" | tail -1 > adv.txt
+        psql -q -tAc "begin; select pg_advisory_lock(42); rollback; select count(*) from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()" | tail -1 >> adv.txt
+        psql -q -tAc "select pg_advisory_lock(42); select pg_advisory_lock(42); select pg_advisory_unlock(42); select pg_advisory_unlock(42); select pg_advisory_unlock(42)" 2>/dev/null | tail -3 >> adv.txt
+        rm -f release
+        ( { printf "select pg_advisory_lock(7);\n"; while [ ! -f release ]; do sleep 0.1; done; } | PGAPPNAME=advholder psql -q > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_locks l join pg_stat_activity a using (pid) where a.application_name = 'advholder' and l.locktype = 'advisory'")" = "1" ]; do sleep 0.1; done
+        psql -q -tAc "select pg_try_advisory_lock(7)" > try.txt
+        psql -q -tAc "select pg_try_advisory_lock(1, 7)" >> try.txt
+        psql -q -tAc "select pg_try_advisory_lock_shared(7)" >> try.txt
+        touch release
+        wait
+    - id: p-the-queue-the-counter-and-the-wake-up
+      title: Three workers, one counter row, and what arrives
+      goal: |
+        Work in `/home/learner/lab/exam-locking/four`. The table `xl_d` is a queue of twenty-four ready jobs with an identity, a state, an earliest time and an attempt counter, and it has a partial index called `xl_d_ready` on the claim order. The table `xl_e (id int primary key, n int)` holds one row whose column is zero.
+
+        Record in `plan.txt` how many lines of the claim's plan name that index. The claim is an update that marks one job done and counts the attempt, taking its row from a locking subquery that skips locked rows, orders by the earliest time and the identity, and asks for one row.
+
+        Then run three background workers, each claiming eight jobs in a loop and appending every identity it got to a file of its own. Record in `claim.txt` two lines, the first being one line of `done|retried` from the table, where the second field counts the jobs whose attempt counter is anything other than one, and the second being one line of `jobs|workers`, where the first field is how many distinct identities were claimed in total and the second how many of the three files have anything in them.
+
+        Then measure the counter twice. First start two background sessions that each read the row inside a transaction and wait for a file called `go` before writing the value one and committing, confirm both are idle in their transactions, and record what the counter says afterwards. Then set the column back to zero and run two background sessions that each add one to the row with the arithmetic in the statement, and record what the counter says this time, so `counter.txt` holds two lines.
+
+        Finally record in `notify.txt` two lines, being how many notifications a session hears when it listens to a channel and then sends three identical notifications inside one transaction, and how many it hears when it sends the same three with no transaction around them. Feed those statements to psql on its standard input rather than in one command string, since statements in one string share a transaction.
+      folder: /home/learner/lab/exam-locking/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-locking/four
+        rm -f /home/learner/lab/exam-locking/four/*.txt /home/learner/lab/exam-locking/four/*.out
+        rm -f /home/learner/lab/exam-locking/four/go
+        psql -q -c "drop table if exists xl_d" -c "drop table if exists xl_e" 2>/dev/null
+        psql -q -c "create table xl_d (id bigserial primary key, state text not null default 'ready', run_after timestamptz not null default now(), attempts int not null default 0)" -c "create index xl_d_ready on xl_d (run_after, id) where state = 'ready'" -c "insert into xl_d (state) select 'ready' from generate_series(1, 24)"
+        psql -q -c "create table xl_e (id int primary key, n int)" -c "insert into xl_e values (1, 0)"
+      hints:
+        - 'A worker loop is a counter and a while in a subshell put in the background, with the claim appending its output to a file named after the worker.'
+        - 'The lost update needs both sessions to have read before either writes, so hold both transactions open until a marker file appears and only then let them write.'
+        - 'Three notifications inside one transaction collapse because the channel and payload are identical, and the same three outside one do not.'
+      checks:
+        - name: The claim uses the partial index
+          run: cd /home/learner/lab/exam-locking/four && test -s plan.txt && cat plan.txt
+          expect: |
+            1
+        - name: Every job done once, and all three workers got work
+          run: cd /home/learner/lab/exam-locking/four && test -s claim.txt && cat claim.txt
+          expect: |
+            24|0
+            24|3
+        - name: The read and the write lose one, the arithmetic in the statement does not
+          run: cd /home/learner/lab/exam-locking/four && test -s counter.txt && cat counter.txt
+          expect: |
+            1
+            2
+        - name: Collapsed inside one transaction, not across three
+          run: cd /home/learner/lab/exam-locking/four && test -s notify.txt && cat notify.txt
+          expect: |
+            1
+            3
+      solution: |
+        cd /home/learner/lab/exam-locking/four
+        psql -q -tAc "explain (costs off) update xl_d set state = 'done', attempts = attempts + 1 where id = (select id from xl_d where state = 'ready' and run_after <= now() order by run_after, id limit 1 for update skip locked) returning id" > plan.out
+        grep -c "xl_d_ready" plan.out > plan.txt
+        for w in 1 2 3; do ( i=0; while [ $i -lt 8 ]; do psql -q -tAc "update xl_d set state = 'done', attempts = attempts + 1 where id = (select id from xl_d where state = 'ready' and run_after <= now() order by run_after, id limit 1 for update skip locked) returning id" >> claims-$w.out; i=$((i + 1)); done ) & done
+        wait
+        psql -tA -F'|' -c "select count(*) filter (where state = 'done'), count(*) filter (where attempts <> 1) from xl_d" > claim.txt
+        printf '%s|%s\n' "$(cat claims-1.out claims-2.out claims-3.out | sort -u | grep -c .)" "$(grep -l . claims-1.out claims-2.out claims-3.out | grep -c .)" >> claim.txt
+        rm -f go
+        ( { printf "begin;\nselect n from xl_e where id = 1;\n"; while [ ! -f go ]; do sleep 0.1; done; printf "update xl_e set n = 1 where id = 1;\ncommit;\n"; } | PGAPPNAME=c1 psql -q > /dev/null 2>&1 ) &
+        ( { printf "begin;\nselect n from xl_e where id = 1;\n"; while [ ! -f go ]; do sleep 0.1; done; printf "update xl_e set n = 1 where id = 1;\ncommit;\n"; } | PGAPPNAME=c2 psql -q > /dev/null 2>&1 ) &
+        until [ "$(psql -tAc "select count(*) from pg_stat_activity where application_name in ('c1', 'c2') and state = 'idle in transaction'")" = "2" ]; do sleep 0.1; done
+        touch go
+        wait
+        psql -tAc "select n from xl_e where id = 1" > counter.txt
+        psql -q -c "update xl_e set n = 0 where id = 1"
+        ( PGAPPNAME=c3 psql -q -c "update xl_e set n = n + 1 where id = 1" > /dev/null 2>&1 ) &
+        ( PGAPPNAME=c4 psql -q -c "update xl_e set n = n + 1 where id = 1" > /dev/null 2>&1 ) &
+        wait
+        psql -tAc "select n from xl_e where id = 1" >> counter.txt
+        printf "listen ch;\nbegin;\nnotify ch, 'p';\nnotify ch, 'p';\nnotify ch, 'p';\ncommit;\nselect 1;\n" | psql -q -tA 2>&1 | grep -c "Asynchronous" > notify.txt
+        printf "listen ch;\nnotify ch, 'p';\nnotify ch, 'p';\nnotify ch, 'p';\nselect 1;\n" | psql -q -tA 2>&1 | grep -c "Asynchronous" >> notify.txt

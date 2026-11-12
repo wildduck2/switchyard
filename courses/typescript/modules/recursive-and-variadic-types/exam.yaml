@@ -1,0 +1,324 @@
+id: recursive-and-variadic-types-exam
+title: "Exam: [[recursive-and-variadic-types]]"
+intro: |
+  Six lessons on types that fold back on themselves and tuples whose shape
+  varies. A type alias may mention its own name, so one definition can model
+  arbitrarily nested data — JSON, a tree — by describing a node and letting
+  the self-reference cover every level below it. The same recursion drives
+  computation through a conditional type, counting or building a tuple until
+  a base case stops it, but the compiler caps how deep it will go: a
+  tail-recursive type, whose recursive call is the whole branch, reaches the
+  high hundreds, while wrapping that call in more type gives up near fifty,
+  and crossing the cap is the `TS2589` error.
+
+  The second half is tuples. `[...A, ...B]` spreads one tuple type into
+  another, so a `Concat` type or a `concat` function computes an exact result
+  tuple; a spread may sit between fixed elements, as in `[start, ...T, end]`.
+  A tuple position can carry a label, and when a labeled tuple types a
+  function's rest parameter the call is checked slot by slot, count included.
+  Because a parameter list *is* a tuple, a type-safe `apply` can capture it,
+  take a matching tuple of values, and spread it into the call — and the
+  capstone combines a variadic tuple, a recursive conditional type, and
+  `infer` into a `pipe` that computes its own output type.
+
+  The questions ask you to predict a computed tuple, read the recursion-depth
+  rule, and reason about what a label does and what the pipe does and does not
+  check. The practical gives you a sandbox to build a small variadic toolkit
+  and prove the types it derives describe real values.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-rva-recursive-alias
+    question: "What makes a type alias recursive?"
+    options:
+      - text: "Its definition mentions its own name, so one type describes a structure nested to any depth"
+        correct: true
+      - "It is declared with the `recursive` keyword"
+      - "It takes a type parameter"
+      - "It is defined with `interface` instead of `type`"
+    explain: "A recursive type alias refers to itself. `type Json = ... | Json[] | { [k: string]: Json }` reuses `Json` inside its own definition, so a single type covers every level of nesting."
+  - id: e-rva-json-model
+    question: "`type Json = string | number | boolean | null | Json[] | { [key: string]: Json }` models what?"
+    options:
+      - text: "Any value that is valid JSON, nested to any depth"
+        correct: true
+      - "Only flat objects with string values"
+      - "Only arrays of numbers"
+      - "A single JSON primitive, never a nested one"
+    explain: "The four primitives cover the leaves; `Json[]` and `{ [key: string]: Json }` cover arrays and objects whose contents are themselves `Json`. The self-reference makes arbitrary nesting type-check."
+  - id: e-rva-tree-children
+    question: "In `type Tree<T> = { value: T; children: Tree<T>[] }`, what is the type of `children`?"
+    options:
+      - text: "An array of `Tree<T>` — each child is another node of the same shape"
+        correct: true
+      - "An array of `T`"
+      - "A single `Tree<T>`"
+      - "An array of `unknown`"
+    explain: "`children: Tree<T>[]` makes each child a full `Tree<T>` node, so the structure recurses: every node holds a value and a list of same-shaped children."
+  - id: e-rva-ts2589
+    question: "What does `TS2589: Type instantiation is excessively deep and possibly infinite` mean?"
+    options:
+      - text: "A recursive type recursed past the compiler's depth cap, a guard against a type that might never terminate"
+        correct: true
+      - "The type has a syntax error"
+      - "The program will crash at runtime"
+      - "The type is correct but will be slow at runtime"
+    explain: "`TS2589` is a safety limit. A conditional type that nests too deeply is stopped, because the compiler cannot distinguish a very deep recursion from an infinite one. It is a compile-time guard, not a runtime error."
+  - id: e-rva-tail-call
+    question: "Why does a tail-recursive `Repeat` reach roughly 1000 levels while a version that wraps the recursive call in `[T, ...Recur]` stops near 50?"
+    options:
+      - text: "In the tail-recursive one the recursive call is the entire branch; wrapping it in a tuple forfeits tail-recursion elimination"
+        correct: true
+      - "The tail-recursive version uses shorter type-parameter names"
+      - "The wrapped version has a syntax error"
+      - "The tail-recursive version runs at runtime and the other does not"
+    explain: "Tail-recursion elimination applies only when the recursive reference is the whole branch, with nothing around it. That earns the high cap; wrapping the call in `[T, ...]` makes each step nest, so the limit arrives far sooner."
+  - id: e-rva-deeper
+    question: "How do you shape a recursive type so it can recurse further before hitting the cap?"
+    options:
+      - text: "Thread the growing result through an accumulator type parameter and return it at the base case, so the recursive call is a tail call"
+        correct: true
+      - "Add more type parameters with no base case"
+      - "Wrap each recursive call in a tuple to save the intermediate result"
+      - "There is no way to change how deep a type recurses"
+    explain: "Accumulator-passing makes the recursive call the whole branch — a tail call — which the compiler optimises. Building the result up around each call on the way out is the non-tail shape that bails early."
+  - id: e-rva-concat-eval
+    question: "What does `Concat<[1, 2], [3, 4]>` evaluate to, where `type Concat<A, B> = [...A, ...B]`?"
+    options:
+      - text: "The tuple type `[1, 2, 3, 4]`"
+        correct: true
+      - "The union `1 | 2 | 3 | 4`"
+      - "`number[]`"
+      - "`[[1, 2], [3, 4]]`"
+    explain: "`[...A, ...B]` spreads both tuples' elements in order into one tuple. With `A = [1, 2]` and `B = [3, 4]` the result is `[1, 2, 3, 4]`, every position known."
+  - id: e-rva-valid-tuple
+    question: "Which tuple type is valid?"
+    options:
+      - text: "`[first: string, ...rest: number[], last: boolean]` — fixed elements around one variable-length spread"
+        correct: true
+      - "`[...a: number[], ...b: string[]]` — two variable-length spreads in one tuple"
+      - "A tuple may not contain a spread at all"
+      - "Only a spread at the very end is allowed"
+    explain: "A tuple may place one variable-length spread between fixed elements, so `[first, ...rest, last]` is fine. Two open-ended spreads in one tuple are rejected because the boundary between them is undefined."
+  - id: e-rva-as-const
+    question: "Why pass `as const` to `concat([1, 2] as const, [3, 4] as const)` when `concat` returns `[...A, ...B]`?"
+    options:
+      - text: "So `A` and `B` are inferred as the narrow tuple types, making the result a precise tuple rather than a wide array"
+        correct: true
+      - "`as const` is required for any generic call"
+      - "Without it the program throws at runtime"
+      - "It converts the arrays to strings"
+    explain: "Without `as const`, the arguments infer as `number[]`, so the result widens to `number[]`. `as const` gives narrow tuple types, so `[...A, ...B]` is the exact element-by-element tuple."
+  - id: e-rva-surround
+    question: "What does `Surround<[1, 2, 3]>` evaluate to, where `type Surround<T extends readonly unknown[]> = [start: true, ...T, end: false]`?"
+    options:
+      - text: "`[true, 1, 2, 3, false]` — the fixed ends around the spread middle"
+        correct: true
+      - "`[1, 2, 3]` — the labels and fixed ends are dropped"
+      - "`[true, false]`"
+      - "`true | 1 | 2 | 3 | false`"
+    explain: "The fixed `true` comes first, then the three spread elements of `T`, then the fixed `false`. The `start:` and `end:` labels name positions but do not change the type."
+  - id: e-rva-label-does
+    question: "What does the label in `[start: number, end: number]` do?"
+    options:
+      - text: "Documents each position and names the argument when the tuple types a rest parameter; it does not change the type"
+        correct: true
+      - "Adds `start` and `end` properties to the value at runtime"
+      - "Makes the elements optional"
+      - "Makes the tuple read-only"
+    explain: "A label is pure annotation. `[start: number, end: number]` is the same type as `[number, number]`; it documents intent and supplies argument names in tooling, with no runtime property and no effect on assignability."
+  - id: e-rva-arity
+    question: "Why is `draw(2, 5)` an error when `draw` is declared `(...args: [x: number, y: number, label: string])`?"
+    options:
+      - text: "The tuple has three fixed elements, so the function requires exactly three arguments"
+        correct: true
+      - "Rest parameters accept any number of arguments, so it should be allowed"
+      - "The arguments are the wrong types"
+      - "`draw` must be called with an array, not separate arguments"
+    explain: "A rest parameter typed as a three-element tuple fixes the arity at three. The compiler reports `TS2554: Expected 3 arguments, but got 2`. Count is checked along with the element types."
+  - id: e-rva-labels-runtime
+    question: "At runtime, what is a value of type `[start: number, end: number]`?"
+    options:
+      - text: "A plain array of two numbers; the labels are erased with the rest of the types"
+        correct: true
+      - "An object `{ start, end }`"
+      - "A Map keyed by `start` and `end`"
+      - "A string of the two numbers"
+    explain: "Labels live only in the type system. `[3, 10]` of this type is just the array `[3, 10]` at runtime; `JSON.stringify` of it is `[3,10]`, not `{\"start\":3,\"end\":10}`."
+  - id: e-rva-apply-infer
+    question: "In `apply(area, [4, 5])` with `apply<Args extends readonly unknown[], R>(fn: (...args: Args) => R, args: Args): R`, what are `Args` and `R` inferred as?"
+    options:
+      - text: "`Args = [number, number]` and `R = number`, both read from `area`'s signature"
+        correct: true
+      - "`Args = unknown[]` and `R = unknown`"
+      - "`Args = number` and `R = number`"
+      - "`Args = [4, 5]` and `R = 20`"
+    explain: "`Args` is inferred from `area`'s parameter list `[number, number]` and `R` from its return type `number`; the tuple `[4, 5]` is then checked against `Args`. Inference comes from the function's type, not the literal values."
+  - id: e-rva-apply-why-tuple
+    question: "Why type the second parameter of `apply` as `args: Args` rather than `args: unknown[]`?"
+    options:
+      - text: "So the argument tuple is checked position by position against the function's parameters"
+        correct: true
+      - "Because `unknown[]` cannot be spread"
+      - "To make the call faster at runtime"
+      - "Because a function cannot take an array parameter"
+    explain: "Binding `args` to the same `Args` that types `fn`'s parameters ties the two together: the values must match the parameter list element by element. `unknown[]` would accept any array and lose that checking."
+  - id: e-rva-apply-bad
+    question: "What happens with `apply(area, [4, \"five\"])` when `area` is `(width: number, height: number) => number`?"
+    options:
+      - text: "A type error: `string` is not assignable to `number`, because the second element fails the second parameter"
+        correct: true
+      - "It compiles and prints `NaN`"
+      - "It compiles because the tuple length is right"
+      - "`\"five\"` is coerced to a number"
+    explain: "The argument tuple is matched position by position against the parameters. `\"five\"` in the second slot violates the `number` parameter, so the compiler reports `Type 'string' is not assignable to type 'number'`."
+  - id: e-rva-param-list-tuple
+    question: "To the type system, what is a function's parameter list?"
+    options:
+      - text: "A tuple type, which a generic helper can capture, match and spread"
+        correct: true
+      - "An object type keyed by parameter name"
+      - "A union of the parameter types"
+      - "Always `any[]`"
+    explain: "The parameters of `(width: number, height: number) => number` are the tuple `[width: number, height: number]`. Because it is a tuple, a generic function can bind it to a type parameter and spread a matching tuple of values into the call."
+  - id: e-rva-pipe-infer
+    question: "In the pipe's `PipeResult`, the pattern `Fns extends readonly [(arg: In) => infer Out, ...infer Rest] ? PipeResult<Out, Rest> : In`, what does `infer Out` capture?"
+    options:
+      - text: "The return type of the first remaining function, which becomes the next stage's input"
+        correct: true
+      - "The argument type of the first function"
+      - "The whole function tuple"
+      - "The count of remaining functions"
+    explain: "`infer Out` binds the current first function's return type. The recursion feeds that `Out` in as the new `In`, so each stage's output becomes the next stage's input — mirroring the runtime flow."
+  - id: e-rva-pipe-base
+    question: "What is the base case of `PipeResult` — the `: In` branch?"
+    options:
+      - text: "When no functions remain, the result is the current `In`, which is the type after the last function ran"
+        correct: true
+      - "When the first function returns `never`"
+      - "When `In` is `any`"
+      - "There is no base case; it recurses forever"
+    explain: "When `Fns` no longer matches `[firstFn, ...rest]` — the tuple is empty — the conditional takes `: In` and returns the accumulated input, which has been updated at every step into the final output type."
+  - id: e-rva-pipe-limit
+    question: "Does the simple `pipe` in the lesson catch a type mismatch between adjacent stages — stage 2 expecting a `string` while stage 1 returns a `number`?"
+    options:
+      - text: "No — the pattern stops matching, the recursion ends early, and you get a possibly-wrong result type with no error"
+        correct: true
+      - "Yes — it reports a mismatch at the offending stage"
+      - "Yes — it refuses to compile the whole file"
+      - "It coerces the value so the mismatch never matters"
+    explain: "`(arg: In) => infer Out` simply fails to match when the stage's input does not fit the prior output, so the walk truncates and returns the current `In`. Enforcing stage compatibility needs a more elaborate type; this version computes the output of a well-formed chain."
+  - id: e-rva-pipe-runtime
+    question: "At runtime, how does the `pipe` function apply its functions?"
+    options:
+      - text: "A single `reduce` that calls each function on the accumulated value, left to right"
+        correct: true
+      - "It calls them in reverse order"
+      - "It runs them all on the original input and sums the results"
+      - "It only calls the first and last functions"
+    explain: "`fns.reduce((acc, fn) => fn(acc), input)` starts from `input` and applies each function in turn to the running accumulator, so the value threads through the chain left to right."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing. You will assemble a small variadic toolkit — a `concat`
+    that joins two tuples, a type-safe `apply` that spreads an argument tuple
+    into a call, and a `pipe` whose output type a recursive conditional type
+    computes — and prove each one produces the right value. The grader checks
+    that it type-checks under strict and prints the expected lines.
+  tasks:
+    - id: p-rva-variadic-kit
+      title: A variadic toolkit
+      goal: |
+        Work in `~/lab/exam-recursive-and-variadic-types`. Write `kit.ts` with:
+
+        - `function concat<A extends readonly unknown[], B extends readonly unknown[]>(a: A, b: B): [...A, ...B]` returning `[...a, ...b]`,
+        - `function apply<Args extends readonly unknown[], R>(fn: (...args: Args) => R, args: Args): R` returning `fn(...args)`,
+        - `type Fn = (arg: any) => any`,
+        - `type PipeResult<In, Fns extends readonly Fn[]> = Fns extends readonly [(arg: In) => infer Out, ...infer Rest extends readonly Fn[]] ? PipeResult<Out, Rest> : In`,
+        - `function pipe<In, Fns extends readonly Fn[]>(input: In, ...fns: Fns): PipeResult<In, Fns>` returning `fns.reduce((acc, fn) => fn(acc), input) as PipeResult<In, Fns>`,
+        - `const joined = concat([1, 2] as const, [3] as const)`,
+        - `const sum = apply((a: number, b: number) => a + b, [10, 5])`,
+        - `const piped = pipe("switchyard", (s: string) => s.length, (n: number) => n * 2)`.
+
+        Then print the three values:
+
+        ```
+        console.log(joined)
+        console.log(sum)
+        console.log(piped)
+        ```
+
+        The file must type-check under `strict`, and the output must be exactly:
+
+        ```
+        [ 1, 2, 3 ]
+        15
+        20
+        ```
+      folder: /home/learner/lab/exam-recursive-and-variadic-types
+      setup: |
+        mkdir -p /home/learner/lab/exam-recursive-and-variadic-types
+      hints:
+        - 'Both `concat` and `apply` spread: `[...a, ...b]` and `fn(...args)`.'
+        - '`PipeResult` recurses with `infer Out` as the new input and `infer Rest` as the remaining functions; constrain the rest with `extends readonly Fn[]`.'
+        - 'Pass the `concat` arguments `as const` so `joined` is the precise tuple `[1, 2, 3]`.'
+      checks:
+        - name: The file type-checks cleanly under strict
+          run: cd /home/learner/lab/exam-recursive-and-variadic-types && tsc --noEmit --strict kit.ts && echo clean
+          expect: clean
+        - name: It spreads tuples and derives the pipe result type
+          run: cd /home/learner/lab/exam-recursive-and-variadic-types && grep -q '\.\.\.a, \.\.\.b' kit.ts && grep -q 'fn(\.\.\.args)' kit.ts && grep -q 'PipeResult<Out, Rest>' kit.ts && echo ok
+          expect: ok
+        - name: Running it produces the three values
+          run: cd /home/learner/lab/exam-recursive-and-variadic-types && node kit.ts
+          expect: |
+            [ 1, 2, 3 ]
+            15
+            20
+      solution: |
+        mkdir -p ~/lab/exam-recursive-and-variadic-types
+        cd ~/lab/exam-recursive-and-variadic-types
+        cat > kit.ts <<'EOF'
+        function concat<A extends readonly unknown[], B extends readonly unknown[]>(
+          a: A,
+          b: B,
+        ): [...A, ...B] {
+          return [...a, ...b]
+        }
+
+        function apply<Args extends readonly unknown[], R>(
+          fn: (...args: Args) => R,
+          args: Args,
+        ): R {
+          return fn(...args)
+        }
+
+        type Fn = (arg: any) => any
+
+        type PipeResult<In, Fns extends readonly Fn[]> =
+          Fns extends readonly [(arg: In) => infer Out, ...infer Rest extends readonly Fn[]]
+            ? PipeResult<Out, Rest>
+            : In
+
+        function pipe<In, Fns extends readonly Fn[]>(
+          input: In,
+          ...fns: Fns
+        ): PipeResult<In, Fns> {
+          return fns.reduce((acc, fn) => fn(acc), input) as PipeResult<In, Fns>
+        }
+
+        const joined = concat([1, 2] as const, [3] as const)
+        const sum = apply((a: number, b: number) => a + b, [10, 5])
+        const piped = pipe(
+          "switchyard",
+          (s: string) => s.length,
+          (n: number) => n * 2,
+        )
+
+        console.log(joined)
+        console.log(sum)
+        console.log(piped)
+        EOF
+        tsc --noEmit --strict kit.ts
+        node kit.ts

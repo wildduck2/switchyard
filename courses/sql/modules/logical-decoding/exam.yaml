@@ -1,0 +1,2029 @@
+id: logical-decoding-exam
+title: "[[logical-decoding]] exam: the slot, the plugin, the stream, the position and the disk"
+intro: |
+  Questions on what logical decoding is and what the logical log level costs, on the two words that separate a peek from a get and on what a slot holds back while nobody reads it, on streaming a slot with pg_recvlogical and the two failure orders that make a feed at least once, on what an output plugin decides and what it silently drops, on streaming and two-phase decoding and the rule they both break, on replication origins and the position a rollback does not undo, and on the slot that filled the disk and the two settings that give up on it. Fifteen drawn per attempt.
+
+  The practical part asks you to read one slot with a peek and a get and prove that a rollback has still consumed, to stream a slot with pg_recvlogical and confirm it at a stopping point, to read one log through test_decoding and pgoutput and meet the two refusals pgoutput produces, and to attach a position to a transaction and watch a rollback record it anyway.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ld-what-it-is
+    question: "What is logical decoding, in one sentence?"
+    options:
+      - text: The server reading its own write-ahead log and turning it back into inserts, updates and deletes
+        correct: true
+      - The server writing a second log of row changes alongside the recovery log
+      - A trigger on every table that records what changed into a queue
+      - A background worker that compares two snapshots and reports the difference
+  - id: e-ld-why-plugin
+    question: "Why does logical decoding need an output plugin at all?"
+    options:
+      - text: The log was written for recovery, so something has to decide what the decoded changes look like
+        correct: true
+      - Because the log is encrypted and the plugin holds the key
+      - Because every consumer needs its own connection and the plugin provides it
+      - Because the server cannot read its own log without a loadable module
+  - id: e-ld-logical-level-insert
+    question: "What does the logical log level add to an ordinary insert, compared with the replica level?"
+    options:
+      - text: Nothing at all, since both levels wrote the same four records for the same row
+        correct: true
+      - A copy of the whole row in a second format
+      - One extra record naming the table
+      - A command identifier on every row version
+  - id: e-ld-logical-level-ddl
+    question: "What does the logical log level actually cost extra, and when?"
+    options:
+      - text: A new command id record for every catalog row a transaction changes and an invalidation record at commit, so data definition is what costs
+        correct: true
+      - A full page image for every row change, so ordinary writes cost double
+      - A copy of every index entry, so indexed tables cost more
+      - Nothing extra until a slot exists, after which every write costs more
+  - id: e-ld-ddl-cost-without-slot
+    question: "Does the extra cost of the logical log level depend on a slot existing?"
+    options:
+      - text: No. The records are written whether or not any slot exists
+        correct: true
+      - Yes, the server skips them until the first slot is created
+      - Yes, and the cost is per slot
+      - Only for temporary slots, which are not written to disk
+  - id: e-ld-physical-slot-columns
+    question: "What do the database and plugin columns say for a physical slot?"
+    options:
+      - text: Both are empty, because a physical slot has neither
+        correct: true
+      - The database is the one it was created in and the plugin is always pgoutput
+      - The database is template1 and the plugin is empty
+      - Both name the primary, since a physical slot belongs to the cluster
+  - id: e-ld-replica-level-refusal
+    question: "What happens when a logical slot is created on a cluster at the replica log level?"
+    options:
+      - text: It is refused in a single line that names the setting
+        correct: true
+      - It is created but reads as empty for ever
+      - It is created and the server raises the level automatically
+      - It is created as a physical slot instead
+  - id: e-ld-slot-one-database
+    question: "A logical slot was created in one database and a row was written in another database of the same cluster. What does the slot decode?"
+    options:
+      - text: Nothing at all, because a logical slot belongs to one database
+        correct: true
+      - The row change, since the log is cluster-wide
+      - An empty transaction naming the other database
+      - The row change with the table name qualified by the other database
+  - id: e-ld-wrong-database-read
+    question: "What happens when a logical slot is read from a database other than the one it belongs to?"
+    options:
+      - text: An error, rather than an empty result
+        correct: true
+      - An empty result, which is why the database column exists
+      - The changes of the other database, decoded normally
+      - A warning and then the changes, since the restriction is advisory
+  - id: e-ld-commit-order
+    question: "In what order do transactions reach a logical consumer?"
+    options:
+      - text: Commit order, rather than the order in which they started
+        correct: true
+      - The order in which they started, since that is the order of the log
+      - Transaction identifier order, which is the order they were numbered
+      - No defined order, since the reorder buffer is a hash table
+  - id: e-ld-rollback-produces
+    question: "What does a rolled back transaction produce in a logical stream?"
+    options:
+      - text: Nothing, which is the guarantee the reorder buffer exists to give
+        correct: true
+      - A begin and a rollback line with the changes in between
+      - The changes, with a flag on each saying they were abandoned
+      - An empty transaction wrapper
+  - id: e-ld-ddl-decodes
+    question: "What does a CREATE TABLE decode to?"
+    options:
+      - text: An empty transaction, because it writes plenty to the log and not one row change
+        correct: true
+      - A line holding the statement text
+      - A line per catalog row the statement wrote
+      - Nothing at all, not even a transaction wrapper
+  - id: e-ld-ddl-replication
+    question: "What follows from data definition decoding to an empty transaction?"
+    options:
+      - text: No logical feed and no subscription has ever replicated a schema change by itself
+        correct: true
+      - Schema changes are replicated but arrive after the data
+      - Schema changes are replicated only for tables in a publication
+      - Schema changes are replicated if the subscription was created with the right option
+  - id: e-ld-truncate-decoded
+    question: "Why is a truncate decoded when it names no row?"
+    options:
+      - text: A consumer that was not told would be left holding a copy of a table that has just been emptied
+        correct: true
+      - Because a truncate is internally a delete of every row
+      - Because a truncate writes a full page image of every page
+      - It is not decoded, which is why consumers have to poll for it
+  - id: e-ld-restart-position
+    question: "What does a slot's restart position hold back?"
+    options:
+      - text: The log from that position onwards, which stays on disk through every checkpoint until the slot moves
+        correct: true
+      - Vacuum on every table in the database
+      - The commit of any transaction that started before it
+      - Nothing, since it is only a bookmark for the reader
+  - id: e-ld-catalog-position
+    question: "What does a slot's catalog position hold back?"
+    options:
+      - text: Vacuum on catalog tables, and vacuum's own cutoff on a catalog table is that number exactly
+        correct: true
+      - Vacuum on the tables whose rows are being decoded
+      - Autovacuum on the whole cluster
+      - Nothing, because the catalog is never vacuumed
+  - id: e-ld-drop-releases
+    question: "What happens to both of those restraints when the slot is dropped?"
+    options:
+      - text: They stop immediately, and catalog rows vacuum had refused to touch are removable in the next run
+        correct: true
+      - They persist until the next checkpoint
+      - They persist until the cluster is restarted
+      - They persist, because the positions are recorded in the control file
+  - id: e-ld-spill-to-disk
+    question: "What happens to a transaction too large for the decoder's work memory?"
+    options:
+      - text: It is written to files under the slot's directory, and the slot's statistics count the transactions, the events and the bytes
+        correct: true
+      - The read fails with an out of memory error
+      - It is handed over in pieces whether the consumer asked for that or not
+      - It is skipped, and the slot records that it was skipped
+  - id: e-ld-spill-meaning
+    question: "What does a climbing spill count on a slot mean?"
+    options:
+      - text: A consumer is being fed from disk, because transactions are exceeding the decoder's work memory
+        correct: true
+      - The consumer is not reading fast enough and the log is filling
+      - The slot is about to be invalidated
+      - Checkpoints are happening too often
+  - id: e-ld-mysql-no-decoding
+    question: "Why is there no decoding step in MySQL?"
+    options:
+      - text: Its binary log is already row changes, so there is nothing to turn back into anything
+        correct: true
+      - Because its log is written by a plugin rather than by the server
+      - Because a replica decodes the log rather than the source
+      - Because its log holds only statement text, which needs no decoding
+  - id: e-ld-mysql-log-default
+    question: "Who pays for the MySQL binary log?"
+    options:
+      - text: Every server, because it is written by default whether anybody reads it or not
+        correct: true
+      - Only a server with at least one replica attached
+      - Only a server where a reader has registered a position
+      - Only a server with GTIDs turned on
+  - id: e-ld-mysql-ddl
+    question: "How does MySQL ship data definition, and what does that mean for a replica?"
+    options:
+      - text: As the statement text, so a column added on the source appears on the replica by itself
+        correct: true
+      - As a row change against the catalog, which the replica applies
+      - It does not, which is why replicas have to be rebuilt after a schema change
+      - As a comment in the log, which the replica ignores
+  - id: e-ld-postgres-ddl-contrast
+    question: "What does the same schema change do to a PostgreSQL subscription?"
+    options:
+      - text: It stops it, because the change was never replicated and the apply then fails
+        correct: true
+      - Nothing, because the subscriber applies the statement text
+      - Nothing, because the publisher converts it to row changes
+      - It is applied after a delay, once the subscriber notices
+  - id: e-ld-sqlite-changeset
+    question: "What is a SQLite changeset, and why is it the wrong shape for this module?"
+    options:
+      - text: It is the net difference between two states, so an insert followed by a delete leaves nothing in it
+        correct: true
+      - It is a copy of the whole database, so it is too large to stream
+      - It is a list of statements, so it cannot be applied to a different schema
+      - It holds only the new values, so it cannot be undone
+  - id: e-ld-stream-vs-net
+    question: "What does every consumer in this module want from its source?"
+    options:
+      - text: The stream of changes, in order, rather than the net difference between two states
+        correct: true
+      - The net difference, because it is smaller
+      - A snapshot, taken at the moment it connects
+      - The statement text, because it is portable
+  - id: e-ld-four-functions
+    question: "The four reading functions for a logical slot differ in how many ways?"
+    options:
+      - text: Two, whether they move the slot's position and whether they hand over text or bytes
+        correct: true
+      - One, whether they move the slot's position
+      - Three, adding whether they accept a plugin option list
+      - Four, one difference per function
+  - id: e-ld-peek-does
+    question: "What does a peek do to the slot?"
+    options:
+      - text: Nothing, it shows the stream and leaves the position where it was
+        correct: true
+      - It moves the position to the end of what it returned
+      - It moves the position only if the read succeeds
+      - It takes a shared lock on the slot until the transaction ends
+  - id: e-ld-get-does
+    question: "What does a get do that a peek does not?"
+    options:
+      - text: It moves the position past what it returned, which lets the log behind it go
+        correct: true
+      - It decodes the changes, where a peek only counts them
+      - It returns bytes rather than text
+      - It holds the slot open for the next reader
+  - id: e-ld-get-rollback
+    question: "A get was called inside a transaction that then rolled back. What is the state of the slot?"
+    options:
+      - text: It has still consumed, because the slot is outside your transaction
+        correct: true
+      - It is back where it was, because the slot is transactional
+      - It is back where it was, but only until the next checkpoint
+      - It is marked as needing repair
+  - id: e-ld-read-and-write-shape
+    question: "Why is reading changes and writing them in one transaction the wrong shape for a consumer?"
+    options:
+      - text: Every failure of that transaction loses exactly what was read, and nothing reports it
+        correct: true
+      - The transaction will deadlock against the walsender
+      - The slot cannot be read inside a transaction at all
+      - It works, but it is slower than two transactions
+  - id: e-ld-safe-shape
+    question: "What is the safe shape for a consumer reading a slot from SQL?"
+    options:
+      - text: A peek, a durable write of what was read, a commit, and then pg_replication_slot_advance
+        correct: true
+      - A get, a durable write, and a commit, all in one transaction
+      - A get and then a peek to confirm what was taken
+      - An advance first, then a peek of what is left
+  - id: e-ld-advance-reads
+    question: "What does pg_replication_slot_advance decode?"
+    options:
+      - text: Nothing at all, it only moves the position
+        correct: true
+      - Everything between the old position and the new one, discarding it
+      - The last transaction before the new position
+      - The same rows a get would, returning only the count
+  - id: e-ld-advance-direction
+    question: "Which way will pg_replication_slot_advance move a slot?"
+    options:
+      - text: Forward only, and a request to move it back names the minimum it will accept
+        correct: true
+      - Either way, which is how a consumer replays
+      - Backwards only, since forward happens by reading
+      - Either way, but backwards only for a temporary slot
+  - id: e-ld-nchanges-approximate
+    question: "Why is the upto_nchanges argument approximate?"
+    options:
+      - text: The stream always finishes the transaction it is in the middle of
+        correct: true
+      - The count includes the begin and commit lines, which vary
+      - It is a hint the plugin may ignore
+      - It counts bytes rather than rows when the output is binary
+  - id: e-ld-upto-lsn-exact
+    question: "What exactly does the upto_lsn argument include?"
+    options:
+      - text: Every transaction whose commit is at or before the position given
+        correct: true
+      - Every change written at or before the position given
+      - Every transaction that started at or before the position given
+      - Everything up to the position, cutting the last transaction short
+  - id: e-ld-unchanged-toast
+    question: "An update changed one column of a row that also has a large out of line column it did not touch. What does the stream carry for the untouched column?"
+    options:
+      - text: The words unchanged-toast-datum, because the value is not in the log at all
+        correct: true
+      - The old value, read from the TOAST table
+      - A null, which the consumer has to interpret
+      - The new value, which is the same as the old one
+  - id: e-ld-unchanged-toast-why
+    question: "Why is that value missing from the log?"
+    options:
+      - text: An update writes a new row version that points at the same out of line entry, so nothing was rewritten to decode
+        correct: true
+      - Because out of line values are compressed and the decoder cannot read them
+      - Because the plugin filters values over a size limit
+      - Because TOAST tables are not logged at the logical level
+  - id: e-ld-unchanged-toast-consumer
+    question: "What must a consumer do about a column that reads unchanged-toast-datum?"
+    options:
+      - text: Go and read the current row from the database, unless it is applying the change to a copy of the same table
+        correct: true
+      - Treat it as a null, since that is what the server means
+      - Ask for the change again with a different option
+      - Nothing, since the next update will carry the value
+  - id: e-ld-temporary-slot
+    question: "What is true of a temporary replication slot?"
+    options:
+      - text: It is held by the session that created it, refused to anybody else while that session lives, and gone the moment it ends
+        correct: true
+      - It lives until the next restart and is then dropped
+      - It is readable by anybody but dropped when the log it needs is recycled
+      - It is the same as a permanent slot except that it holds no log
+  - id: e-ld-slot-name-characters
+    question: "Which characters may a replication slot name contain?"
+    options:
+      - text: Lower case letters, digits and underscores, because the name becomes a directory name
+        correct: true
+      - Anything a quoted identifier allows
+      - Anything except spaces
+      - Letters of any case and digits, but no punctuation at all
+  - id: e-ld-slot-name-unique
+    question: "Across what are replication slot names unique?"
+    options:
+      - text: The whole cluster, not the database the slot belongs to
+        correct: true
+      - The database, since a logical slot belongs to one
+      - The schema, like any other object
+      - Nothing, since two slots may share a name if their plugins differ
+  - id: e-ld-max-slots-counts
+    question: "What does max_replication_slots count?"
+    options:
+      - text: Physical and logical slots together, and changing it needs a restart
+        correct: true
+      - Logical slots only, since physical ones are free
+      - Logical slots per database
+      - Active slots only, so an idle slot does not count
+  - id: e-ld-read-privilege
+    question: "What does a role need to read a logical slot?"
+    options:
+      - text: The REPLICATION attribute, and having it means being able to read every change to every table in the database
+        correct: true
+      - SELECT on the tables whose rows are in the stream
+      - Ownership of the slot
+      - Membership in pg_read_all_data
+  - id: e-ld-read-privilege-grants
+    question: "A role with the REPLICATION attribute has no privileges on a table. What can it see of that table in a logical slot?"
+    options:
+      - text: Every change to it, because the slot's privilege has nothing to do with table grants
+        correct: true
+      - Nothing, since the decoder checks the grants per row
+      - The row identifiers but not the column values
+      - Only the changes it made itself
+  - id: e-ld-emit-message
+    question: "What does pg_logical_emit_message put in the stream?"
+    options:
+      - text: A marker that no table was involved in, carrying a prefix and a payload
+        correct: true
+      - A row change against a system table
+      - A comment that only test_decoding renders
+      - A checkpoint record the consumer can use as a bookmark
+  - id: e-ld-message-transactional
+    question: "What happens to a transactional emitted message when its transaction rolls back?"
+    options:
+      - text: It disappears, because it arrives in order with the rows and is part of the transaction
+        correct: true
+      - It arrives anyway, with a flag saying the transaction failed
+      - It arrives at the next commit by any session
+      - It stays in the log and arrives at the next read
+  - id: e-ld-message-nontransactional
+    question: "What is the trap with a non transactional emitted message?"
+    options:
+      - text: Without its flush argument it sits in the log past the flush position and decoding never reaches it
+        correct: true
+      - It arrives before the transaction that emitted it, out of order
+      - It is only visible to the binary reading functions
+      - It is dropped if any transaction is open anywhere
+  - id: e-ld-message-prefix
+    question: "What is the prefix of an emitted message for?"
+    options:
+      - text: Telling a consumer its own messages from somebody else's, since every consumer sees every message
+        correct: true
+      - Naming the table the message refers to
+      - Choosing which slot the message goes into
+      - Deciding whether the message is transactional
+  - id: e-ld-mysql-position-with-reader
+    question: "Where does a MySQL binary log reader keep its position?"
+    options:
+      - text: With the reader, which is why reading the same range twice gives the same events twice
+        correct: true
+      - On the server, in a table the reader updates
+      - On the server, in shared memory
+      - Nowhere, because the server pushes changes as they happen
+  - id: e-ld-mysql-protects-nothing
+    question: "What does a MySQL server protect for a reader that has gone away?"
+    options:
+      - text: Nothing, and a reader that comes back too late is told the file does not exist
+        correct: true
+      - The last file it read, until the reader returns
+      - Everything since the reader's last recorded position
+      - A month of log, by the expiry setting
+  - id: e-ld-sqlite-cursor-atomic
+    question: "Why does a SQLite consumer get exactly once for free?"
+    options:
+      - text: Its position is a row in the same file as the data, so the read and the position update are one commit
+        correct: true
+      - Because SQLite has only one writer at a time
+      - Because its change log is written by a trigger
+      - Because the position is held in memory and never lost
+  - id: e-ld-recv-what
+    question: "What does pg_recvlogical do?"
+    options:
+      - text: It opens a replication connection, asks a slot for changes and writes the plugin's output to a file
+        correct: true
+      - It reads the log files directly from the data directory
+      - It connects as an ordinary client and polls the reading functions
+      - It applies the changes to a second database
+  - id: e-ld-recv-same-catalog
+    question: "How does a slot created by pg_recvlogical differ from one created in SQL?"
+    options:
+      - text: It does not. The catalog row is the same row with the same plugin, type and database
+        correct: true
+      - It is temporary, since the program created it
+      - It records the program's name so SQL cannot drop it
+      - It has no plugin until the first stream
+  - id: e-ld-recv-three-actions
+    question: "How many of pg_recvlogical's actions may be given at once?"
+    options:
+      - text: One, because creating, starting and dropping are mutually exclusive
+        correct: true
+      - Two, since creating and starting are usually combined
+      - All three, which is the usual way to run it once
+      - Any number, applied in the order written
+  - id: e-ld-recv-append
+    question: "What does pg_recvlogical do to its output file?"
+    options:
+      - text: It opens it for appending and never truncates it
+        correct: true
+      - It truncates it at every start
+      - It rotates it when it reaches a size limit
+      - It refuses to start if the file exists
+  - id: e-ld-recv-append-consequence
+    question: "What follows from the output file being appended to rather than truncated?"
+    options:
+      - text: A restart that replays changes puts them in the file a second time with nothing marking the join
+        correct: true
+      - The file grows until the disk fills, which is why it is rotated
+      - The program cannot be restarted without deleting the file
+      - Duplicate lines are detected and skipped
+  - id: e-ld-recv-when-slot-moves
+    question: "When does pg_recvlogical move the slot?"
+    options:
+      - text: When it sends a status message on its timer, or when a stream reaches the position given to the stopping option
+        correct: true
+      - After every change it writes to the file
+      - When it exits, whatever the reason
+      - At every commit it decodes
+  - id: e-ld-recv-interrupt
+    question: "An interrupt stopped pg_recvlogical after it had written six lines. What did the slot learn?"
+    options:
+      - text: Nothing, because stopping the program does not confirm what it received
+        correct: true
+      - That six lines were written, from the file size
+      - Everything up to the last commit it wrote
+      - Everything, because the connection closed cleanly
+  - id: e-ld-recv-duplicate-window
+    question: "What is the duplicate window of a pg_recvlogical consumer with the default intervals?"
+    options:
+      - text: The last ten seconds of changes, since both intervals default to ten seconds
+        correct: true
+      - Nothing, because the program confirms every change
+      - The whole slot, since nothing is confirmed until it exits
+      - One transaction, the one it was in the middle of
+  - id: e-ld-recv-s-and-f
+    question: "What is the difference between the status interval and the fsync interval?"
+    options:
+      - text: One is how often the program speaks and the other is how often it flushes, and the server advances a slot from the flushed position only
+        correct: true
+      - One is for the server and the other for the client, and they must match
+      - One applies to physical slots and the other to logical ones
+      - They are two names for the same timer
+  - id: e-ld-recv-short-status-long-fsync
+    question: "A short status interval was set with a long fsync interval. What moved?"
+    options:
+      - text: Nothing, because the status messages promised a flush position of nothing
+        correct: true
+      - The slot, once per status message
+      - The slot, but only to the last flushed position, which was most of the way
+      - Nothing, because the server ignores status messages without a stopping point
+  - id: e-ld-recv-startpos-back
+    question: "What happens when pg_recvlogical is started from a position the slot has already passed?"
+    options:
+      - text: It is silently forwarded to where the slot is, and the server writes a line saying so
+        correct: true
+      - It is refused, naming the slot's position as the minimum
+      - It replays from the position given, since the log is still there
+      - It creates a copy of the slot at that position
+  - id: e-ld-recv-startpos-use
+    question: "What is the start position option good for?"
+    options:
+      - text: Skipping forward, since it cannot go back
+        correct: true
+      - Replaying a range that was already consumed
+      - Pinning a consumer to one position so it never advances
+      - Nothing, since the slot always decides
+  - id: e-ld-recv-second-reader
+    question: "A second pg_recvlogical was started on a slot that already had one. What happened?"
+    options:
+      - text: It was refused, and the error named the process id of the first
+        correct: true
+      - Both streamed, each getting half the changes
+      - The second waited until the first disconnected
+      - The second took over and the first was disconnected
+  - id: e-ld-recv-second-reader-why
+    question: "Why is that refusal the most common one in practice?"
+    options:
+      - text: It is what starting another consumer to fix a stuck one produces
+        correct: true
+      - Because monitoring tools attach to slots on a timer
+      - Because a slot is read by the autovacuum launcher as well
+      - Because a subscription attaches to every slot in the cluster
+  - id: e-ld-recv-pg-stat-replication
+    question: "What does pg_stat_replication say about a pg_recvlogical connection?"
+    options:
+      - text: Everything it says about a standby, because it is the same kind of connection with a walsender on the other end
+        correct: true
+      - Nothing, since logical consumers are not replication clients
+      - Only the application name, since there is no position to report
+      - It appears only once it has confirmed something
+  - id: e-ld-recv-active-pid
+    question: "What does a slot's active_pid point at while pg_recvlogical is streaming from it?"
+    options:
+      - text: The walsender serving that connection
+        correct: true
+      - The pg_recvlogical process on the client machine
+      - The checkpointer, which maintains the slot
+      - Nothing, since active_pid is only set for physical slots
+  - id: e-ld-recv-missing-file
+    question: "What happens when pg_recvlogical is asked to stream with no output file named?"
+    options:
+      - text: It is an error before any connection is made, since there is no default and no implicit standard output
+        correct: true
+      - It writes to standard output, which is the default
+      - It writes to a file named after the slot
+      - It connects first and fails when the first change arrives
+  - id: e-ld-recv-stdout
+    question: "How is standard output asked for?"
+    options:
+      - text: With a single dash as the file name
+        correct: true
+      - By leaving the file option out
+      - With a dedicated option that has no argument
+      - By naming /dev/stdout, since the program has no option for it
+  - id: e-ld-recv-plugin-option-error
+    question: "An option the plugin does not know was passed to pg_recvlogical. Where does the error come from, and how can you tell?"
+    options:
+      - text: From the plugin, because the whole start command is quoted back and a context line names the slot, the plugin and the callback
+        correct: true
+      - From the program, which validates options before connecting
+      - From the parser, since the option list is part of the SQL grammar
+      - From the server's option checker, which lists the valid names
+  - id: e-ld-recv-plugin-when
+    question: "When does the plugin named on a pg_recvlogical command line matter?"
+    options:
+      - text: Only when creating, because the plugin is recorded in the slot
+        correct: true
+      - On every start, since the plugin is chosen per stream
+      - Never, since the program always uses test_decoding
+      - Only when dropping, to confirm the slot is the right one
+  - id: e-ld-recv-idempotent-create
+    question: "What is the idempotent form of creating a slot with pg_recvlogical for?"
+    options:
+      - text: A service start script, since it is silent and successful whether the slot existed or not
+        correct: true
+      - Creating a slot without naming a plugin
+      - Creating a temporary slot that disappears at exit
+      - Creating the slot and streaming from it in one command
+  - id: e-ld-recv-leaves-behind
+    question: "What does pg_recvlogical leave behind on the server when it stops?"
+    options:
+      - text: The slot, which is the thing that holds the log
+        correct: true
+      - Nothing at all
+      - A row in pg_stat_replication until the next restart
+      - A temporary file under the slot's directory
+  - id: e-ld-recv-two-orders
+    question: "What are the two possible orders for writing output and recording a position, and what does each cost?"
+    options:
+      - text: Write then record repeats work after a crash, record then write loses it
+        correct: true
+      - Write then record loses work, record then write repeats it
+      - Both repeat work, which is why at least once is the only option
+      - Both are safe, since the server replays from the slot
+  - id: e-ld-recv-which-order
+    question: "Which of the two orders does pg_recvlogical always use?"
+    options:
+      - text: Write the output first and then record the position, so a crash between them repeats
+        correct: true
+      - Record the position and then write, so a crash between them loses
+      - Whichever the fsync interval selects
+      - Both at once, inside one transaction
+  - id: e-ld-recv-exactly-once
+    question: "What would it take to avoid the choice between repeating and losing?"
+    options:
+      - text: Writing the output and the position in one transaction in one database, which is what the SQLite half of the lesson did
+        correct: true
+      - A shorter fsync interval, approaching zero
+      - A synchronous slot, which the server offers for logical consumers
+      - Two slots, one for reading and one for recording
+  - id: e-ld-recv-mysql-view
+    question: "What does the MySQL view that would hold a reader's configuration contain on a server with a reader attached?"
+    options:
+      - text: No rows at all, which is the whole difference in one sentence
+        correct: true
+      - One row per attached reader with its file and position
+      - One row holding the oldest position any reader needs
+      - One row per binary log file still on disk
+  - id: e-ld-plugin-is
+    question: "What makes a shared library an output plugin?"
+    options:
+      - text: Exporting one function called _PG_output_plugin_init, which fills in a struct of callbacks
+        correct: true
+      - A magic block naming the server version
+      - A control file beside it, like an extension
+      - Being named in a slot, which is what the server checks
+  - id: e-ld-plugin-symbols
+    question: "test_decoding exports two symbols and pgoutput exports one. Why?"
+    options:
+      - text: test_decoding is also an ordinary loadable module, so it has the module magic as well as the plugin entry point
+        correct: true
+      - pgoutput is built into the server and needs no entry point
+      - test_decoding supports both the text and the binary protocols
+      - pgoutput exports its second symbol only when a subscription exists
+  - id: e-ld-plugin-allowlist
+    question: "What is output_plugin_libraries, and when was it added?"
+    options:
+      - text: An allowlist of libraries that may be used as plugins, new in PostgreSQL 18
+        correct: true
+      - A search path for plugin libraries, new in PostgreSQL 18
+      - A list of plugins that ship with the server, which is read only
+      - A per-database list of plugins a subscription may name
+  - id: e-ld-plugin-allowlist-why
+    question: "What was the ability to create a slot equivalent to before that allowlist existed?"
+    options:
+      - text: The ability to name any library on the machine to be loaded into a walsender
+        correct: true
+      - The ability to read every table in the database
+      - The ability to restart the server
+      - Nothing, since plugins were always restricted to one directory
+  - id: e-ld-plugin-two-refusals
+    question: "A plugin name is refused in two different ways. What are they?"
+    options:
+      - text: One names the setting in a hint, the other says the file could not be accessed
+        correct: true
+      - One is a syntax error, the other a runtime error
+      - One comes from the parser, the other from the plugin
+      - One is a warning and the other an error
+  - id: e-ld-plugin-dynamic-path
+    question: "What does dynamic_library_path decide for a plugin?"
+    options:
+      - text: Where the server looks for the library, since the plugin name is not a path
+        correct: true
+      - Which plugins may be loaded, like the allowlist
+      - Which directory a new plugin is installed into
+      - The order in which callbacks are resolved
+  - id: e-ld-plugin-output-type
+    question: "When does a plugin decide whether its output is textual or binary?"
+    options:
+      - text: In its startup callback, every time a decoding session begins
+        correct: true
+      - When the slot is created, and it is recorded in the slot
+      - At compile time, from a flag in the library
+      - When the first change is decoded
+  - id: e-ld-plugin-output-type-effect
+    question: "What does the output type decide?"
+    options:
+      - text: Whether the text reading function or the bytea one will accept the slot
+        correct: true
+      - Whether the plugin may be used by a subscription
+      - Whether the changes are compressed in the log
+      - Whether the slot may be read from SQL at all
+  - id: e-ld-plugin-force-binary
+    question: "test_decoding was given its force binary option and the textual reading function then failed. What does that prove?"
+    options:
+      - text: The output type is decided inside the startup callback each time, since nothing about the slot or the data changed
+        correct: true
+      - The option rewrote the slot's recorded plugin
+      - The reading functions check the option list before the plugin runs
+      - The data had been written in a binary format
+  - id: e-ld-plugin-pgoutput-text
+    question: "What does the textual reading function say about a pgoutput slot?"
+    options:
+      - text: That the plugin produces binary output but the function expects textual data
+        correct: true
+      - That the plugin is unknown to it
+      - Nothing, it returns the bytes rendered as escaped text
+      - That the slot is not readable from SQL
+  - id: e-ld-plugin-pgoutput-missing
+    question: "What does the binary reading function say about a pgoutput slot given no options?"
+    options:
+      - text: That the proto_version option is missing
+        correct: true
+      - That the publication_names option is missing
+      - That the slot has no subscription attached
+      - Nothing, it returns the messages with a default protocol version
+  - id: e-ld-plugin-pgoutput-why-options
+    question: "Why does pgoutput demand a protocol version?"
+    options:
+      - text: Its output is a wire protocol between a publisher and a subscriber rather than something anybody reads
+        correct: true
+      - Because the version decides which plugin library is loaded
+      - Because the version is recorded in the slot
+      - Because the server cannot otherwise tell a subscriber from a SQL reader
+  - id: e-ld-plugin-relation-message
+    question: "What does the pgoutput relation message carry, and why does it matter?"
+    options:
+      - text: The schema, the table and every column once, so that every row change after it refers to the relation by number
+        correct: true
+      - A copy of the table definition for the subscriber to create
+      - The replica identity, which the subscriber enforces
+      - The publication the relation belongs to
+  - id: e-ld-plugin-pgoutput-size
+    question: "Why is the pgoutput stream a fraction of the size of test_decoding output for the same changes?"
+    options:
+      - text: It names each relation once and refers to it by number afterwards, where text meant for a person repeats every name and type on every row
+        correct: true
+      - It compresses each message before writing it
+      - It omits the old values of updated rows
+      - It sends one message per transaction rather than one per row
+  - id: e-ld-plugin-option-error-owner
+    question: "An unknown plugin option produced an error. Whose error was it?"
+    options:
+      - text: The plugin's, with a context line from the server naming the slot, the plugin and the callback
+        correct: true
+      - The parser's, since the option list is part of the function signature
+      - The server's option checker, which holds the list of valid names
+      - The slot's, since the options are recorded in it
+  - id: e-ld-plugin-two-wordings
+    question: "Two plugins rejected the same misspelled option. What differed?"
+    options:
+      - text: The wording, because each plugin writes its own message
+        correct: true
+      - Nothing, since the message comes from the server
+      - The error code, since one is a plugin and one is built in
+      - Only the context line, which names the callback
+  - id: e-ld-plugin-missing-callback
+    question: "What happens when a plugin does not implement a callback the decoder has something for?"
+    options:
+      - text: Nothing is reported and whatever that callback was for is silently lost
+        correct: true
+      - The server refuses to load the plugin
+      - The decoder raises an error at the first such event
+      - The server falls back to a default implementation
+  - id: e-ld-plugin-missing-message
+    question: "An emitted message went through two plugins and appeared in one stream only. What was the difference?"
+    options:
+      - text: One plugin implemented the message callback and the other did not, and the second produced a transaction with nothing in it
+        correct: true
+      - One slot was created before the message was emitted
+      - One plugin was given the message option and the other was not
+      - One plugin was textual and messages are binary only
+  - id: e-ld-plugin-missing-truncate
+    question: "What does a consumer of a plugin with no truncate callback end up with?"
+    options:
+      - text: A full copy of a table that is now empty, with nothing anywhere saying so
+        correct: true
+      - An error at the next read of the slot
+      - A delete per row, since the decoder falls back
+      - An empty transaction it can treat as a truncate
+  - id: e-ld-plugin-replica-identity
+    question: "Under the default replica identity, what does the plugin get for the old row of an update or a delete?"
+    options:
+      - text: A tuple that is only partly filled in, holding the key columns
+        correct: true
+      - The whole old row, always
+      - Nothing at all, since the old row is not logged
+      - The whole old row for a delete and nothing for an update
+  - id: e-ld-plugin-missing-column
+    question: "Two plugins rendered the same delete differently, one writing an id and a null and the other writing the id alone. Which was right?"
+    options:
+      - text: Neither can be right, because the server did not send the missing column and what to print is the plugin's decision
+        correct: true
+      - The one that wrote the null, since the column exists
+      - The one that wrote the id alone, since the value is unknown
+      - Both, since the consumer can tell which plugin it is reading
+  - id: e-ld-plugin-null-danger
+    question: "What is the danger in a plugin that walks every column of the descriptor and writes a null where a value is absent?"
+    options:
+      - text: A consumer cannot tell a column that was null from one that was never sent, and would write nulls over real values
+        correct: true
+      - The output is larger than it needs to be
+      - The consumer cannot apply the change to a copy of the table
+      - The plugin will fail on a table with a dropped column
+  - id: e-ld-plugin-toast-markers
+    question: "An update touched the short column beside a large out of line one. What did the two plugins write for the large column?"
+    options:
+      - text: Two different markers, and neither wrote a value, because the value is not in the log
+        correct: true
+      - The same marker, since the server supplies it
+      - The old value, read from the TOAST table
+      - Nothing at all, omitting the column
+  - id: e-ld-plugin-toast-cost
+    question: "What did an update to the short column cost in the log, and what did an update to the large column itself cost?"
+    options:
+      - text: Ninety-eight bytes for the first and the whole length of the value for the second
+        correct: true
+      - The whole length in both cases
+      - Ninety-eight bytes in both cases, since the value is out of line
+      - Nothing for the first and ninety-eight bytes for the second
+  - id: e-ld-plugin-three-shapes
+    question: "What does reading one log through three plugins prove?"
+    options:
+      - text: That the shape of a logical stream is not the server's decision
+        correct: true
+      - That the log holds three formats and the plugin selects one
+      - That a slot may change plugins between reads
+      - That the decoder renders the output and the plugin only filters it
+  - id: e-ld-plugin-mysql-write-time
+    question: "Where are the same questions settled in MySQL?"
+    options:
+      - text: In global settings at write time, so a client program can only re-render what is already in the log
+        correct: true
+      - In a plugin loaded into the dump thread
+      - In the client program's options, which decide what the server sends
+      - On the replica, which decides what to apply
+  - id: e-ld-plugin-mysql-column-names
+    question: "Why can a MySQL client not recover a column name from the binary log on this server?"
+    options:
+      - text: The metadata setting says to record as little as possible, so the server never wrote the names
+        correct: true
+      - The names are there but the client has no option to print them
+      - The names are in the catalog, which the client cannot read
+      - The names are only written for tables in a publication
+  - id: e-ld-plugin-sqlite-formats
+    question: "What is the SQLite equivalent of the plugin decision, and who makes it?"
+    options:
+      - text: The choice between a changeset and a patchset, made by the caller when the bytes are written
+        correct: true
+      - The journal mode, set once per database
+      - A loadable extension, chosen at connection time
+      - Nothing, since SQLite has one format
+  - id: e-ld-plugin-changeset-vs-patchset
+    question: "What can a changeset do that a patchset cannot?"
+    options:
+      - text: Be undone, and detect a conflict against a row that has changed underneath it, because it knows what the row used to be
+        correct: true
+      - Be applied to a table with a different column order
+      - Be streamed as it is produced
+      - Carry an insert, which a patchset omits
+  - id: e-ld-sp-rule-broken
+    question: "What do streaming and two-phase decoding have in common?"
+    options:
+      - text: Each breaks the rule that nothing is handed over until a commit, and hands the consequence to the consumer that asked
+        correct: true
+      - Each reduces the memory the decoder needs
+      - Each requires a subscription rather than a SQL reader
+      - Each is decided per slot at read time
+  - id: e-ld-sp-twophase-flag
+    question: "What decides whether a slot decodes a prepared transaction at prepare time?"
+    options:
+      - text: The fourth argument given when the slot was created
+        correct: true
+      - A plugin option passed at every read
+      - The two-phase setting in postgresql.conf
+      - Whether the prepared transaction names an identifier
+  - id: e-ld-sp-twophase-catalog
+    question: "What does the catalog record about a two-phase slot?"
+    options:
+      - text: The flag and the position from which prepares count
+        correct: true
+      - The flag only, since the position is in shared memory
+      - The identifiers of the prepared transactions it has seen
+      - Nothing, since the flag is a read-time option
+  - id: e-ld-sp-twophase-at-prepare
+    question: "What does a two-phase slot produce at the moment of the prepare?"
+    options:
+      - text: The transaction's changes and a line naming the prepare by its own identifier
+        correct: true
+      - A begin and a prepare with the changes withheld until the outcome
+      - Nothing, since the outcome is not yet known
+      - A line saying a transaction is pending, with no identifier
+  - id: e-ld-sp-twophase-outcome
+    question: "What arrives on a two-phase slot when the outcome is decided?"
+    options:
+      - text: A commit prepared or a rollback prepared line, which may be much later
+        correct: true
+      - The whole transaction again, this time with its outcome
+      - Nothing, since the consumer already has the changes
+      - A line per row, confirming each one
+  - id: e-ld-sp-ordinary-slot-prepared
+    question: "A prepared transaction was committed. What did a slot without the two-phase flag produce?"
+    options:
+      - text: The three ordinary lines, a begin and the change and a commit, at the moment of the commit prepared
+        correct: true
+      - A begin and a prepare and a commit prepared
+      - Nothing, since the transaction was prepared rather than committed
+      - An empty transaction, since the changes went to the two-phase slot
+  - id: e-ld-sp-ordinary-slot-rolled-back
+    question: "A prepared transaction was rolled back. What did a slot without the two-phase flag produce?"
+    options:
+      - text: Nothing at all, because for that slot the transaction never existed
+        correct: true
+      - A begin and a rollback prepared with no changes
+      - The changes, followed by a line saying they were abandoned
+      - An empty transaction wrapper
+  - id: e-ld-sp-rolled-back-prepare
+    question: "A prepare was rolled back and the two-phase slot was read afterwards. What came out?"
+    options:
+      - text: A begin, a prepare and a rollback prepared, with the row changes discarded
+        correct: true
+      - A begin, the changes, a prepare and a rollback prepared
+      - Nothing, since the outcome was negative
+      - A rollback prepared line on its own
+  - id: e-ld-sp-rolled-back-shape
+    question: "Why is that shape something a consumer has to cope with?"
+    options:
+      - text: It is told to roll back a prepare it was never given, which happens to any consumer that was down at the time
+        correct: true
+      - It receives the changes twice, once at prepare and once at rollback
+      - It cannot tell which transaction the rollback refers to
+      - It has to re-read the slot to find the changes
+  - id: e-ld-sp-work-mem
+    question: "What is logical_decoding_work_mem, and what kind of setting is it?"
+    options:
+      - text: Sixty-four megabytes per decoding session by default, and a user setting a session can lower
+        correct: true
+      - Sixty-four megabytes per cluster, and a restart to change
+      - Sixty-four megabytes per slot, and a reload to change
+      - A hard ceiling on the size of a transaction that may be decoded
+  - id: e-ld-sp-exceeds-work-mem
+    question: "What happens when a transaction exceeds that limit and streaming was not asked for?"
+    options:
+      - text: It spills to files under the slot's directory with nothing visible to the consumer
+        correct: true
+      - The read fails and the slot is left where it was
+      - It is handed over in blocks, since that is what spilling means
+      - The limit is raised automatically for that transaction
+  - id: e-ld-sp-spill-visible
+    question: "Where is the only trace of a spilled transaction?"
+    options:
+      - text: In the slot's own statistics, which count the spilled transactions, the spills and the bytes
+        correct: true
+      - In the server log, at the notice level
+      - In the output itself, as a line marking the spill
+      - In pg_stat_activity, as a wait event on the reading backend
+  - id: e-ld-sp-streaming-per-transaction
+    question: "A reading asked for streaming and a small transaction came first. What happened to it?"
+    options:
+      - text: It was handed over whole, because streaming is decided per transaction and a transaction that fits is not streamed
+        correct: true
+      - It was streamed as one block with a start and a stop
+      - It was withheld until the large transaction had finished
+      - It was spilled, since the setting applies to all transactions
+  - id: e-ld-sp-streaming-counters
+    question: "What do the slot's counters say for a transaction that was streamed rather than spilled?"
+    options:
+      - text: The spill side reads zero and the streamed side counts the transactions and the blocks
+        correct: true
+      - Both sides count it, since streaming spills to disk first
+      - Neither side counts it, since nothing was stored
+      - The spill side counts the blocks and the streamed side the transactions
+  - id: e-ld-sp-streaming-moves-cost
+    question: "What does turning streaming on actually change about where the work happens?"
+    options:
+      - text: The work moves from the publisher's temporary files to bytes sent to the consumer
+        correct: true
+      - The work disappears, since nothing has to be buffered
+      - The work moves from the consumer to the publisher
+      - The work moves from memory to disk on the publisher
+  - id: e-ld-sp-streamed-abort
+    question: "A streaming consumer was handed the blocks of a transaction that then rolled back. What did it receive?"
+    options:
+      - text: One line saying the transaction was aborted, after more than a thousand changes it had already been given
+        correct: true
+      - Nothing further, since the server knows it never committed
+      - A rollback line per block it had been sent
+      - An error on the connection, which it must reconnect after
+  - id: e-ld-sp-streamed-abort-cost
+    question: "What is the cost of streaming, in one sentence?"
+    options:
+      - text: A consumer can be handed thousands of changes and then told the transaction was abandoned, so the rows it was shown may never have existed
+        correct: true
+      - The publisher uses more memory per decoding session
+      - The consumer receives changes out of commit order
+      - The slot cannot be read from SQL once streaming is on
+  - id: e-ld-sp-savepoint
+    question: "A savepoint was rolled back inside a streamed transaction that did commit. What did the consumer get?"
+    options:
+      - text: Both halves, then an abort line for the abandoned half, then a commit for the transaction
+        correct: true
+      - Only the half that survived, since the decoder knew
+      - An abort line for the whole transaction, then the surviving half again
+      - Nothing until the commit, since the transaction did commit
+  - id: e-ld-sp-abort-meaning
+    question: "What does a stream abort line actually mean?"
+    options:
+      - text: That part of a transaction was abandoned, and the transaction itself may well succeed
+        correct: true
+      - That the whole transaction was rolled back
+      - That the connection was interrupted mid-block
+      - That the decoder ran out of memory and discarded a block
+  - id: e-ld-sp-subscription-streaming
+    question: "A subscription was created asking for streaming. What value does the catalog report?"
+    options:
+      - text: Parallel, which applies each block as it arrives rather than buffering it to a file
+        correct: true
+      - On, which is the only value the catalog records
+      - True, since the column is a boolean
+      - Pending, until the subscription connects
+  - id: e-ld-sp-subscription-twophase
+    question: "And what does the catalog report for its two-phase state?"
+    options:
+      - text: Pending, because a subscription cannot finish enabling two-phase until it has connected and the publisher's slot has been created with the flag
+        correct: true
+      - Enabled, since the statement said so
+      - Disabled, since two-phase needs a separate statement
+      - The same value as streaming, since they are set together
+  - id: e-ld-sp-mysql-prepare
+    question: "What does MySQL write into its log at the moment of an external prepare?"
+    options:
+      - text: The prepare, with no flag anywhere to ask for it and no way to decline
+        correct: true
+      - Nothing, until the transaction commits
+      - A placeholder that is filled in at the commit
+      - The prepare, but only when a replica is attached
+  - id: e-ld-sp-mysql-replica-prepares
+    question: "What does a MySQL replica do with a prepared transaction nobody has committed?"
+    options:
+      - text: It applies and prepares it, and waits for the commit to arrive as its own event
+        correct: true
+      - It holds it in memory until the commit arrives
+      - It skips it and applies it when the commit arrives
+      - It refuses it, since a replica cannot hold a prepared transaction
+  - id: e-ld-sp-mysql-rolled-back
+    question: "A MySQL transaction of two thousand rows was rolled back. What did it leave in the log?"
+    options:
+      - text: Nothing, the log was the same length to the byte
+        correct: true
+      - The rows, followed by a rollback event
+      - A rollback event on its own
+      - The rows, which a replica skips by the transaction number
+  - id: e-ld-sp-mysql-buffer-cost
+    question: "Where does MySQL pay for buffering a transaction until its commit?"
+    options:
+      - text: In the writing session's own cache, which spills to a file on a large transaction whether or not any replica exists
+        correct: true
+      - In the dump thread, once per attached reader
+      - In the replica's relay log
+      - Nowhere, since it writes each row as it happens
+  - id: e-ld-sp-trade
+    question: "What is the trade between the two servers here, in one line?"
+    options:
+      - text: PostgreSQL can be asked to hand over a transaction before its outcome is known and MySQL cannot, and MySQL pays for its buffering on the writer while PostgreSQL pays on the reader
+        correct: true
+      - Both buffer on the writer, but MySQL spills sooner
+      - PostgreSQL buffers on the writer and MySQL on the reader
+      - Neither buffers, since both write row changes as they happen
+  - id: e-ld-sp-sqlite-neither
+    question: "Why does neither half of this subject arise in SQLite?"
+    options:
+      - text: Nothing is visible to a consumer until the transaction commits, and there is no two-phase commit to decode
+        correct: true
+      - Because a changeset is always streamed
+      - Because its sessions are held in memory and never spill
+      - Because its journal holds only committed transactions
+  - id: e-ld-sp-sqlite-empty-changeset
+    question: "A SQLite session collected changes and the transaction was rolled back. What was in the changeset?"
+    options:
+      - text: Nothing at all, and the write of it failed because an empty changeset is zero bytes
+        correct: true
+      - The changes, with a flag saying they were abandoned
+      - A header with no records, which writes successfully
+      - The changes, since a session records them as they happen
+  - id: e-ld-og-what-an-origin-is
+    question: "What is a replication origin?"
+    options:
+      - text: The consumer's record of how far it claims to have applied, kept by the server on the consumer's behalf
+        correct: true
+      - The server's record of how far it may recycle its log
+      - The name of the publisher a subscription reads from
+      - A second slot, used for the return direction of a two-way setup
+  - id: e-ld-og-vs-slot
+    question: "What is the difference between a slot's confirmed flush position and an origin's position?"
+    options:
+      - text: The slot decides what the server may recycle and what it will offer again, and the origin decides nothing on the server at all
+        correct: true
+      - They are the same value read through two views
+      - The slot is the consumer's claim and the origin is the server's promise
+      - The origin decides what the server may recycle for that consumer
+  - id: e-ld-og-created-by
+    question: "How is a replication origin created?"
+    options:
+      - text: By calling a function, not by any DDL statement
+        correct: true
+      - By a CREATE REPLICATION ORIGIN statement
+      - By inserting a row into the catalog table
+      - Automatically, the first time a position is attached to a transaction
+  - id: e-ld-og-catalog-columns
+    question: "What does the catalog table holding origins contain?"
+    options:
+      - text: Exactly two columns, a number the server assigned and a name the consumer chose
+        correct: true
+      - Three columns, adding the position
+      - Two columns, a name and a position
+      - Four columns, adding the position and the time it was recorded
+  - id: e-ld-og-no-position-in-catalog
+    question: "Why is there no position anywhere in that catalog table?"
+    options:
+      - text: A position changes constantly and the table is a table, with row versions and vacuum
+        correct: true
+      - Because the position is derivable from the slot
+      - Because positions are only kept for subscriptions
+      - Because the position is written into the commit record instead
+  - id: e-ld-og-status-view
+    question: "What does pg_replication_origin_status hold?"
+    options:
+      - text: Four columns, the local id, the external name, the remote position the consumer recorded and the local position where that record landed
+        correct: true
+      - One row per origin in the catalog, whether or not it has a state
+      - Two columns, the name and the remote position
+      - The same rows as the catalog table, with the position added
+  - id: e-ld-og-shared-memory-limit
+    question: "What does max_active_replication_origins cap, and what does changing it need?"
+    options:
+      - text: How many origins may hold a shared memory state at once, and a restart
+        correct: true
+      - How many origins may exist in the catalog, and a reload
+      - How many subscriptions a cluster may have, and a restart
+      - How many positions one origin may record, and nothing
+  - id: e-ld-og-catalog-unbounded
+    question: "How many origins may sit in the catalog?"
+    options:
+      - text: As many as you like, because the catalog is a table and a table has no fixed size
+        correct: true
+      - As many as max_active_replication_origins allows
+      - One per subscription, plus one per database
+      - Ten, which is the default and the maximum
+  - id: e-ld-og-null-vs-zero
+    question: "A new origin was created and its progress read as null. A session then claimed it and the status view showed a row of 0/0. What is the difference?"
+    options:
+      - text: None in substance. Null means no shared memory state and 0/0 means a state with nothing recorded yet
+        correct: true
+      - Null means the origin does not exist and 0/0 means it does
+      - Null means the position is unknown and 0/0 means it is the start of the log
+      - Null is what the function returns and 0/0 is a real position the consumer recorded
+  - id: e-ld-og-status-row-meaning
+    question: "What does a row in the status view actually tell you?"
+    options:
+      - text: That one of the shared memory states is in use, rather than anything about a position
+        correct: true
+      - That the origin has applied something
+      - That a session is currently connected
+      - That the origin is attached to a subscription
+  - id: e-ld-og-advance-backwards
+    question: "What happens when an origin is advanced to an earlier position?"
+    options:
+      - text: It succeeds, and the server says nothing whatever
+        correct: true
+      - It is refused, naming the minimum it will accept
+      - It succeeds with a warning
+      - It is refused unless the origin has no shared memory state
+  - id: e-ld-og-advance-vs-slot
+    question: "Why does a slot refuse what an origin allows?"
+    options:
+      - text: A slot is the server's promise about what it has protected, and an origin is the consumer's claim about what it has done
+        correct: true
+      - A slot is in shared memory and an origin is on disk
+      - A slot is transactional and an origin is not
+      - A slot is read by the server and an origin only by the consumer
+  - id: e-ld-og-session-tags-commits
+    question: "What does a session that has set up an origin do to every commit it makes?"
+    options:
+      - text: It tags the commit record with that origin's id
+        correct: true
+      - It writes the origin's position into every row version
+      - It records the commit in the origin's catalog row
+      - Nothing, until a position is attached to the transaction
+  - id: e-ld-og-only-local
+    question: "What does the only-local option of test_decoding filter on?"
+    options:
+      - text: The origin id in the commit record, so a transaction made by a session with an origin set up is hidden
+        correct: true
+      - The database the change was made in
+      - Whether the change was made by a superuser
+      - Whether the transaction committed on this cluster
+  - id: e-ld-og-loop
+    question: "What does that filter stop?"
+    options:
+      - text: Two clusters publishing to each other from sending every applied change back for ever
+        correct: true
+      - A consumer applying its own changes twice
+      - A subscription reading a slot it does not own
+      - A transaction being decoded before it commits
+  - id: e-ld-og-xact-setup
+    question: "What does pg_replication_origin_xact_setup do?"
+    options:
+      - text: It puts a position in the same commit record as the work, so the rows and the position are one unit
+        correct: true
+      - It claims the origin for the session, as the session function does
+      - It writes the position into the catalog row
+      - It reserves a shared memory state for the transaction
+  - id: e-ld-og-restartable
+    question: "What does attaching a position in that way buy a consumer?"
+    options:
+      - text: A restartable feed, since it reads its own position on the way in and skips what it has already applied
+        correct: true
+      - Exactly once delivery in both directions
+      - The ability to move its position backwards
+      - Protection of the publisher's log on its behalf
+  - id: e-ld-og-rollback-records
+    question: "A transaction set up an origin, attached a position, inserted a row and then rolled back. What did the origin's position do?"
+    options:
+      - text: It moved to the attached position anyway, although the row is gone
+        correct: true
+      - It stayed where it was, since the transaction failed
+      - It moved and then moved back at the rollback
+      - It became null, since the state was released
+  - id: e-ld-og-rollback-nothing-written
+    question: "A transaction attached a position and rolled back without writing anything else. What did the origin's position do?"
+    options:
+      - text: Nothing, because a transaction that never reached the log cannot carry anything in it
+        correct: true
+      - It moved, since the attach itself is a write
+      - It became null
+      - It moved to the position of the rollback
+  - id: e-ld-og-the-rule
+    question: "What is the rule about when an attached position is written?"
+    options:
+      - text: When the transaction writes to the log, and whether it then commits or rolls back makes no difference
+        correct: true
+      - At the commit, and only at the commit
+      - When the attach is called, always
+      - At the next checkpoint after the transaction ends
+  - id: e-ld-og-advance-transactional
+    question: "Is pg_replication_origin_advance transactional?"
+    options:
+      - text: No, it moved a position inside a transaction that rolled back
+        correct: true
+      - Yes, which is why it is the safe way to move an origin
+      - Yes for a forward move and no for a backward one
+      - Only inside a transaction that also attached a position
+  - id: e-ld-og-where-to-attach
+    question: "Given all that, where should a consumer attach its position?"
+    options:
+      - text: As the last statement before the commit, and a failed apply should be investigated rather than retried
+        correct: true
+      - As the first statement after the begin, so it is never forgotten
+      - Outside the transaction, so a rollback cannot affect it
+      - Twice, once at the start and once at the end
+  - id: e-ld-og-failure-mode
+    question: "What is the failure mode an origin leaves a consumer with?"
+    options:
+      - text: Believing it is further along than it is, with the changes it skipped never offered again
+        correct: true
+      - Applying the same changes twice after every crash
+      - Losing its position whenever the server restarts
+      - Holding the publisher's log for ever
+  - id: e-ld-og-subscription-origin
+    question: "What is a subscription's origin called, and who creates it?"
+    options:
+      - text: pg_ followed by the subscription's id, created and dropped with the subscription
+        correct: true
+      - The subscription's own name, created by the first apply
+      - The publication's name, created on the publisher
+      - It has none, since a subscription uses the slot's position
+  - id: e-ld-og-suborigin
+    question: "What is the suborigin column of a subscription for?"
+    options:
+      - text: That subscription's end of the loop filter, where any applies everything and none refuses a transaction carrying an origin
+        correct: true
+      - Naming the origin on the publisher to read from
+      - Recording the position the subscription has applied to
+      - Choosing which plugin the subscription's slot uses
+  - id: e-ld-og-duplicate-name
+    question: "What happens when an origin is created with a name that already exists?"
+    options:
+      - text: A unique constraint violation on the catalog table, because that is all it is
+        correct: true
+      - A dedicated error naming the existing origin's id
+      - Nothing, since the create is idempotent
+      - The existing origin is replaced
+  - id: e-ld-og-drop-absent
+    question: "What happens when an origin that does not exist is dropped?"
+    options:
+      - text: An error, which matters to a tidy-up script
+        correct: true
+      - Nothing, since the drop is idempotent
+      - A warning and a successful return
+      - An error only if another origin holds the same id
+  - id: e-ld-og-drop-claimed
+    question: "What happens when an origin a session has claimed is dropped?"
+    options:
+      - text: An error naming the process holding it, which is what greets the obvious reaction to a consumer that looks stuck
+        correct: true
+      - The claim is released and the drop succeeds
+      - The drop waits until the session ends
+      - The drop succeeds and the session's next commit fails
+  - id: e-ld-og-privilege
+    question: "What does a role that can only log in get when it calls the origin functions?"
+    options:
+      - text: Permission denied, for the function and for the status view, with neither refusal being about the tables whose changes would be applied
+        correct: true
+      - Permission denied for the tables the origin applies to
+      - Access, since the functions are granted to PUBLIC
+      - Access to the view but not to the functions
+  - id: e-ld-og-privilege-weight
+    question: "What is the thing to weigh before granting that privilege?"
+    options:
+      - text: Such a role can tell the server that changes have been applied when they have not, on any feed in the cluster
+        correct: true
+      - Such a role can read every change to every table
+      - Such a role can drop any subscription
+      - Such a role can hold the log indefinitely
+  - id: e-ld-og-limit-error
+    question: "What does the error look like when the shared memory states run out?"
+    options:
+      - text: It names an id rather than a name, and the hint names a setting that needs a restart
+        correct: true
+      - It names the origin's name and suggests dropping another origin
+      - It names the catalog table and suggests vacuuming it
+      - It is a warning, and the position is recorded anyway
+  - id: e-ld-og-release-state
+    question: "What can a consumer that has finished do with its shared memory state?"
+    options:
+      - text: Release it and leave its position on disk, since an unclaimed origin costs a catalog row and nothing else
+        correct: true
+      - Nothing, since the state is held until the origin is dropped
+      - Release it, which also deletes the position
+      - Transfer it to another origin
+  - id: e-ld-og-mysql-table
+    question: "Where does a MySQL replica keep its position?"
+    options:
+      - text: In InnoDB tables in the same database as the data it is applying, so the position obeys the rules rows obey
+        correct: true
+      - In a file beside the relay log
+      - In shared memory, flushed at every commit
+      - In the source's binary log index
+  - id: e-ld-og-mysql-atomic
+    question: "What does that location give a MySQL replica that a PostgreSQL consumer has to arrange for itself?"
+    options:
+      - text: The position and the work in one transaction, so the measurement about a rollback cannot happen there
+        correct: true
+      - A position that can be moved backwards
+      - A position the source protects log for
+      - A position readable by any client
+  - id: e-ld-og-gtid-set
+    question: "What is a GTID-based position?"
+    options:
+      - text: The set of transactions the server has executed, so comparing two sets answers whether a transaction has been applied
+        correct: true
+      - An offset in a named log file
+      - A timestamp of the last applied commit
+      - A checksum of the applied log
+  - id: e-ld-og-gtid-rollback
+    question: "A MySQL transaction was rolled back with GTIDs on. What happened to the executed set?"
+    options:
+      - text: Nothing, because a number is assigned at commit
+        correct: true
+      - It gained the number and then released it
+      - It gained the number, which is why gaps appear
+      - It gained a number marked as abandoned
+  - id: e-ld-og-trade
+    question: "What does PostgreSQL get for keeping the position outside the transaction system?"
+    options:
+      - text: The position means whatever the consumer wants it to mean, so anything at all can be a consumer
+        correct: true
+      - A position that survives a crash, which a table cannot promise
+      - A position the server can protect log for
+      - A position that can be read without a connection
+  - id: e-ld-og-sqlite-free
+    question: "A SQLite consumer inserted a row, moved its cursor and rolled back. What did the two readings afterwards say?"
+    options:
+      - text: Zero and zero, because they are rows in one file under one commit
+        correct: true
+      - One and zero, since the cursor is outside the transaction
+      - Zero and one, since the cursor was written first
+      - One and one, since the rollback came too late
+  - id: e-ld-og-sqlite-price
+    question: "What is the price of that arrangement in SQLite?"
+    options:
+      - text: Nothing stops a second consumer sharing the one cursor row, nothing knows a consumer exists and no part of the engine will hold a change back for one
+        correct: true
+      - The position cannot be read by another process
+      - A rollback loses the position as well as the work
+      - Only one consumer may exist per database file
+  - id: e-ld-og-idempotent-apply
+    question: "When should an apply be made idempotent rather than strict?"
+    options:
+      - text: Whenever the position cannot be made atomic with the work, so a duplicate is harmless
+        correct: true
+      - Always, since a duplicate is never meaningful
+      - Never, since a duplicate always means something has gone wrong
+      - Only when the target table has no primary key
+  - id: e-ld-fd-what-it-costs
+    question: "What does a slot nobody is reading cost the server?"
+    options:
+      - text: Every log file from its position onwards, kept through checkpoints and restarts for as long as the slot exists
+        correct: true
+      - A shared memory state and nothing else
+      - One catalog row and nothing else
+      - Nothing until a consumer connects to it
+  - id: e-ld-fd-no-symptom
+    question: "What is the symptom of an unread slot before the disk fills?"
+    options:
+      - text: There is none, and nothing warns anybody
+        correct: true
+      - A warning at every checkpoint
+      - A rising number in pg_stat_database
+      - A notice on every connection
+  - id: e-ld-fd-wal-status-values
+    question: "What are the four values wal_status can take?"
+    options:
+      - text: Reserved, extended, unreserved and lost
+        correct: true
+      - Reserved, held, exceeded and gone
+      - Active, idle, bounded and invalid
+      - Streaming, catchup, backup and lost
+  - id: e-ld-fd-reserved
+    question: "What does reserved mean?"
+    options:
+      - text: The position the slot needs is inside what the server was going to keep anyway
+        correct: true
+      - The slot has reserved a shared memory state
+      - The slot has reserved its log against the limit
+      - The slot has not been read yet
+  - id: e-ld-fd-extended
+    question: "What does extended mean?"
+    options:
+      - text: The position is outside what a checkpoint would have kept, and the files are being kept because of the slot
+        correct: true
+      - The slot has gone past the limit and may be invalidated
+      - The slot's log has been extended onto a second volume
+      - The slot has been extended a grace period before invalidation
+  - id: e-ld-fd-unreserved
+    question: "What does unreserved mean?"
+    options:
+      - text: The position is already beyond what the limit allows and the files have not been removed yet
+        correct: true
+      - No limit is in force, so nothing is reserved
+      - The slot has released its reservation and may be dropped
+      - The slot is temporary and reserves nothing
+  - id: e-ld-fd-unreserved-repair
+    question: "Which status is the last one that can still be repaired without losing the slot?"
+    options:
+      - text: Unreserved, because the files are still there
+        correct: true
+      - Lost, by raising the limit and restarting
+      - Extended, after which nothing can be done
+      - All of them, since a slot is never beyond repair
+  - id: e-ld-fd-safe-wal-size
+    question: "What does safe_wal_size answer?"
+    options:
+      - text: How much more log may be written before the slot is in trouble
+        correct: true
+      - How much log the slot is currently holding
+      - How much free space the log volume has
+      - How far behind the consumer is
+  - id: e-ld-fd-safe-wal-size-null
+    question: "A fresh slot's safe_wal_size read as null. What did that mean?"
+    options:
+      - text: That there is no limit to be safe against, rather than that nothing is known
+        correct: true
+      - That the slot has never been read
+      - That the slot is temporary
+      - That the value is only computed at a checkpoint
+  - id: e-ld-fd-safe-wal-size-negative
+    question: "Why watch safe_wal_size rather than the status word?"
+    options:
+      - text: It goes negative before the word changes, and it is a number rather than a category
+        correct: true
+      - The word is only updated at a checkpoint and the number continuously
+      - The word is null for physical slots
+      - The number is the only one of the two that survives a restart
+  - id: e-ld-fd-inactive-since
+    question: "Which column identifies the slot nobody meant to leave behind?"
+    options:
+      - text: inactive_since, because it answers whether the slot was abandoned an hour ago or in March
+        correct: true
+      - wal_status, because an abandoned slot is always lost
+      - active_pid, because it is null for an abandoned slot
+      - catalog_xmin, because it stops moving
+  - id: e-ld-fd-monitoring-columns
+    question: "Which five things are worth monitoring on a slot?"
+    options:
+      - text: Whether anything is reading it, its status, how far behind it is, its safe size and how long since it was read
+        correct: true
+      - Its plugin, its database, its type, its name and its position
+      - Its two positions, its two flags and its process id
+      - Its spill counters and its stream counters
+  - id: e-ld-fd-checkpoint-role
+    question: "Why does a checkpoint matter to this measurement?"
+    options:
+      - text: A checkpoint is when the server decides which log files it no longer needs, so without one nothing would have been reclaimed anyway
+        correct: true
+      - A checkpoint is what writes the slot's position to disk
+      - A checkpoint is what reads the slot and moves it forward
+      - A checkpoint is what raises the status from reserved to extended
+  - id: e-ld-fd-max-slot-keep
+    question: "What does max_slot_wal_keep_size do, and what does changing it need?"
+    options:
+      - text: It caps how much log a slot may hold, and a reload
+        correct: true
+      - It caps the total size of the log directory, and a restart
+      - It caps how much log is kept with no slot in existence, and a reload
+      - It caps how many slots may hold log, and a restart
+  - id: e-ld-fd-reload-matters
+    question: "Why does it matter that that setting takes a reload rather than a restart?"
+    options:
+      - text: It can be changed on a server that is already in trouble without restarting it
+        correct: true
+      - It can be set per slot rather than per cluster
+      - It applies to slots created afterwards only
+      - It can be set by a role with only the replication attribute
+  - id: e-ld-fd-who-invalidates
+    question: "Which process invalidates a slot that has exceeded the limit?"
+    options:
+      - text: The checkpointer, during a checkpoint
+        correct: true
+      - The walsender serving the slot
+      - The autovacuum launcher
+      - The background writer, which also recycles log files
+  - id: e-ld-fd-log-lines
+    question: "What do the two log lines say when a slot is invalidated for size?"
+    options:
+      - text: The first names the slot, the second says by how much the limit was exceeded
+        correct: true
+      - The first names the limit, the second names the consumer
+      - The first is a warning and the second a hint naming the setting
+      - The first names the oldest file removed, the second the newest
+  - id: e-ld-fd-log-level
+    question: "At what level is that warning written?"
+    options:
+      - text: LOG, so a log level that hides notices will still show it
+        correct: true
+      - WARNING, which is why it is easy to miss
+      - NOTICE, which most log levels hide
+      - DEBUG1, which has to be turned on
+  - id: e-ld-fd-consumer-error
+    question: "What does a consumer that comes back to an invalidated slot get?"
+    options:
+      - text: An error saying the slot can no longer be accessed, with a detail naming the reason
+        correct: true
+      - An empty result, as for a slot with nothing new
+      - The changes that remain, with a gap in the middle
+      - A warning, and then the changes from the oldest file still present
+  - id: e-ld-fd-error-right-way
+    question: "Why is an error the right thing for the consumer to get?"
+    options:
+      - text: Being told the slot is unusable is much better than being handed changes with a hole in them
+        correct: true
+      - Because an error can be retried and an empty result cannot
+      - Because the error names the files that were removed
+      - Because an empty result would move the slot
+  - id: e-ld-fd-repair
+    question: "Can an invalidated slot be repaired?"
+    options:
+      - text: No, and the consumer has to be started again from a fresh copy of whatever it was tracking
+        correct: true
+      - Yes, by raising the limit and running a checkpoint
+      - Yes, by advancing it to the oldest position still present
+      - Yes, by restarting the cluster
+  - id: e-ld-fd-restart
+    question: "What happens to a lost slot when the cluster is restarted?"
+    options:
+      - text: It is still lost with the same reason, because the invalidation is written to disk with the slot
+        correct: true
+      - It is dropped at startup
+      - It returns to unreserved, since the limit is re-evaluated
+      - It is repaired if the log it needed is still present
+  - id: e-ld-fd-still-occupies
+    question: "What does a lost slot still cost?"
+    options:
+      - text: One of max_replication_slots, until somebody drops it
+        correct: true
+      - Nothing at all, which is why it is left in place
+      - The log from its last known position
+      - Vacuum on the catalog tables
+  - id: e-ld-fd-idle-timeout
+    question: "What is idle_replication_slot_timeout, and when was it added?"
+    options:
+      - text: A time limit that invalidates a slot that has not been read for long enough, new in PostgreSQL 18
+        correct: true
+      - A limit on how long a consumer may hold a slot open, new in PostgreSQL 18
+      - A limit on how long a slot may be active without confirming, added long ago
+      - A limit on how long a slot may hold log, which is the same as the size limit
+  - id: e-ld-fd-idle-catches
+    question: "What does the time limit catch that the size limit cannot?"
+    options:
+      - text: An abandoned slot on a quiet server, where the log never grows enough to cross a size limit
+        correct: true
+      - A consumer that is connected but slow
+      - A slot in a database nobody uses
+      - A physical slot, which no size limit applies to
+  - id: e-ld-fd-idle-reason
+    question: "What does the invalidation reason read for a slot invalidated by the time limit?"
+    options:
+      - text: idle_timeout, and the consumer's error names that reason
+        correct: true
+      - wal_removed, since the files were still recycled
+      - abandoned, which is the only other value
+      - It is left null, since nothing was removed
+  - id: e-ld-fd-physical-same
+    question: "What happens to a physical slot created with the reserve argument that no standby ever uses?"
+    options:
+      - text: It holds the log from the moment it was created and goes through the same statuses as a logical one
+        correct: true
+      - It holds nothing until a standby connects
+      - It is invalidated after a short grace period
+      - It holds log but no size limit applies to it
+  - id: e-ld-fd-physical-consequence
+    question: "What follows from a physical slot behaving the same way?"
+    options:
+      - text: A standby decommissioned without dropping its slot fills a disk exactly as an abandoned logical consumer does
+        correct: true
+      - A physical slot must always be dropped before the standby
+      - Physical slots are safe to leave behind, since they hold no catalog rows
+      - A physical slot can be repaired after invalidation
+  - id: e-ld-fd-wal-keep-size
+    question: "What is wal_keep_size?"
+    options:
+      - text: A flat amount of log kept for anybody who might want it, with no record of any consumer
+        correct: true
+      - A per-slot limit on how much log one slot may hold
+      - The checkpoint size target, under another name
+      - The amount of log kept for a slot that has no limit set
+  - id: e-ld-fd-wal-keep-size-no-slot
+    question: "Does wal_keep_size need a slot to have an effect?"
+    options:
+      - text: No, it kept at least sixteen files with every slot dropped
+        correct: true
+      - Yes, it only applies to slots that exist
+      - Yes, it applies per slot and does nothing with none
+      - Only on a standby, where it bounds the receive position
+  - id: e-ld-fd-guess-vs-promise
+    question: "What is the difference between wal_keep_size and a slot, in one line?"
+    options:
+      - text: A guess and a promise. The setting keeps a fixed amount whether anybody needs it or not, and a slot keeps exactly what one named consumer needs
+        correct: true
+      - One is a reload and the other a restart
+      - One applies to physical consumers and the other to logical ones
+      - One can fill a disk and the other cannot guarantee anything, which is the same thing said twice
+  - id: e-ld-fd-which-can-fill
+    question: "Which of the two can fill a disk, and which can guarantee something to a named consumer?"
+    options:
+      - text: The slot can do both, and wal_keep_size can do neither
+        correct: true
+      - wal_keep_size can do both, and the slot neither
+      - Each can do one, the setting filling the disk and the slot guaranteeing
+      - Neither can fill a disk, since checkpoints always reclaim
+  - id: e-ld-fd-drop-active
+    question: "What happens when an active slot is dropped?"
+    options:
+      - text: It is refused, and the error names the process id holding it
+        correct: true
+      - It succeeds and the consumer's connection is closed
+      - It waits until the consumer disconnects
+      - It succeeds and the consumer's next read fails
+  - id: e-ld-fd-drop-active-why
+    question: "Why is refusing that drop the right behaviour?"
+    options:
+      - text: The process holding it may be a working consumer that is merely slow
+        correct: true
+      - Dropping a slot in use would corrupt the log
+      - The server cannot compute the new oldest position while a reader is attached
+      - The consumer would be unable to reconnect
+  - id: e-ld-fd-drop-order
+    question: "What is the order for getting rid of a slot whose consumer is still running?"
+    options:
+      - text: Stop the consumer, then drop the slot, and never the other way round
+        correct: true
+      - Drop the slot, which disconnects the consumer cleanly
+      - Advance the slot to the end of the log, then drop it
+      - Either order works, since the refusal only delays the drop
+  - id: e-ld-fd-mysql-no-cap
+    question: "What caps the total size of the MySQL binary log on this version?"
+    options:
+      - text: Nothing, because the variable that would cap it does not exist here
+        correct: true
+      - A cluster-wide size setting, like max_wal_size
+      - The expiry setting, which is a size in megabytes
+      - The size of one log file times the number of files
+  - id: e-ld-fd-mysql-default-expiry
+    question: "How long does MySQL keep its binary log by default on this server?"
+    options:
+      - text: A month, purged automatically, in files of a hundred megabytes
+        correct: true
+      - A week, purged at every restart
+      - Until a replica has acknowledged it
+      - For ever, unless a purge is run by hand
+  - id: e-ld-fd-mysql-purge-with-reader
+    question: "A purge removed the file a reader was in the middle of. What happened?"
+    options:
+      - text: It succeeded without a word, and the reader's error output stayed empty
+        correct: true
+      - It was refused, naming the reader's connection
+      - It succeeded and the reader was disconnected with an error
+      - It waited until the reader had finished the file
+  - id: e-ld-fd-mysql-later-reader
+    question: "Who finds out that a purged file is gone?"
+    options:
+      - text: A reader that had been slower, or one that starts afterwards and asks for it
+        correct: true
+      - The reader that was attached, at its next read
+      - The server, at its next rotation
+      - Nobody, since the index is rewritten
+  - id: e-ld-fd-mysql-nothing-records
+    question: "What is the difference between an invalidated slot and a purged binary log file?"
+    options:
+      - text: The slot is marked so the reason survives, and nothing anywhere says that a reader needed the purged file
+        correct: true
+      - The slot can be repaired and the file cannot
+      - The purge is logged and the invalidation is not
+      - There is none, since both leave the consumer with an error
+  - id: e-ld-fd-two-directions
+    question: "How do the two engines fail from the same cause?"
+    options:
+      - text: PostgreSQL knows where every consumer is, so it can protect their log and fill its own disk doing so, and MySQL knows nothing about its consumers, so its disk is bounded by a timer that is often wrong about readers
+        correct: true
+      - Both fill their disks, but PostgreSQL recovers automatically
+      - Both bound their logs by a timer, but MySQL has no slot to invalidate
+      - PostgreSQL loses the reader and MySQL fills the disk
+  - id: e-ld-fd-sqlite-defaults
+    question: "What are the two SQLite defaults that match the pair this lesson opened with?"
+    options:
+      - text: A write-ahead log checkpointed automatically at a thousand pages, and no limit at all on how large the file may become
+        correct: true
+      - A journal truncated at every commit, and a size limit of a megabyte
+      - A log checkpointed at every commit, and no limit on its size
+      - No log at all, and a page cache bounded by a setting
+  - id: e-ld-fd-sqlite-busy-checkpoint
+    question: "A checkpoint was attempted while one connection sat in a read transaction and another had written eight megabytes. What came back?"
+    options:
+      - text: Busy, because the log could not be reclaimed while somebody was still reading from a snapshot that depends on it
+        correct: true
+      - Success, with the pages the reader needed left behind
+      - An error saying the database is locked
+      - Success, since a checkpoint ignores readers
+  - id: e-ld-fd-sqlite-is-a-slot
+    question: "Why is an open SQLite read transaction a slot in miniature?"
+    options:
+      - text: Nothing is registered anywhere, yet for as long as it is open the log cannot be reclaimed and the file grows without limit
+        correct: true
+      - Because it holds a named position on disk
+      - Because the engine records the reader in a table
+      - Because it can be invalidated by a size limit
+  - id: e-ld-fd-sqlite-no-giving-up
+    question: "What can PostgreSQL do that SQLite cannot, when nobody deals with the reader?"
+    options:
+      - text: Be told to give up on the consumer and keep the server, since SQLite has no limit to set and no equivalent of invalidation
+        correct: true
+      - Reclaim the log while the reader is still open
+      - Move the reader's position forward on its behalf
+      - Refuse the reader's connection until the log is reclaimed
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Every task here builds the cluster it needs with `initdb`, because each of them creates slots, consumes them, invalidates nothing and leaves positions behind, and none of that belongs on a cluster somebody else is using. Each task prepares what it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tA` belongs on most of these commands. Where a task asks for what a client was told, send both streams into the file. Every cluster here needs the logical write-ahead log level, its own port and its own socket directory, and a stop when you are done with it.
+  tasks:
+    - id: p-ld-slot
+      title: A peek, a get, and a rollback that consumed anyway
+      goal: |
+        Work in `/home/learner/lab/exam-ld/one`. Nothing is built for you.
+
+        Build a cluster on port 5991 in a `p` directory at the logical log level with autovacuum off and a log prefix of nothing, holding a database `shop` with a table `orders` of an int `id` primary key and a `numeric(10,2)` amount. Create a logical slot called `feed` with the test_decoding plugin, and then run three statements against one row, an insert, an update of the amount and a delete.
+
+        Record in `created.txt` one line with the slot's plugin, its type and its database, separated by spaces.
+
+        Record in `peeked.txt` two lines, each the number of rows one peek of the slot returned, taken one after the other.
+
+        Record in `rolled.txt` the number of rows a consuming read returned when it was called inside a transaction that was then rolled back.
+
+        Record in `after.txt` the number of rows the next consuming read returns.
+      folder: /home/learner/lab/exam-ld/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-ld/one
+        rm -f /home/learner/lab/exam-ld/one/created.txt /home/learner/lab/exam-ld/one/peeked.txt /home/learner/lab/exam-ld/one/rolled.txt /home/learner/lab/exam-ld/one/after.txt
+        if [ -f /home/learner/lab/exam-ld/one/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-ld/one/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'wal_level has to be logical before the cluster starts, and a slot created at the replica level is refused in one line naming the setting.'
+        - 'The plugin, the type and the database are three columns of pg_replication_slots, and concatenating them needs no casts.'
+        - 'A peek leaves the position where it was, which is why two peeks in a row return the same thing.'
+        - 'psql runs each -c in its own transaction unless you give it begin and rollback of your own, and -q keeps the command tags out of the file.'
+      checks:
+        - name: the slot it created
+          run: cd /home/learner/lab/exam-ld/one && test -s created.txt && cat created.txt
+          expect: |
+            test_decoding logical shop
+        - name: twice the same
+          run: cd /home/learner/lab/exam-ld/one && test -s peeked.txt && cat peeked.txt
+          expect: |
+            9
+            9
+        - name: what the transaction read
+          run: cd /home/learner/lab/exam-ld/one && test -s rolled.txt && cat rolled.txt
+          expect: |
+            9
+        - name: and what the rollback did not give back
+          run: cd /home/learner/lab/exam-ld/one && test -s after.txt && cat after.txt
+          expect: |
+            0
+      solution: |
+        cd /home/learner/lab/exam-ld/one
+        rm -f created.txt peeked.txt rolled.txt after.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "wal_level = logical" "port = 5991" "unix_socket_directories = '/home/learner/lab/exam-ld/one'" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start
+        export PGHOST=/home/learner/lab/exam-ld/one
+        timeout 90 sh -c 'until psql -w -p 5991 -d postgres -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -p 5991 -d postgres -c "create database shop"
+        psql -w -q -p 5991 -d shop -c "create table orders (id int primary key, amount numeric(10,2))"
+        psql -w -A -t -p 5991 -d shop -c "select slot_name from pg_create_logical_replication_slot('feed','test_decoding')" > /dev/null
+        psql -w -A -t -p 5991 -d shop -c "select plugin || ' ' || slot_type || ' ' || database from pg_replication_slots where slot_name = 'feed'" > created.txt
+        psql -w -q -p 5991 -d shop -c "insert into orders values (1, 9.99)"
+        psql -w -q -p 5991 -d shop -c "update orders set amount = 19.99 where id = 1"
+        psql -w -q -p 5991 -d shop -c "delete from orders where id = 1"
+        psql -w -A -t -p 5991 -d shop -c "select count(*) from pg_logical_slot_peek_changes('feed', null, null)" > peeked.txt
+        psql -w -A -t -p 5991 -d shop -c "select count(*) from pg_logical_slot_peek_changes('feed', null, null)" >> peeked.txt
+        psql -w -q -A -t -p 5991 -d shop -c "begin" -c "select count(*) from pg_logical_slot_get_changes('feed', null, null)" -c "rollback" > rolled.txt
+        psql -w -A -t -p 5991 -d shop -c "select count(*) from pg_logical_slot_get_changes('feed', null, null)" > after.txt
+        pg_ctl -D p -m fast stop
+    - id: p-ld-recv
+      title: A stream, and the position it confirmed
+      goal: |
+        Work in `/home/learner/lab/exam-ld/two`. Nothing is built for you.
+
+        Build a cluster on port 5992 in a `p` directory at the logical log level with autovacuum off and a log prefix of nothing, holding a database `shop` with a table `orders` of an int `id` primary key and a `numeric(10,2)` amount. Create a slot called `feed` with `pg_recvlogical` rather than with SQL, giving it the test_decoding plugin, and then run the same three statements against one row, an insert, an update and a delete.
+
+        Record in `slot.txt` one line with the slot's plugin, its type and its database, separated by spaces.
+
+        Read the current write-ahead log position, stream the slot with `pg_recvlogical` into a file of your own, stopping at that position, and record in `lines.txt` the number of lines the program wrote.
+
+        Record in `confirmed.txt` whether the slot's confirmed flush position is now exactly the position you gave as the stopping point.
+
+        Record in `nofile.txt` the first line of what `pg_recvlogical` says when it is asked to stream with no output file named.
+      folder: /home/learner/lab/exam-ld/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-ld/two
+        rm -f /home/learner/lab/exam-ld/two/slot.txt /home/learner/lab/exam-ld/two/lines.txt /home/learner/lab/exam-ld/two/confirmed.txt /home/learner/lab/exam-ld/two/nofile.txt
+        if [ -f /home/learner/lab/exam-ld/two/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-ld/two/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'pg_recvlogical creates a slot with --create-slot and -P for the plugin, and it prints nothing at all when it works.'
+        - 'Keep the stopping point in a shell variable, because the same value is needed twice, once for the program and once for the comparison.'
+        - 'Three statements against one row give nine lines of test_decoding output, and wc counts them.'
+        - 'A pg_lsn can be compared against a quoted literal directly, and casting the comparison to text gives the word this task wants.'
+      checks:
+        - name: a slot made without SQL
+          run: cd /home/learner/lab/exam-ld/two && test -s slot.txt && cat slot.txt
+          expect: |
+            test_decoding logical shop
+        - name: what came out of it
+          run: cd /home/learner/lab/exam-ld/two && test -s lines.txt && cat lines.txt
+          expect: |
+            9
+        - name: the one moment a slot moves
+          run: cd /home/learner/lab/exam-ld/two && test -s confirmed.txt && cat confirmed.txt
+          expect: |
+            true
+        - name: no default and no standard output
+          run: cd /home/learner/lab/exam-ld/two && test -s nofile.txt && cat nofile.txt
+          expect: |
+            pg_recvlogical: error: no target file specified
+      solution: |
+        cd /home/learner/lab/exam-ld/two
+        rm -f slot.txt lines.txt confirmed.txt nofile.txt out.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "wal_level = logical" "port = 5992" "unix_socket_directories = '/home/learner/lab/exam-ld/two'" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start
+        export PGHOST=/home/learner/lab/exam-ld/two
+        timeout 90 sh -c 'until psql -w -p 5992 -d postgres -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -p 5992 -d postgres -c "create database shop"
+        psql -w -q -p 5992 -d shop -c "create table orders (id int primary key, amount numeric(10,2))"
+        pg_recvlogical -p 5992 -d shop -S feed --create-slot -P test_decoding
+        psql -w -A -t -p 5992 -d shop -c "select plugin || ' ' || slot_type || ' ' || database from pg_replication_slots where slot_name = 'feed'" > slot.txt
+        psql -w -q -p 5992 -d shop -c "insert into orders values (1, 9.99)"
+        psql -w -q -p 5992 -d shop -c "update orders set amount = 19.99 where id = 1"
+        psql -w -q -p 5992 -d shop -c "delete from orders where id = 1"
+        E1=$(psql -w -A -t -p 5992 -d shop -c "select pg_current_wal_lsn()")
+        pg_recvlogical -p 5992 -d shop -S feed --start --endpos "$E1" -f out.txt
+        wc -l < out.txt > lines.txt
+        psql -w -A -t -p 5992 -d shop -c "select (confirmed_flush_lsn = '$E1')::text from pg_replication_slots where slot_name = 'feed'" > confirmed.txt
+        pg_recvlogical -p 5992 -d shop -S feed --start --endpos "$E1" 2>&1 | head -1 > nofile.txt
+        pg_ctl -D p -m fast stop
+    - id: p-ld-plugin
+      title: One log, two plugins, and two refusals
+      goal: |
+        Work in `/home/learner/lab/exam-ld/three`. Nothing is built for you.
+
+        Build a cluster on port 5993 in a `p` directory at the logical log level with autovacuum off and a log prefix of nothing, holding a database `shop` with a table `orders` of an int `id` primary key and a `numeric(10,2)` amount, and a publication `p_all` for all tables. Create two slots on that database, one called `s_td` with the test_decoding plugin and one called `s_pg` with the pgoutput plugin, and then run two statements against one row, an insert and an update of the amount.
+
+        Record in `refused.txt` the one error line from peeking at the pgoutput slot with the textual reading function, giving it protocol version 4 and the publication you created so that the option list is complete.
+
+        Record in `missing.txt` the one error line from peeking at it with the binary reading function and no plugin options at all.
+
+        Record in `tags.txt` the first byte of each message the pgoutput slot returns, rendered as a character, one per line, reading it with protocol version 4 and the publication you created.
+
+        Record in `counts.txt` one line with the number of rows the test_decoding slot returns and the number of messages the pgoutput slot returns, separated by a space.
+      folder: /home/learner/lab/exam-ld/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-ld/three
+        rm -f /home/learner/lab/exam-ld/three/refused.txt /home/learner/lab/exam-ld/three/missing.txt /home/learner/lab/exam-ld/three/tags.txt /home/learner/lab/exam-ld/three/counts.txt
+        if [ -f /home/learner/lab/exam-ld/three/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-ld/three/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'Both refusals arrive on standard error, so send both streams into the file and keep only the line beginning with the error word.'
+        - 'pgoutput checks its options before anything else, so the textual function has to be given a complete option list before it will get as far as complaining about the output type.'
+        - 'get_byte reads one byte of a bytea and chr turns it into a character, which is how the one-letter tags are read.'
+        - 'Both counts can be taken in one statement as two scalar subqueries, casting each to text before concatenating.'
+      checks:
+        - name: what the textual function says
+          run: cd /home/learner/lab/exam-ld/three && test -s refused.txt && cat refused.txt
+          expect: |
+            ERROR:  logical decoding output plugin "pgoutput" produces binary output, but function "pg_logical_slot_peek_changes(name,pg_lsn,integer,text[])" expects textual data
+        - name: and what the binary one wants first
+          run: cd /home/learner/lab/exam-ld/three && test -s missing.txt && cat missing.txt
+          expect: |
+            ERROR:  option "proto_version" missing
+        - name: a tag per message
+          run: cd /home/learner/lab/exam-ld/three && test -s tags.txt && cat tags.txt
+          expect: |
+            B
+            R
+            I
+            C
+            B
+            U
+            C
+        - name: one log, two shapes
+          run: cd /home/learner/lab/exam-ld/three && test -s counts.txt && cat counts.txt
+          expect: |
+            6 7
+      solution: |
+        cd /home/learner/lab/exam-ld/three
+        rm -f refused.txt missing.txt tags.txt counts.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "wal_level = logical" "port = 5993" "unix_socket_directories = '/home/learner/lab/exam-ld/three'" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start
+        export PGHOST=/home/learner/lab/exam-ld/three
+        timeout 90 sh -c 'until psql -w -p 5993 -d postgres -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -p 5993 -d postgres -c "create database shop"
+        psql -w -q -p 5993 -d shop -c "create table orders (id int primary key, amount numeric(10,2))"
+        psql -w -q -p 5993 -d shop -c "create publication p_all for all tables"
+        psql -w -A -t -p 5993 -d shop -c "select slot_name from pg_create_logical_replication_slot('s_td','test_decoding')" > /dev/null
+        psql -w -A -t -p 5993 -d shop -c "select slot_name from pg_create_logical_replication_slot('s_pg','pgoutput')" > /dev/null
+        psql -w -q -p 5993 -d shop -c "insert into orders values (1, 9.99)"
+        psql -w -q -p 5993 -d shop -c "update orders set amount = 19.99 where id = 1"
+        psql -w -A -t -p 5993 -d shop -c "select count(*) from pg_logical_slot_peek_changes('s_pg', null, null, 'proto_version', '4', 'publication_names', 'p_all')" 2>&1 | grep '^ERROR' > refused.txt
+        psql -w -A -t -p 5993 -d shop -c "select count(*) from pg_logical_slot_peek_binary_changes('s_pg', null, null)" 2>&1 | grep '^ERROR' > missing.txt
+        psql -w -A -t -p 5993 -d shop -c "select chr(get_byte(data, 0)) from pg_logical_slot_peek_binary_changes('s_pg', null, null, 'proto_version', '4', 'publication_names', 'p_all')" > tags.txt
+        psql -w -A -t -p 5993 -d shop -c "select (select count(*) from pg_logical_slot_peek_changes('s_td', null, null))::text || ' ' || (select count(*) from pg_logical_slot_peek_binary_changes('s_pg', null, null, 'proto_version', '4', 'publication_names', 'p_all'))::text" > counts.txt
+        pg_ctl -D p -m fast stop
+    - id: p-ld-origin
+      title: A position in the commit, and one a rollback kept
+      goal: |
+        Work in `/home/learner/lab/exam-ld/four`. Nothing is built for you.
+
+        Build a cluster on port 5994 in a `p` directory at the logical log level with autovacuum off and a log prefix of nothing, holding a database `shop` with a table `orders` of an int `id` primary key and a `numeric(10,2)` amount. Create a replication origin called `feed_a`.
+
+        Record in `origin.txt` one line with the origin's id and its name, separated by a space, read out of the catalog.
+
+        In one transaction, claim the origin for the session, insert a row, attach the position 0/5000000 as the last statement before the commit, and commit. Record in `attached.txt` one line with the position the origin now reports and the number of rows in the table, separated by a space.
+
+        In a second transaction, claim the origin again, attach the position 0/6000000, insert another row, and then roll back. Record in `rolled.txt` one line with the position the origin now reports and the number of rows in the table, separated by a space.
+
+        Create a role that can do nothing but log in, and record in `denied.txt` the one error line it gets from asking the server to create an origin of its own.
+      folder: /home/learner/lab/exam-ld/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-ld/four
+        rm -f /home/learner/lab/exam-ld/four/origin.txt /home/learner/lab/exam-ld/four/attached.txt /home/learner/lab/exam-ld/four/rolled.txt /home/learner/lab/exam-ld/four/denied.txt
+        if [ -f /home/learner/lab/exam-ld/four/p/postmaster.pid ]; then pg_ctl -D /home/learner/lab/exam-ld/four/p -m immediate stop > /dev/null 2>&1; fi
+      hints:
+        - 'An origin is created by a function, and the catalog table holding it has exactly two columns.'
+        - 'Every -c of one psql invocation shares a connection, so a begin, the session setup, the work, the attach and the commit can all be given as separate -c flags.'
+        - 'The position a rolled back transaction attached is still recorded if the transaction wrote anything at all, which is the whole point of the third file.'
+        - 'A count has to be cast to text before it can be concatenated, and the position does not.'
+      checks:
+        - name: two columns and no position
+          run: cd /home/learner/lab/exam-ld/four && test -s origin.txt && cat origin.txt
+          expect: |
+            1 feed_a
+        - name: one commit, one row and a position
+          run: cd /home/learner/lab/exam-ld/four && test -s attached.txt && cat attached.txt
+          expect: |
+            0/5000000 1
+        - name: a position a rollback did not take with it
+          run: cd /home/learner/lab/exam-ld/four && test -s rolled.txt && cat rolled.txt
+          expect: |
+            0/6000000 1
+        - name: and who may not
+          run: cd /home/learner/lab/exam-ld/four && test -s denied.txt && cat denied.txt
+          expect: |
+            ERROR:  permission denied for function pg_replication_origin_create
+      solution: |
+        cd /home/learner/lab/exam-ld/four
+        rm -f origin.txt attached.txt rolled.txt denied.txt p.log
+        if [ -f p/postmaster.pid ]; then pg_ctl -D p -m immediate stop; fi
+        rm -rf p
+        initdb -D p -U learner --locale=C --encoding=UTF8 > /dev/null
+        printf '%s\n' "log_line_prefix = ''" "autovacuum = off" "wal_level = logical" "port = 5994" "unix_socket_directories = '/home/learner/lab/exam-ld/four'" >> p/postgresql.conf
+        pg_ctl -D p -l p.log start
+        export PGHOST=/home/learner/lab/exam-ld/four
+        timeout 90 sh -c 'until psql -w -p 5994 -d postgres -c "select 1" > /dev/null 2>&1; do sleep 1; done'
+        psql -w -q -p 5994 -d postgres -c "create database shop"
+        psql -w -q -p 5994 -d shop -c "create table orders (id int primary key, amount numeric(10,2))"
+        psql -w -A -t -p 5994 -d shop -c "select pg_replication_origin_create('feed_a')" > /dev/null
+        psql -w -A -t -p 5994 -d shop -c "select roident || ' ' || roname from pg_replication_origin" > origin.txt
+        psql -w -q -A -t -p 5994 -d shop -c "begin" -c "select pg_replication_origin_session_setup('feed_a')" -c "insert into orders values (1, 9.99)" -c "select pg_replication_origin_xact_setup('0/5000000', now())" -c "commit" > /dev/null
+        psql -w -A -t -p 5994 -d shop -c "select pg_replication_origin_progress('feed_a', false) || ' ' || (select count(*) from orders)::text" > attached.txt
+        psql -w -q -A -t -p 5994 -d shop -c "begin" -c "select pg_replication_origin_session_setup('feed_a')" -c "select pg_replication_origin_xact_setup('0/6000000', now())" -c "insert into orders values (2, 19.99)" -c "rollback" > /dev/null
+        psql -w -A -t -p 5994 -d shop -c "select pg_replication_origin_progress('feed_a', false) || ' ' || (select count(*) from orders)::text" > rolled.txt
+        psql -w -q -p 5994 -d shop -c "create role looker login"
+        psql -w -A -t -p 5994 -d shop -U looker -c "select pg_replication_origin_create('feed_b')" 2>&1 | grep '^ERROR' > denied.txt
+        pg_ctl -D p -m fast stop

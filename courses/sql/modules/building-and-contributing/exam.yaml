@@ -1,0 +1,2635 @@
+id: building-and-contributing-exam
+title: "Exam: [[building-and-contributing]]"
+intro: |
+  Seven lessons about the project rather than the server - where the code comes
+  from, how it is built, how it is tested, how it is documented, how a release is
+  read, and what the project expects of anybody who wants to change any of it. The
+  first unpacks the source tarball and proves it is the tagged commit, one
+  recursive diff reporting one difference and that difference being `.git`, and
+  then proves the same thing again without `diff` at all by hashing a file out of
+  the tarball and finding the name the repository already uses for it, which is
+  content addressing used as a comparison; and then reads the tree, the largest
+  directory in it being not the backend and not the manual but `src/test` at a
+  thousand six hundred and forty files, the system catalogues' initial contents
+  being twenty four hand-maintained data files of which one holds three thousand
+  three hundred and ninety seven function entries that are exactly the rows of
+  `pg_proc` with an object identifier below ten thousand, the keyword list in the
+  parser's own header being the four hundred and ninety four names a running
+  server will recite back to you, four files the course had read in an
+  installation being absent because they are build products, and the route from a
+  SQL function to the C that implements it being one column of one catalogue and
+  then one grep.
+
+  The second configures that tree and builds it, which on this machine takes
+  three tools and two generators and nothing else, and then reads what the
+  configuration decided: three hundred and twenty checks producing six files the
+  tarball does not hold, of which one is the machine description the whole build
+  reads, its hundred and forty one defines and hundred and seven undefs being the
+  complete record of what this server can and cannot do, with seven of the undefs
+  meaning it cannot accept an encrypted connection at all against the ninety eight
+  words and twenty three library options the packaged build passed; then the two
+  options a developer wants, which turn an eleven megabyte binary into a fifty
+  three megabyte one with eight sections of debugging information and make eight
+  thousand seven hundred and ninety nine assertions real that a shipped server
+  compiles away to nothing; then thirteen hundred object files and a hundred and
+  fifty four megabytes of them, a private install that takes a second and gives
+  you the embedded SQL preprocessor the package does not ship, a second server
+  running beside the packaged one on two arguments, and a stack trace out of the
+  log with no debugger on the machine at all.
+
+  The third asks whether what was built is correct, and the answer is a suite
+  bigger than the server: two hundred and thirty three SQL scripts each with a
+  file holding the output it is supposed to produce, compared textually, which is
+  the whole design and the source of everything surprising about it, since any
+  difference at all is a failure including a difference that is perfectly correct,
+  and the project's answer is not a cleverer comparison but thirty one expected
+  files enumerating the legitimate ones in advance plus a map from a platform
+  pattern to a file. The suite's schedule is twenty eight lines and twenty eight
+  barriers, a run builds a whole installation in a scratch directory first and a
+  cluster on a port computed from the version number, a green run deletes its
+  cluster and a red one keeps it, a missing expected file is abandonment rather
+  than failure, and the driver confronted with two expected files that both fail
+  reports the shorter of the two diffs.
+
+  The fourth is the suite the third cannot be, because every test in the third is
+  one session talking to one server and the text that came back, which rules out
+  killing a server, building a standby, running a program that never connects, or
+  comparing a dump with its restore - which is most of what the programs in the
+  binary directory do and all of what replication is. Two hundred and sixty two
+  Perl scripts in sixty four directories answer it, printing a protocol of six
+  line formats into a harness that comes with Perl, two hundred and sixty one of
+  them planning at the end because a script that orchestrates servers does not
+  know its count until it has run, a module of three thousand eight hundred and
+  eighty five lines whose seventy four documented methods are a list of everything
+  the other suite cannot ask, and one missing Perl module that stops the whole
+  thing running on this node and makes the refusal arrive as a Perl compilation
+  error.
+
+  The fifth reads the manual as source rather than as a website, three hundred and
+  eighty nine DocBook files and three hundred and thirty six thousand lines in the
+  same directory as the server and changed in the same commits, with a book file
+  of two hundred and ninety four lines holding almost no prose, five thousand one
+  hundred and twenty two ids that are a public interface because one stylesheet
+  setting makes each the name of a file, and eleven dangling links in a pristine
+  tree that are eleven links into tables the build has not written yet. The build
+  cannot finish here because every tool it needs is absent, and is worth running
+  anyway for three reasons: six generators run before it stops and they are the
+  whole argument for generating a table rather than writing one, two of the
+  project's own checks need no tools and both pass, and two hundred and twenty
+  pages a packager built from these files are installed on this node and differ
+  from the tree in three ways with three separate reasons.
+
+  The sixth asks whether the six in 18.6 is worth installing, and finds the answer
+  in a file in the tarball: thirteen thousand five hundred and eighteen lines of
+  release notes holding five hundred and sixty nine items, each with the name of
+  the developer who wrote it and, in a comment no reader of the manual ever sees,
+  the exact commit hash on every branch it was applied to. The reading is three
+  things - how to read one entry, how to read a release whole, and the promise
+  underneath that a minor release never changes the on-disk format, which the
+  lesson does not take on trust but turns into two numbers in the source and asks
+  the running server for both. On the way through: a version number that does not
+  exist and is written down as not existing, a Migration section that chains
+  backwards so that a cluster which skipped releases has more work than the notes
+  it is reading, seven hundred and sixty one-click routes from a sentence to a
+  commit, a new server parameter in a minor release that keeps the promise and can
+  still break your replication, and a packager who is a second publisher with a
+  second version number and transcribes upstream's advice with two lines of
+  difference out of ten.
+
+  The seventh asks what the project would want from you if you wanted to change
+  any of it, and the answer is that every one of those expectations is written
+  down in the tree already unpacked - eleven files and three and a half thousand
+  lines covering how code is written, how an error is raised, how its message is
+  worded, how a problem is reported, how the formatter is run, how the testing
+  works and how a release is made. Formatting turns out to be a program rather
+  than a convention, proved by reindenting a hundred and eighty nine files and
+  finding no difference; the message style guide turns out to be the document that
+  decides what every line you will ever grep for looks like; a four line security
+  fix turns out to touch three directories because that is the shape a patch is
+  expected to have; and the continuous integration turns out to have one piece a
+  contributor steers directly, a line in a commit message read by a Starlark
+  function that you would never find by reading the YAML.
+questions:
+  - id: e-bc-st-same-tree
+    question: "A recursive diff of the unpacked tarball against a clone of the REL_18_6 tag reported exactly one difference. What was it, and what does that establish?"
+    options:
+      - text: "Only `.git`, so the tarball and the tagged commit are the same tree and reading one is reading the other"
+        correct: true
+      - "Only `configure`, which the tarball ships pre-generated and the clone does not"
+      - "Only the `doc` directory, because the manual is built for the tarball"
+      - "Nothing at all, because the tarball is produced from the clone by `git archive`"
+    explain: "The tarball holds no `.git` and the clone holds nothing else the tarball lacks. That is why every reading in this module can be done in whichever of the two you have to hand."
+  - id: e-bc-st-blob-hash
+    question: "The proof that did not rely on `diff` compared two hashes. Which two, and why do they agree?"
+    options:
+      - text: "`git rev-parse HEAD:<path>` against `git hash-object` on the tarball's copy, because a blob's name is the hash of its contents"
+        correct: true
+      - "The published `.sha256` against a `sha256sum` of the clone, because both cover the same bytes"
+      - "`git rev-parse HEAD` against the tag's own object id, because an annotated tag points at its commit"
+      - "Two `md5sum` runs over the two directories, because `diff` is only a line comparison"
+    explain: "Git names a blob by hashing its contents with a short header, so `hash-object` on any file with the same bytes produces the name the repository already uses. It is content addressing used as a comparison."
+  - id: e-bc-st-biggest-directory
+    question: "Which directory holds the most files in this tree?"
+    options:
+      - text: "`src/test`, with 1640 files, ahead of `src/backend`'s 1287"
+        correct: true
+      - "`src/backend`, because the server is the largest part of the project"
+      - "`doc/src/sgml`, because the manual is three hundred and thirty six thousand lines"
+      - "`contrib`, because every supplied module has its own tests and expected files"
+    explain: "The tests are bigger than the thing they test. That is the first measurement in the module and it sets up two whole lessons, because most of those files are a SQL script and the output it is supposed to produce."
+  - id: e-bc-st-catalogue-source
+    question: "The system catalogues' initial contents are in the tarball. In what form, and what proves the count?"
+    options:
+      - text: "Twenty four `.dat` files, with `pg_proc.dat`'s 3397 entries matching the number of `pg_proc` rows whose OID is below 10000"
+        correct: true
+      - "A binary `global/pg_control` template that `initdb` copies into place"
+      - "A single `catalog.sql` script that `initdb` runs against an empty cluster"
+      - "Nothing in the tree, because the catalogues are built by the first `CREATE DATABASE`"
+    explain: "An OID below 10000 is a built-in object, so the row count in a running server is the entry count in the data file. The `.dat` files are hand-maintained source, and `genbki.pl` turns them into C headers during the build."
+  - id: e-bc-st-keywords
+    question: "What did comparing `kwlist.h` with `pg_get_keywords()` establish?"
+    options:
+      - text: "That the parser's keyword list in the tree and the server's answer are the same 494 names, because one is generated from the other"
+        correct: true
+      - "That the server holds more keywords than the tree, because extensions add their own"
+      - "That the list is built at run time from the grammar, so the header is only documentation"
+      - "That the two disagree by the number of unreserved keywords, which is expected"
+    explain: "`kwlist.h` holds 494 `PG_KEYWORD` lines and the function returns 494 rows. The same file also feeds the manual's key word table, which is why the manual cannot disagree with the parser about a reserved word."
+  - id: e-bc-st-generated-absent
+    question: "Four files the course had read in a running installation were absent from the tree. Which, and what does their absence mean?"
+    options:
+      - text: "`pg_config.h`, `pg_proc_d.h`, `gram.c` and `scan.c`, so a fresh tree does not compile until `configure` has run"
+        correct: true
+      - "`postgres.h`, `c.h`, `fmgr.h` and `elog.h`, which are installed by the server development package instead"
+      - "`kwlist.h`, `genbki.pl`, `pg_proc.dat` and `errcodes.txt`, which are built from the grammar"
+      - "`configure`, `meson.build`, `GNUmakefile` and `Makefile.global`, which a packager generates"
+    explain: "Those four are build products: one written by `configure` for this machine, one by a Perl script from the catalogue data, and two by `bison` and `flex` from the grammar and the lexer."
+  - id: e-bc-st-source-vs-generated
+    question: "`genbki.pl` and `kwlist.h` are both in the tree while `pg_proc_d.h` is not. What line does that draw?"
+    options:
+      - text: "Between what the project maintains and what your machine contributes: the inputs and the generators ship, their outputs do not"
+        correct: true
+      - "Between Perl and C, since the project ships only what a C compiler cannot produce"
+      - "Between the server and the client, since only the server's headers are generated"
+      - "Between files under `src/include` and files under `src/backend`, which are built separately"
+    explain: "A generated file in a tarball would be a copy that can go stale and a difference between two people's trees. Shipping the generator and its input instead means `make` reproduces it the same way everywhere."
+  - id: e-bc-st-prosrc
+    question: "How did the lesson get from a SQL function to the C that implements it?"
+    options:
+      - text: "Read `prosrc` out of `pg_proc`, then grep the backend for that name followed by `(PG_FUNCTION_ARGS)`"
+        correct: true
+      - "Read `probin` out of `pg_proc`, which holds the path of the C file"
+      - "Run `pg_get_functiondef()`, which prints the C source for a built-in function"
+      - "Look the OID up in `fmgrtab.c`, which is the only place the mapping exists in source"
+    explain: "`prosrc` for a built-in holds the C function's name, and every such function has the same signature. `fmgrtab.c` does hold the mapping, but it is generated during the build and is not in the tarball."
+  - id: e-bc-st-two-build-systems
+    question: "Two build systems are checked into this tree. What are they and what follows from both being present?"
+    options:
+      - text: "`configure.ac` with its generated 21038-line `configure`, and `meson.build`, and both have to keep working"
+        correct: true
+      - "`configure` and a `Makefile` written by hand, with `meson.build` left over from an experiment"
+      - "`meson.build` and `CMakeLists.txt`, since the autoconf path was removed in 18"
+      - "`configure` for Unix and `build.bat` for Windows, which is why there are two"
+    explain: "A change to the build has to be made twice, and a reading of one says nothing about the other. On this node `meson` and `ninja` are absent, which is why the module uses the autoconf path throughout."
+  - id: e-bc-st-shallow
+    question: "A `--depth 1` clone was asked for the commit before HEAD. What happened, and why?"
+    options:
+      - text: "A `fatal` about an unknown revision, because `--depth 1` wrote the commit's SHA into `.git/shallow` and the parent is not there to name"
+        correct: true
+      - "It printed the parent commit, because a shallow clone still carries the full commit graph"
+      - "It printed an empty log, because a shallow clone has no history and no error to give"
+      - "It fetched the parent on demand, because a shallow clone is lazy rather than truncated"
+    explain: "`.git/shallow` is the list of commits whose parents are deliberately missing, and the error is about naming a revision rather than about the objects. `git fetch --depth 50` takes the boundary back."
+  - id: e-bc-st-tag-clone
+    question: "Cloning a tag rather than a branch leaves the repository in a particular state. Which?"
+    options:
+      - text: "HEAD detached at the tag's commit, with exactly one ref in the clone"
+        correct: true
+      - "HEAD on a local branch named after the tag, tracking the remote tag"
+      - "HEAD on `master`, with the tag fetched as an extra ref"
+      - "HEAD unborn, because a tag is not a branch and cannot be checked out"
+    explain: "A tag is a fixed point rather than a line of development, so there is no branch to be on. For reading a release that is exactly what you want, and `git describe --tags` names it back."
+  - id: e-bc-st-sha256
+    question: "The project publishes a `.sha256` beside each tarball. What does checking it prove, and what does it not?"
+    options:
+      - text: "That the download arrived intact, not who produced it; the detached GPG signature is the one that answers provenance"
+        correct: true
+      - "That the tarball was built by the release team, because only they can compute the hash"
+      - "That the tarball matches the tagged commit, because the hash covers the tree"
+      - "Nothing useful, because the checksum file is served from the same host as the tarball"
+    explain: "A checksum is integrity. Anyone who can replace the tarball can replace the checksum beside it, which is why the signature exists and why it is signed with a key published separately."
+  - id: e-bc-st-pg-config
+    question: "What is `pg_config --configure` for, in one sentence?"
+    options:
+      - text: "It replays the command line your packager gave `configure`, which is where to look when a feature is missing from a server you did not build"
+        correct: true
+      - "It reconfigures the installation in place from the arguments you pass it"
+      - "It reports the settings in `postgresql.conf` that differ from their defaults"
+      - "It prints the compiler flags an extension should be built with, and nothing else"
+    explain: "The string is baked into the binary at configure time. The packaged build on this node passed ninety eight words, twenty three of them `--with` options, against the three this module's own build used."
+  - id: e-bc-st-configure-generated
+    question: "`configure` is 21038 lines of shell in the tarball. What is it, and what is its source?"
+    options:
+      - text: "A generated program, written by autoconf from `configure.ac`, which is why the tarball ships it and a clone has it too"
+        correct: true
+      - "Hand-written shell that `configure.ac` documents but does not produce"
+      - "A build product that only a packager generates, which is why a clone has to run `autogen.sh` first"
+      - "A Perl script compiled to shell by one of the tools under `src/tools`"
+    explain: "The project pins the autoconf version that generates it, because regenerating with another produces thousands of lines of difference that are not changes. That pinning is the same habit as pinning `perltidy` for the indenter."
+  - id: e-bc-st-one-top-level
+    question: "The archive's listing had one property worth checking before unpacking. Which?"
+    options:
+      - text: "Every entry is under a single top level directory, so unpacking cannot scatter files into the current one"
+        correct: true
+      - "Every entry is a regular file, so unpacking cannot create a symbolic link"
+      - "Every entry is smaller than a megabyte, so unpacking cannot fill the disk"
+      - "Every entry is listed twice, once for the file and once for its checksum"
+    explain: "A tarball that unpacks into the current directory is the classic unpleasant surprise. One `sed` over the listing answers it, and this one has exactly one top level name."
+  - id: e-bc-st-ecpg-headers
+    question: "Five `ecpg` headers the lesson looked for were absent from this node although the tree holds them. What did that establish?"
+    options:
+      - text: "That a package can omit what the tree contains, so the tree tells you a thing exists and only a build hands it to you"
+        correct: true
+      - "That those headers are generated during the build and are not in the tree either"
+      - "That the embedded SQL preprocessor was removed from this release"
+      - "That the headers are installed only by the server development package, which is present"
+    explain: "The next lesson closed the loop: a plain install of the same tarball produced `ecpg`, its two libraries and those five headers with nothing enabled to get them. The absence was packaging, not the project."
+  - id: e-bc-bd-three-tools
+    question: "Which tools actually built this server on this machine?"
+    options:
+      - text: "`gcc`, `make` and `perl`, with `bison` and `flex` for the grammar and the lexer"
+        correct: true
+      - "`meson` and `ninja`, with `gcc` as the compiler"
+      - "`gcc`, `make` and `cmake`, with `ccache` for the second build"
+      - "`clang`, `make` and `python3`, with `bison` for the grammar"
+    explain: "There is no `meson`, no `ninja`, no `ccache` and no `gdb` on this node, and none of them was needed. Perl is not optional either, because several headers are written by Perl scripts during the build."
+  - id: e-bc-bd-configure-refuses
+    question: "What happens when a `--with-` option names a library whose header is absent, and what does that cost you?"
+    options:
+      - text: "`configure` refuses immediately and writes nothing into the source tree, so a doubtful run in a directory of its own costs nothing"
+        correct: true
+      - "`configure` warns and carries on with the feature disabled, leaving a stale `pg_config.h`"
+      - "`configure` succeeds and the failure arrives later, during `make`"
+      - "`configure` downloads the missing library and continues"
+    explain: "Every dependency is settled before anything is compiled, and a refusal leaves the tree untouched. That is why trying an option is cheap: the tree you care about is unaffected."
+  - id: e-bc-bd-320-checks
+    question: "Three hundred and twenty checks produce six files the tarball does not hold. Which is the one to read, and what is in it?"
+    options:
+      - text: "`src/include/pg_config.h`, whose 141 defines and 107 undefs are the record of what this machine can do and what this configure asked for"
+        correct: true
+      - "`config.log`, which holds the output of every compiler probe"
+      - "`src/Makefile.global`, which holds the compiler flags and nothing else"
+      - "`GNUmakefile`, which is the only file a build actually reads"
+    explain: "The other five matter to `make`; this one is the machine description the whole build reads. An undef in it is a feature this server does not have, whatever the documentation says."
+  - id: e-bc-bd-default-small
+    question: "A default `configure` on this node leaves `USE_OPENSSL`, `USE_LDAP`, `ENABLE_GSS`, `USE_LZ4`, `USE_ZSTD`, `USE_PAM` and `USE_SYSTEMD` all undefined. What is the practical consequence?"
+    options:
+      - text: "The server cannot accept an encrypted connection, among other things, which is why the packaged build passed ninety eight words to `configure`"
+        correct: true
+      - "Nothing, because those features are loaded as extensions at run time"
+      - "The build fails at link time, because the backend references those symbols unconditionally"
+      - "Only the client programs are affected; the server still supports TLS"
+    explain: "A default build is a small build. Twenty three of the packaged build's ninety eight configure words were `--with` options, and that difference is the whole gap between a tree you built and a server you were given."
+  - id: e-bc-bd-two-options
+    question: "What do `--enable-debug` and `--enable-cassert` each do, and what do they cost together?"
+    options:
+      - text: "`-g` and `USE_ASSERT_CHECKING`; together they turn an eleven megabyte binary into a fifty three megabyte one with eight DWARF sections"
+        correct: true
+      - "Both add `-g`; one for the server and one for the client programs, roughly doubling the binary"
+      - "`-O0` and `-DDEBUG`; together they make the server about three times slower and the binary no larger"
+      - "They are aliases for the same thing, kept for compatibility with older release branches"
+    explain: "The manual says plainly to have both on for development and neither in production. The size is debugging information, which costs disk rather than speed; the assertions are what cost speed."
+  - id: e-bc-bd-make-default
+    question: "`make -j4` produces thirteen hundred object files and a hundred and fifty four megabytes. What does the default target leave out?"
+    options:
+      - text: "`contrib` and the manual, because it recurses into `src` and `config` only; those are `make world-bin` and `make world`"
+        correct: true
+      - "Nothing; the default target builds the whole tree including the supplied modules"
+      - "The client programs, which are built by `make all-bin`"
+      - "The test suites, which are built by `make check` on demand"
+    explain: "One line of `GNUmakefile.in` decides it: `$(call recurse,all install,src config)`. That is also why the four programs a private install does not give you are exactly the ones outside `src` and `config`."
+  - id: e-bc-bd-install
+    question: "`make install` into a private prefix gives you something the packaged build does not ship. What?"
+    options:
+      - text: "`ecpg` and the embedded SQL libraries and headers, at about ninety seven megabytes and a second of work"
+        correct: true
+      - "`pgindent` and `pg_bsd_indent`, which the packager excludes deliberately"
+      - "The regression suite's expected files, which the package strips out"
+      - "The DocBook manual as HTML, which the package replaces with a link"
+    explain: "Nothing had to be enabled to get it: the absence was the packager's choice, not the project's. The four programs the private install does NOT give you - `oid2name`, `vacuumlo`, `pgindent`, `pg_bsd_indent` - are the ones outside `src` and `config`."
+  - id: e-bc-bd-two-servers
+    question: "What does it take to run your own server beside the packaged one, and how do you tell them apart afterwards?"
+    options:
+      - text: "A port of its own and `-k` for a socket directory you can write; `select version()` then names them, and the packaged one carries `(Ubuntu 18.6-...)`"
+        correct: true
+      - "A separate container, because two postmasters cannot run on one machine"
+      - "A different data directory alone; the port and socket are per-cluster already"
+      - "Stopping the packaged one first, because the shared memory segment is fixed"
+    explain: "Two arguments is the whole story. The parenthesis in the version string is one `configure` argument, `--with-extra-version`, which your own build leaves empty."
+  - id: e-bc-bd-debug-assertions
+    question: "What is the cheapest way to find out which kind of build a server you are talking to is?"
+    options:
+      - text: "`show debug_assertions`; an assert build also has three settings a normal build does not have at all"
+        correct: true
+      - "`select version()`, which reports the configure options"
+      - "`show server_version_num`, which encodes the build flags in its low digits"
+      - "Read `pg_config.h` from the installation, which every package ships"
+    explain: "Those three extra settings are declared inside `#ifdef USE_ASSERT_CHECKING`, so they do not exist at all in a normal build - a missing parameter is a fact about the build, not a typo."
+  - id: e-bc-bd-assert-definitions
+    question: "`Assert` has three definitions in `src/include/c.h`. What does it expand to in a build without `--enable-cassert`, and why does that matter?"
+    options:
+      - text: "`((void)true)`, which is why the backend can hold 8799 of them at no cost to a shipped server"
+        correct: true
+      - "A call to `ExceptionalCondition`, which logs and returns in a production build"
+      - "`assert(p)` from the C library, which is a no-op when `NDEBUG` is set"
+      - "A compiler builtin that the optimizer turns into a branch hint"
+    explain: "The three definitions are the no-op, the frontend one that uses the C library's `assert`, and the backend one that calls `ExceptionalCondition`. Costing nothing when off is what lets the project write assertions freely."
+  - id: e-bc-bd-backtrace-functions
+    question: "What does `backtrace_functions` give you, and what are its limits?"
+    options:
+      - text: "A stack trace in the log without a debugger, naming functions in the dynamic symbol table and printing a bare offset for the `static` ones"
+        correct: true
+      - "A full symbolised trace of every frame, because the binary is unstripped"
+      - "A trace only for assertion failures, not for ordinary errors"
+      - "A core dump path, which you then open in a debugger yourself"
+    explain: "For the `static` frames you need `addr2line` against the unstripped binary. It is the cheapest debugging tool in the server, because there is no `gdb` on this node at all."
+  - id: e-bc-bd-vpath
+    question: "An out-of-tree build is worth using for two configurations of one tree, but it has one hard requirement. Which, and why?"
+    options:
+      - text: "A clean source tree, because `make` searches the vpath for targets too, so a tree built in place makes the second build silently find the first one's objects"
+        correct: true
+      - "A separate `configure` script, because the generated one hardcodes the source path"
+      - "The same prefix as the first build, because `Makefile.global` records it"
+      - "GNU make 4.4 or newer, because older versions cannot follow a vpath"
+    explain: "Silently is the problem: nothing fails, and you get a mixture of two builds. `make distclean` in the source tree first is the whole fix."
+  - id: e-bc-bd-config-log
+    question: "`configure` exits non-zero on a missing dependency. Where do you look for what it actually tried?"
+    options:
+      - text: "`config.log`, which records every probe's source and the compiler's answer"
+        correct: true
+      - "`config.status`, which is the script that replays the configuration"
+      - "`src/Makefile.global`, which records the flags that survived"
+      - "The terminal only; `configure` keeps no record of a failed probe"
+    explain: "The checking lines on the terminal say yes or no; `config.log` says what program was compiled and what the compiler said about it. It is the difference between knowing a check failed and knowing why."
+  - id: e-bc-bd-configure-args
+    question: "Where does a built server record the `configure` command it came from?"
+    options:
+      - text: "In `CONFIGURE_ARGS` inside `pg_config.h`, which is what `pg_config --configure` prints back"
+        correct: true
+      - "In `postgresql.conf`, as a commented header written by `initdb`"
+      - "In `config.status` only, which is why a packaged server cannot answer the question"
+      - "Nowhere; the arguments are used and discarded"
+    explain: "Because the string is compiled in, any installation can answer the question, including one you did not build. That is exactly why `pg_config --configure` is the first thing to run on a server whose features surprise you."
+  - id: e-bc-bd-host-tuple
+    question: "`src/Makefile.global` records `host_tuple` and `vpath_build`. What are they for?"
+    options:
+      - text: "The platform triple the build is for, and whether this is an out-of-tree build; both are decided by `configure` and read by the makefiles and by `pg_regress`"
+        correct: true
+      - "The CPU model and the number of parallel jobs, used to pick compiler flags"
+      - "The hostname of the build machine and whether it was a clean checkout"
+      - "The target and source branches, used by the release scripts"
+    explain: "`host_tuple` is more than documentation: `pg_regress` compiles it in as `host_platform` and uses it to pick a platform-specific expected file out of `resultmap`."
+  - id: e-bc-bd-clean-targets
+    question: "`clean`, `distclean` and `maintainer-clean` are three different targets. What separates them?"
+    options:
+      - text: "`clean` removes build products, `distclean` also removes what `configure` wrote, and `maintainer-clean` goes further still - so only `distclean` gives you back a pristine tree"
+        correct: true
+      - "They are aliases; the project keeps three names for compatibility with other build systems"
+      - "`clean` is per-directory, `distclean` is recursive, and `maintainer-clean` removes the source as well"
+      - "`clean` removes objects, `distclean` removes the installed files from the prefix, and `maintainer-clean` removes both"
+    explain: "The distinction matters for the out-of-tree trap: `make clean` in the source tree still leaves `src/Makefile.global` behind, and that is enough for a vpath build to go wrong."
+  - id: e-bc-rt-pair-of-files
+    question: "What is one regression test, and what follows from that shape?"
+    options:
+      - text: "A pair of files, `sql/<name>.sql` and `expected/<name>.out`; a pass is the two being textually equal, so every legitimate platform difference has to be enumerated in advance"
+        correct: true
+      - "A Perl script that connects and asserts, so differences are handled by the assertions"
+      - "A C program that links against libpq and compares row counts"
+      - "A SQL script with embedded `ASSERT` statements the server evaluates itself"
+    explain: "Textual equality is cheap and covers an enormous amount, and it is also why a machine whose locale sorts differently produces output that is right and unequal. The answer is variant expected files, not a cleverer comparison."
+  - id: e-bc-rt-schedule
+    question: "`parallel_schedule` has twenty eight `test:` lines naming two hundred and thirty one tests. What does one line mean?"
+    options:
+      - text: "One parallel group, capped at twenty concurrent tests; a line with one name runs alone, which is what the `+` and `-` in the output distinguish"
+        correct: true
+      - "One test, with the extra names being the fixtures it needs"
+      - "One ordering constraint, with the tests inside a line run in the order written"
+      - "One file of SQL, with the names being the sections inside it"
+    explain: "The cap is stated in the schedule's own header and enforced by `--max-concurrent-tests=20`. Twenty eight lines are therefore twenty eight barriers, and the first of them is the one test that must run alone because it creates the fixtures."
+  - id: e-bc-rt-temp-instance
+    question: "What does `make check` build before it runs a single test, and on which port?"
+    options:
+      - text: "A complete installation in `tmp_install` and one `initdb-template` it copies into `tmp_check`, on port `0xC000 | (PG_VERSION_NUM & 0x3FFF)` - 65318 for 18.6"
+        correct: true
+      - "Nothing; it runs the tests against the tree's binaries in place, on port 5432"
+      - "A `tmp_check` cluster only, using the packaged `initdb` on a random free port"
+      - "A container with its own filesystem, on the port `PGPORT` names"
+    explain: "The port is computed rather than configured, which is how two different releases can run their suites on one machine at once. The temporary install is also why a one-line change costs a reinstall before any test runs."
+  - id: e-bc-rt-development-loop
+    question: "What is the development loop for one test, and why are both halves of it needed?"
+    options:
+      - text: "`NO_TEMP_INSTALL=1 make check-tests TESTS=\"test_setup int4\"`; the variable skips the temporary installation and `test_setup` is in the list because the tests share fixtures"
+        correct: true
+      - "`make check-tests TESTS=\"int4\"` alone; the driver adds the setup test itself"
+      - "`make installcheck-tests TESTS=\"int4\"`, which needs no temporary install by definition"
+      - "`pg_regress --schedule=/dev/null int4`, which bypasses the schedule entirely"
+    explain: "Asking for `int4` alone fails with a relation-does-not-exist diff, because the tables it reads were made by the test the schedule runs first. The variable is worth about two seconds, which is nearly all of a one-test run."
+  - id: e-bc-rt-tmp-check
+    question: "What does the presence of `tmp_check` after a run tell you?"
+    options:
+      - text: "The run was red; a green run deletes it, and a red one keeps its data directory and log for you to start by hand, at about forty seven megabytes per failure"
+        correct: true
+      - "Nothing; it is left behind either way and cleaned on the next run"
+      - "The run was green; a red run removes it so the next attempt starts clean"
+      - "The run used `installcheck`, which keeps its cluster"
+    explain: "This is the single most useful thing to know about where to look after a failure: the cluster that produced the wrong answer is still on disk, with its log."
+  - id: e-bc-rt-diffs
+    question: "A failure writes `regression.diffs`. What is in its first line, and which side is the expected file?"
+    options:
+      - text: "The `diff` command itself, and the expected file is the `-` side; `PG_REGRESS_DIFF_OPTS` chooses the format"
+        correct: true
+      - "The failing test's name, and the expected file is the `+` side"
+      - "A timestamp, and the two sides are in the order the driver tried them"
+      - "The schedule line that produced the failure, with no indication of sides"
+    explain: "Knowing which side is which is the difference between reading a diff and guessing at it. The command on the first line is also reproducible by hand, which is how you widen the context."
+  - id: e-bc-rt-bail-out
+    question: "A test whose expected file is missing does not report `not ok`. What does the driver do, and why is the distinction worth having?"
+    options:
+      - text: "It prints `Bail out!` - the run was abandoned, not failed - and `results/<name>.out` still holds what the test produced, which is how you make the expected file"
+        correct: true
+      - "It reports `not ok` with a skip directive, so continuous integration treats it as a known gap"
+      - "It creates an empty expected file and reports the whole output as a failure"
+      - "It silently skips the test and lowers the plan count"
+    explain: "A continuous integration system reading the output cares about the difference: a failure is a result, an abandoned run is not. And writing the results file anyway is how every test in the suite was written in the first place."
+  - id: e-bc-rt-variants
+    question: "How does the driver choose between an expected file and its numbered variants?"
+    options:
+      - text: "It tries `<name>_0.out` through `<name>_9.out` from one `snprintf` in `get_alternative_expectfile`; an exact match wins immediately, and when nothing matches it reports the diff with the fewest lines"
+        correct: true
+      - "It tries them in order and reports the first diff, which is always the primary file's"
+      - "It merges all the variants into one expected set and accepts any line that appears in any of them"
+      - "It picks the variant named in `resultmap` and ignores the rest"
+    explain: "The fewest-lines rule is why a failure whose diff looks strangely small is sometimes a variant being compared rather than the file you edited."
+  - id: e-bc-rt-thirty-one
+    question: "What are the thirty one numbered variants in the tree for, and what is `resultmap` instead?"
+    options:
+      - text: "Locale, encoding, FIPS, stack depth, build options and row ordering; `resultmap` is the other mechanism - a regular expression against `host_tuple` picking one expected file for one platform"
+        correct: true
+      - "Older release branches, kept so one tree can test several versions"
+      - "The isolation suite, whose specs need a second expected file each"
+      - "Tests that are deliberately random, which need one variant per seed"
+    explain: "Two mechanisms, two kinds of question: a variant chosen by comparison answers what came back, and `resultmap` answers what machine we are on. The suite uses both."
+  - id: e-bc-rt-installcheck
+    question: "What separates `make check` from `make installcheck`?"
+    options:
+      - text: "`check` builds a temporary instance and throws it away; `installcheck` runs the same tests against a server you already have and leaves a `regression` database on it"
+        correct: true
+      - "`check` runs the serial schedule and `installcheck` the parallel one"
+      - "`check` runs the SQL suite and `installcheck` the TAP suite"
+      - "They are the same target; the second name exists for packagers' scripts"
+    explain: "A packager runs the second against the server they just built; a developer runs the first. Neither is for a server whose data matters, since `installcheck` creates and drops objects on it."
+  - id: e-bc-rt-ships-harness
+    question: "The packaged install ships `pg_regress`, `pg_isolation_regress`, `isolationtester` and nine Perl modules under `pgxs`, and zero expected files. What is that set for?"
+    options:
+      - text: "Out-of-tree extensions, so one can run its own regression tests with the same programs the project uses"
+        correct: true
+      - "Verifying the installation, which is what `make installcheck` does for a packager"
+      - "Nothing; it is an oversight the packager has not removed"
+      - "The buildfarm, which runs the suite against installed packages"
+    explain: "Shipping the harness without the tests is the point: your extension supplies the test pairs, the package supplies the driver. The tests of the server itself ran on the packager's machine as a gate."
+  - id: e-bc-rt-isolation
+    question: "Why does the isolation suite exist separately from the regression suite?"
+    options:
+      - text: "Every regression test is one session, so the suite structurally cannot test concurrent behaviour; a spec is sessions and named steps instead"
+        correct: true
+      - "The isolation tests are too slow to run in a parallel group"
+      - "The isolation tests need a standby, which `pg_regress` cannot create"
+      - "The isolation tests are written in Perl, which `pg_regress` cannot drive"
+    explain: "A spec with no `permutation` line has every permutation of its steps generated and run, which is how a nine-step spec becomes a few hundred tests of one file. One session cannot express any of it."
+  - id: e-bc-rt-two-unscheduled
+    question: "Two test files in the tree are never named by the schedule, for two different reasons. What are they?"
+    options:
+      - text: "`numeric_big`, added only by other targets because it takes a very long time, and `reindex_catalog`, excluded because reindexing catalog tables can deadlock"
+        correct: true
+      - "`numeric_big` and `reindex_catalog`, both left over from removed features"
+      - "`test_setup` and `numeric_big`, because the first runs before the schedule and the second after"
+      - "Two platform-specific tests chosen by `resultmap` rather than by the schedule"
+    explain: "Both reasons are written down: the manual's chapter on extra tests names the variable that adds the first, and the second's own eighteen-line header explains the two deadlock shapes."
+  - id: e-bc-rt-exit-status
+    question: "`pg_regress` documents three exit statuses in its own help. What are they?"
+    options:
+      - text: "0 if all tests passed, 1 if some failed, and 2 if the tests could not be run at all"
+        correct: true
+      - "0 if all passed, 1 if any were skipped, and 2 if any failed"
+      - "0 if all passed and 1 otherwise; there is no third status"
+      - "0 if all passed, 2 if some failed, and 1 if the schedule was empty"
+    explain: "The difference between 1 and 2 is the difference between a red build and a broken one, and a continuous integration system should treat them differently."
+  - id: e-bc-rt-biggest-suite
+    question: "Seventeen entries sit under `src/test`. Which is the largest, and what is it?"
+    options:
+      - text: "`modules`, at over five hundred files, which is not a suite at all but a collection of small extensions that exist so something can be tested from C"
+        correct: true
+      - "`regress`, because it holds two hundred and thirty three tests and two hundred and sixty five expected files"
+      - "`isolation`, because every spec needs its own expected file"
+      - "`recovery`, because fifty TAP scripts each carry their own fixtures"
+    explain: "The biggest directory in the test tree is machinery rather than tests. The small suites beside it - one per authentication method, one per external library - are small because each needs a server configured a particular way."
+  - id: e-bc-rt-results-extra
+    question: "A green run leaves more files in `results` than there are tests. Why?"
+    options:
+      - text: "The extra files were written by the tests themselves - copy targets, large object files, data files and captured output - not by the driver"
+        correct: true
+      - "The driver writes one file per variant it tried"
+      - "The driver keeps the previous run's results beside the new ones"
+      - "Each parallel group writes a summary file of its own"
+    explain: "`COPY ... TO` has to write somewhere, and the suite points it at the results directory. Counting files there and expecting the test count is the mistake; the difference is the tests' own output."
+  - id: e-bc-tp-six-formats
+    question: "TAP is six line formats and nothing else. Which, and who supplies the harness?"
+    options:
+      - text: "`ok` and `not ok` with a number, a `1..N` plan, a `#` comment, the `# TODO` and `# skip` directives, and `Bail out!`; the harness is `prove`, which comes with Perl"
+        correct: true
+      - "A JSON object per assertion, read by a runner the project wrote"
+      - "An XML document per file, read by `prove` from CPAN"
+      - "`PASS` and `FAIL` lines with a trailing summary, read by `pg_regress`"
+    explain: "The project did not write a test framework; it wrote tests for one that was already on every machine with Perl. That is why the whole suite needs no build of its own."
+  - id: e-bc-tp-plan-position
+    question: "A plan can come last or first. Which does the project use, and why?"
+    options:
+      - text: "Last, from `done_testing()`: 261 of its 262 scripts do, and nought declare a count up front, because a script that orchestrates servers does not know its count until it has run"
+        correct: true
+      - "First, from `use Test::More tests => N`, so a truncated run is detected"
+      - "Both equally, depending on which directory the script is in"
+      - "Neither; the project's scripts have no plan and `prove` infers one"
+    explain: "A count declared in advance is a promise a conditional test cannot keep. The one script without a plan of its own hands the whole job to a C program and ties its streams back into the harness."
+  - id: e-bc-tp-note-vs-diag
+    question: "Where do `note` and `diag` go, and why does the difference matter?"
+    options:
+      - text: "`note` to standard output and into the TAP stream, `diag` to standard error and straight to your terminal - which is why a failing test's diagnostics reach you while its `ok` lines do not"
+        correct: true
+      - "Both into the TAP stream; `diag` is simply printed in a different colour"
+      - "`note` to the log file only and `diag` into the stream, so the harness can count them"
+      - "Both to standard error; the harness reads the file rather than the stream"
+    explain: "Under `prove` the stream is consumed and summarised rather than shown. Anything you want to see during a run has to be a `diag`."
+  - id: e-bc-tp-todo
+    question: "What does a `not ok` carrying a `# TODO` directive do to the run?"
+    options:
+      - text: "Nothing - it does not fail the run; a `# skip` directive marks one check as not run, and `plan skip_all` does the same for a whole file and still exits nought"
+        correct: true
+      - "It fails the run but marks the failure as expected in the summary"
+      - "It aborts the file but lets the rest of the run continue"
+      - "It is a syntax error; TODO applies only to a plan line"
+    explain: "`skip_all` with exit nought is how every optional suite in the project behaves when its dependency is absent - which is a design decision, not an accident: an absent dependency is not a failure."
+  - id: e-bc-tp-bail
+    question: "What does `Bail out!` say that a failure does not, and how does `prove` report it?"
+    options:
+      - text: "That the whole run is abandoned, not just the file; `prove` reports `Further testing stopped` plus a parse error for the plan that never arrived"
+        correct: true
+      - "That one assertion failed catastrophically; `prove` reports it as a single `not ok`"
+      - "That the file was skipped; `prove` reports it in the skipped count"
+      - "That the harness itself crashed; `prove` exits without a summary"
+    explain: "It is what you print when the cluster every later file needs would not start. Carrying on would produce hundreds of meaningless failures."
+  - id: e-bc-tp-extension
+    question: "The project's 262 TAP scripts are named `*.pl`, not the `*.t` that `prove` looks for by default. What follows?"
+    options:
+      - text: "The makefile's `prove` line has to end with `t/*.pl`, naming the files explicitly"
+        correct: true
+      - "`prove` has to be run with `--ext=.pl`, which the makefile sets"
+      - "A wrapper script renames them into a temporary directory first"
+      - "Nothing; `prove` finds any executable file in a `t` directory"
+    explain: "They sit in sixty four `t` directories: fifty in `src/test/recovery` and ninety one under `src/bin`. The glob at the end of the recipe is the whole accommodation."
+  - id: e-bc-tp-taxonomy
+    question: "229 scripts load `PostgreSQL::Test::Cluster` and 33 load `PostgreSQL::Test::Utils` without it. Why is that pair of numbers worth adding up?"
+    options:
+      - text: "They total 262 exactly, so every script is either one that builds a server of its own or one that runs a program and checks what it printed"
+        correct: true
+      - "They total 262, which proves no script loads both modules"
+      - "The difference, 196, is the number of scripts that need a standby"
+      - "They total 262, which is the number of `t` directories times four"
+    explain: "A complete taxonomy with no remainder is a stronger statement than either count alone. Those are the two things a TAP test can be, and there is no third."
+  - id: e-bc-tp-safe-psql
+    question: "`safe_psql` is called 3118 times, more than `ok`, `is` and `like` together. What does that say about a TAP test?"
+    options:
+      - text: "It is mostly orchestration, with the assertions as the thin part at the end of each step"
+        correct: true
+      - "It is mostly assertions, since each `safe_psql` carries an implicit one"
+      - "The suite prefers SQL comparisons to Perl ones for portability"
+      - "`safe_psql` is a wrapper around `is`, so the counts overlap"
+    explain: "The work of a TAP test is building a cluster, writing to it, killing something, waiting for a condition. The checking is one line per step."
+  - id: e-bc-tp-cluster-methods
+    question: "`Cluster.pm`'s seventy four documented methods are themselves a statement. About what?"
+    options:
+      - text: "What the SQL suite cannot do: `kill9`, `promote`, `write_wal`, `corrupt_page_checksum`, `init_from_backup`, `wait_for_catchup`"
+        correct: true
+      - "What the isolation suite does instead, since the two overlap"
+      - "The protocol messages a client can send, one method each"
+      - "The configuration parameters a test cluster can set"
+    explain: "Every one of those is a thing a single session comparing text cannot ask about. Three thousand eight hundred and eighty five lines of module is the price of being able to."
+  - id: e-bc-tp-node-port
+    question: "What happens to the port and the lifetime of a node a TAP script creates?"
+    options:
+      - text: "Every node allocates its own free port and is shut down when the script exits"
+        correct: true
+      - "Every node uses `PGPORT` plus its index, and is left running for inspection"
+      - "Nodes share one port and are started and stopped in turn"
+      - "The port is fixed at 65432 and the node survives the run"
+    explain: "Allocating a free port is what lets several scripts run at once under `prove -j`. The automatic shutdown is why a script that dies does not leave a postmaster behind."
+  - id: e-bc-tp-simpletee
+    question: "Every `ok`, `is`, `note` and `diag` goes to two places at once. What is the second, and why?"
+    options:
+      - text: "`tmp_check/log/regress_log_<script>`, with timestamps, because `Utils` ties both streams to `SimpleTee` - and the project's own README says to read it first when something fails"
+        correct: true
+      - "The server's own log, so the two can be read in one place"
+      - "A JUnit XML file, for continuous integration systems to consume"
+      - "Standard error, duplicated so `prove` can count the lines"
+    explain: "A per-script log with timestamps is the only way to line a test's steps up against a server's log. That is why the README points at it before anything else."
+  - id: e-bc-tp-prove-check
+    question: "What does `make check` expand to in a directory with a `t` directory, and what port does it use?"
+    options:
+      - text: "`prove_check`, which sets `TESTLOGDIR`, `TESTDATADIR`, `PG_REGRESS` and `PGPORT='6$(DEF_PGPORT)'` - port 65432 - and then runs `prove`"
+        correct: true
+      - "`prove_check`, which uses the same computed port as `pg_regress`, 65318"
+      - "`pg_regress --tap`, which drives the Perl scripts through the C driver"
+      - "`prove` with no environment at all, since each script configures itself"
+    explain: "The port is the default port with a six stuck on the front, which is a different trick from `pg_regress`'s bitmask and lands on a different number. `prove_installcheck` differs in four lines, putting `$(bindir)` on the PATH instead of making a temporary install."
+  - id: e-bc-tp-ipc-run
+    question: "Why can no PostgreSQL TAP test run on this node, and how does the refusal arrive?"
+    options:
+      - text: "`IPC::Run` is missing, because every helper that runs a program needs its standard output and standard error separately; `configure --enable-tap-tests` exits 1 with a Perl compilation error, since `config/check_modules.pl` is itself a TAP test that dies on its `use` line"
+        correct: true
+      - "`prove` is missing, so the harness cannot be started at all"
+      - "The node has no `perl`, so neither the scripts nor the generators can run"
+      - "`PostgreSQL::Test::Cluster` is not installed, so no script can build a server"
+    explain: "One module gates the whole suite. Five of the nine installed Perl modules load here and four fail on exactly the same missing module."
+  - id: e-bc-tp-packaged-gate
+    question: "The packaged server on this node was built with `--enable-tap-tests` and ships nought test scripts. What does that establish?"
+    options:
+      - text: "The tests ran on the packager's machine as a gate; what is installed is the harness, so an out of tree extension can test itself the same way"
+        correct: true
+      - "The packager enabled the option by mistake, since nothing uses it"
+      - "The tests are downloaded on demand when `make installcheck` is run"
+      - "The option only affects the client programs, which ship no tests"
+    explain: "The same shape as the SQL suite: harness installed, tests not. The configure string is the evidence that the gate existed, and `PROVE=/usr/bin/prove` is recorded beside it."
+  - id: e-bc-tp-same-protocol
+    question: "The C driver of the SQL suite and the Perl scripts of the TAP suite print the same thing. How?"
+    options:
+      - text: "`pg_regress` defines the plan, the note, the diagnostic and the bail as macros over one emit function, so its `ok` lines are TAP too"
+        correct: true
+      - "`pg_regress` shells out to `prove` for its output formatting"
+      - "They do not; the SQL suite's output only resembles TAP by coincidence"
+      - "A post-processing step converts `pg_regress` output into TAP for the buildfarm"
+    explain: "The two suites differ in what they drive, not in what they print. That is also why one recovery script can run the whole regression suite against a standby and report one assertion about the return code."
+  - id: e-bc-tp-recovery-numbering
+    question: "`src/test/recovery/t` holds fifty scripts whose highest number is fifty five. What is the numbering?"
+    options:
+      - text: "A sequence with holes rather than a count, so the gaps are removed tests and the highest number is not the total"
+        correct: true
+      - "A count; the five missing files are generated during the build"
+      - "A priority order, with the gaps reserved for future tests"
+      - "A dependency order, with the gaps marking the barriers between phases"
+    explain: "Reading the highest number as a total is the mistake. The numbers give a rough order for a human reading the directory, nothing more."
+  - id: e-bc-dg-manual-is-source
+    question: "Where does the manual come from, and what is at `doc` at the top of the tree?"
+    options:
+      - text: "`doc/src/sgml`, with 389 DocBook XML files - 170 chapters and 219 reference pages, 336 thousand lines; `doc` itself is two recursing makefiles and three files that point at the wiki"
+        correct: true
+      - "`doc`, which holds the chapters directly; `doc/src/sgml` is the build directory"
+      - "A separate repository, imported into the tree at release time"
+      - "`doc/src/sgml` for the reference pages only; the chapters are on the website"
+    explain: "The files are versioned with the code and changed in the same commit as the code, which is the whole argument: a documentation change is a patch against these files."
+  - id: e-bc-dg-postgres-sgml
+    question: "What is in `postgres.sgml`?"
+    options:
+      - text: "The book and almost no prose: 294 lines, a DocBook 4.5 doctype, five entity declarations, eighty eight entity references and seven `<part>` elements"
+        correct: true
+      - "The first chapter of the manual, which the rest include by reference"
+      - "The XSLT stylesheet that drives every output format"
+      - "A generated index of all 389 files, written during the build"
+    explain: "The whole structure of the manual is one file you can read in a minute. `filelist.sgml` declares one entity per chapter file and `reference.sgml` does the same for the reference pages, so a new chapter is a file plus an entity plus a reference."
+  - id: e-bc-dg-use-id-as-filename
+    question: "`stylesheet.xsl` sets `use.id.as.filename`. What does that make of an id?"
+    options:
+      - text: "The name of the HTML file its element becomes, which makes the manual's 5122 ids a public interface rather than an internal label"
+        correct: true
+      - "A fragment anchor only, so renaming one breaks nothing outside the page"
+      - "A sort key for the index, which is why ids are alphabetical"
+      - "The `man` page's section number, derived from the id's prefix"
+    explain: "Every link anyone has ever bookmarked or pasted is one of those ids. Renaming one is a broken URL for everybody, which is why it is not a cosmetic change."
+  - id: e-bc-dg-dangling
+    question: "A pristine documentation tree has exactly eleven dangling `linkend` attributes. What are they, and what fixes them?"
+    options:
+      - text: "Links into tables that do not exist yet; six Perl generators write seven files during the build, after which there are 41 more ids and nought dangling links"
+        correct: true
+      - "Typos that nobody has noticed, since no tool checks them"
+      - "Links into the older branches' release notes, which are only on the website"
+      - "Links into the `man` pages, which are built separately"
+    explain: "The eleven are a measurement of the line between source and build product, not a defect. They name the key word table, the meson target list and the nine wait event tables."
+  - id: e-bc-dg-generated-tables
+    question: "Why does the build generate the key word table, appendix A and the wait event tables rather than ship them?"
+    options:
+      - text: "Every table that restates something the code already knows is rendered from the code's own copy, so the manual cannot disagree with the parser about a reserved word or with the server about an error code"
+        correct: true
+      - "To keep the tarball smaller, since the tables are thirteen thousand lines"
+      - "Because DocBook cannot express a table of that size by hand"
+      - "Because the tables differ per platform and have to be built per machine"
+    explain: "It is a correctness mechanism, not an optimisation. The key word table comes from `kwlist.h`, which is the same file the parser reads."
+  - id: e-bc-dg-toolchain
+    question: "What does building the manual need, and why does a missing tool not fail `configure`?"
+    options:
+      - text: "The DocBook 4.5 DTD in XML form, the DocBook XSL stylesheets at 1.77.0 or newer, `xmllint` and `xsltproc`, plus `fop` and `dbtoepub`; `configure` exits nought with the four checks answering no, because the default build does not build the manual"
+        correct: true
+      - "Only `xsltproc`; `configure` fails if it is absent because every build needs the manual"
+      - "`pandoc` and `dblatex`; `configure` warns but writes nothing, which is why it exits nought"
+      - "Nothing beyond Perl; `configure` checks the tools only for the PDF target"
+    explain: "A configure fails only when it cannot satisfy something it was asked for, and nobody asked for the manual. That is the difference from `--enable-tap-tests`, which exits 1 on its one missing module."
+  - id: e-bc-dg-missing
+    question: "With `xmllint` absent, what does the documentation makefile put in the variable?"
+    options:
+      - text: "`XMLLINT = $(missing) xmllint`, so every recipe still has something to invoke and the failure arrives at the point of use with a four line message naming the tool"
+        correct: true
+      - "An empty string, so the recipe silently does nothing"
+      - "`/bin/true`, so the build continues and produces an empty document"
+      - "The absolute path it would have had, so the shell reports `command not found`"
+    explain: "It is a small, deliberate piece of engineering: the recipes stay unconditional and the diagnostic is good. `config/missing` is fifty four lines whose default branch prints the box and exits 1."
+  - id: e-bc-dg-postgres-full
+    question: "What is the first step of every output format, and what follows from that?"
+    options:
+      - text: "`xmllint --noent --valid` producing `postgres-full.xml`, one file with every entity expanded and the whole document validated; HTML, `man`, PDF and EPUB are XSLT transforms of that one file, so no format can be built without `xmllint`"
+        correct: true
+      - "`xsltproc` on `postgres.sgml` directly, which is why `xmllint` is optional"
+      - "A Perl pass that inlines the entities, which is why only `xsltproc` is required"
+      - "`make check`, which must pass before any format is attempted"
+    explain: "`make check` is the same validation with `--noout` - it produces nothing and only answers whether the document is valid."
+  - id: e-bc-dg-two-checks
+    question: "`make check` in the documentation directory depends on two checks that need no documentation tools at all. Which, and what do they enforce?"
+    options:
+      - text: "`check-tabs` and `check-nbsp`, enforced by `grep` and Perl; no file in the manual holds a tab or a non-breaking space"
+        correct: true
+      - "`check-links` and `check-ids`, which validate the link graph"
+      - "`check-spelling` and `check-style`, which enforce the Reference Pages style guide"
+      - "`check-tabs` and `check-latin1`, which both need `xmllint` to parse the files first"
+    explain: "Both exit nought with no output on this node. The Latin-1 restriction behind the second comes from the PDF renderer, which is the weakest of the four - the weakest renderer sets the rule for the source."
+  - id: e-bc-dg-man-counts
+    question: "This node has 220 installed `man` pages against the tree's titles. How do the counts compare?"
+    options:
+      - text: "35 in section 1, nought in section 3 and 185 in section 7, against 38, 72 and 183 in the tree"
+        correct: true
+      - "38, 72 and 183 installed, matching the tree exactly"
+      - "35, 72 and 183 installed, with only section 1 differing"
+      - "220 in section 1 alone, because the packager flattens the sections"
+    explain: "Three differences with three separate reasons, and the one in section 7 goes the other way: the installation has two pages MORE than the source."
+  - id: e-bc-dg-three-differences
+    question: "What are the three reasons the installed `man` pages differ from the tree's?"
+    options:
+      - text: "`ecpg`'s page is absent because the program is; `pg_config`'s is installed by `libpq-dev` outside the versioned directory; the 72 SPI pages were simply not shipped"
+        correct: true
+      - "All three are packaging omissions of the same kind, in three different sections"
+      - "The pages are built from a newer branch, so three were renamed"
+      - "Three pages failed to render and the packager dropped them"
+    explain: "Each difference is packaging rather than project. And the two extra pages in section 7 come from `select.sgml` carrying three `refname` elements, each extra name installing as one line of `.so` pointing at `SELECT.7`."
+  - id: e-bc-dg-ld
+    question: "`ld` appears among the 38 section 1 titles in the tree. What is it doing there?"
+    options:
+      - text: "It is not a PostgreSQL page at all but one of the manual's four `citerefentry` citations of a system page - the same element shape as a page header"
+        correct: true
+      - "It is the linker's page, which the project vendors for completeness"
+      - "It is a stub that redirects to the system's own `ld` page"
+      - "It is a typo for `ldap`, reported but not yet fixed"
+    explain: "A comparison can be wrong in a way only the names reveal. Counting elements by shape caught a citation and called it a page, and keeping the artefact in the measurement is more honest than quietly dropping it."
+  - id: e-bc-dg-doc-bug
+    question: "What does `problems.sgml` say about a documentation problem, and where does it go?"
+    options:
+      - text: "If it is not clear from the documentation whether you can do something, that is a bug in the documentation; code bugs go to `pgsql-bugs` and documentation changes to `pgsql-docs`, and either way a patch against the `.sgml` files is what is expected"
+        correct: true
+      - "Documentation problems are not bugs and belong on the wiki"
+      - "They go to `pgsql-hackers`, since the manual is part of the source"
+      - "They are reported through the website's feedback form, not by patch"
+    explain: "Saying so in the project's own words is what makes the manual part of the software rather than a description of it."
+  - id: e-bc-dg-two-readmes
+    question: "Which two conventions does the documentation directory write down in READMEs of their own?"
+    options:
+      - text: "`README.links`, on what to link, and `README.non-ASCII`, restricting the manual to Latin-1"
+        correct: true
+      - "`README.style` and `README.tabs`, which `make check` enforces"
+      - "`README.docbook` and `README.xsl`, on the markup and the stylesheets"
+      - "`README.build` and `README.tools`, which `docguide.sgml` replaced"
+    explain: "`docguide.sgml` holds the rest - the tool list, the detection by `configure`, the editor advice, and the Reference Pages style guide with its section order."
+  - id: e-bc-dg-three-engines
+    question: "All three engines ship `man` pages. What separates this one?"
+    options:
+      - text: "Only this one keeps the manual in its tree; MySQL's eighteen pages were generated from DocBook that is not in its source tree, author line `[FIXME: author]`, and SQLite's single page is 161 lines of hand written nroff"
+        correct: true
+      - "Only this one ships `man` pages at all; the other two ship HTML"
+      - "All three keep their manuals in their trees; only the formats differ"
+      - "Only this one ships the manual as a separate package rather than in the tree"
+    explain: "The author line is the giveaway: the pages were built from source the project does not publish, so a reader cannot patch what they are reading."
+  - id: e-bc-dg-biggest-chapters
+    question: "Which are the two biggest files in the manual, and what are they?"
+    options:
+      - text: "`func.sgml` at about 32 thousand lines, every built-in function, and `release-18.sgml` at about 13.5 thousand, the release notes"
+        correct: true
+      - "`catalogs.sgml` and `config.sgml`, the catalogues and the parameters"
+      - "`libpq.sgml` and `protocol.sgml`, the client interface and the wire protocol"
+      - "`psql-ref.sgml` and `func.sgml`, the biggest reference page and the function list"
+    explain: "`config.sgml` is third, at about 13.1 thousand lines, and the biggest reference page is `psql-ref` at 5754. The shape of the manual is a few enormous reference chapters and a long tail."
+  - id: e-bc-rn-one-file-per-branch
+    question: "Where are the release notes, and what about the older branches?"
+    options:
+      - text: "One file per branch, `doc/src/sgml/release-18.sgml`, in the tarball; older branches' notes are not in the tree at all, only on the website"
+        correct: true
+      - "One file for every release ever made, `release.sgml`, in the tarball"
+      - "Only on the website; the tree holds an appendix that links to it"
+      - "One file per minor release, so 18.6 has six files in the tree"
+    explain: "The split is a merge-conflict avoidance measure: a minor release is prepared on every active branch at once by different people in the same week, and separate files per branch means those edits do not collide."
+  - id: e-bc-rn-the-terms
+    question: "The appendix states the terms of the document in four paragraphs. What are they?"
+    options:
+      - text: "The notes are deliberately not complete, the complete list is the git log, the name beside an item is the major developer rather than the sole author, and there might be additional commits which are not shown"
+        correct: true
+      - "The notes are complete, authoritative, signed by the release team, and final"
+      - "The notes cover security fixes only; features are in the major release notes"
+      - "The notes are generated from the git log and are therefore exhaustive"
+    explain: "The criterion for inclusion is whether a user can see the change - the appendix says the optimizer is improved in almost every release and the improvements are usually observed as simply faster queries. A thin release is not a release in which nothing happened."
+  - id: e-bc-rn-two-sections
+    question: "What sections does a minor release have, and which do you read before upgrading?"
+    options:
+      - text: "Exactly two, Migration and Changes; Migration is the one to read, and most of the time it is one line saying a dump and restore is not required"
+        correct: true
+      - "Three - Overview, Migration and Changes - with Overview being the summary to read"
+      - "One, Changes, since a minor release never needs migration work"
+      - "Two, Security and Changes, with Security listing the CVEs"
+    explain: "A major release is a different kind of document and has three, because it also has an Overview of highlights. Those highlights and the acknowledgements exist only in a major release."
+  - id: e-bc-rn-chain
+    question: "18.3, 18.4 and 18.6 all carry the same forward reference. To what, and what does it mean for a cluster on 18.1?"
+    options:
+      - text: "To 18.2's notes - so a cluster jumping from 18.1 to 18.6 has 18.2's work to do as well as 18.6's, because the notes assume every intervening Migration section is read"
+        correct: true
+      - "To the 17 branch's notes, since 18 inherited its migration advice"
+      - "To the appendix, which collects every migration step in one place"
+      - "To 18.5, which was withdrawn, so the reference is dead"
+    explain: "This is the single most useful habit in the lesson: reading only the Migration section of the release you are installing is not enough. 18.2's is the one that asks for `ltree` indexes to be reindexed."
+  - id: e-bc-rn-missing-number
+    question: "There are six releases numbered 18.0 to 18.6, which is seven numbers. What happened, and how do you find out?"
+    options:
+      - text: "18.5 was wrapped and withdrawn, and the notes say so in one line rather than leaving a gap"
+        correct: true
+      - "18.5 was never numbered; the project skips a number every year by convention"
+      - "18.5 exists but its notes are only on the website"
+      - "18.5 was renamed to 18.6 after the wrap, so the two are the same release"
+    explain: "A release wrapped and then withdrawn has already consumed its number, so a version number that does not exist is not an error in your records - and the manual tells you so in one line."
+  - id: e-bc-rn-comment
+    question: "An item's source is longer than its rendering. What is in the part nobody renders, and what does it buy you?"
+    options:
+      - text: "About twenty lines holding the author lines and one `Branch` line per branch with its commit hash and timestamp - so a fix back-patched to six stable branches within one minute is visibly a co-ordinated security fix"
+        correct: true
+      - "The reviewers' names, which the rendered entry omits for brevity"
+      - "The original commit message, kept so the entry can be regenerated"
+      - "Nothing useful; the comment is a note to the next editor"
+    explain: "The branch list gives the scope of a fix without asking anybody, and the timestamps say whether it was co-ordinated. None of it reaches a reader of the manual."
+  - id: e-bc-rn-section-markers
+    question: "The rendered notes hold 760 section markers. What is each one?"
+    options:
+      - text: "A `<ulink url=\"&commit_baseurl;HASH\">`, with the base declared once in `postgres.sgml` as `https://postgr.es/c/` - a one-click route from a sentence to the commit behind it"
+        correct: true
+      - "A paragraph anchor, so a reader can link to one entry"
+      - "A link to the mailing list thread where the change was discussed"
+      - "A footnote marker, expanded into a citation at the end of the section"
+    explain: "760 section markers and 760 uses of `commit_baseurl` are the same thing counted twice. One entity rather than 760 copies of a URL is why the redirector can move."
+  - id: e-bc-rn-read-by-feature
+    question: "What is the right way to read 569 items?"
+    options:
+      - text: "By feature, not front to back: one grep per subsystem turns 569 items into the dozen paragraphs that concern you"
+        correct: true
+      - "Front to back, since the items are ordered by importance"
+      - "By CVE number, since the security items are the only ones that matter"
+      - "By author, since the name beside an item tells you which subsystem it is in"
+    explain: "An application that does not use `ltree` can stop reading about `ltree`. `gin` at 57 mentions and `partition` at 52 were the two subsystems that changed most in the year."
+  - id: e-bc-rn-promise
+    question: "Minor releases never change the internal storage format. Where is that written, and what number proves it?"
+    options:
+      - text: "In `runtime.sgml`; `CATALOG_VERSION_NO` has not moved since June 2025 across six releases, which is the same statement as a number the server will tell you"
+        correct: true
+      - "In the release notes' appendix; `server_version_num` proves it by not changing"
+      - "In `pg_control.h` only; there is no prose statement of the promise"
+      - "Nowhere; it is a convention the project follows without documenting"
+    explain: "A server refuses to start on a data directory whose `PG_CONTROL_VERSION` and `CATALOG_VERSION_NO` do not match its own. A minor upgrade is therefore stopping the server, swapping thirty eight executables, and starting it."
+  - id: e-bc-rn-new-guc
+    question: "18.6 introduced a new server parameter. How does that sit with the compatibility promise?"
+    options:
+      - text: "It adds a row to `pg_settings` and no bytes to the data directory, so the promise holds - but it can still break your replication, which is why 18.6 put it first"
+        correct: true
+      - "It breaks the promise, which is why 18.6 required a dump and restore"
+      - "It is a client-side setting only, so no server was affected"
+      - "It was added to master and only documented in the 18 notes by mistake"
+    explain: "The entry gives the exact operational consequence: `pg_upgrade --check` will now fail if the new cluster's setting does not permit the plugins the old cluster's slots use. Anyone running a third-party output plugin who upgrades without reading it loses their replication."
+  - id: e-bc-rn-corrupt-data
+    question: "A 18.6 entry fixes a bug that wrote nonsense row counts. Why does the Migration section still tell you to go and look?"
+    options:
+      - text: "Because a fix for corrupt data stops the corruption and does not repair what is already stored - the entry says the situation will not self-heal and hands you the query"
+        correct: true
+      - "Because the fix is only applied on the next `VACUUM FULL`"
+      - "Because the fix is optional and has to be enabled by a parameter"
+      - "Because the affected tables have to be dumped and restored"
+    explain: "The consequence of the bug was not a wrong answer but an absence: autovacuum looked at the table, believed the count, and never touched it again."
+  - id: e-bc-rn-packager-version
+    question: "In `18.6-0ubuntu0.26.04.1`, what belongs to whom, and what does a bumped suffix with an unchanged prefix mean?"
+    options:
+      - text: "Everything left of the dash is upstream's and everything right of it is the packager's; a bumped suffix alone is a rebuild in which nothing in the server changed"
+        correct: true
+      - "The whole string is upstream's; Ubuntu only appends the series number"
+      - "Everything left of the dash is the packager's and the rest is the build date"
+      - "A bumped suffix means a backported fix the upstream release does not have"
+    explain: "The `18.1-2` entry in the changelog has no upstream release behind it and says only that it fixes the build with LLVM 21. That is the first thing to check when chasing a behaviour difference between two installed versions."
+  - id: e-bc-rn-changelog-bullets
+    question: "How do the Ubuntu changelog's migration bullets relate to upstream's Migration section?"
+    options:
+      - text: "They are upstream's section transcribed, differing in two lines out of ten - so trust them, and read the full entry upstream when a bullet is too short"
+        correct: true
+      - "They are the packager's own summary and often disagree with upstream"
+      - "They are a machine translation of the release notes into plain text and lose the advice"
+      - "They cover only the packaging changes; upstream's advice is not transcribed at all"
+    explain: "The two differences are a line the packager added about 18.5 never having been released, and a cross-reference upstream wrote as a link which was rewritten as a sentence. The same text appears a third time in `NEWS.Debian`."
+  - id: e-bc-rn-highlights
+    question: "What exists only in a major release's notes, and what do the two numbers tell you?"
+    options:
+      - text: "Highlights and acknowledgements; thirty people are named beside items in a year of this branch and five hundred and seven are acknowledged for 18.0"
+        correct: true
+      - "The Migration section, since minor releases never need one"
+      - "The commit links, since minor releases name no commits"
+      - "The CVE list, since security fixes only ship in major releases"
+    explain: "The gap between thirty and five hundred and seven is review and testing and reporting and discussion - the work that does not get a name beside an item."
+  - id: e-bc-rn-version-reading
+    question: "Five ways to read the running version do not all say the same thing. Which one belongs in a script?"
+    options:
+      - text: "`server_version_num`, which answers 180006 and compares with greater-or-equal, whereas 18.6 does not"
+        correct: true
+      - "`version()`, because it is the most complete string"
+      - "`pg_config --version`, because it comes from the installation rather than the server"
+      - "`show server_version`, because it is the shortest to parse"
+    explain: "The other four carry the packager's parenthesis, and a dotted string sorts wrongly: 18.10 is less than 18.6 as text. One integer, one comparison."
+  - id: e-bc-rn-release-shape
+    question: "569 items are spread very unevenly over six releases. What does the distribution tell you?"
+    options:
+      - text: "18.0's 218 are the features of a major release, 18.6's 140 are three months of fixes, and 18.3's nine are the signature of a release made quickly for a specific reason"
+        correct: true
+      - "The distribution is even, at roughly ninety items per release"
+      - "Later releases always hold more items, because fixes accumulate"
+      - "The counts reflect how many people were working, not what changed"
+    explain: "18.3 came two weeks after 18.2, and its third item names a CVE. A release that had to follow another immediately looks like that from the outside."
+  - id: e-bc-hw-process-in-tree
+    question: "Where is the project's process written down?"
+    options:
+      - text: "In the tree - eleven files and about three and a half thousand lines, none of it on a website only, all of it versioned with the code it governs"
+        correct: true
+      - "On the wiki, which the three files at the top of `doc` point at"
+      - "In the commit messages, which is why the history has to be read"
+      - "On the mailing lists, which `problems.sgml` names"
+    explain: "`sources.sgml` for the conventions and the message style guide, `problems.sgml` for reporting, `pgindent/README` for formatting, `ci/README` for the CI, `RELEASE_CHANGES` for the release. The whole argument of the lesson is that this material is in the tarball you already unpacked."
+  - id: e-bc-hw-formatting-rules
+    question: "What are the project's formatting rules, in its own words?"
+    options:
+      - text: "Four-column tabs preserved rather than expanded, BSD brace placement, eighty columns where reasonable, and no `//` comments because `pgindent` will replace them"
+        correct: true
+      - "Four spaces, K&R braces, a hundred and twenty columns, and `//` comments permitted"
+      - "Whatever `clang-format` produces with the checked-in configuration"
+      - "No rules; the project accepts any consistent style within one file"
+    explain: "The eighty-column rule carries an explicit caveat: breaking a long message string in an arbitrary place to stay inside eighty is not a net gain in readability. The rule of thumb is to make new code look like the code around it."
+  - id: e-bc-hw-check-exit
+    question: "What does `pgindent --check` do, and what does a census over many files establish?"
+    options:
+      - text: "It exits 2 when something would change and nothing otherwise; reindenting 189 C files from four subsystems reproduces the tree byte for byte, so the tree is a fixed point of its own formatter"
+        correct: true
+      - "It exits 1 on any file and 0 on none, so it can be used in a hook"
+      - "It rewrites the file and reports how many lines changed"
+      - "It validates the typedef list rather than the code"
+    explain: "It is not a claim that the rules are followed; it is a demonstration that they are machine-enforced. Reindenting a file out of the tarball changes nothing at all."
+  - id: e-bc-hw-whose-job
+    question: "The chapter states whose job formatting is. What does it say, and what follows for a first patch?"
+    options:
+      - text: "Your code will get run through `pgindent` before the next release, so there is no point in making it look nice under some other set of conventions"
+        correct: true
+      - "Every patch must be indented before submission or it will be rejected"
+      - "Formatting is the reviewer's job and should not be mentioned in review"
+      - "The project has no position; each committer formats their own area"
+    explain: "Submitted patches do not absolutely have to follow the formatting rules, because the indenter will fix them. Matching the surrounding code is what matters."
+  - id: e-bc-hw-comment-forms
+    question: "There are two comment block forms, and the difference matters. What is it?"
+    options:
+      - text: "A block beginning in column one is preserved as-is; an indented one is re-flowed as though it were plain text unless you add a row of dashes that says not to"
+        correct: true
+      - "A `/* */` block is preserved and a `//` block is removed"
+      - "A block above a function is preserved and one inside it is removed"
+      - "Both are re-flowed; the dashes only change the indentation"
+    explain: "It is the difference between a comment that survives the formatter and one that does not - and one file in `src/backend/replication` is a reminder that a hand-wrapped indented comment is not what the formatter would produce."
+  - id: e-bc-hw-perltidy-pinned
+    question: "`src/tools/pgindent/README` pins `perltidy` to version 20230309. Why?"
+    options:
+      - text: "Because older and newer versions make different formatting choices and the project wants consistency - the formatter is part of the toolchain, not a convenience"
+        correct: true
+      - "Because later versions dropped the options the project uses"
+      - "Because that is the version shipped by the distribution the buildfarm uses"
+      - "Because the pinned version is the last one with a compatible licence"
+    explain: "The same habit as pinning the autoconf version that generates `configure`: an unpinned formatter turns a one-line change into thousands of lines of difference that are not changes."
+  - id: e-bc-hw-ereport
+    question: "What are the two required elements of an `ereport`, and what is `ereport` itself described as?"
+    options:
+      - text: "A severity level and a primary message text, with the optional elements generated by auxiliary functions; `ereport` is just a shell macro that exists mainly for the syntactic convenience of making message generation look like a single function call"
+        correct: true
+      - "An error code and a message text, with the severity inferred from the code"
+      - "A message text and a hint; the severity is a parameter of the logging system"
+      - "A severity level and an error code; the message is optional and defaults to the code's name"
+    explain: "The error code is one of the optional elements. The chapter's own description of the macro is worth quoting because it explains why the call looks the way it does in the source."
+  - id: e-bc-hw-could-not-vs-cannot
+    question: "The style guide treats `could not open file` and `cannot open file` as different claims. What is the difference?"
+    options:
+      - text: "It is semantic rather than stylistic: one attempt failed and may succeed next time, the other never will"
+        correct: true
+      - "The first is past tense and the second present; the guide prefers the present throughout"
+      - "The first is for errors and the second for warnings"
+      - "They are interchangeable; the guide only asks for one to be chosen per file"
+    explain: "The same section bans the passive voice and forbids the program saying `I`. The tricky words to avoid - `Unable`, `Bad`, `Illegal`, `Unknown` - each come with the reason they are wrong and what to write instead."
+  - id: e-bc-hw-style-guide-size
+    question: "The error message style guide is 463 lines and 25 subsections. Why read it as a user of logs?"
+    options:
+      - text: "Because it is the document that decides what every message you will ever grep for looks like"
+        correct: true
+      - "Because it is the only part of the manual that is not generated"
+      - "Because the log format is derived from it at run time"
+      - "Because reading it is required before a first patch is accepted"
+    explain: "A primary message is short and factual and fits on one line; detail carries the implementation facts; a hint says what to do. Knowing that split tells you which of the three to match on."
+  - id: e-bc-hw-three-parts
+    question: "A four-line security fix touches three directories. What are they, and why?"
+    options:
+      - text: "The documentation, the code and a test - the three-part shape a patch is expected to have"
+        correct: true
+      - "The backend, the client and the catalogue, because every change crosses all three"
+      - "The code, the release notes and the changelog, which the committer updates together"
+      - "Three subsystems chosen by the reviewer, to prove the fix is general"
+    explain: "Across 200 commits, 83 touch a test and 28 touch the documentation - most commits change nothing a user can see, but a commit that changes behaviour has both."
+  - id: e-bc-hw-trailers
+    question: "The commit message is half metadata. What do the trailers over 200 commits say?"
+    options:
+      - text: "193 name a reviewer, 167 link the discussion, and 178 say how far the fix was back-patched"
+        correct: true
+      - "Every commit names a reviewer and links a discussion; the counts are 200 each"
+      - "Only the security fixes carry trailers, which is why the counts are under 40"
+      - "The trailers are generated by the commit hook, so the counts equal the commit count"
+    explain: "Eight of the teaching commit's sixteen message lines are trailers. Twenty six people committed those 200 commits, seventy seven are named as authors and seventy as reviewers, so the work came from outside the committer most of the time."
+  - id: e-bc-hw-author-vs-committer
+    question: "What separates an author from a committer in this history?"
+    options:
+      - text: "A committer has the commit bit; the author wrote the patch and is named in an `Author:` trailer, which is why 77 distinct authors appear over 200 commits made by 26 people"
+        correct: true
+      - "Nothing; the two trailers are kept for historical reasons and always match"
+      - "The author is the reporter of the bug and the committer wrote the fix"
+      - "The author is the reviewer who approved it, recorded separately for audit"
+    explain: "Git's own author field often records the committer, because the committer applied the patch. The trailer is where the project records who actually wrote it."
+  - id: e-bc-hw-ci-os-only
+    question: "What does a line reading `ci-os-only:` followed by platform names in your commit message do?"
+    options:
+      - text: "`compute_environment_vars` in `.cirrus.star` matches it against `CIRRUS_CHANGE_MESSAGE` and sets a `CI_<OS>_ENABLED` variable per platform, turning off every platform you are not chasing"
+        correct: true
+      - "It selects which expected files `pg_regress` uses on each platform"
+      - "It tells the buildfarm which animals to run, by platform name"
+      - "Nothing in the tree reads it; it is a convention for human reviewers"
+    explain: "It is the one piece of all this a contributor steers directly, and it is a thing you would never find by reading the YAML - it is in the Starlark."
+  - id: e-bc-hw-skip-vs-only-if
+    question: "Seven of the eight cirrus tasks are gated by `only_if` and one by `skip`. Why the exception?"
+    options:
+      - text: "A four-line comment in the file says cirrus warns about an `only_if` that does not match, so SanityCheck uses `skip` instead"
+        correct: true
+      - "`skip` is evaluated earlier, which SanityCheck needs because the others depend on it"
+      - "`only_if` cannot reference a computed variable, and SanityCheck's gate is computed"
+      - "It is an inconsistency nobody has cleaned up"
+    explain: "The exception is documented in the place somebody reading it would ask. Seven of the eight depending on SanityCheck is the other design decision there: a syntax error costs one cheap task rather than nine expensive ones."
+  - id: e-bc-hw-branch-comment
+    question: "The `Branch:` comment in a release note entry is an interface between two things. Which?"
+    options:
+      - text: "Two programs: `git_changelog` writes it by merging one logical change's commits across branches, and `add_commit_links.pl` reads it afterwards and places the section-sign links"
+        correct: true
+      - "The committer and the reader, as a note explaining the scope of the fix"
+      - "The release notes and the buildfarm, which reads the branch list"
+      - "Two files, since the same comment appears in both the appendix and the branch file"
+    explain: "Both are named in `RELEASE_CHANGES`, in order, with `version_stamp.pl` before them. The comment is machine input, not a note to a human, which is why it is so complete."
+  - id: e-bc-hw-licence
+    question: "What does the licence say, and why do the packager's eleven licences not contradict it?"
+    options:
+      - text: "Twenty three lines with no copyleft clause and no contributor agreement; the packager's file names eleven because of code the project vendored"
+        correct: true
+      - "A GPL-2 licence with a linking exception, which the packager restates in eleven forms"
+      - "Twenty three lines requiring a contributor agreement, which is why patches are signed"
+      - "Nothing; the licence is on the website and the tree has only a notice"
+    explain: "No copyleft and no contributor agreement is why this engine turns up inside commercial products under other names. MySQL's package names `GPL-2` for the server itself and SQLite's names `public-domain` - three engines, three entirely different answers."
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Each task's setup prepares the folder it works in, and between them they prepare three trees rather than four: the first two tasks share one configured and compiled tree under `/home/learner/lab/exam-m60/src/build`, because compiling this server twice would cost ten minutes and prove nothing, while the third and fourth each unpack a pristine copy of the same cached tarball so that every count they take is the tree as the project published it rather than the tree as a build left it. The fourth also has a clone of the public repository beside it, deepened to two hundred commits. The tarball and the clone are fetched once and cached, so a second run of any task costs nothing on the network.
+  tasks:
+    - id: p-x60-the-tree-and-the-build
+      title: "The tree, and the build"
+      goal: |
+        Work in `/home/learner/lab/exam-m60/one`. Beside it at `../src` is a cached copy of
+        the 18.6 source tarball and, under `../src/build/postgresql-18.6`, that tarball unpacked
+        and configured with `--prefix=../src/inst --enable-debug --enable-cassert` and compiled as
+        far as a bounded setup could take it. Your first job is to finish the build with
+        `make -j4`; everything after that is a reading of what the build produced. The course
+        cluster is running beside you and nothing here needs it.
+
+        Record in `tree.txt` the archive's size in bytes and the tree's size in megabytes, then
+        every entry at the top of the tree, then the eight directories under `src` holding the most
+        files with a count each, then the eight under `src/backend`, then how many `.dat` files the
+        catalogue is written as, with `pg_proc.dat`'s line count and how many entries it holds.
+
+        Record in `configure.txt` the versions of the five tools that are this build - the
+        compiler, make, the parser generator, the lexer generator and Perl - then how many checking
+        lines `configure` printed and what `config.status --version` says it linked and was
+        generated by and with which options, then the seven files `configure` wrote with a line
+        count each, then `pg_config.h`'s lines and defines and undefs with nine of its defines and
+        eight of its undefs and the line that records the configure arguments, and then six
+        variables out of `src/Makefile.global` including the platform triple and the compiler flags.
+
+        Record in `built.txt` what `make -j4` exited with and its last two lines, then the eight
+        files that were not in the tarball with a line count each, then one file compiled again so
+        the whole command line is visible, then what the build left - the object file count and
+        their megabytes, the shared objects and static archives, the server binary's size in bytes
+        and the five biggest object files - and then what the default target did not build, with
+        the three lines of `GNUmakefile.in` that decide it.
+
+        Record in `binary.txt` the two `postgres` binaries on this machine, yours and the packaged
+        one, each with its size in bytes, what `file` says about it with the build id masked, and
+        its count of debug sections and symbols and dynamic symbols; then what an assertion is, as
+        the two definitions of `Assert` in `src/include/c.h` with four lines of context each; then
+        how many `Assert` calls the backend holds, how many the whole of `src` holds and how many
+        backend files have at least one; and then the three cleaning targets with the file and line
+        each is defined on.
+      folder: /home/learner/lab/exam-m60/one
+      setup: |
+        S=/home/learner/lab/exam-m60/src
+        W=/home/learner/lab/exam-m60/one
+        mkdir -p $S $W
+        cd $S
+        if [ ! -s postgresql-18.6.tar.gz ]; then curl -sS -O https://ftp.postgresql.org/pub/source/v18.6/postgresql-18.6.tar.gz; fi
+        mkdir -p $S/build
+        cd $S/build
+        if [ ! -d postgresql-18.6 ]; then tar xf $S/postgresql-18.6.tar.gz; fi
+        cd postgresql-18.6
+        if [ ! -f src/Makefile.global ]; then ./configure --prefix=$S/inst --enable-debug --enable-cassert > $S/build/conf.log 2>&1; fi
+        if [ ! -x src/backend/postgres ]; then timeout 220 make -j4 > $S/build/pre.log 2>&1 || true; fi
+        rm -rf tmp_install
+        make -C src/test/regress clean > /dev/null 2>&1 || true
+        make -C src/test/isolation clean > /dev/null 2>&1 || true
+        rm -f $W/*.txt $W/*.log
+      hints:
+        - 'The build is resumable. `make -j4` in the configured tree finishes what the setup started, and a second `make` after that prints nothing much.'
+        - 'A `file` line carries a build id that differs between the two binaries, so replace the hexadecimal with fixed text before writing it down.'
+        - 'Debug sections are the sections whose name begins with a dot and the word debug; `readelf -S -W` lists them and `grep -c` counts them.'
+        - 'To compile one file again, remove its object or touch its source and run `make` in that one directory, which prints the command it runs.'
+        - 'The two definitions of `Assert` worth showing are the no-op one and the backend one; `grep -n -A4` over `src/include/c.h` finds both.'
+        - 'Sizes change if the build is incomplete, so finish the build before measuring anything.'
+      checks:
+        - name: "the tree the build came out of"
+          run: cd /home/learner/lab/exam-m60/one && test -s tree.txt && cat tree.txt
+          expect: |
+            === the tree the build came out of
+            archive bytes 29598283  tree megabytes 410
+            COPYRIGHT
+            GNUmakefile
+            GNUmakefile.in
+            HISTORY
+            Makefile
+            README.md
+            aclocal.m4
+            config
+            config.log
+            config.status
+            configure
+            configure.ac
+            contrib
+            doc
+            meson.build
+            meson_options.txt
+            src
+            --- what is under src
+              2288 src/backend/
+              1640 src/test/
+               929 src/include/
+               877 src/bin/
+               593 src/interfaces/
+               303 src/pl/
+               222 src/common/
+               158 src/port/
+            --- the eight biggest under src/backend
+              233 src/backend/utils/
+              154 src/backend/access/
+               65 src/backend/executor/
+               58 src/backend/storage/
+               52 src/backend/commands/
+               51 src/backend/snowball/
+               51 src/backend/optimizer/
+               33 src/backend/catalog/
+            --- the catalogue is source
+            dat files 24  pg_proc.dat lines 12550  entries 3397
+        - name: "how it was configured"
+          run: cd /home/learner/lab/exam-m60/one && test -s configure.txt && cat configure.txt
+          expect: |
+            === the five versions that are the build
+            gcc (Ubuntu 15.2.0-16ubuntu1) 15.2.0
+            GNU Make 4.4.1
+            bison (GNU Bison) 3.8.2
+            flex 2.6.4
+            perl 5.040001
+            --- how this tree was configured
+            checking lines 320
+            config.status: linking src/backend/port/sysv_shmem.c to src/backend/port/pg_shmem.c
+            config.status: linking src/include/port/linux.h to src/include/pg_config_os.h
+            config.status: linking src/makefiles/Makefile.linux to src/Makefile.port
+            PostgreSQL config.status 18.6
+            configured by ./configure, generated by GNU Autoconf 2.69,
+              with options "'--prefix=/home/learner/lab/exam-m60/src/inst' '--enable-debug' '--enable-cassert'"
+            --- what configure wrote
+            config.status                               1358 lines
+            GNUmakefile                                  137 lines
+            src/Makefile.global                         1139 lines
+            src/Makefile.port                              8 lines
+            src/include/pg_config.h                      824 lines
+            src/include/pg_config_os.h                    22 lines
+            src/backend/port/pg_shmem.c                  991 lines
+            --- the header for this machine
+            lines 824  defines 141  undefs 107
+            #define BLCKSZ 8192
+            #define HAVE_LIBREADLINE 1
+            #define HAVE_LIBZ 1
+            #define PG_VERSION_NUM 180006
+            #define RELSEG_SIZE 131072
+            #define SIZEOF_VOID_P 8
+            #define USE_ASSERT_CHECKING 1
+            #define USE_ICU 1
+            #define XLOG_BLCKSZ 8192
+            /* #undef ENABLE_GSS */
+            /* #undef HAVE_LIBXSLT */
+            /* #undef USE_LDAP */
+            /* #undef USE_LZ4 */
+            /* #undef USE_OPENSSL */
+            /* #undef USE_PAM */
+            /* #undef USE_SYSTEMD */
+            /* #undef USE_ZSTD */
+            #define CONFIGURE_ARGS " '--prefix=/home/learner/lab/exam-m60/src/inst' '--enable-debug' '--enable-cassert'"
+            --- and the makefile
+            VERSION = 18.6
+            vpath_build = no
+            enable_injection_points = no
+            host_tuple = aarch64-unknown-linux-gnu
+            CC = gcc
+            CFLAGS = -Wall -Wmissing-prototypes -Wpointer-arith -Wdeclaration-after-statement -Werror=vla -Wendif-labels
+            -Wmissing-format-attribute -Wimplicit-fallthrough=3 -Wcast-function-type -Wshadow=compatible-local
+            -Wformat-security -Wmissing-variable-declarations -fno-strict-aliasing -fwrapv -fexcess-precision=standard
+            -Wno-format-truncation -Wno-stringop-truncation -g -O2
+        - name: "what the build produced"
+          run: cd /home/learner/lab/exam-m60/one && test -s built.txt && cat built.txt
+          expect: |
+            === the build
+            exit 0
+            make[2]: Leaving directory '/home/learner/lab/exam-m60/src/build/postgresql-18.6/src/test/perl'
+            make[1]: Leaving directory '/home/learner/lab/exam-m60/src/build/postgresql-18.6/src'
+            --- the files that were not in the tarball
+            src/backend/parser/gram.y                  19728 lines
+            src/backend/parser/gram.c                  54771 lines
+            src/backend/parser/scan.l                   1487 lines
+            src/backend/parser/scan.c                  11816 lines
+            src/include/catalog/pg_proc_d.h              108 lines
+            src/include/utils/errcodes.h                 356 lines
+            src/include/utils/fmgroids.h                3430 lines
+            src/backend/utils/fmgrtab.c                 9567 lines
+            --- one file compiled again
+            gcc -Wall -Wmissing-prototypes -Wpointer-arith -Wdeclaration-after-statement -Werror=vla -Wendif-labels
+            -Wmissing-format-attribute -Wimplicit-fallthrough=3 -Wcast-function-type -Wshadow=compatible-local
+            -Wformat-security -Wmissing-variable-declarations -fno-strict-aliasing -fwrapv -fexcess-precision=standard
+            -Wno-format-truncation -Wno-stringop-truncation -g -O2 -ftree-vectorize -I. -I. -I../../../../src/include
+            -D_GNU_SOURCE      -c -o numeric.o numeric.c
+            --- what the build left in the tree
+            object files 1302  megabytes 154
+            shared objects 33  static archives 12
+            53256632 src/backend/postgres
+                1.8 MB  ./src/backend/commands/tablecmds.o
+                1.7 MB  ./src/backend/parser/gram.o
+                1.5 MB  ./src/backend/nodes/outfuncs.o
+                1.5 MB  ./src/bin/pg_dump/pg_dump.o
+                1.4 MB  ./src/backend/nodes/readfuncs.o
+            --- and what it did not build
+            contrib objects 0  built manual pages 0
+            $(call recurse,all install,src config)
+            $(call recurse,world,doc src config contrib,all)
+            $(call recurse,world-bin,src config contrib,all)
+        - name: "what the two options cost"
+          run: cd /home/learner/lab/exam-m60/one && test -s binary.txt && cat binary.txt
+          expect: |
+            === what the two options cost
+            /home/learner/lab/exam-m60/src/build/postgresql-18.6/src/backend/postgres
+               53256632 bytes
+              ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked,
+              interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=HASH, for GNU/Linux 3.7.0, with
+              debug_info, not stripped
+              debug sections 8  symbols 24024  dynamic symbols 11510
+            /usr/lib/postgresql/18/bin/postgres
+               11651376 bytes
+              ELF 64-bit LSB pie executable, ARM aarch64, version 1 (SYSV), dynamically linked,
+              interpreter /lib/ld-linux-aarch64.so.1, BuildID[sha1]=HASH, for GNU/Linux 3.7.0, stripped
+              debug sections 0  symbols 0  dynamic symbols 11758
+            --- what an assertion is
+            844:#define Assert(condition)   ((void)true)
+            845-#define AssertMacro(condition)  ((void)true)
+            846-
+            847-#elif defined(FRONTEND)
+            848-
+            849-#include <assert.h>
+            850-#define Assert(p) assert(p)
+            --
+            859:#define Assert(condition) \
+            860-    do { \
+            861-        if (!(condition)) \
+            862-            ExceptionalCondition(#condition, __FILE__, __LINE__); \
+            863-    } while (0)
+            864-
+            865-/*
+            --- and how many there are
+            assert calls in the backend 8799  under src 9661  backend files with one 600
+            --- and what clean takes away
+            GNUmakefile.in:49:clean:
+            GNUmakefile.in:56:distclean:
+            src/Makefile.global.in:38:maintainer-clean: distclean
+    - id: p-x60-the-two-test-suites
+      title: "The two test suites"
+      goal: |
+        Work in `/home/learner/lab/exam-m60/two`. The same configured and built tree is at
+        `../src/build/postgresql-18.6`. This task runs the SQL regression suite for real and then
+        reads the suite beside it that cannot run here at all. The course cluster is running beside
+        you and nothing here touches it, because `make check` builds a cluster of its own.
+
+        Record in `suite.txt` how many input and expected and data files the regression suite holds
+        with the megabytes of each, then the schedule's lines and `test:` lines and test names and
+        comments, then the two files in the tree the schedule never names and the two headers that
+        explain why - the numeric one and the catalogue reindex one in full - then the numbered and
+        named variant counts, the whole of `resultmap`, the line of `pg_regress.c` that compiles the
+        platform triple in, and the two lines of its help that document its exit status.
+
+        Record in `run.txt` what `make check` exited with and how many lines it printed, then the
+        command the recipe actually ran, then the run's header down to its first `ok` line with the
+        process id and the milliseconds masked, then its last three lines, then how many parallel
+        groups there were and how many tests ran in a group and how many alone, with every group's
+        size on one line; then what the run left behind - the results and expected counts, the log
+        directory's contents, the size of the initdb log, how many ready-to-accept-connections
+        lines the postmaster log holds and whether the temporary instance survived; and then where
+        the port came from, as the `pg_regress_check` recipe out of `src/Makefile.global` and the
+        line of `pg_regress.c` that computes it.
+
+        Record in `tap.txt` how many `t` directories and scripts the tree holds and how many of them
+        carry the extension `prove` looks for by default, then the eight directories holding the
+        most, then the same count rolled up by top-level directory; then what the scripts assert, as
+        seven helper and assertion functions with the number of calls and the number of scripts for
+        each, then the planning census - closing calls, up-front plans, whole-file skips and bails -
+        then how many load the cluster module against how many load only the utilities module; then
+        the recovery suite's script count and highest number and the numbers it skips; and then the
+        shortest script in the whole tree, whole.
+
+        Record in `refusal.txt` the nine Perl modules the package installs and which of them use the
+        subprocess module, then which of them load on this machine and what the others say; then
+        the cluster module's lines and subs and documented methods with seven of those methods; then
+        what `make` does with `prove`, as the `prove_check` recipe and the diff against
+        `prove_installcheck` and how many makefiles call it and every value of the variable that
+        gates the extra suites; and then the build that did run them, as the two configure arguments
+        of the packaged build that mention the tests, how many test scripts and expected files are
+        installed under `/usr`, and whether the other engine's test runner and its driver are here.
+      folder: /home/learner/lab/exam-m60/two
+      setup: |
+        S=/home/learner/lab/exam-m60/src
+        W=/home/learner/lab/exam-m60/two
+        mkdir -p $S $W
+        cd $S
+        if [ ! -s postgresql-18.6.tar.gz ]; then curl -sS -O https://ftp.postgresql.org/pub/source/v18.6/postgresql-18.6.tar.gz; fi
+        mkdir -p $S/build
+        cd $S/build
+        if [ ! -d postgresql-18.6 ]; then tar xf $S/postgresql-18.6.tar.gz; fi
+        cd postgresql-18.6
+        if [ ! -f src/Makefile.global ]; then ./configure --prefix=$S/inst --enable-debug --enable-cassert > $S/build/conf.log 2>&1; fi
+        if [ ! -x src/backend/postgres ]; then timeout 220 make -j4 > $S/build/pre.log 2>&1 || true; fi
+        rm -rf tmp_install
+        make -C src/test/regress clean > /dev/null 2>&1 || true
+        make -C src/test/isolation clean > /dev/null 2>&1 || true
+        rm -f $W/*.txt $W/*.log
+      hints:
+        - 'A `make check` run prints a process id and a per-test duration, both of which move between runs; replace them with fixed text.'
+        - 'Counting a function by name needs a word boundary, because `ok(` is also the end of `command_ok(`.'
+        - 'The recovery directory holds a file that is not a script, so take the numbers from the `.pl` files only before looking for gaps.'
+        - 'To find out whether an installed Perl module loads, run `perl` with the module path added and the module used, and keep only the first line of what it says when it does not.'
+        - 'The suite leaves a results directory and a log directory; read both before removing anything.'
+        - 'Nothing in this task starts a server of your own, and `make check` cleans up after itself when it is green.'
+      checks:
+        - name: "the regression suite in the tree"
+          run: cd /home/learner/lab/exam-m60/two && test -s suite.txt && cat suite.txt
+          expect: |
+            === the regression suite in the tree
+            sql 233  expected 265  data 18
+            5       sql
+            11      expected
+            2       data
+            schedule lines 147  test lines 28  test names 231  comments 94
+            --- what is not in the schedule
+            in the tree, not scheduled: numeric_big reindex_catalog
+            scheduled with no file:
+            --- the two files the schedule never names
+            -- ******************************
+            -- * Test suite for the Postgres NUMERIC data type
+            -- ******************************
+
+            --
+            -- Check that system tables can be reindexed.
+            --
+            -- Note that this test currently is not included in the default
+            -- schedules, as currently reindexing catalog tables can cause
+            -- deadlocks:
+            --
+            -- * The lock upgrade between the ShareLock acquired for the reindex
+            --   and RowExclusiveLock needed for pg_class/pg_index locks can
+            --   trigger deadlocks.
+            --
+            -- * The uniqueness checks performed when reindexing a unique/primary
+            --   key index possibly need to wait for the transaction of a
+            --   about-to-deleted row in pg_class to commit. That can cause
+            --   deadlocks because, in contrast to user tables, locks on catalog
+            --   tables are routinely released before commit - therefore the lock
+            --   held for reindexing doesn't guarantee that no running transaction
+            --   performed modifications in the table underlying the index.
+            --- the variants
+            numbered variants 31  named 1
+            float4:out:.*-.*-cygwin.*=float4-misrounded-input.out
+            float4:out:.*-.*-mingw.*=float4-misrounded-input.out
+            52:char    *host_platform = HOST_TUPLE;
+            2061:   printf(_("The exit status is 0 if all tests passed, 1 if some tests failed, and 2\n"));
+            2062-   printf(_("if the tests could not be run for some reason.\n"));
+        - name: "running it"
+          run: cd /home/learner/lab/exam-m60/two && test -s run.txt && cat run.txt
+          expect: |
+            === the run
+            exit 0
+            lines of output 290
+            echo "# +++ regress check in src/test/regress +++" && PATH="/home/learner/lab/exam-m60/src/build/postgresql-18.6/tmp_install/home/learner/lab/exam-m60/src/inst/bin:/home/learner/lab/exam-m60/src/build/postgresql-18.6/src/test/regress:$PATH" LD_LIBRARY_PATH="/home/learner/lab/exam-m60/src/build/postgresql-18.6/tmp_install/home/learner/lab/exam-m60/src/inst/lib" INITDB_TEMPLATE='/home/learner/lab/exam-m60/src/build/postgresql-18.6'/tmp_install/initdb-template  ../../../src/test/regress/pg_regress --temp-instance=./tmp_check --inputdir=. --bindir=     --dlpath=. --max-concurrent-tests=20  --schedule=./parallel_schedule
+            # +++ regress check in src/test/regress +++
+            # initializing database system by copying initdb template
+            # using temp instance on port 65318 with PID NNNN
+            ok 1         - test_setup nnn ms
+            1..231
+            # All 231 tests passed.
+            make[1]: Leaving directory '/home/learner/lab/exam-m60/src/build/postgresql-18.6/src/test/regress'
+            parallel groups 19  tests in a group 222  tests alone 9
+            20 20 16 6 7 5 16 20 20 2 19 8 2 17 9 18 13 2 2
+            --- what the run left
+            results 240  expected 265
+            initdb.log postmaster.log
+            initdb.log 0 bytes  ready lines 1  tmp_check absent
+            --- and what the port was
+            705:pg_regress_check = \
+            706-    echo "\# +++ regress check in $(subdir) +++" && \
+            707-    $(with_temp_install) \
+            708-    $(top_builddir)/src/test/regress/pg_regress \
+            709-    --temp-instance=./tmp_check \
+            710-    --inputdir=$(srcdir) \
+            711-    --bindir= \
+            712-    $(TEMP_CONF) \
+            713-    $(pg_regress_locale_flags) $(EXTRA_REGRESS_OPTS)
+            2268-            * systems; elsewhere, the use of a private socket directory already
+            2269-            * prevents interference.
+            2270-            */
+            2271:           port = 0xC000 | (PG_VERSION_NUM & 0x3FFF);
+        - name: "the other suite"
+          run: cd /home/learner/lab/exam-m60/two && test -s tap.txt && cat tap.txt
+          expect: |
+            === the other suite, in the tree
+            t directories 64  scripts 262  carrying the default extension 0
+              50 ./src/test/recovery/t
+              36 ./src/test/subscription/t
+              13 ./src/bin/scripts/t
+              12 ./src/bin/pg_combinebackup/t
+              10 ./src/bin/pg_verifybackup/t
+              10 ./src/bin/pg_rewind/t
+               9 ./src/test/modules/test_misc/t
+               7 ./src/test/authentication/t
+            under src/test 142  under src/bin 91  under src/interfaces 9  under contrib 19
+            --- what they assert, and how they plan
+            is()                991 calls in  153 scripts
+            ok()                464 calls in  104 scripts
+            like()              155 calls in   58 scripts
+            safe_psql()        3118 calls in  196 scripts
+            command_ok()        238 calls in   62 scripts
+            command_fails()      91 calls in   19 scripts
+            command_like()       36 calls in   16 scripts
+            done_testing 262  up-front plans 0  skip_all 49  bail 16
+            load Test::Cluster 229  load only Test::Utils 33
+            --- the recovery suite
+            scripts 50  highest number 55
+            the numbers it skips: 11 49 50 51 52
+            --- the shortest script in the tree
+            ./src/test/postmaster/t/001_basic.pl
+
+            # Copyright (c) 2021-2025, PostgreSQL Global Development Group
+
+            use strict;
+            use warnings FATAL => 'all';
+            use PostgreSQL::Test::Utils;
+            use Test::More;
+
+            program_help_ok('postgres');
+            program_version_ok('postgres');
+            program_options_handling_ok('postgres');
+
+            done_testing();
+        - name: "why it cannot run here"
+          run: cd /home/learner/lab/exam-m60/two && test -s refusal.txt && cat refusal.txt
+          expect: |
+            === why it cannot run here
+            PostgreSQL/Test/AdjustDump.pm PostgreSQL/Test/AdjustUpgrade.pm PostgreSQL/Test/BackgroundPsq
+            l.pm PostgreSQL/Test/Cluster.pm PostgreSQL/Test/Kerberos.pm PostgreSQL/Test/RecursiveCopy.pm
+             PostgreSQL/Test/SimpleTee.pm PostgreSQL/Test/Utils.pm PostgreSQL/Version.pm
+            modules that use IPC::Run: BackgroundPsql.pm Cluster.pm Utils.pm
+            PostgreSQL::Version                  loads
+            PostgreSQL::Test::SimpleTee          loads
+            PostgreSQL::Test::Utils              fails: Can't locate IPC/Run.pm
+            PostgreSQL::Test::Cluster            fails: Can't locate IPC/Run.pm
+            PostgreSQL::Test::BackgroundPsql     fails: Can't locate IPC/Run.pm
+            --- the harness the package ships
+            Cluster.pm lines 3885  subs 93  documented methods 74
+            backup(backup_name) init_from_backup(root_node, backup_name, %params) kill9() promote() write_wal($tli, $lsn, $segment_size, $data) wait_for_catchup(standby_name, mode, target_lsn) corrupt_page_checksum(self, file, page_offset)
+            --- what make does with prove
+            define prove_check
+            echo "# +++ tap check in $(subdir) +++" && \
+            rm -rf '$(CURDIR)'/tmp_check && \
+            $(MKDIR_P) '$(CURDIR)'/tmp_check && \
+            cd $(srcdir) && \
+               TESTLOGDIR='$(CURDIR)/tmp_check/log' \
+               TESTDATADIR='$(CURDIR)/tmp_check' \
+               $(with_temp_install) \
+               PGPORT='6$(DEF_PGPORT)' top_builddir='$(CURDIR)/$(top_builddir)' \
+               PG_REGRESS='$(CURDIR)/$(top_builddir)/src/test/regress/pg_regress' \
+               share_contrib_dir='$(abs_top_builddir)/tmp_install$(datadir)/$(datamoduledir)' \
+               $(PROVE) $(PG_PROVE_FLAGS) $(PROVE_FLAGS) $(if $(PROVE_TESTS),$(PROVE_TESTS),t/*.pl)
+            endef
+            1,2c1,2
+            < define prove_check
+            < echo "# +++ tap check in $(subdir) +++" && \
+            ---
+            > define prove_installcheck
+            > echo "# +++ tap install-check in $(subdir) +++" && \
+            8c8
+            <    $(with_temp_install) \
+            ---
+            >    PATH="$(bindir):$(CURDIR):$$PATH" \
+            11c11,23
+            <    share_contrib_dir='$(abs_top_builddir)/tmp_install$(datadir)/$(datamoduledir)' \
+            ---
+            >    share_contrib_dir='$(DESTDIR)$(datadir)/$(datamoduledir)' \
+            >    $(PROVE) $(PG_PROVE_FLAGS) $(PROVE_FLAGS) $(if $(PROVE_TESTS),$(PROVE_TESTS),t/*.pl)
+            > endef
+            > define prove_installcheck
+            > echo "# +++ tap install-check in $(subdir) +++" && \
+            > rm -rf '$(CURDIR)'/tmp_check && \
+            > $(MKDIR_P) '$(CURDIR)'/tmp_check && \
+            > cd $(srcdir) && \
+            >    TESTLOGDIR='$(CURDIR)/tmp_check/log' \
+            >    TESTDATADIR='$(CURDIR)/tmp_check' \
+            >    PATH="$(bindir):$(CURDIR):$$PATH" \
+            >    PGPORT='6$(DEF_PGPORT)' \
+            >    PG_REGRESS='$(top_builddir)/src/test/regress/pg_regress' \
+            makefiles that call prove_check 36
+            PG_TEST_EXTRA values: kerberos ldap libpq_encryption load_balance oauth regress_dump_restore sepgsql ssl wal_consistency_checking xid_wraparound
+            --- and the build that did run them
+            'PROVE=/usr/bin/prove'
+            '--enable-tap-tests'
+            TAP scripts installed under /usr 0  expected files installed 0
+            mysql-test-run.pl    MISSING
+            mysqltest            MISSING
+    - id: p-x60-the-manual-and-the-notes
+      title: "The manual, and the release notes"
+      goal: |
+        Work in `/home/learner/lab/exam-m60/three`, where the same tarball is unpacked
+        pristine - nothing in it has been configured or built. The manual is in that tree, and so
+        are the release notes. The first half of this task reads them as source; the second runs the
+        documentation build as far as this machine can take it, which is further than you would
+        expect and not all the way. The course cluster is running beside you and two readings need
+        it.
+
+        Record in `manual.txt` how many chapter files and reference pages and stylesheets and other
+        entries `doc/src/sgml` holds, then its eight biggest chapters with a line count each, then
+        the whole directory's files and lines and words and words with the markup stripped; then the
+        book, as `postgres.sgml`'s lines and entity declarations and entity references and parts
+        with the doctype and every declaration and every part's line; then the two file lists with
+        their counts and the three reference elements; then the reference pages, as the counts of
+        `refentry` and `refname` and `manvolnum` elements with the split by section, how many files
+        under `ref` hold a `refentry` and which one does not, and how many chapter files hold one;
+        and then the link graph of a pristine tree - the id and `linkend` counts, the distinct ids
+        and distinct targets, and every dangling target by name.
+
+        Record in `build.txt` which of seven documentation tools this machine has, whether either
+        DocBook directory is present and how many copies of the DTD there are, then the four lines
+        of `configure` that check for them and the four answers they give here with the exit status
+        and the checking line count; then what the makefile does with a tool that is not there, as
+        the four variables and the two `ifdef` blocks; then four targets run in turn - the HTML
+        build with its exit status and all of its output, then `man`, then `check`, then the two
+        checks that need no tools at all with their exit statuses and output line counts; then the
+        seven files the generators wrote with a line count each; and then the link graph again, with
+        the dangling count and how many ids were not there before.
+
+        Record in `notes.txt` the two files that hold the release notes with their line counts, the
+        entity declarations behind them and the line that pulls the appendix into the book; then
+        what the appendix says the notes are, with its markup stripped and folded; then the six
+        releases in one file with the line and date of each, the `sect2` and item counts, and every
+        `sect2` title with its line; then the one line that explains the missing version number;
+        then the whole of 18.6's Migration section with its markup stripped and folded; then how
+        many of the other releases point back at 18.2 and where; then the section marker and
+        commit-base-URL and CVE counts and how many items thank somebody for reporting, with the
+        entity's own declaration; and then a count per feature for eight features.
+
+        Record in `promise.txt` the line the upgrading section starts on and three blocks of its
+        prose with the markup stripped, which is where the compatibility promise is actually
+        written; then the two defines that would have to change if it were broken, with their line
+        numbers, and what the running server answers for both, and its version number, and how many
+        executables a minor upgrade replaces; then who ships you this release, as the one configure
+        argument that makes the parenthesis, eight package versions, and the packaged changelog's
+        lines and entries; then the same migration advice twice - the packager's bullets against
+        upstream's section, both folded the same way, with both line counts and the diff - and
+        `NEWS.Debian`'s line count; and then the other two engines' changelogs with their counts and
+        the file-based engine's own source identifier.
+      folder: /home/learner/lab/exam-m60/three
+      setup: |
+        S=/home/learner/lab/exam-m60/src
+        W=/home/learner/lab/exam-m60/three
+        mkdir -p $S
+        cd $S
+        if [ ! -s postgresql-18.6.tar.gz ]; then curl -sS -O https://ftp.postgresql.org/pub/source/v18.6/postgresql-18.6.tar.gz; fi
+        rm -rf $W
+        mkdir -p $W
+        cd $W
+        tar xf $S/postgresql-18.6.tar.gz
+      hints:
+        - 'The prose of a DocBook file reads best joined into one stream, broken on the closing paragraph and title tags, with cross-references turned into their target in brackets and the entities mapped, then folded.'
+        - 'The appendix begins with a long comment that is never rendered, so start the range after it rather than stripping it afterwards.'
+        - 'A dot in a grep pattern matches a colon, so a search for a version number has to escape it or it will match a timestamp.'
+        - 'The documentation build gets further than it can finish: the generators run first and the failure arrives at the tool.'
+        - 'Measure the link graph twice, once before `make html` and once after, and compare the sets of ids rather than only the counts.'
+        - 'Two readings come from the course cluster: the control file version and the catalogue version it reports, and its version number.'
+      checks:
+        - name: "the manual as source"
+          run: cd /home/learner/lab/exam-m60/three && test -s manual.txt && cat manual.txt
+          expect: |
+            === the manual as source
+            chapter files 170  reference pages 219  stylesheets 9  other entries 16
+              32046 func.sgml
+              13518 release-18.sgml
+              13122 config.sgml
+              11330 libpq.sgml
+              10094 ecpg.sgml
+               9776 catalogs.sgml
+               8680 information_schema.sgml
+               7892 protocol.sgml
+            files 389  lines 335972  words 1232794  words with the markup stripped 1070248
+            --- the book
+            postgres.sgml lines 294  entity declarations 5  entity references 88  parts 7
+            3:<!DOCTYPE book PUBLIC "-//OASIS//DTD DocBook XML V4.5//EN"
+            7:<!ENTITY % version SYSTEM "version.sgml">
+            9:<!ENTITY % filelist SYSTEM "filelist.sgml">
+            12:<!ENTITY commit_baseurl "https://postgr.es/c/">
+            13:<!ENTITY reference  SYSTEM "reference.sgml">
+            20:<!ENTITY zwsp "&#x200B;">
+            36: <part id="tutorial">
+            67: <part id="sql">
+            119: <part id="admin">
+            173: <part id="client-interfaces">
+            197: <part id="server-programming">
+            238: <part id="internals">
+            271: <part id="appendixes">
+            --- the two file lists
+            filelist.sgml entities 178  reference.sgml references 218  reference elements 3
+            22: <reference id="sql-commands">
+            222: <reference id="reference-client">
+            268: <reference id="reference-server">
+            --- the reference pages
+            refentry 309  refname 314  manvolnum 293
+            section 1: 38 pages
+            section 3: 72 pages
+            section 7: 183 pages
+            files under ref with a refentry 218  without one 1  chapter files with one 5
+            ref/allfiles.sgml
+            --- the link graph, before anything is built
+            id attributes 5122  linkend attributes 7059  distinct ids 5122  distinct targets 2165  dangling 11
+            keywords-table
+            targets-meson-documentation
+            wait-event-activity-table
+            wait-event-bufferpin-table
+            wait-event-client-table
+            wait-event-extension-table
+            wait-event-io-table
+            wait-event-ipc-table
+            wait-event-lock-table
+            wait-event-lwlock-table
+            wait-event-timeout-table
+        - name: "the documentation build"
+          run: cd /home/learner/lab/exam-m60/three && test -s build.txt && cat build.txt
+          expect: |
+            === the toolchain this machine has not got
+            xmllint        MISSING
+            xsltproc       MISSING
+            fop            MISSING
+            dbtoepub       MISSING
+            dblatex        MISSING
+            docbook2man    MISSING
+            pandoc         MISSING
+            /usr/share/xml/docbook   ABSENT
+            /usr/share/sgml          ABSENT
+            docbookx.dtd files 0
+            checking for xmllint... xmllint
+            checking for xsltproc... xsltproc
+            checking for fop... fop
+            checking for dbtoepub... dbtoepub
+            --- and what configure says about it
+            [exit 0]  checking lines 320
+            checking for xmllint... no
+            checking for xsltproc... no
+            checking for fop... no
+            checking for dbtoepub... no
+            missing         = $(SHELL) $(top_srcdir)/config/missing
+            DBTOEPUB        =
+            FOP                             =
+            XMLLINT                 =
+            XSLTPROC                =
+            43:ifdef XMLLINT
+            44-XMLLINT := $(XMLLINT) --nonet
+            45-else
+            46-XMLLINT = $(missing) xmllint
+            --
+            49:ifdef XSLTPROC
+            50-XSLTPROC := $(XSLTPROC) --nonet
+            51-else
+            52-XSLTPROC = $(missing) xsltproc
+            --- the four targets
+            make html [exit 2] lines 15
+            { \
+              echo "<!ENTITY version \"18.6\">"; \
+              echo "<!ENTITY majorversion \"18\">"; \
+            } > version.sgml
+            '/usr/bin/perl' ./mk_feature_tables.pl YES ../../../src/backend/catalog/sql_feature_packag
+            es.txt ../../../src/backend/catalog/sql_features.txt > features-supported.sgml
+            '/usr/bin/perl' ./mk_feature_tables.pl NO ../../../src/backend/catalog/sql_feature_package
+            s.txt ../../../src/backend/catalog/sql_features.txt > features-unsupported.sgml
+            '/usr/bin/perl' ./generate-errcodes-table.pl ../../../src/backend/utils/errcodes.txt > err
+            codes-table.sgml
+            '/usr/bin/perl' ./generate-keywords-table.pl . > keywords-table.sgml
+            '/usr/bin/perl' ./generate-targets-meson.pl targets-meson.txt generate-targets-meson.pl >
+            targets-meson.sgml
+            '/usr/bin/perl' ../../../src/backend/utils/activity/generate-wait_event_types.pl --docs ..
+            /../../src/backend/utils/activity/wait_event_names.txt
+            /bin/sh ../../../config/missing xmllint --path . --path . --output postgres-full.xml --noe
+            nt --valid postgres.sgml
+            ***
+            ERROR: `xmllint' is missing on your system.
+            ***
+            make: *** [Makefile:72: postgres-full.xml] Error 1
+            make man [exit 2]
+            make check [exit 2]
+            /bin/sh ../../../config/missing xmllint --path . --path . --noout --valid postgres.sgml
+            ***
+            ERROR: `xmllint' is missing on your system.
+            ***
+            make: *** [Makefile:204: check] Error 1
+            check-tabs [exit 0] output lines 0
+            check-nbsp [exit 0] output lines 0
+            --- what the six generators wrote
+            version.sgml                    2 lines
+            features-supported.sgml      2756 lines
+            features-unsupported.sgml    1778 lines
+            errcodes-table.sgml          1526 lines
+            keywords-table.sgml          5932 lines
+            targets-meson.sgml            275 lines
+            wait_event_types.sgml        1231 lines
+            --- and the link graph now
+            distinct ids 5163  distinct targets 2166  dangling 0  ids that were not there before 41
+        - name: "the release notes"
+          run: cd /home/learner/lab/exam-m60/three && test -s notes.txt && cat notes.txt
+          expect: |
+            === the release notes
+             13518 release-18.sgml
+                84 release.sgml
+             13602 total
+            182:<!ENTITY release    SYSTEM "release.sgml">
+            183:<!ENTITY release-18 SYSTEM "release-18.sgml">
+            278:  &release;
+            --- what the appendix says the notes are
+            Release Notes
+            The release notes contain the significant changes in each PostgreSQL
+            release, with major features and migration issues listed at the top. The
+            release notes do not contain changes that affect only a few users or
+            changes that are internal and therefore not user-visible. For example, the
+            optimizer is improved in almost every release, but the improvements are
+            usually observed by users as simply faster queries.
+            A complete list of changes for each release can be obtained by viewing the
+            Git logs for each release. The pgsql-committers email list records all
+            source code changes as well. There is also a web interface that shows
+            changes to specific files.
+            The name appearing next to each item represents the major developer for
+            that item. Of course all changes involve community discussion and patch
+            review, so each item is truly a community effort.
+            Section markers (S) in the release notes link to gitweb
+            --- the six releases in one file
+            4: release-18-6
+            3604: release-18-4
+            5475: release-18-3
+            5754: release-18-2
+            7551: release-18-1
+            8740: release-18
+            sect2 sections 14  listitem items 569
+            24:   Migration to Version 18.6
+            54:   Changes
+            3619:   Migration to Version 18.4
+            3632:   Changes
+            5490:   Migration to Version 18.3
+            5503:   Changes
+            5769:   Migration to Version 18.2
+            5783:   Changes
+            7566:   Migration to Version 18.1
+            7574:   Changes
+            8749:   Overview
+            8833:   Migration to Version 18
+            9092:   Changes
+            --- the number that does not exist
+            Note: 18.5 was never released, due to a regression discovered
+            post-wrap.
+            --- the one Migration section that matters here
+            Migration to Version 18.6
+            A dump/restore is not required for those running 18.X.
+            However, the first three security entries below describe configuration
+            adjustments and data cleanups that you may need to make after updating.
+            Also, if you have any GIN indexes, see the changelog entry below about
+            possibly-corrupt reltuples values for their tables.
+            Also, if you use contrib/btree_gist or contrib/ltree, you may need to
+            reindex indexes made with those extensions; see the relevant entries below.
+            Also, if you are upgrading from a version earlier than 18.2, see
+            [release-18-2].
+            --- and the chain backwards
+            forward references to 18.2 3
+            49:    see <xref linkend="release-18-2"/>.
+            3627:    see <xref linkend="release-18-2"/>.
+            5498:    see <xref linkend="release-18-2"/>.
+            5768:  <sect2 id="release-18-2-migration">
+            --- the links back to the commits
+            section markers 760  commit_baseurl uses 760  CVE mentions 55  distinct CVEs 47  reporter thanks 49
+            12:<!ENTITY commit_baseurl "https://postgr.es/c/">
+            --- which of these are about my cluster
+            gin            57
+            btree_gist     7
+            ltree          11
+            partition      52
+            logical        39
+            pg_upgrade     29
+            pgcrypto       19
+            reltuples      6
+        - name: "the promise, and the packager"
+          run: cd /home/learner/lab/exam-m60/three && test -s promise.txt && cat promise.txt
+          expect: |
+            === the promise, in two numbers
+            1615: <sect1 id="upgrading">
+            e.g., 9.5, and the minor version is the third number, e.g., 3, meaning this
+            would be the third minor release of the major release 9.5.
+            Minor releases never change the internal storage format and are always
+            compatible with earlier and later minor releases of the same major version
+            number. For example, version 10.1 is compatible with version 10.0 and
+            version 10.6. Similarly, for example, 9.5.3 is compatible with 9.5.0,
+            9.5.1, and 9.5.6. To update between compatible versions, you simply replace
+            the executables while the server is down and restart the server. The data
+            directory remains unchanged -- minor upgrades are that simple.
+            For major releases of PostgreSQL, the internal data storage format is
+            subject to change, thus complicating upgrades. The traditional method for
+            moving data to a new major version is to dump and restore the database,
+            though this can be slow. A faster method is [pgupgrade]. Replication
+            methods are also available, as discussed below. (If you are using a
+            pre-packaged version of PostgreSQL, it may provide scripts to assist with
+            major version upgrades. Consult the package-level
+            60:#define CATALOG_VERSION_NO   202506291
+            25:#define PG_CONTROL_VERSION   1800
+            1800|202506291
+            180006
+            executables in the versioned bindir 38
+            --- who ships you the release
+            --with-extra-version= (Ubuntu 18.6-0ubuntu0.26.04.1)
+            postgresql                 18+290ubuntu1
+            postgresql-18              18.6-0ubuntu0.26.04.1
+            postgresql-18-jit          18.6-0ubuntu0.26.04.1
+            postgresql-client-18       18.6-0ubuntu0.26.04.1
+            postgresql-client-common   290ubuntu1
+            postgresql-common          290ubuntu1
+            postgresql-plperl-18       18.6-0ubuntu0.26.04.1
+            postgresql-plpython3-18    18.6-0ubuntu0.26.04.1
+            changelog lines 554  entries 10
+            --- the same words twice
+              10 pkg.txt
+               9 up.txt
+              19 total
+            1d0
+            < Note: 18.5 was never released, due to a regression discovered post-wrap.
+            9,10c8,9
+            < Also, if you are upgrading from a version earlier than 18.2, see those
+            < release notes as well please.
+            ---
+            > Also, if you are upgrading from a version earlier than 18.2, see
+            > [release-18-2].
+            NEWS.Debian lines 366
+            --- and the other two engines
+            mysql changelog lines 386  entries 27  CVE lines 69
+            3.46.1|2024-08-13 09:16:08 c9c2ab54ba1f5f46360f1b4f35d849cd3f080e6fc2b6c60e91b16c63f69aalt1
+            sqlite changelog lines 203  entries 24  distribution patches 4
+    - id: p-x60-the-conventions-and-the-history
+      title: "The conventions, and the history"
+      goal: |
+        Work in `/home/learner/lab/exam-m60/four`. The same tarball is unpacked pristine
+        here, and beside it at `pg` is a clone of the public repository with two hundred commits of
+        history. A tarball has files; only a history has a process. `pgindent` and `pg_bsd_indent`
+        are installed on this machine, so the formatting rules can be run rather than only read.
+        The course cluster is running beside you and nothing here needs it.
+
+        Record in `conventions.txt` the thirteen files that hold the project's process with a line
+        count each and their total, then the four `sect1` elements of `sources.sgml` with the line
+        each starts on; then the fourth of those four - the miscellaneous coding conventions, which
+        is the one section of the chapter the lessons did not read - with its markup stripped and
+        folded; then the error message style guide's line and subsection counts and all twenty five
+        of its subsection titles with the line each starts on; then three of its sections with their
+        markup stripped and folded - quotation marks, use of quotes, grammar and punctuation - and
+        then the section on naming a function in a message.
+
+        Record in `indent.txt` the first part of `src/tools/pgindent/README`, which is the indent run
+        step by step, then the line counts of the four files the indenter reads beside the driver
+        itself, then the whole of the exclude list, then which of four tools this machine has; then
+        a C file of your own that breaks the rules - a brace on the wrong line, no spaces around the
+        operators, an unindented statement - with what `pgindent --diff` says it would change and
+        what `--check` exits with, then the file after the indenter has rewritten it and what
+        `--check` exits with then; and then every C file in `src/backend/executor`,
+        `src/backend/optimizer/path`, `src/bin/pg_dump` and `src/backend/replication` copied,
+        reindented and compared with the original, with the count reindented and the count that
+        differ, the diff of any that does, and the file count of each of the four directories.
+
+        Record in `ci.txt` the first part of `src/tools/ci/README`, which is the two forms of CI this
+        project has and the one limitation that decides where the second runs, then the files under
+        `src/tools/ci`; then the three cirrus files with their line counts and the comment at the top
+        of the entry file that says how the final configuration is assembled, then the machine
+        templates it defines; then the computed half - every module the Starlark script loads and
+        every function it defines, the operating system and manual-trigger counts, and the whole of
+        the function that reads your commit message; and then the tasks, as the task block and gate
+        and skip and matrix and dependency counts, every name and gate with its line, and the four
+        line comment that explains why one gate is a skip.
+
+        Record in `history.txt` the tag the clone is built from, how many commits and megabytes it
+        holds, and its tip commit with both names and both dates and its subject and the files its
+        diff touches; then the census over two hundred commits - how many carry each of eight
+        trailers, the distinct counts of committers and authors and reviewers, the six most frequent
+        committers, which hosts the discussion links point at, and how many of the two hundred touch
+        a test and how many touch the documentation; then one commit in the release notes, as where
+        its hash appears and the comment above its entry with the addresses masked and the opening of
+        the entry itself; then the release checklist's line count and section headers and the eight
+        lines that name a tool; and then how to report a problem, as every line of `problems.sgml`
+        that names a mailing list, the licence's line count and the distinct licence names the three
+        engines' packages declare.
+      folder: /home/learner/lab/exam-m60/four
+      setup: |
+        S=/home/learner/lab/exam-m60/src
+        W=/home/learner/lab/exam-m60/four
+        mkdir -p $S
+        cd $S
+        if [ ! -s postgresql-18.6.tar.gz ]; then curl -sS -O https://ftp.postgresql.org/pub/source/v18.6/postgresql-18.6.tar.gz; fi
+        if [ ! -d $S/pg/.git ]; then
+          rm -rf $S/pg
+          for I in 1 2 3; do
+            git -c advice.detachedHead=false clone -q --depth 1 --branch REL_18_6 https://github.com/postgres/postgres.git $S/pg && break
+            sleep 5
+          done
+          cd $S/pg && git fetch -q --deepen 200
+        fi
+        rm -rf $W
+        mkdir -p $W
+        cd $W
+        tar xf $S/postgresql-18.6.tar.gz
+        cp -a $S/pg pg
+      hints:
+        - 'The indenter needs the typedef list to work at all, so pass `--typedefs=` with the path to `src/tools/pgindent/typedefs.list` on every invocation.'
+        - 'The `--diff` output begins with two header lines carrying a timestamp and a temporary file name, both of which move between runs; replace them or skip them.'
+        - 'Capture the exit status of `--check` on the line after the command and before anything else runs, because it exits 2 when something would change.'
+        - 'One committer name in this window carries an accent, so pipe anything that prints a name through `iconv` to ASCII, and mask any angle-bracketed address before writing it down.'
+        - 'Counting per commit rather than per file wants a marker line per commit and then the names, with one pass that sets a flag and adds it up at the next marker.'
+        - 'For the census, loop over the four directories C files, copy each to one scratch name, indent it and compare, and print the counts at the end rather than one line per file.'
+      checks:
+        - name: "the process in the tree"
+          run: cd /home/learner/lab/exam-m60/four && test -s conventions.txt && cat conventions.txt
+          expect: |
+            === the process, in the tree
+              1029 doc/src/sgml/sources.sgml
+               362 doc/src/sgml/problems.sgml
+               672 doc/src/sgml/docguide.sgml
+               259 src/tools/RELEASE_CHANGES
+               171 src/tools/pgindent/README
+                95 src/tools/ci/README
+                91 .cirrus.yml
+               143 .cirrus.star
+               962 .cirrus.tasks.yml
+               419 src/tools/git_changelog
+               134 src/tools/add_commit_links.pl
+               119 src/tools/version_stamp.pl
+                75 src/tools/copyright.pl
+              4531 total
+            6:  <sect1 id="source-format">
+            89:  <sect1 id="error-message-reporting">
+            440:  <sect1 id="error-style-guide">
+            903:  <sect1 id="source-conventions">
+            --- the conventions section the course has not read
+            Miscellaneous Coding Conventions
+            C Standard
+            Code in PostgreSQL should only rely on language features available in the
+            C99 standard. That means a conforming C99 compiler has to be able to
+            compile postgres, at least aside from a few platform dependent pieces.
+            A few features included in the C99 standard are, at this time, not
+            permitted to be used in core PostgreSQL code. This currently includes
+            variable length arrays, intermingled declarations and code, // comments,
+            universal character names. Reasons for that include portability and
+            historical practices.
+            Features from later revisions of the C standard or compiler specific
+            features can be used, if a fallback is provided.
+            For example _Static_assert() and __builtin_constant_p are currently used,
+            even though they are from newer revisions of the C standard and a GCC
+            extension respectively. If not available we respectively fall back to using
+            a C99 compatible replacement that performs the same checks, but emits
+            rather cryptic messages and do not use __builtin_constant_p.
+            Function-Like Macros and Inline Functions
+            Both macros with arguments and static inline functions may be used. The
+            latter are preferable if there are multiple-evaluation hazards when written
+            as a macro, as e.g., the case with
+            #define Max(x, y) ((x) > (y) ? (x) : (y))
+            or when the macro would be very long. In other cases it's only possible to
+            use macros, or at least easier. For example because expressions of various
+            types need to be passed to the macro.
+            When the definition of an inline function references symbols (i.e.,
+            variables, functions) that are only available as part of the backend, the
+            function may not be visible when included from frontend code.
+            #ifndef FRONTEND static inline MemoryContext
+            MemoryContextSwitchTo(MemoryContext context) { MemoryContext old =
+            CurrentMemoryContext; CurrentMemoryContext = context; return old; } #endif
+            /* FRONTEND */
+            In this example CurrentMemoryContext, which is only available in the
+            backend, is referenced and the function thus hidden with a #ifndef
+            FRONTEND. This rule exists because some compilers emit references to
+            symbols contained in inline functions even if the function is not used.
+            Writing Signal Handlers
+            To be suitable to run inside a signal handler code has to be written very
+            carefully. The fundamental problem is that, unless blocked, a signal
+            handler can interrupt code at any time. If code inside the signal handler
+            uses the same state as code outside chaos may ensue. As an example consider
+            what happens if a signal handler tries to acquire a lock that's already
+            held in the interrupted code.
+            Barring special arrangements code in signal handlers may only call
+            async-signal safe functions (as defined in POSIX) and access variables of
+            type volatile sig_atomic_t. A few functions in postgres are also deemed
+            signal safe, importantly SetLatch().
+            In most cases signal handlers should do nothing more than note that a
+            signal has arrived, and wake up code running outside of the handler using a
+            latch. An example of such a handler is the following:
+            static void handle_sighup(SIGNAL_ARGS) { got_SIGHUP = true;
+            SetLatch(MyLatch); }
+            Calling Function Pointers
+            For clarity, it is preferred to explicitly dereference a function pointer
+            when calling the pointed-to function if the pointer is a simple variable,
+            for example:
+            (*emit_log_hook) (edata);
+            (even though emit_log_hook(edata) would also work). When the function
+            pointer is part of a structure, then the extra punctuation can and usually
+            should be omitted, for example:
+            paramInfo->paramFetch(paramInfo, paramId);
+            --- the style guide, title by title
+            lines 463  subsections 25
+            441:   Error Message Style Guide
+            450:   What Goes Where
+            491:   Formatting
+            512:   Quotation Marks
+            533:   Use of Quotes
+            558:   Grammar and Punctuation
+            597:   Upper Case vs. Lower Case
+            613:   Avoid Passive Voice
+            629:   Present vs. Past Tense
+            669:   Type of the Object
+            683:   Brackets
+            698:   Assembling Error Messages
+            719:   Reasons for Errors
+            734:   Function Names
+            766:   Tricky Words to Avoid
+            769:    Unable
+            777:    Bad
+            786:    Illegal
+            794:    Unknown
+            808:    Find vs. Exists
+            820:    May vs. Can vs. Might
+            832:    Contractions
+            840:    Non-negative
+            852:   Proper Spelling
+            892:   Localization
+            --- quoting, and grammar
+            Quotation Marks
+            English text should use double quotes when quoting is appropriate. Text in
+            other languages should consistently use one kind of quotes that is
+            consistent with publishing customs and computer output of other programs.
+            Rationale: The choice of double quotes over single quotes is somewhat
+            arbitrary, but tends to be the preferred use. Some have suggested choosing
+            the kind of quotes depending on the type of object according to SQL
+            conventions (namely, strings single quoted, identifiers double quoted). But
+            this is a language-internal technical issue that many users aren't even
+            familiar with, it won't scale to other kinds of quoted terms, it doesn't
+            translate to other languages, and it's pretty pointless, too.
+            Use of Quotes
+            Always use quotes to delimit file names, user-supplied identifiers,
+            configuration variable names, and other variables that might contain words.
+            Do not use them to mark up variables that will not contain words (for
+            example, operator names).
+            There are functions in the backend that will double-quote their own output
+            as needed (for example, format_type_be()). Do not put additional quotes
+            around the output of such functions.
+            Rationale: Objects can have names that create ambiguity when embedded in a
+            message. Be consistent about denoting where a plugged-in name starts and
+            ends. But don't clutter messages with unnecessary or duplicate quote marks.
+            Grammar and Punctuation
+            The rules are different for primary error messages and for detail/hint
+            messages:
+            Primary error messages: Do not capitalize the first letter. Do not end a
+            message with a period. Do not even think about ending a message with an
+            exclamation point.
+            Detail and hint messages: Use complete sentences, and end each with a
+            period. Capitalize the first word of sentences. Put two spaces after the
+            period if another sentence follows (for English text; might be
+            inappropriate in other languages).
+            Error context strings: Do not capitalize the first letter and do not end
+            the string with a period. Context strings should normally not be complete
+            sentences.
+            Rationale: Avoiding punctuation makes it easier for client applications to
+            embed the message into a variety of grammatical contexts. Often, primary
+            messages are not grammatically complete sentences anyway. (And if they're
+            long enough to be more than one sentence, they should be split into primary
+            and detail parts.) However, detail and hint messages are longer and might
+            need to include multiple sentences. For consistency, they should follow
+            complete-sentence style even when there's only one sentence.
+            --- and naming a function in a message
+            Function Names
+            Don't include the name of the reporting routine in the error text. We have
+            other mechanisms for finding that out when needed, and for most users it's
+            not helpful information. If the error text doesn't make as much sense
+            without the function name, reword it.
+            BAD: pg_strtoint32: error in "z": cannot parse "z" BETTER: invalid input
+            syntax for type integer: "z"
+            Avoid mentioning called function names, either; instead say what the code
+            was trying to do:
+            BAD: open() failed: %m BETTER: could not open file %s: %m
+            If it really seems necessary, mention the system call in the detail
+            message. (In some cases, providing the actual values passed to the system
+            call might be appropriate information for the detail message.)
+            Rationale: Users don't know what all those functions do.
+        - name: "the indenter"
+          run: cd /home/learner/lab/exam-m60/four && test -s indent.txt && cat indent.txt
+          expect: |
+            === the indenter
+
+            DOING THE INDENT RUN BEFORE A NORMAL COMMIT:
+
+            1) Change directory to the top of the source tree.
+
+            2) Run pgindent on the C files:
+
+                    src/tools/pgindent/pgindent .
+
+               If any files generate errors, restore their original versions with
+               "git checkout", and see below for cleanup ideas.
+
+            3) Check for any newly-created files using "git status"; there shouldn't
+               be any.  (pgindent leaves *.BAK files behind if it has trouble, while
+               perltidy leaves *.LOG files behind.)
+
+            4) If pgindent wants to change anything your commit wasn't touching,
+               stop and figure out why.  If it is making ugly whitespace changes
+               around typedefs your commit adds, you need to add those typedefs
+               to src/tools/pgindent/typedefs.list.
+
+            5) If you have the patience, it's worth eyeballing the "git diff" output
+               for any egregiously ugly changes.  See below for cleanup ideas.
+
+            6) Do a full test build:
+
+                    make -s clean
+                    make -s all     # look for unexpected warnings, and errors of course
+                    make check-world
+
+               Your configure switches should include at least --enable-tap-tests
+               or else much of the Perl code won't get exercised.
+            typedefs 4346  exclude patterns 65  perltidyrc 17  perlcriticrc 39  pgindent 449
+            # List of filename patterns to exclude from pgindent runs
+            #
+            # These contain assembly code that pgindent tends to mess up.
+            src/include/storage/s_lock\.h$
+            src/include/port/atomics/
+            #
+            # These contain C++ constructs that confuse pgindent.
+            src/include/jit/llvmjit\.h$
+            src/include/jit/SectionMemoryManager\.h$
+            #
+            # These are generated files with incomplete code fragments that
+            # confuse pgindent.
+            src/backend/nodes/\w+\.funcs\.c$
+            src/backend/nodes/\w+\.switch\.c$
+            #
+            # These are generated by generate-wait_event_types.pl, whose format
+            # looks worse with pgindent.
+            src/backend/utils/activity/pgstat_wait_event\.c$
+            src/backend/utils/activity/wait_event_funcs_data\.c$
+            src/backend/utils/activity/wait_event_types\.h$
+            #
+            # This confuses pgindent, and it's a derived file anyway.
+            src/backend/utils/fmgrtab\.c$
+            #
+            # pgindent might mangle entries in this that match typedef names.
+            # Since it's a derived file anyway, just exclude it.
+            src/backend/utils/fmgrprotos\.h$
+            #
+            # kwlist_d files are made by gen_keywordlist.pl.  While we could insist that
+            # they match pgindent style, they'd look worse not better, so exclude them.
+            kwlist_d\.h$
+            #
+            # These are generated by the scripts from src/common/unicode/.  They use
+            # hash functions generated by PerfectHash.pm whose format looks worse with
+            # pgindent.
+            src/include/common/unicode_norm_hashfunc\.h$
+            src/include/common/unicode_normprops_table\.h$
+            #
+            # Exclude ecpg test files to avoid breaking the ecpg regression tests
+            # (but include files at the top level of the ecpg/test/ directory).
+            src/interfaces/ecpg/test/.*/
+            #
+            # src/include/snowball/libstemmer/ and src/backend/snowball/libstemmer/
+            # are excluded because those files are imported from an external project,
+            # rather than maintained locally, and they are machine-generated anyway.
+            /snowball/libstemmer/
+            #
+            # These files are machine-generated by code not under our control,
+            # so we shouldn't expect them to conform to our style.
+            # (Some versions of dtrace build probes.h files that confuse pgindent, too.)
+            src/backend/utils/probes\.h$
+            src/include/pg_config\.h$
+            src/pl/plperl/ppport\.h$
+            src/pl/plperl/SPI\.c$
+            src/pl/plperl/Util\.c$
+            #
+            # pg_bsd_indent has its own, idiosyncratic indentation style.
+            # We'll stick to that to permit comparison with the FreeBSD upstream.
+            src/tools/pg_bsd_indent/.*
+            #
+            # Exclude any temporary installations that may be in the tree.
+            /tmp_check/
+            /tmp_install/
+            # ... and for paranoia's sake, don't touch git stuff.
+            /\.git/
+            pgindent         /usr/local/bin/pgindent
+            pg_bsd_indent    /usr/local/bin/pg_bsd_indent
+            perltidy         MISSING
+            perlcritic       MISSING
+            --- a file of your own
+            #include "postgres.h"
+            static bool
+            lab_match(const char *s,int n) {
+                bool found;
+                found=false;
+                while(n>0) {
+             if (s[n-1]=='x') found = true;
+                    n=n-1;
+                }
+                return found;
+            }
+            --- ./bad.c
+            +++ (pgindent temporary file)
+            @@ -1,11 +1,15 @@
+             #include "postgres.h"
+             static bool
+            -lab_match(const char *s,int n) {
+            -    bool found;
+            -    found=false;
+            -    while(n>0) {
+            - if (s[n-1]=='x') found = true;
+            -        n=n-1;
+            -    }
+            -    return found;
+            +lab_match(const char *s, int n)
+            +{
+            +   bool        found;
+            +
+            +   found = false;
+            +   while (n > 0)
+            +   {
+            +       if (s[n - 1] == 'x')
+            +           found = true;
+            +       n = n - 1;
+            +   }
+            +   return found;
+             }
+            pgindent --check exit 2
+            #include "postgres.h"
+            static bool
+            lab_match(const char *s, int n)
+            {
+                bool        found;
+
+                found = false;
+                while (n > 0)
+                {
+                    if (s[n - 1] == 'x')
+                        found = true;
+                    n = n - 1;
+                }
+                return found;
+            }
+            pgindent --check exit 0
+            --- and four more directories of the tree
+            differs: src/backend/replication/walreceiver.c
+            @@ -320,8 +320,8 @@
+
+                            /*
+                             * Check that we're connected to a valid server using the
+            -                * IDENTIFY_SYSTEM replication command.  Reset the global LSN
+            -                * first so we don't act on a stale value if the call fails.
+            +                * IDENTIFY_SYSTEM replication command.  Reset the global LSN first so
+            +                * we don't act on a stale value if the call fails.
+                             */
+                            WalRcvIdentifySystemLsn = InvalidXLogRecPtr;
+                            primary_sysid = walrcv_identify_system(wrconn, &primaryTLI);
+            c files reindented 101  differing from the tree 1
+            src/backend/executor             65
+            src/backend/optimizer/path       9
+            src/bin/pg_dump                  21
+            src/backend/replication          6
+        - name: "the continuous integration"
+          run: cd /home/learner/lab/exam-m60/four && test -s ci.txt && cat ci.txt
+          expect: |
+            === the continuous integration
+            Postgres Continuous Integration (CI)
+            ====================================
+
+            Postgres has two forms of CI:
+
+            1) All supported branches in the main postgres repository are continuously
+               tested via the buildfarm. As this covers only the main repository, it
+               cannot be used during development of features.
+
+               For details see https://buildfarm.postgresql.org/
+
+            2) For not yet merged development work, CI can be enabled for some git hosting
+               providers. This allows developers to test patches on a number of platforms
+               before they are merged (or even submitted).
+
+
+            Configuring CI on personal repositories
+            =======================================
+
+            Currently postgres contains CI support utilizing cirrus-ci. cirrus-ci
+            currently is only available for github.
+
+            README ci_macports_packages.sh cores_backtrace.sh gcp_ram_disk.sh pg_ci_base.conf
+               91 .cirrus.yml
+              143 .cirrus.star
+              962 .cirrus.tasks.yml
+             1196 total
+            # CI configuration file for CI utilizing cirrus-ci.org
+            #
+            # For instructions on how to enable the CI integration in a repository and
+            # further details, see src/tools/ci/README
+            #
+            #
+            # The actual CI tasks are defined in .cirrus.tasks.yml. To make the compute
+            # resources for CI configurable on a repository level, the "final" CI
+            # configuration is the combination of:
+            #
+            # 1) the contents of this file
+            #
+            # 2) computed environment variables
+            #
+            #    Used to enable/disable tasks based on the execution environment. See
+            #    .cirrus.star: compute_environment_vars()
+            #
+            # 3) if defined, the contents of the file referenced by the, repository
+            #    level, REPO_CI_CONFIG_GIT_URL variable (see
+            #    https://cirrus-ci.org/guide/programming-tasks/#fs for the accepted
+            #    format)
+            #
+            #    This allows running tasks in a different execution environment than the
+            #    default, e.g. to have sufficient resources for cfbot.
+            31:env:
+            43:cirrus_community_vm_template: &cirrus_community_vm_template
+            52:default_linux_task_template: &linux_task_template
+            58:default_freebsd_task_template: &freebsd_task_template
+            63:default_netbsd_task_template: &netbsd_task_template
+            68:default_openbsd_task_template: &openbsd_task_template
+            74:default_windows_task_template: &windows_task_template
+            81:default_macos_task_template: &macos_task_template
+            --- the computed half
+            10:load("cirrus", "env", "fs", "re", "yaml")
+            13:def main():
+            66:def compute_environment_vars():
+            127:def config_from(config_src):
+            operating systems 9  manual-trigger tasks 3
+            def compute_environment_vars():
+                cenv = {}
+
+                ###
+                # Some tasks are manually triggered by default because they might use too
+                # many resources for users of free Cirrus credits, but they can be
+                # triggered automatically by naming them in an environment variable e.g.
+                # REPO_CI_AUTOMATIC_TRIGGER_TASKS="task_name other_task" under "Repository
+                # Settings" on Cirrus CI's website.
+
+                default_manual_trigger_tasks = ['mingw', 'netbsd', 'openbsd']
+
+                repo_ci_automatic_trigger_tasks = env.get('REPO_CI_AUTOMATIC_TRIGGER_TASKS
+            ', '')
+                for task in default_manual_trigger_tasks:
+                    name = 'CI_TRIGGER_TYPE_' + task.upper()
+                    if repo_ci_automatic_trigger_tasks.find(task) != -1:
+                        value = 'automatic'
+                    else:
+                        value = 'manual'
+                    cenv[name] = value
+                ###
+
+                ###
+                # Parse "ci-os-only:" tag in commit message and set
+                # CI_{$OS}_ENABLED variable for each OS
+
+                # We want to disable SanityCheck if testing just a specific OS. This
+                # shortens push-wait-for-ci cycle time a bit when debugging operating
+                # system specific failures. Just treating it as an OS in that case
+                # suffices.
+
+                operating_systems = [
+                  'compilerwarnings',
+                  'freebsd',
+                  'linux',
+                  'macos',
+                  'mingw',
+                  'netbsd',
+                  'openbsd',
+                  'sanitycheck',
+                  'windows',
+                ]
+                commit_message = env.get('CIRRUS_CHANGE_MESSAGE')
+                match_re = r"(^|.*\n)ci-os-only: ([^\n]+)($|\n.*)"
+
+                # re.match() returns an array with a tuple of (matched-string, match_1, ..
+            .)
+                m = re.match(match_re, commit_message)
+                if m and len(m) > 0:
+                    os_only = m[0][2]
+                    os_only_list = re.split(r'[, ]+', os_only)
+                else:
+                    os_only_list = operating_systems
+
+                for os in operating_systems:
+                    os_enabled = os in os_only_list
+                    cenv['CI_{0}_ENABLED'.format(os.upper())] = os_enabled
+                ###
+
+                return cenv
+
+            --- the tasks and their gates
+            task blocks 8  only_if 6  skip 1  matrix 2  depends_on 7
+            69:  name: SanityCheck
+            75:  skip: $CI_SANITYCHECK_ENABLED == false
+            147:  name: FreeBSD - Meson
+            172:  depends_on: SanityCheck
+            173:  only_if: $CI_FREEBSD_ENABLED
+            247:  depends_on: SanityCheck
+            263:  matrix:
+            267:      only_if: $CI_NETBSD_ENABLED
+            286:      only_if: $CI_OPENBSD_ENABLED
+            423:  depends_on: SanityCheck
+            424:  only_if: $CI_LINUX_ENABLED
+            458:  matrix:
+            591:  name: macOS - Sequoia - Meson
+            630:  depends_on: SanityCheck
+            631:  only_if: $CI_MACOS_ENABLED
+            719:  name: Windows - Server 2022, VS 2019 - Meson & ninja
+            736:  depends_on: SanityCheck
+            737:  only_if: $CI_WINDOWS_ENABLED
+            770:  name: Windows - Server 2022, MinGW64 - Meson
+            775:  depends_on: SanityCheck
+            776:  only_if: $CI_MINGW_ENABLED
+            826:  name: CompilerWarnings
+            831:  depends_on: SanityCheck
+            832:  only_if: $CI_COMPILERWARNINGS_ENABLED
+            71-  # If a specific OS is requested, don't run the sanity check. This short
+            72-  # push-wait-for-ci cycle time a bit when debugging operating system spe
+            73-  # failures. Uses skip instead of only_if, as cirrus otherwise warns abo
+            74-  # only_if conditions not matching.
+            75:  skip: $CI_SANITYCHECK_ENABLED == false
+        - name: "the history, and the release"
+          run: cd /home/learner/lab/exam-m60/four && test -s history.txt && cat history.txt
+          expect: |
+            === the history, and the release
+            tag REL_18_6  commits 201  megabytes 43
+            commit   724edf9bde9d356724ad384a2e196edc3c9f80f7
+            authored 2026-08-11 by Tom Lane
+            committed 2026-08-11 by Tom Lane
+            subject  Stamp 18.6.
+             configure    | 18 +++++++++---------
+             configure.ac |  2 +-
+             meson.build  |  2 +-
+             3 files changed, 11 insertions(+), 11 deletions(-)
+            --- the trailers, over two hundred commits
+            Author               149
+            Reviewed-by          193
+            Reported-by          123
+            Discussion           167
+            Backpatch-through    178
+            Security             38
+            Co-authored-by       10
+            Tested-by            6
+            distinct committers 26  distinct authors 77  distinct reviewers 70
+                 36 Noah Misch
+                 31 Tom Lane
+                 22 Michael Paquier
+                 18 Fujii Masao
+                 10 Heikki Linnakangas
+                  8 Alvaro Herrera
+                  1 github.com
+                152 postgr.es
+                  1 postgre.es
+                 13 www.postgresql.org
+            commits 200  touching a test 83  touching the docs 28
+            --- one commit in the release notes
+            791:Branch: REL_18_STABLE [71ca694c7] 2026-08-10 06:38:13 -0700
+            801:      <ulink url="&commit_baseurl;71ca694c7">&sect;</ulink>
+                <listitem>
+            <!--
+            Author: Nathan Bossart <email>
+            Branch: master [086f6f176] 2026-08-10 06:37:50 -0700
+            Branch: REL_19_STABLE [0119aa30e] 2026-08-10 06:38:06 -0700
+            Branch: REL_18_STABLE [71ca694c7] 2026-08-10 06:38:13 -0700
+            Branch: REL_17_STABLE [0bfac9e1f] 2026-08-10 06:38:19 -0700
+            Branch: REL_16_STABLE [33d0c63fb] 2026-08-10 06:38:25 -0700
+            Branch: REL_15_STABLE [df245c374] 2026-08-10 06:38:31 -0700
+            Branch: REL_14_STABLE [2006fca40] 2026-08-10 06:38:37 -0700
+            -->
+                 <para>
+                  Do not do backquote expansion on the argument
+                  of <application>psql</application>'s <command>\unrestrict</command>
+            --- the checklist that put it there
+            RELEASE_CHANGES lines 259
+            1-For All Releases (major, minor, beta, RC)
+            30-For Major Releases
+            65-Pre-Beta Tasks
+            86-Starting a New Development Cycle
+            131-Creating Back-Branch Release Notes
+            158-Retiring a Branch
+            175-Major Version
+            198-Minor Version
+            220-Minimizing Changes
+            5:  o run src/tools/version_stamp.pl, then run autoconf
+            9:  o run git log and, if useful, src/tools/git_changelog
+            13: o run src/tools/add_commit_links.pl
+            40: o use src/tools/git_changelog
+            104:* Add new branch's name to list in src/tools/git_changelog
+            106:* Increment the major version number in src/tools/version_stamp.pl
+            108:* Run "src/tools/version_stamp.pl devel", then run autoconf
+            134:* Run src/tools/git_changelog to generate a list of relevant commits.
+            --- how to report a problem, and the licence
+            299:   <email>pgsql-bugs@lists.postgresql.org</email>.
+            309:   <email>pgsql-bugs@lists.postgresql.org</email> mailing list.
+            315:   <literal>pgsql-bugs</literal>.  Security issues can be
+            330:   the developers' mailing list <email>pgsql-hackers@lists.postgresql.org</email>.
+            334:   discussion about your bug report on <literal>pgsql-hackers</literal>,
+            340:   is the documentation mailing list <email>pgsql-docs@lists.postgresql.org</email>.
+            347:   send mail to <email>pgsql-hackers@lists.postgresql.org</email>,
+            COPYRIGHT lines 23
+            postgresql-18  11 distinct licences
+              BSD-2-clause
+              BSD-3-Clause
+              BSD-3-clause
+              Custom-Unicode
+              Custom-pg_dump
+              Custom-regex
+              PostgreSQL
+              PostgreSQL and Custom-regex and Tcl
+              Tcl
+              double-metaphone
+              nagaysau-ishii
+            mysql-server  10 distinct licences
+              BSD-2-clause
+              BSD-3-clause
+              BSD-3-clause and GPL-2
+              Boost-1.0
+              GPL-2
+              GPL-2+
+              ISC
+              LGPL
+              public-domain
+              zlib/libpng
+            sqlite3  2 distinct licences
+              GPL-2+
+              public-domain

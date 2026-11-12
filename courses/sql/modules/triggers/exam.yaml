@@ -1,0 +1,2948 @@
+id: triggers-exam
+title: "Exam: [[triggers]]"
+intro: |
+  Six lessons about code the server calls on your behalf. The first three
+  are the mechanism one clause at a time, which is the timing and the level
+  and the one timing that replaces the write rather than adding to it. The
+  fourth builds the thing most readers came to the module for, which is a
+  table that records what was written to another table, and turns out to be
+  a lesson about identity and about clocks and about the four writes that
+  escape. The fifth is the only trigger that is also a constraint and can
+  be postponed to the end of a transaction. The sixth argues rather than
+  explains, and answers with measurements whether the feature should have
+  been used at all.
+
+  The questions are about what each form stores in the catalogue, what it
+  refuses and in whose words, when the body actually runs, and what the
+  statement does not say about any of it. The practical section builds
+  triggers of its own and reads the catalogue, the command tags and the
+  plans against them.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tr-row-ships
+    question: "The server ships seventeen functions in its catalogue schema whose result type is the trigger pseudo type. What are twelve of them?"
+    options:
+      - text: The foreign key machinery, which is what a reference is actually enforced by
+        correct: true
+      - The partition routing functions, one per supported partitioning strategy
+      - The full text search maintainers, one per supported text configuration
+      - The replication apply workers, which are triggers on the subscriber side
+  - id: e-tr-row-five
+    question: "Which of these is one of the five catalogue trigger functions that are not foreign key machinery?"
+    options:
+      - text: The one that suppresses an update which would store the row it already holds
+        correct: true
+      - The one that rewrites a query against a view into a query against its tables
+      - The one that advances a sequence when a column is left out of an insert
+      - The one that checks a column against its default expression
+  - id: e-tr-row-language
+    question: "What language are all seventeen of the server's own trigger returning functions written in?"
+    options:
+      - text: C, so the catalogue records them against the internal language rather than a procedural one
+        correct: true
+      - PL/pgSQL, the same language the lesson writes its own bodies in
+      - SQL, since they are all single statements
+      - A mixture, with the foreign key ones in C and the rest in PL/pgSQL
+  - id: e-tr-row-contract
+    question: "What does the declaration of a trigger function look like?"
+    options:
+      - text: It returns the trigger pseudo type and takes no arguments at all, even though it will be handed several
+        correct: true
+      - It returns the trigger pseudo type and takes the old and new rows as arguments
+      - It returns a record and takes the table name as its only argument
+      - It returns void and takes the operation as a text argument
+  - id: e-tr-row-direct
+    question: "What happens if you call a trigger function the way you would call any other function?"
+    options:
+      - text: It is refused with a message saying trigger functions can only be called as triggers
+        correct: true
+      - It runs with both row variables set to null records and returns null
+      - It is accepted and returns an empty row of the trigger pseudo type
+      - It raises a type error about the return type being a pseudo type
+  - id: e-tr-row-bits
+    question: "What is the type column of a before insert row trigger?"
+    options:
+      - text: Seven, which is the row bit and the before bit and the insert bit added together
+        correct: true
+      - Three, which is the row bit and the before bit, with the event stored elsewhere
+      - One, with the timing and the event stored in columns of their own
+      - Five, which is the row bit and the insert bit, since before is the default
+  - id: e-tr-row-def
+    question: "Where does the definition that the server prints for a trigger come from?"
+    options:
+      - text: The server reconstructs the statement from the catalogue row rather than storing the text you typed
+        correct: true
+      - The original statement text is kept in a column of the trigger catalogue
+      - It is read from the write ahead log record that created the trigger
+      - It is assembled from the function body rather than from the trigger
+  - id: e-tr-row-modify
+    question: "What happens when a before row trigger returns a row it has modified?"
+    options:
+      - text: The modified row is what gets stored, so the column the client sent is not the column in the table
+        correct: true
+      - The modification is ignored, because a before trigger cannot change the row
+      - The write is refused, because the returned row does not match what was sent
+      - The modification is stored and a warning is sent to the client
+  - id: e-tr-row-null
+    question: "What does a before row trigger that returns null do, and what does the client see?"
+    options:
+      - text: It cancels the write for that row alone, and the client sees a command tag counting zero rows with an exit status of zero
+        correct: true
+      - It cancels the whole statement and the client sees an error
+      - It stores a row of nulls and the client sees a count of one
+      - It is treated as returning the row unchanged, so the write happens
+  - id: e-tr-row-silent
+    question: "Why is a before row trigger that returns null the wrong way to refuse a row?"
+    options:
+      - text: Because it leaves no evidence except a row count that almost no application reads, where raising an error leaves a message
+        correct: true
+      - Because it is slower than raising an error, which stops the statement at once
+      - Because it also cancels the writes of every other row in the statement
+      - Because the server logs it as a warning that fills the server log
+  - id: e-tr-row-after
+    question: "What is done with the value an after row trigger returns?"
+    options:
+      - text: Nothing, because by then the row is written and there is nothing left to cancel
+        correct: true
+      - It replaces the stored row, the same as for a before trigger
+      - Returning null from one rolls the statement back
+      - It is passed on to the next trigger of the same timing
+  - id: e-tr-row-vars
+    question: "Which row variables does a trigger body have for each of the three events?"
+    options:
+      - text: An insert has only the new row, a delete has only the old one, and an update has both
+        correct: true
+      - All three events have both, with the missing one holding a copy of the other
+      - An insert has both and a delete has neither
+      - Every event has both, and reading a missing one raises an error
+  - id: e-tr-row-multi
+    question: "What must a trigger function covering several events do before it returns?"
+    options:
+      - text: Test the operation, because returning the new row in a delete returns null and cancels the delete
+        correct: true
+      - Return the new row, which the server converts to the old row for a delete
+      - Return null, which is the only safe value for a multi event function
+      - Nothing, because the server ignores the return value of a multi event trigger
+  - id: e-tr-row-args
+    question: "How do the arguments written in the create trigger statement arrive in the function body?"
+    options:
+      - text: As an array of text whatever they looked like, indexed from zero
+        correct: true
+      - As ordinary function parameters with the types they were written with
+      - As a record whose field names are the argument names
+      - As a single text value with the arguments separated by commas
+  - id: e-tr-row-argstore
+    question: "How are a trigger's arguments stored in the catalogue?"
+    options:
+      - text: As a single null separated string with a count of them beside it
+        correct: true
+      - As an array of text with one element per argument
+      - As a json document keyed by position
+      - In a second catalogue table, one row per argument
+  - id: e-tr-row-order
+    question: "Several triggers share a timing and an event on one table. In what order do they fire?"
+    options:
+      - text: Alphabetically by trigger name, whatever order they were created in
+        correct: true
+      - In the order they were created, which the catalogue preserves
+      - In the order their functions were created
+      - In an order the server chooses, which is not defined
+  - id: e-tr-row-when
+    question: "What does a trigger with a condition do for a row that does not satisfy it?"
+    options:
+      - text: Nothing at all, with no call to the function and no notice
+        correct: true
+      - It calls the function, which returns immediately
+      - It calls the function with both row variables set to null
+      - It logs a notice saying the condition was not met
+  - id: e-tr-row-collist
+    question: "A trigger is declared on the update of one column. What does an update that sets a different column do?"
+    options:
+      - text: Nothing, and this is the cheapest way to stop a trigger running for a write it does not care about
+        correct: true
+      - It fires the trigger, because the column list is only advisory
+      - It fires the trigger but leaves both row variables null
+      - It is refused, because the statement does not name the declared column
+  - id: e-tr-row-samevalue
+    question: "Does a trigger declared on the update of one column fire for an update that sets that column to the value it already holds?"
+    options:
+      - text: Yes, because the declaration is about which columns the statement names rather than which values changed
+        correct: true
+      - No, because the server compares the old and new values first
+      - No, unless the redundant update suppressor is also attached
+      - Yes, but with both row variables set to the same record
+  - id: e-tr-row-truncate
+    question: "Why is a row trigger on a truncate refused?"
+    options:
+      - text: Because a truncate does not touch rows, so there is nothing for a row trigger to be called for
+        correct: true
+      - Because a truncate takes a lock that would block the trigger function
+      - Because a truncate cannot be rolled back, so a trigger could not undo it
+      - Because truncate triggers must be declared instead of rather than after
+  - id: e-tr-row-view
+    question: "What does the server say about a row level before or after trigger on a view?"
+    options:
+      - text: It refuses it with a detail line saying views cannot have row level before or after triggers
+        correct: true
+      - It accepts it and fires it for every row the view produced
+      - It accepts it and silently converts it to an instead of trigger
+      - It accepts it and fires it once per statement instead
+  - id: e-tr-row-audit-gap
+    question: "A table has an after row trigger writing to an audit table. What does a truncate of that table leave behind?"
+    options:
+      - text: An empty table and an untouched audit table, so the table is not protected against the one statement that empties it
+        correct: true
+      - One audit row recording the truncate, written by a statement level call
+      - One audit row per row removed, the same as a delete
+      - A refusal, because a table with an audit trigger cannot be truncated
+  - id: e-tr-row-cost
+    question: "What is the cost of a row trigger that writes one audit row per row?"
+    options:
+      - text: One function call and one insert per row, so a statement touching a hundred thousand rows runs the body a hundred thousand times
+        correct: true
+      - One function call per statement and one insert per row
+      - One function call per row and one insert per statement
+      - One function call and one insert per statement, with the rows batched
+  - id: e-tr-row-rollback
+    question: "What happens to an audit row written by a trigger when the caller rolls back?"
+    options:
+      - text: It goes with the rollback, because the audit row is part of the caller's transaction
+        correct: true
+      - It survives, because trigger writes are committed separately
+      - It survives only if the trigger function was declared as a procedure
+      - The rollback is refused while an audit row is pending
+  - id: e-tr-row-depth
+    question: "An after trigger writes to its own table. What stops it recursing forever?"
+    options:
+      - text: Only the stopping condition in the body, since there is no recursion limit for triggers
+        correct: true
+      - A depth limit of sixty four, after which the server raises an error
+      - The server detects the cycle in the catalogue and refuses to create the trigger
+      - Recursion is off by default and has to be turned on with a setting
+  - id: e-tr-row-depthzero
+    question: "What does the function that reports trigger depth return outside any trigger?"
+    options:
+      - text: Zero
+        correct: true
+      - Null, since there is no trigger to report on
+      - One, because the top level statement counts as the first level
+      - An error saying the function may only be called from a trigger
+  - id: e-tr-row-enabled
+    question: "How many values does the enabled column of a trigger have, and what are the two that are not about maintenance?"
+    options:
+      - text: Four, and the two are about replication, since one state is skipped in the replica role and one survives it
+        correct: true
+      - Two, one for enabled and one for disabled
+      - Three, with the third meaning the trigger is internal
+      - Four, with the extra two meaning deferred and deferrable
+  - id: e-tr-row-disabled
+    question: "What is the practical warning about disabling a trigger for a migration?"
+    options:
+      - text: It is disabled for everybody until somebody turns it back on, and nothing in the table definition says so
+        correct: true
+      - It is disabled only for the session that disabled it
+      - It is re-enabled automatically when the transaction commits
+      - The table definition prints a warning about it, which is easy to miss
+  - id: e-tr-row-mysql-order
+    question: "MySQL records a column in its standard trigger view that Postgres leaves empty. What is it for?"
+    options:
+      - text: The order several triggers of the same timing and event fire in, which MySQL sets with a clause naming another trigger
+        correct: true
+      - The level of the trigger, which MySQL allows to be statement or row
+      - The name of the schema the trigger function lives in
+      - The deferral state of the trigger
+  - id: e-tr-row-mysql-refuse
+    question: "How does a MySQL before trigger refuse a write, and why is that the better default?"
+    options:
+      - text: By raising a signal with a state and a message, which is an error rather than a silent cancellation
+        correct: true
+      - By returning null, which MySQL converts into an error automatically
+      - By assigning null to the new row, which the server rejects
+      - By calling a rollback statement, which MySQL permits inside a trigger
+  - id: e-tr-row-sqlite-where
+    question: "Where does SQLite keep the statements a trigger runs?"
+    options:
+      - text: In the trigger itself, so there is nothing to create first and nothing to call
+        correct: true
+      - In a function that the trigger names, the same as Postgres
+      - In a separate table of trigger bodies keyed by name
+      - In the same place as a view definition, which is why both are refused writes
+  - id: e-tr-row-sqlite-recursion
+    question: "In SQLite, does a trigger that writes to its own table fire itself?"
+    options:
+      - text: Not unless the recursive triggers setting is turned on, since it is off by default
+        correct: true
+      - Yes, with the same depth counting Postgres reports
+      - Yes, but only up to a hard limit of one thousand levels
+      - No, and there is no setting that changes it
+  - id: e-tr-stmt-default
+    question: "A trigger is created with no level clause at all. What level is it?"
+    options:
+      - text: Statement, because the standard says the level defaults to statement and Postgres follows it
+        correct: true
+      - Row, which is what almost everybody expects and what the server does
+      - It is refused, because the level clause is not optional
+      - It depends on the event, with row for insert and statement for truncate
+  - id: e-tr-stmt-bits
+    question: "What are the type columns of a statement trigger and a row trigger that otherwise match?"
+    options:
+      - text: Four and five, because the lowest bit is the row bit and the level is the thing you add
+        correct: true
+      - Four and eight, with the level stored in a bit of its own above the events
+      - Zero and one, with the event stored in a separate column
+      - Four and four, with the level stored in a column of its own
+  - id: e-tr-stmt-shape
+    question: "One insert of two rows runs against a row trigger and a statement trigger. How many calls does each get?"
+    options:
+      - text: Two for the row trigger and one for the statement trigger
+        correct: true
+      - Two for each, since the statement produced two rows
+      - One for each, with the row trigger batching its calls
+      - Two for the row trigger and two for the statement trigger, one at each timing
+  - id: e-tr-stmt-nothing
+    question: "An insert whose select returned nothing, an update that matched nothing and a delete that deleted nothing all run against a statement trigger. How many calls?"
+    options:
+      - text: Three, because a statement trigger is called for the statement rather than for the work
+        correct: true
+      - None, because no row was touched
+      - One, for the insert only, since an empty select still produced a statement
+      - Three, but with a warning each time saying no rows were affected
+  - id: e-tr-stmt-attempts
+    question: "What follows from a statement trigger firing when nothing happened?"
+    options:
+      - text: An audit built on one records attempts, while an audit built on a row trigger records changes
+        correct: true
+      - An audit built on one records nothing useful and should not be attempted
+      - Both kinds of audit record the same thing, with the statement one cheaper
+      - An audit built on one double counts, since it also fires for each row
+  - id: e-tr-stmt-vars
+    question: "What does a body see in the row variables when it is called at statement level?"
+    options:
+      - text: Null records rather than an error, which is worse than an error because a body that reads a field gets null and carries on
+        correct: true
+      - An error as soon as either variable is mentioned
+      - The first row of the set, as a convenience
+      - A record of nulls with the right field names, so a field read is a type error
+  - id: e-tr-stmt-when
+    question: "Why is a statement trigger with a condition mentioning a column refused?"
+    options:
+      - text: Because there is no row for the condition to be about, and the same clause written without a column reference is accepted
+        correct: true
+      - Because conditions are not allowed on statement triggers at all
+      - Because the condition would have to be evaluated once per row, defeating the level
+      - Because a condition may only reference the old row, and a statement trigger has neither
+  - id: e-tr-stmt-null
+    question: "A before statement trigger returns null. What happens to the write?"
+    options:
+      - text: It happens anyway, because the cancellation a before row trigger performs has no counterpart at statement level
+        correct: true
+      - It is cancelled, the same as for a before row trigger
+      - It is cancelled with a command tag counting zero rows
+      - It is refused with an error saying null is not a legal return at this level
+  - id: e-tr-stmt-stop
+    question: "What is the only way to stop a statement from a statement trigger?"
+    options:
+      - text: Raise an error, which is the better mechanism in any case because it leaves evidence
+        correct: true
+      - Return null, which cancels the statement
+      - Return the old row, which is a signal to abandon the statement
+      - Call a rollback statement from inside the body
+  - id: e-tr-stmt-order
+    question: "Four triggers cover both timings and both levels on one table. In what order do the six calls for an insert of two rows arrive?"
+    options:
+      - text: Before statement, both before row calls, both after row calls, then after statement
+        correct: true
+      - Before statement, before row, after row, before row, after row, after statement
+      - Before statement, after statement, then the four row calls
+      - The four row calls, then before statement and after statement at the end
+  - id: e-tr-stmt-merge
+    question: "A merge names all three actions against a table carrying all six statement triggers. How many fire?"
+    options:
+      - text: All six, the three before ones in event order and the three after ones in reverse, even when only one branch ran
+        correct: true
+      - Two, the before and after triggers for the branch that actually ran
+      - Three, one per action named, at the after timing only
+      - None, because a merge is not one of the events a trigger can name
+  - id: e-tr-stmt-merge-why
+    question: "What does the merge reading mean in practice?"
+    options:
+      - text: A merge calls your delete trigger for a statement that deleted nothing, so a statement trigger cannot tell you what kind of work was done
+        correct: true
+      - A merge is the only statement where a statement trigger can tell which branch ran
+      - A merge fires each trigger once per branch taken, so the count tells you the work
+      - A merge should never be used on a table carrying statement triggers
+  - id: e-tr-stmt-trans-where
+    question: "Where is a transition table declared?"
+    options:
+      - text: On the trigger, as a clause naming the set of rows, with nothing in the function mentioning it
+        correct: true
+      - In the function, as a declared variable of a table type
+      - On the table, as a property that every trigger on it then shares
+      - In the create function statement, as a named argument
+  - id: e-tr-stmt-trans-what
+    question: "What is a transition table, from the body's point of view?"
+    options:
+      - text: An ordinary relation holding the rows the statement touched, for the duration of the call
+        correct: true
+      - An array of records the body has to loop over
+      - A cursor the body opens and walks
+      - A json document holding one object per row
+  - id: e-tr-stmt-trans-nargs
+    question: "A trigger declares a transition table. What does the argument count in its catalogue row say?"
+    options:
+      - text: Zero, because the name is not an argument and has a column of its own
+        correct: true
+      - One, since the transition table is passed as the first argument
+      - One for a new table and two when both are declared
+      - Null, because the argument count only applies to triggers with arguments
+  - id: e-tr-stmt-trans-row
+    question: "A transition table is declared on a row level trigger. What does each row level call see?"
+    options:
+      - text: The whole set, which is almost never what anybody wants
+        correct: true
+      - Only its own row, which makes the declaration pointless
+      - The rows up to and including its own
+      - Nothing, because the declaration is refused on a row trigger
+  - id: e-tr-stmt-trans-before
+    question: "Why is a transition table refused on a before trigger?"
+    options:
+      - text: Because the rows do not exist yet
+        correct: true
+      - Because a before trigger may change the rows, which would make the set wrong
+      - Because a before trigger cannot read any relation
+      - Because the set would have to be built twice, once at each timing
+  - id: e-tr-stmt-trans-events
+    question: "Why is a transition table refused on a trigger covering more than one event?"
+    options:
+      - text: Because there would be no way to say which table belonged to which event
+        correct: true
+      - Because the two sets would have to be held at the same time
+      - Because a multi event trigger is always at row level
+      - Because the events fire in an order the server does not fix
+  - id: e-tr-stmt-trans-truncate
+    question: "Why is a transition table refused on a truncate trigger?"
+    options:
+      - text: Because a truncate does not touch rows, so there is no set to name
+        correct: true
+      - Because a truncate holds a lock that would block reading the set
+      - Because truncate triggers are always at row level
+      - Because the set would be the whole table, which is too large to hold
+  - id: e-tr-stmt-trans-both
+    question: "An update declares both transition tables. What does that let a statement trigger do?"
+    options:
+      - text: Report what changed in one statement of SQL, joining the two sets by key, rather than one function call per row
+        correct: true
+      - Compare the two sets only by position, since neither has a key
+      - Read the old rows but not write to either set
+      - Nothing extra, since the two sets always hold the same rows
+  - id: e-tr-stmt-trans-write
+    question: "What happens if a body tries to write to a transition table?"
+    options:
+      - text: It is refused with a message saying the relation cannot be the target of a modifying statement
+        correct: true
+      - The write succeeds and the extra row is passed to the next trigger
+      - The write succeeds and is discarded when the call ends
+      - The write is silently ignored
+  - id: e-tr-stmt-trans-helper
+    question: "What happens when a helper function called from the body tries to read the transition table?"
+    options:
+      - text: It is refused with a message saying the relation does not exist, because the name is visible only in the trigger function itself
+        correct: true
+      - It reads it normally, since the name is visible for the whole call
+      - It reads an empty set
+      - It is refused with a message about insufficient privilege
+  - id: e-tr-stmt-trans-store
+    question: "Where are the rows of a transition table actually held?"
+    options:
+      - text: In a tuplestore that stays in memory while it fits and goes to disk when it does not
+        correct: true
+      - Always on disk, in a temporary file created for the statement
+      - Always in memory, which is why very large statements are refused
+      - In the write ahead log, which the body reads back
+  - id: e-tr-stmt-trans-memory
+    question: "What is the practical consequence of where a transition table is held?"
+    options:
+      - text: A very large statement holds the rows somewhere decided by a setting the trigger author does not control
+        correct: true
+      - A very large statement is refused with an out of memory error
+      - The rows are always spilled, so the cost is the same at any size
+      - The author can pin the set in memory with a clause on the trigger
+  - id: e-tr-stmt-cost
+    question: "Two hundred thousand rows are inserted against a row trigger writing one audit row each and a statement trigger writing one summary row. What do the statistics say?"
+    options:
+      - text: Two hundred thousand calls against one, and two hundred thousand rows against one
+        correct: true
+      - Two hundred thousand calls against two hundred thousand, with the summary row written once
+      - One call against one, since both are called once per statement
+      - Two hundred thousand against two, one summary row at each timing
+  - id: e-tr-stmt-empty-summary
+    question: "A statement that produced no rows runs against a statement trigger writing a summary row. What does the summary row say?"
+    options:
+      - text: Zero and null, because the trigger ran and found nothing to summarise
+        correct: true
+      - Nothing, because no summary row is written
+      - One and zero, counting the statement itself as a row
+      - Null and null, because the body could not read the set
+  - id: e-tr-stmt-truncate
+    question: "What happens with a truncate trigger at each level?"
+    options:
+      - text: The row level one is refused and the statement level one fires, with the table left empty
+        correct: true
+      - Both are refused, since a truncate touches no rows
+      - Both fire, with the row level one called once per row removed
+      - The row level one fires once and the statement level one is refused
+  - id: e-tr-stmt-view
+    question: "A write goes through an automatically updatable view that carries statement triggers. Do they fire?"
+    options:
+      - text: No, because the write is rewritten onto the base table and the statement the triggers are attached to is never executed
+        correct: true
+      - Yes, once each, since the statement named the view
+      - Yes, once per row the rewrite produced
+      - No, and the view is refused the statement triggers at creation
+  - id: e-tr-stmt-view-instead
+    question: "What changes about a view's statement triggers once an instead of row trigger exists on the same view?"
+    options:
+      - text: They fire, in the order before statement then the instead of row call then after statement
+        correct: true
+      - Nothing, since the two kinds of trigger are independent
+      - They stop firing, because the instead of trigger replaces the statement
+      - They fire twice, once for the view and once for the base table
+  - id: e-tr-stmt-partition
+    question: "A statement trigger sits on a partitioned parent. What fires for a statement against one of its partitions?"
+    options:
+      - text: Nothing, because the catalogue holds one row for the parent and no clones on the partitions
+        correct: true
+      - The parent's trigger, once, the same as for a statement against the parent
+      - A clone on the partition, which the server created with the partition
+      - The parent's trigger once per row routed to that partition
+  - id: e-tr-stmt-partition-why
+    question: "Why does that make a statement trigger a poor way to audit a partitioned table?"
+    options:
+      - text: Because applications that write to a partition directly leave no audit row at all
+        correct: true
+      - Because the parent's trigger fires twice for every write
+      - Because the transition table on the parent holds the rows of every partition
+      - Because partitioned tables refuse statement triggers at the after timing
+  - id: e-tr-stmt-mysql-level
+    question: "What does MySQL do with the level clause?"
+    options:
+      - text: It is mandatory with one legal value, so the level is not a default there but a required word
+        correct: true
+      - It is optional and defaults to statement, the same as Postgres
+      - It is optional and defaults to row
+      - It accepts both levels but ignores the statement one
+  - id: e-tr-stmt-mysql-count
+    question: "How many statement level triggers are there in the whole MySQL server?"
+    options:
+      - text: None, and the standard view's orientation column always says row
+        correct: true
+      - Two, both in the engine's own schemas
+      - One per table that declares the level clause
+      - As many as were created, since MySQL accepts the clause and ignores it
+  - id: e-tr-stmt-mysql-nearest
+    question: "What is the nearest thing MySQL has to a statement trigger, and why is it not the same?"
+    options:
+      - text: A row trigger that accumulates into a session variable, which costs one call per row
+        correct: true
+      - A stored procedure called by the application before the statement
+      - An event scheduler entry that runs after the statement
+      - A view with a check option, which fires once per statement
+  - id: e-tr-stmt-sqlite-scope
+    question: "SQLite has no statement trigger. What does its function reporting the rows the last statement changed return inside a row trigger body?"
+    options:
+      - text: Zero every time, and the real count only after the statement, so the engine still distinguishes the two scopes
+        correct: true
+      - The running total of rows changed so far by the statement
+      - The number of rows the statement will change in total
+      - One, counting the row the body was called for
+  - id: e-tr-io-rare
+    question: "Of the hundred and forty five views the server ships in its own two schemas, how many can be written to?"
+    options:
+      - text: Two, and both of them select from a single table and do nothing else to it
+        correct: true
+      - None, because the catalogue is read only by design
+      - All of them, since the server can rewrite any write to a view
+      - About half, with the rest refused because of grouping
+  - id: e-tr-io-groups
+    question: "The standard view that describes a view has five columns about writing. What do the two groups ask?"
+    options:
+      - text: One pair asks whether the server can rewrite a write by itself, and the other three ask whether this view has a trigger for that event
+        correct: true
+      - Both groups ask the same question, with one spelling kept for compatibility
+      - One pair is about insert and the other three are about update and delete
+      - One pair is about the view and the other three are about its base tables
+  - id: e-tr-io-bitfield
+    question: "Why reach for the function that returns a bit field rather than the standard view?"
+    options:
+      - text: Because it answers for base tables too, and it follows a chain of views rather than describing only the one in front of you
+        correct: true
+      - Because the standard view is only updated when the statistics are collected
+      - Because the standard view does not count triggers at all
+      - Because the bit field is the only one that reports the deferral state
+  - id: e-tr-io-join
+    question: "What is the detail line when an insert into a view that joins two tables is refused?"
+    options:
+      - text: That views which do not select from a single table or view are not automatically updatable
+        correct: true
+      - That views containing a join are not automatically updatable
+      - That the server cannot determine which table the row belongs to
+      - That the view has no primary key to match the row against
+  - id: e-tr-io-series
+    question: "A view selects from a function rather than a table. Why does its refusal share a wording with the join case?"
+    options:
+      - text: Because selecting from a function is not selecting from a single table either
+        correct: true
+      - Because the function might return rows from several tables
+      - Because the planner inlines the function into a join
+      - Because a function in the from clause counts as a set operation
+  - id: e-tr-io-six
+    question: "Which of these is one of the six reasons a view is not automatically updatable?"
+    options:
+      - text: A window function in the select list
+        correct: true
+      - A column that is computed from two others with ordinary arithmetic
+      - A column renamed with an alias
+      - An order by clause in the view body
+  - id: e-tr-io-perevent
+    question: "A view has an instead of insert trigger and nothing else. What can you do with it?"
+    options:
+      - text: Insert into it and not update it, and the server will say so in exactly those words
+        correct: true
+      - Insert, update and delete, since one trigger covers the view
+      - Nothing, because all three events have to be provided together
+      - Insert into it and update it, with only the delete refused
+  - id: e-tr-io-makes-it
+    question: "What makes a function an instead of function?"
+    options:
+      - text: Nothing about the function, since it is the trigger that names the timing
+        correct: true
+      - A clause in the create function statement naming the timing
+      - Returning the new row rather than a count
+      - Declaring it to return the trigger pseudo type with one argument
+  - id: e-tr-io-bits
+    question: "What is the type column of an instead of insert trigger, and what is the new part of it?"
+    options:
+      - text: Sixty nine, which is the row bit and the insert bit and one more bit worth sixty four
+        correct: true
+      - Seventy one, which is the row bit and the before bit and the insert bit and sixty four
+      - Five, the same as an after insert row trigger, with the timing in a column of its own
+      - One hundred and twenty eight, a bit above all the others
+  - id: e-tr-io-before-bit
+    question: "Why is the before bit zero in an instead of trigger's type column?"
+    options:
+      - text: Because instead of is a third timing rather than a variation on before
+        correct: true
+      - Because the before bit is only set for row triggers on base tables
+      - Because the server stores the timing in the constraint catalogue instead
+      - Because the bit is reused to mean that the trigger is on a view
+  - id: e-tr-io-row-only
+    question: "Why is the row bit always one in an instead of trigger?"
+    options:
+      - text: Because there is no other choice, as the statement level form is refused outright
+        correct: true
+      - Because the server sets it for every trigger on a view
+      - Because a view has no set of rows to look at, so the level defaults to row
+      - Because the level clause is optional and defaults to row on a view
+  - id: e-tr-io-two-answers
+    question: "After the trigger is created, one writing column says no and another says yes for the same event. Which reading is wrong?"
+    options:
+      - text: Neither, because they answer two different questions about the same view
+        correct: true
+      - The one that says no, which the standard view fails to update
+      - The one that says yes, which counts triggers the server cannot use
+      - Both, and the bit field is the only correct answer
+  - id: e-tr-io-returning
+    question: "What does a returning clause give back for a write through a view with an instead of trigger?"
+    options:
+      - text: The row the function returned, which is not necessarily the row that was stored anywhere
+        correct: true
+      - The row as it was stored in the base table, the same as for a table
+      - The row the client sent, unchanged
+      - Nothing, because returning is refused on a view with such a trigger
+  - id: e-tr-io-returning-why
+    question: "Why does nothing check the returned row against what was written?"
+    options:
+      - text: Because for a view there is nothing to check it against, since the server does not know which rows of which tables the view's row came from
+        correct: true
+      - Because the check would cost a second read of the base tables
+      - Because the standard requires the returned row to be the function's value
+      - Because the check is done, but only when the view has a primary key
+  - id: e-tr-io-returning-rule
+    question: "What is the rule to carry away about returning from a view with such a trigger?"
+    options:
+      - text: It is a claim by the trigger author rather than a reading of the database
+        correct: true
+      - It is always the stored row, so it can be trusted
+      - It is always the sent row, so it can be ignored
+      - It is undefined and should never be used
+  - id: e-tr-io-null
+    question: "An instead of trigger returns null. What happened to the write?"
+    options:
+      - text: Nothing at all happened, because the function was the write and there was nothing to cancel
+        correct: true
+      - It was cancelled, the same as a before row trigger returning null
+      - It was rewritten onto the base table instead
+      - It was refused with an error about a null return
+  - id: e-tr-io-null-evidence
+    question: "What evidence does the client get that an instead of trigger returned null?"
+    options:
+      - text: A command tag counting zero rows, with no error, nothing on the error stream and an exit status of zero
+        correct: true
+      - A warning on the error stream naming the trigger
+      - An error with the state for a null return value
+      - A notice saying no rows were written
+  - id: e-tr-io-half
+    question: "Why is a half finished instead of function the most important failure mode in the lesson?"
+    options:
+      - text: Because a function with a branch for insert and none for update returns null by falling off the end, so every update through that view is a silent no operation
+        correct: true
+      - Because a missing branch raises an error that names the wrong trigger
+      - Because a missing branch makes the server fall back to rewriting the write
+      - Because the server refuses to create a function that does not cover every event
+  - id: e-tr-io-three
+    question: "One function and one trigger cover all three events on a join view. What is the type column?"
+    options:
+      - text: Ninety three, which is the row bit and all three event bits and the sixty four
+        correct: true
+      - Twenty nine, the same as an after row trigger covering three events
+      - Three separate rows, one per event, since a trigger may name only one
+      - Sixty nine, with the extra events stored in a column of their own
+  - id: e-tr-io-order
+    question: "Why is the printed definition of a three event trigger worth a second look?"
+    options:
+      - text: Because it lists the events in the server's own order rather than the order they were written in
+        correct: true
+      - Because it leaves out the events and names only the function
+      - Because it prints the events twice, once per timing
+      - Because it prints the function body rather than the function name
+  - id: e-tr-io-wide-update
+    question: "An update through a join view changes a label that other rows of the view share. What does that mean?"
+    options:
+      - text: An update through a join view can change rows the client never named, because the function decided to update both tables
+        correct: true
+      - The server refuses the update, since it would touch rows outside the view
+      - The update only touches the row the client named, and the others are refreshed later
+      - The shared label is copied per row, so no other row is affected
+  - id: e-tr-io-cost
+    question: "What is the real cost of making a view writable with an instead of trigger?"
+    options:
+      - text: The write now means whatever the author of the function decided it means, and the only place that is written down is the function
+        correct: true
+      - One function call per row, which is more than the rewrite would cost
+      - The view can no longer be read without the trigger being consulted
+      - The base tables lose their own triggers while the view has one
+  - id: e-tr-io-when
+    question: "Why is a condition refused on an instead of trigger?"
+    options:
+      - text: Because there is no row to test before the function runs, so a filter has to be a conditional statement in the body
+        correct: true
+      - Because the condition would have to be evaluated against the base tables
+      - Because conditions are only allowed on constraint triggers
+      - Because the condition would make the view automatically updatable again
+  - id: e-tr-io-matview
+    question: "What does the server say about an instead of trigger on a materialized view?"
+    options:
+      - text: It refuses it with a detail line saying the operation is not supported for materialized views
+        correct: true
+      - It accepts it, since a materialized view is a view
+      - It accepts it but never fires it, because a refresh is not a write
+      - It refuses it with the same message a table gets
+  - id: e-tr-io-chain
+    question: "A view selects from a view that has an instead of insert trigger. What happens to an insert into the outer view?"
+    options:
+      - text: It works, because the server rewrites it onto the inner view and the inner view's trigger takes it from there
+        correct: true
+      - It is refused, because the outer view has no trigger of its own
+      - It is refused, because a chain of views is never writable
+      - It works, but writes directly to the base table and skips the trigger
+  - id: e-tr-io-chain-columns
+    question: "What do the three trigger columns of the standard view say about that outer view?"
+    options:
+      - text: No, because they describe only the view in front of you, which is why the function is the better question to ask
+        correct: true
+      - Yes, because they follow the chain down to the inner view
+      - Yes for insert and no for the other two
+      - They are null, because the view has no triggers at all
+  - id: e-tr-io-takeover
+    question: "An instead of insert trigger is attached to a view the server could already write to. What happens to an update through that view?"
+    options:
+      - text: It still goes through the rewrite and reaches the table directly, because the trigger takes over only the event it names
+        correct: true
+      - It is refused, because the view now has a trigger
+      - It goes through the trigger as well, since the trigger covers the view
+      - It is rewritten onto the view itself, which loops
+  - id: e-tr-io-default
+    question: "A column default is declared on a view that has an instead of insert trigger. What happens?"
+    options:
+      - text: It is accepted, recorded against the view, and substituted before the body sees the new row, so the function never knows
+        correct: true
+      - It is refused, because a view has no storage for a default to apply to
+      - It is accepted but ignored, since the function builds the row itself
+      - It is recorded against the base table rather than the view
+  - id: e-tr-io-statement
+    question: "What triggers can a view carry, and in what order do they fire for an insert of two rows?"
+    options:
+      - text: Statement triggers at either timing and row triggers only at the instead of timing, firing before statement, then the instead of call for each row, then after statement
+        correct: true
+      - Row triggers at every timing, firing before row, instead of, after row
+      - Only instead of triggers, since statement triggers are refused on a view
+      - Statement triggers only, since a view has no rows of its own
+  - id: e-tr-io-checkoption
+    question: "What does the server say about a check option on a view that is made writable by a trigger?"
+    options:
+      - text: It is refused at creation with a message saying the clause is supported only on automatically updatable views
+        correct: true
+      - It is accepted and enforced against the rows the function writes
+      - It is accepted and ignored
+      - It is accepted and enforced only for an insert
+  - id: e-tr-io-guard
+    question: "What replaces a check option on a trigger updatable view?"
+    options:
+      - text: A raise in the body with the check violation error code, which gives a message of the author's own wording
+        correct: true
+      - A constraint on the view, declared with the same clause
+      - A second instead of trigger that runs first and rejects the row
+      - Nothing, since such a view cannot be constrained at all
+  - id: e-tr-io-mysql
+    question: "How does MySQL handle the same job?"
+    options:
+      - text: It has no such timing at all and writable views instead, so it can enforce a check option on a join view but cannot write the trigger
+        correct: true
+      - It has the timing but no writable views, the mirror image of SQLite
+      - It has both, which is why the comparison is the least interesting of the three
+      - It has neither, so a write to any view is refused
+  - id: e-tr-io-mysql-fieldlist
+    question: "What does MySQL say to an insert into a join view with no field list?"
+    options:
+      - text: It refuses it with a message saying a join view cannot be inserted into without one, and accepts the same insert with a field list
+        correct: true
+      - It accepts it and fills the other table's columns with their defaults
+      - It refuses it with a message saying the target is not insertable into
+      - It accepts it and refuses only the delete
+  - id: e-tr-io-sqlite
+    question: "What is the SQLite side of the comparison?"
+    options:
+      - text: Every write to a view is refused in prepare, and the three instead of triggers are accepted and work
+        correct: true
+      - Views are writable and instead of triggers are refused
+      - Both are refused, so a view is strictly read only
+      - Both work, with the trigger taking precedence over the rewrite
+  - id: e-tr-io-sqlite-returning
+    question: "What does a returning clause hand back in SQLite for a write through such a view?"
+    options:
+      - text: The row the statement supplied rather than anything the trigger did
+        correct: true
+      - The row the trigger wrote into the base table
+      - Nothing, because returning is refused on a view
+      - The row the trigger returned, the same as Postgres
+  - id: e-tr-io-sqlite-changes
+    question: "What does SQLite's function reporting the rows the last statement changed say after a write through such a view?"
+    options:
+      - text: Zero, because the writes the trigger performed were not the statement's own
+        correct: true
+      - The number of rows the trigger wrote
+      - One, counting the row the statement supplied
+      - Null, because the statement did not touch a table
+  - id: e-tr-au-schema
+    question: "Why does the audit log go in a schema of its own rather than in a table beside the audited one?"
+    options:
+      - text: Because a log in the same schema is a table somebody will join to by accident, and a schema is the cheapest boundary the language has
+        correct: true
+      - Because a log in the same schema cannot be granted separately
+      - Because a trigger may not write to a table in its own schema
+      - Because the server backs up schemas separately, which a log needs
+  - id: e-tr-au-generic
+    question: "What makes one function able to audit any table, whatever its shape?"
+    options:
+      - text: Converting the row variables to a json document, because that names no column and therefore fits a three column table and a thirty column one
+        correct: true
+      - Declaring the function with a variadic argument list of column names
+      - Reading the column names from the catalogue and building the insert with dynamic SQL
+      - Declaring the function to return a record rather than the trigger pseudo type
+  - id: e-tr-au-nargs
+    question: "Two triggers on two tables of different shapes point at one audit function. What is the function's argument count?"
+    options:
+      - text: Zero, because the table is identified from inside the body rather than passed in
+        correct: true
+      - One, the table name, passed in the create trigger statement
+      - Two, the schema and the table name
+      - It varies, since a trigger passes as many arguments as the table has columns
+  - id: e-tr-au-diff
+    question: "What does the diff column answer that the pair of row documents does not?"
+    options:
+      - text: The question actually asked, since an update of one column leaves one key in the diff rather than thirty
+        correct: true
+      - Which columns were in the statement, whether or not their values changed
+      - Which columns are indexed, so the cost of the write can be judged
+      - Nothing, since the diff is derivable and is stored only for speed
+  - id: e-tr-au-nochange
+    question: "A client writes a row back unchanged. What does the audit trigger record?"
+    options:
+      - text: An audit row saying nothing happened, because an update that changed nothing is still an update
+        correct: true
+      - Nothing, because the server skips an update that would store the same row
+      - An audit row with both documents null
+      - A warning in the server log rather than an audit row
+  - id: e-tr-au-suppressor
+    question: "Which of the five catalogue trigger functions that are not foreign key machinery fixes the unchanged update?"
+    options:
+      - text: The redundant update suppressor, attached as a before trigger, after which the command tag says zero rows and no audit row is written
+        correct: true
+      - The unique key recheck, which compares the two rows first
+      - The trigger pseudo type input function, which rejects an unchanged row
+      - None of them, since the fix has to be a condition on the audit trigger
+  - id: e-tr-au-clocks
+    question: "Three clocks are available in a trigger body. What is the difference between them?"
+    options:
+      - text: One is the same for every statement of the transaction, one is the same for every row of the statement, and one moves while the body runs
+        correct: true
+      - They are the same value read through three spellings kept for compatibility
+      - One is in the server's time zone, one in the session's and one in UTC
+      - One has second precision, one millisecond and one microsecond
+  - id: e-tr-au-clock-choice
+    question: "Which clock do you store, and why is storing only one a mistake?"
+    options:
+      - text: The transaction clock answers what this transaction did and the wall clock answers how long the statement took, which are different questions
+        correct: true
+      - The statement clock, since it is the only one that is the same for every row
+      - The wall clock, since it is the most precise of the three
+      - Any of them, since they differ by less than a millisecond in practice
+  - id: e-tr-au-txid
+    question: "What is the transaction identifier for in the log, and why is it eight bytes?"
+    options:
+      - text: It groups the rows of one transaction together, and it is the wide form rather than the wraparound counter
+        correct: true
+      - It records the backend process that wrote the row, which is four bytes
+      - It is the log's own key, made wide so it never wraps
+      - It records the commit sequence number, which is wider than a transaction id
+  - id: e-tr-au-definer-identity
+    question: "An audit function is declared security definer. What do the two identity columns record?"
+    options:
+      - text: The owner in both of them, because that is who the body ran as, which is useless for the question of who wrote the row
+        correct: true
+      - The writer in both, since the trigger fired on the writer's statement
+      - The owner in one and the writer in the other, which is why both are stored
+      - Null in both, because a definer function has no session identity
+  - id: e-tr-au-invoker-grants
+    question: "An audit function is declared security invoker. What does the writer need before the write succeeds?"
+    options:
+      - text: Usage on the log's schema, insert on the log and usage on its sequence
+        correct: true
+      - Only insert on the log, since the schema is implied
+      - Select and insert on the log, since the body reads it back
+      - Nothing, because a trigger body runs with the table owner's rights
+  - id: e-tr-au-forge
+    question: "What is the whole shape of the privilege problem with an invoker audit function?"
+    options:
+      - text: A log the writer may insert into is a log the writer may forge a row in, and a log the writer may not insert into is a log that stops the write
+        correct: true
+      - The writer needs select on the log, which lets them read other people's rows
+      - The writer needs ownership of the log, which lets them drop it
+      - There is no problem, since the server checks the identity columns itself
+  - id: e-tr-au-definer-way-out
+    question: "Why is the definer form the way out of that problem?"
+    options:
+      - text: Because the writer then needs no privilege at all on the log and cannot forge a row, and the identity to record is the session user
+        correct: true
+      - Because a definer function records both identities correctly
+      - Because a definer function cannot be called by an ordinary role at all
+      - Because the server marks rows written by a definer function as trusted
+  - id: e-tr-au-session-user
+    question: "Why is the session user the identity a definer audit function should record?"
+    options:
+      - text: Because it is the one identity a definer function cannot change
+        correct: true
+      - Because it is the only one that survives a connection pooler
+      - Because it is cheaper to read than the current user
+      - Because the current user is null inside a definer function
+  - id: e-tr-au-appuser
+    question: "How does the application's own idea of who is logged in reach the trigger body?"
+    options:
+      - text: Through a per transaction setting, read with the form that returns null rather than an error so a session that never set it still works
+        correct: true
+      - Through an argument in the create trigger statement
+      - Through a temporary table the application writes before each statement
+      - Through the connection string, which the server exposes as a function
+  - id: e-tr-au-regclass-rename
+    question: "The relation column stores an object identifier that prints as a name. What happens after the table is renamed?"
+    options:
+      - text: A log row written before the rename prints the new name, which is right for what the table is called and wrong for what it was called at the time
+        correct: true
+      - The log row keeps the old name, because the identifier is resolved when the row is written
+      - The log row prints null, because the name no longer resolves
+      - The rename is refused while audit rows reference the table
+  - id: e-tr-au-regclass-drop
+    question: "What does the relation column print after the audited table is dropped?"
+    options:
+      - text: A bare number, because the identifier has nothing left to resolve to
+        correct: true
+      - The last name the table had, which the catalogue keeps
+      - Null, which is how a dangling identifier prints
+      - An error, because the identifier cannot be cast to a name
+  - id: e-tr-au-text-form
+    question: "What should be stored alongside the identifier if the log has to survive the table?"
+    options:
+      - text: The schema name and the table name as text, as the body saw them
+        correct: true
+      - The table's creation timestamp, which identifies it uniquely
+      - The table's full definition, so it can be recreated
+      - Nothing, since the identifier is enough once the table is restored
+  - id: e-tr-au-rollback
+    question: "A transaction makes three changes and rolls back. What does the log hold?"
+    options:
+      - text: Nothing, which is the right default for consistency and the wrong one for an audit trail meant to record attempts
+        correct: true
+      - Three rows, since the trigger wrote them in its own transaction
+      - Three rows marked as rolled back
+      - One row recording the rollback itself
+  - id: e-tr-au-copy
+    question: "A bulk load runs against an audited table. How is it audited?"
+    options:
+      - text: Row by row, since a copy is an insert and the trigger fires for every row of it
+        correct: true
+      - Once for the whole load, as a single statement
+      - Not at all, because a bulk load bypasses triggers
+      - Row by row, but only for the rows that changed an existing key
+  - id: e-tr-au-truncate-fix
+    question: "A truncate of an audited table leaves the table empty and the log untouched. What is the fix?"
+    options:
+      - text: A statement level trigger for the event, which logs the operation and the level and leaves the row documents null
+        correct: true
+      - A row level trigger for the event, which the server allows on a log table
+      - Revoking truncate on the table, since there is no trigger for it
+      - Nothing, because a truncate cannot be audited by any means
+  - id: e-tr-au-disabled
+    question: "What is the problem with a disabled audit trigger?"
+    options:
+      - text: There is nothing in the table definition to say so, and the writes it misses leave no trace
+        correct: true
+      - The server logs a warning on every write, which fills the log
+      - It is re-enabled at the next commit, so writes are audited inconsistently
+      - It still fires but writes the rows to a temporary table
+  - id: e-tr-au-partition
+    question: "An audited table is partitioned. What happens to each kind of trigger?"
+    options:
+      - text: The row trigger is cloned down to the partitions and fires for a write to either the parent or a partition, while a statement trigger is not
+        correct: true
+      - Both are cloned down to the partitions
+      - Neither is cloned, so only writes to the parent are audited
+      - The row trigger is not cloned and the statement trigger is
+  - id: e-tr-au-append-bits
+    question: "A before statement trigger guards the log against the delete, the update and the truncate. What is its type column?"
+    options:
+      - text: Fifty eight, which is the before bit and those three event bits with the row bit zero
+        correct: true
+      - Fifty nine, the same bits with the row bit set
+      - Twenty six, since the before bit is not stored for a statement trigger
+      - Thirty two, the truncate bit alone, since the other two are implied
+  - id: e-tr-au-append-honest
+    question: "What does the append only guard actually buy?"
+    options:
+      - text: Protection against mistakes rather than against intent, since it stops a superuser but does not stop the same superuser turning it off
+        correct: true
+      - Protection against intent, since nothing may bypass a trigger
+      - Nothing, since a superuser is exempt from triggers
+      - Protection equal to revoking the three privileges, but easier to manage
+  - id: e-tr-au-size
+    question: "How does the size of the log compare with the table it audits?"
+    options:
+      - text: Larger, since two documents per row is more bytes than the row
+        correct: true
+      - Smaller, since the documents are compressed
+      - About the same, since the diff replaces the documents
+      - Smaller, since only changed columns are stored
+  - id: e-tr-au-mysql-three
+    question: "Why does the same job need three triggers in MySQL rather than one?"
+    options:
+      - text: Because there is no whole row variable to convert, so every column has to be named twice
+        correct: true
+      - Because MySQL allows only one event per trigger and only one trigger per event
+      - Because MySQL has no json functions, so each event needs its own encoding
+      - Because MySQL requires a separate trigger for each timing
+  - id: e-tr-au-mysql-truncate
+    question: "What can MySQL do about auditing a truncate?"
+    options:
+      - text: Nothing, because the statement fires no trigger and the event is not even spellable
+        correct: true
+      - Use a statement level trigger, which MySQL allows for truncate alone
+      - Use a row trigger, which fires once per row removed
+      - Use an event scheduler entry that compares row counts
+  - id: e-tr-au-sqlite-user
+    question: "Why does the SQLite version record no user?"
+    options:
+      - text: Because none of the three functions that name one exists, since a database is a file
+        correct: true
+      - Because SQLite records the user automatically in a hidden column
+      - Because the user is only available inside a before trigger
+      - Because SQLite has users but no function to read the current one
+  - id: e-tr-au-sqlite-truncate
+    question: "Why is the engine with the fewest features the one that gives the better answer about truncate?"
+    options:
+      - text: Because SQLite has no truncate statement, so emptying a table is a delete and every row of it is logged
+        correct: true
+      - Because SQLite fires a statement trigger for its truncate
+      - Because SQLite refuses to empty a table that has an audit trigger
+      - Because SQLite logs the file size change rather than the rows
+  - id: e-tr-ct-why
+    question: "Why does a constraint trigger exist at all, given that the language already has check constraints?"
+    options:
+      - text: Because a check constraint can see no further than the row in front of it, and a rule about a set of rows has to be code that runs once the set is settled
+        correct: true
+      - Because a check constraint cannot be deferred to the end of a statement
+      - Because a check constraint cannot raise a message of the author's own wording
+      - Because a check constraint is evaluated after the row is stored rather than before
+  - id: e-tr-ct-subquery
+    question: "What happens to a check constraint that sums a column with a subquery?"
+    options:
+      - text: It is refused with a message saying a subquery cannot be used in a check constraint
+        correct: true
+      - It is accepted but evaluated only at the end of the transaction
+      - It is accepted and evaluated once per statement rather than once per row
+      - It is accepted and silently ignored
+  - id: e-tr-ct-two-rows
+    question: "What does creating a constraint trigger leave in the catalogue?"
+    options:
+      - text: A row in the trigger catalogue and a row in the constraint catalogue, which are one object with two faces
+        correct: true
+      - A row in the trigger catalogue only, with a flag saying it is a constraint
+      - A row in the constraint catalogue only, since the trigger is internal
+      - Two rows in the trigger catalogue, one per face
+  - id: e-tr-ct-drop
+    question: "What happens to the constraint catalogue row when the trigger is dropped?"
+    options:
+      - text: It goes with it, since the two rows are one object
+        correct: true
+      - It stays behind as an orphan and has to be dropped separately
+      - The drop is refused while the constraint row exists
+      - It is converted into an ordinary check constraint
+  - id: e-tr-ct-type
+    question: "A constraint trigger has a type column of twenty nine. What is in it?"
+    options:
+      - text: The row bit and the three event bits, with the before bit zero
+        correct: true
+      - The row bit, the three event bits and a constraint bit worth sixteen
+      - The before bit and the three event bits, with the row bit zero
+      - A dedicated constraint value that no other kind of trigger has
+  - id: e-tr-ct-flags
+    question: "Which two booleans beside the type column carry the deferral?"
+    options:
+      - text: Whether the call may be deferred and whether it is deferred to begin with
+        correct: true
+      - Whether the call is deferred and whether the deferral may be changed later
+      - Whether the trigger is enabled and whether it is deferred
+      - Whether the call is deferred and whether it runs at commit or at rollback
+  - id: e-tr-ct-definition
+    question: "A constraint trigger is created with no deferral clause at all. What does the printed definition say?"
+    options:
+      - text: Not deferrable initially immediate, spelled out, because the server reconstructs the statement from the stored bits
+        correct: true
+      - Exactly what was typed, since the text is stored
+      - Deferrable initially immediate, which is the default
+      - Nothing about deferral, since nothing was typed
+  - id: e-tr-ct-views
+    question: "Where in the two standard views is a constraint trigger's deferral visible?"
+    options:
+      - text: Nowhere, since the table constraint view does not list one at all and the trigger view lists one row per event with no deferral column
+        correct: true
+      - In the table constraint view, which has a deferred column for exactly this
+      - In the trigger view, which has an is_deferred column
+      - In both, which is why the two views exist
+  - id: e-tr-ct-grammar
+    question: "A statement level constraint trigger, a before one, an instead of one and one with a transition table are all refused. What kind of refusal are they?"
+    options:
+      - text: Syntax errors rather than server messages, since the parser already knows this trigger is after and row level and nothing else
+        correct: true
+      - Server messages, like the refusals for a view and a truncate
+      - Syntax errors for the first two and server messages for the other two
+      - Warnings, since the server silently corrects the timing and level
+  - id: e-tr-ct-plain-deferrable
+    question: "What happens when a plain trigger asks to be deferrable, and when set constraints names a plain trigger?"
+    options:
+      - text: The first is a syntax error and the second says the constraint does not exist, so the two kinds are two things rather than two ends of a spectrum
+        correct: true
+      - Both are accepted, since a plain trigger is a constraint trigger with the flags off
+      - The first is accepted and the second is a syntax error
+      - Both say the constraint is not deferrable
+  - id: e-tr-ct-when-runs
+    question: "One transaction of two inserts runs against a deferred constraint trigger. What do its two calls see?"
+    options:
+      - text: The table as it stands at the end of the transaction for both calls, so both notices report the same final state
+        correct: true
+      - The table as it stood at each statement, like any after trigger
+      - The table as it stood at the start of the transaction
+      - The rows the statement touched and nothing else
+  - id: e-tr-ct-not-deferrable
+    question: "What does a not deferrable constraint trigger do that an ordinary after row trigger does not?"
+    options:
+      - text: Nothing, which is why the only reason to create one is to be able to defer it later
+        correct: true
+      - It runs after all of the statement's rows rather than after each one
+      - It can raise an error that aborts the transaction rather than the statement
+      - It is checked again at commit as well as at the statement
+  - id: e-tr-ct-commit-error
+    question: "A deferred constraint trigger raises. What does the client see, statement by statement?"
+    options:
+      - text: The begin and the insert tag succeed and the error arrives at the commit, so a client that checks each statement's status learns nothing
+        correct: true
+      - The error arrives at the insert, like any constraint violation
+      - The error arrives at the begin, since the deferral is registered there
+      - The commit succeeds and the error arrives at the next statement
+  - id: e-tr-ct-set-constraints
+    question: "What does set constraints do for a trigger created deferrable but initially immediate?"
+    options:
+      - text: Names it, or all of them, and postpones the call to the end of the transaction
+        correct: true
+      - Makes the trigger permanently deferred for every later transaction
+      - Disables the trigger for the rest of the transaction
+      - Re-checks the constraint immediately and reports the result
+  - id: e-tr-ct-set-immediate
+    question: "What is the use of setting a deferred constraint immediate again in the middle of a transaction?"
+    options:
+      - text: It asks for the verdict early, raising at that statement rather than at the commit
+        correct: true
+      - It cancels the deferral for every constraint in the database
+      - It re-runs the trigger for every row written so far in the session
+      - It has no effect, since the deferral is fixed at the start of the transaction
+  - id: e-tr-ct-outside-block
+    question: "Which refusal is the one that bites in a script?"
+    options:
+      - text: Set constraints outside a transaction block, which gives a warning and an exit status of zero
+        correct: true
+      - Set constraints naming a not deferrable constraint, which gives an error
+      - Set constraints naming a plain trigger, which says the constraint does not exist
+      - Altering a constraint trigger to be deferrable, which is refused
+  - id: e-tr-ct-alter
+    question: "What happens to an attempt to make an existing constraint trigger deferrable afterwards?"
+    options:
+      - text: It is refused with a message saying the constraint is not a foreign key constraint, so deferrability is changed only by dropping and recreating
+        correct: true
+      - It is accepted and takes effect at the next transaction
+      - It is accepted but applies only to the current session
+      - It is refused because the trigger has already fired in this database
+  - id: e-tr-ct-row-history
+    question: "What is the trap the deferral sets for a trigger body?"
+    options:
+      - text: The queued event carries the row as it was when the statement touched it, while the body's own queries see the table as it is at commit
+        correct: true
+      - The row variables are null for a deferred call, since the row has been written already
+      - The body's queries see the table as it was when the statement ran
+      - The row variables hold the row as it is at commit, and the queries see it as it was
+  - id: e-tr-ct-deleted-row
+    question: "A row is inserted and deleted again in the same transaction, with a deferred constraint trigger on the table. What happens at commit?"
+    options:
+      - text: The call still happens and reports a row that is no longer there, since the event was queued when the insert ran
+        correct: true
+      - The two events cancel, so no call happens
+      - The call happens and the row variable is null
+      - The commit is refused, since the queued event cannot be resolved
+  - id: e-tr-ct-updated-row
+    question: "A row arrives holding nine and is updated to zero in the same transaction. What does a deferred body see?"
+    options:
+      - text: The row variable says nine and the stored row says zero, so a body that trusts the row variable is wrong and one that reads the table by key is right
+        correct: true
+      - Both say zero, since the event is refreshed at commit
+      - Both say nine, since the body sees the transaction's starting state
+      - The row variable says zero and the stored row says nine
+  - id: e-tr-ct-when-evaluated
+    question: "When is a deferred constraint trigger's condition evaluated?"
+    options:
+      - text: When the event happens, so a row that started at zero and ended at nine produces no call at all
+        correct: true
+      - At commit, when the trigger runs, against the row as it then stands
+      - Twice, once at the event and once at commit
+      - At commit, against the row variables as they were queued
+  - id: e-tr-ct-savepoint
+    question: "What happens to a queued event inside a savepoint that is rolled back?"
+    options:
+      - text: It is discarded with the savepoint, so the notice never comes
+        correct: true
+      - It survives the rollback and fires at commit
+      - It fires at the rollback to savepoint rather than at commit
+      - The rollback is refused while events are queued
+  - id: e-tr-ct-order
+    question: "Two deferred constraint triggers sit on one table. In what order do they fire at commit?"
+    options:
+      - text: Name order, the same rule an ordinary row trigger follows
+        correct: true
+      - Creation order, since the queue is a queue
+      - Reverse creation order, since the queue is a stack
+      - An unspecified order, since both run at commit
+  - id: e-tr-ct-both-sides
+    question: "One rule says a team must have at least one member. Why is the function attached to both tables?"
+    options:
+      - text: Because the rule has to be stated once per table it can be broken from, so a team with no members is refused whichever side the write came from
+        correct: true
+      - Because a constraint trigger may name only one table per event
+      - Because the deferral is per table, so both need their own
+      - Because a trigger on the parent cannot read the child table
+  - id: e-tr-ct-cascade-delete
+    question: "Why is deleting a team itself allowed under that rule?"
+    options:
+      - text: Because the cascade takes the members with it, so no team with no members is left at commit
+        correct: true
+      - Because a delete on the parent does not queue an event
+      - Because the condition excludes deletes
+      - Because the rule is checked only for inserts and updates
+  - id: e-tr-ct-fk-internal
+    question: "How many internal triggers does one plain foreign key leave in the catalogue, and where?"
+    options:
+      - text: Four, two on the child for the insert and the update and two on the parent for the update and the delete
+        correct: true
+      - Two, one on the child and one on the parent
+      - Four, all of them on the child
+      - One on each table, each covering every event
+  - id: e-tr-ct-fk-deferred
+    question: "What does a foreign key declared deferrable initially deferred allow?"
+    options:
+      - text: A child inserted before its parent in the same transaction, with the orphan refused at commit
+        correct: true
+      - A child with no parent at all, since the check is skipped
+      - A parent deleted while its children remain
+      - Nothing different, since a foreign key is always checked at the statement
+  - id: e-tr-ct-partition
+    question: "A constraint trigger is created on a partitioned parent with two partitions. What is in the catalogue?"
+    options:
+      - text: Three rows, none of them internal, and the trigger fires for a write to the parent and for a write straight to a partition
+        correct: true
+      - One row on the parent, and only a write to the parent fires it
+      - Three rows, two of them marked internal
+      - One row on each partition and none on the parent
+  - id: e-tr-ct-queue-cost
+    question: "What is the price of deferring a trigger over a thousand row insert?"
+    options:
+      - text: A thousand events held until the transaction ends, and a failure that arrives after all the work is done
+        correct: true
+      - A thousand extra function calls, since each event is evaluated twice
+      - Nothing, since the queue is kept in the same buffers as the rows
+      - A thousand rows of write ahead log beyond the insert's own
+  - id: e-tr-ct-mysql
+    question: "What is the nearest thing MySQL has, and why is it not the same?"
+    options:
+      - text: The enforced column of a constraint and the foreign key check switch, which turn a check off rather than postponing it, so the row they let through is never rechecked
+        correct: true
+      - A deferred trigger created with its own clause, which behaves the same way
+      - Set constraints, which MySQL spells differently
+      - A statement level trigger, which runs once at the end of the statement
+  - id: e-tr-ct-sqlite
+    question: "Which half of the feature does SQLite have?"
+    options:
+      - text: The declarative half, since a foreign key may be declared deferrable initially deferred, while the constraint trigger statement is refused in prepare
+        correct: true
+      - Both halves, with its own spelling for each
+      - Neither half, since SQLite has no deferral at all
+      - The trigger half, since SQLite allows a deferrable trigger but no deferrable foreign key
+  - id: e-tr-wn-case
+    question: "What is the case against a trigger?"
+    options:
+      - text: Not that it is slow but that it is invisible, so every reading that makes the case is a reading of something the statement does not say
+        correct: true
+      - That it is slow, which the timing comparisons prove
+      - That it cannot be tested, since a trigger body has no caller
+      - That it runs with the table owner's rights rather than the writer's
+  - id: e-tr-wn-wal
+    question: "Why does the write ahead log volume matter more than the timing?"
+    options:
+      - text: Because a duration is a property of this machine on this afternoon, while the log volume is a property of the work and reaches the replicas and the archive
+        correct: true
+      - Because the log volume is easier to measure than a duration
+      - Because the timing is dominated by the planner rather than the trigger
+      - Because the log volume is what the planner reports and the duration is not
+  - id: e-tr-wn-same-job
+    question: "Why are the row counts of all three tables read after the timing comparisons?"
+    options:
+      - text: To prove the comparison is of the same job done twice, since all three hold the same fifty thousand rows
+        correct: true
+      - To prove the audit trigger wrote one row per source row
+      - To show the generated column does not change the row count
+      - To show the audited table grew faster than the unaudited one
+  - id: e-tr-wn-calls
+    question: "What is the two number shape of the whole lesson?"
+    options:
+      - text: One function call per row against a generated column keeping the same total with no call at all, with both totals agreeing
+        correct: true
+      - One function call per statement against one per row
+      - One write ahead log record per row against two
+      - One catalogue row per trigger against none for a declaration
+  - id: e-tr-wn-genmark
+    question: "What does the catalogue mark of a generated column buy a reader?"
+    options:
+      - text: The declaration is visible without reading a function body
+        correct: true
+      - The column is excluded from a dump, so a restore cannot go wrong
+      - The expression is re-evaluated only when the column is read
+      - The planner reports the column's cost in the plan
+  - id: e-tr-wn-plan-line
+    question: "Where does the server admit the cost of a trigger?"
+    options:
+      - text: In the last line of an explain with analyze, which names the trigger and gives its call count, and is the only place the planner reports it
+        correct: true
+      - In the plan's total cost, which includes the trigger's estimated rows
+      - In the statistics view for the table, which counts trigger calls
+      - Nowhere, which is why the call count has to be read from the function statistics
+  - id: e-tr-wn-plan-disabled
+    question: "What is the difference between the plan with the trigger enabled and the same plan with it disabled?"
+    options:
+      - text: The trigger line is absent, so a plan that looks identical to a reader who skims it is the difference between a hundred function calls and none
+        correct: true
+      - The node costs drop, since the trigger is part of the insert node
+      - The plan shape changes, since the planner routes around the trigger
+      - Nothing, since a disabled trigger is still reported
+  - id: e-tr-wn-tags
+    question: "A before trigger returns null for one row and the row itself for another. What does the client see?"
+    options:
+      - text: A command tag of one row for the row it kept and zero rows for the row it threw away, with an exit status of zero both times and nothing on the error stream
+        correct: true
+      - An error for the row it threw away and a tag for the other
+      - A warning on the error stream naming the discarded row
+      - A tag of one row both times, since the statement succeeded
+  - id: e-tr-wn-evidence
+    question: "What is the only evidence that a row was refused by a before trigger returning null?"
+    options:
+      - text: A count in the command tag, which almost no client reads
+        correct: true
+      - A line in the server log, which the client can be shown
+      - The returning clause, which comes back empty for that row
+      - The transaction's status, which becomes failed
+  - id: e-tr-wn-raise
+    question: "Why is the same refusal raised as an error the better mechanism every time?"
+    options:
+      - text: Because it gives a message and a context line naming the line of the body and a status of one
+        correct: true
+      - Because it is faster, since the row is never formed
+      - Because it can be caught by the client and retried
+      - Because it leaves the command tag intact for the rows that succeeded
+  - id: e-tr-wn-returning
+    question: "A trigger computes a total and the client sent a different one. What does a returning clause hand back?"
+    options:
+      - text: The total the trigger computed, which is right and is also the only hint the client gets that anything intervened
+        correct: true
+      - The value the client sent, since returning reports the statement
+      - Null for that column, since the trigger changed it
+      - Both values, the sent one and the stored one
+  - id: e-tr-wn-two-headings
+    question: "A table has three triggers and one of them is turned off. What does the table description print?"
+    options:
+      - text: Two headings, since the server has a disabled user triggers heading of its own
+        correct: true
+      - One heading, with a marker beside the disabled trigger
+      - One heading, with the disabled trigger left out entirely
+      - Two headings only when every trigger is disabled
+  - id: e-tr-wn-disabled-row
+    question: "What is the practical warning in the row that the disabled guard let through?"
+    options:
+      - text: Nothing in a dump of the table and nothing in an application's code says a trigger is off
+        correct: true
+      - A disabled trigger is re-enabled at the next restart, so the gap is temporary
+      - A disabled trigger still writes to its log table, so the row is recorded
+      - The row is marked in the table as having bypassed a guard
+  - id: e-tr-wn-five-jobs
+    question: "Five jobs are done every day with a trigger and are declarations in all three engines. Which are they?"
+    options:
+      - text: A computed column, a timestamp, an overlap rule, a cascading delete and a summary
+        correct: true
+      - A computed column, a timestamp, an audit trail, a writable view and a summary
+      - A computed column, a cross row rule, an overlap rule, a cascading delete and an audit trail
+      - A timestamp, a writable view, a summary, a cross row rule and an overlap rule
+  - id: e-tr-wn-gencol-refuse
+    question: "What happens when a value is supplied for a generated column?"
+    options:
+      - text: It is refused outright, with one message for an insert and another for an update
+        correct: true
+      - It is accepted and overwritten by the expression
+      - It is accepted for an insert and refused for an update
+      - It is ignored silently, which is why the column is safe
+  - id: e-tr-wn-exclusion
+    question: "How does an exclusion constraint appear in the constraint catalogue?"
+    options:
+      - text: As a letter of its own, beside the letters for the not nulls and the primary key
+        correct: true
+      - As a check constraint, since that is how it is enforced
+      - As a unique constraint with a flag saying it is an exclusion
+      - It does not appear, since it is an index rather than a constraint
+  - id: e-tr-wn-fk-mechanism
+    question: "A cascading delete is implemented with four internal triggers. Why is it still the better answer than writing your own?"
+    options:
+      - text: Because those triggers are the server's to maintain rather than the author's
+        correct: true
+      - Because internal triggers are faster than user triggers
+      - Because internal triggers cannot be disabled
+      - Because four triggers are cheaper than one function
+  - id: e-tr-wn-view
+    question: "What makes a summary view the right answer rather than a trigger maintained summary table?"
+    options:
+      - text: It costs nothing until it is read and is never wrong
+        correct: true
+      - It is cheaper to read than a summary table
+      - It is recorded in the dependency catalogue, which a trigger is not
+      - It can be indexed, which a summary table cannot
+  - id: e-tr-wn-catalogue-point
+    question: "What is the point of the section on declarations?"
+    options:
+      - text: Every one of the five is visible in the catalogue without reading a function body, while every trigger version of them is not
+        correct: true
+      - Every one of the five is faster than its trigger version by more than twice
+      - Every one of the five can be deferred, which a trigger cannot
+      - Every one of the five survives a restore, which a trigger does not
+  - id: e-tr-wn-three-ways
+    question: "Three ways of mentioning a column from a trigger. Which create a dependency?"
+    options:
+      - text: A condition naming the column and a column list naming it, while a reference inside the function body creates none
+        correct: true
+      - All three, which is why a drop is always refused
+      - Only the column list, since a condition is evaluated at run time
+      - Only the reference in the body, since that is where the column is read
+  - id: e-tr-wn-safest-mention
+    question: "What follows from the dependency rows about mentioning a column safely?"
+    options:
+      - text: The safest way is the one that makes the schema change fail at the migration rather than at the write
+        correct: true
+      - The safest way is the reference in the body, since it survives the drop
+      - The three ways are equivalent, since the write fails either way
+      - The safest way is to mention no column at all and convert the row to a document
+  - id: e-tr-wn-body-drop
+    question: "A column is dropped that only a trigger's function body reads. What happens?"
+    options:
+      - text: The drop succeeds and the next write fails with a message saying the record has no such field
+        correct: true
+      - The drop is refused, since the body is parsed at creation
+      - The drop succeeds and the next write silently stores null for that field
+      - The drop succeeds and the trigger is disabled automatically
+  - id: e-tr-wn-search-path
+    question: "What does a data only dump set before it loads anything, and why does it matter?"
+    options:
+      - text: An empty search path, so a trigger body naming its log table unqualified cannot resolve it
+        correct: true
+      - A session replication role of replica, so triggers do not fire
+      - A read only transaction, so the trigger cannot write
+      - A statement timeout, so a slow trigger body aborts the restore
+  - id: e-tr-wn-restore-fix
+    question: "What makes the same restore succeed?"
+    options:
+      - text: The trigger body naming its table in full
+        correct: true
+      - Running the restore as the table's owner
+      - Setting the search path in the restore session before the load
+      - Dropping the log table so the body has nothing to resolve
+  - id: e-tr-wn-restore-twice
+    question: "The same dump is restored a second time without emptying the log. What is in the log?"
+    options:
+      - text: Twice as many rows, because the trigger fires again for every row of the reload
+        correct: true
+      - The same rows, since the trigger recognises the reload
+      - No new rows, since the restore runs in the replica role
+      - Twice as many rows in the table and the same number in the log
+  - id: e-tr-wn-restore-flag
+    question: "What does the dump flag that exists for exactly this emit?"
+    options:
+      - text: A disable and an enable statement around the data, leaving the rows and no log rows at all
+        correct: true
+      - A set of the replication role to replica and back
+      - A drop and a recreate of every trigger on the table
+      - A single transaction wrapper, so the trigger's writes roll back
+  - id: e-tr-wn-restore-argument
+    question: "What is the whole argument of the restore section in one sentence?"
+    options:
+      - text: A restore is a write, and a trigger cannot tell a restore from a user
+        correct: true
+      - A restore runs as a superuser, so a trigger's privileges do not apply
+      - A restore is a single transaction, so a deferred trigger fires once
+      - A restore sets the search path, so an unqualified name is always wrong
+  - id: e-tr-wn-debugging
+    question: "What does the debugging section show about the cost of a statement?"
+    options:
+      - text: Three functions attached to one table are reported with their call counts, so the cost of a statement is a sum over bodies nothing in the statement names
+        correct: true
+      - The planner reports each function's time, so the sum is visible in the plan
+      - The statement's duration in the server log includes the trigger bodies separately
+      - The function statistics name the statement that called each body
+  - id: e-tr-wn-still-worth
+    question: "Which three jobs are still worth a trigger?"
+    options:
+      - text: A cross row rule that has to be checked at the end of a transaction, making a view writable, and an audit trail whose writers you control
+        correct: true
+      - A computed column, a timestamp and an audit trail
+      - A cascading delete, a summary and a cross row rule
+      - An overlap rule, a writable view and a timestamp
+  - id: e-tr-wn-mysql
+    question: "What does MySQL give and what does it not, for the same job?"
+    options:
+      - text: It has the generated column and none of the migration safety, since the column a trigger body reads is dropped without complaint and the next insert fails
+        correct: true
+      - It has neither the generated column nor the migration safety
+      - It has both, and refuses the drop with a message naming the trigger
+      - It has the migration safety and no generated column
+  - id: e-tr-wn-sqlite
+    question: "Why is SQLite the one place in the lesson where the engine with the fewest features gives the better answer?"
+    options:
+      - text: Because the engine itself refuses the drop of a column a trigger body reads, naming the trigger and the missing field, so the problem is caught at migration time
+        correct: true
+      - Because SQLite has no triggers, so the question does not arise
+      - Because SQLite re-parses every trigger body at each write
+      - Because SQLite stores the generated column rather than computing it
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, builds the tables and routines it needs, and drops anything it created on the way in, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Many of these readings are an error the server raised, which psql writes on its standard error stream, so redirect both streams into the file. Where a task asks for an exit status, write it as the word exit and the number on a line of its own, immediately after the output it belongs to, because a status read later is the status of whatever ran last.
+
+  tasks:
+    - id: p-tr-row
+      title: A row trigger, what it returns and where it cannot go
+      goal: |
+        Work in `/home/learner/lab/exam-tr/one`. Nothing is built for you.
+
+        Build two tables `r_t1` and `r_t2` of a few rows each and an audit table `r_aud`, name every function with an `r_` prefix, drop any left from an earlier run before you start, and keep each trigger function body in a file so that it can be read before it is created.
+
+        Record in `catalogue.txt` the count of the server's own functions that return the trigger pseudo type and how many of them are internal, the names of the five that are not foreign key machinery, the count of columns in the trigger catalogue, then the catalogue row of one of your own trigger functions giving its name and argument count and printed result type and whether it is a window function, then the error and exit status of calling it as an ordinary function, then the catalogue row of a trigger on `r_t1` giving its name and type column and five of that column's bits, then the definition read back.
+
+        Record in `returns.txt` the command tag and the stored row for a before trigger that returns the row it was handed, then the stored row once a body returns a modified one, then the command tag and exit status and row count for a body that returns null, then the same three for an after trigger whose body returns null, which the server ignores.
+
+        Record in `rowvars.txt` the notice each of the three events raises reporting the operation and both row variables, then the type column of the one trigger behind all three with three of its bits, then the notices a trigger that writes to its own table raises with the depth each call reports, and the number of rows left afterwards.
+
+        Record in `limits.txt` the error and exit status of three refusals, which are a row trigger on a truncate and one on a view and one at the instead of timing on a table, then the four states of the enabled column read as the write passes and does not pass, then the command tag and exit status of the one statement a row trigger never sees, with the rows left in the table and the audit rows.
+      folder: /home/learner/lab/exam-tr/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-tr/one
+        rm -f /home/learner/lab/exam-tr/one/catalogue.txt /home/learner/lab/exam-tr/one/returns.txt /home/learner/lab/exam-tr/one/rowvars.txt /home/learner/lab/exam-tr/one/limits.txt
+      hints:
+        - 'A trigger function cannot be called directly, so produce that refusal with a plain select rather than trying to pass it arguments.'
+        - 'The notices a body raises arrive on standard error, so send the file first and then point the error stream at it.'
+        - 'A trigger that writes to its own table recurses, so give the body a depth guard or it will not stop.'
+        - 'The four states of the enabled column are the ordinary one, the disabled one, and the two that depend on the replication role, so set that role to produce the last two readings.'
+      checks:
+        - name: "The function, the trigger and the catalogue"
+          run: cd /home/learner/lab/exam-tr/one && test -s catalogue.txt && cat catalogue.txt
+          expect: |
+            the server's own trigger returning functions:
+            internal|17
+            suppress_redundant_updates_trigger
+            trigger_in
+            tsvector_update_trigger
+            tsvector_update_trigger_column
+            unique_key_recheck
+            12
+            the catalogue row of a trigger function:
+            r_f1|0|trigger|f
+            calling it as a function:
+            ERROR:  trigger functions can only be called as triggers
+            CONTEXT:  compilation of PL/pgSQL function "r_f1" near line 1
+            exit 1
+            the catalogue row of the trigger:
+            r_a1|7|1|2|4|0|0|0
+            the definition read back:
+            CREATE TRIGGER r_a1 BEFORE INSERT ON public.r_t1 FOR EACH ROW EXECUTE FUNCTION r_f1()
+        - name: "What the return value decides"
+          run: cd /home/learner/lab/exam-tr/one && test -s returns.txt && cat returns.txt
+          expect: |
+            a before trigger that returns the row it was handed:
+            INSERT 0 1
+            1|shim
+            one that returns a modified row:
+            INSERT 0 1
+            1|SHIM
+            one that returns null:
+            INSERT 0 0
+            exit 0
+            0
+            and an after trigger that returns null:
+            INSERT 0 1
+            1
+        - name: "The row variables at each event"
+          run: cd /home/learner/lab/exam-tr/one && test -s rowvars.txt && cat rowvars.txt
+          expect: |
+            what each event holds:
+            NOTICE:  INSERT AFTER old=none new=2
+            NOTICE:  UPDATE AFTER old=2 new=2
+            NOTICE:  DELETE AFTER old=2 new=none
+            the single type column behind all three:
+            29|4|8|16
+            a trigger that fires itself:
+            NOTICE:  depth 1
+            NOTICE:  depth 2
+            NOTICE:  depth 3
+            NOTICE:  depth 4
+            1|0
+            2|1
+            3|2
+            4|3
+            0
+        - name: "Where a row trigger cannot go"
+          run: cd /home/learner/lab/exam-tr/one && test -s limits.txt && cat limits.txt
+          expect: |
+            three refusals:
+            ERROR:  TRUNCATE FOR EACH ROW triggers are not supported
+            exit 1
+            ERROR:  "r_v1" is a view
+            DETAIL:  Views cannot have row-level BEFORE or AFTER triggers.
+            exit 1
+            ERROR:  "r_t1" is a table
+            DETAIL:  Tables cannot have INSTEAD OF triggers.
+            exit 1
+            the four states of the enabled column:
+            r_d1|O
+            D|0
+            O|1
+            1
+            A|2
+            and the one statement a row trigger never sees:
+            TRUNCATE TABLE
+            exit 0
+            0|2
+      solution: |
+        cd /home/learner/lab/exam-tr/one
+        rm -f catalogue.txt returns.txt rowvars.txt limits.txt
+        psql -q -c "drop view if exists r_v1 cascade" 2>/dev/null
+        psql -q -c "drop table if exists r_t1, r_t2, r_t3, r_t4, r_aud, r_self cascade" 2>/dev/null
+        psql -q -c "drop function if exists r_f1(), r_keep(), r_change(), r_drop(), r_both(), r_grow(), r_log() cascade" 2>/dev/null
+        psql -q -c "create table r_t1 (id int primary key, name text)"
+        psql -q -c "create table r_t2 (id int primary key, name text)"
+        psql -q -c "create table r_t3 (id int primary key, name text)"
+        psql -q -c "create table r_t4 (id int primary key, name text)"
+        psql -q -c "create table r_self (id int primary key, depth int)"
+        psql -q -c "create table r_aud (id int generated always as identity, tg text, op text, when_it text, lvl text, old_id int, new_id int)"
+        psql -q -c "create view r_v1 as select id, name from r_t1"
+        cat > b1.sql <<'B1EOF'
+        create function r_f1() returns trigger language plpgsql as $$
+        begin
+          raise notice 'r_f1 ran';
+          return new;
+        end;
+        $$;
+        create function r_keep() returns trigger language plpgsql as $$
+        begin
+          return new;
+        end;
+        $$;
+        create function r_change() returns trigger language plpgsql as $$
+        begin
+          new.name := upper(new.name);
+          return new;
+        end;
+        $$;
+        create function r_drop() returns trigger language plpgsql as $$
+        begin
+          return null;
+        end;
+        $$;
+        create function r_both() returns trigger language plpgsql as $$
+        begin
+          raise notice '% % old=% new=%', tg_op, tg_when,
+            coalesce(old.id::text, 'none'), coalesce(new.id::text, 'none');
+          if tg_op = 'DELETE' then
+            return old;
+          end if;
+          return new;
+        end;
+        $$;
+        create function r_grow() returns trigger language plpgsql as $$
+        begin
+          raise notice 'depth %', pg_trigger_depth();
+          if new.id < 4 then
+            insert into r_self values (new.id + 1, pg_trigger_depth());
+          end if;
+          return null;
+        end;
+        $$;
+        create function r_log() returns trigger language plpgsql as $$
+        begin
+          insert into r_aud (tg, op, when_it, lvl, old_id, new_id)
+            values (tg_name, tg_op, tg_when, tg_level, old.id, new.id);
+          return null;
+        end;
+        $$;
+        B1EOF
+        psql -q -f b1.sql
+        echo "the server's own trigger returning functions:" > catalogue.txt
+        psql -tA -F '|' -c "select l.lanname, count(*) as n from pg_proc p join pg_language l on l.oid = p.prolang where p.prorettype = 'trigger'::regtype and p.pronamespace = 'pg_catalog'::regnamespace group by 1 order by 1" >> catalogue.txt
+        psql -tA -c "select proname from pg_proc where prorettype = 'trigger'::regtype and pronamespace = 'pg_catalog'::regnamespace and proname not like 'RI#_FKey%' escape '#' order by 1" >> catalogue.txt
+        psql -tA -c "select count(*) as foreign_key_machinery from pg_proc where prorettype = 'trigger'::regtype and pronamespace = 'pg_catalog'::regnamespace and proname like 'RI#_FKey%' escape '#'" >> catalogue.txt
+        echo "the catalogue row of a trigger function:" >> catalogue.txt
+        psql -tA -F '|' -c "select proname, pronargs, prorettype::regtype::text, prokind from pg_proc where proname = 'r_f1'" >> catalogue.txt
+        echo "calling it as a function:" >> catalogue.txt
+        psql -c "select r_f1()" >> catalogue.txt 2>&1
+        echo "exit $?" >> catalogue.txt
+        psql -q -c "create trigger r_a1 before insert on r_t1 for each row execute function r_f1()"
+        echo "the catalogue row of the trigger:" >> catalogue.txt
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit, (tgtype & 2) as before_bit, (tgtype & 4) as insert_bit, (tgtype & 8) as delete_bit, (tgtype & 16) as update_bit, tgnargs from pg_trigger where tgname = 'r_a1'" >> catalogue.txt
+        echo "the definition read back:" >> catalogue.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'r_a1'" >> catalogue.txt
+        psql -q -c "drop trigger r_a1 on r_t1"
+        psql -q -c "create trigger r_b1 before insert on r_t1 for each row execute function r_keep()"
+        psql -q -c "create trigger r_b2 before insert on r_t2 for each row execute function r_change()"
+        psql -q -c "create trigger r_b3 before insert on r_t3 for each row execute function r_drop()"
+        psql -q -c "create trigger r_b4 after insert on r_t4 for each row execute function r_drop()"
+        echo "a before trigger that returns the row it was handed:" > returns.txt
+        psql -c "insert into r_t1 values (1, 'shim')" >> returns.txt 2>&1
+        psql -tA -F '|' -c "select id, name from r_t1 order by id" >> returns.txt
+        echo "one that returns a modified row:" >> returns.txt
+        psql -c "insert into r_t2 values (1, 'shim')" >> returns.txt 2>&1
+        psql -tA -F '|' -c "select id, name from r_t2 order by id" >> returns.txt
+        echo "one that returns null:" >> returns.txt
+        psql -c "insert into r_t3 values (1, 'shim')" >> returns.txt 2>&1
+        echo "exit $?" >> returns.txt
+        psql -tA -c "select count(*) as rows_holding_that_key from r_t3 where id = 1" >> returns.txt
+        echo "and an after trigger that returns null:" >> returns.txt
+        psql -c "insert into r_t4 values (1, 'shim')" >> returns.txt 2>&1
+        psql -tA -c "select count(*) as rows_holding_that_key from r_t4 where id = 1" >> returns.txt
+        psql -q -c "drop trigger r_b1 on r_t1"
+        psql -q -c "create trigger r_c1 after insert or update or delete on r_t1 for each row execute function r_both()"
+        echo "what each event holds:" > rowvars.txt
+        psql -c "insert into r_t1 values (2, 'clip')" > /dev/null 2>> rowvars.txt
+        psql -c "update r_t1 set name = 'peg' where id = 2" > /dev/null 2>> rowvars.txt
+        psql -c "delete from r_t1 where id = 2" > /dev/null 2>> rowvars.txt
+        echo "the single type column behind all three:" >> rowvars.txt
+        psql -tA -F '|' -c "select tgtype, (tgtype & 4) as insert_bit, (tgtype & 8) as delete_bit, (tgtype & 16) as update_bit from pg_trigger where tgname = 'r_c1'" >> rowvars.txt
+        psql -q -c "create trigger r_c2 after insert on r_self for each row execute function r_grow()"
+        echo "a trigger that fires itself:" >> rowvars.txt
+        psql -c "insert into r_self values (1, 0)" > /dev/null 2>> rowvars.txt
+        psql -tA -F '|' -c "select id, depth from r_self order by id" >> rowvars.txt
+        psql -tA -c "select pg_trigger_depth() as depth_outside_any_trigger" >> rowvars.txt
+        echo "three refusals:" > limits.txt
+        psql -c "create trigger r_x1 after truncate on r_t1 for each row execute function r_keep()" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        psql -c "create trigger r_x2 after insert on r_v1 for each row execute function r_keep()" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        psql -c "create trigger r_x3 instead of insert on r_t1 for each row execute function r_keep()" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        psql -q -c "create trigger r_d1 after insert on r_t2 for each row execute function r_log()"
+        echo "the four states of the enabled column:" >> limits.txt
+        psql -tA -F '|' -c "select tgname, tgenabled from pg_trigger where tgname = 'r_d1'" >> limits.txt
+        psql -q -c "alter table r_t2 disable trigger r_d1"
+        psql -q -c "insert into r_t2 values (2, 'off')" > /dev/null
+        psql -tA -F '|' -c "select (select tgenabled from pg_trigger where tgname = 'r_d1') as flag, (select count(*) from r_aud) as audit_rows" >> limits.txt
+        psql -q -c "alter table r_t2 enable trigger r_d1"
+        psql -q -c "insert into r_t2 values (3, 'on')" > /dev/null
+        psql -tA -F '|' -c "select (select tgenabled from pg_trigger where tgname = 'r_d1') as flag, (select count(*) from r_aud) as audit_rows" >> limits.txt
+        psql -q -c "set session_replication_role = replica" -c "insert into r_t2 values (4, 'replica')" > /dev/null
+        psql -tA -c "select count(*) as audit_rows_after_the_replica_write from r_aud" >> limits.txt
+        psql -q -c "alter table r_t2 enable always trigger r_d1"
+        psql -q -c "set session_replication_role = replica" -c "insert into r_t2 values (5, 'always')" > /dev/null
+        psql -tA -F '|' -c "select (select tgenabled from pg_trigger where tgname = 'r_d1') as flag, (select count(*) from r_aud) as audit_rows" >> limits.txt
+        echo "and the one statement a row trigger never sees:" >> limits.txt
+        psql -c "truncate r_t2" >> limits.txt 2>&1
+        echo "exit $?" >> limits.txt
+        psql -tA -F '|' -c "select (select count(*) from r_t2) as rows_in_the_table, (select count(*) from r_aud) as audit_rows" >> limits.txt
+
+    - id: p-tr-stmt
+      title: The level clause, the transition table and the order
+      goal: |
+        Work in `/home/learner/lab/exam-tr/two`. Nothing is built for you.
+
+        Build a table `s_t1` of a few rows, a second table `s_t2`, a view `s_v1` over one of them and a partitioned table `s_part` with two partitions. Name every function with an `s_` prefix, drop any left from an earlier run, and keep each body in a file.
+
+        Record in `level.txt` the catalogue row of a statement trigger and a row trigger that differ by one clause and of a third created with no level clause at all, giving the name and the type column and its lowest bit, then the definition of each read back, then the notices one insert of two rows raises against the first two.
+
+        Record in `nothing.txt` the notices three statements that changed no row at all raise with the row count afterwards, then the notices a body reporting both row variables raises at each level, then the refusal a statement trigger with a condition naming a column meets with its exit status and the status of the same condition without one, then the command tag and notice and row count of an insert whose before statement trigger returned null, then the refusal and status and row count when the same body raises instead.
+
+        Record in `transition.txt` the notice a statement trigger with a transition table raises for an insert of two rows and for a statement that produced nothing, then its catalogue row with the table name and the argument count, then the definition read back, then the error and exit status of six refusals, which are a transition table on a before trigger and on one covering two events and a new table on a delete and one on a truncate and the same name used twice and a statement level instead of trigger, then the notices an update raises reporting the size of both tables and every changed row, with the catalogue row holding both names.
+
+        Record in `order.txt` the notices one insert of two rows raises against all four combinations of timing and level, then the notices a merge naming all three actions raises, then the notices a plain update raises, then the notices a write to a partitioned parent and a write straight to a partition raise, with the count of triggers on the parent and on each partition and the rows at the end.
+      folder: /home/learner/lab/exam-tr/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-tr/two
+        rm -f /home/learner/lab/exam-tr/two/level.txt /home/learner/lab/exam-tr/two/nothing.txt /home/learner/lab/exam-tr/two/transition.txt /home/learner/lab/exam-tr/two/order.txt
+      hints:
+        - 'The level clause defaults to statement, so the third trigger is created by leaving the clause out entirely rather than by writing it.'
+        - 'A before row trigger whose body returns null cancels every row, so give the before row trigger in the ordering reading a body that returns the row.'
+        - 'An instead of trigger at statement level has to be refused on a view, since on a table the server complains about the table first.'
+        - 'A merge fires the statement triggers of all three actions whatever work it did, so one merge is enough to produce all six notices.'
+      checks:
+        - name: "The two levels and the default"
+          run: cd /home/learner/lab/exam-tr/two && test -s level.txt && cat level.txt
+          expect: |
+            the two levels, and the one that was never written down:
+            s_a1|4|0
+            s_a2|5|1
+            s_a3|4|0
+            the definitions read back:
+            CREATE TRIGGER s_a1 AFTER INSERT ON public.s_t1 FOR EACH STATEMENT EXECUTE FUNCTION s_say()
+            CREATE TRIGGER s_a3 AFTER INSERT ON public.s_t1 FOR EACH STATEMENT EXECUTE FUNCTION s_say()
+            one insert of two rows:
+            NOTICE:  s_a2 AFTER ROW
+            NOTICE:  s_a2 AFTER ROW
+            NOTICE:  s_a1 AFTER STATEMENT
+            2
+        - name: "Firing when nothing happened"
+          run: cd /home/learner/lab/exam-tr/two && test -s nothing.txt && cat nothing.txt
+          expect: |
+            three statements that changed nothing:
+            NOTICE:  s_a1 AFTER STATEMENT
+            NOTICE:  s_a4 AFTER STATEMENT
+            NOTICE:  s_a5 AFTER STATEMENT
+            2
+            what a body sees at each level:
+            NOTICE:  ROW has old a null record, new (3,cog)
+            NOTICE:  STATEMENT has old a null record, new a null record
+            a condition that names a column, and one that does not:
+            ERROR:  statement trigger's WHEN condition cannot reference column values
+            LINE 1: ..._x1 after insert on s_t1 for each statement when (new.id > 0...
+                                                                         ^
+            exit 1
+            CREATE TRIGGER
+            exit 0
+            what a before statement trigger gets for returning null:
+            NOTICE:  s_stop is returning null
+            INSERT 0 1
+            2
+            ERROR:  this statement is not allowed
+            CONTEXT:  PL/pgSQL function s_boom() line 3 at RAISE
+            exit 1
+            2
+        - name: "The transition table and its refusals"
+          run: cd /home/learner/lab/exam-tr/two && test -s transition.txt && cat transition.txt
+          expect: |
+            a statement trigger with the rows it touched:
+            NOTICE:  STATEMENT saw 2 rows: p4,p5
+            NOTICE:  STATEMENT saw 0 rows: none
+            the catalogue row:
+            s_d1|4|inserted|t|0
+            CREATE TRIGGER s_d1 AFTER INSERT ON public.s_t1 REFERENCING NEW TABLE AS inserted FOR EACH STATEMENT EXECUTE FUNCTION s_set()
+            six refusals:
+            ERROR:  transition table name can only be specified for an AFTER trigger
+            exit 1
+            ERROR:  transition tables cannot be specified for triggers with more than one event
+            exit 1
+            ERROR:  NEW TABLE can only be specified for an INSERT or UPDATE trigger
+            exit 1
+            ERROR:  TRUNCATE triggers with transition tables are not supported
+            exit 1
+            ERROR:  OLD TABLE name and NEW TABLE name cannot be the same
+            exit 1
+            ERROR:  INSTEAD OF triggers must be FOR EACH ROW
+            exit 1
+            both tables on one update:
+            NOTICE:  old table 2 rows, new table 2 rows
+            NOTICE:  changed: 10: 10 to 110, 11: 25 to 125
+            s_d2|deleted|inserted
+        - name: "The order, a merge and a partitioned table"
+          run: cd /home/learner/lab/exam-tr/two && test -s order.txt && cat order.txt
+          expect: |
+            the order four triggers fire in:
+            NOTICE:  s_e1 BEFORE STATEMENT
+            NOTICE:  s_e2 BEFORE ROW
+            NOTICE:  s_e2 BEFORE ROW
+            NOTICE:  s_e3 AFTER ROW
+            NOTICE:  s_e3 AFTER ROW
+            NOTICE:  s_e4 AFTER STATEMENT
+            a merge that names all three actions:
+            NOTICE:  s_m1 BEFORE STATEMENT
+            NOTICE:  s_m2 BEFORE STATEMENT
+            NOTICE:  s_m3 BEFORE STATEMENT
+            NOTICE:  s_m6 AFTER STATEMENT
+            NOTICE:  s_m5 AFTER STATEMENT
+            NOTICE:  s_m4 AFTER STATEMENT
+            and a plain update for comparison:
+            NOTICE:  s_m2 BEFORE STATEMENT
+            NOTICE:  s_m5 AFTER STATEMENT
+            a statement trigger on a partitioned table:
+            NOTICE:  s_p1 AFTER STATEMENT
+            s_part|1
+            s_part_a|0
+            s_part_b|0
+            2
+      solution: |
+        cd /home/learner/lab/exam-tr/two
+        rm -f level.txt nothing.txt transition.txt order.txt
+        psql -q -c "drop view if exists s_v1 cascade" 2>/dev/null
+        psql -q -c "drop table if exists s_t1, s_t2, s_log, s_tgt, s_part cascade" 2>/dev/null
+        psql -q -c "drop function if exists s_say(), s_pass(), s_vars(), s_stop(), s_boom(), s_set(), s_pair() cascade" 2>/dev/null
+        psql -q -c "create table s_t1 (id int primary key, name text)"
+        psql -q -c "create table s_t2 (id int primary key, name text, amount numeric)"
+        psql -q -c "create table s_tgt (id int primary key, name text)"
+        psql -q -c "insert into s_tgt values (1, 'old')"
+        psql -q -c "create view s_v1 as select id, name from s_t1"
+        psql -q -c "create table s_part (id int, region text) partition by list (region)"
+        psql -q -c "create table s_part_a partition of s_part for values in ('north')"
+        psql -q -c "create table s_part_b partition of s_part for values in ('south')"
+        cat > b2.sql <<'B2EOF'
+        create function s_say() returns trigger language plpgsql as $$
+        begin
+          raise notice '% % %', tg_name, tg_when, tg_level;
+          return null;
+        end;
+        $$;
+        create function s_pass() returns trigger language plpgsql as $$
+        begin
+          raise notice '% % %', tg_name, tg_when, tg_level;
+          return new;
+        end;
+        $$;
+        create function s_vars() returns trigger language plpgsql as $$
+        begin
+          raise notice '% has old %, new %', tg_level,
+            coalesce(old::text, 'a null record'), coalesce(new::text, 'a null record');
+          return null;
+        end;
+        $$;
+        create function s_stop() returns trigger language plpgsql as $$
+        begin
+          raise notice 's_stop is returning null';
+          return null;
+        end;
+        $$;
+        create function s_boom() returns trigger language plpgsql as $$
+        begin
+          raise exception 'this statement is not allowed';
+        end;
+        $$;
+        create function s_set() returns trigger language plpgsql as $$
+        declare n int; v text;
+        begin
+          select count(*), string_agg(name, ',' order by name) into n, v from inserted;
+          raise notice '% saw % rows: %', tg_level, n, coalesce(v, 'none');
+          return null;
+        end;
+        $$;
+        create function s_pair() returns trigger language plpgsql as $$
+        declare t text;
+        begin
+          raise notice 'old table % rows, new table % rows',
+            (select count(*) from deleted), (select count(*) from inserted);
+          select string_agg(format('%s: %s to %s', d.id, d.amount, i.amount), ', ' order by d.id)
+            into t from deleted d join inserted i on i.id = d.id
+            where d.amount is distinct from i.amount;
+          raise notice 'changed: %', coalesce(t, 'nothing');
+          return null;
+        end;
+        $$;
+        B2EOF
+        psql -q -f b2.sql
+        psql -q -c "create trigger s_a1 after insert on s_t1 for each statement execute function s_say()"
+        psql -q -c "create trigger s_a2 after insert on s_t1 for each row execute function s_say()"
+        psql -q -c "create trigger s_a3 after insert on s_t1 execute function s_say()"
+        echo "the two levels, and the one that was never written down:" > level.txt
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit from pg_trigger where tgname in ('s_a1', 's_a2', 's_a3') order by tgname" >> level.txt
+        echo "the definitions read back:" >> level.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname in ('s_a1', 's_a3') order by tgname" >> level.txt
+        psql -q -c "drop trigger s_a3 on s_t1"
+        echo "one insert of two rows:" >> level.txt
+        psql -c "insert into s_t1 select g, 'n' || g from generate_series(1, 2) g" > /dev/null 2>> level.txt
+        psql -tA -c "select count(*) as rows_in_the_table from s_t1" >> level.txt
+        psql -q -c "create trigger s_a4 after update on s_t1 for each statement execute function s_say()"
+        psql -q -c "create trigger s_a5 after delete on s_t1 for each statement execute function s_say()"
+        echo "three statements that changed nothing:" > nothing.txt
+        psql -c "insert into s_t1 select g, 'x' from generate_series(1, 0) g" > /dev/null 2>> nothing.txt
+        psql -c "update s_t1 set name = 'y' where id = 999" > /dev/null 2>> nothing.txt
+        psql -c "delete from s_t1 where id = 999" > /dev/null 2>> nothing.txt
+        psql -tA -c "select count(*) as rows_in_the_table from s_t1" >> nothing.txt
+        echo "what a body sees at each level:" >> nothing.txt
+        psql -q -c "drop trigger s_a1 on s_t1" -c "drop trigger s_a2 on s_t1"
+        psql -q -c "create trigger s_b1 after insert on s_t1 for each row execute function s_vars()"
+        psql -q -c "create trigger s_b2 after insert on s_t1 for each statement execute function s_vars()"
+        psql -c "insert into s_t1 values (3, 'cog')" > /dev/null 2>> nothing.txt
+        echo "a condition that names a column, and one that does not:" >> nothing.txt
+        psql -c "create trigger s_x1 after insert on s_t1 for each statement when (new.id > 0) execute function s_say()" >> nothing.txt 2>&1
+        echo "exit $?" >> nothing.txt
+        psql -c "create trigger s_x2 after insert on s_t1 for each statement when (current_user is not null) execute function s_say()" >> nothing.txt 2>&1
+        echo "exit $?" >> nothing.txt
+        psql -q -c "drop trigger s_x2 on s_t1"
+        echo "what a before statement trigger gets for returning null:" >> nothing.txt
+        psql -q -c "create trigger s_c1 before insert on s_t2 for each statement execute function s_stop()"
+        psql -c "insert into s_t2 values (1, 'kept', 5)" > /dev/null 2>> nothing.txt
+        psql -c "insert into s_t2 values (2, 'kept too', 5)" >> nothing.txt 2>/dev/null
+        psql -tA -c "select count(*) as rows_in_the_table from s_t2" >> nothing.txt
+        psql -q -c "drop trigger s_c1 on s_t2"
+        psql -q -c "create trigger s_c2 before insert on s_t2 for each statement execute function s_boom()"
+        psql -c "insert into s_t2 values (3, 'refused', 5)" >> nothing.txt 2>&1
+        echo "exit $?" >> nothing.txt
+        psql -tA -c "select count(*) as rows_in_the_table from s_t2" >> nothing.txt
+        psql -q -c "drop trigger s_c2 on s_t2"
+        psql -q -c "drop trigger s_b1 on s_t1" -c "drop trigger s_b2 on s_t1"
+        psql -q -c "create trigger s_d1 after insert on s_t1 referencing new table as inserted for each statement execute function s_set()"
+        echo "a statement trigger with the rows it touched:" > transition.txt
+        psql -c "insert into s_t1 select g, 'p' || g from generate_series(4, 5) g" > /dev/null 2>> transition.txt
+        psql -c "insert into s_t1 select g, 'q' from generate_series(1, 0) g" > /dev/null 2>> transition.txt
+        echo "the catalogue row:" >> transition.txt
+        psql -tA -F '|' -c "select tgname, tgtype, tgnewtable, tgoldtable is null as no_old_table, tgnargs from pg_trigger where tgname = 's_d1'" >> transition.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 's_d1'" >> transition.txt
+        echo "six refusals:" >> transition.txt
+        psql -c "create trigger s_y1 before insert on s_t1 referencing new table as inserted for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        psql -c "create trigger s_y2 after insert or update on s_t1 referencing new table as inserted for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        psql -c "create trigger s_y3 after delete on s_t1 referencing new table as inserted for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        psql -c "create trigger s_y4 after truncate on s_t1 referencing new table as inserted for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        psql -c "create trigger s_y5 after update on s_t1 referencing old table as inserted new table as inserted for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        psql -c "create trigger s_y6 instead of insert on s_v1 for each statement execute function s_set()" >> transition.txt 2>&1
+        echo "exit $?" >> transition.txt
+        echo "both tables on one update:" >> transition.txt
+        psql -q -c "insert into s_t2 values (10, 'a', 10), (11, 'b', 25)" > /dev/null
+        psql -q -c "create trigger s_d2 after update on s_t2 referencing old table as deleted new table as inserted for each statement execute function s_pair()"
+        psql -c "update s_t2 set amount = amount + 100 where id >= 10" > /dev/null 2>> transition.txt
+        psql -tA -F '|' -c "select tgname, tgoldtable, tgnewtable from pg_trigger where tgname = 's_d2'" >> transition.txt
+        psql -q -c "drop trigger s_d1 on s_t1" -c "drop trigger s_a4 on s_t1" -c "drop trigger s_a5 on s_t1"
+        psql -q -c "create trigger s_e1 before insert on s_t1 for each statement execute function s_say()"
+        psql -q -c "create trigger s_e2 before insert on s_t1 for each row execute function s_pass()"
+        psql -q -c "create trigger s_e3 after insert on s_t1 for each row execute function s_say()"
+        psql -q -c "create trigger s_e4 after insert on s_t1 for each statement execute function s_say()"
+        echo "the order four triggers fire in:" > order.txt
+        psql -c "insert into s_t1 select g, 'r' || g from generate_series(6, 7) g" > /dev/null 2>> order.txt
+        echo "a merge that names all three actions:" >> order.txt
+        psql -q -c "create trigger s_m1 before insert on s_tgt for each statement execute function s_say()"
+        psql -q -c "create trigger s_m2 before update on s_tgt for each statement execute function s_say()"
+        psql -q -c "create trigger s_m3 before delete on s_tgt for each statement execute function s_say()"
+        psql -q -c "create trigger s_m4 after insert on s_tgt for each statement execute function s_say()"
+        psql -q -c "create trigger s_m5 after update on s_tgt for each statement execute function s_say()"
+        psql -q -c "create trigger s_m6 after delete on s_tgt for each statement execute function s_say()"
+        psql -c "merge into s_tgt t using (select 1 as id, 'new' as name) s on t.id = s.id when matched and s.name = 'zzz' then delete when matched then update set name = s.name when not matched then insert (id, name) values (s.id, s.name)" > /dev/null 2>> order.txt
+        echo "and a plain update for comparison:" >> order.txt
+        psql -c "update s_tgt set name = 'older' where id = 1" > /dev/null 2>> order.txt
+        echo "a statement trigger on a partitioned table:" >> order.txt
+        psql -q -c "create trigger s_p1 after insert on s_part for each statement execute function s_say()"
+        psql -c "insert into s_part values (1, 'north')" > /dev/null 2>> order.txt
+        psql -c "insert into s_part_b values (2, 'south')" > /dev/null 2>> order.txt
+        psql -tA -F '|' -c "select c.relname, count(t.tgname) as triggers from pg_class c left join pg_trigger t on t.tgrelid = c.oid and not t.tgisinternal where c.relname in ('s_part', 's_part_a', 's_part_b') group by 1 order by 1" >> order.txt
+        psql -tA -c "select count(*) as rows_in_the_partitioned_table from s_part" >> order.txt
+
+    - id: p-tr-view
+      title: An INSTEAD OF trigger, and an audit table built from one function
+      goal: |
+        Work in `/home/learner/lab/exam-tr/three`. Nothing is built for you.
+
+        Build two small tables and a join view `v_joined` over them, a grouped view `v_grouped`, a second small table, and an audit table `v_audit` of eleven columns with a log table. Name every function with a `v_` prefix, drop any left from an earlier run, and keep each body in a file.
+
+        Record in `writable.txt` the tally of the server's own two schemas by writability with the count of each, the names of the two that qualify, the five writing columns of three of your views, the bit field for a table and both of them, the six detail lines that say why a view is not writable, and the two hint lines the other two events give.
+
+        Record in `instead.txt` the catalogue row of an instead of trigger giving its name and type column and four of that column's bits, the definition read back, the five writing columns of the view now, the bit field with triggers ignored and counted, the command tag and both stored rows of the insert that now works, then the catalogue row and definition and bit field of one trigger covering all three events with the tag of each of the three statements and the rows left.
+
+        Record in `returned.txt` the row a returning clause gives back from a body that changes both of its fields with the row that was actually stored, then the command tag and exit status of all three statements against a body that returns null including the returning form, with the rows afterwards, then the error and exit status of four refusals, which are a statement level instead of trigger and one carrying a condition and one carrying a column list and one on the truncate event of a view.
+
+        Record in `audit.txt` the eleven column names of the log and its row count, the catalogue row of one function serving two tables of different shapes with its argument count, the diff of an update that changed two fields, the command tag and both documents of an update that changed nothing and the tag and count once the suppressor is in front of it, the three clocks compared over one transaction of three statements, the counts after a transaction that rolled back, the command tag and counts of the write a row trigger never sees, then the catalogue row of an append only guard with five of its bits and the error and status of its three refusals and the log rows left.
+      folder: /home/learner/lab/exam-tr/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-tr/three
+        rm -f /home/learner/lab/exam-tr/three/writable.txt /home/learner/lab/exam-tr/three/instead.txt /home/learner/lab/exam-tr/three/returned.txt /home/learner/lab/exam-tr/three/audit.txt
+      hints:
+        - 'The two is_ columns and the three is_trigger_ columns answer different questions, so read all five rather than deciding from one.'
+        - 'One function can audit any table if the body converts the row variables to a document instead of naming columns, which is what lets two differently shaped tables share it.'
+        - 'An update that changed nothing still writes an audit row, and the fix is one of the trigger functions the server already ships.'
+        - 'The append only guard is a before statement trigger covering three events, so expect a type column with the before bit and three event bits and the row bit zero.'
+      checks:
+        - name: "What a view can already do, and why it cannot"
+          run: cd /home/learner/lab/exam-tr/three && test -s writable.txt && cat writable.txt
+          expect: |
+            the server's own views by writability:
+            NO|NO|143
+            YES|YES|2
+            pg_catalog|pg_group
+            pg_catalog|pg_stat_database_conflicts
+            the five writing columns of three views:
+            v_counted|NO|NO|NO|NO|NO
+            v_flat|YES|YES|NO|NO|NO
+            v_joined|NO|NO|NO|NO|NO
+            the bit field for a table and both views:
+            28|28|0
+            the six reasons a view is not writable:
+            DETAIL:  Views that do not select from a single table or view are not automatically updatable.
+            DETAIL:  Views containing GROUP BY are not automatically updatable.
+            DETAIL:  Views containing DISTINCT are not automatically updatable.
+            DETAIL:  Views containing UNION, INTERSECT, or EXCEPT are not automatically updatable.
+            DETAIL:  Views that return window functions are not automatically updatable.
+            DETAIL:  Views that do not select from a single table or view are not automatically updatable.
+            the other two events:
+            HINT:  To enable updating the view, provide an INSTEAD OF UPDATE trigger or an unconditional ON UPDATE DO INSTEAD rule.
+            HINT:  To enable deleting from the view, provide an INSTEAD OF DELETE trigger or an unconditional ON DELETE DO INSTEAD rule.
+        - name: "The trigger that replaces the write"
+          run: cd /home/learner/lab/exam-tr/three && test -s instead.txt && cat instead.txt
+          expect: |
+            the catalogue row of the first one:
+            v_t1|69|1|0|4|64
+            CREATE TRIGGER v_t1 INSTEAD OF INSERT ON public.v_joined FOR EACH ROW EXECUTE FUNCTION v_ins()
+            the five writing columns now:
+            v_joined|NO|NO|NO|NO|YES
+            0|8
+            the insert that now works:
+            INSERT 0 1
+            1|shim|1
+            2|clip|2
+            3|peg|103
+            1|red
+            2|blue
+            103|green
+            one trigger covering three events:
+            v_t2|93|1|4|8|16|64
+            CREATE TRIGGER v_t2 INSTEAD OF INSERT OR DELETE OR UPDATE ON public.v_joined FOR EACH ROW EXECUTE FUNCTION v_all()
+            28
+            INSERT 0 1
+            UPDATE 1
+            DELETE 1
+            3|4
+        - name: "What the client is told, and the refusals"
+          run: cd /home/learner/lab/exam-tr/three && test -s returned.txt && cat returned.txt
+          expect: |
+            what a returning clause gives back:
+             id |          name           |         label         
+            ----+-------------------------+-----------------------
+              5 | something else entirely | a label nobody stored
+            (1 row)
+
+            INSERT 0 1
+            what was actually stored:
+            5|BOLT|1
+            and a body that returns null:
+            INSERT 0 0
+            exit 0
+            UPDATE 0
+            exit 0
+            DELETE 0
+            exit 0
+             id 
+            ----
+            (0 rows)
+
+            INSERT 0 0
+            4
+            four refusals:
+            ERROR:  INSTEAD OF triggers must be FOR EACH ROW
+            exit 1
+            ERROR:  INSTEAD OF triggers cannot have WHEN conditions
+            exit 1
+            ERROR:  INSTEAD OF triggers cannot have column lists
+            exit 1
+            ERROR:  "v_joined" is a view
+            DETAIL:  Views cannot have TRUNCATE triggers.
+            exit 1
+        - name: "An audit table from one function"
+          run: cd /home/learner/lab/exam-tr/three && test -s audit.txt && cat audit.txt
+          expect: |
+            one function for any table:
+            id,txid,usr,rel,op,old_row,new_row,diff,at_txn,at_stmt,at_wall
+            v_audit|0
+            v_l1|v_small|29|0
+            v_l2|v_wide|29|0
+            the diff of an update that changed two fields:
+            {
+                "a": "A",
+                "c": 9
+            }
+            an update that changed nothing:
+            UPDATE 1
+            t|t
+            UPDATE 0
+            1
+            the three clocks over one transaction of three statements:
+            3|1|1|3|3|t
+            and a transaction that rolled back:
+            3|4
+            the write a row trigger never sees:
+            TRUNCATE TABLE
+            exit 0
+            3|0
+            making the log append only:
+            v_g1|58|0|2|8|16|32
+            ERROR:  the log is append only
+            CONTEXT:  PL/pgSQL function v_guard() line 3 at RAISE
+            exit 1
+            ERROR:  the log is append only
+            CONTEXT:  PL/pgSQL function v_guard() line 3 at RAISE
+            exit 1
+            ERROR:  the log is append only
+            CONTEXT:  PL/pgSQL function v_guard() line 3 at RAISE
+            exit 1
+            3
+      solution: |
+        cd /home/learner/lab/exam-tr/three
+        rm -f writable.txt instead.txt returned.txt audit.txt
+        psql -q -c "drop view if exists v_flat, v_joined, v_counted, v_distinct, v_unioned, v_ranked, v_series cascade" 2>/dev/null
+        psql -q -c "drop table if exists v_part, v_bin, v_log, v_small, v_wide cascade" 2>/dev/null
+        psql -q -c "drop function if exists v_ins(), v_lie(), v_all(), v_null(), v_audit(), v_guard(), v_rows(int) cascade" 2>/dev/null
+        psql -q -c "create table v_bin (id int primary key, label text)"
+        psql -q -c "create table v_part (id int primary key, name text, bin_id int references v_bin(id))"
+        psql -q -c "insert into v_bin values (1, 'red'), (2, 'blue')"
+        psql -q -c "insert into v_part values (1, 'shim', 1), (2, 'clip', 2)"
+        psql -q -c "create view v_flat as select id, name, bin_id from v_part"
+        psql -q -c "create view v_joined as select p.id, p.name, b.label from v_part p join v_bin b on b.id = p.bin_id"
+        psql -q -c "create view v_counted as select bin_id, count(*) as n from v_part group by bin_id"
+        psql -q -c "create view v_distinct as select distinct bin_id from v_part"
+        psql -q -c "create view v_unioned as select id from v_part union select id from v_bin"
+        psql -q -c "create view v_ranked as select id, row_number() over (order by id) as rn from v_part"
+        psql -q -c "create view v_series as select g as id from generate_series(1, 3) g"
+        echo "the server's own views by writability:" > writable.txt
+        psql -tA -F '|' -c "select is_insertable_into, is_updatable, count(*) as n from information_schema.views where table_schema in ('pg_catalog', 'information_schema') group by 1, 2 order by 1" >> writable.txt
+        psql -tA -F '|' -c "select table_schema, table_name from information_schema.views where table_schema in ('pg_catalog', 'information_schema') and is_insertable_into = 'YES' order by 2" >> writable.txt
+        echo "the five writing columns of three views:" >> writable.txt
+        psql -tA -F '|' -c "select table_name, is_updatable, is_insertable_into, is_trigger_updatable, is_trigger_deletable, is_trigger_insertable_into from information_schema.views where table_schema = 'public' and table_name in ('v_flat', 'v_joined', 'v_counted') order by 1" >> writable.txt
+        echo "the bit field for a table and both views:" >> writable.txt
+        psql -tA -F '|' -c "select pg_relation_is_updatable('v_part'::regclass, true) as base_table, pg_relation_is_updatable('v_flat'::regclass, true) as plain_view, pg_relation_is_updatable('v_joined'::regclass, true) as join_view" >> writable.txt
+        echo "the six reasons a view is not writable:" >> writable.txt
+        for V in v_joined v_counted v_distinct v_unioned v_ranked v_series; do psql -c "insert into $V values (99)" 2>&1 | grep "^DETAIL" >> writable.txt; done
+        echo "the other two events:" >> writable.txt
+        psql -c "update v_joined set name = 'x'" 2>&1 | grep "^HINT" >> writable.txt
+        psql -c "delete from v_joined" 2>&1 | grep "^HINT" >> writable.txt
+        cat > b3.sql <<'B4EOF'
+        create function v_ins() returns trigger language plpgsql as $$
+        begin
+          insert into v_bin (id, label) values (new.id + 100, new.label)
+            on conflict (id) do nothing;
+          insert into v_part (id, name, bin_id) values (new.id, new.name, new.id + 100);
+          return new;
+        end;
+        $$;
+        create function v_lie() returns trigger language plpgsql as $$
+        begin
+          insert into v_part (id, name, bin_id) values (new.id, upper(new.name), 1);
+          new.name := 'something else entirely';
+          new.label := 'a label nobody stored';
+          return new;
+        end;
+        $$;
+        create function v_all() returns trigger language plpgsql as $$
+        begin
+          if tg_op = 'INSERT' then
+            insert into v_bin (id, label) values (new.id + 100, new.label) on conflict (id) do nothing;
+            insert into v_part (id, name, bin_id) values (new.id, new.name, new.id + 100);
+            return new;
+          elsif tg_op = 'UPDATE' then
+            update v_part set name = new.name where id = old.id;
+            update v_bin set label = new.label where id = (select bin_id from v_part where id = old.id);
+            return new;
+          else
+            delete from v_part where id = old.id;
+            return old;
+          end if;
+        end;
+        $$;
+        create function v_null() returns trigger language plpgsql as $$
+        begin
+          return null;
+        end;
+        $$;
+        create function v_audit() returns trigger language plpgsql as $$
+        declare o jsonb; n jsonb; d jsonb;
+        begin
+          o := case when tg_op <> 'INSERT' then to_jsonb(old) end;
+          n := case when tg_op <> 'DELETE' then to_jsonb(new) end;
+          if o is not null and n is not null then
+            select jsonb_object_agg(k, val) into d from jsonb_each(n) as e(k, val)
+              where o -> k is distinct from val;
+          end if;
+          insert into v_log (txid, usr, rel, op, old_row, new_row, diff, at_txn, at_stmt, at_wall)
+            values (txid_current(), session_user, tg_relid::regclass::text, tg_op, o, n, d,
+                    now(), statement_timestamp(), clock_timestamp());
+          return null;
+        end;
+        $$;
+        create function v_guard() returns trigger language plpgsql as $$
+        begin
+          raise exception 'the log is append only';
+        end;
+        $$;
+        B4EOF
+        psql -q -f b3.sql
+        psql -q -c "create trigger v_t1 instead of insert on v_joined for each row execute function v_ins()"
+        echo "the catalogue row of the first one:" > instead.txt
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit, (tgtype & 2) as before_bit, (tgtype & 4) as insert_bit, (tgtype & 64) as instead_bit from pg_trigger where tgname = 'v_t1'" >> instead.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'v_t1'" >> instead.txt
+        echo "the five writing columns now:" >> instead.txt
+        psql -tA -F '|' -c "select table_name, is_updatable, is_insertable_into, is_trigger_updatable, is_trigger_deletable, is_trigger_insertable_into from information_schema.views where table_schema = 'public' and table_name = 'v_joined'" >> instead.txt
+        psql -tA -F '|' -c "select pg_relation_is_updatable('v_joined'::regclass, false) as triggers_ignored, pg_relation_is_updatable('v_joined'::regclass, true) as triggers_counted" >> instead.txt
+        echo "the insert that now works:" >> instead.txt
+        psql -c "insert into v_joined values (3, 'peg', 'green')" >> instead.txt 2>&1
+        psql -tA -F '|' -c "select id, name, bin_id from v_part order by id" >> instead.txt
+        psql -tA -F '|' -c "select id, label from v_bin order by id" >> instead.txt
+        psql -q -c "drop trigger v_t1 on v_joined"
+        psql -q -c "create trigger v_t2 instead of insert or update or delete on v_joined for each row execute function v_all()"
+        echo "one trigger covering three events:" >> instead.txt
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit, (tgtype & 4) as insert_bit, (tgtype & 8) as delete_bit, (tgtype & 16) as update_bit, (tgtype & 64) as instead_bit from pg_trigger where tgname = 'v_t2'" >> instead.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'v_t2'" >> instead.txt
+        psql -tA -c "select pg_relation_is_updatable('v_joined'::regclass, true) as bit_field" >> instead.txt
+        psql -c "insert into v_joined values (4, 'nut', 'gold')" >> instead.txt 2>&1
+        psql -c "update v_joined set name = 'nutty', label = 'bronze' where id = 4" >> instead.txt 2>&1
+        psql -c "delete from v_joined where id = 4" >> instead.txt 2>&1
+        psql -tA -F '|' -c "select (select count(*) from v_part) as parts, (select count(*) from v_bin) as bins" >> instead.txt
+        echo "what a returning clause gives back:" > returned.txt
+        psql -q -c "drop trigger v_t2 on v_joined"
+        psql -q -c "create trigger v_t3 instead of insert on v_joined for each row execute function v_lie()"
+        psql -c "insert into v_joined values (5, 'bolt', 'grey') returning id, name, label" >> returned.txt 2>&1
+        echo "what was actually stored:" >> returned.txt
+        psql -tA -F '|' -c "select id, name, bin_id from v_part where id = 5" >> returned.txt
+        echo "and a body that returns null:" >> returned.txt
+        psql -q -c "drop trigger v_t3 on v_joined"
+        psql -q -c "create trigger v_t4 instead of insert or update or delete on v_joined for each row execute function v_null()"
+        psql -c "insert into v_joined values (6, 'cog', 'white')" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "update v_joined set name = 'z' where id = 1" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "delete from v_joined where id = 1" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "insert into v_joined values (7, 'pin', 'black') returning id" >> returned.txt 2>&1
+        psql -tA -c "select count(*) as rows_in_the_base_table from v_part" >> returned.txt
+        echo "four refusals:" >> returned.txt
+        psql -c "create trigger v_y1 instead of insert on v_joined for each statement execute function v_null()" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "create trigger v_y2 instead of insert on v_joined for each row when (new.id > 0) execute function v_null()" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "create trigger v_y3 instead of update of name on v_joined for each row execute function v_null()" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -c "create trigger v_y4 instead of truncate on v_joined for each row execute function v_null()" >> returned.txt 2>&1
+        echo "exit $?" >> returned.txt
+        psql -q -c "create table v_log (id int generated always as identity, txid bigint, usr text, rel text, op text, old_row jsonb, new_row jsonb, diff jsonb, at_txn timestamptz, at_stmt timestamptz, at_wall timestamptz)"
+        psql -q -c "create table v_small (id int primary key, note text)"
+        psql -q -c "create table v_wide (id int primary key, a text, b text, c int)"
+        psql -q -c "create trigger v_l1 after insert or update or delete on v_small for each row execute function v_audit()"
+        psql -q -c "create trigger v_l2 after insert or update or delete on v_wide for each row execute function v_audit()"
+        echo "one function for any table:" > audit.txt
+        psql -tA -c "select string_agg(attname, ',' order by attnum) from pg_attribute where attrelid = 'v_log'::regclass and attnum > 0" >> audit.txt
+        psql -tA -F '|' -c "select proname, pronargs from pg_proc where proname = 'v_audit'" >> audit.txt
+        psql -tA -F '|' -c "select tgname, tgrelid::regclass::text as on_table, tgtype, tgnargs from pg_trigger where tgname in ('v_l1', 'v_l2') order by tgname" >> audit.txt
+        psql -q -c "insert into v_small values (1, 'first')" -c "insert into v_wide values (1, 'a', 'b', 7)" > /dev/null
+        echo "the diff of an update that changed two fields:" >> audit.txt
+        psql -q -c "update v_wide set a = 'A', c = 9 where id = 1" > /dev/null
+        psql -tA -c "select jsonb_pretty(diff) from v_log where rel = 'v_wide' and op = 'UPDATE'" >> audit.txt
+        echo "an update that changed nothing:" >> audit.txt
+        psql -c "update v_small set note = note where id = 1" >> audit.txt 2>&1
+        psql -tA -F '|' -c "select old_row = new_row as documents_equal, diff is null as diff_empty from v_log where rel = 'v_small' and op = 'UPDATE'" >> audit.txt
+        psql -q -c "create trigger v_l0 before update on v_small for each row execute function suppress_redundant_updates_trigger()"
+        psql -c "update v_small set note = note where id = 1" >> audit.txt 2>&1
+        psql -tA -c "select count(*) as update_rows_in_the_log from v_log where rel = 'v_small' and op = 'UPDATE'" >> audit.txt
+        echo "the three clocks over one transaction of three statements:" >> audit.txt
+        psql -q -c "truncate v_log" > /dev/null
+        psql -q -c "begin" -c "insert into v_small values (2, 'a')" -c "insert into v_small values (3, 'b')" -c "insert into v_small values (4, 'c')" -c "commit" > /dev/null
+        psql -tA -F '|' -c "select count(*) as rows_logged, count(distinct txid) as transactions, count(distinct at_txn) as transaction_times, count(distinct at_stmt) as statement_times, count(distinct at_wall) as wall_times, bool_and(at_wall >= at_stmt) as wall_never_earlier from v_log" >> audit.txt
+        echo "and a transaction that rolled back:" >> audit.txt
+        psql -q -c "begin" -c "insert into v_small values (5, 'd')" -c "rollback" > /dev/null
+        psql -tA -F '|' -c "select (select count(*) from v_log) as log_rows, (select count(*) from v_small) as base_rows" >> audit.txt
+        echo "the write a row trigger never sees:" >> audit.txt
+        psql -c "truncate v_small" >> audit.txt 2>&1
+        echo "exit $?" >> audit.txt
+        psql -tA -F '|' -c "select (select count(*) from v_log) as log_rows, (select count(*) from v_small) as base_rows" >> audit.txt
+        echo "making the log append only:" >> audit.txt
+        psql -q -c "create trigger v_g1 before delete or update or truncate on v_log for each statement execute function v_guard()"
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit, (tgtype & 2) as before_bit, (tgtype & 8) as delete_bit, (tgtype & 16) as update_bit, (tgtype & 32) as truncate_bit from pg_trigger where tgname = 'v_g1'" >> audit.txt
+        psql -c "delete from v_log" >> audit.txt 2>&1
+        echo "exit $?" >> audit.txt
+        psql -c "update v_log set op = 'x'" >> audit.txt 2>&1
+        echo "exit $?" >> audit.txt
+        psql -c "truncate v_log" >> audit.txt 2>&1
+        echo "exit $?" >> audit.txt
+        psql -tA -c "select count(*) as log_rows_left from v_log" >> audit.txt
+
+    - id: p-tr-rule
+      title: A constraint trigger, what it costs and what to declare instead
+      goal: |
+        Work in `/home/learner/lab/exam-tr/four`. Nothing is built for you.
+
+        Build a balancing table `w_acct` of two rows summing to zero, a team table and a member table joined by a cascading foreign key, a log, a partitioned table with two partitions, a parent and child pair, a source table of a thousand rows and a second of fifty, a booking table with a range column, a sale table with a summary view, and three tables that mention one column in three different ways. Name every routine with a `w_` or `x_` prefix, drop anything left from an earlier run, and keep each body in a file. The course MySQL server and a SQLite file are used for the last two readings.
+
+        Record in `deferral.txt` the error and exit status a check constraint holding a subquery meets, then the two catalogue rows of an immediate constraint trigger giving the type column with three of its bits and both deferral flags and the constraint letter, the definition read back, the constraint count after the trigger is dropped, the same two rows for a deferred one with its definition, what the two standard views say about it, then the error and exit status of six refusals, which are four the grammar gives and one a plain trigger meets asking to be deferrable and one set constraints gives for a name it cannot find.
+
+        Record in `rule.txt` the notices one transaction of two inserts raises against a deferred trigger and a not deferrable one and a plain after row trigger, then where the error arrives for the first two with their exit statuses and the same failure read as its error code alone, then the catalogue row of a deferrable but immediate trigger with the error it gives straight away and the two transactions that commit once it is deferred and the error when the verdict is asked for early, then the error and status of three refusals and the rows and total at the end, then the notice a queued row raises after the row was deleted again and the notice and stored row when the row was changed after it arrived, then the definition of a trigger with a condition with the two transactions that show when the condition is read and the row after a rolled back savepoint.
+
+        Record in `cost.txt` the call count a thousand rows leave, the log count inside the transaction and after the commit for a deferred trigger and for the same one not deferrable, the three catalogue rows a constraint trigger on a partitioned parent leaves with the notices a write to the parent and to a partition raise and the rows in the parent, then the four internal triggers of one foreign key with the per run identifier stripped from their names, the constraint rows of a plain reference and a deferred one, the transaction that inserts the child before the parent, and the orphan refused at commit with its detail line and exit status and the rows left.
+
+        Record in `declared.txt` the catalogue mark of a generated column with its expression and both refusals a supplied value meets, the two stamped rows of a default beside a trigger with the catalogue counts, the refusal an overlapping range meets and the tag of the adjacent one with the constraint letters, the internal triggers of a cascading delete with the rows after one, the summary a view gives with its trigger count, the dependency rows three ways of mentioning a column leave with the two refused drops and the one that succeeds and the write that fails afterwards, the line a data only dump sets before it loads anything with the failed restore and its context and the counts, then the successful restore and the doubled log and the two statements the flag emits with the counts after it.
+      folder: /home/learner/lab/exam-tr/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-tr/four
+        rm -f /home/learner/lab/exam-tr/four/deferral.txt /home/learner/lab/exam-tr/four/rule.txt /home/learner/lab/exam-tr/four/cost.txt /home/learner/lab/exam-tr/four/declared.txt
+      hints:
+        - 'A constraint trigger is after and row level and nothing else, so four of the six refusals are syntax errors rather than server messages.'
+        - 'The queued event carries the row as the statement saw it while the body queries the table as it is at commit, so read both to tell them apart.'
+        - 'An internal trigger name ends in a per run object identifier, so strip the trailing number before writing it down.'
+        - 'An exclusion constraint needs an operator class the lab does not have for an integer column, so declare the overlap rule on a range column instead.'
+      checks:
+        - name: "The two faces of a constraint trigger"
+          run: cd /home/learner/lab/exam-tr/four && test -s deferral.txt && cat deferral.txt
+          expect: |
+            what a check constraint cannot say:
+            ERROR:  cannot use subquery in check constraint
+            exit 1
+            the two catalogue rows of an immediate one:
+            w_ci|5|1|0|f|f|t
+            w_ci|t|f|f|w_acct
+            CREATE CONSTRAINT TRIGGER w_ci AFTER INSERT ON public.w_acct NOT DEFERRABLE INITIALLY IMMEDIATE FOR EACH ROW EXECUTE FUNCTION w_bal()
+            0
+            and of a deferred one:
+            w_cd|t|t
+            w_cd|t|t
+            CREATE CONSTRAINT TRIGGER w_cd AFTER INSERT ON public.w_acct DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION w_bal()
+            what the two standard views say about it:
+            0
+            w_cd|INSERT|ROW|AFTER
+            six refusals:
+            ERROR:  syntax error at or near "statement"
+            LINE 1: ...aint trigger w_x1 after insert on w_acct for each statement ...
+                                                                         ^
+            exit 1
+            ERROR:  syntax error at or near "before"
+            LINE 1: create constraint trigger w_x2 before insert on w_acct for e...
+                                                   ^
+            exit 1
+            ERROR:  syntax error at or near "instead"
+            LINE 1: create constraint trigger w_x3 instead of insert on w_acct f...
+                                                   ^
+            exit 1
+            ERROR:  syntax error at or near "referencing"
+            LINE 1: ...te constraint trigger w_x4 after insert on w_acct referencin...
+                                                                         ^
+            exit 1
+            ERROR:  syntax error at or near "deferrable"
+            LINE 1: create trigger w_x5 after insert on w_acct deferrable initia...
+                                                               ^
+            exit 1
+            BEGIN
+            ERROR:  constraint "w_plain" does not exist
+            ROLLBACK
+            exit 0
+        - name: "When it runs, and the rule it carries"
+          run: cd /home/learner/lab/exam-tr/four && test -s rule.txt && cat rule.txt
+          expect: |
+            one transaction of two inserts against three triggers:
+            NOTICE:  4 rows summing to 0
+            NOTICE:  4 rows summing to 0
+            NOTICE:  5 rows summing to 50
+            NOTICE:  6 rows summing to 0
+            NOTICE:  7 rows summing to 50
+            NOTICE:  8 rows summing to 0
+            where the error arrives:
+            BEGIN
+            INSERT 0 1
+            ERROR:  the accounts do not balance
+            CONTEXT:  PL/pgSQL function w_zero() line 4 at RAISE
+            exit 1
+            BEGIN
+            ERROR:  the accounts do not balance
+            CONTEXT:  PL/pgSQL function w_zero() line 4 at RAISE
+            ROLLBACK
+            exit 0
+            changing your mind for one transaction:
+            w_f1|t|f
+            ERROR:  the accounts do not balance
+            CONTEXT:  PL/pgSQL function w_zero() line 4 at RAISE
+            exit 1
+            BEGIN
+            SET CONSTRAINTS
+            INSERT 0 1
+            INSERT 0 1
+            COMMIT
+            exit 0
+            BEGIN
+            SET CONSTRAINTS
+            INSERT 0 1
+            INSERT 0 1
+            COMMIT
+            exit 0
+            BEGIN
+            SET CONSTRAINTS
+            INSERT 0 1
+            ERROR:  the accounts do not balance
+            CONTEXT:  PL/pgSQL function w_zero() line 4 at RAISE
+            exit 1
+            three refusals:
+            BEGIN
+            ERROR:  constraint "w_nd" is not deferrable
+            ROLLBACK
+            exit 0
+            WARNING:  SET CONSTRAINTS can only be used in transaction blocks
+            SET CONSTRAINTS
+            exit 0
+            ERROR:  constraint "w_nd" of relation "w_acct" is not a foreign key constraint
+            exit 1
+            12|0
+            the row is history and the query is the present:
+            NOTICE:  the event carried 7, the table holds no row at all
+            NOTICE:  the event carried 9, the table holds 0
+            21|0
+            when the condition is read, and what a savepoint discards:
+            CREATE CONSTRAINT TRIGGER w_h1 AFTER UPDATE ON public.w_acct DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN ((old.balance <> (0)::numeric)) EXECUTE FUNCTION w_hist()
+            NOTICE:  the event carried 0, the table holds 0
+            23|0
+        - name: "What the deferral costs, and a foreign key"
+          run: cd /home/learner/lab/exam-tr/four && test -s cost.txt && cat cost.txt
+          expect: |
+            a thousand rows through a deferred trigger:
+            x_count|1000
+            the queue read inside the transaction and after it:
+            BEGIN
+            INSERT 0 1000
+             log_rows_inside 
+            -----------------
+                           0
+            (1 row)
+
+            COMMIT
+            1000
+            BEGIN
+            INSERT 0 1000
+             log_rows_inside 
+            -----------------
+                        1000
+            (1 row)
+
+            COMMIT
+            1000
+            a constraint trigger on a partitioned table:
+            x_part|f|f
+            x_part_a|f|f
+            x_part_b|f|f
+            NOTICE:  a row reached x_part_a through x_p1
+            NOTICE:  a row reached x_part_b through x_p1
+            2
+            the triggers one foreign key leaves behind:
+            RI_ConstraintTrigger_c|t|5|f|f|x_child
+            RI_ConstraintTrigger_c|t|17|f|f|x_child
+            RI_ConstraintTrigger_a|t|9|f|f|x_parent
+            RI_ConstraintTrigger_a|t|17|f|f|x_parent
+            x_child_parent_id_fkey|f|f|f
+            x_dchild_parent_id_fkey|f|t|t
+            a child inserted before its parent:
+            BEGIN
+            INSERT 0 1
+            INSERT 0 1
+            COMMIT
+            exit 0
+            BEGIN
+            INSERT 0 1
+            ERROR:  insert or update on table "x_dchild" violates foreign key constraint "x_dchild_parent_id_fkey"
+            DETAIL:  Key (parent_id)=(77) is not present in table "x_dparent".
+            exit 1
+            1|1
+        - name: "The declarations that replace it"
+          run: cd /home/learner/lab/exam-tr/four && test -s declared.txt && cat declared.txt
+          expect: |
+            a computed column:
+            id||
+            qty||
+            price||
+            total|s|((qty)::numeric * price)
+            ERROR:  cannot insert a non-DEFAULT value into column "total"
+            DETAIL:  Column "total" is a generated column.
+            exit 1
+            ERROR:  column "total" can only be updated to DEFAULT
+            DETAIL:  Column "total" is a generated column.
+            exit 1
+            a timestamp, declared and triggered:
+            t|t
+            made_at|now()
+            1|0
+            an overlap rule:
+            ERROR:  conflicting key value violates exclusion constraint "x_book_during_excl"
+            DETAIL:  Key (during)=([11,13)) conflicts with existing key (during)=([10,12)).
+            exit 1
+            INSERT 0 1
+            exit 0
+            x_book_during_excl|x
+            x_book_during_not_null|n
+            x_book_id_not_null|n
+            x_book_pkey|p
+            a cascading delete and a summary:
+            DELETE 1
+            1|1
+            north|2|35
+            south|1|7
+            0
+            which triggers depend on the column:
+            x_c1|x_t3|going
+            x_c2|x_t4|going
+            ERROR:  cannot drop column going of table x_c1 because other objects depend on it
+            DETAIL:  trigger x_t3 on table x_c1 depends on column going of table x_c1
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            exit 1
+            ERROR:  cannot drop column going of table x_c2 because other objects depend on it
+            DETAIL:  trigger x_t4 on table x_c2 depends on column going of table x_c2
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            exit 1
+            ALTER TABLE
+            exit 0
+            ERROR:  record "new" has no field "going"
+            CONTEXT:  PL/pgSQL expression "new.going"
+            PL/pgSQL function x_reads() line 3 at RAISE
+            exit 1
+            what a data only dump sets before it loads anything:
+            16:SELECT pg_catalog.set_config('search_path', '', false);
+            ERROR:  relation "x_alog" does not exist
+            0|0
+            with the table named in full, loaded once and then twice:
+            0
+            50|50
+            50|100
+            and the flag that stops it:
+            ALTER TABLE public.x_src DISABLE TRIGGER ALL;
+            ALTER TABLE public.x_src ENABLE TRIGGER ALL;
+            50|0
+      solution: |
+        cd /home/learner/lab/exam-tr/four
+        rm -f deferral.txt rule.txt
+        psql -q -c "drop view if exists w_v cascade" 2>/dev/null
+        psql -q -c "drop table if exists w_acct, w_team, w_member, w_log cascade" 2>/dev/null
+        psql -q -c "drop function if exists w_bal(), w_zero(), w_hist(), w_rule() cascade" 2>/dev/null
+        psql -q -c "create table w_acct (id int primary key, balance numeric not null)"
+        psql -q -c "insert into w_acct values (1, 50), (2, -50)"
+        psql -q -c "create view w_v as select id, balance from w_acct"
+        psql -q -c "create table w_log (id int generated always as identity, note text)"
+        cat > b4.sql <<'B5EOF'
+        create function w_bal() returns trigger language plpgsql as $$
+        begin
+          raise notice '% rows summing to %', (select count(*) from w_acct), (select sum(balance) from w_acct);
+          return null;
+        end;
+        $$;
+        create function w_zero() returns trigger language plpgsql as $$
+        begin
+          if (select sum(balance) from w_acct) <> 0 then
+            raise exception 'the accounts do not balance';
+          end if;
+          return null;
+        end;
+        $$;
+        create function w_hist() returns trigger language plpgsql as $$
+        begin
+          raise notice 'the event carried %, the table holds %', new.balance,
+            coalesce((select balance::text from w_acct where id = new.id), 'no row at all');
+          return null;
+        end;
+        $$;
+        B5EOF
+        psql -q -f b4.sql
+        echo "what a check constraint cannot say:" > deferral.txt
+        psql -c "alter table w_acct add constraint w_sum check ((select sum(balance) from w_acct) = 0)" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -q -c "create constraint trigger w_ci after insert on w_acct for each row execute function w_bal()"
+        echo "the two catalogue rows of an immediate one:" >> deferral.txt
+        psql -tA -F '|' -c "select tgname, tgtype, (tgtype & 1) as row_bit, (tgtype & 2) as before_bit, tgdeferrable, tginitdeferred, tgconstraint <> 0 as has_a_constraint from pg_trigger where tgname = 'w_ci'" >> deferral.txt
+        psql -tA -F '|' -c "select conname, contype, condeferrable, condeferred, conrelid::regclass::text as on_table from pg_constraint where conname = 'w_ci'" >> deferral.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'w_ci'" >> deferral.txt
+        psql -q -c "drop trigger w_ci on w_acct"
+        psql -tA -c "select count(*) as constraints_named_after_it from pg_constraint where conname = 'w_ci'" >> deferral.txt
+        echo "and of a deferred one:" >> deferral.txt
+        psql -q -c "create constraint trigger w_cd after insert on w_acct deferrable initially deferred for each row execute function w_bal()"
+        psql -tA -F '|' -c "select tgname, tgdeferrable, tginitdeferred from pg_trigger where tgname = 'w_cd'" >> deferral.txt
+        psql -tA -F '|' -c "select conname, condeferrable, condeferred from pg_constraint where conname = 'w_cd'" >> deferral.txt
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'w_cd'" >> deferral.txt
+        echo "what the two standard views say about it:" >> deferral.txt
+        psql -tA -F '|' -c "select count(*) as rows_in_the_constraint_view from information_schema.table_constraints where constraint_name = 'w_cd'" >> deferral.txt
+        psql -tA -F '|' -c "select trigger_name, event_manipulation, action_orientation, action_timing from information_schema.triggers where trigger_name = 'w_cd' order by event_manipulation" >> deferral.txt
+        echo "six refusals:" >> deferral.txt
+        psql -c "create constraint trigger w_x1 after insert on w_acct for each statement execute function w_bal()" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -c "create constraint trigger w_x2 before insert on w_acct for each row execute function w_bal()" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -c "create constraint trigger w_x3 instead of insert on w_acct for each row execute function w_bal()" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -c "create constraint trigger w_x4 after insert on w_acct referencing new table as inserted for each row execute function w_bal()" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -c "create trigger w_x5 after insert on w_acct deferrable initially deferred for each row execute function w_bal()" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -q -c "create trigger w_plain after insert on w_acct for each row execute function w_bal()"
+        psql -c "begin" -c "set constraints w_plain deferred" -c "rollback" >> deferral.txt 2>&1
+        echo "exit $?" >> deferral.txt
+        psql -q -c "drop trigger w_plain on w_acct"
+        psql -q -c "drop trigger w_cd on w_acct"
+        echo "one transaction of two inserts against three triggers:" > rule.txt
+        psql -q -c "create constraint trigger w_d1 after insert on w_acct deferrable initially deferred for each row execute function w_bal()"
+        psql -c "begin" -c "insert into w_acct values (3, 50)" -c "insert into w_acct values (4, -50)" -c "commit" > /dev/null 2>> rule.txt
+        psql -q -c "drop trigger w_d1 on w_acct"
+        psql -q -c "create constraint trigger w_d2 after insert on w_acct for each row execute function w_bal()"
+        psql -c "begin" -c "insert into w_acct values (5, 50)" -c "insert into w_acct values (6, -50)" -c "commit" > /dev/null 2>> rule.txt
+        psql -q -c "drop trigger w_d2 on w_acct"
+        psql -q -c "create trigger w_d3 after insert on w_acct for each row execute function w_bal()"
+        psql -c "begin" -c "insert into w_acct values (7, 50)" -c "insert into w_acct values (8, -50)" -c "commit" > /dev/null 2>> rule.txt
+        psql -q -c "drop trigger w_d3 on w_acct"
+        echo "where the error arrives:" >> rule.txt
+        psql -q -c "create constraint trigger w_e1 after insert on w_acct deferrable initially deferred for each row execute function w_zero()"
+        psql -c "begin" -c "insert into w_acct values (9, 1)" -c "commit" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -q -c "drop trigger w_e1 on w_acct"
+        psql -q -c "create constraint trigger w_e2 after insert on w_acct for each row execute function w_zero()"
+        psql -c "begin" -c "insert into w_acct values (10, 1)" -c "commit" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -q -c "drop trigger w_e2 on w_acct"
+        echo "changing your mind for one transaction:" >> rule.txt
+        psql -q -c "create constraint trigger w_f1 after insert on w_acct deferrable for each row execute function w_zero()"
+        psql -tA -F '|' -c "select tgname, tgdeferrable, tginitdeferred from pg_trigger where tgname = 'w_f1'" >> rule.txt
+        psql -c "insert into w_acct values (11, 1)" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -c "begin" -c "set constraints w_f1 deferred" -c "insert into w_acct values (11, 1)" -c "insert into w_acct values (12, -1)" -c "commit" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -c "begin" -c "set constraints all deferred" -c "insert into w_acct values (13, 1)" -c "insert into w_acct values (14, -1)" -c "commit" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -c "begin" -c "set constraints w_f1 deferred" -c "insert into w_acct values (15, 1)" -c "set constraints w_f1 immediate" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        echo "three refusals:" >> rule.txt
+        psql -q -c "create constraint trigger w_nd after insert on w_acct for each row execute function w_zero()"
+        psql -c "begin" -c "set constraints w_nd deferred" -c "rollback" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -c "set constraints w_f1 deferred" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -c "alter table w_acct alter constraint w_nd deferrable" >> rule.txt 2>&1
+        echo "exit $?" >> rule.txt
+        psql -q -c "drop trigger w_nd on w_acct" -c "drop trigger w_f1 on w_acct"
+        psql -tA -F '|' -c "select count(*) as rows_left, sum(balance) as total from w_acct" >> rule.txt
+        echo "the row is history and the query is the present:" >> rule.txt
+        psql -q -c "create constraint trigger w_g1 after insert on w_acct deferrable initially deferred for each row execute function w_hist()"
+        psql -c "begin" -c "insert into w_acct values (20, 7)" -c "delete from w_acct where id = 20" -c "commit" > /dev/null 2>> rule.txt
+        psql -c "begin" -c "insert into w_acct values (21, 9)" -c "update w_acct set balance = 0 where id = 21" -c "commit" > /dev/null 2>> rule.txt
+        psql -tA -F '|' -c "select id, balance from w_acct where id = 21" >> rule.txt
+        psql -q -c "drop trigger w_g1 on w_acct"
+        echo "when the condition is read, and what a savepoint discards:" >> rule.txt
+        psql -q -c "create constraint trigger w_h1 after update on w_acct deferrable initially deferred for each row when (old.balance <> 0) execute function w_hist()"
+        psql -tA -c "select pg_get_triggerdef(oid) from pg_trigger where tgname = 'w_h1'" >> rule.txt
+        psql -q -c "insert into w_acct values (22, 0), (23, 9)" > /dev/null
+        psql -c "begin" -c "update w_acct set balance = 9 where id = 22" -c "commit" > /dev/null 2>> rule.txt
+        psql -c "begin" -c "update w_acct set balance = 0 where id = 23" -c "commit" > /dev/null 2>> rule.txt
+        psql -c "begin" -c "savepoint s1" -c "update w_acct set balance = 1 where id = 23" -c "rollback to savepoint s1" -c "commit" > /dev/null 2>> rule.txt
+        psql -tA -F '|' -c "select id, balance from w_acct where id = 23" >> rule.txt
+        psql -q -c "drop trigger w_h1 on w_acct"
+        cd /home/learner/lab/exam-tr/four
+        rm -f cost.txt declared.txt
+        psql -q -c "drop view if exists x_sum cascade" 2>/dev/null
+        psql -q -c "drop table if exists x_many, x_log, x_part, x_child, x_parent, x_dchild, x_dparent, x_gen, x_stamp, x_stamp_d, x_book, x_pchild, x_pparent, x_sale, x_c1, x_c2, x_c3, x_src, x_alog cascade" 2>/dev/null
+        psql -q -c "drop function if exists x_count(), x_say(), x_quiet(), x_reads(), x_audit(), x_stamper() cascade" 2>/dev/null
+        psql -q -c "create table x_many (id int primary key, v int)"
+        psql -q -c "create table x_log (id int generated always as identity, v int)"
+        psql -q -c "create table x_part (id int, region text) partition by list (region)"
+        psql -q -c "create table x_part_a partition of x_part for values in ('north')"
+        psql -q -c "create table x_part_b partition of x_part for values in ('south')"
+        psql -q -c "create table x_parent (id int primary key)"
+        psql -q -c "create table x_child (id int primary key, parent_id int references x_parent(id))"
+        psql -q -c "create table x_dparent (id int primary key)"
+        psql -q -c "create table x_dchild (id int primary key, parent_id int references x_dparent(id) deferrable initially deferred)"
+        cat > b5.sql <<'B6EOF'
+        create function x_count() returns trigger language plpgsql as $$
+        begin
+          insert into x_log (v) values (new.v);
+          return null;
+        end;
+        $$;
+        create function x_say() returns trigger language plpgsql as $$
+        begin
+          raise notice 'a row reached % through %', tg_relid::regclass, tg_name;
+          return null;
+        end;
+        $$;
+        B6EOF
+        psql -q -f b5.sql
+        psql -q -c "select pg_stat_reset()" > /dev/null
+        psql -q -c "create constraint trigger x_t1 after insert on x_many deferrable initially deferred for each row execute function x_count()"
+        echo "a thousand rows through a deferred trigger:" > cost.txt
+        psql -q -c "set track_functions = 'all'" -c "begin" -c "insert into x_many select g, g from generate_series(1, 1000) g" -c "commit" > /dev/null
+        psql -tA -F '|' -c "select funcname, calls from pg_stat_user_functions where schemaname = 'public' and funcname = 'x_count'" >> cost.txt
+        echo "the queue read inside the transaction and after it:" >> cost.txt
+        psql -q -c "truncate x_many, x_log" > /dev/null
+        psql -c "begin" -c "insert into x_many select g, g from generate_series(1, 1000) g" -c "select count(*) as log_rows_inside from x_log" -c "commit" >> cost.txt 2>&1
+        psql -tA -c "select count(*) as log_rows_after_the_commit from x_log" >> cost.txt
+        psql -q -c "drop trigger x_t1 on x_many"
+        psql -q -c "create constraint trigger x_t2 after insert on x_many for each row execute function x_count()"
+        psql -q -c "truncate x_many, x_log" > /dev/null
+        psql -c "begin" -c "insert into x_many select g, g from generate_series(1, 1000) g" -c "select count(*) as log_rows_inside from x_log" -c "commit" >> cost.txt 2>&1
+        psql -tA -c "select count(*) as log_rows_after_the_commit from x_log" >> cost.txt
+        psql -q -c "drop trigger x_t2 on x_many"
+        echo "a constraint trigger on a partitioned table:" >> cost.txt
+        psql -q -c "create constraint trigger x_p1 after insert on x_part for each row execute function x_say()"
+        psql -tA -F '|' -c "select tgrelid::regclass::text as on_table, tgisinternal, tgdeferrable from pg_trigger where tgname = 'x_p1' order by 1" >> cost.txt
+        psql -c "insert into x_part values (1, 'north')" > /dev/null 2>> cost.txt
+        psql -c "insert into x_part_b values (2, 'south')" > /dev/null 2>> cost.txt
+        psql -tA -c "select count(*) as rows_in_the_parent from x_part" >> cost.txt
+        echo "the triggers one foreign key leaves behind:" >> cost.txt
+        psql -tA -F '|' -c "select regexp_replace(tgname, '_[0-9]+$', '') as name, tgisinternal, tgtype, tgdeferrable, tginitdeferred, tgrelid::regclass::text as on_table from pg_trigger where tgconstraint in (select oid from pg_constraint where conname = 'x_child_parent_id_fkey') order by 6, tgtype" >> cost.txt
+        psql -tA -F '|' -c "select conname, contype, condeferrable, condeferred from pg_constraint where conname in ('x_child_parent_id_fkey', 'x_dchild_parent_id_fkey') order by 1" >> cost.txt
+        echo "a child inserted before its parent:" >> cost.txt
+        psql -c "begin" -c "insert into x_dchild values (1, 5)" -c "insert into x_dparent values (5)" -c "commit" >> cost.txt 2>&1
+        echo "exit $?" >> cost.txt
+        psql -c "begin" -c "insert into x_dchild values (2, 77)" -c "commit" >> cost.txt 2>&1
+        echo "exit $?" >> cost.txt
+        psql -tA -F '|' -c "select (select count(*) from x_dchild) as children, (select count(*) from x_dparent) as parents" >> cost.txt
+        psql -q -c "create table x_gen (id int primary key, qty int not null, price numeric not null, total numeric generated always as (qty * price) stored)"
+        psql -q -c "create table x_stamp (id int primary key, note text, made_at timestamptz)"
+        psql -q -c "create table x_stamp_d (id int primary key, note text, made_at timestamptz not null default now())"
+        psql -q -c "create table x_book (id int primary key, during int4range not null, exclude using gist (during with &&))"
+        psql -q -c "create table x_pparent (id int primary key, name text not null)"
+        psql -q -c "create table x_pchild (id int primary key, parent_id int not null references x_pparent(id) on delete cascade)"
+        psql -q -c "insert into x_pparent values (1, 'north'), (2, 'south')"
+        psql -q -c "insert into x_pchild values (1, 1), (2, 1), (3, 2)"
+        psql -q -c "create table x_sale (id int primary key, region text not null, amount numeric not null)"
+        psql -q -c "insert into x_sale values (1, 'north', 10), (2, 'north', 25), (3, 'south', 7)"
+        psql -q -c "create view x_sum as select region, count(*) as sales, sum(amount) as total from x_sale group by region"
+        psql -q -c "create table x_c1 (id int primary key, going int, staying text)"
+        psql -q -c "create table x_c2 (id int primary key, going int, staying text)"
+        psql -q -c "create table x_c3 (id int primary key, going int, staying text)"
+        psql -q -c "create table x_src (id int primary key, note text)"
+        psql -q -c "create table x_alog (id int generated always as identity, src_id int, note text)"
+        cat > b6.sql <<'B7EOF'
+        create function x_stamper() returns trigger language plpgsql as $$
+        begin
+          new.made_at := now();
+          return new;
+        end;
+        $$;
+        create function x_quiet() returns trigger language plpgsql as $$
+        begin
+          raise notice 'the trigger ran';
+          return new;
+        end;
+        $$;
+        create function x_reads() returns trigger language plpgsql as $$
+        begin
+          raise notice 'going was %', new.going;
+          return new;
+        end;
+        $$;
+        create function x_audit() returns trigger language plpgsql as $$
+        begin
+          insert into x_alog (src_id, note) values (new.id, new.note);
+          return new;
+        end;
+        $$;
+        B7EOF
+        psql -q -f b6.sql
+        echo "a computed column:" > declared.txt
+        psql -tA -F '|' -c "select attname, attgenerated, pg_get_expr(adbin, adrelid) as expr from pg_attribute a left join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where attrelid = 'x_gen'::regclass and attnum > 0 order by attnum" >> declared.txt
+        psql -q -c "insert into x_gen (id, qty, price) values (1, 5, 2)" > /dev/null
+        psql -c "insert into x_gen (id, qty, price, total) values (2, 2, 3, 99)" >> declared.txt 2>&1
+        echo "exit $?" >> declared.txt
+        psql -c "update x_gen set total = 5 where id = 1" >> declared.txt 2>&1
+        echo "exit $?" >> declared.txt
+        echo "a timestamp, declared and triggered:" >> declared.txt
+        psql -q -c "create trigger x_st before insert on x_stamp for each row execute function x_stamper()"
+        psql -q -c "insert into x_stamp (id, note) values (1, 'by a trigger')" -c "insert into x_stamp_d (id, note) values (1, 'by a default')" > /dev/null
+        psql -tA -F '|' -c "select (select made_at is not null from x_stamp where id = 1) as stamped_by_the_trigger, (select made_at is not null from x_stamp_d where id = 1) as stamped_by_the_default" >> declared.txt
+        psql -tA -F '|' -c "select attname, pg_get_expr(adbin, adrelid) as default_expr from pg_attribute a join pg_attrdef d on d.adrelid = a.attrelid and d.adnum = a.attnum where attrelid = 'x_stamp_d'::regclass" >> declared.txt
+        psql -tA -F '|' -c "select (select count(*) from pg_trigger where tgrelid = 'x_stamp'::regclass and not tgisinternal) as on_the_trigger_table, (select count(*) from pg_trigger where tgrelid = 'x_stamp_d'::regclass and not tgisinternal) as on_the_default_table" >> declared.txt
+        echo "an overlap rule:" >> declared.txt
+        psql -q -c "insert into x_book values (1, int4range(10, 12))" > /dev/null
+        psql -c "insert into x_book values (2, int4range(11, 13))" >> declared.txt 2>&1
+        echo "exit $?" >> declared.txt
+        psql -c "insert into x_book values (3, int4range(12, 14))" >> declared.txt 2>&1
+        echo "exit $?" >> declared.txt
+        psql -tA -F '|' -c "select conname, contype from pg_constraint where conrelid = 'x_book'::regclass order by 1" >> declared.txt
+        echo "a cascading delete and a summary:" >> declared.txt
+        psql -c "delete from x_pparent where id = 1" >> declared.txt 2>&1
+        psql -tA -F '|' -c "select (select count(*) from x_pparent) as parents, (select count(*) from x_pchild) as children" >> declared.txt
+        psql -tA -F '|' -c "select region, sales, total from x_sum order by region" >> declared.txt
+        psql -tA -c "select count(*) as triggers_on_the_table_behind_the_view from pg_trigger where tgrelid = 'x_sale'::regclass and not tgisinternal" >> declared.txt
+        psql -q -c "create trigger x_t3 after insert on x_c1 for each row when (new.going > 0) execute function x_quiet()"
+        psql -q -c "create trigger x_t4 after update of going on x_c2 for each row execute function x_quiet()"
+        psql -q -c "create trigger x_t5 before insert on x_c3 for each row execute function x_reads()"
+        echo "which triggers depend on the column:" >> declared.txt
+        psql -tA -F '|' -c "select c.relname, t.tgname, a.attname from pg_depend d join pg_trigger t on t.oid = d.objid join pg_class c on c.oid = t.tgrelid join pg_attribute a on a.attrelid = d.refobjid and a.attnum = d.refobjsubid where d.classid = 'pg_trigger'::regclass and d.refclassid = 'pg_class'::regclass and d.refobjsubid > 0 and c.relname in ('x_c1', 'x_c2', 'x_c3') order by 1" >> declared.txt
+        for T in x_c1 x_c2 x_c3; do psql -c "alter table $T drop column going" >> declared.txt 2>&1; echo "exit $?" >> declared.txt; done
+        psql -c "insert into x_c3 (id, staying) values (1, 'a')" >> declared.txt 2>&1
+        echo "exit $?" >> declared.txt
+        psql -q -c "create trigger x_t6 after insert on x_src for each row execute function x_audit()"
+        psql -q -c "insert into x_src select g, 'note ' || g from generate_series(1, 50) g" > /dev/null
+        pg_dump -a -t x_src > x_dump.sql
+        echo "what a data only dump sets before it loads anything:" >> declared.txt
+        grep -n search_path x_dump.sql >> declared.txt
+        psql -q -c "truncate x_src, x_alog" > /dev/null
+        psql -f x_dump.sql > x_out.txt 2>&1
+        grep -m 1 "ERROR:" x_out.txt | sed -E 's|^psql:[^ ]+ ||' >> declared.txt
+        psql -tA -F '|' -c "select (select count(*) from x_src) as source_rows, (select count(*) from x_alog) as log_rows" >> declared.txt
+        echo "with the table named in full, loaded once and then twice:" >> declared.txt
+        psql -q -c "create or replace function x_audit() returns trigger language plpgsql as 'begin insert into public.x_alog (src_id, note) values (new.id, new.note); return new; end'"
+        psql -f x_dump.sql > x_out.txt 2>&1
+        grep -c "ERROR:" x_out.txt >> declared.txt
+        psql -tA -F '|' -c "select (select count(*) from x_src) as source_rows, (select count(*) from x_alog) as log_rows" >> declared.txt
+        psql -q -c "truncate x_src" > /dev/null
+        psql -f x_dump.sql > x_out.txt 2>&1
+        psql -tA -F '|' -c "select (select count(*) from x_src) as source_rows, (select count(*) from x_alog) as log_rows" >> declared.txt
+        echo "and the flag that stops it:" >> declared.txt
+        pg_dump -a --disable-triggers -t x_src > x_dump2.sql
+        grep "TRIGGER ALL" x_dump2.sql >> declared.txt
+        psql -q -c "truncate x_src, x_alog" > /dev/null
+        psql -f x_dump2.sql > x_out.txt 2>&1
+        psql -tA -F '|' -c "select (select count(*) from x_src) as source_rows, (select count(*) from x_alog) as log_rows" >> declared.txt

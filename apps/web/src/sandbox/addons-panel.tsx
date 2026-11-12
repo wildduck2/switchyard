@@ -47,7 +47,7 @@ export function AddonsPanel() {
   const busy = s.sandbox.addons?.find((a) => a.state === "installing" || a.state === "removing")
   const title = (name: string) => p.addons.find((a) => a.name === name)?.title ?? name
   return (
-    <section aria-labelledby="addons-title" className="flex flex-col gap-4 rounded-xl border bg-card p-5">
+    <section aria-labelledby="addons-title" className="flex flex-col gap-4 rounded-2xl border bg-card p-6">
       <div className="flex flex-col gap-1">
         <h2 id="addons-title" className="font-semibold">
           Add-ons

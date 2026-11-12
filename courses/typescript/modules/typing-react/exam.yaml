@@ -1,0 +1,327 @@
+id: typing-react-exam
+title: "Exam: [[typing-react]]"
+intro: |
+  Six lessons on typing React with the declarations from `@types/react`. A
+  component is a function from a props object to an element: type the props
+  on the parameter, let the return infer as `JSX.Element`, and every JSX use
+  of the component is a checked call where a wrong or missing prop is a
+  compile error. `children` is just a prop typed `ReactNode`, so a leaf
+  component that never declares it rejects children, and `PropsWithChildren`
+  adds it when wrapping is intended. The hooks carry their own types: the
+  compiler infers `useState`'s tuple from the initial value and needs a type
+  argument only when that value is too narrow, `useRef` is nullable until it
+  attaches, and `useReducer` with a discriminated-union action turns a
+  malformed `dispatch` into an error. A custom hook is typed by what it
+  returns, with `as const` keeping a returned pair a fixed tuple; a context
+  typed `T | null` and read through a wrapper that throws on `null` hands the
+  rest of the app a non-null value. A generic component infers its type
+  parameter from a prop, with the `<T,>` trailing comma the only wrinkle a
+  `.tsx` file adds. And React's handlers get synthetic events —
+  `ChangeEvent`, `FormEvent`, `MouseEvent` over their element — inferred for
+  an inline handler and annotated for an extracted one.
+
+  The questions check that you can predict an inferred type, read the error a
+  wrong prop or action or handler gives, and name the right event type. The
+  practical gives you a sandbox: build a small typed React module that puts
+  props, hooks, a generic list and a typed event handler together.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-tr-component-shape
+    question: "To the type system, what is a React function component?"
+    options:
+      - text: "A function that takes one argument — the props object — and returns an element"
+        correct: true
+      - "A class with a `render` method"
+      - "A function that returns a string of HTML"
+      - "A special type with no ordinary function signature"
+    explain: "A function component is an ordinary function from props to an element. Type the props parameter and the whole component is typed; the return infers as `JSX.Element`."
+  - id: e-tr-infer-return
+    question: "What return type does the compiler infer for a component that returns JSX?"
+    options:
+      - text: "`JSX.Element`"
+        correct: true
+      - "`string`"
+      - "`void`"
+      - "`ReactNode`"
+    explain: "Every JSX expression has type `JSX.Element`, so a component returning one infers that return. You annotate the props, not the return."
+  - id: e-tr-wrong-prop
+    question: "Given `function Tag({ text }: { text: string })`, what does `<Tag text={99} />` produce?"
+    options:
+      - text: "A `TS2322` error — `number` is not assignable to `string`"
+        correct: true
+      - "A runtime warning only"
+      - "Nothing; props are not checked"
+      - "A `TS2741` missing-property error"
+    explain: "The prop is typed `string`; passing a `number` is `TS2322` at the JSX call site. Typed props make every use of a component a checked call."
+  - id: e-tr-missing-prop
+    question: "What error does leaving out a required prop, like `<Greeting count={3} />` when `name` is required, give?"
+    options:
+      - text: "`TS2741` — property 'name' is missing but required"
+        correct: true
+      - "`TS2322` — type mismatch"
+      - "`TS2345` — argument not assignable"
+      - "No error; missing props default to `undefined`"
+    explain: "A missing required prop is `TS2741`, which names the absent property and the type that required it. An optional prop (`count?`) may be omitted; a required one may not."
+  - id: e-tr-fc-skip
+    question: "Why do modern codebases type the props parameter directly instead of using `React.FC`?"
+    options:
+      - text: "`FC` once forced implicit `children`, complicates generic components, and typing the parameter is plainer"
+        correct: true
+      - "`FC` is not exported by `@types/react`"
+      - "`FC` disables prop checking"
+      - "`FC` makes the component slower at runtime"
+    explain: "`FC` added implicit `children` (removed in @types/react 18 but distrusted since), makes generics awkward, and does not fit `defaultProps`. Typing the parameter avoids all of that. Both check props."
+  - id: e-tr-children-type
+    question: "What type is the `children` prop?"
+    options:
+      - text: "`ReactNode` — any renderable value: elements, strings, numbers, arrays, `null`"
+        correct: true
+      - "`JSX.Element` — exactly one element"
+      - "`string`"
+      - "`any`"
+    explain: "`children` is typed `ReactNode`, the broad renderable type. `JSX.Element` is narrower (one element) and would reject a string or array of children."
+  - id: e-tr-leaf-children
+    question: "A component declares only `{ label: string }`. What happens when you pass it children?"
+    options:
+      - text: "A `TS2322` error — `children` is a prop it never declared"
+        correct: true
+      - "The children are silently ignored"
+      - "They are passed as `props.children` anyway"
+      - "A runtime error only"
+    explain: "`children` is an ordinary prop. A component that does not declare it rejects children with `TS2322`, just like any other undeclared prop. Add `children: ReactNode` or `PropsWithChildren` to accept them."
+  - id: e-tr-propswithchildren
+    question: "What does `PropsWithChildren<{ heading: string }>` give you?"
+    options:
+      - text: "`{ heading: string } & { children?: ReactNode }` — your props plus an optional `children`"
+        correct: true
+      - "Only `{ children: ReactNode }`, dropping your props"
+      - "A component type, not a props type"
+      - "Required `children` with no other props"
+    explain: "`PropsWithChildren<P>` adds an optional `children?: ReactNode` to your props `P`. It is a convenience; declaring `children` by hand is equivalent, and lets you make it required."
+  - id: e-tr-render-prop
+    question: "How do you type a render prop — a prop that is a function returning renderable content?"
+    options:
+      - text: "`(arg: A) => ReactNode`"
+        correct: true
+      - "`(arg: A) => string`"
+      - "`ReactNode` alone, with no function"
+      - "`JSX.Element` without arguments"
+    explain: "A render prop is a function whose return is renderable, so `(arg) => ReactNode`. Typing the return `JSX.Element` would reject a string or `null` it might return."
+  - id: e-tr-usestate-tuple
+    question: "What does `useState(0)` return, by type?"
+    options:
+      - text: "`[number, Dispatch<SetStateAction<number>>]` — the value and a setter, inferred from `0`"
+        correct: true
+      - "`number`"
+      - "`[any, any]`"
+      - "`{ value: number; set: Function }`"
+    explain: "`useState` returns a tuple of the current value and a setter. The compiler infers the state type from the initial value: `0` gives `number`."
+  - id: e-tr-usestate-widen
+    question: "Why write `useState<string | null>(null)` rather than `useState(null)`?"
+    options:
+      - text: "`useState(null)` infers the state as `null`, so it could never hold a string; the type argument widens it"
+        correct: true
+      - "`useState(null)` is a syntax error"
+      - "The type argument is required for all `useState` calls"
+      - "It makes the setter synchronous"
+    explain: "Inference reads the state type from the initial value. `null` alone infers `null`. When the real state is `string | null`, supply the type argument so it can hold both."
+  - id: e-tr-useref-null
+    question: "What is the type of `useRef<HTMLInputElement>(null)`?"
+    options:
+      - text: "`RefObject<HTMLInputElement | null>` — nullable until React attaches the node"
+        correct: true
+      - "`HTMLInputElement`, never null"
+      - "`RefObject<HTMLInputElement>` with no null"
+      - "`null`"
+    explain: "A DOM ref is `null` until React attaches it after the first render, so its type is `RefObject<HTMLInputElement | null>`. Check for `null` before use rather than asserting it away."
+  - id: e-tr-setstate-wrong
+    question: "What does calling `setCount(\"three\")` do, where `const [count, setCount] = useState(0)`?"
+    options:
+      - text: "A `TS2345` error — `string` is not a `SetStateAction<number>`"
+        correct: true
+      - "Sets the count to the string"
+      - "A `TS2322` error on the state"
+      - "Nothing; setters accept any value"
+    explain: "The setter is typed to the inferred state type `number`. A string argument is `TS2345`, not assignable to `SetStateAction<number>`. The state's type flows to every setter call."
+  - id: e-tr-reducer-union
+    question: "How should you type the action in a `useReducer` to catch a malformed `dispatch`?"
+    options:
+      - text: "As a discriminated union, with a shared `type` field distinguishing each action"
+        correct: true
+      - "As `string`"
+      - "As `any`"
+      - "As a single object type with all fields optional"
+    explain: "A discriminated-union action lets the reducer narrow by `type` and makes `dispatch` reject an unknown `type` or a missing field. A bare `string` gives up every check."
+  - id: e-tr-dispatch-bad
+    question: "With actions `{ type: \"increment\" } | { type: \"add\"; by: number }`, what does `dispatch({ type: \"add\" })` give?"
+    options:
+      - text: "A `TS2345` error — the required `by` is missing"
+        correct: true
+      - "No error; `by` defaults to 0"
+      - "A `TS18047` null error"
+      - "A runtime error only"
+    explain: "The `\"add\"` action requires `by`. Omitting it is `TS2345`: the object is not assignable to the action union because a required property is missing."
+  - id: e-tr-custom-asconst
+    question: "Why does a custom hook returning `[value, setter]` add `as const`?"
+    options:
+      - text: "Without it the array widens to `(A | B)[]`; `as const` keeps a fixed tuple so each slot keeps its type"
+        correct: true
+      - "`as const` is required syntax for hooks"
+      - "It makes the hook memoized"
+      - "It converts the tuple to an object"
+    explain: "A plain returned array infers as an array of the union of its elements. `as const` makes it a `readonly` tuple so destructuring gives the value's type and the setter's type separately. Returning an object is the other option."
+  - id: e-tr-context-type
+    question: "What is the common way to type a context that has no value until a provider mounts?"
+    options:
+      - text: "`createContext<T | null>(null)`, then a wrapper hook that narrows the `null`"
+        correct: true
+      - "`createContext<T>({} as T)` with a fake default"
+      - "`createContext<any>(null)`"
+      - "`createContext<T>()` with no default"
+    explain: "Type the context `T | null` and default it to `null`, then read it through a `useX` hook that throws on `null`. That checks the missing-provider case once instead of asserting non-null everywhere."
+  - id: e-tr-context-null
+    question: "What does reading `user.name` directly on `const user = useContext(UserContext)` give, where the context is `User | null`?"
+    options:
+      - text: "A `TS18047` error — `user` is possibly `null`"
+        correct: true
+      - "No error; context values are never null"
+      - "A `TS2322` type mismatch"
+      - "A runtime crash with no compile error"
+    explain: "The context value is `User | null`, so reading a property is `TS18047` under strict null checking. Narrow it — ideally in a wrapper hook that throws on `null` and returns a non-null `User`."
+  - id: e-tr-generic-infer
+    question: "In `<List items={users} render={(u) => u.name} />` with a generic `List<T>`, how is `u` typed?"
+    options:
+      - text: "`T` is inferred as the element type of `items`, and flows into `render`, typing `u`"
+        correct: true
+      - "`u` is always `any`"
+      - "`u` is typed only if you write `<List<User>>`"
+      - "`u` is typed from the `key` prop"
+    explain: "A generic component infers its type parameter from a prop. `T` comes from `items`, and since `render` is `(item: T) => ReactNode`, `u` gets that type. The data and callback are tied through `T`."
+  - id: e-tr-generic-arrow
+    question: "Why does a generic arrow function need `<T,>` in a `.tsx` file?"
+    options:
+      - text: "A bare `<T>` reads as a JSX tag; the trailing comma marks it as a type parameter list"
+        correct: true
+      - "`<T,>` makes the function generic over two types"
+      - "It is required in `.ts` files too"
+      - "The comma is a style preference with no effect"
+    explain: "In `.tsx`, `<T>` opening an arrow is ambiguous with a JSX tag and fails with `TS17008`. The trailing comma `<T,>` disambiguates it. A `function` declaration needs no comma."
+  - id: e-tr-synthetic-event
+    question: "What type does a React `onChange` handler on an `<input>` receive?"
+    options:
+      - text: "`ChangeEvent<HTMLInputElement>` — a synthetic event generic over the element"
+        correct: true
+      - "`Event`, the raw DOM event"
+      - "`InputEvent` with no element parameter"
+      - "`any`"
+    explain: "React passes synthetic events from `@types/react`. A change on an input is `ChangeEvent<HTMLInputElement>`; the element parameter makes `e.currentTarget` an `HTMLInputElement`."
+  - id: e-tr-inline-infer
+    question: "When can you leave a React event handler's parameter unannotated?"
+    options:
+      - text: "When it is written inline in the JSX — the attribute's type flows into the handler"
+        correct: true
+      - "Never; handlers always need an annotation"
+      - "Only when the handler is extracted into a named function"
+      - "Only for `onClick`"
+    explain: "An inline handler is contextually typed from the JSX attribute, so `e` is inferred. An extracted named function has no attribute to read from and must be annotated."
+  - id: e-tr-currenttarget
+    question: "Why prefer `e.currentTarget` over `e.target` in a typed React handler?"
+    options:
+      - text: "`currentTarget` is typed to the element the handler is on; `target` is widened and often needs a cast"
+        correct: true
+      - "`target` does not exist on synthetic events"
+      - "They are identical in type"
+      - "`currentTarget` is faster at runtime"
+    explain: "`currentTarget` carries the element type from the event's parameter, so its properties are checked. `target` can be a descendant and is typed more broadly, so reading element-specific properties off it usually needs a cast."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    files from nothing. The setup installs `@types/react` into the folder.
+    You will write one small React module that puts the whole module together:
+    a component typed on its props and hooks, a generic list, and a typed
+    event handler. The grader checks that it type-checks under the automatic
+    JSX runtime and declares the generic component and the synthetic event
+    type.
+  tasks:
+    - id: p-tr-todo-module
+      title: A typed React module
+      goal: |
+        Work in `~/lab/exam-typing-react`. Write `todo.tsx` with:
+
+        - a `type Todo = { id: number; text: string; done: boolean }`,
+        - a generic component `List<T>` with props
+          `{ items: T[]; render: (item: T) => ReactNode }` that renders a
+          `<ul>` of `<li>`s,
+        - a component `TodoApp` that holds `useState<Todo[]>([])` and a
+          `useState("")` for a draft, an extracted
+          `handleChange(e: ChangeEvent<HTMLInputElement>)` that sets the draft
+          from `e.currentTarget.value`, an `add` function that appends a new
+          `Todo`, and renders an `<input>`, a `<button>` and the `List` of
+          todos.
+
+        The file must type-check under the automatic JSX runtime:
+
+        ```
+        tsc --noEmit --jsx react-jsx todo.tsx
+        ```
+      folder: /home/learner/lab/exam-typing-react
+      setup: |
+        mkdir -p /home/learner/lab/exam-typing-react
+        cd /home/learner/lab/exam-typing-react
+        npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1 || true
+      hints:
+        - 'Import `useState` and the types `ChangeEvent` and `ReactNode` from `react`.'
+        - 'Declare the generic component as `function List<T>({ items, render }: { items: T[]; render: (item: T) => ReactNode })`.'
+        - 'Append with the updater form: `setTodos((prev) => [...prev, newTodo])`.'
+      checks:
+        - name: The module type-checks under the JSX runtime
+          run: cd /home/learner/lab/exam-typing-react && tsc --noEmit --jsx react-jsx todo.tsx && echo clean
+          expect: clean
+        - name: It declares a generic List component
+          run: cd /home/learner/lab/exam-typing-react && grep -q 'List<T>' todo.tsx && echo ok
+          expect: ok
+        - name: It uses a synthetic change event
+          run: cd /home/learner/lab/exam-typing-react && grep -q 'ChangeEvent<HTMLInputElement>' todo.tsx && echo ok
+          expect: ok
+      solution: |
+        mkdir -p ~/lab/exam-typing-react
+        cd ~/lab/exam-typing-react
+        npm install --no-save --no-fund --no-audit @types/react @types/react-dom >/dev/null 2>&1 || true
+        cat > todo.tsx <<'EOF'
+        import { useState } from "react"
+        import type { ChangeEvent, ReactNode } from "react"
+
+        type Todo = { id: number; text: string; done: boolean }
+
+        type ListProps<T> = { items: T[]; render: (item: T) => ReactNode }
+
+        function List<T>({ items, render }: ListProps<T>) {
+          return <ul>{items.map((item, i) => <li key={i}>{render(item)}</li>)}</ul>
+        }
+
+        function TodoApp() {
+          const [todos, setTodos] = useState<Todo[]>([])
+          const [draft, setDraft] = useState("")
+
+          function handleChange(e: ChangeEvent<HTMLInputElement>) {
+            setDraft(e.currentTarget.value)
+          }
+
+          function add() {
+            setTodos((prev) => [...prev, { id: prev.length, text: draft, done: false }])
+            setDraft("")
+          }
+
+          return (
+            <div>
+              <input value={draft} onChange={handleChange} />
+              <button onClick={add}>Add</button>
+              <List items={todos} render={(t) => <span>{t.text}</span>} />
+            </div>
+          )
+        }
+        export { TodoApp, List }
+        EOF
+        tsc --noEmit --jsx react-jsx todo.tsx && echo clean

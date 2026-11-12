@@ -1,0 +1,292 @@
+id: jsx-and-tsx-exam
+title: "Exam: [[jsx-and-tsx]]"
+intro: |
+  Six lessons on how TypeScript type-checks JSX, independent of any
+  framework. Enabling JSX — the `jsx` flag, the `.tsx` extension, the three
+  emit modes (`preserve`, `react-jsx`, `react`), and the angle-bracket cast
+  that `.tsx` takes away. How JSX is typed — the specially named `JSX`
+  namespace, `JSX.Element` as the type of every element, and
+  `JSX.IntrinsicElements` as the catalogue of lowercase tags. Intrinsic
+  versus component elements — the first-letter rule, and the two errors it
+  produces: a missing intrinsic (`TS2339`) and a missing name (`TS2304`).
+  Typing props and children — props as the first function parameter,
+  `TS2322` for a wrong value and `TS2741` for a missing one, and the
+  `children` prop typed as `ReactNode`. The JSX factory — `jsxFactory` for
+  the classic runtime, `jsxImportSource` for the automatic one. And JSX
+  without React — a `JSX` namespace plus a factory, with nothing installed.
+
+  The questions check that you can predict which error a mistake produces
+  and read what each mode and knob does. The practical gives you a sandbox:
+  build a tiny JSX runtime of your own — a factory that renders to an HTML
+  string and a `JSX` namespace — with no library installed, and run it.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-jsx-flag
+    question: "A `.tsx` file with JSX is compiled with no `jsx` option set. What happens?"
+    options:
+      - text: "`TS17004: Cannot use JSX unless the '--jsx' flag is provided`"
+        correct: true
+      - "It compiles, defaulting to the classic `react` mode"
+      - "It compiles, leaving the JSX untouched"
+      - "`TS2304: Cannot find name 'JSX'`"
+    explain: "Without a `jsx` mode the compiler will not parse JSX at all, and reports `TS17004`. The mode has no default that silently kicks in."
+  - id: e-jsx-ext
+    question: "You put JSX in a `.ts` file and get `TS1161: Unterminated regular expression literal`. What is the fix?"
+    options:
+      - text: "Rename the file to `.tsx` — only then does the compiler parse JSX"
+        correct: true
+      - "Escape the angle brackets"
+      - "Add a `// @ts-jsx` comment"
+      - "Wrap the JSX in a template literal"
+    explain: "A `.ts` file never parses JSX; the compiler misreads `<div>` and falls into reading a regex. The extension `.tsx` is what turns JSX parsing on."
+  - id: e-jsx-automatic
+    question: "Under `--jsx react-jsx`, what does the compiled output for a JSX element import?"
+    options:
+      - text: "`jsx`/`jsxs` from `react/jsx-runtime` — the automatic runtime, no `React` import needed"
+        correct: true
+      - "`React` from `react`, then calls `React.createElement`"
+      - "Nothing — the JSX stays in the output"
+      - "`h` from `preact`"
+    explain: "`react-jsx` is the automatic runtime. It imports `jsx`/`jsxs` from `react/jsx-runtime` and needs no `React` in scope. The classic `react` mode is what uses `React.createElement`."
+  - id: e-jsx-classic
+    question: "Which `--jsx` mode compiles `<h1>` to `React.createElement(\"h1\", ...)` and requires `React` in scope?"
+    options:
+      - text: "`react` — the classic runtime"
+        correct: true
+      - "`react-jsx` — the automatic runtime"
+      - "`preserve`"
+      - "`react-native`"
+    explain: "The classic `react` mode emits `React.createElement` calls, so `React` must be imported. `react-jsx` imports from `react/jsx-runtime` instead and needs no import."
+  - id: e-jsx-preserve
+    question: "What does `--jsx preserve` produce?"
+    options:
+      - text: "A `.jsx` file with the JSX left in place for a downstream tool to transform"
+        correct: true
+      - "A `.js` file calling `React.createElement`"
+      - "A `.js` file importing from `react/jsx-runtime`"
+      - "A type error, because `preserve` is not a real mode"
+    explain: "`preserve` strips types but keeps the JSX, emitting `.jsx` for a bundler or Babel to finish. It is for when something later in the pipeline owns the JSX transform."
+  - id: e-jsx-angle-cast
+    question: "In a `.tsx` file, why can't you write a type assertion as `<string>value`?"
+    options:
+      - text: "`<string>` is parsed as the start of a JSX element — use `value as string` instead"
+        correct: true
+      - "The angle-bracket cast was removed from TypeScript entirely"
+      - "`string` cannot be asserted to"
+      - "It works fine in `.tsx`"
+    explain: "In `.tsx` the angle-bracket cast collides with JSX, so `<string>value` reads as a JSX tag (you get `TS17008`). The `as` form works in every file and is the one to use."
+  - id: e-jsx-namespace
+    question: "How does the compiler know what attributes `<a>` accepts and that `<div>` is a valid tag?"
+    options:
+      - text: "It reads a namespace named `JSX`, supplied by a types package like `@types/react`"
+        correct: true
+      - "JSX tags are hard-coded into the TypeScript compiler"
+      - "It queries the DOM lib at compile time"
+      - "It infers them from how each tag is used"
+    explain: "All JSX checking goes through a namespace named `JSX`. It is supplied by the target library's types — `@types/react`, or one you write — not built into the language."
+  - id: e-jsx-element-type
+    question: "What is the type of the expression `<section />` in a `.tsx` file?"
+    options:
+      - text: "`JSX.Element`"
+        correct: true
+      - "`HTMLElement`"
+      - "`string`"
+      - "`Section`"
+    explain: "Every JSX expression has the type `JSX.Element`, from the `JSX` namespace. It is not a DOM type and not a string — it describes the element before any rendering."
+  - id: e-jsx-intrinsic-error
+    question: "`<notatag>hi</notatag>` gives `TS2339: Property 'notatag' does not exist on type 'JSX.IntrinsicElements'`. Why that error?"
+    options:
+      - text: "Lowercase tags are looked up as properties of `JSX.IntrinsicElements`; `notatag` is not one"
+        correct: true
+      - "`notatag` is a reserved word"
+      - "Every tag needs a `key` attribute"
+      - "The `JSX` namespace failed to load"
+    explain: "`JSX.IntrinsicElements` is an interface whose properties are the known lowercase tags. A tag that is not a property of it gives the ordinary 'property does not exist' error."
+  - id: e-jsx-first-letter
+    question: "What determines whether a JSX tag is checked as an intrinsic element or a component element?"
+    options:
+      - text: "The case of its first letter — lowercase is intrinsic, capitalized is a component"
+        correct: true
+      - "Whether it appears in an import statement"
+      - "Whether it has children"
+      - "Whether it is self-closing"
+    explain: "A lowercase tag is intrinsic (looked up on `JSX.IntrinsicElements`); a capitalized tag is a component (resolved as a value in scope). The first letter is the actual rule."
+  - id: e-jsx-component-undefined
+    question: "You write `<Panel />` but never imported or defined `Panel`. Which error?"
+    options:
+      - text: "`TS2304: Cannot find name 'Panel'` — a capitalized tag is resolved as a value"
+        correct: true
+      - "`TS2339` — not a property of `JSX.IntrinsicElements`"
+      - "`TS2741` — a prop is missing"
+      - "No error; unknown components are allowed"
+    explain: "A capitalized tag is resolved as a value in scope. Nothing named `Panel` exists, so it is the plain `TS2304: Cannot find name`, usually a missing import."
+  - id: e-jsx-lowercased-component
+    question: "You define `function Card(...)` and write `<card />`. What does the compiler do?"
+    options:
+      - text: "Looks for an intrinsic tag `card`, ignores your `Card` function, and may report `TS2339`"
+        correct: true
+      - "Calls your `Card` component — case is ignored"
+      - "Renames it to `Card` automatically"
+      - "Throws a runtime error"
+    explain: "Lowercase means intrinsic, so the compiler searches `JSX.IntrinsicElements` for `card` and never sees your `Card`. Capitalize the tag to reach the component."
+  - id: e-jsx-props-param
+    question: "Where are a component's prop types declared?"
+    options:
+      - text: "In the type of the function's first parameter — the props object"
+        correct: true
+      - "In a separate `.d.ts` file only"
+      - "On the return type of the component"
+      - "In `JSX.IntrinsicElements`"
+    explain: "A component is a function; its first parameter is the props. Typing that parameter types the element's attributes, which the compiler checks at each use."
+  - id: e-jsx-wrong-prop
+    question: "A component's props are `{ count: number }`. You write `<C count=\"3\" />`. Which error?"
+    options:
+      - text: "`TS2322` — `string` is not assignable to `number`"
+        correct: true
+      - "`TS2741` — a property is missing"
+      - "`TS2339` — `count` does not exist"
+      - "No error; JSX attributes are strings"
+    explain: "A prop given the wrong type is `TS2322`, not assignable. `count=\"3\"` passes a string where a number is required; `count={3}` would be correct."
+  - id: e-jsx-missing-prop
+    question: "A component requires `{ label: string; count: number }` and you pass only `label`. Which error?"
+    options:
+      - text: "`TS2741` — `count` is missing but required"
+        correct: true
+      - "`TS2322` — a value is not assignable"
+      - "`TS2304` — a name is not found"
+      - "No error; missing props become `undefined`"
+    explain: "A missing required prop is `TS2741`, which names the absent property. Mark the prop optional with `?` if omitting it should be allowed."
+  - id: e-jsx-children-type
+    question: "What type is usually given to a component's `children` prop?"
+    options:
+      - text: "`ReactNode` — the wide union of everything JSX can nest"
+        correct: true
+      - "`string`, since children are text"
+      - "`JSX.Element`, since children are always elements"
+      - "`any`, because children are untyped"
+    explain: "`children` is typed `ReactNode`, covering elements, strings, numbers, arrays, and nothing. A narrower type like `string` would forbid nesting an element."
+  - id: e-jsx-no-children
+    question: "A component's props are `{ text: string }` with no `children`. You nest content: `<C text=\"hi\">more</C>`. What happens?"
+    options:
+      - text: "An error — `children` is not a declared prop, so nesting content is rejected"
+        correct: true
+      - "It works; `children` is always accepted"
+      - "The nested content is ignored silently"
+      - "It becomes a runtime-only warning"
+    explain: "A component accepts children only if its props type declares `children`. Without it, nesting content supplies a prop the component never declared, and the compiler rejects it."
+  - id: e-jsx-factory-option
+    question: "In the classic `react` mode, which option changes the function each element compiles to?"
+    options:
+      - text: "`jsxFactory` — default `React.createElement`"
+        correct: true
+      - "`jsxImportSource` — default `react`"
+      - "`jsxFragmentFactory`"
+      - "`module`"
+    explain: "`jsxFactory` sets the classic-mode factory function. `jsxImportSource` is the automatic-runtime knob; `jsxFragmentFactory` sets only the fragment function."
+  - id: e-jsx-import-source
+    question: "What does `jsxImportSource` control?"
+    options:
+      - text: "The package the automatic runtime imports `jsx`/`jsxs` from — default `react`, giving `react/jsx-runtime`"
+        correct: true
+      - "The classic `React.createElement` factory name"
+      - "Whether JSX is preserved or compiled"
+      - "The `.tsx` file extension"
+    explain: "`jsxImportSource` names the package whose `jsx-runtime` the automatic runtime imports. Setting it to `preact` makes JSX import from `preact/jsx-runtime`."
+  - id: e-jsx-no-react
+    question: "What two pieces let JSX type-check and run with no React installed?"
+    options:
+      - text: "A `JSX` namespace (for types) and a factory function (for the emitted calls)"
+        correct: true
+      - "`@types/react` and the `react` package"
+      - "A bundler and `--jsx preserve`"
+      - "The DOM lib and a `.d.ts` file"
+    explain: "The `JSX` namespace answers the compiler's type questions; the factory is what each element compiles into. Supply both and no library is needed — which is all a framework's runtime provides."
+  - id: e-jsx-factory-vs-types
+    question: "You set `--jsxFactory h` but get `TS7026: ... no interface 'JSX.IntrinsicElements' exists`. Why?"
+    options:
+      - text: "`jsxFactory` only sets the emit; type-checking still needs a `JSX` namespace in scope"
+        correct: true
+      - "`h` must be imported from `react`"
+      - "`jsxFactory` is not a valid option"
+      - "The file must be `.jsx`, not `.tsx`"
+    explain: "The factory controls the compiled call; the `JSX` namespace controls type-checking. They are independent, so a factory with no namespace leaves the elements untyped — `TS7026`."
+practical:
+  intro: |
+    Starting resets the sandbox and empties `~/lab`, so the task builds its
+    file from nothing — and from nothing is the point: you will write a
+    working JSX setup with no library installed at all. A factory that turns
+    each element into an HTML string, and a `JSX` namespace that lets the
+    tags type-check. The grader checks that it type-checks under the classic
+    factory and that the compiled program prints the expected markup.
+  tasks:
+    - id: p-jsx-runtime
+      title: A JSX runtime that renders to HTML
+      goal: |
+        Work in `~/lab/exam-jsx`, with nothing installed. Write `site.tsx`
+        containing:
+
+        - a factory `h(tag: string, props: Record<string, string> | null, ...children: string[]): string`
+          that returns the tag as HTML — its attributes from `props` (each
+          as ` name="value"`) and its children joined inside,
+        - a local `namespace JSX` with an index-signature
+          `IntrinsicElements` (`[tag: string]: Record<string, string>`) and
+          `type Element = string`,
+        - a `const page: JSX.Element` assigned a list:
+          `<ul class="list"><li>a</li><li>b</li></ul>`, printed with
+          `console.log(page)`.
+
+        Compile it with the classic factory pointed at `h` and run the
+        result. The output must be exactly:
+
+        ```
+        <ul class="list"><li>a</li><li>b</li></ul>
+        ```
+      folder: /home/learner/lab/exam-jsx
+      setup: |
+        mkdir -p /home/learner/lab/exam-jsx
+      hints:
+        - 'The `namespace JSX` is what type-checks the elements; `--jsxFactory h` is what they compile to.'
+        - 'Build attributes from `props` with `Object.entries(props).map(...)`, then wrap children with the tag.'
+        - 'Compile with `tsc --jsx react --jsxFactory h --module commonjs --target es2022 --outDir out site.tsx`, then `node out/site.js`.'
+      checks:
+        - name: It type-checks with no library installed
+          run: cd /home/learner/lab/exam-jsx && tsc --jsx react --jsxFactory h --noEmit site.tsx && echo clean
+          expect: clean
+        - name: It defines a JSX namespace and a factory
+          run: cd /home/learner/lab/exam-jsx && grep -qE 'namespace JSX' site.tsx && grep -qE 'function h' site.tsx && echo ok
+          expect: ok
+        - name: Compiling and running it prints the list markup
+          run: cd /home/learner/lab/exam-jsx && tsc --jsx react --jsxFactory h --module commonjs --target es2022 --outDir out site.tsx && node out/site.js
+          expect: '<ul class="list"><li>a</li><li>b</li></ul>'
+      solution: |
+        mkdir -p ~/lab/exam-jsx
+        cd ~/lab/exam-jsx
+        cat > site.tsx <<'EOF'
+        function h(
+          tag: string,
+          props: Record<string, string> | null,
+          ...children: string[]
+        ): string {
+          const attrs = props
+            ? Object.entries(props).map(([k, v]) => ` ${k}="${v}"`).join("")
+            : ""
+          return `<${tag}${attrs}>${children.join("")}</${tag}>`
+        }
+        namespace JSX {
+          export interface IntrinsicElements {
+            [tag: string]: Record<string, string>
+          }
+          export type Element = string
+        }
+        const page: JSX.Element = (
+          <ul class="list">
+            <li>a</li>
+            <li>b</li>
+          </ul>
+        )
+        console.log(page)
+        EOF
+        tsc --jsx react --jsxFactory h --module commonjs --target es2022 --outDir out site.tsx
+        node out/site.js

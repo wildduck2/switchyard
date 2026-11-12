@@ -1,0 +1,2608 @@
+id: extending-sql-exam
+title: "Exam: [[extending-sql]]"
+intro: |
+  Seven lessons about writing rows into the tables that drive the server. The
+  first is the survey, twelve catalogues and what each of them is for, the four
+  kinds of type that need no C at all, a language as up to three functions, an
+  operator as a spelling plus two pointers the planner reads, and the one thing
+  in the module that cannot be done from SQL, which is the pair of functions
+  that convert a new base type's bytes to text and back, because they take a C
+  string and a function in the SQL language may not. The second does exactly
+  that in C, a twelve byte version number with a shell type to break the circle
+  between a type and the functions its row has to name, a magic block that is
+  what refuses a library built for another server, and a type that stores and
+  prints and round trips and compares with nothing. The third gives the
+  comparison function a spelling, and spends most of its length on the columns
+  of promises an operator row carries, the commutator and the negator that
+  change a plan, the two estimators that change a row count, and the two join
+  flags of which one is checked and one is believed. The fourth answers whether
+  you can write the maximum the type does not have, which is one function and
+  one statement and twenty two columns, of which a state size estimate decides
+  between a hash table and a sort and a wrong inverse gives wrong answers in a
+  sliding frame and nowhere else. The fifth is the statement the three lessons
+  before it were waiting for, which says which of your operators plays which
+  role for one index method and contains no code, and which turns on an
+  ordering and a grouping and an index and the statistics behind an estimate,
+  and which gives wrong answers rather than errors when its strategy numbers
+  are swapped. The sixth is how any of it leaves the terminal, three files and
+  one statement, with membership as a row and a configuration table as a table
+  whose structure belongs to the extension and whose rows belong to you. The
+  seventh is the second day, an upgrade script whose name is the whole of the
+  difference, a requirement between two extensions, and a flag that is a
+  promise about a script rather than about its objects.
+
+  The questions are drawn from a pool covering all seven lessons, and the
+  practical half is four tasks that build a base type from the C up, write the
+  operators and the class it is waiting for, define an aggregate over it, and
+  package the whole arrangement as files on disk with an upgrade and a
+  requirement. The last of them ends in the course MySQL server and a SQLite
+  file, because what neither of them records is the clearest statement of what
+  an extension is.
+passPercent: 80
+minutes: 25
+draw: 15
+questions:
+  - id: e-hse-tables
+    question: "In one sentence, what makes the server extensible at all?"
+    options:
+      - text: it is driven by catalog tables, so adding a type or an operator or an index class is writing a row into one of them
+        correct: true
+      - a plugin interface that loads shared libraries at startup
+      - a configuration file listing the features to switch on
+      - a preprocessor that rewrites queries before the parser sees them
+  - id: e-hse-ratio
+    question: "Six hundred and twenty one types and three thousand four hundred and thirteen functions is about five and a half functions per type. What does that ratio say about the design?"
+    options:
+      - text: a type is a name and a length and a handful of function names, and the functions are where all the behaviour lives
+        correct: true
+      - most types are unused and carry no behaviour at all
+      - the server defines six functions per type and refuses more
+      - functions are cheaper to store than types
+  - id: e-hse-language
+    question: "What is a language, as a row in the catalog?"
+    options:
+      - text: up to three functions, a call handler and an inline handler and a validator, with a flag saying whether a non-superuser may use it
+        correct: true
+      - a parser for the syntax of that language
+      - a shared library the server loads when a function in it is called
+      - a sandbox that limits what a function may do
+  - id: e-hse-trusted-langs
+    question: "The trusted flag is false for exactly two of the four languages in a fresh database. Which two, and why?"
+    options:
+      - text: internal and C, because their bodies are machine code and nothing stands between them and the server process
+        correct: true
+      - SQL and plpgsql, because their bodies can be rewritten at run time
+      - internal and SQL, because both are built into the server binary
+      - C and plpgsql, because both are compiled before use
+  - id: e-hse-nohandler
+    question: "Why do the internal and C languages have no call handler?"
+    options:
+      - text: because the server calls those functions directly, so there is nothing to hand the call to
+        correct: true
+      - because their handlers are compiled into the function itself
+      - because they are not really languages, only markers
+      - because their handlers live in a shared library instead of a catalog row
+  - id: e-hse-composite
+    question: "What does create type as a list of columns actually write?"
+    options:
+      - text: a pg_type row and a pg_class row with columns and no storage, which is the arrangement a table has read from the other end
+        correct: true
+      - a pg_type row with the column list in one text column
+      - a pg_class row only, since a composite is a relation
+      - a pg_attribute row per column and nothing else
+  - id: e-hse-arraytype
+    question: "You create one type. How many rows appear in the type catalog, and under what names?"
+    options:
+      - text: two, the type itself and its array type, which is named with an underscore in front and which you never asked for
+        correct: true
+      - one, since array types are created on first use
+      - two, the type and its range type
+      - three, the type, its array type and its multirange type
+  - id: e-hse-shell
+    question: "What is a shell type, and what is it for?"
+    options:
+      - text: a name with the defined flag false and two placeholder functions, which exists to break the circle between a base type and the functions its row has to name
+        correct: true
+      - a type whose storage is managed by an extension rather than the server
+      - a type with no operators yet
+      - a type that exists only for the duration of a transaction
+  - id: e-hse-cstring
+    question: "What is the one thing in this module that cannot be done from SQL, and why?"
+    options:
+      - text: the input and output pair of a base type, because they take a C string and a function in the SQL language may not have an argument of that type
+        correct: true
+      - the operator class, because strategy numbers are compiled into the access method
+      - the aggregate, because the transition loop is in C
+      - the cast, because casts are resolved by the parser
+  - id: e-hse-enum-firstclass
+    question: "An enum you create has no operators and no operator class of its own, and is still ordered and indexable. How?"
+    options:
+      - text: because the six comparisons and the two classes are declared over the pseudo-type for any enum, so a new enum arrives in a shape the server already knows
+        correct: true
+      - because the server creates the operators silently when the enum is created
+      - because enum values are stored as integers and compared as integers
+      - because an enum is a domain over a text type
+  - id: e-hse-domain
+    question: "What is a domain, in terms of what it inherits?"
+    options:
+      - text: the base type with a label and constraints, so every operator and index class of the base type applies and arithmetic on it returns the base type
+        correct: true
+      - a copy of the base type with its own operators
+      - a check constraint on a column, stored under a name
+      - a type whose values are validated on read rather than on write
+  - id: e-hse-range
+    question: "A range type you create names an existing operator class for its subtype. Why does it have to?"
+    options:
+      - text: because a range is defined by the order of its subtype, and naming a class is how it borrows that order rather than inventing one
+        correct: true
+      - because the class is where the range stores its bounds
+      - because without one the range cannot be indexed
+      - because the server needs the class to pick a storage length
+  - id: e-hse-range-extras
+    question: "Creating a range type produces more than one type. What comes with it?"
+    options:
+      - text: a multirange type and two constructor functions, beside the array type every type gets
+        correct: true
+      - a domain over the subtype and a cast
+      - an operator class for the range and one for the subtype
+      - nothing else, the range is one row
+  - id: e-hse-operator-two
+    question: "An operator is a spelling for a function plus two pointers the planner reads. What are they for?"
+    options:
+      - text: the commutator lets the planner move an indexed column to the left, and the negator lets it push a negation down into a single operator
+        correct: true
+      - the commutator names the inverse function and the negator names the identity
+      - both are used to resolve the operator name when it is overloaded
+      - they record which index methods may use the operator
+  - id: e-hse-flags-wrong
+    question: "The merge and hash flags on an operator are promises. What does a wrong one cost?"
+    options:
+      - text: wrong answers rather than an error, in the cases the planner trusts the flag
+        correct: true
+      - a refusal at create time, since the server checks them
+      - a slower plan and nothing else
+      - nothing until an index is built
+  - id: e-hse-equals-count
+    question: "Sixty three operators in a fresh database are named with an equals sign. What does that tell you about operator names?"
+    options:
+      - text: the name is a column with no uniqueness constraint, so overloading is normal and an unqualified use is a search over the candidates
+        correct: true
+      - the server reserves that name and the sixty three are internal
+      - every type must declare its own equality under that name
+      - the name is unique per schema and there are sixty three schemas
+  - id: e-hse-resolution
+    question: "What does the parser use to choose between several operators with the same name?"
+    options:
+      - text: the types of the arguments, with the type category and the preferred flag breaking ties
+        correct: true
+      - the order the operators were created in
+      - the schema search path only
+      - the operator with the fewest implicit casts, and nothing else
+  - id: e-hse-implicit-cast
+    question: "What is the cost of adding an implicit cast of your own?"
+    options:
+      - text: it widens every overload search in the database, and the symptom is a query resolving to a different function than it used to
+        correct: true
+      - it slows down every query that uses the source type
+      - it prevents the target type from being indexed
+      - nothing, since implicit casts are only tried when nothing else matches
+  - id: e-hse-extension-rows
+    question: "One create extension for a case insensitive string type inserted a hundred and ninety five rows into five catalogs and loaded nothing. What holds those rows together?"
+    options:
+      - text: one dependency row per object naming the extension, which is what makes the set droppable in one statement
+        correct: true
+      - a schema of its own that holds only that extension's objects
+      - a column on each catalog row naming the extension
+      - nothing, the rows are ordinary and the extension is a label
+  - id: e-hse-grammar
+    question: "The grammar is not extensible. What follows from that for an extension?"
+    options:
+      - text: it cannot invent syntax, so everything it adds has to be spelled as a function or an operator name made of characters from a fixed set
+        correct: true
+      - it cannot add a type, only functions over existing types
+      - it must ship a parser of its own to be loaded at startup
+      - it can add syntax but only inside a function body
+  - id: e-hse-preload
+    question: "What makes the three preload settings different from everything else in this lesson?"
+    options:
+      - text: they are the one extension point with no catalog at all, since a library loaded that way installs hooks and no query can see that it did
+        correct: true
+      - they are the only settings that need a restart
+      - they load extensions rather than libraries
+      - they are recorded in the extension catalog like any other extension
+  - id: e-hse-mysql
+    question: "What does MySQL offer in place of user defined types?"
+    options:
+      - text: a fixed set of compiled plugin interfaces, with a function statement that names a library and a symbol and checks no signature at all
+        correct: true
+      - a create type statement limited to composites
+      - domains over the built in types
+      - nothing at all, not even a way to load compiled code
+  - id: e-hse-sqlite
+    question: "SQLite has type affinity rather than types. What are its three extensible things?"
+    options:
+      - text: functions, virtual table modules and collations, all registered through C against one connection
+        correct: true
+      - types, operators and indexes, all registered in a catalog
+      - functions, triggers and views
+      - collations only
+  - id: e-ut-twofunctions
+    question: "What is the minimum a base type needs?"
+    options:
+      - text: two C functions that convert between your bytes and text, and one row that names them with a length and an alignment
+        correct: true
+      - four C functions, since the binary pair is required too
+      - one C function and a length, since the output can be derived
+      - a C function and an operator class
+  - id: e-ut-shell-why
+    question: "Why does a base type need a shell type first?"
+    options:
+      - text: because the input function's signature names the type and the type's row names the input function, and one of the two has to exist first
+        correct: true
+      - because the server allocates the type's object identifier in two steps
+      - because the shell reserves the array type's name
+      - because the length cannot be known until the functions are compiled
+  - id: e-ut-notice
+    question: "Creating a function whose argument is a shell type prints a notice. What is the notice saying?"
+    options:
+      - text: that the server is accepting a signature naming a type that cannot be used yet, which is how the circle is broken
+        correct: true
+      - that the function will not work until the type is dropped and created again
+      - that the type's length is still unknown and will be guessed
+      - that the function has been created in a pending state
+  - id: e-ut-length
+    question: "The length and alignment and storage in a create type statement have to agree with the C structure. What happens if they do not?"
+    options:
+      - text: nothing at create time, because the server has no way to check, and the consequence is misread values later
+        correct: true
+      - the statement is refused, since the server reads the structure from the library
+      - the server pads the value to the declared length
+      - the type is created but every value is null
+  - id: e-ut-homedir
+    question: "A library under your home directory is readable by everybody and the server still cannot load it. Why?"
+    options:
+      - text: because the home directory itself is not readable by the account the server runs as, so the path cannot be traversed
+        correct: true
+      - because the server only loads libraries from its own library directory
+      - because the file must be owned by the server's account
+      - because a library must be installed by a privileged command to be loadable
+  - id: e-ut-when-read
+    question: "When is a C function's library file and symbol checked?"
+    options:
+      - text: when the function is created, which is why a library built against another major version is refused by a create statement
+        correct: true
+      - when the function is first called
+      - at every call, since the library may have changed
+      - when the server starts
+  - id: e-ut-magic
+    question: "What does the magic block in a C source file do?"
+    options:
+      - text: it expands to a function the server calls as soon as it opens the library, returning the version and a few compile time choices to be compared against the server's own
+        correct: true
+      - it registers every function in the file with the server
+      - it declares the calling convention the functions use
+      - it marks the library as trusted
+  - id: e-ut-nomagic
+    question: "A library compiles cleanly as C and has no magic block. What happens?"
+    options:
+      - text: the create function statement is refused when the server opens the library, with a hint naming the macro to add
+        correct: true
+      - the function is created and crashes the backend when called
+      - the library loads and the function returns null
+      - nothing, the block is a convention rather than a requirement
+  - id: e-ut-binarypair
+    question: "What does the binary receive and send pair buy, and what does it decide?"
+    options:
+      - text: it buys the binary mode of the protocol and of copy, and it decides what the binary form is, since nothing else defines those bytes
+        correct: true
+      - it buys faster comparisons inside the server
+      - it decides how the value is stored on disk
+      - it is required for a type to be indexable
+  - id: e-ut-afterthefact
+    question: "A type was created with no receive and send functions. Can they be added later?"
+    options:
+      - text: yes, with an alter type statement, which is also how the analyze function and the storage are changed
+        correct: true
+      - no, the type must be dropped and created again
+      - only by updating the catalog row by hand
+      - only if no table has a column of the type
+  - id: e-ut-identity
+    question: "Two types have the same twelve byte representation and name the same two C functions. Are they the same type?"
+    options:
+      - text: no, because the server's type identity is the catalog row and nothing else, so there is no cast between them and a function over one rejects the other
+        correct: true
+      - yes, since the representation and the functions are identical
+      - yes for storage and no for function resolution
+      - only if both were created with the like option
+  - id: e-ut-nothing-works
+    question: "A new base type stores and prints and round trips. What does it not do?"
+    options:
+      - text: compare, in any sense, since there is no equality and no ordering and no aggregate and no index until an operator and an operator class exist
+        correct: true
+      - round trip through the binary protocol
+      - appear in an array or a composite
+      - get an entry in the type catalog until it is used
+  - id: e-ut-six-refusals
+    question: "An ordering, a maximum, a distinct count, a grouping, an equality and an index over a new type are six refusals. What do they have in common?"
+    options:
+      - text: all six reach for an operator class rather than for a function, so writing the comparison function moved none of them
+        correct: true
+      - all six need the binary send and receive pair
+      - all six need statistics the collector has not gathered
+      - all six need the type to be marked as comparable in its row
+  - id: e-ut-expression-index
+    question: "What does an expression index over a function of the column buy a type with no operators?"
+    options:
+      - text: it answers the queries written exactly the way the expression is written, and nothing else
+        correct: true
+      - it makes the type orderable in general
+      - it gives the type an operator class for free
+      - it lets the statistics collector build a histogram for the column
+  - id: e-ut-text-cast
+    question: "A cast from a new type to text works with no row in the cast catalog. Why?"
+    options:
+      - text: because the server allows a cast between any type and a string type by running the output function and the target's input function
+        correct: true
+      - because every type gets a cast to text when it is created
+      - because the output function is itself registered as a cast
+      - because text is the preferred type in its category
+  - id: e-ut-strict
+    question: "None of the C functions in the lesson look at whether their arguments are null. Why not?"
+    options:
+      - text: because they are declared strict, so the server sees a null argument and returns null without calling the function at all
+        correct: true
+      - because the server converts nulls to zero for C functions
+      - because a null never reaches a type's own functions
+      - because the magic block installs a null check
+  - id: e-ut-placeholder
+    question: "What is the difference between a C function whose library is written as an absolute path and one written with the library directory placeholder?"
+    options:
+      - text: the placeholder is expanded by the server at load time, which is what makes a package built on one machine work on another
+        correct: true
+      - the placeholder is expanded when the function is created and stored as a path
+      - the absolute path is faster to load
+      - the placeholder only works for trusted extensions
+  - id: e-ut-notsuperuser
+    question: "A role with a password and the right to create objects in a schema is refused a function in the C language. What is it allowed to create?"
+    options:
+      - text: a composite, an enum, a domain, a range, a function in SQL and an operator over its own types, which is everything in the first lesson except the C
+        correct: true
+      - nothing at all until it is granted usage on the C language
+      - functions in any language except C, and no types
+      - only objects in a schema it owns, including C functions
+  - id: e-uo-whatitis
+    question: "What is an operator, beyond the function it names?"
+    options:
+      - text: a row with a handful of columns of promises about that function, which is what makes the server use it for a condition
+        correct: true
+      - a compiled wrapper that calls the function faster
+      - a second copy of the function with a different name
+      - an entry in the grammar that the parser reads
+  - id: e-uo-whenuseful
+    question: "The comparison function was written in the type lesson and the equality in a query was still refused. Why?"
+    options:
+      - text: because a condition in a query is resolved by looking for an operator, and there was no operator row to find
+        correct: true
+      - because the function was not marked strict
+      - because the function was in C and conditions need SQL
+      - because the type had no statistics yet
+  - id: e-uo-shell-op
+    question: "You name a negator that does not exist yet. What does the server do?"
+    options:
+      - text: it creates a shell operator, a row with no code and no result type whose own negator points back at the operator that named it
+        correct: true
+      - it refuses the statement and names the missing operator
+      - it records the name as text and resolves it at first use
+      - it creates the negator by inverting your function automatically
+  - id: e-uo-shell-use
+    question: "What happens when a shell operator is used in a query?"
+    options:
+      - text: it is refused with a message of its own, different from the one for an operator that does not exist at all
+        correct: true
+      - it is treated as always false
+      - it falls back to the operator that created it
+      - it works, since the shell points at a real operator
+  - id: e-uo-onesided
+    question: "A pair was created with a forward reference, and the shell was later filled in without naming a commutator. What is the result?"
+    options:
+      - text: one half says its commutator is the other and the other says it has none, and nothing refuses that
+        correct: true
+      - the statement is refused until both halves agree
+      - the server fills in the missing half from the first declaration
+      - both halves lose their commutator
+  - id: e-uo-habit
+    question: "What is the habit the one sided case argues for?"
+    options:
+      - text: naming the commutator and the negator explicitly in both halves of a pair, even when one has already been filled in
+        correct: true
+      - creating every operator twice, once in each direction
+      - never naming a commutator until the other operator exists
+      - leaving the commutator unset and letting the planner work it out
+  - id: e-uo-negator-plan
+    question: "A query says not less than and the plan shows greater than or equal. What happened?"
+    options:
+      - text: the planner looked up the operator's negator and replaced the negation and the operator with that single operator
+        correct: true
+      - the parser rewrote the condition before planning, using the grammar
+      - the executor evaluated the negation and inverted the result
+      - the index method chose the opposite strategy
+  - id: e-uo-negator-worth
+    question: "Why is that rewrite worth more than it looks?"
+    options:
+      - text: because a negation wrapped around a condition is opaque to an index and to an estimate, while the same condition as one operator is neither
+        correct: true
+      - because it saves one function call per row
+      - because it lets the planner drop the condition entirely
+      - because it is the only way to use a commutator
+  - id: e-uo-commutator-use
+    question: "A condition with the constant on the left keeps it on the left in the plan, for your type and for an integer column. What is the commutator actually for?"
+    options:
+      - text: matching a condition against an index, which needs the indexed column on the left, so it does nothing until an operator class exists
+        correct: true
+      - choosing which side of a join is scanned first
+      - deciding the order arguments are evaluated in
+      - nothing, it is recorded for documentation
+  - id: e-uo-half
+    question: "A new operator with no restriction estimator returns a thousand rows out of two thousand as its estimate. What is that number?"
+    options:
+      - text: not an estimate at all, but the half the planner assumes for any condition it knows nothing about
+        correct: true
+      - the number of rows the operator matched in a sample
+      - a count read from the histogram
+      - the default from the operator's own estimator
+  - id: e-uo-eqsel
+    question: "Naming the server's own equality estimator gives ten rows instead of a thousand. Where does ten come from?"
+    options:
+      - text: a fixed guess of half a percent, which the estimator falls back to when there are no statistics about the values
+        correct: true
+      - the real count of matching rows
+      - the number of distinct values divided by two
+      - a sample the estimator took at plan time
+  - id: e-uo-inequality
+    question: "The inequality estimator changed nothing. What is it waiting for?"
+    options:
+      - text: a histogram, which the statistics collector cannot build until an operator class says how the type is ordered
+        correct: true
+      - a second analyze over the column
+      - the commutator to be filled in
+      - the operator to be marked as mergeable
+  - id: e-uo-stats-gap
+    question: "The collector recorded the null fraction and the average width for the column and nothing else. Why nothing else?"
+    options:
+      - text: because a distinct count and a histogram mean sorting a sample, and sorting needs a comparison the collector looks for as an operator class
+        correct: true
+      - because the column is of a user defined type and those are skipped
+      - because the table was too small for a sample
+      - because the type has no analyze function
+  - id: e-uo-nounset
+    question: "Which operator attributes can be changed after the fact, and which cannot?"
+    options:
+      - text: a promise already made cannot be unmade, while one that was never set may be set, which is why the alter statement exists at all
+        correct: true
+      - all of them, since they are only columns in a row
+      - none of them, the operator must be dropped and created again
+      - only the estimators, and only by a superuser
+  - id: e-uo-flags
+    question: "Both join flags are set on a new operator with no operator class. What happens?"
+    options:
+      - text: the merge flag is harmless because the planner checks the families first, and the hash flag gives an error at plan time because that path trusts it
+        correct: true
+      - both are harmless until a class exists
+      - both give an error at plan time
+      - the statement is refused when the flags are set
+  - id: e-uo-flags-rule
+    question: "What is the rule the two join flags together teach?"
+    options:
+      - text: a flag promising something about an operator class is only safe once the class exists
+        correct: true
+      - a flag should only be set by a superuser
+      - the hash flag should never be set on a user defined operator
+      - the flags must always be set in pairs
+  - id: e-uo-inline
+    question: "An operator whose implementation is a single expression in the SQL language does not appear in the plan. What does appear?"
+    options:
+      - text: the body of that function with the arguments substituted, because the planner inlined it
+        correct: true
+      - the function, called once per row
+      - nothing, the condition was dropped
+      - a cast followed by a built in comparison
+  - id: e-uo-inline-cost
+    question: "What does inlining cost an operator?"
+    options:
+      - text: its own promises are no longer consulted, since by estimating time there is no operator left, which includes both estimators and both join flags
+        correct: true
+      - a function call per row
+      - the ability to be used in a condition at all
+      - its membership of any operator family
+  - id: e-uo-inline-choice
+    question: "When should an operator's implementation be written in a language that is never inlined?"
+    options:
+      - text: when the operator needs its own estimate, or will be in a class, since both are read off the operator and inlining removes it
+        correct: true
+      - always, since inlining is a mistake
+      - never, since inlining is always faster
+      - only when the body is more than one expression
+  - id: e-uo-prefix
+    question: "An operator with one argument in front of its operand has which kind letter, and what is empty?"
+    options:
+      - text: the letter for a prefix operator, with the left argument type empty
+        correct: true
+      - the letter for a binary operator, with the right argument empty
+      - the letter for a postfix operator, with the left argument empty
+      - the same letter as a binary operator, with nothing empty
+  - id: e-uo-postfix
+    question: "What happened to the third kind of operator, the one written after its operand?"
+    options:
+      - text: it was removed, so the only two kinds left are the one with an argument on each side and the prefix one
+        correct: true
+      - it is still there but cannot be created by a user
+      - it was merged with the prefix kind
+      - it never existed in this engine
+  - id: e-uo-result
+    question: "Does an operator have to return a boolean?"
+    options:
+      - text: no, nothing says so, and the prefix one in the lesson returns an integer
+        correct: true
+      - yes, otherwise it cannot be created
+      - yes, unless it is a prefix operator
+      - only if it names a commutator
+  - id: e-uo-name-chars
+    question: "Why is an operator name of letters refused with a syntax error rather than a message about the name?"
+    options:
+      - text: because the grammar expects a token made of operator characters in that position, so the statement fails before the name is looked at
+        correct: true
+      - because letters are reserved for function names
+      - because the name would collide with a keyword
+      - because the server checks names against a fixed list
+  - id: e-uo-name-minus
+    question: "A name of more than one character may not end in a minus sign unless it also contains one of a handful of other characters. Why?"
+    options:
+      - text: because two minus signs begin a comment, so a name the lexer cannot read back is worse than one it refuses
+        correct: true
+      - because a trailing minus sign is reserved for the negation operator
+      - because the catalog stores names without trailing punctuation
+      - because a minus sign at the end would make the name ambiguous with a cast
+  - id: e-uo-name-symptom
+    question: "A name ending in a minus sign was used anyway. What was the symptom?"
+    options:
+      - text: a failure to find something else entirely, since the lexer split the characters and went looking for a prefix minus over the type
+        correct: true
+      - a message saying the operator name is not allowed
+      - a comment swallowing the rest of the query
+      - the operator working, with the wrong arguments
+  - id: e-uo-overload
+    question: "You create an operator with a name four of the server's own already carry. What is the consequence?"
+    options:
+      - text: every unqualified use is a search whose winner depends on the argument types, which for a literal depends on what else is in the query
+        correct: true
+      - the statement is refused as a duplicate
+      - your operator shadows the others in your schema only
+      - the server renames yours
+  - id: e-uo-bypass
+    question: "Which two spellings bypass the operator name search?"
+    options:
+      - text: the qualified form that names the schema, and calling the implementing function directly
+        correct: true
+      - a cast on both arguments, and the qualified form
+      - a prefix operator, and a function call
+      - there is no way to bypass the search
+  - id: e-uo-drop
+    question: "Dropping an operator leaves the function it named. Why is that not symmetric?"
+    options:
+      - text: because the dependency runs from the operator to the function, so the function never knew about the operator
+        correct: true
+      - because functions are never dropped automatically
+      - because the operator was a view over the function
+      - because dropping a function needs a cascade
+  - id: e-ua-minimum
+    question: "What is the minimum an aggregate needs?"
+    options:
+      - text: a transition function and a state type, which are two of the twenty two columns of its row
+        correct: true
+      - a transition function, a combine function and a final function
+      - a state type and a final function
+      - an operator class over the argument type
+  - id: e-ua-transition
+    question: "What is a transition function?"
+    options:
+      - text: the body of the loop over rows, taking the state so far and the next value and returning the new state
+        correct: true
+      - a function the server calls once at the start of each group
+      - the function that turns the state into the answer
+      - a wrapper the server generates from the aggregate row
+  - id: e-ua-ordinary
+    question: "What does the transition function know about aggregation?"
+    options:
+      - text: nothing, it is an ordinary callable function, and what makes it an aggregate is a row that names it
+        correct: true
+      - that it will be called once per row, which it checks
+      - that its first argument is a state, which it must mark as such
+      - that it may be called in parallel, which it declares
+  - id: e-ua-kind
+    question: "The kind column of a normal aggregate holds which letter, and what are the other kinds?"
+    options:
+      - text: the letter for normal, with ordered set and hypothetical set being the other two
+        correct: true
+      - the letter for aggregate, with window and ordered being the others
+      - the letter for binary, as with operators
+      - there is only one kind
+  - id: e-ua-funcrow
+    question: "An aggregate also has a row in the function catalog. What is in it?"
+    options:
+      - text: the kind for an aggregate and a source column saying the body is a dummy, so the parser can find the name and the executor goes elsewhere for the functions
+        correct: true
+      - a copy of the transition function's body
+      - the combine function, so parallel workers can find it
+      - nothing but the name, with no types
+  - id: e-ua-strict
+    question: "A strict transition function with no initial condition behaves how?"
+    options:
+      - text: the first non-null value becomes the state without the function running, later nulls are skipped, and no rows at all gives null
+        correct: true
+      - the state starts at zero and nulls are counted
+      - the function is called with a null state for the first row
+      - no rows gives an error
+  - id: e-ua-wherewritten
+    question: "Where is that null handling written?"
+    options:
+      - text: nowhere except in the strict marking and the empty initial value, neither of which is in the function body
+        correct: true
+      - in the transition function, which checks for null
+      - in the final function
+      - in the aggregate's own code, generated by the create statement
+  - id: e-ua-initcond
+    question: "An initial condition is written as text. When is it read, and by what?"
+    options:
+      - text: at create time, by the state type's input function, which is why a value the type cannot read is refused then
+        correct: true
+      - at the start of every group, by the transition function
+      - at plan time, by the planner
+      - never, it is stored as text and compared as text
+  - id: e-ua-initcond-right
+    question: "Is an initial condition right or wrong for a given aggregate?"
+    options:
+      - text: it depends on the aggregate, since it is wrong for a maximum and right for a count
+        correct: true
+      - always right, since it removes the null case
+      - always wrong, since the state should start null
+      - it makes no difference to the answer
+  - id: e-ua-initcond-message
+    question: "A value the state type cannot read is refused, and the message names a type that is not the state type. Why?"
+    options:
+      - text: because the message comes from the input function, which is shared by every type that names it
+        correct: true
+      - because the server reports the argument type instead
+      - because the state type is resolved later
+      - because the message is a bug
+  - id: e-ua-parallel
+    question: "Four settings make parallelism free and the plan is still a plain aggregate over a plain scan. What is missing?"
+    options:
+      - text: a combine function, since merging two partial states is something the server cannot work out from a transition function
+        correct: true
+      - a parallel safe marking on the transition function only
+      - a state type the server can send between processes
+      - an index over the column
+  - id: e-ua-combine
+    question: "What does a combine function take and return?"
+    options:
+      - text: two states, returning one, which for a maximum is the same function as the transition
+        correct: true
+      - a state and a value, returning a state
+      - a state, returning the answer
+      - two values, returning a state
+  - id: e-ua-safemark
+    question: "The parallel safe marking goes on the function row and the planner reads it. What kind of thing is it?"
+    options:
+      - text: a promise about the function bodies that the server does not check, so an aggregate marked safe whose transition function writes to a table is a promise broken with no error
+        correct: true
+      - a check the server performs by analysing the body
+      - a permission granted by a superuser
+      - a hint the planner may ignore
+  - id: e-ua-noalter
+    question: "How do you change an aggregate's transition function?"
+    options:
+      - text: you drop the aggregate and create it again, since no form of the alter statement sets the functions
+        correct: true
+      - with an alter aggregate statement naming the new function
+      - by updating the catalog row
+      - by dropping and recreating the function under the same name
+  - id: e-ua-finalfunc
+    question: "What does a final function change?"
+    options:
+      - text: it makes the state and the answer different types, so the state may accumulate something you do not want to return
+        correct: true
+      - it makes the aggregate parallel safe
+      - it is what skips nulls
+      - it decides the order the rows arrive in
+  - id: e-ua-notstrict
+    question: "A transition function over a composite state was deliberately not strict. Why?"
+    options:
+      - text: because the state starts null and the function has to recognise that and build the first state itself
+        correct: true
+      - because a composite state cannot be null
+      - because strictness is not allowed on composite arguments
+      - because the final function is strict instead
+  - id: e-ua-emptyinput
+    question: "An aggregate with a composite state and a strict final function answers null for an empty input. What produced the null?"
+    options:
+      - text: the final function never being called at all, because its argument was null
+        correct: true
+      - the transition function returning null
+      - the initial condition being empty
+      - the executor short circuiting the aggregate
+  - id: e-ua-statesize
+    question: "Two aggregates differ in one column of their row, and one gets a hash table and the other a sort. Which column?"
+    options:
+      - text: the state size estimate, which is what tells the planner that a hash table of these states will not fit in working memory
+        correct: true
+      - the combine function, since only hashing can go parallel
+      - the final modify column
+      - the state type
+  - id: e-ua-statesize-zero
+    question: "The state size estimate is zero on an aggregate that did not set it. What does the planner do with a zero?"
+    options:
+      - text: it falls back to a built in guess, which is fine for a fixed width value and far too small for an array or a growing hash table
+        correct: true
+      - it refuses to use a hash table at all
+      - it measures the state at run time and replans
+      - it treats the state as unbounded and always sorts
+  - id: e-ua-stillrefused
+    question: "Grouping by your type, a distinct inside the call and an ordering inside the call are all still refused after the aggregate works. Why?"
+    options:
+      - text: because all three want a way to compare two values, which the server looks for as an operator class rather than as an operator
+        correct: true
+      - because the aggregate has no combine function
+      - because the state type is a composite
+      - because the aggregate is not marked parallel safe
+  - id: e-ua-moving
+    question: "What problem does a moving transition pair solve?"
+    options:
+      - text: a sliding window frame gains a row at one end and loses one at the other, and a transition function can only add
+        correct: true
+      - a parallel plan needs a second state type
+      - a grouped aggregate needs to reset between groups
+      - a final function cannot be called twice
+  - id: e-ua-inverse
+    question: "An inverse that is wrong by one gives the right answer over the whole table and the wrong one in a three row frame. Why the difference?"
+    options:
+      - text: because with no frame the moving implementation is not used at all, and in a frame it is used from the moment the frame starts dropping rows
+        correct: true
+      - because the whole table is one group and groups are handled by the ordinary pair
+      - because the frame reverses the order of the rows
+      - because the error cancels out over enough rows
+  - id: e-ua-inverse-quiet
+    question: "What does the server do about a wrong inverse?"
+    options:
+      - text: nothing, there is no error and no warning, which makes it the sharpest edge in the lesson
+        correct: true
+      - it compares the two implementations on a sample and warns
+      - it refuses the aggregate at create time
+      - it falls back to the ordinary transition function
+  - id: e-ua-movingcount
+    question: "Forty one of the server's own aggregates carry a moving implementation, out of a hundred and sixty two normal ones. Why so few?"
+    options:
+      - text: because for most of them there is no way to take a row back out of the state
+        correct: true
+      - because the moving pair was added recently
+      - because most aggregates are never used in a frame
+      - because the moving pair costs memory that most states cannot spare
+  - id: e-ua-readwrite
+    question: "A final function declared read write cannot be used as a window function at all. Why not?"
+    options:
+      - text: because a growing frame means calling the final function at every row and carrying on using the state, which the server will not do once told the function destroys it
+        correct: true
+      - because a read write function cannot be parallel safe
+      - because window functions have no final function
+      - because the state would have to be copied, which is not allowed
+  - id: e-ua-readwrite-why
+    question: "Why would anyone declare a final function read write, given what it costs?"
+    options:
+      - text: because a final function that sorts the state in place or frees part of it does not have to copy it first
+        correct: true
+      - because it makes the aggregate faster in a grouped query
+      - because it is required for a composite state
+      - because the server needs it to free the state at all
+  - id: e-ua-sortop
+    question: "What does naming a sort operator declare?"
+    options:
+      - text: that the aggregate is the minimum or maximum according to that operator, which is what lets a plan skip the aggregation entirely
+        correct: true
+      - which operator the arguments are sorted by before the transition function sees them
+      - the order of the groups in the output
+      - the comparison the combine function should use
+  - id: e-ua-sortop-checked
+    question: "An aggregate names a sort operator and using it fails. What was the failure?"
+    options:
+      - text: a refusal before anything ran, because a sort operator has to belong to an operator family and this one did not
+        correct: true
+      - a wrong answer, since the promise is believed
+      - a plan with no aggregate node and no rows
+      - a crash in the operator's function
+  - id: e-ua-sortop-payoff
+    question: "What does a kept sort operator promise buy, on a built in aggregate over an indexed column?"
+    options:
+      - text: a plan with no aggregate node at all, because the maximum is the first row of a backward index scan
+        correct: true
+      - a parallel aggregate with three extra nodes
+      - a hash table instead of a sort
+      - an index only scan with the aggregate on top
+  - id: e-ua-polymorphic
+    question: "How does the server's own array aggregate serve every type with one definition?"
+    options:
+      - text: its argument and its state are pseudo-types, so one row covers every type the call is resolved for
+        correct: true
+      - it is defined once per type by an extension
+      - the server generates a definition at first use
+      - it takes a text argument and casts everything to it
+  - id: e-ua-starform
+    question: "An aggregate whose argument list is a star has what shape?"
+    options:
+      - text: a transition function taking only the state, and a function row with no arguments at all, which is how counting rows is declared
+        correct: true
+      - a transition function taking the state and a row
+      - a function row with one pseudo-type argument
+      - no transition function, only a final function
+  - id: e-ua-orderedset
+    question: "What distinguishes an ordered set aggregate?"
+    options:
+      - text: the ordering is part of the call, written with a clause naming it, which is how a percentile is spelled
+        correct: true
+      - it may only be used as a window function
+      - it has no final function
+      - it sorts its output rather than its input
+  - id: e-ua-internal
+    question: "The interesting kinds of aggregate have a state type of internal. What is that?"
+    options:
+      - text: a pointer the server will not let SQL touch, which in both cases is a sort in progress
+        correct: true
+      - a composite type defined in the server
+      - a byte array the server encodes the state into
+      - a type reserved for parallel states
+  - id: e-ua-serial
+    question: "Thirty four of the server's own aggregates have a serial and deserialise pair. What are those for?"
+    options:
+      - text: turning a state of type internal into bytes and back, because a worker cannot send a pointer to the process that gathers results
+        correct: true
+      - writing the state to disk when it grows too large
+      - converting the state to the answer type
+      - sending the state between the transition and the final function
+  - id: e-ua-dropargs
+    question: "Why does dropping an aggregate need the argument types?"
+    options:
+      - text: because the name may be overloaded, so the name alone does not identify which one to drop
+        correct: true
+      - because the server stores aggregates by signature only
+      - because the argument types are part of the state type
+      - because the drop statement runs the final function first
+  - id: e-ua-depend
+    question: "The transition function cannot be dropped while an aggregate names it, and dropping every aggregate leaves every function. Why?"
+    options:
+      - text: because the dependency runs one way, since a function never knew it was part of an aggregate
+        correct: true
+      - because functions are only dropped by a cascade
+      - because the aggregate holds a copy of the function
+      - because the dependency is recorded on the function and checked lazily
+  - id: e-ua-comment
+    question: "A comment on an aggregate is read back by asking about which catalog?"
+    options:
+      - text: the function catalog, because the description row is keyed by the aggregate's function identifier
+        correct: true
+      - the aggregate catalog, which has a description column
+      - the description catalog alone, with no join
+      - the extension catalog, if it is in one
+  - id: e-ua-mysql
+    question: "MySQL has an aggregate form of its compiled function statement. What does the extra word change?"
+    options:
+      - text: which functions the library must export, since an aggregate exports an add function and a clear function beside the entry point
+        correct: true
+      - which signature the server checks the library against
+      - whether the function may be used in a window frame
+      - where the server looks for the library
+  - id: e-ua-sqlite
+    question: "SQLite registers a window aggregate with four callbacks. What are they, and which one matters here?"
+    options:
+      - text: a step, a final, a value and an inverse, and the inverse is the same idea as the moving pair with the same silence when it is wrong
+        correct: true
+      - a step, a final, a combine and a serial
+      - a step, a final, a compare and a hash
+      - an init, a step, a final and a free
+  - id: e-ua-bothengines
+    question: "What is the difference between how the three engines record an aggregate you added?"
+    options:
+      - text: one has a row with twenty two columns, and the other two have a C interface with no row anywhere saying what you added
+        correct: true
+      - only one of the three lets you add an aggregate at all
+      - all three record it in a catalog, with different column counts
+      - the other two record it in a configuration file
+  - id: e-oc-whatitis
+    question: "What does an operator class statement contain?"
+    options:
+      - text: which of your operators plays which role for one index method, and which support functions that method may call, and no code at all
+        correct: true
+      - the comparison code the index method calls
+      - a copy of the operators with their strategies compiled in
+      - a list of the types the index may store
+  - id: e-oc-strategy
+    question: "What is a strategy number?"
+    options:
+      - text: a role, whose meaning is decided by the access method, so for a btree they are the five comparisons in order
+        correct: true
+      - the order the operators are tried in
+      - a priority the planner uses to pick between operators
+      - a fixed list the server defines once for every method
+  - id: e-oc-support
+    question: "Why does a btree class name a comparison function as well as five operators?"
+    options:
+      - text: because the operators are how a query is matched to the index and the function is how the index does its work, and one three way call beats three operator calls
+        correct: true
+      - because the operators are only used for documentation
+      - because the function is what the planner estimates with
+      - because the five operators cannot be called from inside the index
+  - id: e-oc-family
+    question: "Creating an operator class also creates something that was not asked for. What, and what is it for?"
+    options:
+      - text: a family of the same name, which is where the operators and functions actually live, with the class a named entry point into it
+        correct: true
+      - an index on the type, built lazily
+      - a cast between the type and its array type
+      - a second class for the hash method
+  - id: e-oc-whatitturnson
+    question: "Which of these did the class make possible?"
+    options:
+      - text: an ordering, a grouping, a distinct count, a merge join and an index, and the statistics behind an estimate
+        correct: true
+      - a minimum and a maximum aggregate over the type
+      - a real estimate for a range condition
+      - a hash join over the type
+  - id: e-oc-stats
+    question: "Before the class existed no histogram could be gathered. Why does the class change that?"
+    options:
+      - text: because the collector sorts a sample, and it looks for the comparison to sort with in a class rather than in an operator
+        correct: true
+      - because the class marks the column as analyzable
+      - because the class creates the statistics rows itself
+      - because analyze skips columns with no index
+  - id: e-oc-max
+    question: "Why is a built in maximum still refused after the class exists?"
+    options:
+      - text: because a minimum and a maximum are aggregates, and the server does not derive one from a class, so you write it yourself
+        correct: true
+      - because the class is not the default for its method
+      - because the aggregate needs a combine function
+      - because the maximum needs the hash class instead
+  - id: e-oc-estimator
+    question: "A range over the type is still estimated at half the table after the class exists. What is missing?"
+    options:
+      - text: the estimator columns on the operators, which the class did not fill in, so the histogram exists and nothing reads it
+        correct: true
+      - a second analyze of the table
+      - a hash class for the type
+      - the sort support function
+  - id: e-oc-twopromises
+    question: "What is the relationship between a class and an estimator?"
+    options:
+      - text: two separate promises about the same operators, where the estimator is useless without the class because the statistics it reads cannot be gathered without one
+        correct: true
+      - the class implies the estimator, so setting one sets the other
+      - the estimator must be set before the class is created
+      - they are the same thing under two names
+  - id: e-oc-hashjoin
+    question: "The merge flag was kept and the hash flag was an error. What fixed the hash join?"
+    options:
+      - text: a class of its own for the hash method, which is one operator and one function returning an integer
+        correct: true
+      - a second btree class with the right strategy numbers
+      - setting the merge flag as well
+      - adding the equality to the btree family a second time
+  - id: e-oc-hashrule
+    question: "What is the only rule a hash function for a type has to keep?"
+    options:
+      - text: that two values the equality calls equal hash to the same integer
+        correct: true
+      - that different values hash to different integers
+      - that the hash is ordered the same way the type is
+      - that the hash fits in the type's own length
+  - id: e-oc-wrongstrategy
+    question: "A class has less than in the role of greater than and the other way round. What happens?"
+    options:
+      - text: five hundred and seventy one rows become none, with no error and no warning, because the scan searched the index in the wrong direction
+        correct: true
+      - the create statement is refused when the types are checked
+      - the index is built in the wrong order and the answers are reversed
+      - the plan falls back to a sequential scan
+  - id: e-oc-whynocheck
+    question: "Why does nothing refuse a class with swapped strategy numbers?"
+    options:
+      - text: because the server can check that the operators exist and that their types line up, and cannot check what they mean
+        correct: true
+      - because the check is skipped for user defined types
+      - because the strategy numbers are only a hint
+      - because the index method checks them at build time instead
+  - id: e-oc-familyfor
+    question: "What does a family hold that a class does not?"
+    options:
+      - text: the operators and support functions, including comparisons between types the class never mentions
+        correct: true
+      - the index method and the storage type
+      - the default flag and the input type
+      - nothing, a family is a label over one class
+  - id: e-oc-crosstype
+    question: "An integer column has an index over integers and the constant is a bigint, and the index was used with no cast on the column. Why?"
+    options:
+      - text: because the family the index's class belongs to holds an operator registered for exactly that pair of types
+        correct: true
+      - because the planner casts the constant down to an integer
+      - because the index stores both widths
+      - because a bigint and an integer share an operator class
+  - id: e-oc-crosstype-cost
+    question: "Without such a cross type operator in the family, what would the planner have to do?"
+    options:
+      - text: cast the column, which means the index cannot be used at all
+        correct: true
+      - build a temporary index over the wider type
+      - use the index and filter every row
+      - refuse the query
+  - id: e-oc-ourcross
+    question: "A comparison between the version type and a plain integer was added to the family, and the condition moved inside the index scan. What makes that correct?"
+    options:
+      - text: that the support function registered for the pair agrees with the order the index is in, so every matching version is a contiguous run
+        correct: true
+      - that both operators return a boolean
+      - that the integer is cast to the type before the comparison
+      - that the class is the default for its method
+  - id: e-oc-withdraw
+    question: "A family is the one place in the module where a promise can be withdrawn after it was made. Why?"
+    options:
+      - text: because the family is a set of rows rather than a column on a row, so removing a row removes a possibility
+        correct: true
+      - because families are not consulted by the planner
+      - because the alter statement rebuilds the family from scratch
+      - because a family has no dependencies
+  - id: e-oc-funcnumbers
+    question: "A btree family may carry support functions beyond the comparison. What are they?"
+    options:
+      - text: optimisations such as sort support, in range, equal image and skip support, each of which you may add later
+        correct: true
+      - the five comparison operators written as functions
+      - the input and output functions of the type
+      - the estimators for the operators
+  - id: e-oc-methods
+    question: "What do strategy numbers mean across different index methods?"
+    options:
+      - text: entirely different things, which is why there is no general list of strategy numbers, only a list per method
+        correct: true
+      - the same five comparisons, since every method is ordered
+      - nothing, they are ignored outside btree
+      - the same numbers with different names
+  - id: e-oc-ordering
+    question: "An operator row may have a purpose other than search. What is the other one for?"
+    options:
+      - text: ordering, which is how an index returns rows in order of distance from a point rather than rows matching a condition
+        correct: true
+      - uniqueness, which is how a unique index is enforced
+      - grouping, which is how a hash aggregate finds its buckets
+      - casting, which is how cross type comparisons are resolved
+  - id: e-oc-dropclass
+    question: "Dropping the class is refused while an index is built with it, and dropping the family is not. What is going on?"
+    options:
+      - text: dropping the family takes the class with it, so the index has to go first either way, and the two refusals are the same dependency said twice
+        correct: true
+      - the family has no dependency on the index
+      - the index depends on the family and not on the class
+      - the family drop silently rebuilds the index
+  - id: e-oc-emptyfamily
+    question: "After the cascade, two families with no classes in them were still there. Why?"
+    options:
+      - text: because a family created implicitly by a create class statement is not removed when the class is, so an empty family can outlive everything that was in it
+        correct: true
+      - because the cascade does not follow families
+      - because the families were created explicitly
+      - because an empty family is a placeholder the server reuses
+  - id: e-oc-mysql
+    question: "What does MySQL have in place of an operator class?"
+    options:
+      - text: nothing, since the set of index methods is fixed in the server and each one knows how to compare the types the server has
+        correct: true
+      - a per index comparison function registered in a catalog
+      - a class limited to the spatial index type
+      - a strategy table that can be added to by a plugin
+  - id: e-oc-sqlite-coll
+    question: "An index with a collation of its own is not used by a plain equality in SQLite, and is used when the comparison is spelled out. What rule is that?"
+    options:
+      - text: that an index is sorted by some comparison and a query asks for some comparison, and the index is usable only when those two are the same thing
+        correct: true
+      - that a collation makes an index unusable for equality
+      - that an index must be declared with the same affinity as the column
+      - that a collation is checked only at insert time
+  - id: e-pk-threefiles
+    question: "What is an extension, as files on disk?"
+    options:
+      - text: a control file naming the version, one script per version holding ordinary statements, and a makefile that copies them into the two directories the server reads
+        correct: true
+      - a shared library and a catalog row
+      - a single SQL file the server reads at startup
+      - a compiled archive the server unpacks into its own directory
+  - id: e-pk-makefile
+    question: "The makefile is five variables and an include. What makes the build portable?"
+    options:
+      - text: asking the server's own configuration program where its makefile fragment lives, since nothing else in the file knows where anything is
+        correct: true
+      - hard coding the two directories at the top of the file
+      - letting make search its default include path
+      - reading the paths out of the control file
+  - id: e-pk-install
+    question: "What does installing an extension do, and why does it need root?"
+    options:
+      - text: it copies files, and it needs root because the two directories belong to root, with no database and no restart involved
+        correct: true
+      - it loads the library into the server, which only root may do
+      - it writes catalog rows, which only root may write
+      - it restarts the server to pick up the new files
+  - id: e-pk-available
+    question: "Two files appeared in a directory and the available count went from sixty to sixty two with nothing restarted. Why?"
+    options:
+      - text: because availability is a directory listing rather than a catalog, so the server offers an extension the moment its control file exists
+        correct: true
+      - because the server watches the directory and reloads it
+      - because the available view is refreshed by every connection
+      - because the install command notified the server
+  - id: e-pk-guard
+    question: "What is the first line of an extension script, and what does it do?"
+    options:
+      - text: a guard that prints a message and quits, so running the file by hand with the client creates nothing
+        correct: true
+      - a statement that begins a transaction
+      - a version check against the control file
+      - a command that loads the library
+  - id: e-pk-guard-why
+    question: "What would happen without that guard, if someone ran the script by hand?"
+    options:
+      - text: every object would be created with no extension row owning any of them
+        correct: true
+      - the script would fail on the first statement
+      - the objects would be created twice
+      - nothing, the server refuses a script run outside a create statement
+  - id: e-pk-placeholder
+    question: "A script writes a placeholder where a library path would go. What ends up in the function row?"
+    options:
+      - text: the placeholder with its directory part still unexpanded, which is why the same row works on a machine where the library lives somewhere else
+        correct: true
+      - the absolute path, expanded when the script ran
+      - the library's contents, stored in the catalog
+      - nothing, since the path is read from the control file at every call
+  - id: e-pk-onestatement
+    question: "What does one create extension statement do?"
+    options:
+      - text: it runs the script in a transaction with the placeholder substituted, and records the result as a row plus a membership row per object
+        correct: true
+      - it copies the files into place and then runs the script
+      - it loads the library and registers its symbols
+      - it reads the control file and nothing else
+  - id: e-pk-members
+    question: "What are the membership rows for?"
+    options:
+      - text: they are why a member cannot be dropped on its own and why one statement can remove the whole set
+        correct: true
+      - they are what the planner reads to find the extension's functions
+      - they record the order the objects were created in
+      - they are a cache of the script's statements
+  - id: e-pk-dropmember
+    question: "Dropping a function that is a member of an extension is refused. What does the hint say?"
+    options:
+      - text: that the supported way out is to drop the extension instead
+        correct: true
+      - that the member must be taken out of the extension first
+      - that a cascade is needed
+      - that only a superuser may drop a member
+  - id: e-pk-takeout
+    question: "What does taking a member out of an extension do to the object?"
+    options:
+      - text: nothing, it removes the membership row and leaves an ordinary function, which is how a package disowns an object it no longer carries
+        correct: true
+      - it drops the object and recreates it outside the extension
+      - it marks the object as orphaned until the extension is dropped
+      - it is refused unless the object was added by hand
+  - id: e-pk-adopt
+    question: "What does adding an existing object to an extension change about it?"
+    options:
+      - text: nothing except the membership row, which is how a package takes over an object that already existed
+        correct: true
+      - it rewrites the object's definition to use the placeholder
+      - it moves the object into the extension's schema
+      - it recreates the object as part of the script
+  - id: e-pk-configtable
+    question: "What is a configuration table?"
+    options:
+      - text: a table whose structure belongs to the extension and whose contents belong to you, so a dump carries its rows and not its definition
+        correct: true
+      - a table holding the extension's settings, which the server reads at load time
+      - a table the extension creates outside its own membership
+      - a table that is never dumped at all
+  - id: e-pk-mark
+    question: "The function that marks a configuration table cannot be called from anywhere else. Why not?"
+    options:
+      - text: because it records a fact about the script that is running, so there is nothing for it to record outside one
+        correct: true
+      - because it needs superuser rights
+      - because it writes to a catalog that is read only otherwise
+      - because it is marked as internal
+  - id: e-pk-configwhy
+    question: "What would happen to an extension with settings and no marked table?"
+    options:
+      - text: a restore would silently reset them, since the dump carries the create extension statement and not the table's rows
+        correct: true
+      - the settings would be dumped twice
+      - the extension could not be dropped
+      - the table would be dumped as an ordinary table and the extension would fail to install
+  - id: e-pk-trusted
+    question: "What does trusted in the control file allow?"
+    options:
+      - text: a user who is not a superuser to install it, given the right to create objects in the database
+        correct: true
+      - the extension to load a library from any directory
+      - the extension's functions to be marked parallel safe
+      - the extension to be installed into any schema
+  - id: e-pk-trusted-promise
+    question: "What does the server check about a trusted extension?"
+    options:
+      - text: nothing else about it, since trusted is a promise made by whoever put the files on the machine
+        correct: true
+      - that its script creates no C functions
+      - that its functions are all in a trusted language
+      - that its library has a magic block
+  - id: e-pk-privileged
+    question: "An extension with C in it was installed by a role that is not a superuser. Where was the privileged act?"
+    options:
+      - text: when the files were copied onto the machine, not when the statement ran
+        correct: true
+      - in the create statement, which was run with elevated rights
+      - in the library, which was loaded as the server's own account
+      - there was none, since the extension was trusted
+  - id: e-pk-noc
+    question: "An extension with no C in it differs from one with C in which three ways?"
+    options:
+      - text: its control file has no module pathname, its makefile mentions no library, and make has nothing to build
+        correct: true
+      - it needs no control file, no makefile and no install
+      - it cannot be trusted, cannot be relocatable and cannot be dropped
+      - it is installed into the catalog rather than onto disk
+  - id: e-pk-schema
+    question: "An extension defining operators was installed into a schema of its own. What stopped working?"
+    options:
+      - text: naming the operators at all, because an operator is found by searching the path rather than by being written down
+        correct: true
+      - the type, which could no longer be named
+      - the functions, which kept the old schema in their bodies
+      - the extension itself, which refused the schema
+  - id: e-pk-uninstall
+    question: "What does the uninstall target do, and what does it not do?"
+    options:
+      - text: it removes exactly the files the install put there, and it touches no database, which is why dropping it from every database is a separate job
+        correct: true
+      - it drops the extension from every database and then removes the files
+      - it removes the files and the catalog rows in the current database
+      - it is refused while any database has the extension installed
+  - id: e-pk-uninstall-order
+    question: "Why are uninstalling a package and dropping it from a database two jobs in that order?"
+    options:
+      - text: because a database that still has it created now has objects whose library is missing, so the drop has to come first
+        correct: true
+      - because the files are needed to run the drop statement
+      - because the order does not matter at all
+      - because the server caches the control file until a restart
+  - id: e-pk-otherengines
+    question: "What do the other two engines record about a compiled library they loaded?"
+    options:
+      - text: nothing with a version or a member list, which is the difference between a package and a file
+        correct: true
+      - a row with the version and the file name
+      - a catalog of the symbols the library exported
+      - a dump entry that recreates the load statement
+  - id: e-pk-mysql-nothing
+    question: "Why is there no packaging statement in MySQL in the sense the lesson means?"
+    options:
+      - text: because with no user defined types and no user defined operators the set of objects an extension would carry does not exist
+        correct: true
+      - because its extensions are compiled into the server
+      - because packaging is handled by the operating system's package manager
+      - because its plugin statement does the same job under another name
+  - id: e-pk-sqlite-connection
+    question: "A loaded extension in SQLite is a property of what?"
+    options:
+      - text: one connection to one process, with the file carrying no record of which extensions built it
+        correct: true
+      - the database file, which records the load
+      - the process, for every connection it opens
+      - the directory the file lives in
+  - id: e-up-upgradescript
+    question: "What makes a file an upgrade script?"
+    options:
+      - text: its name, which carries two versions separated by a double dash meaning a step from the one to the other
+        correct: true
+      - a line in the control file listing it
+      - a statement at the top declaring the source version
+      - a separate directory the server reads for upgrades
+  - id: e-up-versionlist
+    question: "Where does the list of an extension's versions come from?"
+    options:
+      - text: the file names in the extension directory, since nothing else says so
+        correct: true
+      - a list in the control file
+      - a catalog table the install writes
+      - the makefile's list of scripts
+  - id: e-up-nodefault
+    question: "The default version in the control file has no script of its own. What does creating the extension do?"
+    options:
+      - text: it runs the base script and then every upgrade in order, arriving at the default version
+        correct: true
+      - it is refused, since the default version has no script
+      - it creates the extension at the base version and stops
+      - it runs only the last upgrade script
+  - id: e-up-tworoutes
+    question: "A fresh installation and an old one that upgraded arrive at the same state. What does that mean for a package?"
+    options:
+      - text: there is one definition of what a version looks like and two routes to it
+        correct: true
+      - the upgrade scripts are redundant once the base script exists
+      - the two states are equal by accident and should be checked
+      - a fresh install always needs a script for the latest version
+  - id: e-up-latest-script
+    question: "What is shipping a script for the latest version as well, beside the base script and the upgrades?"
+    options:
+      - text: an optimisation, and a second definition of the same version that can drift away from the first
+        correct: true
+      - a requirement, since the default version must have a script
+      - the only way to install at the latest version
+      - forbidden, since two scripts may not describe one version
+  - id: e-up-nodash
+    question: "Why may a version number not contain a double dash?"
+    options:
+      - text: because the double dash in a file name is what separates the two versions of an upgrade step
+        correct: true
+      - because a double dash begins a comment in the script
+      - because the control file uses it as a separator
+      - because the server splits the version on it when comparing
+  - id: e-up-scriptcontents
+    question: "What may an upgrade script contain?"
+    options:
+      - text: ordinary statements with no restrictions and no special syntax, which for a real upgrade means adding a column, dropping a function and creating another
+        correct: true
+      - only statements that add objects, never ones that remove them
+      - a declaration of the source version followed by statements
+      - statements that may not touch a table holding rows
+  - id: e-up-paths
+    question: "The update paths listing returns every ordered pair of versions. What is in the path column?"
+    options:
+      - text: the chain of versions if the file names describe one, and nothing if they do not
+        correct: true
+      - the number of steps, or zero
+      - the name of the script for that pair
+      - a flag saying whether the step is forwards
+  - id: e-up-backward
+    question: "A step backwards and a step to a version that does not exist give the same message. Why is that the same question?"
+    options:
+      - text: because in both cases the server looked for a chain of file names and found none
+        correct: true
+      - because both versions are compared as numbers and found lower
+      - because the server refuses any target that is not the default
+      - because a downgrade is explicitly forbidden
+  - id: e-up-downgrade
+    question: "Is a downgrade forbidden?"
+    options:
+      - text: no, it is a script nobody wrote, since a step exists exactly when a file with those two versions in its name exists
+        correct: true
+      - yes, the server refuses a step to an earlier version
+      - yes, unless the extension declares itself reversible
+      - only for extensions with a configuration table
+  - id: e-up-secondcreate
+    question: "What does a second create extension statement naming a version do when the extension is already installed?"
+    options:
+      - text: it is refused outright, rather than being read as an upgrade
+        correct: true
+      - it upgrades the extension to that version
+      - it prints a notice and does nothing
+      - it drops and recreates the extension at that version
+  - id: e-up-samecurrent
+    question: "An update to the version you are already on gives a notice rather than an error. Why does that matter?"
+    options:
+      - text: because it is what makes the statement safe to run from a deployment script
+        correct: true
+      - because it reruns the last script to repair any damage
+      - because it records the check in the extension row
+      - because it is the only way to read the current version
+  - id: e-up-versionname
+    question: "Three versions have no numbers in them at all and everything works. What does that tell you?"
+    options:
+      - text: a version is a string, and the only ordering that exists is the one your file names describe
+        correct: true
+      - the server sorts version names alphabetically
+      - names without numbers are allowed only for upgrade scripts
+      - the server parses any name into a number internally
+  - id: e-up-failmidway
+    question: "An upgrade script creates a function and then divides by zero. What is left?"
+    options:
+      - text: nothing of the script, since an update runs in one transaction, so the version did not move and the function does not exist
+        correct: true
+      - the function, with the version unchanged
+      - the version moved, with the rest of the script skipped
+      - the extension in a broken state until the script is fixed
+  - id: e-up-failmidway-lesson
+    question: "Given that an upgrade is one transaction, what follows for the order of statements in a risky script?"
+    options:
+      - text: put the risky statement first, since a failure anywhere leaves the database exactly as it was
+        correct: true
+      - put the risky statement last, so the rest has already committed
+      - split the script into two versions, one per statement
+      - wrap each statement in a savepoint
+  - id: e-up-unpackaged
+    question: "There used to be a third kind of script, named with a word in place of a source version. What was it for, and where is it?"
+    options:
+      - text: adopting a set of loose objects created by hand before the extension existed, and the statement that ran it has been removed
+        correct: true
+      - installing an extension with no control file, and it is still supported
+      - downgrading an extension, and it was replaced by a reverse script
+      - loading a library with no script, and it became the preload settings
+  - id: e-up-unpackaged-replace
+    question: "What replaced that form?"
+    options:
+      - text: the pair of statements that add a member to an extension and take one out
+        correct: true
+      - the cascade option on create extension
+      - the configuration table marking function
+      - nothing, the capability was dropped
+  - id: e-up-requires
+    question: "What does a requires line in the control file change?"
+    options:
+      - text: the required extension is checked before the script runs, and creating the dependent one without it is refused with a hint
+        correct: true
+      - the required extension's script is copied into this one
+      - the two extensions are merged into one row
+      - nothing until the dependent extension is dropped
+  - id: e-up-cascade
+    question: "What does cascade do on a create extension statement?"
+    options:
+      - text: it installs the required extensions too, following the whole graph, with a notice for each one it had to install
+        correct: true
+      - it installs the extension and ignores missing requirements
+      - it drops and reinstalls the required extensions
+      - it creates the required extensions in the same schema
+  - id: e-up-dependrow
+    question: "What kind of dependency row sits between two extensions where one requires the other?"
+    options:
+      - text: an ordinary one, so the required extension cannot be dropped while something requires it
+        correct: true
+      - a membership row, the same kind an object of an extension has
+      - an automatic one, so the required extension goes when the dependent one does
+      - none, the requirement lives only in the control file
+  - id: e-up-searchpath
+    question: "A required extension lives in a schema on nobody's path and the dependent extension's script named its function plainly. How did that work?"
+    options:
+      - text: while a script runs, the schemas of the extensions it requires are prepended to the search path
+        correct: true
+      - the server searches every schema for a script's references
+      - the required extension's objects are copied into the dependent one's schema
+      - the script was rewritten by the server before it ran
+  - id: e-up-stored
+    question: "The function still works afterwards, with that schema still on nobody's path. Why?"
+    options:
+      - text: because the reference was resolved and stored qualified at creation time, so what is stored is not what you wrote
+        correct: true
+      - because the search path is extended at every call too
+      - because the function caches the resolution after its first call
+      - because the required extension's schema is added to the database's path
+  - id: e-up-relocatable
+    question: "What does the relocatable flag promise, and about what?"
+    options:
+      - text: that no object in the extension refers to its own schema by name, which is a promise about the script rather than about the objects
+        correct: true
+      - that every object can be recreated in another schema
+      - that the extension's objects have no dependencies outside it
+      - that the server may move the objects without a lock
+  - id: e-up-relocate-cost
+    question: "An extension was moved to another schema and a query that worked before now fails. Why?"
+    options:
+      - text: because the table really is in the other schema, which is on nobody's path
+        correct: true
+      - because the move left the table behind in the old schema
+      - because the move rewrote the table's name
+      - because a moved extension must be reinstalled before use
+  - id: e-up-notrelocatable
+    question: "An extension declares itself not relocatable and names a schema. What are the two refusals that follow?"
+    options:
+      - text: it may not be moved, and it may not be installed anywhere else to begin with
+        correct: true
+      - it may not be dropped, and it may not be upgraded
+      - it may not be installed by a non-superuser, and it may not be trusted
+      - it may not have a configuration table, and it may not require another extension
+  - id: e-up-schemaline
+    question: "The named schema did not exist before the create statement and existed after. What does that tell you?"
+    options:
+      - text: an extension with a schema line creates it if it has to, which is how a package that needs a schema of its own gets one
+        correct: true
+      - the schema was created by the install, not by the create statement
+      - the server renamed an existing schema
+      - the schema line is only a default and the server used the current schema
+  - id: e-up-declare-why
+    question: "What is the honest reason to declare an extension not relocatable?"
+    options:
+      - text: that you know your own script writes its schema into a function body or a check constraint
+        correct: true
+      - that you want to stop other people moving your objects
+      - that the extension has a configuration table
+      - that the extension requires another one
+  - id: e-up-mysql
+    question: "MySQL's nearest statements to an upgrade are the two for taking a loaded library away again. What do their messages say?"
+    options:
+      - text: that the thing was never loaded, since both are about something loaded rather than something that exists in a version
+        correct: true
+      - that the version is unknown
+      - that no upgrade path exists
+      - that the plugin directory is missing
+  - id: e-up-mysql-version
+    question: "Every one of the forty nine plugins has a version column. What does it record?"
+    options:
+      - text: the version of the interface the library was compiled against, which the server checks when it loads the file
+        correct: true
+      - the version of the thing you installed
+      - the version of the server the plugin shipped with
+      - the version of the plugin's own configuration schema
+  - id: e-up-sqlite
+    question: "What is the only version number in a SQLite database file, and who gives it meaning?"
+    options:
+      - text: one integer in the header that nothing in the engine reads or writes on its own, whose meaning is entirely up to the program
+        correct: true
+      - the schema version, which the engine bumps on every change
+      - the application identifier, which the engine compares at open time
+      - the library version the file was created by
+  - id: e-up-sqlite-use
+    question: "What do applications actually use that integer for?"
+    options:
+      - text: a record of which migrations have been applied, with the migrations kept in the program rather than in the database
+        correct: true
+      - a check that the file matches the library version
+      - a count of the extensions loaded against the file
+      - nothing, it is reserved by the engine
+  - id: e-up-threeengines
+    question: "What is the one thing only Postgres has, of the three engines?"
+    options:
+      - text: any concept of the thing you installed having a version and a previous version and a script for getting from one to the other
+        correct: true
+      - a way to load a compiled library at all
+      - a check that a library was built for the right server
+      - a directory the server reads libraries from
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here works in the course database as the `learner` role, builds the C and the types and the operators and the extensions it needs and takes all of them out again on the way through, so that running a task twice gives the same files. Each task is graded by reading the files you leave behind.
+
+    Name every object of your own with an `ob_` prefix and drop anything an earlier run left before you start. A library of your own has to live somewhere the server process can read, which rules out your home directory on this machine, so build into `/var/tmp` and remove the file at the end. Many of the readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. Two of the numbers the catalogues report are different on every run, which are an object identifier and a size in bytes, so each of those is either turned into a name or into a comparison rather than written down. The last task installs files as root and ends in the course MySQL server and a SQLite file of its own, and the last reading of each file is the count or the listing that proves nothing was left behind.
+  tasks:
+    - id: p-xs-type
+      title: A base type, from the C up
+      goal: |
+        Work in `/home/learner/lab/exam-m52/one`. The folder holds `ob.c`, which is the C of a twelve byte version type with thirteen declared functions in it. Nothing is built for you.
+
+        Record in `build.txt` the four kinds of type that need no C at all, created and then read out of the type catalogue with the kind letter of each, then the refusal a function in the SQL language gets when one of its arguments is a C string, then the line count and the declared function count of the source, then the directory the server headers live in, then the mode and owner of the library you build and how many global text symbols it has.
+
+        Record in `type.txt` the shell type with the two columns that say what it is, then the notice creating the input function gets, then the full create type statement, then fifteen columns of the type row, then the row of the array type the statement also made, then one value read back.
+
+        Record in `use.txt` the three refusals a bad value gets, then the length and alignment and storage the column inherited from the type, then every row with its size and its binary form, then the refusal calling the accessor gets before it exists and the three rows once it does, then the four refusals an ordering and a maximum and a distinct count and an index still get.
+
+        Record in `clean.txt` how many objects depend on the type, then the refusal dropping it gets, then how many objects the cascade listed, then the three counts and the missing library that prove nothing is left.
+      folder: /home/learner/lab/exam-m52/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m52/one
+        rm -f /home/learner/lab/exam-m52/one/build.txt /home/learner/lab/exam-m52/one/type.txt /home/learner/lab/exam-m52/one/use.txt /home/learner/lab/exam-m52/one/clean.txt
+        cat > /home/learner/lab/exam-m52/one/ob.c <<'FOB_C'
+        #include "postgres.h"
+
+        #include "fmgr.h"
+        #include "libpq/pqformat.h"
+        #include "utils/builtins.h"
+
+        PG_MODULE_MAGIC;
+
+        typedef struct Semver
+        {
+            int32 major;
+            int32 minor;
+            int32 patch;
+        } Semver;
+
+        static Semver *
+        semver_make(int32 a, int32 b, int32 c)
+        {
+            Semver *v = (Semver *) palloc(sizeof(Semver));
+
+            v->major = a;
+            v->minor = b;
+            v->patch = c;
+            return v;
+        }
+
+        PG_FUNCTION_INFO_V1(semver_in);
+
+        Datum
+        semver_in(PG_FUNCTION_ARGS)
+        {
+            char *str = PG_GETARG_CSTRING(0);
+            int a, b, c, n = 0;
+
+            if (sscanf(str, "%d.%d.%d%n", &a, &b, &c, &n) != 3 || str[n] != '\0')
+                ereport(ERROR,
+                        (errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
+                         errmsg("invalid input syntax for type semver: %s", str)));
+
+            if (a < 0 || b < 0 || c < 0)
+                ereport(ERROR,
+                        (errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
+                         errmsg("semver parts must not be negative: %s", str)));
+
+            PG_RETURN_POINTER(semver_make(a, b, c));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_out);
+
+        Datum
+        semver_out(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+
+            PG_RETURN_CSTRING(psprintf("%d.%d.%d", v->major, v->minor, v->patch));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_recv);
+
+        Datum
+        semver_recv(PG_FUNCTION_ARGS)
+        {
+            StringInfo buf = (StringInfo) PG_GETARG_POINTER(0);
+            int32 a = pq_getmsgint(buf, 4);
+            int32 b = pq_getmsgint(buf, 4);
+            int32 c = pq_getmsgint(buf, 4);
+
+            PG_RETURN_POINTER(semver_make(a, b, c));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_send);
+
+        Datum
+        semver_send(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+            StringInfoData buf;
+
+            pq_begintypsend(&buf);
+            pq_sendint32(&buf, v->major);
+            pq_sendint32(&buf, v->minor);
+            pq_sendint32(&buf, v->patch);
+            PG_RETURN_BYTEA_P(pq_endtypsend(&buf));
+        }
+
+        static int
+        semver_compare(Semver *x, Semver *y)
+        {
+            if (x->major != y->major)
+                return x->major < y->major ? -1 : 1;
+            if (x->minor != y->minor)
+                return x->minor < y->minor ? -1 : 1;
+            if (x->patch != y->patch)
+                return x->patch < y->patch ? -1 : 1;
+            return 0;
+        }
+
+        PG_FUNCTION_INFO_V1(semver_cmp);
+
+        Datum
+        semver_cmp(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_INT32(semver_compare(x, y));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_major);
+
+        Datum
+        semver_major(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+
+            PG_RETURN_INT32(v->major);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_lt);
+
+        Datum
+        semver_lt(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) < 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_le);
+
+        Datum
+        semver_le(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) <= 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_eq);
+
+        Datum
+        semver_eq(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) == 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_ne);
+
+        Datum
+        semver_ne(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) != 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_ge);
+
+        Datum
+        semver_ge(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) >= 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_gt);
+
+        Datum
+        semver_gt(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) > 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_larger);
+
+        Datum
+        semver_larger(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_POINTER(semver_compare(x, y) >= 0 ? x : y);
+        }
+        FOB_C
+      hints:
+        - 'The include directory for the server headers is not the one for the client headers, and pg_config reports both.'
+        - 'A shell type is one create statement with nothing but a name, and the notices that follow are the server accepting signatures for a type that cannot be used yet.'
+        - 'The length and the alignment and the storage in the create type statement have to agree with the C, because the server has no way to check them.'
+        - 'The library has to live somewhere the server process can read, which rules out a home directory on this machine.'
+      checks:
+        - name: "The four kinds that need no C, and the library"
+          run: cd /home/learner/lab/exam-m52/one && test -s build.txt && cat build.txt
+          expect: |
+            ob_colour|e
+            ob_pair|c
+            ob_small|d
+            ob_span|r
+            ob_span_multirange|m
+            ERROR:  SQL functions cannot have arguments of type cstring
+            194 13
+            /usr/include/postgresql/18/server
+            755 learner:learner /var/tmp/ob1.so
+            27
+        - name: "The shell, the functions and the type"
+          run: cd /home/learner/lab/exam-m52/one && test -s type.txt && cat type.txt
+          expect: |
+            CREATE TYPE
+            p|f
+            NOTICE:  return type ob_ver is only a shell
+            CREATE FUNCTION
+            NOTICE:  argument type ob_ver is only a shell
+            LINE 1: create function ob_out(ob_ver) returns cstring as '/var/tmp/...
+                                           ^
+            NOTICE:  return type ob_ver is only a shell
+            NOTICE:  argument type ob_ver is only a shell
+            LINE 1: create function ob_send(ob_ver) returns bytea as '/var/tmp/o...
+                                            ^
+            CREATE TYPE
+            12|f|b|U|t|i|p|ob_in|ob_out|ob_recv|ob_send|-|-|0|t
+            _ob_ver|-1|ob_ver
+            3.4.5
+        - name: "A column of it, and what still does not work"
+          run: cd /home/learner/lab/exam-m52/one && test -s use.txt && cat use.txt
+          expect: |
+            ERROR:  invalid input syntax for type semver: 3.4
+            LINE 1: select '3.4'::ob_ver
+                           ^
+            ERROR:  invalid input syntax for type semver: 3.4.5x
+            LINE 1: select '3.4.5x'::ob_ver
+                           ^
+            ERROR:  semver parts must not be negative: -1.0.0
+            LINE 1: select '-1.0.0'::ob_ver
+                           ^
+            12|i|p
+            a|12|000000010000000200000003
+            b|12|0000000a0000000000000000
+            c|12|000000090000000900000009
+            ERROR:  function ob_major(ob_ver) does not exist
+            LINE 1: select name, v::text as as_text, ob_major(v) as major from o...
+                                                     ^
+            HINT:  No function matches the given name and argument types. You might need to add explicit type casts.
+            a|1.2.3|1
+            b|10.0.0|10
+            c|9.9.9|9
+            ERROR:  could not identify an ordering operator for type ob_ver
+            LINE 1: select v from ob_rel order by v
+            ERROR:  function max(ob_ver) does not exist
+            LINE 1: select max(v) from ob_rel
+            ERROR:  could not identify an equality operator for type ob_ver
+            LINE 1: select count(distinct v) from ob_rel
+            ERROR:  data type ob_ver has no default operator class for access method "btree"
+            HINT:  You must specify an operator class for the index or define a default operator class for the data type.
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m52/one && test -s clean.txt && cat clean.txt
+          expect: |
+            6
+            ERROR:  cannot drop type ob_ver because other objects depend on it
+            DETAIL:  function ob_in(cstring) depends on type ob_ver
+            function ob_out(ob_ver) depends on type ob_ver
+            7
+            0|0|0
+            ls: cannot access '/var/tmp/ob1.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m52/one
+        psql -w -X -q -d learner -c "drop table if exists ob_rel cascade" -c "drop type if exists ob_ver cascade" -c "drop type if exists ob_pair cascade" -c "drop type if exists ob_colour cascade" -c "drop domain if exists ob_small cascade" -c "drop type if exists ob_span cascade" > /dev/null 2>&1
+        rm -f build.txt type.txt use.txt clean.txt /var/tmp/ob1.so
+        psql -w -X -q -d learner -c "create type ob_pair as (a int, b text)" -c "create type ob_colour as enum ('red', 'green')" -c "create domain ob_small as int check (value < 10)" -c "create type ob_span as range (subtype = int)" > build.txt 2>&1
+        psql -w -X -d learner -tAc "select typname, typtype from pg_type where typname like 'ob_%' and typname not like '\_%' order by typname" >> build.txt 2>&1
+        psql -w -X -d learner -c "create function ob_bad(cstring) returns int language sql as 'select 1'" >> build.txt 2>&1
+        psql -w -X -q -d learner -c "drop type ob_pair" -c "drop type ob_colour" -c "drop domain ob_small" -c "drop type ob_span" > /dev/null 2>&1
+        printf '%s %s\n' "$(/usr/bin/grep -c '' ob.c)" "$(/usr/bin/grep -c PG_FUNCTION_INFO_V1 ob.c)" >> build.txt 2>&1
+        pg_config --includedir-server >> build.txt 2>&1
+        gcc -shared -fPIC -I "$(pg_config --includedir-server)" -o /var/tmp/ob1.so ob.c >> build.txt 2>&1
+        stat -c '%a %U:%G %n' /var/tmp/ob1.so >> build.txt 2>&1
+        /usr/bin/nm -D --defined-only /var/tmp/ob1.so | /usr/bin/grep -c ' T ' >> build.txt 2>&1
+        psql -w -X -d learner -c "create type ob_ver" > type.txt 2>&1
+        psql -w -X -d learner -tAc "select typtype, typisdefined from pg_type where typname = 'ob_ver'" >> type.txt 2>&1
+        psql -w -X -d learner -c "create function ob_in(cstring) returns ob_ver as '/var/tmp/ob1.so', 'semver_in' language c immutable strict" >> type.txt 2>&1
+        psql -w -X -q -d learner -c "create function ob_out(ob_ver) returns cstring as '/var/tmp/ob1.so', 'semver_out' language c immutable strict" -c "create function ob_recv(internal) returns ob_ver as '/var/tmp/ob1.so', 'semver_recv' language c immutable strict" -c "create function ob_send(ob_ver) returns bytea as '/var/tmp/ob1.so', 'semver_send' language c immutable strict" >> type.txt 2>&1
+        psql -w -X -d learner -c "create type ob_ver (internallength = 12, input = ob_in, output = ob_out, receive = ob_recv, send = ob_send, alignment = int4, storage = plain)" >> type.txt 2>&1
+        psql -w -X -d learner -tAc "select typlen, typbyval, typtype, typcategory, typisdefined, typalign, typstorage, typinput::text, typoutput::text, typreceive::text, typsend::text, typanalyze::text, typsubscript::text, typelem, typarray <> 0 as has_array from pg_type where typname = 'ob_ver'" >> type.txt 2>&1
+        psql -w -X -d learner -tAc "select typname, typlen, typelem::regtype::text from pg_type where typname = '_ob_ver'" >> type.txt 2>&1
+        psql -w -X -d learner -tAc "select '3.4.5'::ob_ver as one_value" >> type.txt 2>&1
+        psql -w -X -d learner -c "select '3.4'::ob_ver" > use.txt 2>&1
+        psql -w -X -d learner -c "select '3.4.5x'::ob_ver" >> use.txt 2>&1
+        psql -w -X -d learner -c "select '-1.0.0'::ob_ver" >> use.txt 2>&1
+        psql -w -X -q -d learner -c "create table ob_rel (name text, v ob_ver)" -c "insert into ob_rel values ('a', '1.2.3'), ('b', '10.0.0'), ('c', '9.9.9')" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select attlen, attalign, attstorage from pg_attribute where attrelid = 'ob_rel'::regclass and attname = 'v'" >> use.txt 2>&1
+        psql -w -X -d learner -tAc "select name, pg_column_size(v) as bytes, encode(ob_send(v), 'hex') as binary_form from ob_rel order by name" >> use.txt 2>&1
+        psql -w -X -d learner -tAc "select name, v::text as as_text, ob_major(v) as major from ob_rel order by name" 2>&1 | /usr/bin/head -4 >> use.txt
+        psql -w -X -q -d learner -c "create function ob_major(ob_ver) returns int as '/var/tmp/ob1.so', 'semver_major' language c immutable strict" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select name, v::text as as_text, ob_major(v) as major from ob_rel order by name" >> use.txt 2>&1
+        psql -w -X -d learner -c "select v from ob_rel order by v" 2>&1 | /usr/bin/head -2 >> use.txt
+        psql -w -X -d learner -c "select max(v) from ob_rel" 2>&1 | /usr/bin/head -2 >> use.txt
+        psql -w -X -d learner -c "select count(distinct v) from ob_rel" 2>&1 | /usr/bin/head -2 >> use.txt
+        psql -w -X -d learner -c "create index ob_rel_v on ob_rel (v)" 2>&1 | /usr/bin/head -2 >> use.txt
+        psql -w -X -d learner -tAc "select count(*) as members from pg_depend where refobjid = 'ob_ver'::regtype and deptype = 'n'" > clean.txt 2>&1
+        psql -w -X -d learner -c "drop type ob_ver" 2>&1 | /usr/bin/head -3 >> clean.txt
+        psql -w -X -d learner -c "drop type ob_ver cascade" 2>&1 | /usr/bin/grep -c 'drop cascades' >> clean.txt
+        rm -f /var/tmp/ob1.so
+        psql -w -X -q -d learner -c "drop table ob_rel" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select (select count(*) from pg_type where typname like 'ob%'), (select count(*) from pg_proc where proname like 'ob%' and pronamespace = 'public'::regnamespace), (select count(*) from pg_class where relname like 'ob%')" >> clean.txt 2>&1
+        /bin/ls /var/tmp/ob1.so >> clean.txt 2>&1 || true
+    - id: p-xs-ops
+      title: Operators, their promises, and a class
+      goal: |
+        Work in `/home/learner/lab/exam-m52/two`. The folder holds `ob.c` and `ob-type.sql`, which build the same twelve byte version type and ten functions over it. Build the library, run the script, and then write the operators and the class the type is waiting for.
+
+        Record in `ops.txt` three columns of the type row and how many functions the script created, then the row count and the distinct version count of a table of two thousand rows you fill yourself, then the equality created with a commutator and a negator that does not exist yet, then seven columns of every operator over the type and which of them is a shell, then the four counts of the six operators once they all exist, then the refusal an ordering written with the operator still gets, then the condition in the plan for a negated comparison and for one with the constant on the left.
+
+        Record in `est.txt` how many of the operators have no estimator of each kind, then the row estimate an equality gets with none and the real count, then five columns of the statistics the collector managed, then the equality estimator attached and the estimate again, then the refusal changing a promise that has already been made gets.
+
+        Record in `class.txt` the operator class statement, then five columns of the class row with the family it made, then the strategy and purpose of every operator row in the family and the support function row, then the lowest version by the type and the distinct count, then the refusal a built in maximum still gets, then the plan an equality gets through an index, then three columns of the statistics after a second analyze and the row estimate the same equality now gets.
+
+        Record in `clean.txt` the refusal dropping the class gets while an index is built with it, then the family dropped with the two counts that prove the class went with it, then how many objects the type cascade listed, then the four counts and the missing library that prove nothing is left.
+      folder: /home/learner/lab/exam-m52/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m52/two
+        rm -f /home/learner/lab/exam-m52/two/ops.txt /home/learner/lab/exam-m52/two/est.txt /home/learner/lab/exam-m52/two/class.txt /home/learner/lab/exam-m52/two/clean.txt
+        cat > /home/learner/lab/exam-m52/two/ob.c <<'FOB_C'
+        #include "postgres.h"
+
+        #include "fmgr.h"
+        #include "libpq/pqformat.h"
+        #include "utils/builtins.h"
+
+        PG_MODULE_MAGIC;
+
+        typedef struct Semver
+        {
+            int32 major;
+            int32 minor;
+            int32 patch;
+        } Semver;
+
+        static Semver *
+        semver_make(int32 a, int32 b, int32 c)
+        {
+            Semver *v = (Semver *) palloc(sizeof(Semver));
+
+            v->major = a;
+            v->minor = b;
+            v->patch = c;
+            return v;
+        }
+
+        PG_FUNCTION_INFO_V1(semver_in);
+
+        Datum
+        semver_in(PG_FUNCTION_ARGS)
+        {
+            char *str = PG_GETARG_CSTRING(0);
+            int a, b, c, n = 0;
+
+            if (sscanf(str, "%d.%d.%d%n", &a, &b, &c, &n) != 3 || str[n] != '\0')
+                ereport(ERROR,
+                        (errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
+                         errmsg("invalid input syntax for type semver: %s", str)));
+
+            if (a < 0 || b < 0 || c < 0)
+                ereport(ERROR,
+                        (errcode(ERRCODE_INVALID_TEXT_REPRESENTATION),
+                         errmsg("semver parts must not be negative: %s", str)));
+
+            PG_RETURN_POINTER(semver_make(a, b, c));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_out);
+
+        Datum
+        semver_out(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+
+            PG_RETURN_CSTRING(psprintf("%d.%d.%d", v->major, v->minor, v->patch));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_recv);
+
+        Datum
+        semver_recv(PG_FUNCTION_ARGS)
+        {
+            StringInfo buf = (StringInfo) PG_GETARG_POINTER(0);
+            int32 a = pq_getmsgint(buf, 4);
+            int32 b = pq_getmsgint(buf, 4);
+            int32 c = pq_getmsgint(buf, 4);
+
+            PG_RETURN_POINTER(semver_make(a, b, c));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_send);
+
+        Datum
+        semver_send(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+            StringInfoData buf;
+
+            pq_begintypsend(&buf);
+            pq_sendint32(&buf, v->major);
+            pq_sendint32(&buf, v->minor);
+            pq_sendint32(&buf, v->patch);
+            PG_RETURN_BYTEA_P(pq_endtypsend(&buf));
+        }
+
+        static int
+        semver_compare(Semver *x, Semver *y)
+        {
+            if (x->major != y->major)
+                return x->major < y->major ? -1 : 1;
+            if (x->minor != y->minor)
+                return x->minor < y->minor ? -1 : 1;
+            if (x->patch != y->patch)
+                return x->patch < y->patch ? -1 : 1;
+            return 0;
+        }
+
+        PG_FUNCTION_INFO_V1(semver_cmp);
+
+        Datum
+        semver_cmp(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_INT32(semver_compare(x, y));
+        }
+
+        PG_FUNCTION_INFO_V1(semver_major);
+
+        Datum
+        semver_major(PG_FUNCTION_ARGS)
+        {
+            Semver *v = (Semver *) PG_GETARG_POINTER(0);
+
+            PG_RETURN_INT32(v->major);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_lt);
+
+        Datum
+        semver_lt(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) < 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_le);
+
+        Datum
+        semver_le(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) <= 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_eq);
+
+        Datum
+        semver_eq(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) == 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_ne);
+
+        Datum
+        semver_ne(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) != 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_ge);
+
+        Datum
+        semver_ge(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) >= 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_gt);
+
+        Datum
+        semver_gt(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_BOOL(semver_compare(x, y) > 0);
+        }
+
+        PG_FUNCTION_INFO_V1(semver_larger);
+
+        Datum
+        semver_larger(PG_FUNCTION_ARGS)
+        {
+            Semver *x = (Semver *) PG_GETARG_POINTER(0);
+            Semver *y = (Semver *) PG_GETARG_POINTER(1);
+
+            PG_RETURN_POINTER(semver_compare(x, y) >= 0 ? x : y);
+        }
+        FOB_C
+        cat > /home/learner/lab/exam-m52/two/ob-type.sql <<'FOB_TYPE_SQL'
+        CREATE TYPE ob_ver;
+
+        CREATE FUNCTION ob_in(cstring) RETURNS ob_ver
+            AS '/var/tmp/ob2.so', 'semver_in' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_out(ob_ver) RETURNS cstring
+            AS '/var/tmp/ob2.so', 'semver_out' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE TYPE ob_ver (
+            INTERNALLENGTH = 12,
+            INPUT = ob_in,
+            OUTPUT = ob_out,
+            ALIGNMENT = int4,
+            STORAGE = plain
+        );
+
+        CREATE FUNCTION ob_cmp(ob_ver, ob_ver) RETURNS int
+            AS '/var/tmp/ob2.so', 'semver_cmp' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_major(ob_ver) RETURNS int
+            AS '/var/tmp/ob2.so', 'semver_major' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_lt(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_lt' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_le(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_le' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_eq(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_eq' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_ne(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_ne' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_ge(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_ge' LANGUAGE c IMMUTABLE STRICT;
+
+        CREATE FUNCTION ob_gt(ob_ver, ob_ver) RETURNS boolean
+            AS '/var/tmp/ob2.so', 'semver_gt' LANGUAGE c IMMUTABLE STRICT;
+        FOB_TYPE_SQL
+      hints:
+        - 'An operator naming a negator that does not exist creates it as a shell, whose own negator points back at the operator that named it.'
+        - 'A new operator is estimated at half the table because it has no restriction estimator, and the server has one for an equality you can borrow by name.'
+        - 'A btree class names five operators by strategy number and one support function, which is the three way comparison.'
+        - 'No histogram can be gathered for a type until a class says which function compares two of its values, which is why the estimate changes twice.'
+      checks:
+        - name: "Six operators and their links"
+          run: cd /home/learner/lab/exam-m52/two && test -s ops.txt && cat ops.txt
+          expect: |
+            12|b|U
+            10
+            2000|273
+            CREATE OPERATOR
+            <>|-|-|f|t|f|f
+            =|boolean|ob_eq|t|t|f|f
+            <>|t
+            =|f
+            6|0|6|6
+            ERROR:  operator < is not a valid ordering operator
+            LINE 1: ...ct v::text as version from ob_rel order by v using < limit 1
+                                                                          ^
+            HINT:  Ordering operators must be "<" or ">" members of btree operator families.
+                     Filter: (v >= '2.0.0'::ob_ver)
+                     Filter: ('2.0.0'::ob_ver < v)
+        - name: "What the planner thinks"
+          run: cd /home/learner/lab/exam-m52/two && test -s est.txt && cat est.txt
+          expect: |
+            6|6
+            rows=1000
+            7
+            0|12|0|t|t
+            ALTER OPERATOR
+            rows=10
+            ERROR:  operator attribute "commutator" cannot be changed if it has already been set
+        - name: "The class, and what it turned on"
+          run: cd /home/learner/lab/exam-m52/two && test -s class.txt && cat class.txt
+          expect: |
+            CREATE OPERATOR CLASS
+            btree|ob_ver|t|0|ob_ver_ops
+            1|<(ob_ver,ob_ver)|s
+            2|<=(ob_ver,ob_ver)|s
+            3|=(ob_ver,ob_ver)|s
+            4|>=(ob_ver,ob_ver)|s
+            5|>(ob_ver,ob_ver)|s
+            1|ob_cmp
+            1.0.0
+            273
+            ERROR:  function max(ob_ver) does not exist
+            LINE 1: select max(v) from ob_rel
+               Recheck Cond: (v = '2.3.4'::ob_ver)
+               ->  Bitmap Index Scan on ob_rel_v
+                     Index Cond: (v = '2.3.4'::ob_ver)
+            -0.1365|101|t
+            rows=7
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m52/two && test -s clean.txt && cat clean.txt
+          expect: |
+            ERROR:  cannot drop operator class ob_ver_ops for access method btree because other objects depend on it
+            DETAIL:  index ob_rel_v depends on operator class ob_ver_ops for access method btree
+            HINT:  Use DROP ... CASCADE to drop the dependent objects too.
+            DROP OPERATOR FAMILY
+            0|0
+            18
+            0|0|0|0
+            ls: cannot access '/var/tmp/ob2.so': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m52/two
+        psql -w -X -q -d learner -c "drop table if exists ob_rel cascade" -c "drop operator family if exists ob_ver_ops using btree cascade" -c "drop type if exists ob_ver cascade" > /dev/null 2>&1
+        rm -f ops.txt est.txt class.txt clean.txt /var/tmp/ob2.so
+        gcc -shared -fPIC -I "$(pg_config --includedir-server)" -o /var/tmp/ob2.so ob.c
+        psql -w -X -q -d learner -f ob-type.sql > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select typlen, typtype, typcategory from pg_type where typname = 'ob_ver'" > ops.txt 2>&1
+        psql -w -X -d learner -tAc "select count(*) as functions from pg_proc where proname like 'ob%' and pronamespace = 'public'::regnamespace" >> ops.txt 2>&1
+        psql -w -X -q -d learner -c "create table ob_rel (name text, v ob_ver) with (autovacuum_enabled = false)" -c "insert into ob_rel select 'pkg' || (1 + i % 4), ((1 + i % 3) || '.' || (i % 7) || '.' || (i % 13))::ob_ver from generate_series(1, 2000) i" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select count(*) as rows, count(distinct v::text) as distinct_versions from ob_rel" >> ops.txt 2>&1
+        psql -w -X -d learner -c "create operator = (leftarg = ob_ver, rightarg = ob_ver, function = ob_eq, commutator = =, negator = <>)" >> ops.txt 2>&1
+        psql -w -X -d learner -tAc "select oprname, oprresult::regtype::text, oprcode::text, oprcom <> 0 as has_commutator, oprnegate <> 0 as has_negator, oprcanmerge, oprcanhash from pg_operator where oprleft = 'ob_ver'::regtype order by oprname" >> ops.txt 2>&1
+        psql -w -X -d learner -tAc "select oprname, oprresult = 0 as is_shell from pg_operator where oprleft = 'ob_ver'::regtype order by oprname" >> ops.txt 2>&1
+        psql -w -X -q -d learner -c "create operator <> (leftarg = ob_ver, rightarg = ob_ver, function = ob_ne, commutator = <>, negator = =)" -c "create operator < (leftarg = ob_ver, rightarg = ob_ver, function = ob_lt, commutator = >, negator = >=)" -c "create operator > (leftarg = ob_ver, rightarg = ob_ver, function = ob_gt, commutator = <, negator = <=)" -c "create operator <= (leftarg = ob_ver, rightarg = ob_ver, function = ob_le, commutator = >=, negator = >)" -c "create operator >= (leftarg = ob_ver, rightarg = ob_ver, function = ob_ge, commutator = <=, negator = <)" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select count(*) as operators, count(*) filter (where oprresult = 0) as shells, count(*) filter (where oprcom <> 0) as with_commutator, count(*) filter (where oprnegate <> 0) as with_negator from pg_operator where oprleft = 'ob_ver'::regtype" >> ops.txt 2>&1
+        psql -w -X -d learner -tAc "select v::text as version from ob_rel order by v using < limit 1" >> ops.txt 2>&1
+        psql -w -X -d learner -c "explain (costs off) select count(*) from ob_rel where not (v < '2.0.0')" 2>&1 | /usr/bin/grep -i 'filter' >> ops.txt
+        psql -w -X -d learner -c "explain (costs off) select count(*) from ob_rel where '2.0.0'::ob_ver < v" 2>&1 | /usr/bin/grep -i 'filter' >> ops.txt
+        psql -w -X -d learner -tAc "select count(*) filter (where oprrest = 0) as no_restriction_estimator, count(*) filter (where oprjoin = 0) as no_join_estimator from pg_operator where oprleft = 'ob_ver'::regtype" > est.txt 2>&1
+        psql -w -X -q -d learner -c "analyze ob_rel" > /dev/null 2>&1
+        psql -w -X -d learner -c "explain select * from ob_rel where v = '2.3.4'" 2>&1 | /usr/bin/grep -o 'rows=[0-9]*' | /usr/bin/head -1 >> est.txt
+        psql -w -X -d learner -tAc "select count(*) as real_rows from ob_rel where v = '2.3.4'" >> est.txt 2>&1
+        psql -w -X -d learner -tAc "select null_frac, avg_width, n_distinct, most_common_vals is null as no_common_values, histogram_bounds is null as no_histogram from pg_stats where tablename = 'ob_rel' and attname = 'v'" >> est.txt 2>&1
+        psql -w -X -d learner -c "alter operator = (ob_ver, ob_ver) set (restrict = eqsel, join = eqjoinsel)" >> est.txt 2>&1
+        psql -w -X -d learner -c "explain select * from ob_rel where v = '2.3.4'" 2>&1 | /usr/bin/grep -o 'rows=[0-9]*' | /usr/bin/head -1 >> est.txt
+        psql -w -X -d learner -c "alter operator = (ob_ver, ob_ver) set (commutator = <>)" 2>&1 | /usr/bin/head -2 >> est.txt
+        psql -w -X -d learner -c "create operator class ob_ver_ops default for type ob_ver using btree as operator 1 <, operator 2 <=, operator 3 =, operator 4 >=, operator 5 >, function 1 ob_cmp(ob_ver, ob_ver)" > class.txt 2>&1
+        psql -w -X -d learner -tAc "select a.amname, c.opcintype::regtype::text, c.opcdefault, c.opckeytype, f.opfname from pg_opclass c join pg_am a on a.oid = c.opcmethod join pg_opfamily f on f.oid = c.opcfamily where c.opcname = 'ob_ver_ops'" >> class.txt 2>&1
+        psql -w -X -d learner -tAc "select amopstrategy, amopopr::regoperator::text, amoppurpose from pg_amop where amopfamily = (select opcfamily from pg_opclass where opcname = 'ob_ver_ops') order by amopstrategy" >> class.txt 2>&1
+        psql -w -X -d learner -tAc "select amprocnum, amproc::text from pg_amproc where amprocfamily = (select opcfamily from pg_opclass where opcname = 'ob_ver_ops')" >> class.txt 2>&1
+        psql -w -X -d learner -tAc "select v::text as lowest from ob_rel order by v limit 1" >> class.txt 2>&1
+        psql -w -X -d learner -tAc "select count(distinct v) as distinct_versions from ob_rel" >> class.txt 2>&1
+        psql -w -X -d learner -c "select max(v) from ob_rel" 2>&1 | /usr/bin/head -2 >> class.txt
+        psql -w -X -q -d learner -c "create index ob_rel_v on ob_rel (v)" -c "analyze ob_rel" > /dev/null 2>&1
+        psql -w -X -d learner -c "set enable_seqscan = off" -c "explain (costs off) select * from ob_rel where v = '2.3.4'" 2>&1 | /usr/bin/grep -E 'Index|Cond' >> class.txt
+        psql -w -X -d learner -tAc "select n_distinct, array_length(histogram_bounds::text::text[], 1) as bounds, most_common_vals is not null as has_common_values from pg_stats where tablename = 'ob_rel' and attname = 'v'" >> class.txt 2>&1
+        psql -w -X -d learner -c "explain select * from ob_rel where v = '2.3.4'" 2>&1 | /usr/bin/grep -o 'rows=[0-9]*' | /usr/bin/head -1 >> class.txt
+        psql -w -X -d learner -c "drop operator class ob_ver_ops using btree" > clean.txt 2>&1
+        psql -w -X -q -d learner -c "drop index ob_rel_v" > /dev/null 2>&1
+        psql -w -X -d learner -c "drop operator family ob_ver_ops using btree" >> clean.txt 2>&1
+        psql -w -X -d learner -tAc "select (select count(*) from pg_opfamily where opfname = 'ob_ver_ops') as families_left, (select count(*) from pg_opclass where opcname = 'ob_ver_ops') as classes_left" >> clean.txt 2>&1
+        psql -w -X -d learner -c "drop type ob_ver cascade" 2>&1 | /usr/bin/grep -c 'drop cascades' >> clean.txt
+        psql -w -X -q -d learner -c "drop table if exists ob_rel" > /dev/null 2>&1
+        rm -f /var/tmp/ob2.so
+        psql -w -X -d learner -tAc "select (select count(*) from pg_type where typname like 'ob%'), (select count(*) from pg_proc where proname like 'ob%' and pronamespace = 'public'::regnamespace), (select count(*) from pg_opfamily where opfname like 'ob%'), (select count(*) from pg_class where relname like 'ob%')" >> clean.txt 2>&1
+        /bin/ls /var/tmp/ob2.so >> clean.txt 2>&1 || true
+    - id: p-xs-agg
+      title: An aggregate you define
+      goal: |
+        Work in `/home/learner/lab/exam-m52/three`. Nothing is built for you, and every type this task needs already exists.
+
+        Record in `agg.txt` the three readings of a table of two thousand rows you fill yourself, then the aggregate declared over one transition function with its answer, then twelve columns of its row in the aggregate catalogue, then four columns of the row it also has in the function catalogue, then the refusal calling it with the wrong argument type gets.
+
+        Record in `state.txt` whether an empty input is null, then the sum with one value turned into nulls beside the sum of every row and how many rows carried that value, then the same aggregate with an initial condition answering for an empty input, then the refusal an initial condition the state type cannot read gets, then an aggregate with a composite state and a final function with its three types and its answer and the answer per group for part of the table.
+
+        Record in `frame.txt` four columns of the row of an aggregate with a moving implementation whose inverse is wrong by one, then whether it agrees with the built in sum over the whole table, then the first five rows of a frame three rows wide beside the built in answer, then the sort operator of an aggregate that declares one and its answer and the plan it gets over an indexed column, then the final modify column of two aggregates that differ in one declaration, then the running total the first one gives and the refusal the second one gets as a window function.
+
+        Record in `clean.txt` the refusal dropping the transition function gets and how many aggregates name it, then the refusal dropping an aggregate with no argument types gets, then the count that proves every aggregate went, then the function dropped at last and the three counts that prove nothing is left.
+      folder: /home/learner/lab/exam-m52/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m52/three
+        rm -f /home/learner/lab/exam-m52/three/agg.txt /home/learner/lab/exam-m52/three/state.txt /home/learner/lab/exam-m52/three/frame.txt /home/learner/lab/exam-m52/three/clean.txt
+      hints:
+        - 'A transition function takes the state and the next value and returns the new state, and what makes it an aggregate is a row that names it.'
+        - 'A strict transition function with no initial condition is the whole of how the server own maximum treats nulls.'
+        - 'A sort operator declares that the aggregate is the minimum or maximum by that operator, which lets the planner read the answer off an index.'
+        - 'A final function declared to modify the state costs the aggregate its use as a window function, because the server will not call it at every row and then carry on.'
+      checks:
+        - name: "One function and one statement"
+          run: cd /home/learner/lab/exam-m52/three && test -s agg.txt && cat agg.txt
+          expect: |
+            2000|499000|499
+            CREATE AGGREGATE
+            499000
+            n|0|ob_add|-|-|-|-|integer|t|r|r|0
+            a|aggregate_dummy|t|1
+            ERROR:  function ob_total(text) does not exist
+            LINE 1: select ob_total(region) from ob_sales
+        - name: "Nulls, an initial condition and a composite state"
+          run: cd /home/learner/lab/exam-m52/three && test -s state.txt && cat state.txt
+          expect: |
+            t
+            498972|499000|4
+            0
+            ERROR:  invalid input syntax for type integer: "nought"
+            CREATE AGGREGATE
+            ob_state|ob_state_out|text
+            2000 rows averaging 249
+            r1|96 rows averaging 450
+            r2|100 rows averaging 451
+            r3|100 rows averaging 450
+            r4|100 rows averaging 449
+        - name: "A sliding frame and a sort operator"
+          run: cd /home/learner/lab/exam-m52/three && test -s frame.txt && cat frame.txt
+          expect: |
+            ob_add|ob_wrong|integer|r
+            t
+             id | mine | built_in 
+            ----+------+----------
+              1 |    7 |        7
+              2 |   21 |       21
+              3 |   42 |       42
+              4 |   62 |       63
+              5 |   82 |       84
+            (5 rows)
+
+            >(integer,integer)
+            499
+             Result
+               InitPlan 1
+                 ->  Limit
+                       ->  Index Only Scan Backward using ob_sales_amount on ob_sales
+                             Index Cond: (amount IS NOT NULL)
+            ob_ro|r
+            ob_rw|w
+            1|7
+            2|21
+            3|42
+            ERROR:  aggregate function ob_rw(integer) does not support use as a window function
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m52/three && test -s clean.txt && cat clean.txt
+          expect: |
+            ERROR:  cannot drop function ob_add(integer,integer) because other objects depend on it
+            DETAIL:  function ob_total(integer) depends on function ob_add(integer,integer)
+            function ob_zero(integer) depends on function ob_add(integer,integer)
+            5
+            ERROR:  syntax error at end of input
+            LINE 1: drop aggregate ob_total
+            0
+            DROP FUNCTION
+            0|0|0
+      solution: |
+        cd /home/learner/lab/exam-m52/three
+        psql -w -X -q -d learner -c "drop aggregate if exists ob_total(int)" -c "drop aggregate if exists ob_zero(int)" -c "drop aggregate if exists ob_descr(int)" -c "drop aggregate if exists ob_cnt(*)" -c "drop aggregate if exists ob_msum(int)" -c "drop aggregate if exists ob_maxi(int)" -c "drop aggregate if exists ob_ro(int)" -c "drop aggregate if exists ob_rw(int)" -c "drop function if exists ob_same(int)" -c "drop function if exists ob_add(int, int)" -c "drop function if exists ob_inc(bigint)" -c "drop function if exists ob_wrong(int, int)" -c "drop function if exists ob_bigger(int, int)" -c "drop function if exists ob_state_add(ob_state, int)" -c "drop function if exists ob_state_out(ob_state)" -c "drop type if exists ob_state cascade" -c "drop table if exists ob_sales" > /dev/null 2>&1
+        rm -f agg.txt state.txt frame.txt clean.txt
+        psql -w -X -q -d learner -c "create table ob_sales (id int, region text, amount int) with (autovacuum_enabled = false)" -c "insert into ob_sales select i, 'r' || (1 + i % 4), (i * 7) % 500 from generate_series(1, 2000) i" -c "analyze ob_sales" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select count(*) as rows, sum(amount) as total, max(amount) as largest from ob_sales" > agg.txt 2>&1
+        psql -w -X -q -d learner -c "create function ob_add(int, int) returns int language sql immutable strict return \$1 + \$2" > /dev/null 2>&1
+        psql -w -X -d learner -c "create aggregate ob_total(int) (sfunc = ob_add, stype = int)" >> agg.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_total(amount) as answer from ob_sales" >> agg.txt 2>&1
+        psql -w -X -d learner -tAc "select aggkind, aggnumdirectargs, aggtransfn::text, aggfinalfn::text, aggcombinefn::text, aggmtransfn::text, aggminvtransfn::text, aggtranstype::regtype::text, agginitval is null as no_initial_value, aggfinalmodify, aggmfinalmodify, aggtransspace from pg_aggregate where aggfnoid::text = 'ob_total'" >> agg.txt 2>&1
+        psql -w -X -d learner -tAc "select prokind, prosrc, probin is null as no_library, pronargs from pg_proc where proname = 'ob_total'" >> agg.txt 2>&1
+        psql -w -X -d learner -c "select ob_total(region) from ob_sales" 2>&1 | /usr/bin/head -2 >> agg.txt
+        psql -w -X -d learner -tAc "select ob_total(amount) is null as empty_input_is_null from ob_sales where false" > state.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_total(nullif(amount, 7)) as skipping_sevens, ob_total(amount) as every_row, (select count(*) from ob_sales where amount = 7) as rows_with_seven from ob_sales" >> state.txt 2>&1
+        psql -w -X -q -d learner -c "create aggregate ob_zero(int) (sfunc = ob_add, stype = int, initcond = '0')" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select ob_zero(amount) as empty_input from ob_sales where false" >> state.txt 2>&1
+        psql -w -X -d learner -c "create aggregate ob_bad(int) (sfunc = ob_add, stype = int, initcond = 'nought')" 2>&1 | /usr/bin/head -2 >> state.txt
+        psql -w -X -q -d learner -c "create type ob_state as (n int, total int)" -c "create function ob_state_add(ob_state, int) returns ob_state language sql immutable return row(coalesce((\$1).n, 0) + 1, coalesce((\$1).total, 0) + coalesce(\$2, 0))::ob_state" -c "create function ob_state_out(ob_state) returns text language sql immutable strict return (\$1).n || ' rows averaging ' || ((\$1).total / (\$1).n)" > /dev/null 2>&1
+        psql -w -X -d learner -c "create aggregate ob_descr(int) (sfunc = ob_state_add, stype = ob_state, finalfunc = ob_state_out)" >> state.txt 2>&1
+        psql -w -X -d learner -tAc "select aggtranstype::regtype::text as state_type, aggfinalfn::text as final_function, (select prorettype::regtype::text from pg_proc where proname = 'ob_descr') as result_type from pg_aggregate where aggfnoid::text = 'ob_descr'" >> state.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_descr(amount) as described from ob_sales" >> state.txt 2>&1
+        psql -w -X -d learner -tAc "select region, ob_descr(amount) as described from ob_sales where amount > 400 group by region order by region" >> state.txt 2>&1
+        psql -w -X -q -d learner -c "create function ob_wrong(int, int) returns int language sql immutable strict return \$1 - \$2 - 1" -c "create aggregate ob_msum(int) (sfunc = ob_add, stype = int, msfunc = ob_add, minvfunc = ob_wrong, mstype = int)" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select aggmtransfn::text, aggminvtransfn::text, aggmtranstype::regtype::text, aggmfinalmodify from pg_aggregate where aggfnoid::text = 'ob_msum'" > frame.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_msum(amount) = sum(amount) as agrees_over_the_whole_table from ob_sales" >> frame.txt 2>&1
+        psql -w -X -d learner -c "select id, ob_msum(amount) over w as mine, sum(amount) over w as built_in from ob_sales window w as (order by id rows between 2 preceding and current row) limit 5" >> frame.txt 2>&1
+        psql -w -X -q -d learner -c "create function ob_bigger(int, int) returns int language sql immutable strict return greatest(\$1, \$2)" -c "create aggregate ob_maxi(int) (sfunc = ob_bigger, stype = int, sortop = >)" -c "create index ob_sales_amount on ob_sales (amount)" -c "analyze ob_sales" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select aggsortop::regoperator::text as sort_operator from pg_aggregate where aggfnoid::text = 'ob_maxi'" >> frame.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_maxi(amount) as answer from ob_sales" >> frame.txt 2>&1
+        psql -w -X -d learner -c "explain (costs off) select ob_maxi(amount) from ob_sales" 2>&1 | /usr/bin/grep -v -E '^$|QUERY PLAN|^-+$|rows\)' >> frame.txt
+        psql -w -X -q -d learner -c "create function ob_same(int) returns int language sql immutable strict return \$1" -c "create aggregate ob_ro(int) (sfunc = ob_add, stype = int, finalfunc = ob_same)" -c "create aggregate ob_rw(int) (sfunc = ob_add, stype = int, finalfunc = ob_same, finalfunc_modify = read_write)" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select p.proname, a.aggfinalmodify from pg_aggregate a join pg_proc p on p.oid = a.aggfnoid where p.proname in ('ob_ro', 'ob_rw') order by p.proname" >> frame.txt 2>&1
+        psql -w -X -d learner -tAc "select id, ob_ro(amount) over (order by id rows between unbounded preceding and current row) as running from ob_sales where id <= 3 order by id" >> frame.txt 2>&1
+        psql -w -X -d learner -c "select id, ob_rw(amount) over (order by id) from ob_sales where id <= 3 order by id" 2>&1 | /usr/bin/head -2 >> frame.txt
+        psql -w -X -d learner -c "drop function ob_add(int, int)" 2>&1 | /usr/bin/head -3 > clean.txt
+        psql -w -X -d learner -tAc "select count(*) as aggregates_naming_it from pg_aggregate where aggtransfn::text = 'ob_add'" >> clean.txt 2>&1
+        psql -w -X -d learner -c "drop aggregate ob_total" 2>&1 | /usr/bin/head -2 >> clean.txt
+        psql -w -X -q -d learner -c "drop aggregate ob_total(int)" -c "drop aggregate ob_zero(int)" -c "drop aggregate ob_msum(int)" -c "drop aggregate ob_maxi(int)" -c "drop aggregate ob_descr(int)" -c "drop aggregate ob_ro(int)" -c "drop aggregate ob_rw(int)" -c "drop function ob_same(int)" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select count(*) as aggregates_left from pg_aggregate where aggtransfn::text in ('ob_add', 'ob_bigger', 'ob_state_add')" >> clean.txt 2>&1
+        psql -w -X -d learner -c "drop function ob_add(int, int)" >> clean.txt 2>&1
+        psql -w -X -q -d learner -c "drop function ob_wrong(int, int)" -c "drop function ob_bigger(int, int)" -c "drop function ob_state_out(ob_state)" -c "drop function ob_state_add(ob_state, int)" -c "drop type ob_state" -c "drop table ob_sales" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select (select count(*) from pg_proc where proname like 'ob%' and pronamespace = 'public'::regnamespace), (select count(*) from pg_type where typname like 'ob%'), (select count(*) from pg_class where relname like 'ob%')" >> clean.txt 2>&1
+    - id: p-xs-pack
+      title: A package, an upgrade, and the other engines
+      goal: |
+        Work in `/home/learner/lab/exam-m52/four`. The folder holds six files, which are two extensions with no C in either of them and a makefile. One of them has an upgrade script and a configuration table, the other requires the first.
+
+        Record in `pack.txt` the six file names, then the control file of the first extension, then the first line of its script, then the makefile line that lists the scripts, then the install commands reduced to one line each and the five installed files, then every version of both extensions with three of its flags, then the extension created at its older version with four columns of its row and its member count, then the refusal dropping a member gets, then the member taken out of the extension and the count again.
+
+        Record in `upgrade.txt` how many version pairs there are and how many have a path, then the whole listing, then the upgrade statement with the version it reached, then the table the two scripts wrote with the column the second one added, then the two functions that exist, then the refusal a backward step gets and the notice a step to the version you are on gets, then the refusal the dependent extension gets with nothing to build on, then the same statement with cascade and its notice, then both extension rows and the answer the dependent function gives with the number of steps recorded, then the dependency row between the two extensions and the refusal dropping the required one gets.
+
+        Record in `engines.txt` the MySQL refusal for a compiled function and for a component and for unloading a plugin that was never loaded, then how many components the engine records and where it looks for them, then the SQLite refusal for loading the same kind of library the Postgres server uses, then its function count, then the only version number its file has before and after you set it, then how many objects the file recorded.
+
+        Record in `clean.txt` the uninstall commands one line each, then the four counts that prove no extension and no version and no table and no function are left, then the MySQL table count, then the missing control file.
+      folder: /home/learner/lab/exam-m52/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m52/four
+        rm -f /home/learner/lab/exam-m52/four/pack.txt /home/learner/lab/exam-m52/four/upgrade.txt /home/learner/lab/exam-m52/four/engines.txt /home/learner/lab/exam-m52/four/clean.txt
+        cat > /home/learner/lab/exam-m52/four/obx.control <<'FOBX_CONTROL'
+        comment = 'a tag helper with one upgrade step'
+        default_version = '1.1'
+        relocatable = true
+        FOBX_CONTROL
+        cat > /home/learner/lab/exam-m52/four/obx--1.0.sql <<'FOBX__1_0_SQL'
+        \echo Use "CREATE EXTENSION obx" to load this file. \quit
+
+        CREATE TABLE ob_log (n int primary key, step text);
+
+        INSERT INTO ob_log VALUES (1, 'the 1.0 script ran');
+
+        SELECT pg_extension_config_dump('ob_log', '');
+
+        CREATE FUNCTION ob_tag(text) RETURNS text
+            LANGUAGE sql IMMUTABLE STRICT
+            RETURN 'v' || $1;
+        FOBX__1_0_SQL
+        cat > /home/learner/lab/exam-m52/four/obx--1.0--1.1.sql <<'FOBX__1_0__1_1_SQL'
+        \echo Use "ALTER EXTENSION obx UPDATE TO '1.1'" to load this file. \quit
+
+        INSERT INTO ob_log VALUES (2, 'the 1.0 to 1.1 script ran');
+
+        ALTER TABLE ob_log ADD COLUMN note text;
+
+        CREATE FUNCTION ob_two(text) RETURNS text
+            LANGUAGE sql IMMUTABLE STRICT
+            RETURN 'w' || $1;
+        FOBX__1_0__1_1_SQL
+        cat > /home/learner/lab/exam-m52/four/oby.control <<'FOBY_CONTROL'
+        comment = 'one function, built on obx'
+        default_version = '1.0'
+        relocatable = true
+        requires = 'obx'
+        FOBY_CONTROL
+        cat > /home/learner/lab/exam-m52/four/oby--1.0.sql <<'FOBY__1_0_SQL'
+        \echo Use "CREATE EXTENSION oby" to load this file. \quit
+
+        CREATE FUNCTION ob_both(text) RETURNS text
+            LANGUAGE sql IMMUTABLE STRICT
+            RETURN ob_tag($1) || ' ok';
+        FOBY__1_0_SQL
+        cat > /home/learner/lab/exam-m52/four/Makefile <<'FMAKEFILE'
+        EXTENSION = obx oby
+        DATA = obx--1.0.sql obx--1.0--1.1.sql oby--1.0.sql
+        PG_CONFIG = pg_config
+        PGXS := $(shell $(PG_CONFIG) --pgxs)
+        include $(PGXS)
+        FMAKEFILE
+      hints:
+        - 'The install needs a privileged command because the two directories belong to root, and it involves no database at all.'
+        - 'A configuration table is marked by a function the script calls, and the extension row records which table and under which condition.'
+        - 'Taking a member out of an extension leaves the object alone, so the count falls by one and nothing is dropped.'
+        - 'Neither other engine records what was loaded, so the readings to keep are the ones that are the same before and after.'
+      checks:
+        - name: "The files, the install and the members"
+          run: cd /home/learner/lab/exam-m52/four && test -s pack.txt && cat pack.txt
+          expect: |
+            Makefile
+            obx--1.0--1.1.sql
+            obx--1.0.sql
+            obx.control
+            oby--1.0.sql
+            oby.control
+            comment = 'a tag helper with one upgrade step'
+            default_version = '1.1'
+            relocatable = true
+            \echo Use "CREATE EXTENSION obx" to load this file. \quit
+            DATA = obx--1.0.sql obx--1.0--1.1.sql oby--1.0.sql
+            1 /bin/mkdir 3
+            2 /bin/mkdir 3
+            3 /usr/bin/install 7
+            4 /usr/bin/install 8
+            /usr/share/postgresql/18/extension/obx--1.0--1.1.sql
+            /usr/share/postgresql/18/extension/obx--1.0.sql
+            /usr/share/postgresql/18/extension/obx.control
+            /usr/share/postgresql/18/extension/oby--1.0.sql
+            /usr/share/postgresql/18/extension/oby.control
+            obx|1.0|t|f|t
+            obx|1.1|t|f|t
+            oby|1.0|t|f|t
+            CREATE EXTENSION
+            1.0|1|ob_log|{""}
+            4
+            ERROR:  cannot drop function ob_tag(text) because extension obx requires it
+            HINT:  You can drop extension obx instead.
+            ALTER EXTENSION
+            3
+        - name: "An upgrade and a requirement"
+          run: cd /home/learner/lab/exam-m52/four && test -s upgrade.txt && cat upgrade.txt
+          expect: |
+            2|1
+             source | target |   path   
+            --------+--------+----------
+             1.0    | 1.1    | 1.0--1.1
+             1.1    | 1.0    | 
+            (2 rows)
+
+            ALTER EXTENSION
+            1.1
+             n |           step            | note 
+            ---+---------------------------+------
+             1 | the 1.0 script ran        | 
+             2 | the 1.0 to 1.1 script ran | 
+            (2 rows)
+
+            ob_tag ob_two
+            ERROR:  extension "obx" has no update path from version "1.1" to version "1.0"
+            NOTICE:  version "1.1" of extension "obx" is already installed
+            ERROR:  required extension "obx" is not installed
+            HINT:  Use CREATE EXTENSION ... CASCADE to install required extensions too.
+            NOTICE:  installing required extension "obx"
+            CREATE EXTENSION
+            obx|1.1
+            oby|1.0
+            v1.2.3 ok|2
+            n|oby|obx
+            ERROR:  cannot drop extension obx because other objects depend on it
+            DETAIL:  extension oby depends on extension obx
+        - name: "What the other engines record"
+          run: cd /home/learner/lab/exam-m52/four && test -s engines.txt && cat engines.txt
+          expect: |
+            ERROR 1126 (HY000) at line 1: Can't open shared library 'ob4.so' (errno: 11 /usr/lib/mysql/plugin/ob4.so: cannot open shared object file: No such file or directory)
+            ERROR 1126 (HY000) at line 1: Can't open shared library '/usr/lib/mysql/plugin/component_ob4.so' (errno: 11 /usr/lib/mysql/plugin/component_ob4.so: cannot open shared object file: No such file or directory)
+            ERROR 1305 (42000) at line 1: PLUGIN ob4 does not exist
+            components
+            0
+            Variable_name	Value
+            plugin_dir	/usr/lib/mysql/plugin/
+            Error: stepping, /usr/lib/postgresql/18/lib/citext.so: undefined symbol: pg_detoast_datum_packed
+            211
+            0
+            3
+            0
+        - name: "Nothing left"
+          run: cd /home/learner/lab/exam-m52/four && test -s clean.txt && cat clean.txt
+          expect: |
+            1 rm 4
+            2 rm 5
+            0|0|0|0
+            n
+            0
+            ls: cannot access '/usr/share/postgresql/18/extension/obx.control': No such file or directory
+      solution: |
+        cd /home/learner/lab/exam-m52/four
+        psql -w -X -q -d learner -c "drop extension if exists oby cascade" -c "drop extension if exists obx cascade" > /dev/null 2>&1
+        sudo rm -f /usr/share/postgresql/18/extension/obx.control /usr/share/postgresql/18/extension/obx--1.0.sql /usr/share/postgresql/18/extension/obx--1.0--1.1.sql /usr/share/postgresql/18/extension/oby.control /usr/share/postgresql/18/extension/oby--1.0.sql
+        rm -f pack.txt upgrade.txt engines.txt clean.txt /var/tmp/ob4.db
+        /bin/ls -1 Makefile obx.control obx--1.0.sql obx--1.0--1.1.sql oby.control oby--1.0.sql > pack.txt 2>&1
+        /bin/cat obx.control >> pack.txt 2>&1
+        /usr/bin/head -1 obx--1.0.sql >> pack.txt 2>&1
+        /usr/bin/grep '^DATA' Makefile >> pack.txt 2>&1
+        sudo make install 2>&1 | /usr/bin/awk '{print NR, $1, NF}' >> pack.txt 2>&1
+        /bin/ls -1 /usr/share/postgresql/18/extension/obx* /usr/share/postgresql/18/extension/oby* >> pack.txt 2>&1
+        psql -w -X -d learner -tAc "select name, version, superuser, trusted, relocatable from pg_available_extension_versions where name in ('obx', 'oby') order by name, version" >> pack.txt 2>&1
+        psql -w -X -d learner -c "create extension obx version '1.0'" >> pack.txt 2>&1
+        psql -w -X -d learner -tAc "select extversion, array_length(extconfig, 1) as configuration_tables, (select relname from pg_class where oid = extconfig[1]) as marked_table, extcondition::text as conditions from pg_extension where extname = 'obx'" >> pack.txt 2>&1
+        psql -w -X -d learner -tAc "select count(*) as members from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'obx') and deptype = 'e'" >> pack.txt 2>&1
+        psql -w -X -d learner -c "drop function ob_tag(text)" 2>&1 | /usr/bin/head -3 >> pack.txt
+        psql -w -X -d learner -c "alter extension obx drop function ob_tag(text)" >> pack.txt 2>&1
+        psql -w -X -d learner -tAc "select count(*) as members from pg_depend where refclassid = 'pg_extension'::regclass and refobjid = (select oid from pg_extension where extname = 'obx') and deptype = 'e'" >> pack.txt 2>&1
+        psql -w -X -q -d learner -c "alter extension obx add function ob_tag(text)" > /dev/null 2>&1
+        psql -w -X -d learner -tAc "select count(*) as pairs, count(*) filter (where path is not null) as with_a_path from pg_extension_update_paths('obx')" > upgrade.txt 2>&1
+        psql -w -X -d learner -c "select * from pg_extension_update_paths('obx') order by source, target" >> upgrade.txt 2>&1
+        psql -w -X -d learner -c "alter extension obx update to '1.1'" >> upgrade.txt 2>&1
+        psql -w -X -d learner -tAc "select extversion from pg_extension where extname = 'obx'" >> upgrade.txt 2>&1
+        psql -w -X -d learner -c "select * from ob_log order by n" >> upgrade.txt 2>&1
+        psql -w -X -d learner -tAc "select string_agg(proname, ' ' order by proname) as functions from pg_proc where proname in ('ob_tag', 'ob_two')" >> upgrade.txt 2>&1
+        psql -w -X -d learner -c "alter extension obx update to '1.0'" 2>&1 | /usr/bin/head -1 >> upgrade.txt
+        psql -w -X -d learner -c "alter extension obx update to '1.1'" 2>&1 | /usr/bin/head -1 >> upgrade.txt
+        psql -w -X -q -d learner -c "drop extension obx cascade" > /dev/null 2>&1
+        psql -w -X -d learner -c "create extension oby" 2>&1 | /usr/bin/head -2 >> upgrade.txt
+        psql -w -X -d learner -c "create extension oby cascade" >> upgrade.txt 2>&1
+        psql -w -X -d learner -tAc "select extname, extversion from pg_extension where extname in ('obx', 'oby') order by extname" >> upgrade.txt 2>&1
+        psql -w -X -d learner -tAc "select ob_both('1.2.3') as answer, (select count(*) from ob_log) as steps" >> upgrade.txt 2>&1
+        psql -w -X -d learner -tAc "select d.deptype, (select extname from pg_extension where oid = d.objid) as dependent, (select extname from pg_extension where oid = d.refobjid) as required from pg_depend d where d.classid = 'pg_extension'::regclass and d.refclassid = 'pg_extension'::regclass" >> upgrade.txt 2>&1
+        psql -w -X -d learner -c "drop extension obx" 2>&1 | /usr/bin/head -2 >> upgrade.txt
+        mysql learner -e "create function ob_tag returns string soname 'ob4.so'" > engines.txt 2>&1
+        mysql learner -e "install component 'file://component_ob4'" >> engines.txt 2>&1
+        mysql learner -e "uninstall plugin ob4" >> engines.txt 2>&1
+        mysql learner -e "select count(*) as components from mysql.component" >> engines.txt 2>&1
+        mysql learner -e "show variables like 'plugin_dir'" >> engines.txt 2>&1
+        sqlite3 /var/tmp/ob4.db "select load_extension('/usr/lib/postgresql/18/lib/citext')" >> engines.txt 2>&1
+        sqlite3 /var/tmp/ob4.db "select count(*) as functions from pragma_function_list" >> engines.txt 2>&1
+        sqlite3 /var/tmp/ob4.db "pragma user_version" "pragma user_version = 3" "pragma user_version" >> engines.txt 2>&1
+        sqlite3 /var/tmp/ob4.db "select count(*) as recorded from sqlite_master" >> engines.txt 2>&1
+        psql -w -X -q -d learner -c "drop extension obx cascade" > /dev/null 2>&1
+        sudo make uninstall 2>&1 | /usr/bin/awk '{print NR, $1, NF}' > clean.txt 2>&1
+        rm -f /var/tmp/ob4.db
+        psql -w -X -d learner -tAc "select (select count(*) from pg_extension where extname in ('obx', 'oby')), (select count(*) from pg_available_extensions where name in ('obx', 'oby')), (select count(*) from pg_class where relname like 'ob%'), (select count(*) from pg_proc where proname like 'ob%' and pronamespace = 'public'::regnamespace)" >> clean.txt 2>&1
+        mysql learner -e "select count(*) as n from information_schema.tables where table_schema = database()" >> clean.txt 2>&1
+        /bin/ls /usr/share/postgresql/18/extension/obx.control >> clean.txt 2>&1 || true

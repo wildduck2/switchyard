@@ -1,0 +1,1822 @@
+id: transaction-internals-exam
+title: "Exam: [[transaction-internals]]"
+intro: |
+  Seven lessons about what a transaction is made of. The first is the counter
+  and the two bits, an id four bytes wide handed out only when a transaction
+  first writes because an id exists so that others can decide whether to
+  believe your writes, a commit log of two bits per transaction so that four
+  fit in a byte and 32768 in a page, hint bits that the first reader of a row
+  writes into the page and that are why a plain select dirties pages, and a
+  rollback that is a note rather than work on the page. The second is the
+  snapshot, three numbers that are an id below which everything had finished
+  and an id at or above which nothing had and the list of the ones in between
+  that were still running, a visibility rule that is that question and then
+  the commit log in that order, one snapshot per statement at read committed
+  and one per transaction from its first statement at repeatable read, the
+  horizon a long reader pins and every vacuum in the cluster is held to, and a
+  snapshot handed to other sessions through a file. The third is the
+  subtransaction, a savepoint that costs nothing until it writes and then is a
+  transaction in every way that matters, a parent map of four bytes an entry
+  that is a chain rather than a flat map and is thrown away at startup because
+  nobody needs it after a crash, an array of 64 in shared memory whose
+  overflow is paid for by every other backend, one commit record that names
+  its children so that there is no state in between, and an exception handler
+  in a loop that is one id and one dead row per iteration. The fourth is the
+  multixact, one xmax field and two lockers and a number out of a second
+  counter that names a set of transactions and the mode each of them holds,
+  two files whose arithmetic is plain enough to walk by hand, a number that
+  outlives every member it names, a foreign key check as the thing that
+  generates them in an ordinary schema, and a counter of its own with
+  freezing settings of its own. The fifth is wraparound, a circular
+  comparison that makes half the counter usable, freezing as two bits that
+  make the id in the row irrelevant without rewriting it, a horizon per
+  database and per table, four settings that escalate as the distance grows,
+  the three things in a real cluster that stop a horizon from moving, and a
+  cluster moved to the far end of the counter whose single backend prints a
+  countdown before every statement. The sixth is the lock manager, a hash
+  table in shared memory sized once at startup, a fast path array that most
+  locks in a busy cluster never leave and that a strong locker has to empty
+  on everybody else's behalf, a log line after the deadlock timeout, a lock
+  timeout that turns an unbounded wait into a failure you can retry, a
+  detector that aborts whichever transaction closed the cycle, predicate
+  locks that conflict with nothing, advisory locks that mean nothing to the
+  server, and the error you get when the table has no room left. The seventh
+  is two-phase commit, a prepare that makes everything durable except the
+  decision, locks held by a transaction with no process attached, a file
+  whose first sixteen bytes are four plain numbers so that recovery can read
+  it without a catalogue, the records it writes to the log, survival across a
+  clean restart and a crash, the rule about who may finish it, and a slot
+  that decodes the prepare and the commit as two separate things.
+
+  The questions are drawn from a pool, so two runs are not the same exam. The
+  practical half is four tasks, each in a cluster of its own on a port of its
+  own, which is also what makes the ids in them the same on every run, and
+  the last of them follows a prepared transaction through a crash and then
+  reads the same idea out of the other two engines.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-ti-width
+    question: "How wide is a transaction id in a row header, and how many values does it have?"
+    options:
+      - text: Four bytes, so about four billion values, which is why it has to be reused
+        correct: true
+      - Eight bytes, so the counter never has to be reused
+      - Four bytes, but only two billion are usable because the top bit is a flag
+      - Two bytes, with an overflow counter in the page header
+    explain: "A row carries two of them in 23 bytes of header, and the width is what forces freezing and the whole wraparound machinery."
+  - id: e-ti-xid8
+    question: "What is the difference between xid and xid8?"
+    options:
+      - text: The second is the same counter with the epoch included, eight bytes wide, so it never wraps
+        correct: true
+      - The second is a timestamp rather than a counter
+      - They are the same type under two names kept for compatibility
+      - The second is the multixact counter
+    explain: "A row header stores the four byte form, while the functions that answer questions about a transaction take the eight byte form precisely because it is unambiguous."
+  - id: e-ti-reserved
+    question: "Which is the first transaction id an ordinary transaction can get?"
+    options:
+      - text: Three, because zero and one and two are reserved
+        correct: true
+      - Zero, which is why a row with no deleter has a zero xmax
+      - One, the bootstrap transaction
+      - A random value chosen at initdb
+    explain: "Zero means invalid, one is the bootstrap transaction and two is the frozen id, which is why both of the last two read as committed forever."
+  - id: e-ti-no-id
+    question: "A session opens a transaction, runs three selects and commits. What id did it get?"
+    options:
+      - text: None, because an id is assigned only when the transaction first writes
+        correct: true
+      - The next one from the counter, at BEGIN
+      - The next one from the counter, at its first statement
+      - A negative id, which marks a read-only transaction
+    explain: "An id exists so that other transactions can decide whether to believe your writes, and a transaction with no writes has nothing for them to disbelieve, which is why the function that reports an assigned id returns null."
+  - id: e-ti-clog-bits
+    question: "What does the commit log store for each transaction?"
+    options:
+      - text: Two bits, which say in progress or committed or aborted or sub-committed
+        correct: true
+      - The whole transaction record, so that it can be replayed
+      - One bit, committed or not
+      - The timestamp of the commit
+    explain: "Two bits per transaction is what makes the structure small enough to cache, so that four transactions fit in a byte and 32768 in a page."
+  - id: e-ti-clog-page
+    question: "How many transactions does one page of the commit log cover?"
+    options:
+      - text: 32768, because four fit in a byte and a page is 8192 bytes
+        correct: true
+      - 8192, one per byte
+      - 2048, four bytes each
+      - 1024, with the rest of the page a header
+    explain: "The arithmetic is worth being able to redo, because it is what makes a segment of 32 pages cover a million transactions and a file name a range of them."
+  - id: e-ti-hint-bits
+    question: "What is a hint bit in a tuple header?"
+    options:
+      - text: A record that somebody already asked the commit log about this id, so that later readers do not have to
+        correct: true
+      - A bit the writer sets when it commits
+      - A bit that says the row is on the free space map
+      - A bit the planner uses to decide on an index scan
+    explain: "The first reader of a row pays for the commit log lookup and writes the answer into the page, which is why a select can dirty pages it only read."
+  - id: e-ti-hint-who
+    question: "Which process sets the committed hint bit on a row?"
+    options:
+      - text: Whichever backend reads the row first after the writing transaction ended
+        correct: true
+      - The backend that wrote the row, at commit
+      - The checkpointer, on its next pass
+      - Autovacuum, which is why a table that is never vacuumed has none
+    explain: "The writer cannot set it because at the moment it writes the row the outcome is not yet known, so the bit arrives with the first reader."
+  - id: e-ti-pageinspect
+    question: "You read a page with heap_page_items and the hint bits are all zero, although the inserting transaction committed long ago. Why?"
+    options:
+      - text: That function reads the page without going through the visibility checks that set the bits
+        correct: true
+      - The bits were lost at the last checkpoint
+      - The page is in the free space map rather than in the heap
+      - Hint bits are only set on pages that have been vacuumed
+    explain: "Run an ordinary select over the table first and read the page again, and the bits are there."
+  - id: e-ti-status-function
+    question: "What does pg_xact_status tell you about an id that belongs to a transaction still running?"
+    options:
+      - text: In progress, which is the honest answer because nothing has been decided
+        correct: true
+      - Aborted, since it has not committed
+      - It raises an error, because the id is not settled
+      - Committed, optimistically
+    explain: "The three answers are in progress and committed and aborted, and an id past the end of the counter is an error rather than one of them."
+  - id: e-ti-aborted-row
+    question: "A transaction inserts a row and rolls back. What is on the page afterwards?"
+    options:
+      - text: The row, with its inserting id and eventually the invalid hint bit, until a vacuum removes it
+        correct: true
+      - Nothing, because the rollback removed it
+      - The row, with its xmax set to the same id
+      - An empty line pointer, reusable immediately
+    explain: "A rollback is a note in the commit log rather than work on the page, which is why an aborted bulk load leaves a table that has to be vacuumed."
+  - id: e-ti-slru
+    question: "Where does the commit log live while the server is running?"
+    options:
+      - text: In a fixed size cache in shared memory, written out to pg_xact at a checkpoint
+        correct: true
+      - Only in the files under pg_xact, read from disk on every lookup
+      - In each backend's private memory
+      - In the write ahead log, which is why it survives a crash
+    explain: "The cache is one of the structures the statistics view for simple least recently used caches reports, and its size is a setting in blocks."
+  - id: e-ti-clog-durability
+    question: "Why does the commit log have to be flushed to disk, while the parent map of subtransactions does not?"
+    options:
+      - text: The commit log is the only record that a transaction committed, while nobody needs a subtransaction parent after a restart
+        correct: true
+      - Both are flushed, and the parent map twice
+      - Neither is flushed, because both are rebuilt from the write ahead log
+      - The parent map is flushed and the commit log is rebuilt
+    explain: "Every transaction in flight at a crash is aborted, so the chain that said who their parent was has nothing left to answer for."
+  - id: e-ti-frozen-lookup
+    question: "What does freezing a row change about reading it?"
+    options:
+      - text: Nothing has to be asked of the commit log, because the bits say the row is visible to everybody
+        correct: true
+      - The row is rewritten with a new transaction id
+      - The row is moved to the front of the page
+      - The row is copied into the visibility map
+    explain: "Both xmin bits set at once is what frozen means, and it is why a frozen row still tells you which transaction inserted it."
+  - id: e-ti-commit-timestamp
+    question: "Why does pg_last_committed_xact return nothing on a fresh cluster?"
+    options:
+      - text: Commit timestamps are off by default, and turning them on needs a restart
+        correct: true
+      - The function only works on a standby
+      - It needs an extension that is not installed
+      - It was removed in this version
+    explain: "The setting costs twelve bytes a transaction in another cache, which is why it is not on unless somebody asked for it."
+  - id: e-ti-virtualxid
+    question: "A read-only transaction holds one lock. What is it?"
+    options:
+      - text: An exclusive lock on its own virtual transaction id
+        correct: true
+      - An access share lock on every table it read
+      - A transaction id lock, like any other transaction
+      - None, because it wrote nothing
+    explain: "The virtual id exists so that somebody who needs to wait for a read-only transaction has something to wait on, since such a transaction never gets a real id."
+  - id: e-ti-mysql-ids
+    question: "Where does MySQL keep the transaction id of a row version?"
+    options:
+      - text: In the row, as a six byte hidden column, with the old versions in the undo log
+        correct: true
+      - In a commit log of its own, two bits per transaction
+      - Nowhere, because it has no row versions
+      - In the binary log, which is why it needs the binary log on
+    explain: "Six bytes rather than four is why wraparound is not a thing that happens to a running server there, and purge rather than freezing is what removes the old versions."
+  - id: e-ti-sqlite-ids
+    question: "How many transaction ids does a row in SQLite carry?"
+    options:
+      - text: None, because one file and one writer means there is nothing to tell apart
+        correct: true
+      - One, the writer
+      - Two, like this server
+      - One per column, in the record header
+    explain: "Visibility there is a question about which copy of a page you are reading rather than about which transaction wrote a row."
+  - id: e-sn-three-fields
+    question: "A snapshot reads as 835:837:835. What are the three parts?"
+    options:
+      - text: The xmin below which everything had finished, the xmax at or above which nothing had, and the list of ids that were still running
+        correct: true
+      - The oldest and newest transaction in the cluster, and the current one
+      - The start time and end time of the statement, and its backend id
+      - The three horizons a vacuum may not cross
+    explain: "Everything under the xmin is settled and needs no lookup, everything at or above the xmax had not happened, and the list is the ids in between that were in flight."
+  - id: e-sn-xmax-meaning
+    question: "What exactly is the xmax of a snapshot?"
+    options:
+      - text: One past the newest transaction that had finished, rather than the next id the server would hand out
+        correct: true
+      - The next id the server will assign
+      - The id of the newest transaction, finished or not
+      - The id of the oldest running transaction
+    explain: "That is why an open transaction holding the newest id does not appear in the running list, since an id at or above the xmax is already invisible without being named."
+  - id: e-sn-equal-pair
+    question: "A snapshot on an idle cluster has an xmin equal to its xmax. What does that say?"
+    options:
+      - text: Nothing is running, because an equal pair leaves no room between them for a list
+        correct: true
+      - The snapshot is broken and should be taken again
+      - Exactly one transaction is running
+      - The cluster has never had a transaction
+    explain: "The list exists only for ids below the xmax that are still running, and that cannot arise until something newer than them finishes."
+  - id: e-sn-aborted-true
+    question: "The visibility function says true for an id whose transaction rolled back. Is that a bug?"
+    options:
+      - text: No, because the snapshot only says whether the transaction had finished, and the commit log says whether it committed
+        correct: true
+      - Yes, an aborted transaction should never be visible
+      - No, because an aborted transaction is visible to everybody
+      - Yes, unless the row was frozen
+    explain: "Visibility is both questions in order, and a row is visible only if the snapshot allows it and the commit log says committed."
+  - id: e-sn-own-writes
+    question: "A transaction has written and asks whether its own id is visible in its own snapshot. The answer is false. How does it see its own insert?"
+    options:
+      - text: The real check asks first whether the id in the row is the reading transaction's own, and uses the command id if it is
+        correct: true
+      - The snapshot is retaken after every statement
+      - Its own writes are kept in a private buffer, not on the page
+      - It does not, which is why a transaction cannot read its own insert
+    explain: "The function answers the snapshot question and only that, which makes it the wrong tool for predicting what a select will return."
+  - id: e-sn-read-committed
+    question: "How many snapshots does a read committed transaction with four statements take?"
+    options:
+      - text: Four, one per statement
+        correct: true
+      - One, at BEGIN
+      - One, at its first statement
+      - None, because that level reads the current state directly
+    explain: "That is exactly why two identical counts in one transaction can differ, and why repeatable read exists."
+  - id: e-sn-when-rr
+    question: "When does a repeatable read transaction take its snapshot?"
+    options:
+      - text: At its first statement, not at BEGIN
+        correct: true
+      - At BEGIN, which is why a transaction that waits freezes the view
+      - At its first write
+      - At COMMIT, retroactively
+    explain: "A session that opens a transaction and thinks about it for a minute has frozen nothing, and a row that commits in the meantime is in its snapshot."
+  - id: e-sn-horizon
+    question: "What does backend_xmin in the activity view hold back?"
+    options:
+      - text: A vacuum, which may not remove row versions newer than the oldest snapshot anybody holds
+        correct: true
+      - Every writer on the tables that session read
+      - The commit log, which cannot be truncated past it
+      - Nothing, it is only a statistic
+    explain: "A verbose vacuum names the cutoff it was allowed to use, and on a cluster with a long reader that cutoff is that reader's horizon."
+  - id: e-sn-long-reader
+    question: "A reporting session has held one repeatable read transaction open for an hour. What has it cost?"
+    options:
+      - text: Every vacuum in the cluster is held to its horizon, so dead rows accumulate
+        correct: true
+      - Every writer on its tables is blocked
+      - Nothing, since it holds no locks
+      - The commit log grows without limit
+    explain: "It blocks no writer and takes no row lock, which is what makes the symptom confusing, since the table grows while the row count does not."
+  - id: e-sn-export
+    question: "What is pg_export_snapshot for?"
+    options:
+      - text: Handing one snapshot to other sessions so that several workers read one instant
+        correct: true
+      - Saving a snapshot to restore after a restart
+      - Copying a snapshot to a standby
+      - Writing the snapshot into the write ahead log
+    explain: "It writes a file into pg_snapshots and returns its name, and the exporting transaction has to stay open while others adopt it, which is why a parallel dump holds one long transaction."
+  - id: e-sn-import-restriction
+    question: "A session wants to adopt an exported snapshot. What must be true?"
+    options:
+      - text: The exporting transaction is still open, and the importer sets it at the start of its own transaction
+        correct: true
+      - The importer is a superuser
+      - The exporter has committed, so that the snapshot is final
+      - Both sessions are in the same database and the same backend
+    explain: "The file goes when the exporting transaction ends, which is the whole reason the exporter has to wait."
+  - id: e-sn-removed-setting
+    question: "What happened to old_snapshot_threshold?"
+    options:
+      - text: It was removed, because it was never made reliable
+        correct: true
+      - It was renamed to vacuum_failsafe_age
+      - It is still there but needs a restart
+      - It became a per-table option
+    explain: "It let the server throw away versions an old snapshot still needed and then fail that snapshot's queries, and setting it in this version is an error."
+  - id: e-sn-cutoff-reading
+    question: "A verbose vacuum says one dead row is not yet removable and names a cutoff lower than the counter. What does the cutoff come from?"
+    options:
+      - text: The oldest snapshot in the cluster, which may still need the row
+        correct: true
+      - The last checkpoint
+      - The table's own frozen horizon
+      - The commit log's truncation point
+    explain: "End the session holding that snapshot and run the same vacuum again, and the cutoff moves to the counter and the row goes."
+  - id: e-sn-xip-length
+    question: "What makes a snapshot expensive to take?"
+    options:
+      - text: The length of the running list, which is the count of transactions that have an id and have not finished
+        correct: true
+      - The number of connections, whether or not they are in a transaction
+      - The size of the tables being read
+      - The number of pages in the commit log cache
+    explain: "A thousand idle connections cost nothing, while a thousand open write transactions are a thousand ids every snapshot has to carry."
+  - id: e-sn-mysql
+    question: "What is the MySQL equivalent of a snapshot?"
+    options:
+      - text: A read view over the undo log, which the reader undoes its way through rather than skipping rows
+        correct: true
+      - A snapshot file in the data directory
+      - A list of row locks held at the start of the transaction
+      - Nothing, because it locks instead
+    explain: "The guarantee is the same, the default level there is repeatable read rather than read committed, and the read view itself is not readable from SQL."
+  - id: e-sn-mysql-number
+    question: "Which MySQL number corresponds to the removable cutoff of a vacuum?"
+    options:
+      - text: The history list length, the count of undo records purge has not got to yet
+        correct: true
+      - The binary log position
+      - The number of open transactions
+      - The InnoDB buffer pool hit rate
+    explain: "A long transaction holds the history list up exactly as a long transaction here holds a horizon up, with the same symptom of files growing while the row count does not."
+  - id: e-sn-sqlite-wal
+    question: "How does SQLite give a reader a stable view in write ahead log mode?"
+    options:
+      - text: The reader records where the log ended and reads no further, so it sees the old copy of a changed page
+        correct: true
+      - It takes a snapshot of the whole file
+      - It copies the pages the reader will need into memory
+      - It blocks the writer until the reader finishes
+    explain: "That is snapshot isolation with no transaction ids anywhere, and it is why the writer and the reader do not have to wait for each other in that mode."
+  - id: e-sn-sqlite-rollback
+    question: "In the default rollback journal mode, what happens to a writer while a reader is inside a transaction?"
+    options:
+      - text: The writer is refused, because there is no second copy of a page to give the reader
+        correct: true
+      - The writer proceeds and the reader sees the change
+      - The reader is cancelled
+      - Both wait until a timeout expires and then both fail
+    explain: "One engine pays for the guarantee with space and a vacuum and the other by making the writer wait, which is most of the argument about database engines."
+  - id: e-sb-what-costs
+    question: "A transaction opens a savepoint and writes nothing inside it. How many ids did the savepoint cost?"
+    options:
+      - text: None, because an id is assigned to a subtransaction only when it writes
+        correct: true
+      - One, at the savepoint
+      - Two, one for the savepoint and one for its release
+      - One per statement inside it
+    explain: "The counter moved by exactly one for the whole transaction, which is the id the top level transaction took when it first wrote."
+  - id: e-sb-which-id
+    question: "Inside a savepoint that has already written, what does pg_current_xact_id report?"
+    options:
+      - text: The top level id, because that function always reports the top level
+        correct: true
+      - The subtransaction's own id
+      - The id of the savepoint that wrote first
+      - An error, because the answer is ambiguous
+    explain: "No function anywhere in the server shows a subtransaction id directly, which is why they have to be read out of the rows."
+  - id: e-sb-rollback-to
+    question: "What happens to a savepoint when you roll back to it?"
+    options:
+      - text: It is re-established, so the next write runs in a new subtransaction with a new id
+        correct: true
+      - It is released, and a later rollback to it is an error
+      - It stays exactly as it was, and the next write reuses the same id
+      - The whole transaction is aborted
+    explain: "A loop that writes, fails, rolls back to a savepoint and tries again consumes one id per attempt and one more per retry."
+  - id: e-sb-parent-map
+    question: "What does pg_subtrans store?"
+    options:
+      - text: One four byte parent id per transaction id, and nothing else
+        correct: true
+      - Two bits per transaction, like the commit log
+      - The whole savepoint name
+      - The list of rows each subtransaction wrote
+    explain: "Four bytes an entry means 2048 entries a page, and the byte offset of an entry is its transaction id times four."
+  - id: e-sb-chain
+    question: "Three savepoints are opened inside one another and each writes. What does the parent map hold for the innermost one?"
+    options:
+      - text: The id of the savepoint immediately outside it, so that the map is a chain
+        correct: true
+      - The top level id, directly
+      - Zero, because only the top level has a parent entry
+      - The id of the outermost savepoint
+    explain: "Walking it from a subtransaction gives the nesting one level per read, ending at the zero that marks a top level transaction."
+  - id: e-sb-after-restart
+    question: "Why are the parent map entries zeros after a restart?"
+    options:
+      - text: The server zeroes the current page at startup, because nobody needs a parent of a transaction that was aborted by the crash
+        correct: true
+      - They were never written, since the map is memory only
+      - A vacuum truncated the file
+      - The entries moved to a new segment
+    explain: "Every transaction in flight before a restart is aborted, so the chain has nothing left to answer for, while the commit log is flushed because it is the only record of a commit."
+  - id: e-sb-cache-limit
+    question: "A transaction opens seventy savepoints that each write. What does the per-backend cache report?"
+    options:
+      - text: Sixty four and overflowed, because the array in shared memory holds 64
+        correct: true
+      - Seventy, since the array grows as needed
+      - Sixty four and not overflowed, because the rest were discarded
+      - Zero, since the cache is only for the top level
+    explain: "The locks tell the truth about how many there really are, at one for the top level transaction and one per writing savepoint."
+  - id: e-sb-overflow-cost
+    question: "Who pays for a subtransaction cache that has overflowed?"
+    options:
+      - text: Every other backend, because deciding whether an id belongs to that backend now needs a read of the parent map
+        correct: true
+      - Only the backend that overflowed it
+      - The checkpointer, which has more to write
+      - Nobody, it is only a counter
+    explain: "That is why a long transaction with thousands of savepoints shows up as time on a lightweight lock in sessions that have nothing to do with it."
+  - id: e-sb-log-records
+    question: "What does the log record for a transaction with two committed subtransactions?"
+    options:
+      - text: One commit record naming both of them, which is what makes all three committed at once
+        correct: true
+      - Three commit records, one per transaction
+      - One commit record and two sub-commit records
+      - One commit record, with the subtransactions recorded in pg_subtrans only
+    explain: "Either the commit record is in the log and every subtransaction it names committed, or it is not and none of them did, so there is no state in between."
+  - id: e-sb-abort-record
+    question: "Why does rolling back to a savepoint write a real abort record while a subtransaction commit writes nothing?"
+    options:
+      - text: An abandoned subtransaction is a fact other transactions can act on straight away, while a subtransaction commit is not
+        correct: true
+      - Because the abort has to be replayed after a crash
+      - Because the abort releases locks
+      - Because the record carries the savepoint name
+    explain: "The commit log gets the two bits that say aborted immediately, and the later top level commit names the new subtransaction the rollback re-established."
+  - id: e-sb-plpgsql
+    question: "What does a BEGIN EXCEPTION block in plpgsql cost?"
+    options:
+      - text: One subtransaction per execution, so a loop over a million rows is a million ids
+        correct: true
+      - Nothing, because the handler is compiled rather than executed
+      - One subtransaction for the whole function
+      - One transaction id per caught exception only
+    explain: "Each failed attempt also leaves its row on the page with an aborted id, which is why the advice about catching exceptions row by row in a big loop is to find a way not to."
+  - id: e-sb-no-savepoint
+    question: "A statement in a transaction block raises an error and no savepoint was taken. What does the next statement get?"
+    options:
+      - text: A refusal saying that commands are ignored until the end of the transaction block
+        correct: true
+      - It runs normally, since only the failed statement was rolled back
+      - It runs, but the transaction cannot commit afterwards
+      - It raises the same error again
+    explain: "With a savepoint the same error is recoverable, because rolling back to the savepoint puts the transaction into a working state."
+  - id: e-sb-psql-rollback
+    question: "What does the psql setting ON_ERROR_ROLLBACK do?"
+    options:
+      - text: It issues a savepoint before every statement and rolls back to it if the statement fails
+        correct: true
+      - It rolls the whole transaction back on any error
+      - It turns every statement into its own transaction
+      - It retries the failed statement once
+    explain: "The convenience is real and the price is one subtransaction per statement, which is fine at a terminal and not something to turn on in a program with long transactions."
+  - id: e-sb-activity-view
+    question: "A session is inside a savepoint that has written. What does the activity view report as its backend_xid?"
+    options:
+      - text: The top level id, and only that
+        correct: true
+      - The subtransaction id
+      - Both, separated by a slash
+      - Nothing, until the transaction commits
+    explain: "The running list of a snapshot holds top level ids too, with subtransaction ids kept separately, which is the same division."
+  - id: e-sb-locks
+    question: "How many transaction id locks does a transaction with seventy writing savepoints hold?"
+    options:
+      - text: Seventy one, because every transaction holds an exclusive lock on its own id and a subtransaction is a transaction in that respect
+        correct: true
+      - One, for the top level transaction
+      - Two, one for the top level and one for the innermost
+      - Sixty four, the size of the cache
+    explain: "The lock table is where the honest count is, since the per-backend array stops at 64 and says it overflowed."
+  - id: e-sb-mysql
+    question: "What is a savepoint in MySQL underneath?"
+    options:
+      - text: A position in the undo log, rather than a nested transaction with an identity
+        correct: true
+      - A nested transaction with an id of its own
+      - A copy of the affected pages
+      - A binary log marker
+    explain: "Nothing in the catalogue there is named after a savepoint, there is no id to read and no parent map, and releasing one really removes it."
+  - id: e-sb-mysql-error
+    question: "A statement inside a MySQL transaction fails. What happens to the transaction?"
+    options:
+      - text: Nothing, the statement is rolled back on its own and the transaction carries on
+        correct: true
+      - It is aborted, as it would be here
+      - It is committed up to that point
+      - The connection is closed
+    explain: "That is the behaviour you would get here by wrapping every statement in a savepoint, which is exactly what the psql option does."
+  - id: e-sb-sqlite
+    question: "What does a bare SAVEPOINT with no transaction around it do in SQLite?"
+    options:
+      - text: It starts a transaction, so the savepoint is the outermost thing there is
+        correct: true
+      - It is an error
+      - It is ignored, and each statement commits on its own
+      - It opens a read-only transaction
+    explain: "That is how a library with no explicit transaction gets atomic work out of a sequence of statements, and releasing the savepoint commits it to the file."
+  - id: e-mx-why
+    question: "Why does the server need multixacts at all?"
+    options:
+      - text: A tuple header has one xmax field, and two transactions can lock the same row at the same time
+        correct: true
+      - Because a transaction can lock more rows than fit in the lock table
+      - To record which transaction deleted a row when the deleter aborted
+      - To let a transaction see its own writes
+    explain: "The answer is a number out of a second counter that names a set of transactions and the lock mode each of them holds, with a bit in the info mask saying which kind of number the field currently is."
+  - id: e-mx-one-locker
+    question: "One transaction takes a share lock on a row. What is in the xmax?"
+    options:
+      - text: That transaction's own id, with the lock only bit set
+        correct: true
+      - A multixact of one member
+      - Zero, because a lock is not a delete
+      - The transaction id with the multi bit set
+    explain: "A single locker needs no multixact, and the lock only bit is what tells a reader that the transaction in xmax locked the row rather than deleting it."
+  - id: e-mx-lock-only
+    question: "What does the lock only bit in the info mask mean?"
+    options:
+      - text: The transaction in xmax locked the row rather than deleting it, so the row is still live
+        correct: true
+      - The row is locked and cannot be read
+      - Only one locker is recorded, rather than a set
+      - The lock is held by a subtransaction
+    explain: "Without it a single locker would be written exactly like a deleter, so one bit is the whole difference."
+  - id: e-mx-two-lockers
+    question: "A second transaction takes a share lock on the same row. What changes?"
+    options:
+      - text: The xmax becomes a multixact id with the multi bit set, and the member list holds both lockers
+        correct: true
+      - The second locker waits for the first
+      - A second xmax field is used, in the page special area
+      - The row is copied so that each locker has a version
+    explain: "One field and two lockers is the problem, and a number from another counter that names the set is the answer."
+  - id: e-mx-xmax-one
+    question: "A row has an xmax of 1 and the multi bit set. What does that tell you?"
+    options:
+      - text: The xmax is multixact 1, which has nothing to do with transaction 1
+        correct: true
+      - The bootstrap transaction deleted this row
+      - The row was locked by exactly one transaction
+      - The row is frozen
+    explain: "A tool that reads xmax without checking the multi bit will report that the bootstrap transaction deleted the row, which is the kind of mistake worth being able to recognise."
+  - id: e-mx-interface
+    question: "How do you find out which transactions a multixact names?"
+    options:
+      - text: The function that returns its members, called with the id read out of a row
+        correct: true
+      - A catalogue view that lists every multixact in existence
+      - The activity view, which reports them per backend
+      - The lock table, where each member has a row
+    explain: "There is nothing that lists them because they are not a catalogue, and the only way to find one is to read it out of a row that refers to it."
+  - id: e-mx-offsets-file
+    question: "How is the offsets file of a multixact laid out?"
+    options:
+      - text: A plain array of four byte entries, one per multixact id, so 2048 fit on a page
+        correct: true
+      - Two bits per multixact, like the commit log
+      - Groups of four members, 20 bytes each
+      - One variable length record per multixact
+    explain: "The entry for a multixact says where its members start, and the difference between two consecutive entries is how many members the first one has."
+  - id: e-mx-members-file
+    question: "How is the members file laid out?"
+    options:
+      - text: Groups of four, with four single byte flags first and then four four byte ids, so 20 bytes a group
+        correct: true
+      - One four byte id per slot, like the offsets file
+      - One row per multixact, variable length
+      - Two bits per member, for the mode
+    explain: "That arithmetic gives 409 groups and 1636 members a page, and the whole lookup is two reads of the offsets file and then a read of the members file."
+  - id: e-mx-lookup-cost
+    question: "Why are there two caches and two settings for multixacts?"
+    options:
+      - text: Because a lookup reads the offsets file and then the members file, and both are cached separately
+        correct: true
+      - Because one is for readers and one is for writers
+      - Because one holds the ids and one holds the lock modes of the current transaction
+      - Because one is for the local backend and one is shared
+    explain: "A workload creating multixacts faster than they fit in those caches shows up in the statistics view as reads rather than hits."
+  - id: e-mx-outlives
+    question: "Both lockers of a row commit and disappear. What happens to the multixact in the row?"
+    options:
+      - text: Nothing, the number stays until a freeze removes it, and the member list still names transactions that no longer exist
+        correct: true
+      - The server clears the xmax at commit
+      - The multixact is deleted and the row's xmax becomes zero
+      - The row becomes invisible
+    explain: "The row is visible because the multi bit says the xmax is a set of lockers rather than a deleter, and a lock by a transaction that has finished is no lock at all."
+  - id: e-mx-freeze
+    question: "What does a freezing vacuum do to a row whose xmax is a multixact nobody holds any more?"
+    options:
+      - text: Sets the xmax to zero, so the row is now a row nobody has ever locked
+        correct: true
+      - Rewrites the multixact with a single member
+      - Removes the row, since every locker has gone
+      - Nothing, because xmax is only cleared by a delete
+    explain: "The table's oldest multixact then moves to the current value of the counter, and the cluster is free to throw away everything older."
+  - id: e-mx-where-from
+    question: "Which ordinary workload generates multixacts by the million?"
+    options:
+      - text: A foreign key check, which takes a key share lock on the parent row, while something else updates that parent
+        correct: true
+      - A plain select, which takes a share lock on every row it reads
+      - Autovacuum, which locks rows as it freezes them
+      - A long running report
+    explain: "An open child insert plus an update of the parent gives a multixact holding the key share lock of the foreign key and the no key update lock of the update."
+  - id: e-mx-key-share
+    question: "Why does an update of a parent row succeed while a foreign key check holds a lock on it?"
+    options:
+      - text: A key share lock only protects the key, and an update that does not change the key does not conflict with it
+        correct: true
+      - Because the update waits for the check to finish
+      - Because the check takes no lock at all
+      - Because the parent row is copied for the updater
+    explain: "The new version carries the locker's id as its own xmax, so the lock follows the row to the version a later reader will find."
+  - id: e-mx-modes
+    question: "Why is the lock mode stored per member rather than per multixact?"
+    options:
+      - text: Because two lockers at different strengths end up in one multixact, with one mode each
+        correct: true
+      - Because the mode can change while the transaction runs
+      - Because the mode is needed to find the member in the file
+      - Because a member can hold several modes at once
+    explain: "The modes are ordered by strength, which is how the server decides whether a new locker can join an existing multixact or has to wait."
+  - id: e-mx-waiting
+    question: "A third session asks for the row with FOR UPDATE while two share lockers hold it. What does it wait on?"
+    options:
+      - text: Each member of the multixact in turn, after taking a lock on the tuple as a queue token
+        correct: true
+      - The multixact itself, which has a lock of its own
+      - The table, in access exclusive mode
+      - Nothing, because FOR UPDATE does not wait
+    explain: "The row lock is the bytes in the row rather than an entry in the lock manager, so waiting means waiting on the transaction id lock each member holds."
+  - id: e-mx-two-counters
+    question: "What are the two ways a workload can run out of multixact space?"
+    options:
+      - text: The id counter and the member slot counter, both 32 bits, and thousands of lockers on the same rows exhaust the slots first
+        correct: true
+      - The id counter and the lock table
+      - The offsets file and the commit log
+      - Shared memory and the write ahead log
+    explain: "Both are watched by the same freezing settings and fixed by the same freezing, which is why a cluster with a very old table horizon needs a vacuum of that table and nothing more exotic."
+  - id: e-mx-mysql
+    question: "Where does MySQL keep the lockers of a row?"
+    options:
+      - text: In a lock table in memory in the engine, so there is no field in the row to overflow
+        correct: true
+      - In the row, as a list of transaction ids
+      - In the undo log, beside the old versions
+      - In the binary log
+    explain: "With the performance schema off, the lockers of a row are not observable at all, and the transaction list reports counts from the transaction rather than from the row."
+  - id: e-mx-sqlite
+    question: "What is the SQLite equivalent of a multixact?"
+    options:
+      - text: There is none, because one file and one writer means there are no row locks to record
+        correct: true
+      - A list of lockers in the page header
+      - The write ahead log index
+      - The lock byte page
+    explain: "A writer inside a transaction holds the file and the second writer is refused rather than queued, so there is no row level sharing to represent."
+  - id: e-wa-why-runs-out
+    question: "Why can a counter with four billion values run out?"
+    options:
+      - text: Because the comparison is circular, so only half the counter is usable before old ids would read as the future
+        correct: true
+      - Because ids are never reused
+      - Because each transaction takes several ids
+      - Because the counter is reset at every checkpoint
+    explain: "An id is in the past while the difference between it and the counter is less than about two billion, which makes the usable distance half the counter."
+  - id: e-wa-age-future
+    question: "The age of an id two billion ahead of the counter comes back as a large negative number. What does that mean?"
+    options:
+      - text: The server is saying that id is in the future
+        correct: true
+      - The id is invalid and the row is corrupt
+      - The age function overflowed
+      - The id belongs to a different database
+    explain: "The age function is the circular comparison written out, which is why the frozen id reports the maximum age there is."
+  - id: e-wa-freeze-what
+    question: "What does freezing a row version change?"
+    options:
+      - text: Two bits in the header say it is visible to everybody, so nobody has to ask about the id written there
+        correct: true
+      - The inserting id is rewritten as the frozen id
+      - The row is moved to a new page
+      - The row's xmax is set to the current counter
+    explain: "The id itself does not change, which is why a frozen row still tells you which transaction inserted it."
+  - id: e-wa-table-horizon
+    question: "What does a table's frozen horizon record?"
+    options:
+      - text: The id below which all of that table's rows are known frozen
+        correct: true
+      - The oldest transaction that ever wrote to it
+      - The id of the last vacuum
+      - The oldest snapshot any reader holds on it
+    explain: "Every database has its own version of the same number, and the cluster keeps the oldest of them in the control file with the database that owns it."
+  - id: e-wa-which-setting
+    question: "Which of the four freezing settings makes autovacuum run whatever else it was doing?"
+    options:
+      - text: autovacuum_freeze_max_age
+        correct: true
+      - vacuum_freeze_min_age
+      - vacuum_freeze_table_age
+      - vacuum_failsafe_age
+    explain: "The four escalate, from the age at which a freeze may replace an id, to the age at which a vacuum stops skipping pages, to this one, to the age at which the vacuum drops its index work and its cost delay."
+  - id: e-wa-failsafe
+    question: "What does the failsafe age do when it is reached?"
+    options:
+      - text: The vacuum drops its cost delay and its index work to catch up
+        correct: true
+      - The server refuses new connections
+      - Autovacuum is turned off to save resources
+      - The commit log is truncated immediately
+    explain: "The log says so in as many words when it happens, and it is why an emergency vacuum is faster and less polite than an ordinary one."
+  - id: e-wa-removable-cutoff
+    question: "A verbose vacuum says its removable cutoff was three ids behind the counter. What held it there?"
+    options:
+      - text: The oldest snapshot in the cluster, which may still need the rows the freeze would have overwritten
+        correct: true
+      - The last checkpoint
+      - The table's own horizon
+      - The freeze minimum age
+    explain: "End the session holding that snapshot and the same vacuum moves the horizon straight to the counter."
+  - id: e-wa-prepared-worse
+    question: "Why is a forgotten prepared transaction a worse wraparound risk than a long running session?"
+    options:
+      - text: It survives the session that made it and a restart, and nothing in the database will clean it up
+        correct: true
+      - It holds more locks
+      - It consumes ids while it waits
+      - It cannot be rolled back
+    explain: "A cluster whose oldest horizon is pinned by a prepared transaction from a crashed application server has nothing running and nothing connected, and the horizon will not move."
+  - id: e-wa-logical-slot
+    question: "Which horizon does a logical replication slot hold?"
+    options:
+      - text: The catalogue one, while the data xmin stays null
+        correct: true
+      - Both the data and the catalogue horizon
+      - The data one only
+      - Neither, it holds a write ahead log position only
+    explain: "A slot nobody is consuming is a disk space problem and a wraparound problem at once, and dropping it frees the horizon."
+  - id: e-wa-what-pins
+    question: "Which of these does NOT hold a horizon back?"
+    options:
+      - text: A session that is connected but holds no transaction
+        correct: true
+      - An open transaction holding a snapshot
+      - A prepared transaction nobody finished
+      - A replication slot
+    explain: "An idle connection costs nothing, and the column to read for each of the others is in the activity view or the prepared transaction view or the slot view."
+  - id: e-wa-single-user-warning
+    question: "A cluster very near the wrap limit prints a warning before every statement in single-user mode. What is the number in it?"
+    options:
+      - text: A countdown to the point where ids would start to read as the future
+        correct: true
+      - The number of tables still to be frozen
+      - The number of transactions since the last vacuum
+      - The age of the oldest database
+    explain: "The counter plus the countdown add up to exactly the oldest id plus the usable distance, so it is a countdown to the wrap limit and not to anything softer."
+  - id: e-wa-refusal
+    question: "What does the server do a few million transactions short of the wrap limit?"
+    options:
+      - text: It stops assigning ids to ordinary backends, with a message naming the three things to do
+        correct: true
+      - It freezes every table synchronously and carries on
+      - It shuts down without a message
+      - It wraps the counter and continues
+    explain: "The hint names ending open transactions, finishing or rolling back prepared transactions, and dropping stale replication slots, in the order they bite."
+  - id: e-wa-autovacuum-off
+    question: "A cluster 2.1 billion transactions behind is started with autovacuum off in the configuration. What happens?"
+    options:
+      - text: The launcher starts a round anyway and every database is rescued within seconds
+        correct: true
+      - Nothing, because autovacuum is off
+      - The server refuses to start
+      - Only the database holding the oldest id is vacuumed
+    explain: "The wraparound defence is not part of autovacuum as a feature you can turn off, and a table past the maximum freeze age gets an aggressive vacuum whatever the setting says."
+  - id: e-wa-vacuumdb-trap
+    question: "You freeze every database by hand with the tool that takes all of them. Which one does it miss?"
+    options:
+      - text: The template that does not allow connections
+        correct: true
+      - The database you are connected to
+      - The one with the oldest horizon
+      - None, it covers all of them
+    explain: "A database that is never vacuumed is a horizon that never moves, so the fix is to allow connections for a moment, freeze it, and put the flag back."
+  - id: e-wa-clog-truncation
+    question: "What lets the server throw away an old commit log file?"
+    options:
+      - text: Every table's horizon having moved past the transactions that file covers
+        correct: true
+      - A checkpoint
+      - The write ahead log being archived
+      - A plain vacuum of any table
+    explain: "That is why the commit log directory of a rescued cluster holds one file named for the segment the counter is in now rather than the one it started in."
+  - id: e-wa-mysql
+    question: "Why is wraparound not a thing that happens to a running MySQL server?"
+    options:
+      - text: Its transaction id in a row is six bytes rather than four, with a wider counter behind it
+        correct: true
+      - It freezes rows continuously
+      - It has no transaction ids
+      - Its counter is reset at every restart
+    explain: "What that engine has instead is purge, with settings about lag rather than about age, and no setting or table named after a freeze or a wraparound."
+  - id: e-wa-mysql-watch
+    question: "Which MySQL number plays the part of the age of a horizon?"
+    options:
+      - text: The history list length in the engine status
+        correct: true
+      - The binary log file count
+      - The number of undo tablespaces
+      - The buffer pool dirty page count
+    explain: "A long transaction there holds the history list up exactly as a long transaction here holds a horizon up."
+  - id: e-wa-sqlite
+    question: "How many pragmas does SQLite have about freezing?"
+    options:
+      - text: None, because there are no transaction ids in a row to wrap
+        correct: true
+      - One, for the auto vacuum mode
+      - Two, matching the two vacuum pragmas
+      - Four, matching this server's freeze settings
+    explain: "The two vacuum pragmas it does have are about space rather than about ids."
+  - id: e-lk-table-size
+    question: "What sizes the shared lock table, and when is it allocated?"
+    options:
+      - text: The per transaction lock setting times the connections plus the prepared transactions, at startup
+        correct: true
+      - It grows on demand, like a cache
+      - The number of tables in the cluster
+      - One entry per page of shared buffers
+    explain: "That arithmetic is a floor rather than a ceiling, since the hash table can grow into whatever shared memory is left over, which is why the error arrives as out of shared memory."
+  - id: e-lk-idle-session
+    question: "A session that has only read the lock view holds two locks. Which?"
+    options:
+      - text: The weakest lock on the view it read, and an exclusive lock on its own virtual transaction id
+        correct: true
+      - A lock on every table in the database, and its transaction id lock
+      - Its transaction id lock and a lock on the catalogue
+      - None, a read takes no lock
+    explain: "A query against the view is itself a statement, so it locks what it reads, and the virtual id lock is there so that somebody who needs to wait for a read only transaction has something to wait on."
+  - id: e-lk-count-locks
+    question: "A transaction counts the rows of one table and then reads the lock view. How many relation locks does it hold?"
+    options:
+      - text: Three, because the table and its index and the view are all locked
+        correct: true
+      - One, the table
+      - Two, the table and its index
+      - Four, adding the catalogue
+    explain: "The index is locked because the planner considered it, and all three are the weakest mode and all three are on the fast path."
+  - id: e-lk-insert-locks
+    question: "What does an insert add to what a read holds?"
+    options:
+      - text: A row exclusive lock on the table and an exclusive lock on its own transaction id
+        correct: true
+      - An exclusive lock on the table
+      - A tuple lock on the row it wrote
+      - A page lock on the page it wrote
+    explain: "The transaction id lock exists so that a session which has to wait for this transaction can wait rather than poll, and it is never on the fast path."
+  - id: e-lk-fastpath-what
+    question: "Which locks can go on the fast path?"
+    options:
+      - text: Weak relation locks, when nobody holds a strong lock on that relation
+        correct: true
+      - Every lock a backend takes
+      - Transaction id locks, since they are never shared
+      - Advisory locks, since they mean nothing to the server
+    explain: "Those are the overwhelming majority of locks in a busy cluster, and putting all of them in one shared table would make that table the hottest structure in the server."
+  - id: e-lk-fastpath-slots
+    question: "How many fast path slots does a backend get?"
+    options:
+      - text: Sixteen or sixty four, derived from the same per transaction lock setting
+        correct: true
+      - One per table in the database
+      - As many as it needs
+      - One, for the relation it is reading
+    explain: "A transaction that touches more relations than its slots can hold does not fail and does not slow down visibly, but starts using the shared table."
+  - id: e-lk-moved-off
+    question: "A reader's granted lock was on the fast path and now is not, although that session did nothing. What happened?"
+    options:
+      - text: Somebody asked for a strong lock on the relation, and had to move every fast path lock on it into the shared table first
+        correct: true
+      - The reader's transaction was promoted to serializable
+      - A checkpoint flushed the fast path array
+      - Its slot was needed by another relation
+    explain: "That transfer is the cost of a strong lock on a busy table, and the reason one schema change on a relation two hundred sessions are reading is more expensive than the same statement on a quiet one."
+  - id: e-lk-blocking-pids
+    question: "Which function answers the question an operator actually has about a waiter?"
+    options:
+      - text: The one that reports the pids blocking a given pid, which names only the ones actually in the way
+        correct: true
+      - The one that lists every lock on the relation
+      - The one that cancels the blocking backend
+      - The activity view's wait event column
+    explain: "In a chain of three waiters that is more useful than it sounds, because it walks the queue rather than reporting everybody holding a lock."
+  - id: e-lk-waitstart
+    question: "Which column tells you how long a lock request has been waiting?"
+    options:
+      - text: The one recording when the wait began, added to the lock view in a recent version
+        correct: true
+      - The granted column, which is false while waiting
+      - The activity view's state change column
+      - None, the lock view has no time in it
+    explain: "Before it existed the only way to tell was the log line the server writes after the deadlock timeout."
+  - id: e-lk-log-line
+    question: "What makes the server write a line about a lock wait?"
+    options:
+      - text: The wait lasting longer than the deadlock timeout, with the lock wait logging on
+        correct: true
+      - Every wait, however short
+      - A wait longer than the lock timeout
+      - A wait that ends in a deadlock only
+    explain: "The server has to wake a waiter after that long anyway to look for a cycle, so reporting the wait is free."
+  - id: e-lk-log-names
+    question: "The lock wait log line names the relation. How?"
+    options:
+      - text: By oid, so turning it into a table name is a query after the fact
+        correct: true
+      - By schema and name
+      - By the file it lives in
+      - It does not name the relation at all
+    explain: "It names the mode in words and the relation and the database by oid, which is worth recognising before you need it."
+  - id: e-lk-lock-timeout
+    question: "What does lock_timeout do?"
+    options:
+      - text: It cancels a statement that cannot get its lock in that long, turning an unbounded wait into a failure you can retry
+        correct: true
+      - It cancels the transaction holding the lock
+      - It limits how long a lock may be held
+      - It is the interval at which the deadlock detector runs
+    explain: "It is the setting to use in a migration script, and at zero there is no limit, which is the default."
+  - id: e-lk-queue
+    question: "A plain select arrives while a strong locker is queued on the same table. What does it do?"
+    options:
+      - text: It waits too, because a request that conflicts with a queued request waits
+        correct: true
+      - It joins the existing readers, since its mode does not conflict with theirs
+      - It is cancelled immediately
+      - It jumps the queue, since the weakest mode has priority
+    explain: "That is why one blocked schema change on a busy table stops every later reader as well, and why the migration advice is a short lock timeout and a retry."
+  - id: e-lk-deadlock-who
+    question: "Which transaction does the deadlock detector abort?"
+    options:
+      - text: The one whose own wait closed the cycle, because the detector runs in the waiting backend
+        correct: true
+      - The oldest transaction in the cycle
+      - The one holding the most locks
+      - Both of them, to be safe
+    explain: "The other transaction is never touched and commits normally, which is why both rows carry its value afterwards."
+  - id: e-lk-deadlock-cost
+    question: "What is the whole contract of the deadlock detector?"
+    options:
+      - text: A deadlock costs one transaction after a delay of about the deadlock timeout
+        correct: true
+      - A deadlock is prevented before it happens
+      - A deadlock costs both transactions immediately
+      - A deadlock is reported but nothing is aborted
+    explain: "The only knob is the delay, since raising it makes a real deadlock take longer and lowering it makes every ordinary wait pay for a graph walk."
+  - id: e-lk-siread
+    question: "What is a predicate lock for?"
+    options:
+      - text: So that a later writer can discover that somebody read what it is about to change
+        correct: true
+      - To stop a writer changing a row a serializable transaction read
+      - To lock the index pages a query scanned
+      - To record which rows a transaction wrote
+    explain: "It conflicts with nothing and blocks nobody, and it is how a serialization failure is raised rather than a wait."
+  - id: e-lk-siread-promotion
+    question: "Why does a predicate lock on a tuple become one on a page and then one on a relation?"
+    options:
+      - text: To keep the predicate lock table from filling up as a transaction reads more
+        correct: true
+      - Because a page lock is cheaper to check
+      - Because the tuple may move during a vacuum
+      - Because the relation lock is what the writer checks
+    explain: "Two of its three settings are the promotion thresholds, where a negative value is a divisor rather than a count."
+  - id: e-lk-advisory
+    question: "What is an advisory lock?"
+    options:
+      - text: A lock with no meaning to the server at all, so that an application can use the lock manager for its own purposes
+        correct: true
+      - A lock the server takes on a catalogue row
+      - A weaker form of a relation lock
+      - A lock that advises rather than blocks
+    explain: "It is never on the fast path, so a job queue that takes ten thousand of them is ten thousand entries in the shared table."
+  - id: e-tp-what-prepare
+    question: "What does PREPARE TRANSACTION make durable?"
+    options:
+      - text: Everything except the decision, so that the transaction can no longer fail for any reason the server controls
+        correct: true
+      - The decision to commit, which is applied at the next checkpoint
+      - The rows, which become visible immediately
+      - Nothing, until the commit arrives
+    explain: "The gap is the point of the feature, since a transaction manager outside the database can prepare the same work in two servers and commit both only when both said yes."
+  - id: e-tp-default
+    question: "What happens when you prepare a transaction on a cluster nobody has configured for it?"
+    options:
+      - text: An error saying prepared transactions are disabled, with a hint naming the setting
+        correct: true
+      - It works, since the feature is on by default
+      - It works but the transaction is committed instead
+      - The session is disconnected
+    explain: "The setting is sized at startup because a prepared transaction occupies a slot in shared memory, so turning it on is a restart."
+  - id: e-tp-no-session
+    question: "What does a prepared transaction hold, with no process attached to it?"
+    options:
+      - text: The same locks the transaction held when it prepared, with a null pid
+        correct: true
+      - Nothing, since its session has gone
+      - Only its transaction id lock
+      - A copy of its locks in the two-phase file
+    explain: "The row exclusive lock conflicts with every form of alter table, and the transaction id lock is what another session waits on when it tries to update the row this transaction wrote."
+  - id: e-tp-view-columns
+    question: "Which columns does the prepared transaction view have?"
+    options:
+      - text: The transaction, the gid, the timestamp, the owner and the database
+        correct: true
+      - The transaction, the gid, the pid and the state
+      - The gid and the lock count only
+      - The transaction, the gid and the write ahead log position
+    explain: "There is no pid column because there is no process, and the owner and the database are recorded because finishing it has to happen in the right database and by somebody entitled to."
+  - id: e-tp-clog
+    question: "What does the commit log say about a prepared transaction?"
+    options:
+      - text: In progress, which is the honest answer since it is neither committed nor aborted
+        correct: true
+      - Committed, because the prepare was durable
+      - Sub-committed, like a subtransaction
+      - Aborted, until the commit arrives
+    explain: "Nothing a reader does can settle it, which is why the row it inserted is invisible and the session that prepared it is gone without leaving a session behind."
+  - id: e-tp-when-file
+    question: "When does the file for a prepared transaction appear on disk?"
+    options:
+      - text: At the next checkpoint, because until then its durability comes from the write ahead log
+        correct: true
+      - The moment the prepare statement returns
+      - When the server is shut down
+      - Only after a crash, during recovery
+    explain: "The checkpoint cannot rely on the log records before it any more, which is what makes it write the state out."
+  - id: e-tp-file-name
+    question: "What is the name of that file?"
+    options:
+      - text: The transaction id in hexadecimal, padded to sixteen digits
+        correct: true
+      - The gid the client chose
+      - A sequence number from the control file
+      - The database oid and the transaction id joined by an underscore
+    explain: "Nothing else about the name needs decoding, and the first sixteen bytes of the file hold the magic number and the length and the id and the database oid."
+  - id: e-tp-header
+    question: "Why can the server read the first four fields of a two-phase file without consulting a catalogue?"
+    options:
+      - text: They are four plain 32 bit fields in the machine's byte order, which is what recovery needs
+        correct: true
+      - They are a text header
+      - They are the same for every file
+      - They are in the control file as well
+    explain: "The magic number says this is a two-phase state file, and the length and the transaction id and the database oid follow, with the gid in there too as a plain string."
+  - id: e-tp-records
+    question: "Which records does a prepared transaction write to the log?"
+    options:
+      - text: A prepare record when it prepares, and a commit prepared or rollback prepared record when it is finished
+        correct: true
+      - Only a commit record, at the end
+      - A prepare record and a checkpoint record
+      - None, since the state is in the file
+    explain: "The prepare record carries the same header the file carries plus the lists the commit will need, and is flushed before the statement returns, which is the whole promise."
+  - id: e-tp-crash
+    question: "What does recovery do with a prepared transaction after a crash?"
+    options:
+      - text: Finds it again, with its locks, and leaves it prepared until somebody decides
+        correct: true
+      - Rolls it back, as it does every transaction in flight
+      - Commits it, since the prepare was durable
+      - Discards its locks but keeps the rows
+    explain: "Locks held by transactions that no process owns, after a crash that killed every process in the cluster, is the strongest statement there is about what prepared means."
+  - id: e-tp-who-finishes
+    question: "Who may finish a prepared transaction?"
+    options:
+      - text: The role that prepared it, or a superuser
+        correct: true
+      - Any session in the same database
+      - Only the session that prepared it, which is why an abandoned one is stuck
+      - The owner of the tables it wrote
+    explain: "Finishing somebody else's prepared transaction means deciding the outcome of work you did not do, and the refusal names the owner recorded in the view."
+  - id: e-tp-cannot-prepare
+    question: "Which transaction cannot be prepared?"
+    options:
+      - text: One that has created a temporary table, because a temporary object belongs to a session
+        correct: true
+      - One that has written more than one table
+      - One that holds an advisory lock
+      - One running at the serializable level
+    explain: "Preparing means handing the work to a process that does not exist yet, and the error says so in as many words."
+  - id: e-tp-gid-limits
+    question: "What are the limits on a gid?"
+    options:
+      - text: It has to be unique while the transaction exists, and it has a length limit a little under 200 characters
+        correct: true
+      - It must be a valid identifier
+      - It has to be unique for the lifetime of the cluster
+      - There are none, since the server does not interpret it
+    explain: "The storage is 200 bytes, so 199 characters work and 201 gets an error saying the identifier is too long."
+  - id: e-tp-slots-full
+    question: "What does a prepare get when the slots are full?"
+    options:
+      - text: An error saying the maximum number of prepared transactions was reached, with a hint naming the current value
+        correct: true
+      - It waits until a slot is free
+      - The oldest prepared transaction is rolled back to make room
+      - It is committed instead
+    explain: "This is a hard limit rather than a sizing hint, because there are that many slots in shared memory and no more."
+  - id: e-tp-restart
+    question: "What does a clean restart do to a prepared transaction?"
+    options:
+      - text: Nothing, it is still there with its file and the id it had
+        correct: true
+      - Rolls it back, like any open transaction
+      - Commits it, since the server is going down cleanly
+      - Moves it to the next segment of the log
+    explain: "A restart of a database is not an event a prepared transaction notices, which is exactly what a transaction manager needs."
+  - id: e-tp-two-phase-decoding
+    question: "What does a logical slot created with the two-phase argument do?"
+    options:
+      - text: Decodes the prepare as soon as it happens, so a subscriber sees it before anybody has decided
+        correct: true
+      - Prepares the transaction on the subscriber automatically
+      - Refuses to decode prepared transactions
+      - Decodes the transaction twice, once at prepare and once at commit, with the same contents
+    explain: "Without it a prepared transaction is decoded as one ordinary transaction at the moment it commits, and the subscriber never learns it was prepared."
+  - id: e-tp-decoding-why
+    question: "Why does that feature matter?"
+    options:
+      - text: A subscriber reading that stream can prepare the same transaction on its own side and wait, which is how two servers agree
+        correct: true
+      - It makes decoding faster
+      - It lets a slot be consumed by two subscribers
+      - It avoids holding the catalogue horizon
+    explain: "The prepare and the commit are two separate things on the wire, so the subscriber can be one of the parties in a distributed transaction rather than a copy that finds out afterwards."
+  - id: e-tp-mysql
+    question: "How does MySQL expose a prepared transaction?"
+    options:
+      - text: As a statement that lists them, with the XA identifier split into a transaction id and a branch qualifier and a format
+        correct: true
+      - As a view you can join against
+      - As a file in the data directory
+      - It does not support preparing at all
+    explain: "There is no owner recorded either, so any session may finish it, and a prepared one otherwise looks like a very quiet open transaction in the engine's list."
+  - id: e-tp-sqlite
+    question: "What plays the part of two-phase commit in SQLite?"
+    options:
+      - text: A master journal naming the journals of every database in the transaction, with the commit being one file rename
+        correct: true
+      - A prepare statement, as in the standard
+      - The write ahead log index
+      - Nothing, because a transaction cannot span two files
+    explain: "That is two-phase commit with the file system as the transaction manager, and no statement exposes it."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab`. Every task here builds a cluster of its own with `initdb` in the folder it works in, on a port of its own, with its socket in that folder and autovacuum off, because the course cluster data directory and its log cannot be read by your account and because every reading of an id or a horizon or a lock table has to happen where nothing else is writing. Each task stops its cluster and removes the directory on the way through, so that running it twice gives the same files, and each is graded by reading the files you leave behind.
+
+    Transaction ids in a cluster `initdb` has just made are the same on every run, which is what makes these readings gradable, so the statements have to run in the order the goal gives them. Settings go into `postgresql.conf` by appending to it rather than onto the `pg_ctl` command line, and a start is followed by waiting for `pg_isready` rather than by a sleep. Several tasks need a second session that holds something open, which is a backgrounded `psql` whose last statement sleeps, and every wait for one of those is a poll on a catalogue view rather than a sleep. Many of the readings are a refusal, which psql and the two other clients write on their standard error stream, so redirect both streams into the file. The last reading of each task is the line that proves the cluster was stopped and its directory taken away.
+  tasks:
+    - id: p-tx-ids-and-subtrans
+      title: The counter, the commit log and the parent map
+      goal: |
+        Work in `/home/learner/lab/exam-m56/one`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5561 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, install `pageinspect` in it, and stop it and remove the directory at the end, so that running the task twice gives the same files. Every reading below is of that cluster, never of the course one, whose data directory your account cannot read. Transaction ids in a cluster `initdb` has just made are the same on every run, so they can be written down.
+
+        Record in `ids.txt` the port and the counter and the width of an id in both of its types, then what the commit log says about the two reserved ids that are committed forever beside the age of the frozen id, then the id a writing transaction got and what a read only transaction reports as assigned, then the two hint bits of a row before and after one ordinary count, then the commit log file with its size, then the first eight bytes of that file, and the number of caches the statistics view reports with the blocks the commit log cache and the parent map cache each get.
+
+        Record in `clog.txt` the counter before and after a transaction that rolls back, then the line pointer of the row that transaction wrote with its inserting id and the two hint bits, then the ids one committed and one aborted transaction left behind, and what the commit log says about each of them with the count of rows each wrote that you can see.
+
+        Record in `subtrans.txt` a boolean that a savepoint which writes nothing consumes no id, then the id the next writing transaction got, then the parent map file with its size and the entries one page of it holds, then the four entries around the ids of three savepoints opened inside one another read with `od`, then the same four ids named level by level, then what the per backend cache reports for a transaction with seventy savepoints that each write, and the transaction id locks that transaction really holds.
+
+        Record in `snap.txt` a snapshot of a read only transaction as text with a boolean about its two numbers, then a snapshot taken while another session holds an id, then the oldest snapshot in the cluster with what the commit log says about the id that session holds, then the locks a read only transaction holds, then a verbose freezing vacuum with its tuples line and the removable cutoff it was allowed to use while that session was there, then the same cutoff once the session has gone, and the files in the snapshot directory before and during and after an exported snapshot.
+      folder: /home/learner/lab/exam-m56/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-m56/one
+        cd /home/learner/lab/exam-m56/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f ids.txt clog.txt subtrans.txt snap.txt seventy.sql initdb.log lab.log
+      hints:
+        - 'A savepoint that writes nothing takes no id, so compare the counter before and after rather than looking for a new one'
+        - 'The function that reports the subtransaction count of a backend returns a record, so read its two fields through a lateral join rather than printing the record itself'
+        - 'A redirect to /dev/null is needed on the statements run only to set hint bits or to end a session, because psql prints a result table for both'
+        - 'Hold the background session with a sleeping statement and poll for its id in the activity view rather than sleeping for a guessed number of seconds'
+      checks:
+        - name: "the counter, the widths and the commit log cache"
+          run: cd /home/learner/lab/exam-m56/one && test -s ids.txt && cat ids.txt
+          expect: |
+            5561|753|4|8
+            committed|committed|2147483647
+            755|1
+            1|754|0|0
+            2|754|0|0
+            1|256|0
+            2|256|0
+            0000|8192
+             40 55 55 55 55 55 55 55
+            8|32|32
+        - name: "what the commit log records"
+          run: cd /home/learner/lab/exam-m56/one && test -s clog.txt && cat clog.txt
+          expect: |
+            755
+            756
+            1|754|256|0
+            2|754|256|0
+            3|755|256|0
+            4|756|0|512
+            3|4
+            aborted|1
+            committed|2
+        - name: "the parent map and the subtransaction cache"
+          run: cd /home/learner/lab/exam-m56/one && test -s subtrans.txt && cat subtrans.txt
+          expect: |
+            t
+            757
+            0000|8192|2048
+                      0          0        757        758
+                      0        760        761        762
+            7|761
+            8|762
+            9|763
+            64|t
+            71
+        - name: "snapshots and what they hold back"
+          run: cd /home/learner/lab/exam-m56/one && test -s snap.txt && cat snap.txt
+          expect: |
+            835:835:|t|0
+            835:837:835|1
+            835|f|in progress
+            1|8
+            837|t
+            tuples: 72 removed, 8 remain, 1 are dead but not yet removable
+            removable cutoff: 837, which was 1 XIDs old when operation ended
+            removable cutoff: 838, which was 0 XIDs old when operation ended
+            0
+            t
+            1
+            0
+      solution: |
+        cd /home/learner/lab/exam-m56/one
+        W=/home/learner/lab/exam-m56/one
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5561" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5561 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5561 -d postgres"
+        $Q -q -c "create extension pageinspect"
+        $Q -tAc "select current_setting('port') as the_port, pg_snapshot_xmax(pg_current_snapshot())::text as the_counter, pg_column_size('1'::xid) as bytes_in_an_xid, pg_column_size('1'::xid8) as bytes_in_an_xid8" > ids.txt
+        $Q -tAc "select pg_xact_status('1'::xid8) as the_bootstrap_id, pg_xact_status('2'::xid8) as the_frozen_id, age('2'::xid) as the_age_of_the_frozen_id" >> ids.txt
+        $Q -q -c "create table t (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into t values (1, 'one'), (2, 'two')"
+        $Q -tAc "select pg_snapshot_xmax(pg_current_snapshot())::text as the_counter_after_two_rows, (select count(distinct t_xmin::text) from heap_page_items(get_raw_page('t', 0))) as distinct_inserters" >> ids.txt
+        $Q -tAc "select lp, t_xmin::text as inserted_by, t_xmax::text as deleted_by, t_infomask & 256 as xmin_committed from heap_page_items(get_raw_page('t', 0)) order by lp" >> ids.txt
+        $Q -q -c "select count(*) from t" > /dev/null
+        $Q -tAc "select lp, t_infomask & 256 as xmin_committed, t_infomask & 512 as xmin_invalid from heap_page_items(get_raw_page('t', 0)) order by lp" >> ids.txt
+        $Q -tAc "select name, (pg_stat_file('pg_xact/' || name)).size as bytes from pg_ls_dir('pg_xact') as name" >> ids.txt
+        od -An -tx1 -N 8 pgd/pg_xact/0000 >> ids.txt
+        $Q -tAc "select count(*) as slru_rows, (select setting from pg_settings where name = 'transaction_buffers') as transaction_buffers, (select setting from pg_settings where name = 'subtransaction_buffers') as subtransaction_buffers from pg_stat_slru" >> ids.txt
+        $Q -tA -c "begin" -c "insert into t values (3, 'three')" -c "select pg_current_xact_id()::text as the_id_that_committed" -c "commit" | sed -n '3p' > clog.txt
+        $Q -tA -c "begin" -c "insert into t values (4, 'four')" -c "select pg_current_xact_id()::text as the_id_that_rolled_back" -c "rollback" | sed -n '3p' >> clog.txt
+        $Q -q -c "select count(*) from t" > /dev/null
+        $Q -tAc "select lp, t_xmin::text as inserted_by, t_infomask & 256 as xmin_committed, t_infomask & 512 as xmin_invalid from heap_page_items(get_raw_page('t', 0)) order by lp" >> clog.txt
+        $Q -tAc "select (select count(*) from t) as rows_you_can_see, (select count(*) from heap_page_items(get_raw_page('t', 0))) as line_pointers" >> clog.txt
+        $Q -tAc "select pg_xact_status(x::text::xid8) as what_the_commit_log_says, count(*) as how_many from (select distinct t_xmin as x from heap_page_items(get_raw_page('t', 0))) as s group by 1 order by 1" >> clog.txt
+        $Q -tA -c "begin" -c "savepoint a" -c "select pg_current_xact_id_if_assigned() is null as nothing_was_assigned" -c "commit" | sed -n '3p' > subtrans.txt
+        $Q -tAc "select pg_snapshot_xmax(pg_current_snapshot())::text as the_counter_a_bare_savepoint_left" >> subtrans.txt
+        $Q -q -c "begin" -c "savepoint a" -c "insert into t values (5, 'five')" -c "savepoint b" -c "insert into t values (6, 'six')" -c "commit"
+        $Q -tAc "select lp, t_xmin::text as inserted_by, t_cid as command_id from heap_page_items(get_raw_page('t', 0)) where lp > 4 order by lp" >> subtrans.txt
+        $Q -q -c "begin" -c "savepoint a" -c "insert into t values (7, 'seven')" -c "savepoint b" -c "insert into t values (8, 'eight')" -c "savepoint c" -c "insert into t values (9, 'nine')" -c "commit"
+        $Q -q -c "checkpoint"
+        $Q -tAc "select name, (pg_stat_file('pg_subtrans/' || name)).size as bytes, 8192 / 4 as entries_a_page from pg_ls_dir('pg_subtrans') as name" >> subtrans.txt
+        od -An -tu4 -j 3024 -N 32 pgd/pg_subtrans/0000 >> subtrans.txt
+        $Q -tAc "select lp, t_xmin::text as inserted_by from heap_page_items(get_raw_page('t', 0)) where lp > 6 order by lp" >> subtrans.txt
+        python3 -c "
+        print('begin;')
+        for i in range(70):
+            print('savepoint s%d; insert into t values (%d, \'s%d\');' % (i, 100 + i, i))
+        print('select x.subxact_count, x.subxact_overflowed from pg_stat_get_backend_idset() as b(backendid) cross join lateral pg_stat_get_backend_subxact(b.backendid) as x where pg_stat_get_backend_pid(b.backendid) = pg_backend_pid();')
+        print('select count(*) as transaction_id_locks from pg_locks where locktype = \'transactionid\' and pid = pg_backend_pid();')
+        print('rollback;')
+        " > seventy.sql
+        $Q -tAf seventy.sql | grep -E "^[0-9]" | tail -2 >> subtrans.txt
+        $Q -tAc "select pg_current_snapshot()::text as a_quiet_snapshot, pg_snapshot_xmin(pg_current_snapshot())::text = pg_snapshot_xmax(pg_current_snapshot())::text as the_pair_is_equal, (select count(*) from pg_snapshot_xip(pg_current_snapshot())) as ids_in_the_list" > snap.txt
+        (psql -w -X -h $W -p 5561 -d postgres -c "begin" -c "insert into t values (200, 'held')" -c "select pg_sleep(60)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xid is not null")" = "1" ] && break; sleep 1; done
+        $Q -q -c "select pg_current_xact_id()" > /dev/null
+        $Q -tAc "select pg_current_snapshot()::text as the_snapshot_now, (select count(*) from pg_snapshot_xip(pg_current_snapshot())) as ids_in_the_list" >> snap.txt
+        $Q -tAc "select x::text as the_id_in_the_list, pg_visible_in_snapshot(x, pg_current_snapshot()) as visible_in_my_snapshot, pg_xact_status(x) as what_the_commit_log_says from pg_snapshot_xip(pg_current_snapshot()) as x" >> snap.txt
+        $Q -tAc "select count(*) as sessions_with_an_id, (select count(*) from t) as rows_you_can_see from pg_stat_activity where backend_xid is not null" >> snap.txt
+        $Q -q -c "select pg_terminate_backend(pid) from pg_stat_activity where backend_xid is not null" > /dev/null
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xid is not null")" = "0" ] && break; sleep 1; done
+        (psql -w -X -h $W -p 5561 -d postgres -c "begin isolation level repeatable read" -c "select count(*) from t" -c "select pg_sleep(60)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid()")" = "1" ] && break; sleep 1; done
+        $Q -tAc "select backend_xmin::text as the_horizon_it_holds, backend_xid is null as it_has_written_nothing from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid()" >> snap.txt
+        $Q -q -c "delete from t where id = 1"
+        $Q -c "vacuum (verbose) t" 2>&1 | grep -E "removable cutoff|tuples:" | head -2 | sed -E "s/^ +//" >> snap.txt
+        $Q -q -c "select pg_terminate_backend(pid) from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid()" > /dev/null
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xmin is not null and pid <> pg_backend_pid()")" = "0" ] && break; sleep 1; done
+        $Q -c "vacuum (verbose) t" 2>&1 | grep -E "removable cutoff" | head -1 | sed -E "s/^ +//" >> snap.txt
+        $Q -tAc "select count(*) as files_in_pg_snapshots from pg_ls_dir('pg_snapshots')" >> snap.txt
+        $Q -tA -c "begin isolation level repeatable read" -c "select pg_export_snapshot() is not null as a_snapshot_was_exported" -c "select count(*) from pg_ls_dir('pg_snapshots') as files_while_it_is_open" -c "commit" | sed -n '2,3p' >> snap.txt
+        $Q -tAc "select count(*) as files_after_the_exporter_ended from pg_ls_dir('pg_snapshots')" >> snap.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-tx-multixacts-and-horizons
+      title: A multixact read by hand, and what pins a horizon
+      goal: |
+        Work in `/home/learner/lab/exam-m56/two`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5562 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, install `pageinspect`, and stop it and remove the directory at the end. The lockers are held from background sessions, and every wait is a poll on a catalogue view rather than a sleep.
+
+        Record in `multi.txt` the port and the multixact counter and the next member slot and how many settings have multixact in the name, then one share lock on a row with the line pointer and the id in its xmax and the multi bit and the three bits that make a share lock, then a boolean pair proving neither the counter nor the member slot moved for one locker, then a second share locker on the same row with the line pointer and its xmax and the multi bit and the bit that says the xmax is a set, then every member of that multixact with its mode, then what the commit log says about transaction 1 beside the bit saying this xmax is a multixact, and the counter and the next member slot after a checkpoint.
+
+        Record in `files.txt` the arithmetic of the two files as offsets a page and offsets a segment and bytes a group and groups a page and members a page, then both files with their sizes, then the first three entries of the offsets file read with `od`, then the first four flag bytes of the members file, then the first three member ids after them, and the members the function reports for the multixact you made.
+
+        Record in `freeze.txt` the line pointer of the locked row with its xmax and the multi bit and the members it still lists once both lockers have gone, then a freezing vacuum with every line pointer and its xmax and both frozen bits, then the table horizon with its age, and the multixact horizon of the table with the counter it moved to.
+
+        Record in `horizons.txt` the four freezing settings with their values and how many settings have freeze in the name, then every database with its frozen horizon and whether connections are allowed, then the oldest id in the control file, then a verbose freezing vacuum while a background session holds a snapshot with the removable cutoff and the horizon it stopped at, then the horizon once that session has gone, then a transaction that prepares instead of committing with a word saying it is pinned and the horizon it pinned and a boolean that it is still there, then the horizon once it has been committed, then a logical replication slot with a boolean that it holds no data horizon and the catalogue horizon it does hold, then the horizon after the slot has been dropped, then the transactions each database has left, and the settings with freeze in the name at the end.
+      folder: /home/learner/lab/exam-m56/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-m56/two
+        cd /home/learner/lab/exam-m56/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f multi.txt files.txt freeze.txt horizons.txt initdb.log lab.log
+      hints:
+        - 'One share locker writes its own id into the xmax, and it takes a second one before the server has to allocate a multixact'
+        - 'The counter and the next member slot come from the control file, which is written at a checkpoint, so run one before reading them'
+        - 'The members file stores four flags and then four ids, so read the flag bytes as bytes and the ids as four byte words from an offset of four'
+        - 'A prepared transaction needs the setting that reserves slots in shared memory, which is a restart, and the logical slot needs the log level that carries enough to decode'
+      checks:
+        - name: "one locker, two lockers and the multixact"
+          run: cd /home/learner/lab/exam-m56/two && test -s multi.txt && cat multi.txt
+          expect: |
+            5562|1|0|6
+            1|755|0|16|64|128
+            1|0
+            1|1|4096|128
+            755|sh
+            756|sh
+            committed|t
+            2|3
+        - name: "the two files read by hand"
+          run: cd /home/learner/lab/exam-m56/two && test -s files.txt && cat files.txt
+          expect: |
+            2048|65536|20|409|1636
+            0000|8192
+            0000|8192
+                      0          1          3
+               0   1   1   0
+                      0        755        756
+            2
+        - name: "what a freeze takes away"
+          run: cd /home/learner/lab/exam-m56/two && test -s freeze.txt && cat freeze.txt
+          expect: |
+            1|1|4096|2
+            2|t|t
+            1|754|0|768|0
+            2|754|0|768|0
+            2|0|757|0
+        - name: "the horizons and the three things that pin them"
+          run: cd /home/learner/lab/exam-m56/two && test -s horizons.txt && cat horizons.txt
+          expect: |
+            autovacuum_freeze_max_age|200000000
+            vacuum_failsafe_age|1600000000
+            vacuum_freeze_min_age|50000000
+            vacuum_freeze_table_age|150000000
+            7
+            postgres|744|13|t
+            template0|744|13|f
+            template1|744|13|t
+            744|1
+            removable cutoff: 757, which was 3 XIDs old when operation ended
+            757|757
+            760|0
+            PREPARE TRANSACTION
+            pinned|760|t
+            760|760
+            761|0
+            horizon_slot
+            horizon_slot|t|761
+            f|0
+            postgres|2147483629
+            template0|2147483629
+            template1|2147483629
+            4
+      solution: |
+        cd /home/learner/lab/exam-m56/two
+        W=/home/learner/lab/exam-m56/two
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5562" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" "max_prepared_transactions = 2" "wal_level = logical" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5562 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5562 -d postgres"
+        $Q -q -c "create extension pageinspect"
+        $Q -q -c "create table t (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into t values (1, 'one'), (2, 'two')"
+        $Q -tAc "select current_setting('port') as the_port, next_multixact_id::text as the_counter, next_multi_offset as the_next_member_slot, (select count(*) from pg_settings where name like '%multixact%') as settings_with_multixact_in_the_name from pg_control_checkpoint()" > multi.txt
+        (psql -w -X -h $W -p 5562 -d postgres -c "begin" -c "select id from t where id = 1 for share" -c "select pg_sleep(90)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where locktype = 'transactionid'")" = "1" ] && break; sleep 1; done
+        $Q -tAc "select lp, t_xmax::text as the_xmax, t_infomask & 4096 as xmax_is_a_multixact, t_infomask & 16 as keyshr_lock, t_infomask & 64 as excl_lock, t_infomask & 128 as lock_only from heap_page_items(get_raw_page('t', 0)) where lp = 1" >> multi.txt
+        $Q -q -c "checkpoint"
+        $Q -tAc "select next_multixact_id::text as the_counter_with_one_locker, next_multi_offset as the_next_member_slot from pg_control_checkpoint()" >> multi.txt
+        (psql -w -X -h $W -p 5562 -d postgres -c "begin" -c "select id from t where id = 1 for share" -c "select pg_sleep(90)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select t_infomask & 4096 from heap_page_items(get_raw_page('t', 0)) where lp = 1")" = "4096" ] && break; sleep 1; done
+        $Q -tAc "select lp, t_xmax::text as the_xmax, t_infomask & 4096 as xmax_is_a_multixact, t_infomask & 128 as lock_only from heap_page_items(get_raw_page('t', 0)) where lp = 1" >> multi.txt
+        $Q -tAc "select xid::text as a_member, mode as its_mode from pg_get_multixact_members('1') order by xid::text::bigint" >> multi.txt
+        $Q -tAc "select pg_xact_status('1'::xid8) as what_the_commit_log_says_about_transaction_1, (select t_infomask & 4096 = 4096 from heap_page_items(get_raw_page('t', 0)) where lp = 1) as but_this_xmax_is_a_multixact" >> multi.txt
+        $Q -q -c "checkpoint"
+        $Q -tAc "select next_multixact_id::text as the_counter_with_two_lockers, next_multi_offset as the_next_member_slot from pg_control_checkpoint()" >> multi.txt
+        $Q -tAc "select 8192 / 4 as offsets_a_page, 32 * 8192 / 4 as offsets_a_segment, 20 as bytes_a_group_of_four, 8192 / 20 as groups_a_page, 4 * (8192 / 20) as members_a_page" > files.txt
+        $Q -tAc "select name, (pg_stat_file('pg_multixact/offsets/' || name)).size as bytes from pg_ls_dir('pg_multixact/offsets') as name" >> files.txt
+        $Q -tAc "select name, (pg_stat_file('pg_multixact/members/' || name)).size as bytes from pg_ls_dir('pg_multixact/members') as name" >> files.txt
+        od -An -tu4 -N 12 pgd/pg_multixact/offsets/0000 >> files.txt
+        od -An -tu1 -N 4 pgd/pg_multixact/members/0000 >> files.txt
+        od -An -tu4 -j 4 -N 12 pgd/pg_multixact/members/0000 >> files.txt
+        $Q -tAc "select count(*) as members_the_function_reports from pg_get_multixact_members('1')" >> files.txt
+        $Q -q -c "select pg_terminate_backend(pid) from pg_stat_activity where backend_xid is not null" > /dev/null
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where locktype = 'transactionid'")" = "0" ] && break; sleep 1; done
+        $Q -tAc "select lp, t_xmax::text as it_still_names_the_multixact, t_infomask & 4096 as xmax_is_a_multixact, (select count(*) from pg_get_multixact_members('1')) as members_it_still_lists from heap_page_items(get_raw_page('t', 0)) where lp = 1" > freeze.txt
+        $Q -tAc "select (select count(*) from t) as rows_you_can_see, (select count(*) > 0 from pg_stat_slru where name = 'multixact_offset') as the_offsets_cache_has_a_row, (select count(*) > 0 from pg_stat_slru where name = 'multixact_member') as the_members_cache_has_a_row" >> freeze.txt
+        $Q -q -c "vacuum (freeze) t"
+        $Q -tAc "select lp, t_xmin::text as inserted_by, t_xmax::text as the_xmax_now, t_infomask & 768 as both_frozen_bits, t_infomask & 4096 as xmax_is_a_multixact from heap_page_items(get_raw_page('t', 0)) order by lp" >> freeze.txt
+        $Q -tAc "select relminmxid::text as the_table_horizon, mxid_age(relminmxid) as its_age, relfrozenxid::text as the_transaction_horizon, age(relfrozenxid) as its_age from pg_class where oid = 't'::regclass" >> freeze.txt
+        $Q -tAc "select name, setting from pg_settings where name in ('autovacuum_freeze_max_age', 'vacuum_failsafe_age', 'vacuum_freeze_min_age', 'vacuum_freeze_table_age') order by name" > horizons.txt
+        $Q -tAc "select count(*) as settings_with_freeze_in_the_name from pg_settings where name like '%freeze%'" >> horizons.txt
+        $Q -tAc "select datname, datfrozenxid::text as its_horizon, age(datfrozenxid) as its_age, datallowconn as connections_allowed from pg_database order by datname" >> horizons.txt
+        $Q -tAc "select oldest_xid::text as the_oldest_id_in_the_control_file, oldest_xid_dbid as the_database_that_owns_it from pg_control_checkpoint()" >> horizons.txt
+        (psql -w -X -h $W -p 5562 -d postgres -c "begin" -c "select pg_current_xact_id()" -c "select pg_sleep(90)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xid is not null")" = "1" ] && break; sleep 1; done
+        $Q -q -c "insert into t values (3, 'three')" -c "delete from t where id = 2"
+        $Q -c "vacuum (verbose, freeze) t" 2>&1 | grep -E "removable cutoff" | head -1 | sed -E "s/^ +//" >> horizons.txt
+        $Q -tAc "select relfrozenxid::text as the_horizon_the_freeze_stopped_at, (select backend_xmin::text from pg_stat_activity where backend_xid is not null) as the_oldest_snapshot_in_the_cluster from pg_class where oid = 't'::regclass" >> horizons.txt
+        $Q -q -c "select pg_terminate_backend(pid) from pg_stat_activity where backend_xid is not null" > /dev/null
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_xid is not null")" = "0" ] && break; sleep 1; done
+        $Q -q -c "vacuum (freeze) t"
+        $Q -tAc "select relfrozenxid::text as the_horizon_once_it_had_gone, age(relfrozenxid) as its_age from pg_class where oid = 't'::regclass" >> horizons.txt
+        $Q -tA -c "begin" -c "insert into t values (4, 'four')" -c "prepare transaction 'pinned'" | tail -1 >> horizons.txt
+        $Q -tAc "select gid, transaction::text as the_id_it_holds, age(transaction) >= 0 as it_has_an_age from pg_prepared_xacts" >> horizons.txt
+        $Q -q -c "vacuum (freeze) t"
+        $Q -tAc "select relfrozenxid::text as the_horizon_the_prepared_transaction_pins, (select transaction::text from pg_prepared_xacts) as the_id_it_holds from pg_class where oid = 't'::regclass" >> horizons.txt
+        $Q -q -c "commit prepared 'pinned'"
+        $Q -q -c "vacuum (freeze) t"
+        $Q -tAc "select relfrozenxid::text as the_horizon_once_it_was_committed, (select count(*) from pg_prepared_xacts) as prepared_transactions_left from pg_class where oid = 't'::regclass" >> horizons.txt
+        $Q -tAc "select slot_name from pg_create_logical_replication_slot('horizon_slot', 'test_decoding')" >> horizons.txt
+        $Q -q -c "insert into t values (5, 'five')"
+        $Q -q -c "vacuum (freeze) t"
+        $Q -tAc "select slot_name, xmin is null as it_holds_no_data_horizon, catalog_xmin::text as the_catalogue_horizon_it_holds from pg_replication_slots" >> horizons.txt
+        $Q -tAc "select pg_drop_replication_slot('horizon_slot') is null as the_slot_is_gone, (select count(*) from pg_replication_slots) as slots_left" >> horizons.txt
+        $Q -tAc "select datname, 2147483647 - age(datfrozenxid) as transactions_it_has_left from pg_database order by datname" >> horizons.txt
+        $Q -tAc "select count(*) as rows_at_the_end from t" >> horizons.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-tx-lock-manager
+      title: The lock table, the fast path and what fills it
+      goal: |
+        Work in `/home/learner/lab/exam-m56/three`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5563 with its socket in the folder you are working in, no prefix on its log lines, autovacuum off, the lock wait logging on and the deadlock timeout at one second, start it, and stop it and remove the directory at the end. The blockers are held from background sessions and every wait is a poll on the lock view rather than a sleep.
+
+        Record in `holds.txt` the port and the rows and the three settings that size the shared lock table, then the entries that arithmetic gives it beside how many columns the lock view has, then the locks your own session holds when it asks, then every relation lock a transaction that counts the rows holds with what each is on and which side of the fast path it is on, and the locks a transaction that inserts a row holds with their modes and whether each was granted and which side of the fast path it is on.
+
+        Record in `blocks.txt` a background transaction that reads the table with the lock it holds and which side of the fast path it is on, then a second session asking for the access exclusive mode with both locks and their modes and whether each was granted and which side of the fast path each is on now, then the wait event and state of the waiting session, then how many processes block it and whether its lock records when the wait began, then the line the log wrote about the wait with every number masked, then the error a transaction with a lock timeout of two hundred milliseconds gets with the line it names, then the locks left on the table once the sessions have gone, then the three lines of the error two transactions updating the same two rows in opposite order get with every number masked, then a line saying how many deadlocks the log reports, and the rows at the end.
+
+        Record in `limits.txt` the predicate locks one serializable select by primary key takes with their types, then the three settings that size and promote them, then the object lock a comment on the schema takes with the catalogue and the row it names, then the advisory lock row with its whole tag and which side of the fast path it is on, then how many advisory functions there are, then the three lines a transaction that takes five thousand advisory locks ends with once the lock table has no room left, and the advisory locks left afterwards.
+
+        Record in `fastpath.txt` the tables in your schema, then how many of eighty relation locks one transaction put on the fast path and how many went into the shared table, then the relation locks left once it has committed, then the cluster restarted with room for ten locks a transaction and twenty connections with both settings and the entries that gives the shared table, then the same eighty relation locks split again under those settings, and the relation locks one transaction holds after locking all 250 tables.
+      folder: /home/learner/lab/exam-m56/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-m56/three
+        cd /home/learner/lab/exam-m56/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f holds.txt fastpath.txt blocks.txt limits.txt initdb.log lab.log
+      hints:
+        - 'Send begin in a psql argument of its own before a lock table statement, because that statement is refused outside a transaction block'
+        - 'A wait is a poll on whether the lock view has an ungranted row, and a deadlock needs the two sessions to take their locks in the opposite order with a pause between'
+        - 'The server writes its line about a wait only once the wait is longer than the deadlock timeout, so poll the log for it rather than reading the file the moment the waiter appears'
+        - 'Five thousand advisory locks do not exhaust a table sized for a hundred connections, so take them after the restart that shrank it'
+      checks:
+        - name: "what one session holds"
+          run: cd /home/learner/lab/exam-m56/three && test -s holds.txt && cat holds.txt
+          expect: |
+            5563|2|64|100|0
+            6400|16
+            relation|AccessShareLock|t|t
+            virtualxid|ExclusiveLock|t|t
+            relation|AccessShareLock|pg_locks|t
+            relation|AccessShareLock|t|t
+            relation|AccessShareLock|t_pkey|t
+            relation|AccessShareLock|t|t
+            relation|RowExclusiveLock|t|t
+            transactionid|ExclusiveLock|t|f
+        - name: "who blocks whom, and what the log says"
+          run: cd /home/learner/lab/exam-m56/three && test -s blocks.txt && cat blocks.txt
+          expect: |
+            AccessShareLock|t|t
+            AccessExclusiveLock|f|f
+            AccessShareLock|t|f
+            Lock|relation|active
+            1|t
+            process N still waiting for AccessExclusiveLock on relation N of database N after N ms
+            ERROR:  canceling statement due to lock timeout
+            LINE 1: select count(*) from t
+            0
+            ERROR:  deadlock detected
+            DETAIL:  Process N waits for ShareLock on transaction N; blocked by process N.
+            HINT:  See server log for query details.
+            deadlocks the log reports 1
+            1|a
+            2|a
+        - name: "the other kinds of lock, and running out of room"
+          run: cd /home/learner/lab/exam-m56/three && test -s limits.txt && cat limits.txt
+          expect: |
+            page|SIReadLock|t
+            tuple|SIReadLock|t
+            max_pred_locks_per_page|2
+            max_pred_locks_per_relation|-2
+            max_pred_locks_per_transaction|64
+            object|pg_namespace|2200|ShareUpdateExclusiveLock
+            advisory|0|42|1|ExclusiveLock|t|f
+            21
+            ERROR:  out of shared memory
+            HINT:  You might need to increase "max_locks_per_transaction".
+            CONTEXT:  SQL statement "SELECT pg_advisory_xact_lock(i)"
+            0
+        - name: "the fast path and the arithmetic behind it"
+          run: cd /home/learner/lab/exam-m56/three && test -s fastpath.txt && cat fastpath.txt
+          expect: |
+            251
+            64|17
+            0
+            10|20|200
+            16|65
+            251
+      solution: |
+        cd /home/learner/lab/exam-m56/three
+        W=/home/learner/lab/exam-m56/three
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5563" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" "log_lock_waits = on" "deadlock_timeout = 1s" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5563 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5563 -d postgres"
+        $Q -q -c "create table t (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into t values (1, 'one'), (2, 'two')"
+        $Q -tAc "select current_setting('port') as the_port, (select count(*) from t) as the_rows, current_setting('max_locks_per_transaction') as max_locks_per_transaction, current_setting('max_connections') as max_connections, current_setting('max_prepared_transactions') as max_prepared_transactions" > holds.txt
+        $Q -tAc "select 64 * (100 + 0) as entries_the_shared_table_starts_with, count(*) as columns_in_pg_locks from information_schema.columns where table_name = 'pg_locks'" >> holds.txt
+        $Q -tAc "select locktype, mode, granted, fastpath from pg_locks where pid = pg_backend_pid() order by locktype, mode" >> holds.txt
+        $Q -tA -c "begin" -c "select count(*) from t" -c "select locktype, mode, relation::regclass::text as on_what, fastpath from pg_locks where locktype = 'relation' and pid = pg_backend_pid() order by on_what" -c "commit" | sed -n '3,5p' >> holds.txt
+        $Q -tA -c "begin" -c "insert into t values (3, 'three')" -c "select locktype, mode, granted, fastpath from pg_locks where pid = pg_backend_pid() and locktype in ('relation', 'transactionid') order by locktype, mode" -c "rollback" | sed -n '3,5p' >> holds.txt
+        (psql -w -X -h $W -p 5563 -d postgres -c "begin" -c "select count(*) from t" -c "select pg_sleep(90)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where relation = 't'::regclass and mode = 'AccessShareLock'")" = "1" ] && break; sleep 1; done
+        $Q -tAc "select mode, granted, fastpath from pg_locks where relation = 't'::regclass and pid <> pg_backend_pid()" > blocks.txt
+        (psql -w -X -h $W -p 5563 -d postgres -c "begin" -c "lock table t in access exclusive mode" -c "select pg_sleep(90)" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where relation = 't'::regclass and not granted")" = "1" ] && break; sleep 1; done
+        $Q -tAc "select mode, granted, fastpath from pg_locks where relation = 't'::regclass and pid <> pg_backend_pid() order by mode" >> blocks.txt
+        $Q -tAc "select wait_event_type, wait_event, state from pg_stat_activity where wait_event_type = 'Lock'" >> blocks.txt
+        $Q -tAc "select array_length(pg_blocking_pids(pid), 1) as processes_that_block_it, waitstart is not null as it_records_when_the_wait_began from pg_locks where relation = 't'::regclass and not granted" >> blocks.txt
+        for I in 1 2 3 4 5 6 7 8 9 10; do grep -q "still waiting for AccessExclusiveLock" lab.log && break; sleep 1; done
+        grep -m 1 -o "process [0-9]* still waiting for [A-Za-z]* on relation [0-9]* of database [0-9]* after [0-9.]* ms" lab.log | sed -E "s/[0-9]+(\.[0-9]+)?/N/g" >> blocks.txt
+        $Q -tA -c "begin" -c "set lock_timeout = '200ms'" -c "select count(*) from t" -c "rollback" 2>&1 | grep -E "ERROR|LINE" >> blocks.txt
+        $Q -q -c "select pg_terminate_backend(pid) from pg_stat_activity where pid <> pg_backend_pid() and backend_type = 'client backend'" > /dev/null
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where relation = 't'::regclass")" = "0" ] && break; sleep 1; done
+        $Q -tAc "select count(*) as locks_left_on_the_table from pg_locks where relation = 't'::regclass" >> blocks.txt
+        (psql -w -X -h $W -p 5563 -d postgres -c "begin" -c "update t set note = 'a' where id = 1" -c "select pg_sleep(4)" -c "update t set note = 'a' where id = 2" -c "commit" > /dev/null 2>&1 &)
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_locks where locktype = 'transactionid'")" = "1" ] && break; sleep 1; done
+        $Q -tA -c "begin" -c "update t set note = 'b' where id = 2" -c "select pg_sleep(6)" -c "update t set note = 'b' where id = 1" -c "commit" 2>&1 | grep -E "ERROR|DETAIL|HINT" | sed -E "s/[0-9]+/N/g" | head -3 >> blocks.txt
+        for I in 1 2 3 4 5 6 7 8 9 10; do [ "$($Q -tAc "select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()")" = "0" ] && break; sleep 1; done
+        echo "deadlocks the log reports $(grep -c 'deadlock detected' lab.log)" >> blocks.txt
+        $Q -tAc "select id, note from t order by id" >> blocks.txt
+        $Q -tA -c "begin isolation level serializable" -c "select count(*) from t where id = 1" -c "select locktype, mode, granted from pg_locks where mode = 'SIReadLock' order by locktype" -c "commit" | sed -n '3,4p' > limits.txt
+        $Q -tAc "select name, setting from pg_settings where name in ('max_pred_locks_per_page', 'max_pred_locks_per_relation', 'max_pred_locks_per_transaction') order by name" >> limits.txt
+        $Q -tA -c "begin" -c "comment on schema public is 'an object lock'" -c "select locktype, classid::regclass::text as the_catalogue, objid as the_row, mode from pg_locks where locktype = 'object'" -c "rollback" | sed -n '3p' >> limits.txt
+        $Q -tA -c "begin" -c "select pg_advisory_xact_lock(42)" -c "select locktype, classid, objid, objsubid, mode, granted, fastpath from pg_locks where locktype = 'advisory'" -c "commit" | sed -n '3p' >> limits.txt
+        $Q -tAc "select count(*) as advisory_functions from pg_proc where proname like 'pg_%advisory%'" >> limits.txt
+        $Q -q -c "do \$q\$ begin for i in 1..250 loop execute format('create table lk_%s (id int)', i); end loop; end \$q\$"
+        $Q -tAc "select count(*) as tables_in_your_schema from pg_class where relnamespace = 'public'::regnamespace and relkind = 'r'" > fastpath.txt
+        $Q -tA -c "begin" -c "do \$q\$ begin for i in 1..80 loop execute format('select count(*) from lk_%s', i); end loop; end \$q\$" -c "select count(*) filter (where fastpath) as on_the_fast_path, count(*) filter (where not fastpath) as in_the_shared_table from pg_locks where locktype = 'relation' and pid = pg_backend_pid()" -c "commit" | sed -n '3p' >> fastpath.txt
+        $Q -tAc "select count(*) as relation_locks_once_it_committed from pg_locks where locktype = 'relation' and pid = pg_backend_pid() and relation = 'lk_1'::regclass" >> fastpath.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        printf '%s\n' "max_locks_per_transaction = 10" "max_connections = 20" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5563 -q && break; sleep 1; done
+        $Q -tAc "select current_setting('max_locks_per_transaction') as max_locks_per_transaction, current_setting('max_connections') as max_connections, 10 * (20 + 0) as entries_the_shared_table_starts_with" >> fastpath.txt
+        $Q -tA -c "begin" -c "do \$q\$ begin for i in 1..80 loop execute format('select count(*) from lk_%s', i); end loop; end \$q\$" -c "select count(*) filter (where fastpath) as on_the_fast_path, count(*) filter (where not fastpath) as in_the_shared_table from pg_locks where locktype = 'relation' and pid = pg_backend_pid()" -c "commit" | sed -n '3p' >> fastpath.txt
+        $Q -tA -c "begin" -c "do \$q\$ begin for i in 1..250 loop execute format('lock table lk_%s in access exclusive mode', i); end loop; end \$q\$" -c "select count(*) as relation_locks_one_transaction_holds from pg_locks where locktype = 'relation' and pid = pg_backend_pid()" -c "commit" | sed -n '3p' >> fastpath.txt
+        $Q -tA -c "begin" -c "do \$q\$ begin for i in 1..5000 loop perform pg_advisory_xact_lock(i); end loop; end \$q\$" -c "rollback" 2>&1 | grep -E "ERROR|HINT|CONTEXT" >> limits.txt
+        $Q -tAc "select count(*) as advisory_locks_left from pg_locks where locktype = 'advisory'" >> limits.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd
+    - id: p-tx-two-phase
+      title: A prepared transaction, through a crash and across a link
+      goal: |
+        Work in `/home/learner/lab/exam-m56/four`. Nothing is made for you. Build a cluster of your own in a directory called `pgd` on port 5564 with its socket in the folder you are working in, no prefix on its log lines and autovacuum off, start it, and stop it and remove the directory at the end. The feature is off in a cluster nobody has configured for it, so the first reading is the refusal and the second is the same cluster restarted with room for two prepared transactions and a log level that can be decoded. The MySQL half works in the `learner` database on the course server and the SQLite half in files of your own, and both take everything of theirs out again.
+
+        Record in `prepared.txt` the port and the setting and the rows, then the two lines a prepare gets while the setting is zero, then the setting and the log level after the restart with the prepared transactions and the files in the two-phase directory, then the id a transaction that prepares as `orders-7` got, then the columns of the prepared transaction view on one line, then its row with the id and the gid and the owner and the database and whether it has a timestamp, then what the commit log says about that id beside the rows a reader sees and the sessions other than yours, and every lock held by no backend with its mode and a boolean that no process holds it.
+
+        Record in `file.txt` the files in the two-phase directory before a checkpoint, then the file and its size after one, then the transaction id with the same number in hexadecimal, then the first sixteen bytes of the file read with `od`, then the magic number and the transaction id and the database oid that header holds, then the gid read out of the file as a string, then the transaction records the prepare wrote with their lengths, then the three lines a schema change with a lock timeout of three hundred milliseconds gets, then the two lines another login role gets when it tries to commit it, then the error a second prepare under the same gid gets, then the error a transaction that made a temporary table gets, then the error a gid of 201 characters gets with the gid masked, and the two lines a third prepare gets once the slots are full.
+
+        Record in `survive.txt` a logical replication slot made with the two-phase argument true with its plugin and the column that records it, then the prepared transactions and their ids after a clean restart with the files, then the line the log writes after an immediate stop and a start with the time masked, then a line saying how many times the log has reported recovering a prepared transaction, then the prepared transactions still there with their ids, then how many locks are held by no backend after that crash, then what the slot reports once one of them has been committed, and a boolean that the slot is gone with the rows and the prepared transactions and the files and the locks at the end.
+
+        Record in `engines.txt` the rows a table of your own in the other server engine starts with, then a line saying the session is free after a transaction there prepares under the XA names, then the rows a reader sees, then how many prepared transactions the recovery statement lists, then the four columns it reports with its row, then how many it lists once it has been committed with the rows at the end, then a count proving no table of yours is left, then the journal mode of a SQLite database with a second one attached and the rows a transaction across both leaves in each, then the two lines a prepare gets there, then an integrity check, and a three row table naming how each engine holds a prepared transaction and what finishes it.
+      folder: /home/learner/lab/exam-m56/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-m56/four
+        cd /home/learner/lab/exam-m56/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        rm -f prepared.txt file.txt survive.txt engines.txt m1.db m2.db lsn1.txt initdb.log lab.log
+        mysql learner -e "drop table if exists xt" > /dev/null 2>&1
+      hints:
+        - 'Creating a logical slot waits for every transaction in flight to finish, so make the slot before anything is prepared or it will wait for ever'
+        - 'The file name is the transaction id in hexadecimal padded to sixteen digits, so take the hex of the id out of the view rather than writing it down'
+        - 'The header is four 32 bit fields in the machine byte order, so the sixteen bytes read back to front give the magic number and the length and the id and the database oid'
+        - 'The other server engine lists a prepared transaction only through a statement rather than a table, so count the lines that statement prints rather than reading a catalogue'
+      checks:
+        - name: "the setting, the prepare and what it holds"
+          run: cd /home/learner/lab/exam-m56/four && test -s prepared.txt && cat prepared.txt
+          expect: |
+            5564|0|2
+            ERROR:  prepared transactions are disabled
+            HINT:  Set "max_prepared_transactions" to a nonzero value.
+            2|logical|0|0
+            756
+            transaction gid prepared owner database
+            756|orders-7|learner|postgres|t
+            in progress|2|0
+            relation|RowExclusiveLock|t|t
+            transactionid|ExclusiveLock|t|t
+        - name: "the file, the records and every error"
+          run: cd /home/learner/lab/exam-m56/four && test -s file.txt && cat file.txt
+          expect: |
+            0
+            00000000000002F4|228
+            756|2F4
+             34 45 f9 57 e4 00 00 00 f4 02 00 00 05 00 00 00
+            1475953972|756|5
+            orders-7
+            Transaction|PREPARE|250
+            SET
+            ERROR:  canceling statement due to lock timeout
+            ROLLBACK
+            ERROR:  permission denied to finish prepared transaction
+            HINT:  Must be superuser or the user that prepared the transaction.
+            ERROR:  transaction identifier "orders-7" is already in use
+            ERROR:  cannot PREPARE a transaction that has operated on temporary objects
+            ERROR:  transaction identifier "a gid of 201 characters" is too long
+            PREPARE TRANSACTION
+            ERROR:  maximum number of prepared transactions reached
+            HINT:  Increase "max_prepared_transactions" (currently 2).
+        - name: "a restart, a crash and a decoded prepare"
+          run: cd /home/learner/lab/exam-m56/four && test -s survive.txt && cat survive.txt
+          expect: |
+            two_phase_slot
+            two_phase_slot|test_decoding|t
+            orders-7|756
+            second|762
+            2
+            database system was interrupted; last known up at a time this reading masks
+            recovered prepared transactions 4
+            orders-7|756
+            second|762
+            4
+            BEGIN 756
+            PREPARE TRANSACTION 'orders-7', txid 756
+            BEGIN 758
+            COMMIT 758
+            BEGIN 762
+            PREPARE TRANSACTION 'second', txid 762
+            COMMIT PREPARED 'orders-7', txid 756
+            f|3|0|0|0
+        - name: "the other two engines side by side"
+          run: cd /home/learner/lab/exam-m56/four && test -s engines.txt && cat engines.txt
+          expect: |
+            rows at the start 0
+            prepared, and the session is free again
+            rows a reader sees 0
+            prepared transactions xa recover lists 1
+            formatID	gtrid_length	bqual_length	data
+            1	2	0	x1
+            prepared transactions after the commit 0
+            rows at the end 1
+            tables of yours left 0
+            delete
+            rows in a 1 and in b 1
+            Error: in prepare, near "prepare": syntax error
+              prepare transaction 'a'
+            ok
+            postgres|a slot in shared memory, a log record, and a file in pg_twophase after a checkpoint|commit prepared or rollback prepared, by the owner or a superuser
+            mysql|the transaction stays in the engine and is listed by xa recover|xa commit or xa rollback, from any session
+            sqlite|there is nothing to prepare, only a master journal while a multi file commit runs|the commit itself, which is one file rename
+      solution: |
+        cd /home/learner/lab/exam-m56/four
+        W=/home/learner/lab/exam-m56/four
+        if [ -d pgd ]; then pg_ctl -D pgd -m immediate stop > /dev/null 2>&1; fi
+        rm -rf pgd
+        initdb -D pgd -U learner --auth=trust -E UTF8 > initdb.log 2>&1
+        printf '%s\n' "port = 5564" "unix_socket_directories = '$W'" "log_line_prefix = ''" "autovacuum = off" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5564 -q && break; sleep 1; done
+        Q="psql -w -X -h $W -p 5564 -d postgres"
+        $Q -q -c "create table t (id int primary key, note text) with (autovacuum_enabled = false)" -c "insert into t values (1, 'one'), (2, 'two')"
+        $Q -tAc "select current_setting('port') as the_port, current_setting('max_prepared_transactions') as max_prepared_transactions, (select count(*) from t) as the_rows" > prepared.txt
+        $Q -tA -c "begin" -c "insert into t values (3, 'three')" -c "prepare transaction 'p1'" 2>&1 | tail -2 >> prepared.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        printf '%s\n' "max_prepared_transactions = 2" "wal_level = logical" >> pgd/postgresql.conf
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5564 -q && break; sleep 1; done
+        $Q -q -c "create extension pg_walinspect"
+        $Q -tAc "select slot_name from pg_create_logical_replication_slot('two_phase_slot', 'test_decoding', false, true)" > survive.txt
+        $Q -tAc "select slot_name, plugin, two_phase from pg_replication_slots" >> survive.txt
+        $Q -tAc "select current_setting('max_prepared_transactions') as max_prepared_transactions, current_setting('wal_level') as the_log_level, (select count(*) from pg_prepared_xacts) as prepared_now, (select count(*) from pg_ls_dir('pg_twophase')) as files_in_pg_twophase" >> prepared.txt
+        $Q -tAc "select pg_current_wal_lsn()" > lsn1.txt
+        $Q -tA -c "begin" -c "insert into t values (3, 'three')" -c "select pg_current_xact_id() as the_id_it_got" -c "prepare transaction 'orders-7'" | sed -n '3p' >> prepared.txt
+        $Q -tAc "select string_agg(column_name, ' ' order by ordinal_position) as the_columns from information_schema.columns where table_name = 'pg_prepared_xacts'" >> prepared.txt
+        $Q -tAc "select transaction::text as the_id, gid, owner, database, prepared is not null as it_has_a_timestamp from pg_prepared_xacts" >> prepared.txt
+        $Q -tAc "select pg_xact_status(transaction::text::xid8) as what_the_commit_log_says, (select count(*) from t) as rows_a_reader_sees, (select count(*) from pg_stat_activity where backend_type = 'client backend' and pid <> pg_backend_pid()) as sessions_other_than_mine from pg_prepared_xacts" >> prepared.txt
+        $Q -tAc "select locktype, mode, granted, pid is null as no_backend_holds_it from pg_locks where pid is null order by locktype, mode" >> prepared.txt
+        $Q -tAc "select count(*) as files_before_a_checkpoint from pg_ls_dir('pg_twophase')" > file.txt
+        $Q -q -c "checkpoint"
+        $Q -tAc "select name, (pg_stat_file('pg_twophase/' || name)).size as bytes from pg_ls_dir('pg_twophase') as name" >> file.txt
+        $Q -tAc "select transaction::text as the_id, upper(to_hex(transaction::text::bigint)) as the_same_in_hex from pg_prepared_xacts" >> file.txt
+        od -An -tx1 -N 16 pgd/pg_twophase/* >> file.txt
+        $Q -tAc "select x'57F94534'::int as the_magic_number, transaction::text::bigint as the_transaction_id, (select oid::bigint from pg_database where datname = 'postgres') as the_database_oid from pg_prepared_xacts" >> file.txt
+        strings pgd/pg_twophase/* | grep -m 1 orders >> file.txt
+        $Q -tAc "select resource_manager, record_type, record_length from pg_get_wal_records_info('$(cat lsn1.txt)', pg_current_wal_lsn()) where resource_manager = 'Transaction' order by start_lsn" >> file.txt
+        $Q -tA -c "begin" -c "set lock_timeout = '300ms'" -c "alter table t add column extra int" -c "rollback" 2>&1 | tail -3 >> file.txt
+        $Q -q -c "create role other login password 'labpass'"
+        PGPASSWORD=labpass psql -w -X -h 127.0.0.1 -p 5564 -d postgres -U other -tAc "commit prepared 'orders-7'" 2>&1 | tail -2 >> file.txt
+        $Q -tA -c "begin" -c "insert into t values (4, 'four')" -c "prepare transaction 'orders-7'" 2>&1 | tail -1 >> file.txt
+        $Q -tA -c "begin" -c "create temp table tmp (id int)" -c "prepare transaction 'temp-one'" 2>&1 | tail -1 >> file.txt
+        G=$(python3 -c "print('x' * 201)")
+        $Q -tA -c "begin" -c "insert into t values (5, 'five')" -c "prepare transaction '$G'" 2>&1 | tail -1 | sed -E 's/"x+"/"a gid of 201 characters"/' >> file.txt
+        $Q -tA -c "begin" -c "insert into t values (6, 'six')" -c "prepare transaction 'second'" | tail -1 >> file.txt
+        $Q -tA -c "begin" -c "insert into t values (7, 'seven')" -c "prepare transaction 'third'" 2>&1 | tail -2 >> file.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5564 -q && break; sleep 1; done
+        $Q -tAc "select gid, transaction::text as the_id from pg_prepared_xacts order by gid" >> survive.txt
+        $Q -tAc "select count(*) as files_after_a_clean_restart from pg_ls_dir('pg_twophase')" >> survive.txt
+        $Q -q -c "checkpoint"
+        pg_ctl -D pgd -m immediate stop > /dev/null 2>&1
+        pg_ctl -D pgd -l lab.log start > /dev/null 2>&1
+        for I in 1 2 3 4 5 6 7 8 9 10; do pg_isready -h $W -p 5564 -q && break; sleep 1; done
+        grep -m 1 -o "database system was interrupted; last known up at .*" lab.log | sed -E "s/at [0-9].*/at a time this reading masks/" >> survive.txt
+        echo "recovered prepared transactions $(grep -c 'recovering prepared transaction' lab.log)" >> survive.txt
+        $Q -tAc "select gid, transaction::text as the_id from pg_prepared_xacts order by gid" >> survive.txt
+        $Q -tAc "select count(*) as locks_with_no_backend from pg_locks where pid is null" >> survive.txt
+        $Q -q -c "commit prepared 'orders-7'"
+        $Q -tAc "select data from pg_logical_slot_get_changes('two_phase_slot', null, null) where data not like 'table%'" >> survive.txt
+        $Q -q -c "rollback prepared 'second'"
+        $Q -tAc "select pg_drop_replication_slot('two_phase_slot') is null as the_slot_is_gone, (select count(*) from t) as the_rows, (select count(*) from pg_prepared_xacts) as prepared_now, (select count(*) from pg_ls_dir('pg_twophase')) as files_now, (select count(*) from pg_locks where pid is null) as locks_with_no_backend" >> survive.txt
+        $Q -q -c "drop role other"
+        mysql learner -e "create table xt (id int primary key) engine = innodb"
+        mysql learner -N -e "select concat('rows at the start ', count(*)) from xt" > engines.txt
+        mysql learner -e "xa start 'x1'; insert into xt values (1); xa end 'x1'; xa prepare 'x1'"
+        echo "prepared, and the session is free again" >> engines.txt
+        mysql learner -N -e "select concat('rows a reader sees ', count(*)) from xt" >> engines.txt
+        echo "prepared transactions xa recover lists $(mysql learner -N -e "xa recover" | wc -l | tr -d ' ')" >> engines.txt
+        mysql learner -e "xa recover" >> engines.txt
+        mysql learner -e "xa commit 'x1'"
+        echo "prepared transactions after the commit $(mysql learner -N -e "xa recover" | wc -l | tr -d ' ')" >> engines.txt
+        mysql learner -N -e "select concat('rows at the end ', count(*)) from xt" >> engines.txt
+        mysql learner -e "drop table xt"
+        mysql learner -N -e "select concat('tables of yours left ', count(*)) from information_schema.tables where table_schema = 'learner'" >> engines.txt
+        rm -f m1.db m2.db
+        stdbuf -oL sqlite3 m1.db "pragma journal_mode = delete" "create table a (id int)" "attach 'm2.db' as two" "create table two.b (id int)" "begin; insert into a values (1); insert into two.b values (1); commit;" "select 'rows in a ' || (select count(*) from a) || ' and in b ' || (select count(*) from two.b)" >> engines.txt
+        stdbuf -oL sqlite3 m1.db "prepare transaction 'a'" 2>&1 | head -2 >> engines.txt
+        stdbuf -oL sqlite3 m1.db "pragma integrity_check" >> engines.txt
+        rm -f m1.db m2.db
+        $Q -tAc "select e as engine, h as how_a_prepared_transaction_is_held, w as what_finishes_it from (values ('postgres', 'a slot in shared memory, a log record, and a file in pg_twophase after a checkpoint', 'commit prepared or rollback prepared, by the owner or a superuser'), ('mysql', 'the transaction stays in the engine and is listed by xa recover', 'xa commit or xa rollback, from any session'), ('sqlite', 'there is nothing to prepare, only a master journal while a multi file commit runs', 'the commit itself, which is one file rename')) as s(e, h, w)" >> engines.txt
+        pg_ctl -D pgd -m fast stop > /dev/null 2>&1
+        rm -rf pgd

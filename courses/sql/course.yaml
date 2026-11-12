@@ -1,7 +1,7 @@
 id: sql
 title: SQL
 icon: postgresql
-status: draft
+status: published
 order: 4
 tagline: Queries, schemas and the database under them.
 level: Beginner to advanced
@@ -994,6 +994,8 @@ modules:
   - id: the-server
     part: "Operating Postgres"
     title: "The server"
+    # the official images for the container lesson; the rest of the module needs neither
+    sandbox: { profile: linux, addons: [sql, docker], nodes: 1 }
     outcome: "Start, configure and inspect a PostgreSQL server, and know which changes need a restart."
     lessons:
       - id: the-data-directory
@@ -1023,29 +1025,30 @@ modules:
   - id: configuration
     part: "Operating Postgres"
     title: "Server configuration"
+    # the server module set a few parameters in passing; this one is the parameter system itself
     outcome: "Find, set and verify any of the server's several hundred parameters, and know which of them need a restart."
     lessons:
       - id: how-a-parameter-is-set
         title: "The five places a parameter is set"
-        objective: "Set a parameter in the file, with `ALTER SYSTEM`, per database, per role and per session, and say which one wins."
+        objective: "Set one parameter in the file, with `ALTER SYSTEM`, per database, per role and per session, and read the precedence out of `pg_db_role_setting`."
       - id: reading-the-current-value
         title: "Reading the current value"
-        objective: "Query `pg_settings` and `pg_file_settings`, and use `SHOW` and `current_setting` to see a value and where it came from."
+        objective: "Read a value and its origin from `pg_settings`, `pg_file_settings`, `SHOW`, `current_setting` and `postgres -C`, and say what each one cannot tell you."
       - id: file-locations-and-includes
         title: "File locations and includes"
         objective: "Point the server at configuration files elsewhere, and split one file into includes."
       - id: connection-and-memory-settings
         title: "Connection and memory settings"
-        objective: "Set `max_connections`, `work_mem`, `maintenance_work_mem` and the settings around them, and compute what a load can use."
+        objective: "Set the connection slots and the reserved ones, and compute the worst case a load can take from the per operation allowances."
       - id: wal-and-checkpoint-settings
         title: "WAL and checkpoint settings"
-        objective: "Set the WAL size, checkpoint timing and background writer parameters, and read the checkpoint lines they log."
+        objective: "Set `wal_level`, the WAL buffers, `synchronous_commit` and the segment retention settings, and watch the log change with each."
       - id: planner-settings
         title: "Planner settings"
         objective: "Set the planner cost constants and the enable switches, and say which belong in production and which only in a session."
-      - id: logging-settings
-        title: "Logging settings"
-        objective: "Choose what the server logs, where it writes it, and how each line is prefixed."
+      - id: resource-usage-settings
+        title: "Resource usage settings"
+        objective: "Set the worker slots, the I/O method and the vacuum cost limits, and read back what the server computed from them."
       - id: statistics-and-autovacuum-settings
         title: "Statistics and autovacuum settings"
         objective: "Tune the cumulative statistics and autovacuum parameters, for the cluster and for one table."
@@ -1707,7 +1710,7 @@ modules:
         objective: "Read a release note entry, and decide whether a minor release matters for your cluster."
       - id: how-the-project-works
         title: "How the project works"
-        objective: "Describe the commitfest and review process, and what a first patch is expected to include."
+        objective: "Read the project's own conventions for code, messages and commits, and see what a patch is expected to carry."
   - id: from-application-code
     part: "SQL at work"
     title: "From application code"

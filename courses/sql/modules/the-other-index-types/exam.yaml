@@ -1,0 +1,913 @@
+id: the-other-index-types-exam
+title: "[[the-other-index-types]] exam: five more access methods, and which question each one answers"
+intro: |
+  Questions on the index that stores a hash and a pointer and answers one operator, the inverted index that keeps one entry per distinct element with a list of rows behind it, the framework whose operator class supplies the summary and the consistency test and which is the only way to write a uniqueness rule with an operator other than equality, the index that stores one summary per range of pages and is therefore thousands of times smaller than a B-tree and works exactly as well as the column correlation, the extension that indexes the three-character runs of a value so a pattern with a wildcard at the front becomes a lookup, and the procedure that turns an operator in a condition into a choice between the six. Fifteen drawn per attempt.
+
+  The practical part asks you to measure a hash index against a B-tree on a wide column, to build an inverted index over an array column and prove which operators reach it, to write a no-overlapping-bookings rule that is correct under concurrency, and to put a summary index and a trigram index on one table and read what each of them cost.
+passPercent: 80
+minutes: 25
+draw: 15
+
+questions:
+  - id: e-oi-hash-what-it-stores
+    question: "What does a hash index entry hold?"
+    options:
+      - text: A four byte hash of the value and a pointer to the row
+        correct: true
+      - The value and a pointer to the row
+      - The value, a pointer to the row, and the hash
+      - A pointer to the row only
+    explain: "Because it keeps only the hash, the entry is the same width whatever the column holds, which is the whole case for the access method."
+  - id: e-oi-hash-one-operator
+    question: "Which operators can a hash index serve?"
+    options:
+      - text: Equality, and nothing else
+        correct: true
+      - Equality and the four inequalities
+      - Equality and the two range operators
+      - Equality and a sorted walk of the index
+    explain: "The hashes of two values say nothing about the order of the values, so there is no range, no ordering and no sorted walk."
+  - id: e-oi-hash-when-it-wins
+    question: "On which column is a hash index markedly smaller than a B-tree?"
+    options:
+      - text: A wide one, because the hash index stores four bytes whatever the value is while the B-tree stores the value
+        correct: true
+      - A narrow integer one, because there is less to hash
+      - One with few distinct values, because the hashes collide
+      - Any column, by the same proportion
+    explain: "On a narrow integer column a hash index is a worse B-tree. The case for it is a wide value looked up only by equality."
+  - id: e-oi-hash-refusals
+    question: "Which of these does create index refuse outright for a hash index?"
+    options:
+      - text: Several key columns, uniqueness, included columns and a declared direction
+        correct: true
+      - A predicate and an expression
+      - A predicate only
+      - An expression only
+    explain: "A predicate and an expression are both accepted, because they are evaluated before the entry is made and have nothing to do with the access method."
+  - id: e-oi-hash-partial-size
+    question: "A partial hash index covers five hundred rows of a large table and takes fourteen megabytes. Why?"
+    options:
+      - text: A hash index sizes its bucket array from the estimated row count of the table, not of the predicate
+        correct: true
+      - The predicate is stored in every bucket
+      - Partial hash indexes store the excluded rows as tombstones
+      - The bucket array is always fourteen megabytes
+    explain: "It is the one place where the partial index advice from the indexes module does not carry over."
+  - id: e-oi-hash-returnable
+    question: "Why can a hash index never give an index-only scan?"
+    options:
+      - text: It is not returnable, because a hash cannot be turned back into the value it came from
+        correct: true
+      - It has no visibility map
+      - It has no leaf pages to read the value from
+      - Index-only scans require a unique index
+    explain: "The covering technique is unavailable in both directions, since there is no include clause either."
+  - id: e-oi-hash-oversized-key
+    question: "A text value of twelve thousand incompressible characters is refused by a B-tree. What does a hash index do with it?"
+    options:
+      - text: Takes it without complaint, because what it stores is four bytes wide whatever arrives
+        correct: true
+      - Refuses it with the same error
+      - Truncates the value and indexes the prefix
+      - Stores it out of line and indexes the pointer
+    explain: "This is the one case where a hash index is not a smaller alternative to a B-tree but the only index available."
+  - id: e-oi-hash-low-cardinality
+    question: "Two hundred thousand copies of one value sit in a column. Which index is smaller, and why?"
+    options:
+      - text: The B-tree, because it deduplicates a run of equal keys into one entry with a list of pointers while the hash index stores every one
+        correct: true
+      - The hash index, because the hash is always four bytes
+      - They are the same size
+      - The hash index, because the values collide into one bucket
+    explain: "A column with few distinct values is the worst possible case for a hash index and a column with a distinct value per row the best."
+  - id: e-oi-hash-no-opclass
+    question: "Why can a geometric point not be put in a hash index?"
+    options:
+      - text: There is no hash operator class for the type, because two points that are close are not equal and nothing in this access method cares about close
+        correct: true
+      - Points are too wide to hash
+      - Points are not immutable
+      - Hash indexes take only text and numeric types
+    explain: "An operator class has to exist for the type, saying how to hash it, before the type can be indexed by that method."
+  - id: e-oi-hash-mysql
+    question: "You write a create index with the hash keyword in MySQL on an InnoDB table. What do you get?"
+    options:
+      - text: A B-tree, because the clause is parsed, accepted and ignored
+        correct: true
+      - An error, because InnoDB has no hash index
+      - A hash index
+      - A warning and no index
+    explain: "The statement succeeds and the catalog is the only place that tells you what you got, which makes it the most misleading thing in this part of MySQL."
+  - id: e-oi-hash-mysql-memory
+    question: "Which MySQL engine does have a real hash index?"
+    options:
+      - text: MEMORY, whose tables do not survive a restart
+        correct: true
+      - InnoDB, through the adaptive hash index you declare
+      - MyISAM
+      - None of them
+    explain: "InnoDB's adaptive hash index is built by the engine in memory over parts of a B-tree, is not declared, and appears in no plan."
+  - id: e-oi-hash-sqlite
+    question: "What does SQLite do with a create index that names a hash index?"
+    options:
+      - text: Refuses to parse it, because the grammar has no clause for an index type
+        correct: true
+      - Creates a B-tree and warns
+      - Creates a hash index
+      - Creates a virtual table
+    explain: "There is one index type, it is a B-tree, and the word is not one the grammar knows."
+  - id: e-oi-hash-strategies
+    question: "A B-tree operator class implements five strategies. How many does a hash one implement?"
+    options:
+      - text: One
+        correct: true
+      - Two
+      - Five
+      - Four
+    explain: "The five for a B-tree are the four inequalities and equality. The one for a hash index is equality."
+
+  - id: e-oi-gin-what-it-is
+    question: "What does a GIN index store?"
+    options:
+      - text: One entry per distinct element appearing anywhere in the column, with the list of rows that element appears in behind it
+        correct: true
+      - One entry per row, holding the whole collection
+      - One entry per row per element
+      - A summary of the elements in each range of pages
+    explain: "The list behind an entry is called a posting list, and it is why a GIN index on arrays is usually a fraction of a B-tree on the same column."
+  - id: e-oi-gin-why-smaller
+    question: "Three hundred thousand rows hold three-element arrays drawn from five hundred distinct tags. Why is the GIN index so much smaller than the B-tree?"
+    options:
+      - text: The GIN index has five hundred entries with posting lists behind them while the B-tree has three hundred thousand entries each holding a whole array
+        correct: true
+      - The GIN index compresses the arrays
+      - The B-tree stores each element three times
+      - The GIN index excludes elements that appear more than once
+    explain: "One entry per distinct key, however many rows are behind it, is the structure of the index in one line."
+  - id: e-oi-gin-btree-on-array
+    question: "What does an ordinary B-tree on an array column answer?"
+    options:
+      - text: Equality and ordering of whole arrays, and nothing about the elements inside them
+        correct: true
+      - Containment, because arrays sort by their elements
+      - Nothing, because arrays have no B-tree operator class
+      - Overlap only
+    explain: "The index builds without complaint, costs its space, and the planner walks past it for every containment query."
+  - id: e-oi-gin-four-operators
+    question: "How many operators does the default GIN operator class for arrays serve?"
+    options:
+      - text: Four, being containment both ways, overlap and equality of whole arrays
+        correct: true
+      - One, containment
+      - Eight
+      - Six
+    explain: "An ordering, a function of the array and a subscript all fall back to a sequential scan."
+  - id: e-oi-gin-reverse-containment
+    question: "Why is the reversed containment operator more work than the forward one?"
+    options:
+      - text: It asks which rows hold nothing but elements drawn from a list, so the scan reads the posting list of every element on the right and rechecks each row
+        correct: true
+      - It cannot use the index at all
+      - It has to sort the posting lists
+      - It reads the table twice
+    explain: "Its cost grows with the size of the list in the condition, not with the number of rows that match, although the two operators look symmetrical in the query."
+  - id: e-oi-gin-jsonb-default
+    question: "What does the default GIN operator class for a document column index?"
+    options:
+      - text: Every key and every value separately, which is why it can answer a question about a key alone
+        correct: true
+      - One entry per path-and-value pair
+      - The whole document as one entry
+      - Only the top-level keys
+    explain: "It serves six operators, three of which ask about keys."
+  - id: e-oi-gin-jsonb-path
+    question: "What does the path operator class for a document column give up, and what does it buy?"
+    options:
+      - text: It gives up the three operators that ask about keys, and it is smaller and narrows a deep containment query faster
+        correct: true
+      - It gives up containment and buys key existence
+      - It gives up nothing and is simply smaller
+      - It gives up the jsonpath operators
+    explain: "It stores one entry per path-and-value pair, so there is no entry for a key on its own. Everything being containment means the path class."
+  - id: e-oi-gin-arrow
+    question: "A query compares an arrow extraction from a document column to a constant. Which index serves it?"
+    options:
+      - text: A B-tree on the extracted expression, because no GIN operator class has anything to say about a function of the column
+        correct: true
+      - The default GIN class
+      - The path GIN class
+      - Either GIN class, through a recheck
+    explain: "It is the query almost everybody writes, and the expression index from the indexes module is the answer."
+  - id: e-oi-gin-btree-gin
+    question: "What does the btree_gin extension provide?"
+    options:
+      - text: GIN operator classes for the ordinary scalar types, so a scalar column can sit in a GIN index beside an array or a document
+        correct: true
+      - A faster GIN build
+      - A B-tree that behaves like a GIN index
+      - Posting list compression
+    explain: "Without it, a statement adding a text column to a GIN index fails for want of an operator class."
+  - id: e-oi-gin-pending-list
+    question: "Why does a GIN index keep a list of pending entries at the front?"
+    options:
+      - text: Inserting one row means touching one entry per distinct element in the new value, each somewhere else in the index, so the entries are written sequentially and merged in later
+        correct: true
+      - To hold entries for rows that are not yet visible
+      - To cache the most recently read posting lists
+      - To hold the entries a vacuum has not yet removed
+    explain: "A document with twenty keys would otherwise be twenty scattered page updates for one insert."
+  - id: e-oi-gin-pending-read-cost
+    question: "What does the pending list cost a reader?"
+    options:
+      - text: The list has to be read linearly on every scan until it is merged, so the index can be slower to read right after a bulk load
+        correct: true
+      - Nothing, since the entries are not yet in the index
+      - A recheck of every row in the table
+      - A lock on the index
+    explain: "The entries are in the index in the sense that a query will find them, and in a list rather than in the tree."
+  - id: e-oi-gin-mysql
+    question: "What is MySQL's multi-valued index, physically?"
+    options:
+      - text: A B-tree whose entries are the individual elements, with several entries pointing at the same row
+        correct: true
+      - An inverted index like GIN
+      - A full-text index with a JSON parser
+      - A hash index over the array
+    explain: "It is a posting list read from the other end, and the catalog reports it as a B-tree."
+  - id: e-oi-gin-sqlite
+    question: "What is the practical answer for searching a document column in SQLite?"
+    options:
+      - text: Extract what you search on into a real or generated column and index that, since there is no inverted index for a column
+        correct: true
+      - Build a GIN index with the json1 extension
+      - Use an expression index over the array
+      - Use a trigram index
+    explain: "The only inverted structure is the full-text engine, which is a virtual table rather than an index you add to a column."
+
+  - id: e-oi-gist-what-it-is
+    question: "What is GiST?"
+    options:
+      - text: A tree whose internal pages hold summaries and whose leaves hold values, with the operator class supplying what a summary is and whether a query is consistent with one
+        correct: true
+      - An inverted index over the parts of a value
+      - A tree of hashes
+      - A tree of bounding boxes, for geometry only
+    explain: "Four functions give you a new index type, which is how one access method serves ranges, geometry, text search and anything an extension adds."
+  - id: e-oi-gist-two-features
+    question: "Which two things can GiST do that no other access method in the course can?"
+    options:
+      - text: Enforce an exclusion constraint, and return rows in order of a distance operator with no sort
+        correct: true
+      - Enforce uniqueness, and carry included columns
+      - Index several columns, and index expressions
+      - Answer containment, and answer equality
+    explain: "Both follow from the tree being walked by a consistency test rather than by an ordering of the values."
+  - id: e-oi-gist-btree-on-range
+    question: "A B-tree and a GiST index on the same range column are within ten per cent of each other in size. What can only the GiST one do?"
+    options:
+      - text: Answer the overlap operator, because a B-tree sorts ranges by lower bound and a range that began last July can still cover an instant today
+        correct: true
+      - Answer equality of whole ranges
+      - Be built concurrently
+      - Hold several key columns
+    explain: "The question asks which ranges cover an instant, and there is no ordering of ranges in which the answers are adjacent."
+  - id: e-oi-gist-capabilities
+    question: "Which two of the four capability properties are false for GiST?"
+    options:
+      - text: Uniqueness and ordering by the indexed column
+        correct: true
+      - Several key columns and included columns
+      - Uniqueness and included columns
+      - Ordering by the indexed column and several key columns
+    explain: "Ordering by a distance operator is a different capability, recorded separately, and it is true."
+  - id: e-oi-gist-exclusion
+    question: "What is an exclusion constraint?"
+    options:
+      - text: A uniqueness rule written with an operator other than equality, with uniqueness being the special case where that operator is equality
+        correct: true
+      - A check constraint evaluated by an index
+      - A unique index over a subset of the rows
+      - A foreign key with an operator
+    explain: "It exists because GiST can answer whether anything already in the index conflicts with the row about to be written."
+  - id: e-oi-gist-btree-gist
+    question: "An exclusion constraint on an integer room and a range fails to be created. What is missing?"
+    options:
+      - text: The btree_gist extension, which supplies GiST operator classes for the ordinary scalar types
+        correct: true
+      - A unique index on the room column
+      - A primary key on the table
+      - The btree_gin extension
+    explain: "The error says the integer type has no default operator class for access method gist."
+  - id: e-oi-gist-why-not-a-trigger
+    question: "Why can a trigger not enforce no two overlapping bookings correctly?"
+    options:
+      - text: A trigger reading the table cannot see a row another transaction has written and not yet committed, and the index can
+        correct: true
+      - Triggers cannot read the table they are on
+      - A trigger is too slow
+      - Triggers do not fire on inserts
+    explain: "Correctness under concurrency is the whole reason the feature exists."
+  - id: e-oi-gist-knn
+    question: "A query orders by a distance operator and takes the first five rows, and the plan has no sort node. How does the index produce them?"
+    options:
+      - text: The search keeps a queue of subtrees ordered by how close their bounding box could possibly be, pops the nearest, and stops once five rows have come out
+        correct: true
+      - It sorts the leaf entries and returns the first five
+      - It reads the whole index and keeps the five smallest distances
+      - It uses the visibility map to skip distant pages
+    explain: "The cost is proportional to the five and not to the size of the table, which is what every engine without the feature has to pay."
+  - id: e-oi-gist-knn-opclass
+    question: "Which operator classes support a nearest-neighbour search?"
+    options:
+      - text: Those that supply a distance function, which the point class does and the range class does not
+        correct: true
+      - All GiST operator classes
+      - Only the geometry ones in PostGIS
+      - Only operator classes marked as orderable
+    explain: "It is one more function the class may supply, like the summary and the consistency test."
+  - id: e-oi-gist-recheck
+    question: "A GiST plan over circles reports rows removed by an index recheck. What does that mean?"
+    options:
+      - text: The entry for a circle is a box around it, so the index condition is approximate and the real condition had to be applied afterwards
+        correct: true
+      - The bitmap ran out of memory and kept page numbers
+      - The statistics were stale
+      - The index needs rebuilding
+    explain: "It is not the same thing as the recheck on a lossy bitmap heap scan, and the counter tells you which."
+  - id: e-oi-gist-strategies
+    question: "What does a strategy number mean in a GiST operator class?"
+    options:
+      - text: Whatever the operator class says it means, which is why there are twenty-nine distinct ones across the server
+        correct: true
+      - The same thing it means in a B-tree
+      - The position of the operator in the class definition
+      - The number of arguments the operator takes
+    explain: "In a B-tree one is always less than and five is always greater than. Here one is strictly left of in one class and something else in another."
+  - id: e-oi-gist-mysql
+    question: "What does MySQL offer in place of GiST?"
+    options:
+      - text: A spatial index, which is an R-tree over bounding boxes of geometry values, and no range type or exclusion constraint at all
+        correct: true
+      - A GiST index under another name
+      - A full-text index
+      - Nothing
+    explain: "Ordering by distance gets no index either, so the function is evaluated for every row and the result sorted."
+  - id: e-oi-gist-sqlite
+    question: "What is SQLite's R-tree?"
+    options:
+      - text: A virtual table you create and keep in step with the real table yourself, not an index attached to a column
+        correct: true
+      - An index type you name in create index
+      - A module that rewrites queries against the real table
+      - A full-text tokenizer
+    explain: "The four shadow tables it creates are its storage, and nothing updates them when the real table changes."
+
+  - id: e-oi-brin-what-it-stores
+    question: "What does a BRIN index store?"
+    options:
+      - text: One summary per range of pages, the default range being a hundred and twenty-eight pages
+        correct: true
+      - One summary per row
+      - One entry per distinct value
+      - A hash of each page
+    explain: "Its size depends on the number of pages rather than the number of rows, which is why it can be thousands of times smaller than a B-tree."
+  - id: e-oi-brin-filter
+    question: "How does a BRIN scan answer a query?"
+    options:
+      - text: It reads the whole index, keeps the ranges whose summary could contain a match, reads those pages of the table end to end and rechecks every row
+        correct: true
+      - It descends to the matching summary and follows a pointer
+      - It returns row pointers from the matching ranges
+      - It reads the table and uses the index to skip rows
+    explain: "It is a filter rather than a lookup, and the answer is correct because every row in every page it reads is checked again."
+  - id: e-oi-brin-correlation
+    question: "What decides whether a BRIN index will work?"
+    options:
+      - text: Whether rows written near each other in time hold values near each other in value, which the correlation statistic measures
+        correct: true
+      - The number of distinct values in the column
+      - The width of the column
+      - Whether the column is declared not null
+    explain: "One means the order of the column matches the order of the rows on disk exactly, and zero means there is no relationship."
+  - id: e-oi-brin-lossy
+    question: "A BRIN plan reports every heap block as lossy. What does that tell you?"
+    options:
+      - text: Nothing beyond the fact that it is a BRIN scan, since BRIN returns page numbers rather than row pointers
+        correct: true
+      - The bitmap ran out of memory
+      - The index needs summarising
+      - The statistics are stale
+    explain: "Every BRIN plan looks like this, and so does a large rows removed by index recheck count."
+  - id: e-oi-brin-pages-per-range
+    question: "What does lowering pages per range do?"
+    options:
+      - text: Makes the filter finer and the index larger
+        correct: true
+      - Makes the filter coarser and the index smaller
+      - Makes the index smaller and the scan smaller
+      - Nothing, since it is advisory
+    explain: "Raising it buys nothing once the index is already a few pages, because the default is at the floor of what an index file costs."
+  - id: e-oi-brin-useless-column
+    question: "Every range of the table holds every value of a column. What does a BRIN index on it do?"
+    options:
+      - text: Nothing useful, since every summary is the same, so the filter removes no pages and the index can only ask the server to read the whole table with extra steps
+        correct: true
+      - Falls back to a sequential scan internally and costs nothing
+      - Works, but slowly
+      - Refuses to be built
+    explain: "The planner declines it, which is the right call. It is not a slow index but a wasted one."
+  - id: e-oi-brin-bloom
+    question: "A column has few distinct values in each range but no correlation. Which operator class helps?"
+    options:
+      - text: The bloom class, whose summary is a bit array that answers whether a value is definitely absent or possibly present
+        correct: true
+      - The minmax class, with a smaller range size
+      - The multi-range minmax class
+      - None, since BRIN needs correlation
+    explain: "It answers the question equality asks and does not care whether the values are near each other. The planner will usually not choose it on its own."
+  - id: e-oi-brin-minmax-limit
+    question: "Why does a minmax summary fail on a column whose ranges hold two or three scattered values?"
+    options:
+      - text: Two numbers can say only that a range holds something between them, not that it holds exactly those values
+        correct: true
+      - The summary is recomputed on every insert
+      - The values are too wide for the summary
+      - Minmax summaries work only on timestamps
+    explain: "Any value you ask for falls inside most of those spans, so the filter keeps most of the table."
+  - id: e-oi-brin-capabilities
+    question: "Which of the four capabilities does BRIN have?"
+    options:
+      - text: Several key columns, and none of the other three
+        correct: true
+      - Included columns and several key columns
+      - Ordering and several key columns
+      - None of the four
+    explain: "There is no uniqueness because a summary cannot tell two equal values apart, no included columns because an entry describes a range of pages, and no declared direction because nothing is ordered."
+  - id: e-oi-brin-unsummarised
+    question: "Three hundred thousand rows are appended to a table with a BRIN index. What happens to the next scan?"
+    options:
+      - text: It treats every page written past the last summarised range as a candidate, so it reads far more of the table than before
+        correct: true
+      - It refuses to use the index
+      - It is unaffected, because inserts maintain the index
+      - It returns wrong answers until a vacuum
+    explain: "A BRIN index is maintained on insert only for ranges that already have a summary."
+  - id: e-oi-brin-summarise
+    question: "What brings those pages back into the index?"
+    options:
+      - text: A vacuum, or the summarise function, or the autosummarize option asking autovacuum to summarise a range as soon as it fills
+        correct: true
+      - A reindex only
+      - An analyze
+      - Nothing, until the index is rebuilt
+    explain: "The function is for the case where a bulk load has just finished and the next query would rather not pay for it."
+  - id: e-oi-brin-mysql
+    question: "What does MySQL offer for the problem BRIN solves?"
+    options:
+      - text: Range partitioning, which divides the table into separate files the optimiser can skip whole
+        correct: true
+      - A BRIN index under another name
+      - A sparse index
+      - A full-text index on the timestamp
+    explain: "It is a heavier thing to set up, it changes how the table is stored, and it is the only tool in the box for this shape of query."
+  - id: e-oi-brin-sqlite
+    question: "Why is the argument for BRIN weaker in SQLite?"
+    options:
+      - text: What BRIN saves is the memory an index occupies on a server holding many tables, and a library reading a local file has a different set of costs
+        correct: true
+      - SQLite tables are always sorted
+      - SQLite has no timestamps
+      - SQLite indexes are already summaries
+    explain: "There is one index type, no clause to ask for another, and no module by that name."
+
+  - id: e-oi-trgm-what-it-indexes
+    question: "What does a trigram index index?"
+    options:
+      - text: Every three-character run of every value, so a pattern can be broken into the same runs and looked up
+        correct: true
+      - The whole value, lowercased
+      - The first three characters of the value
+      - The words of the value
+    explain: "Any value matching the pattern must contain every trigram the pattern's constant parts contain."
+  - id: e-oi-trgm-recheck
+    question: "Why does every trigram plan carry a recheck?"
+    options:
+      - text: The index proves only that a row contains the right trigrams, not that they appear in the right order or in one run
+        correct: true
+      - The bitmap always goes lossy
+      - The index is case-insensitive
+      - The statistics are always stale
+    explain: "Approximate filter, exact recheck, the same shape as a GiST index over bounding boxes."
+  - id: e-oi-trgm-short-pattern
+    question: "Why does a two-character pattern fall back to a sequential scan?"
+    options:
+      - text: Two characters contain no trigram, and the padded entries mark word boundaries a pattern with wildcards at both ends cannot promise
+        correct: true
+      - The planner estimates too many rows
+      - Short patterns are case-sensitive
+      - The index needs rebuilding
+    explain: "The practical consequence is that a search box has to require three characters before it runs the query."
+  - id: e-oi-trgm-case-and-regex
+    question: "Which of these does a GIN trigram index serve?"
+    options:
+      - text: A case-insensitive pattern and both regular expression operators, as well as the ordinary pattern operator
+        correct: true
+      - The ordinary pattern operator only
+      - A case-insensitive pattern only
+      - Regular expressions only
+    explain: "The stored trigrams are lowercased, and the server derives the required trigrams from a regular expression where it can."
+  - id: e-oi-trgm-prefix
+    question: "A prefix pattern gets a sequential scan although a B-tree exists on the column. What is the right fix?"
+    options:
+      - text: A second B-tree declared with text_pattern_ops, which compares bytes rather than following the collation
+        correct: true
+      - A trigram index
+      - An expression index on the lowercased column
+      - Nothing, since prefix patterns cannot use an index
+    explain: "The planner then rewrites the pattern into a pair of bounds, which is the index condition in the plan. A trigram index would work and is much the heavier answer."
+  - id: e-oi-trgm-similarity
+    question: "What does the similarity score measure?"
+    options:
+      - text: The count of trigrams two strings share over the count of distinct trigrams in the two of them together
+        correct: true
+      - The number of characters you would change to turn one into the other
+      - The length of the longest shared substring
+      - Whether one contains the other
+    explain: "Edit distance is a different measure, and the extension does not implement it."
+  - id: e-oi-trgm-word-similarity
+    question: "Why does a short word score low against a long name by similarity and high by word similarity?"
+    options:
+      - text: Similarity compares the two strings whole, so the rest of the longer one counts against the score, while word similarity looks for the best run of words inside it
+        correct: true
+      - Word similarity ignores case
+      - Word similarity uses a lower threshold
+      - Word similarity ignores the hyphen
+    explain: "Word similarity is usually what a search box wants, and both operator classes serve its operator."
+  - id: e-oi-trgm-gin-vs-gist
+    question: "What can a GiST trigram index do that a GIN one cannot?"
+    options:
+      - text: Serve an order by on the distance operator, producing the nearest matches with no sort node
+        correct: true
+      - Serve a case-insensitive pattern
+      - Serve a regular expression
+      - Be smaller
+    explain: "The GIN operator class has eight operators and the distance one is not among them. The GiST index is also several times the larger."
+  - id: e-oi-trgm-threshold
+    question: "How should a similarity threshold be fixed for one query?"
+    options:
+      - text: Write the comparison out as a call to the similarity function against a constant, since the setting is a session setting
+        correct: true
+      - Set it in a migration
+      - Rebuild the index with the threshold as a storage parameter
+      - Declare it on the operator class
+    explain: "A session setting does not survive a different connection, and an explicit comparison is clear in the query."
+  - id: e-oi-trgm-gin-operators
+    question: "How many operators does the GIN trigram operator class serve?"
+    options:
+      - text: Eight
+        correct: true
+      - Four
+      - Eleven
+      - One
+    explain: "The similarity operator, the two pattern operators, the two regular expression operators, the two word similarity operators and equality."
+  - id: e-oi-trgm-mysql
+    question: "What does MySQL's ngram full-text index do for a pattern with a leading wildcard?"
+    options:
+      - text: Nothing, because it serves the match against form only and the pattern form still scans
+        correct: true
+      - It serves it directly
+      - It serves it after the optimiser rewrites the pattern
+      - It serves it only with a hint
+    explain: "Both forms return the right answer, which is what makes the difference easy to miss. There is no similarity score either."
+  - id: e-oi-trgm-sqlite
+    question: "How does SQLite's FTS5 trigram tokenizer differ from a PostgreSQL trigram index?"
+    options:
+      - text: It is a virtual table with its own storage that you keep in step with the real table yourself, although it does understand a pattern directly
+        correct: true
+      - It requires the query to be rewritten
+      - It is an index you attach to a column
+      - It also provides a similarity score
+    explain: "Understanding the pattern operator is what makes it the closest of the three to the extension, and the maintenance is the price."
+
+  - id: e-oi-choose-operator
+    question: "What decides which access method a query needs?"
+    options:
+      - text: The operator in the condition
+        correct: true
+      - The data type of the column
+      - The number of rows in the table
+      - The number of distinct values in the column
+    explain: "A timestamp column can take four of the six and a text column three. The type narrows nothing."
+  - id: e-oi-choose-cond-or-filter
+    question: "A plan names an index and has a filter line under the scan node and no index condition. What happened?"
+    options:
+      - text: The server read the whole index end to end and tested every entry, because the condition is not one the index can look up
+        correct: true
+      - The index was used for a lookup and the rows were filtered further
+      - The visibility map was not set
+      - The statistics were stale
+    explain: "It chose the index because it is smaller than the table. A filter under an index scan is a sequential scan with a smaller input."
+  - id: e-oi-choose-brin-unused
+    question: "A BRIN index on a column has a scan count of zero, and a B-tree on the same column is read on every query. Why?"
+    options:
+      - text: An index-only scan over the B-tree costs less than a bitmap scan that has to read part of the table
+        correct: true
+      - BRIN indexes must be summarised before the planner will consider them
+      - The planner never costs BRIN against B-trees
+      - The range asked for was too narrow
+    explain: "BRIN earns its place where the B-tree is not affordable, and is dead weight beside one."
+  - id: e-oi-choose-ordering
+    question: "Which two access methods are taken off the table by an order by on the indexed column?"
+    options:
+      - text: BRIN and the hash index, since neither can produce rows in order
+        correct: true
+      - GIN and GiST
+      - GiST and BRIN
+      - The hash index and GIN only
+    explain: "GIN and GiST cannot order by the indexed column either, but the two that most often look like cheap substitutes for a B-tree are these."
+  - id: e-oi-choose-btree-only
+    question: "Which access method is the only one that can enforce uniqueness and be walked in order?"
+    options:
+      - text: The B-tree
+        correct: true
+      - GiST
+      - The hash index
+      - BRIN
+    explain: "It is also the only one that can do all four capabilities at once, which is why it is the default."
+  - id: e-oi-choose-opclass-count
+    question: "BRIN has more operator classes than any other access method. What does that number mean?"
+    options:
+      - text: How many data types the method can be pointed at, and nothing else
+        correct: true
+      - How many operators it can serve
+      - How widely it is used
+      - How many columns one of its indexes may have
+    explain: "It ships three classes for nearly every scalar type, which adds up fast and says nothing about usefulness."
+  - id: e-oi-choose-array-btree
+    question: "Why is an ordinary B-tree on an array or document column the most common wasted index?"
+    options:
+      - text: It builds without complaint, costs its space and its writes, and answers nothing anyone asks of such a column
+        correct: true
+      - It cannot be built at all
+      - It is always larger than the table
+      - The planner refuses to consider it
+    explain: "There is no trade in that pair. It is a cost with no benefit."
+  - id: e-oi-choose-mysql
+    question: "How many distinct index types does MySQL report for five differently declared indexes on one InnoDB table?"
+    options:
+      - text: Three, being the B-tree, the spatial index and the full-text index
+        correct: true
+      - Five
+      - One
+      - Two
+    explain: "The hash declaration and the multi-valued index are both reported as B-trees, and two of the three are unreachable by an ordinary comparison operator."
+  - id: e-oi-choose-drop-the-loser
+    question: "Two indexes sit on one column and the usage counters say only one is ever read. What should you do?"
+    options:
+      - text: Drop the other, since it is paying write cost on every insert for reads that never come
+        correct: true
+      - Leave both in case the workload changes
+      - Force the unused one with a planner setting
+      - Drop the one being read, if it is larger
+    explain: "If the workload changes you can build it again in a minute. Until then it costs on every write."
+  - id: e-oi-choose-procedure
+    question: "Which is the right order of steps when choosing an index?"
+    options:
+      - text: Write the operator down, ask whether anything orders, compare candidate sizes against the table, read the line under the scan node, drop the loser
+        correct: true
+      - Compare sizes, build the smallest, measure later
+      - Build every candidate and let the planner decide
+      - Read the column type, pick the matching method, measure nothing
+    explain: "The operator decides what can answer the question, and the measurements decide between the ones that can."
+
+practical:
+  intro: |
+    Starting resets the sandbox, which empties `~/lab` and puts the server back to a cluster holding only your own role and database. Each task prepares the table it needs and is graded by reading the files you leave behind.
+
+    Write every file as bare lines with no header and no row count, so `-tAq` belongs on most of these commands. Take plans with `explain (costs off)` and strip the leading spaces and the arrow from each line you keep, so a node name stands on its own. Turn parallel workers off for any plan you measure.
+  tasks:
+    - id: p-the-hash-index-and-the-btree
+      title: A hash index against a B-tree on a wide column
+      goal: |
+        Work in `/home/learner/lab/exam-other/one`. The table `xo_a (id bigserial primary key, token text)` holds 200,000 rows whose token is ninety-six hexadecimal characters.
+
+        Build a B-tree called `xo_a_b` on the token and record in `sizes.txt` one line, the word `btree` if the B-tree is the larger of the two indexes you will have built by the end and the word `hash` if it is not. Build a hash index called `xo_a_h` on the same column before you decide.
+
+        Record in `plans.txt` two lines, the scan node for a query selecting the identity where the token equals the token of row 42, and then the scan node for a query selecting the identity where the token is greater than the letter f repeated ninety-six times. Take both plans with only the hash index present.
+
+        Record in `refused.txt` four lines, each being the word `yes` if the statement succeeds and the word `no` if it does not, for a unique hash index on the token, a hash index on the identity and the token together, a hash index on the token with the identity included, and a hash index on the token declared descending.
+
+        Record in `props.txt` one line, the value of the returnable property for the first column of the hash index, read from the index column property function.
+      folder: /home/learner/lab/exam-other/one
+      setup: |
+        mkdir -p /home/learner/lab/exam-other/one
+        rm -f /home/learner/lab/exam-other/one/sizes.txt /home/learner/lab/exam-other/one/plans.txt /home/learner/lab/exam-other/one/refused.txt /home/learner/lab/exam-other/one/props.txt
+        psql -q -c "drop table if exists xo_a" 2>/dev/null
+        psql -q -c "create table xo_a (id bigserial primary key, token text not null) with (parallel_workers = 0)" -c "insert into xo_a (token) select md5(g::text) || md5((g * 7)::text) || md5((g * 13)::text) from generate_series(1, 200000) g" -c "vacuum (analyze) xo_a"
+      hints:
+        - 'Build the B-tree, take nothing from it yet, build the hash index, then drop the B-tree before taking the two plans.'
+        - 'A statement that fails prints an error and returns a non-zero status, which is all a shell needs to decide between two words.'
+        - 'pg_index_column_has_property takes the index name cast to regclass, the column number and the property name.'
+        - 'The greater-than comparison needs a constant, and repeat is the shortest way to write ninety-six of one character.'
+      checks:
+        - name: The B-tree is the larger
+          run: cd /home/learner/lab/exam-other/one && test -s sizes.txt && cat sizes.txt
+          expect: |
+            btree
+        - name: One question served and one not
+          run: cd /home/learner/lab/exam-other/one && test -s plans.txt && cat plans.txt
+          expect: |
+            Index Scan using xo_a_h on xo_a
+            Seq Scan on xo_a
+        - name: Four refusals
+          run: cd /home/learner/lab/exam-other/one && test -s refused.txt && cat refused.txt
+          expect: |
+            no
+            no
+            no
+            no
+        - name: And nothing to return
+          run: cd /home/learner/lab/exam-other/one && test -s props.txt && cat props.txt
+          expect: |
+            f
+      solution: |
+        cd /home/learner/lab/exam-other/one
+        psql -q -c "create index xo_a_b on xo_a (token)" -c "create index xo_a_h on xo_a using hash (token)"
+        psql -tAq -c "select case when pg_relation_size('xo_a_b') > pg_relation_size('xo_a_h') then 'btree' else 'hash' end" > sizes.txt
+        psql -q -c "drop index xo_a_b"
+        T=$(psql -tAq -c "select token from xo_a where id = 42")
+        : > plans.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select id from xo_a where token = '$T'" | sed -n '1p' | sed 's/^ *//; s/^-> *//' >> plans.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select id from xo_a where token > repeat('f', 96)" | sed -n '1p' | sed 's/^ *//; s/^-> *//' >> plans.txt
+        : > refused.txt
+        for s in "create unique index xo_a_x1 on xo_a using hash (token)" "create index xo_a_x2 on xo_a using hash (id, token)" "create index xo_a_x3 on xo_a using hash (token) include (id)" "create index xo_a_x4 on xo_a using hash (token desc)"; do
+          if psql -q -c "$s" > /dev/null 2>&1; then echo yes >> refused.txt; else echo no >> refused.txt; fi
+        done
+        psql -tAq -c "select pg_index_column_has_property('xo_a_h'::regclass, 1, 'returnable')" > props.txt
+
+    - id: p-the-inverted-index
+      title: An inverted index over an array column
+      goal: |
+        Work in `/home/learner/lab/exam-other/two`. The table `xo_b (id bigserial primary key, tags text[])` holds 200,000 rows whose tag array has two elements drawn from five hundred and ninety-seven distinct tags.
+
+        Build a B-tree called `xo_b_b` on the tag column and record in `btree.txt` one line, the scan node for a query counting the rows whose tags contain `tag-307`.
+
+        Drop it, build a GIN index called `xo_b_g` on the same column, and record in `gin.txt` three lines, the scan node for the same query, then the scan node for a query counting the rows whose tags overlap the array of `tag-307` and `tag-308`, then the scan node for a query selecting the identity of the ten rows with the smallest tag array by the ordinary ordering of arrays.
+
+        Record in `entries.txt` one line, the number of entries in the GIN index as its metapage reports it, which is the number of distinct tags in the table.
+
+        Record in `refused.txt` two lines, each being the word `yes` if the statement succeeds and the word `no` if it does not, for a unique GIN index on the tag column and for a GIN index on the tag column with the identity included.
+      folder: /home/learner/lab/exam-other/two
+      setup: |
+        mkdir -p /home/learner/lab/exam-other/two
+        rm -f /home/learner/lab/exam-other/two/btree.txt /home/learner/lab/exam-other/two/gin.txt /home/learner/lab/exam-other/two/entries.txt /home/learner/lab/exam-other/two/refused.txt
+        psql -q -c "drop table if exists xo_b" 2>/dev/null
+        psql -q -c "create extension if not exists pageinspect" -c "create table xo_b (id bigserial primary key, tags text[] not null) with (parallel_workers = 0)" -c "insert into xo_b (tags) select array['tag-' || (g % 500), 'alt-' || (g % 97)] from generate_series(1, 200000) g" -c "vacuum (analyze) xo_b"
+      hints:
+        - 'The scan node is the first line of the plan that contains the word Scan, which is not always the second line.'
+        - 'The overlap operator for arrays is two ampersands and the containment operator is an at sign with an angle bracket.'
+        - 'gin_metapage_info reads the first page of the index, and one of its fields counts the entries.'
+        - 'A statement that fails returns a non-zero status, which is all a shell needs to decide between two words.'
+      checks:
+        - name: The B-tree is walked past
+          run: cd /home/learner/lab/exam-other/two && test -s btree.txt && cat btree.txt
+          expect: |
+            Seq Scan on xo_b
+        - name: Two served and one not
+          run: cd /home/learner/lab/exam-other/two && test -s gin.txt && cat gin.txt
+          expect: |
+            Bitmap Heap Scan on xo_b
+            Bitmap Heap Scan on xo_b
+            Seq Scan on xo_b
+        - name: One entry per distinct tag
+          run: cd /home/learner/lab/exam-other/two && test -s entries.txt && cat entries.txt
+          expect: |
+            597
+        - name: And two refusals
+          run: cd /home/learner/lab/exam-other/two && test -s refused.txt && cat refused.txt
+          expect: |
+            no
+            no
+      solution: |
+        cd /home/learner/lab/exam-other/two
+        psql -q -c "create index xo_b_b on xo_b (tags)"
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_b where tags @> array['tag-307']" | grep 'Scan' | head -1 | sed 's/^ *//; s/^-> *//' > btree.txt
+        psql -q -c "drop index xo_b_b" -c "create index xo_b_g on xo_b using gin (tags)"
+        : > gin.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_b where tags @> array['tag-307']" | grep 'Scan' | head -1 | sed 's/^ *//; s/^-> *//' >> gin.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_b where tags && array['tag-307', 'tag-308']" | grep 'Scan' | head -1 | sed 's/^ *//; s/^-> *//' >> gin.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select id from xo_b order by tags limit 10" | grep 'Scan' | head -1 | sed 's/^ *//; s/^-> *//' >> gin.txt
+        psql -tAq -c "select n_entries from gin_metapage_info(get_raw_page('xo_b_g', 0))" > entries.txt
+        : > refused.txt
+        for s in "create unique index xo_b_x1 on xo_b using gin (tags)" "create index xo_b_x2 on xo_b using gin (tags) include (id)"; do
+          if psql -q -c "$s" > /dev/null 2>&1; then echo yes >> refused.txt; else echo no >> refused.txt; fi
+        done
+
+    - id: p-a-rule-written-with-an-operator
+      title: A uniqueness rule written with an operator
+      goal: |
+        Work in `/home/learner/lab/exam-other/three`. The table `xo_c (id bigserial primary key, room int, period tstzrange)` holds one booking of room 1 for the hour from `2026-03-01 09:00:00+00`.
+
+        Add a constraint called `xo_c_no_overlap` saying that no two rows may have an equal room and an overlapping period. The scalar column needs an extension before it may take part.
+
+        Record in `kind.txt` two lines, the single letter the catalog gives as the type of that constraint, and then the access method of the index behind it.
+
+        Record in `rejected.txt` one line, the first four words of the error from inserting a second booking of room 1 for the half hour from `2026-03-01 09:30:00+00`, starting at the word conflicting.
+
+        Record in `accepted.txt` one line, the number of rows in the table after inserting the same half hour for room 2.
+
+        Record in `unique.txt` one line, the word `yes` if a unique index using the gist access method on the period column can be created and the word `no` if it cannot.
+      folder: /home/learner/lab/exam-other/three
+      setup: |
+        mkdir -p /home/learner/lab/exam-other/three
+        rm -f /home/learner/lab/exam-other/three/kind.txt /home/learner/lab/exam-other/three/rejected.txt /home/learner/lab/exam-other/three/accepted.txt /home/learner/lab/exam-other/three/unique.txt
+        psql -q -c "drop table if exists xo_c" 2>/dev/null
+        psql -q -c "create table xo_c (id bigserial primary key, room int not null, period tstzrange not null)" -c "insert into xo_c (room, period) values (1, tstzrange(timestamptz '2026-03-01 09:00:00+00', timestamptz '2026-03-01 10:00:00+00'))"
+      hints:
+        - 'The extension supplies GiST operator classes for the ordinary scalar types, and its name says which two access methods it bridges.'
+        - 'An exclusion constraint names each column with the operator it is compared by, and the whole clause follows the words exclude using gist.'
+        - 'pg_constraint records the type as one letter, and pg_class joined to pg_am gives the access method of the index behind it.'
+        - 'The first words of an error are easiest to take with grep and the only-matching option.'
+      checks:
+        - name: An exclusion constraint on a GiST index
+          run: cd /home/learner/lab/exam-other/three && test -s kind.txt && cat kind.txt
+          expect: |
+            x
+            gist
+        - name: The conflicting booking is refused
+          run: cd /home/learner/lab/exam-other/three && test -s rejected.txt && cat rejected.txt
+          expect: |
+            conflicting key value violates
+        - name: The same hour in another room is not
+          run: cd /home/learner/lab/exam-other/three && test -s accepted.txt && cat accepted.txt
+          expect: |
+            2
+        - name: And a unique GiST index is impossible
+          run: cd /home/learner/lab/exam-other/three && test -s unique.txt && cat unique.txt
+          expect: |
+            no
+      solution: |
+        cd /home/learner/lab/exam-other/three
+        psql -q -c "create extension if not exists btree_gist"
+        psql -q -c "alter table xo_c add constraint xo_c_no_overlap exclude using gist (room with =, period with &&)"
+        : > kind.txt
+        psql -tAq -c "select contype from pg_constraint where conname = 'xo_c_no_overlap'" >> kind.txt
+        psql -tAq -c "select a.amname from pg_constraint c join pg_class i on i.oid = c.conindid join pg_am a on a.oid = i.relam where c.conname = 'xo_c_no_overlap'" >> kind.txt
+        psql -q -c "insert into xo_c (room, period) values (1, tstzrange(timestamptz '2026-03-01 09:30:00+00', timestamptz '2026-03-01 10:00:00+00'))" 2>&1 | grep -o 'conflicting key value violates' > rejected.txt
+        psql -q -c "insert into xo_c (room, period) values (2, tstzrange(timestamptz '2026-03-01 09:30:00+00', timestamptz '2026-03-01 10:00:00+00'))"
+        psql -tAq -c "select count(*) from xo_c" > accepted.txt
+        if psql -q -c "create unique index xo_c_u on xo_c using gist (period)" > /dev/null 2>&1; then echo yes > unique.txt; else echo no > unique.txt; fi
+
+    - id: p-a-summary-and-a-pattern
+      title: A summary index and a pattern index on one table
+      goal: |
+        Work in `/home/learner/lab/exam-other/four`. The table `xo_d (id bigserial primary key, ts timestamptz, name text)` holds 300,000 rows whose timestamp rises by one second per row and whose name carries a rare word in every two hundred and fiftieth row.
+
+        Build a BRIN index called `xo_d_n` on the timestamp and a B-tree called `xo_d_b` on the same column, and record in `ratio.txt` one line, the size of the B-tree divided by the size of the BRIN index as a whole number.
+
+        Record in `brin.txt` one line, the scan node for a query counting the rows in the hour from `2026-01-02 00:00:00+00` with only the BRIN index present.
+
+        Build a GIN trigram index called `xo_d_g` on the name, and record in `trgm.txt` two lines, the scan node for a query counting the rows whose name contains the rare word, and then the index condition from the same plan, with the leading spaces stripped.
+
+        Record in `props.txt` one line with four letters separated by the vertical bar, the can_order, can_unique, can_multi_col and can_include properties of the brin access method in that order.
+      folder: /home/learner/lab/exam-other/four
+      setup: |
+        mkdir -p /home/learner/lab/exam-other/four
+        rm -f /home/learner/lab/exam-other/four/ratio.txt /home/learner/lab/exam-other/four/brin.txt /home/learner/lab/exam-other/four/trgm.txt /home/learner/lab/exam-other/four/props.txt
+        psql -q -c "drop table if exists xo_d" 2>/dev/null
+        psql -q -c "create extension if not exists pg_trgm" -c "create table xo_d (id bigserial primary key, ts timestamptz not null, name text not null) with (parallel_workers = 0)" -c "insert into xo_d (ts, name) select timestamptz '2026-01-01 00:00:00+00' + (g || ' seconds')::interval, 'part-' || g || case when g % 250 = 0 then '-zyzzyva' else '' end from generate_series(1, 300000) g" -c "vacuum (analyze) xo_d"
+      hints:
+        - 'Build the BRIN index, take its plan, and only then build the B-tree, or the planner will prefer the B-tree.'
+        - 'pg_relation_size of one index over the other, rounded, is the ratio.'
+        - 'The rare word is zyzzyva, and the pattern needs a wildcard at both ends.'
+        - 'pg_indexam_has_property takes the oid from pg_am and the property name as text.'
+      checks:
+        - name: The B-tree is hundreds of times the size
+          run: cd /home/learner/lab/exam-other/four && test -s ratio.txt && cat ratio.txt
+          expect: |
+            275
+        - name: The summary index gives a bitmap scan
+          run: cd /home/learner/lab/exam-other/four && test -s brin.txt && cat brin.txt
+          expect: |
+            Bitmap Heap Scan on xo_d
+        - name: And the trigram index serves the pattern
+          run: cd /home/learner/lab/exam-other/four && test -s trgm.txt && cat trgm.txt
+          expect: |
+            Bitmap Heap Scan on xo_d
+            Index Cond: (name ~~ '%zyzzyva%'::text)
+        - name: Four properties of the summary index
+          run: cd /home/learner/lab/exam-other/four && test -s props.txt && cat props.txt
+          expect: |
+            f|f|t|f
+      solution: |
+        cd /home/learner/lab/exam-other/four
+        psql -q -c "create index xo_d_n on xo_d using brin (ts)"
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_d where ts >= timestamptz '2026-01-02 00:00:00+00' and ts < timestamptz '2026-01-02 01:00:00+00'" | sed -n '2p' | sed 's/^ *//; s/^-> *//' > brin.txt
+        psql -q -c "create index xo_d_b on xo_d (ts)"
+        psql -tAq -c "select round(pg_relation_size('xo_d_b')::numeric / pg_relation_size('xo_d_n'))" > ratio.txt
+        psql -q -c "create index xo_d_g on xo_d using gin (name gin_trgm_ops)"
+        : > trgm.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_d where name like '%zyzzyva%'" | sed -n '2p' | sed 's/^ *//; s/^-> *//' >> trgm.txt
+        psql -tAq -c "set max_parallel_workers_per_gather = 0" -c "explain (costs off) select count(*) from xo_d where name like '%zyzzyva%'" | grep "Index Cond" | sed 's/^ *//' >> trgm.txt
+        psql -tA -F'|' -c "select pg_indexam_has_property(oid, 'can_order'), pg_indexam_has_property(oid, 'can_unique'), pg_indexam_has_property(oid, 'can_multi_col'), pg_indexam_has_property(oid, 'can_include') from pg_am where amname = 'brin'" > props.txt

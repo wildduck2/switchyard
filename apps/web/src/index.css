@@ -118,8 +118,8 @@
 }
 
 @theme inline {
-  /* one typeface for the whole site, text and code alike, as duck-ui does */
-  --font-sans: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Inter carries the text and the interface; JetBrains Mono stays on code and the terminal */
+  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --font-mono: "JetBrains Mono Variable", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   /* duck-ui's weights: text 400, medium 600, code 700 (below) */
   --font-weight-medium: 600;
@@ -212,6 +212,9 @@
     font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
     scrollbar-width: thin;
     scrollbar-color: oklch(0.551 0.027 264.364) transparent;
+    /* reserve the scrollbar's space always, so a short page and a tall one keep the same content
+       width and the centred column and the sticky header do not jump sideways between pages */
+    scrollbar-gutter: stable;
   }
 
   html {
@@ -313,4 +316,126 @@
 /* cards rise in when a page mounts */
 main [data-card] {
   @apply min-w-0 animate-rise;
+}
+
+/* ---------- the landing page (the Braimy-style home) ----------
+   The app runs on Inter now; `.landing` adds Poppins for the display headings, one highlighter
+   yellow as the only accent, and the hill colours with their hairline contour. */
+.landing {
+  --font-display: "Poppins", "Inter", ui-sans-serif, system-ui, sans-serif;
+  --marker: #f7e14b;
+  /* the hills invert with the theme, like the text does: near-black on the white page, near-white
+     on the dark page, so they always read. The mid-grey ridge line shows on either fill. */
+  --hill: #18181b;
+  --contour: #73737c;
+}
+.dark .landing {
+  /* a soft dusk slate that sits well above the near-black page — clearly visible without going
+     stark white — with a lighter ridge line on top */
+  --hill: #3a3a48;
+  --contour: #74748a;
+}
+.landing :is(h1, h2, h3),
+.landing .font-display {
+  font-family: var(--font-display);
+}
+
+/* the hills roll like slow water: each layer drifts sideways and bobs at its own pace, so the
+   ridges pass each other. The SVG is cut wider than the screen, so the sideways drift never shows
+   an edge; the back layer only sinks, never lifts, so the fill stays solid to the bottom. Still for
+   anyone who asks for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .landing .hill {
+    will-change: transform;
+  }
+  .landing .hill-back {
+    animation: hill-wave-back 21s ease-in-out infinite;
+  }
+  .landing .hill-mid {
+    animation: hill-wave-mid 15s ease-in-out -5s infinite;
+  }
+  .landing .hill-front {
+    animation: hill-wave-front 11s ease-in-out -2s infinite;
+  }
+}
+@keyframes hill-wave-back {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-24px, 6px);
+  }
+}
+@keyframes hill-wave-mid {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(32px, -12px);
+  }
+}
+@keyframes hill-wave-front {
+  0%,
+  100% {
+    transform: translate(0, 0);
+  }
+  50% {
+    transform: translate(-42px, 15px);
+  }
+}
+
+/* the live mark gathers itself: every rail and node flies in from the offset it carries (--tx/--ty,
+   with a little --rot) and scales up as it lands, until the scattered parts have formed the switch; it
+   holds assembled, then the parts scatter back out and gather again. A few sparks drift around it the
+   whole time. Only where the mark is given `live` (the top bar and the footer), and only with motion
+   allowed; otherwise every part rests in place as the plain solid switch and no sparks show, so the
+   sidebar and reduced-motion both get the plain logo. */
+.mark-part {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.mark-dot {
+  opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .mark-live .mark-part {
+    animation: mark-gather 4.4s ease-in-out infinite;
+  }
+  .mark-live .mark-dot {
+    transform-box: fill-box;
+    transform-origin: center;
+    fill: var(--marker, currentColor);
+    animation: mark-twinkle 3s ease-in-out infinite;
+  }
+}
+@keyframes mark-gather {
+  0% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.4) rotate(var(--rot, 0deg));
+  }
+  12% {
+    opacity: 1;
+  }
+  30%,
+  72% {
+    opacity: 1;
+    transform: translate(0, 0) scale(1) rotate(0deg);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(var(--tx, 0), var(--ty, 0)) scale(0.4) rotate(var(--rot, 0deg));
+  }
+}
+@keyframes mark-twinkle {
+  0%,
+  100% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.5);
+  }
+  50% {
+    opacity: 0.85;
+    transform: translate(var(--dx, 0), var(--dy, 0)) scale(1);
+  }
 }
