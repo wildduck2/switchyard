@@ -760,8 +760,7 @@ checks:
 solution: |
   cd /home/learner/lab/network-troubleshooting/tasks/save-dns
   sudo ip netns exec cl tcpdump --immediate-mode -n -i eth0 -w dns.pcap port 53 2> /dev/null &
-  sleep 1; sh cl.sh getent hosts shop.lab.test
-  sudo pkill -x tcpdump; wait $!
+  sleep 1; sh cl.sh getent hosts shop.lab.test; sudo pkill -x tcpdump; wait $!
 ```
 
 ```task
