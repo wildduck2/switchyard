@@ -277,18 +277,39 @@ prepare() {
   printf 'instance-id: %s\nlocal-hostname: vm\n' "$image" >"$s/meta-data"
   cloud-localds $D/seed.iso "$s/user-data" "$s/meta-data"
   rm -rf "$s"
-  # 16 GB is what the guest's root grows to, which cloud-init does on this boot; the file holds what
-  # was written, not that
-  qemu-img create -q -f qcow2 -F qcow2 -b $V/"$image".img $D/root.qcow2 16G
-  NETWORK=off start "$image" bios 1024 2 -drive "file=$D/seed.iso,format=raw,if=virtio,readonly=on" || return 1
-  end=$(($(date +%s) + 7200))
-  while qemu_pid >/dev/null; do
-    if [ "$(date +%s)" -ge "$end" ]; then
-      echo "vm: the first boot did not finish in two hours" >&2
-      kill_qemu
+  # A guest's kernel can panic in its first seconds under TCG, as 7.0 did once with an int3 Oops in
+  # sched_clock_cpu, and QEMU then runs on with the dead guest: a panic is a boot to start again,
+  # from a new disk, up to three times
+  tries=0
+  while :; do
+    # 16 GB is what the guest's root grows to, which cloud-init does on this boot; the file holds
+    # what was written, not that
+    rm -f $D/root.qcow2
+    qemu-img create -q -f qcow2 -F qcow2 -b $V/"$image".img $D/root.qcow2 16G
+    NETWORK=off start "$image" bios 1024 2 -drive "file=$D/seed.iso,format=raw,if=virtio,readonly=on" || return 1
+    end=$(($(date +%s) + 7200))
+    panicked=
+    while qemu_pid >/dev/null; do
+      if [ "$(date +%s)" -ge "$end" ]; then
+        echo "vm: the first boot did not finish in two hours" >&2
+        kill_qemu
+        return 1
+      fi
+      if grep -q 'Kernel panic - not syncing' $R/console.log 2>/dev/null; then
+        panicked=1
+        kill_qemu
+        break
+      fi
+      sleep 5
+    done
+    [ -n "$panicked" ] || break
+    tries=$((tries + 1))
+    if [ $tries -ge 3 ]; then
+      echo "vm: the first boot's kernel panicked three times; the end of its console:" >&2
+      tail -n 30 $R/console.log >&2
       return 1
     fi
-    sleep 5
+    echo "vm: the first boot's kernel panicked; starting it again" >&2
   done
   if ! grep -q 'vm prepared' $R/console.log; then
     echo "vm: the first boot powered off without finishing; the end of its console:" >&2
