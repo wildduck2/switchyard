@@ -565,16 +565,12 @@ solution: |
 id: many-for-each-repo-shell
 question: "You want a sweep that prints each repository's path followed by its branch. Which of these does `git for-each-repo` support?"
 options:
-  - id: a
-    text: "Neither; the arguments after `--` are a single Git command, so the pairing has to be done outside, or by running a Git command that prints both"
+  - text: "Neither; the arguments after `--` are a single Git command, so the pairing has to be done outside, or by running a Git command that prints both"
     correct: true
-  - id: b
-    text: "`-- 'rev-parse --show-toplevel && branch --show-current'`, quoted as one argument"
-  - id: c
-    text: "`-- sh -c 'pwd; git branch --show-current'`, because the first argument may be any program"
-  - id: d
-    text: "Two `--config` keys, one per command"
-explanation: |
+  - text: "`-- 'rev-parse --show-toplevel && branch --show-current'`, quoted as one argument"
+  - text: "`-- sh -c 'pwd; git branch --show-current'`, because the first argument may be any program"
+  - text: "Two `--config` keys, one per command"
+explain: |
   `for-each-repo` changes directory and runs `git` with the arguments you gave it. There is no shell, so no `&&` and no pipeline, and the first word is a Git subcommand rather than a program. When a sweep needs two commands or any shell syntax, the loop goes in the shell — and at that point `git -C` in a `for` loop is the simpler tool.
 ```
 
@@ -582,16 +578,12 @@ explanation: |
 id: many-keep-going-status
 question: "A nightly sweep runs `git for-each-repo --keep-going --config=maintenance.repo -- fetch`. One of twelve repositories has been deleted. What does the job see?"
 options:
-  - id: a
-    text: "Eleven fetches, one `fatal: cannot change to …` on standard error, and exit status 1"
+  - text: "Eleven fetches, one `fatal: cannot change to …` on standard error, and exit status 1"
     correct: true
-  - id: b
-    text: "Eleven fetches and exit status 0, because `--keep-going` suppresses the failure"
-  - id: c
-    text: "One fetch and exit status 128, because the deleted repository ends the run"
-  - id: d
-    text: "Twelve attempts and exit status 128, the status of the failing command"
-explanation: |
+  - text: "Eleven fetches and exit status 0, because `--keep-going` suppresses the failure"
+  - text: "One fetch and exit status 128, because the deleted repository ends the run"
+  - text: "Twelve attempts and exit status 128, the status of the failing command"
+explain: |
   `--keep-going` changes what happens after a failure, not whether the failure is reported: every entry is visited, every error is printed, and the run ends with 1 to say that something in it failed. The 128 in option c is what you get without the flag, where the first failure is the end of the run.
 ```
 
@@ -599,16 +591,12 @@ explanation: |
 id: many-two-dot-selection
 question: "A pipeline selects build roots from `git diff --name-only origin/main`. The branch touched one library; the job rebuilds half the repository. Why?"
 options:
-  - id: a
-    text: "The two-dot form compares the tip of `origin/main` with this branch, so everything landed on `origin/main` since the branch started is in the list"
+  - text: "The two-dot form compares the tip of `origin/main` with this branch, so everything landed on `origin/main` since the branch started is in the list"
     correct: true
-  - id: b
-    text: "`--name-only` reports directories as well as files, which widens the selection"
-  - id: c
-    text: "The dependency closure is being run twice"
-  - id: d
-    text: "`origin/main` is stale and has to be fetched before the diff"
-explanation: |
+  - text: "`--name-only` reports directories as well as files, which widens the selection"
+  - text: "The dependency closure is being run twice"
+  - text: "`origin/main` is stale and has to be fetched before the diff"
+explain: |
   Those files really do differ between the two commits — they were added on `origin/main` — but the branch did not touch them, so rebuilding what depends on them is waste that grows with every commit anyone else lands. `--merge-base origin/main` or `origin/main...HEAD` asks the question the pipeline meant: what did this branch change.
 ```
 
@@ -616,15 +604,11 @@ explanation: |
 id: many-closure-passes
 question: "The selection script's second loop repeats until a pass adds nothing, rather than running once. Which case needs the repetition?"
 options:
-  - id: a
-    text: "A chain: the application depends on a library that depends on the library that changed"
+  - text: "A chain: the application depends on a library that depends on the library that changed"
     correct: true
-  - id: b
-    text: "Two applications depending on the same changed library"
-  - id: c
-    text: "A changed file that no root owns"
-  - id: d
-    text: "A root listed in `deps` with no dependencies of its own"
-explanation: |
-  One pass marks everything that depends directly on a changed root. The application in option a depends on something that only became affected during that pass, so it is picked up on the second — and a chain of three needs a third. Running until nothing changes is the simplest way to be right at any depth.
+  - text: "Two applications depending on the same changed library"
+  - text: "A changed file that no root owns"
+  - text: "A root listed in `deps` with no dependencies of its own"
+explain: |
+  One pass marks everything that depends directly on a changed root. The application at the end of a chain depends on something that only became affected during that pass, so it is picked up on the second — and a chain of three needs a third. Running until nothing changes is the simplest way to be right at any depth.
 ```

@@ -973,7 +973,7 @@ question: What is the minimum an aggregate needs?
 options:
   - text: a transition function taking the state and the next value, and a state type
     correct: true
-    explain: Everything else in the twenty two column row is a promise, a permission or a spare part, and the statement that made our first aggregate set only those two.
+    why: Everything else in the twenty two column row is a promise, a permission or a spare part, and the statement that made our first aggregate set only those two.
   - text: a transition function and a final function
     why: The final function is optional, and without one the state is the answer.
   - text: an initial condition and a combine function
@@ -987,7 +987,7 @@ question: A strict transition function with no initial condition. What does the 
 options:
   - text: no rows gives null, nulls are skipped, and the first real value becomes the state without the function running
     correct: true
-    explain: None of that is written in the function; it is the strict marking plus an empty initial value, and it is how the server own maximum works.
+    why: None of that is written in the function; it is the strict marking plus an empty initial value, and it is how the server own maximum works.
   - text: no rows is an error and nulls are passed to the function
     why: An empty input is a null answer, and a strict function is never called with a null argument.
   - text: no rows gives null and a null row makes the whole answer null
@@ -1001,7 +1001,7 @@ question: An initial condition is given as a string the state type cannot read. 
 options:
   - text: when the aggregate is created, because the value is run through the state type input function then
     correct: true
-    explain: The message came from the input function written in C two lessons ago, which names the type it was written for rather than the type whose row points at it.
+    why: The message came from the input function written in C two lessons ago, which names the type it was written for rather than the type whose row points at it.
   - text: at the first call, because the initial condition is parsed lazily
     why: The create statement itself was refused.
   - text: never, because the column is just text
@@ -1015,7 +1015,7 @@ question: With parallelism made free by four settings, an aggregate still gets a
 options:
   - text: it has no combine function, so there is no way to merge the partial states the workers would produce
     correct: true
-    explain: A built in aggregate under the same settings got three extra nodes, and adding a combine function plus a safe marking got ours the same plan.
+    why: A built in aggregate under the same settings got three extra nodes, and adding a combine function plus a safe marking got ours the same plan.
   - text: the table is too small for parallelism at those settings
     why: The minimum scan size was set to zero and the built in aggregate went parallel over the same table.
   - text: the transition function is in plpgsql, which cannot run in a worker
@@ -1029,7 +1029,7 @@ question: What does a final function change?
 options:
   - text: the state type and the result type stop being the same, so the state can accumulate something you do not want to return
     correct: true
-    explain: The state here was three fields in a composite type and the answer was a sentence, with both recorded in the row.
+    why: The state here was three fields in a composite type and the answer was a sentence, with both recorded in the row.
   - text: it makes the aggregate usable in a window frame
     why: The aggregate already was; declaring the final function read write is what took that away.
   - text: it replaces the transition function for the last row
@@ -1043,7 +1043,7 @@ question: Two aggregates differing only in their state size estimate, the same q
 options:
   - text: the planner multiplied the declared state size by the number of groups, found it would not fit, and rejected hash aggregation
     correct: true
-    explain: Which means the zero in the other row is a built in guess, fine for a fixed width state and far too small for one that grows with the rows.
+    why: Which means the zero in the other row is a built in guess, fine for a fixed width state and far too small for one that grows with the rows.
   - text: the large estimate made the aggregate parallel unsafe
     why: Neither aggregate was parallel safe and neither plan was parallel.
   - text: the sort was chosen because the larger state needs an ordering
@@ -1057,7 +1057,7 @@ question: A moving aggregate whose inverse subtracts one too many. Where does th
 options:
   - text: only in a frame that drops rows, and only from the row where it starts dropping them
     correct: true
-    explain: Over the whole table the two aggregates agreed, because with no frame the moving implementation is never used, and in a three row frame they agreed until the frame was full.
+    why: Over the whole table the two aggregates agreed, because with no frame the moving implementation is never used, and in a three row frame they agreed until the frame was full.
   - text: everywhere the aggregate is called
     why: The plain call gave the right answer, which is what makes this hard to notice.
   - text: nowhere, because the server verifies the inverse against the transition function
@@ -1071,7 +1071,7 @@ question: What does declaring a final function read write cost?
 options:
   - text: the aggregate cannot be used as a window function at all
     correct: true
-    explain: A growing frame keeps one state and calls the final function at every row, which only works if the final function leaves the state alone.
+    why: A growing frame keeps one state and calls the final function at every row, which only works if the final function leaves the state alone.
   - text: the aggregate cannot be used with a group by
     why: Grouping was never affected; the read write one was refused only in a window.
   - text: the aggregate loses its combine function
@@ -1085,7 +1085,7 @@ question: An aggregate names a sort operator over your type. What happens, and w
 options:
   - text: using it is refused because the operator is not in an operator family, and over an indexed integer column the same promise turns a maximum into the first row of a descending index scan
     correct: true
-    explain: It is the checked kind of promise rather than the believed kind, and the plan over the integer column has no aggregate node in it at all.
+    why: It is the checked kind of promise rather than the believed kind, and the plan over the integer column has no aggregate node in it at all.
   - text: it is ignored, and the aggregate works as if it were absent
     why: The aggregate stopped working, which is how you learn the promise is checked.
   - text: it makes the aggregate orderable in a window frame
@@ -1098,7 +1098,6 @@ options:
 id: p-av-row
 title: "An aggregate as a row"
 folder: /home/learner/lab/uda-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/uda-1
   rm -f /home/learner/lab/uda-1/before.txt /home/learner/lab/uda-1/row.txt /home/learner/lab/uda-1/nulls.txt /home/learner/lab/uda-1/fixed.txt
@@ -1330,7 +1329,6 @@ checks:
 id: p-av-parallel
 title: "Parallel workers, a composite state and a hash table"
 folder: /home/learner/lab/uda-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/uda-2
   rm -f /home/learner/lab/uda-2/parallel.txt /home/learner/lab/uda-2/state.txt /home/learner/lab/uda-2/space.txt /home/learner/lab/uda-2/refused.txt
@@ -1626,7 +1624,6 @@ checks:
 id: p-av-frames
 title: "Sliding frames, a sort operator and the other engines"
 folder: /home/learner/lab/uda-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/uda-3
   rm -f /home/learner/lab/uda-3/moving.txt /home/learner/lab/uda-3/sortop.txt /home/learner/lab/uda-3/kinds.txt /home/learner/lab/uda-3/engines.txt

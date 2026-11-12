@@ -1319,7 +1319,6 @@ checks:
     run: cd /home/learner/lab/ru-lab/io && test -s workers.txt && cat workers.txt
     expect: |
       5|5
-timeout: 300
 solution: |
   cd /home/learner/lab/ru-lab/io
   rm -f method.txt combine.txt ceiling.txt workers.txt
@@ -1386,7 +1385,6 @@ checks:
     run: cd /home/learner/lab/ru-lab/workers && test -s vac.txt && cat vac.txt
     expect: |
       2
-timeout: 300
 solution: |
   cd /home/learner/lab/ru-lab/workers
   rm -f short.txt loops.txt size.txt vac.txt
@@ -1444,7 +1442,6 @@ checks:
     run: cd /home/learner/lab/ru-lab/limits && test -s moved.txt && cat moved.txt
     expect: |
       Vacuuming / Cost-Based Vacuum Delay
-timeout: 300
 solution: |
   cd /home/learner/lab/ru-lab/limits
   rm -f refused.txt ctx.txt rate.txt moved.txt

@@ -1248,7 +1248,6 @@ checks:
     expect: |
       2
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/cl-lab/rungs
   rm -f file.txt rungs.txt client.txt stored.txt
@@ -1308,7 +1307,6 @@ checks:
     run: cd /home/learner/lab/cl-lab/clocks && test -s ro.txt && cat ro.txt
     expect: |
       ERROR:  cannot execute INSERT in a read-only transaction
-timeout: 300
 solution: |
   cd /home/learner/lab/cl-lab/clocks
   rm -f stmt.txt txn.txt iso.txt ro.txt
@@ -1367,7 +1365,6 @@ checks:
     expect: |
       0
       wal
-timeout: 300
 solution: |
   cd /home/learner/lab/cl-lab/printing
   rm -f dates.txt interval.txt mysql.txt sqlite.txt t.db

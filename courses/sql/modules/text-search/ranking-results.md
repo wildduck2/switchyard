@@ -699,7 +699,7 @@ question: A document whose only lexeme carries the label A is ranked with the we
 options:
   - text: The array is written from D to A, so the array in that order gave the A label the weight 0.1
     correct: true
-    explain: The default array is a tenth, a fifth, two fifths and one, in that order, which is D then C then B then A. Writing it the other way round is the same mistake with no error attached, because the array is checked for length and not for sense. An array of the wrong length is refused outright.
+    why: The default array is a tenth, a fifth, two fifths and one, in that order, which is D then C then B then A. Writing it the other way round is the same mistake with no error attached, because the array is checked for length and not for sense. An array of the wrong length is refused outright.
   - text: The weights apply to the query rather than to the document, so the array had no effect and the difference came from somewhere else
     why: The weights apply to the labels on the document's positions. The four labels scored exactly the four default weights in the reading above.
   - text: A weight above one is clamped to one and the rest were renormalized
@@ -713,7 +713,7 @@ question: One document is the single word fox. Another is sixty words long and m
 options:
   - text: It is the documented behaviour, since the two argument form has no length normalization at all, and a normalization flag divides the score by the length or its logarithm
     correct: true
-    explain: With flag 2 the sixty word document scores a twenty first of what it scored before, and with flag 1 it scores a quarter of that. Which flag is right is a judgment about what being long should cost, and the only wrong answer is comparing scores computed with different flags.
+    why: With flag 2 the sixty word document scores a twenty first of what it scored before, and with flag 1 it scores a quarter of that. Which flag is right is a judgment about what being long should cost, and the only wrong answer is comparing scores computed with different flags.
   - text: It is a bug that the normalization flag works around
     why: The function is defined as a function of frequencies and weights. Length is deliberately not part of it unless a flag asks for it.
   - text: They score the same because both documents contain the word exactly once, and no flag can change that
@@ -727,7 +727,7 @@ question: A search for a word that appears in 997 of 1000 documents returns 997 
 options:
   - text: The score is a function of one document and one query with no corpus statistics in it, so every document containing the word once scores the same, and the query needs a tiebreaker column after the rank
     correct: true
-    explain: There is no inverse document frequency in either ranking function, so a word in three documents and a word in nine hundred and ninety seven score the same for a document that holds one of them once. Without a second ordering column the rows come back in whatever order the plan produced, which can change between runs and between plans.
+    why: There is no inverse document frequency in either ranking function, so a word in three documents and a word in nine hundred and ninety seven score the same for a document that holds one of them once. Without a second ordering column the rows come back in whatever order the plan produced, which can change between runs and between plans.
   - text: The ranks were all rounded to the same value and would differ at a higher precision
     why: They are equal, not nearly equal. The documents are identical in everything the function looks at.
   - text: The planner stopped computing ranks once it saw they were equal
@@ -741,7 +741,7 @@ question: One document scores 0.62 against one query, 0.31 against another and 0
 options:
   - text: Nothing of the sort, because a score is comparable between two rows of one query and between nothing else, with no maximum and no meaning for any particular value
     correct: true
-    explain: Each query is a different question, so the three numbers say nothing about the document. A percentage needs a scale and the function has none. The one honest use of the number is ordering the rows of the query it was computed for.
+    why: Each query is a different question, so the three numbers say nothing about the document. A percentage needs a scale and the function has none. The one honest use of the number is ordering the rows of the query it was computed for.
   - text: The score divided by the highest score in the result, which makes it comparable
     why: That is a share of the best match in this result, which changes when the result set changes. It is not a relevance measurement and should not be labelled as one.
   - text: The score with normalization flag 32 applied, since that one is bounded above by one
@@ -755,7 +755,7 @@ question: A column holds vectors that were stored through the stripping function
 options:
   - text: Both of them need the positions, the frequency function because the weights live on the positions and the cover density function because distance is all it looks at
     correct: true
-    explain: A stripped vector is a sorted list of lexemes with nothing else, so there is nothing for either function to compute with. The matching operator still works, which is exactly how a schema ends up with a searchable column that cannot be ranked.
+    why: A stripped vector is a sorted list of lexemes with nothing else, so there is nothing for either function to compute with. The matching operator still works, which is exactly how a schema ends up with a searchable column that cannot be ranked.
   - text: The stripping function also removes the lexemes the query asks about
     why: The lexemes are all still there, which is why the matching operator still answers true for those rows.
   - text: A stripped vector has to be ranked with the four argument form and a weight array
@@ -769,7 +769,7 @@ question: Two documents each contain the words quick and fox exactly once. In on
 options:
   - text: Cover density gives the adjacent pair eleven times the score of the distant pair, while the frequency function gives them the same score
     correct: true
-    explain: The frequencies are identical, so the frequency function has nothing to go on. Cover density looks only at how close the matched lexemes are, which is what makes it the right choice when a phrase matters, and its numbers are not on the same scale as the other function's.
+    why: The frequencies are identical, so the frequency function has nothing to go on. Cover density looks only at how close the matched lexemes are, which is what makes it the right choice when a phrase matters, and its numbers are not on the same scale as the other function's.
   - text: The frequency function tells them apart, because adjacency raises the frequency of the pair
     why: Frequency counts occurrences of lexemes. Two single occurrences are two single occurrences wherever they are.
   - text: Neither tells them apart, and only a phrase query can
@@ -783,7 +783,7 @@ question: A GIN index exists on the searched column, and a query asks for the fi
 options:
   - text: Neither part, because an index that returns almost every row is slower than the scan, and the best five cannot be known until every match has been ranked
     correct: true
-    explain: An index can find the matches and nothing can find the best matches, so a top five over a million matching rows ranks a million rows. That is the real cost of a ranked search, and it is why the practical fix is a more selective query rather than a better index.
+    why: An index can find the matches and nothing can find the best matches, so a top five over a million matching rows ranks a million rows. That is the real cost of a ranked search, and it is why the practical fix is a more selective query rather than a better index.
   - text: The sort, which an index on the rank expression would remove
     why: The rank depends on the query, which is not known when the index is built, so there is no expression to index.
   - text: The table scan, which means the index is unusable and should be rebuilt
@@ -797,7 +797,7 @@ question: A search page shows five results with a marked up extract of each. Whe
 options:
   - text: Outside a subquery that already has the order by and the limit, because the function re-parses the original text and so has to be given the text
     correct: true
-    explain: In the select list of the searching query the function appears in the target list of a node producing every matching row, which was nine hundred and ninety seven rows against the five being shown. The function needs the original text because it returns the words as they were written, which a vector no longer holds.
+    why: In the select list of the searching query the function appears in the target list of a node producing every matching row, which was nine hundred and ninety seven rows against the five being shown. The function needs the original text because it returns the words as they were written, which a vector no longer holds.
   - text: In the select list of the searching query, since the limit already stops it running for every row
     why: The plan for that spelling produced nine hundred and ninety seven rows with the function in their target list. Moving the limit into a subquery brought it down to five.
   - text: Anywhere, since the function is cheap compared with the search itself
@@ -811,7 +811,7 @@ question: The same thousand documents are ranked in MySQL and in SQLite. In both
 options:
   - text: Both include a factor for how rare the word is in the table, and only SQLite takes the weights as arguments in the query
     correct: true
-    explain: That factor is inverse document frequency, which is why a common word ranks like noise in both of them and ranks like a match in Postgres. SQLite passes a weight per column to the ranking function, Postgres stores the labels in the vector so changing them means rebuilding it, and MySQL has no labels at all and refuses to score one column of an index.
+    why: That factor is inverse document frequency, which is why a common word ranks like noise in both of them and ranks like a match in Postgres. SQLite passes a weight per column to the ranking function, Postgres stores the labels in the vector so changing them means rebuilding it, and MySQL has no labels at all and refuses to score one column of an index.
   - text: Both are using a phrase ranking rather than a frequency ranking, and all three can weight a title per query
     why: Neither is measuring distance by default, and MySQL cannot weight a column at all.
   - text: Both drop words that appear in more than half the rows, and only MySQL can weight a column
@@ -824,7 +824,6 @@ options:
 id: p-rk-scores
 title: "The two functions, the weights and the normalization flags"
 folder: /home/learner/lab/text-ranking
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-ranking
   cd /home/learner/lab/text-ranking
@@ -914,7 +913,6 @@ checks:
 id: p-rk-documents
 title: "A thousand documents, the ties and the cost of the ordering"
 folder: /home/learner/lab/text-ordering
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-ordering
   cd /home/learner/lab/text-ordering
@@ -1060,7 +1058,6 @@ checks:
 id: p-rk-engines
 title: "The same ranking in MySQL and in SQLite"
 folder: /home/learner/lab/text-relevance
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-relevance
   cd /home/learner/lab/text-relevance

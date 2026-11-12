@@ -103,6 +103,23 @@ const until = async (done: () => boolean) => {
     await Bun.sleep(20)
   }
 }
+it("takes the plugin folder off and leaves /usr/local/libexec, which the base has empty", () => {
+  const line = tools()
+    .addon.remove.split("\n")
+    .find((l) => l.startsWith("rmdir ") && l.includes("/usr/local/libexec/docker"))
+  expect(line).toBeDefined()
+  const d = scratch("usr/local/libexec/docker/cli-plugins")
+  try {
+    fs.writeFileSync(path.join(d, "plugins.sh"), `${line}\n`)
+    const script = moved(path.join(d, "plugins.sh"), d, ["/usr/local/libexec"])
+    Bun.spawnSync(["/bin/sh", script], { env: { PATH: "/usr/bin:/bin" }, stdout: "ignore", stderr: "ignore" })
+    expect(fs.existsSync(path.join(d, "usr/local/libexec/docker"))).toBe(false)
+    expect(fs.existsSync(path.join(d, "usr/local/libexec"))).toBe(true)
+  } finally {
+    fs.rmSync(d, { recursive: true, force: true })
+  }
+})
+
 const START = ["/usr/local/lib/sandbox/start.d", "/var/log/sandbox-start.log"]
 
 it("runs each executable in start.d once as a node starts, its output in the start log", async () => {
@@ -249,7 +266,8 @@ it("gives every node the same ssh key pair and host key, made once in the add-on
 it("takes the keys off the node as it is removed, and leaves them in the cache for the next install", () => {
   const r = tools().addon.remove
   expect(r).toContain("rm -rf /home/learner/.ssh /etc/ssh/ssh_host_ed25519_key /etc/ssh/ssh_host_ed25519_key.pub\n")
-  expect(r).not.toContain("SANDBOX_CACHE")
+  // the cache's name, which the packages pre-filter tells this add-on's claims by, and no path in it
+  expect(r.match(/\$\{?SANDBOX_CACHE[^}\s"]*\}?/g)).toEqual(["${SANDBOX_CACHE##*/}"])
 })
 
 it("ends an authorization plugin and the NFS clients first in the Docker add-on's reset, before it removes the rest", () => {

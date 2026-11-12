@@ -1,0 +1,597 @@
+id: network-troubleshooting-exam
+title: "[[network-troubleshooting]] exam: Network troubleshooting"
+intro: |
+  The practical part asks you to get an office client to its intranet past two faults, one in the client's own files and one on the server, to tell a slow program from a slow way to a server and take the slow way away, and to find where an agent's reports are lost on their way to a collector.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tm-no-carrier
+    question: '`ip -br link` on a desk machine shows `eth0` as `DOWN`, with the flags `<NO-CARRIER,BROADCAST,MULTICAST,UP>`. What does it say?'
+    options:
+      - 'Someone set the interface down with `ip link set eth0 down`'
+      - text: '`eth0` is up on this machine, and nothing answers at the other end of its cable: the cable, the switch port, or the far end'
+        correct: true
+      - '`eth0` has no address'
+      - 'The gateway does not answer ARP'
+    explain: '`UP` among the flags is the machine''s own setting, and `NO-CARRIER`, with no `LOWER_UP`, is the link. An interface set down has no `UP` in its flags at all.'
+
+  - id: e-tm-no-route
+    question: 'From a client with a default route, `nc -zv -w 2 10.0.2.9 8080` says `No route to host` after about three seconds. What happened?'
+    options:
+      - 'The server refused the connection'
+      - 'The client has no route to `10.0.2.0/24`'
+      - 'A firewall dropped the SYN'
+      - text: 'The last router asked its link for `10.0.2.9` with ARP, got no answer, and sent back *host unreachable*: no host there has the address, or it is down'
+        correct: true
+    explain: 'A refusal comes at once, and a drop ends in a timeout. *No route to host* after a few seconds is the router''s ICMP *host unreachable*, after its ARP went unanswered: a wrong address, or a host that is off.'
+
+  - id: e-tm-notes
+    question: 'Which note, written during a check, tells the next person the most?'
+    options:
+      - text: '`nc 10.140.2.2 8080 from desk: refused, no firewall. ss -ltn on app: 127.0.0.1:8080.`'
+        correct: true
+      - '`Checked the server, looks fine.`'
+      - '`Network OK.`'
+      - '`Restarted app, works now.`'
+    explain: 'A note names the command, where it ran and what it showed, so that it can be trusted or run again. *Looks fine* and *OK* prove nothing, and a restart that *works now* hides the cause.'
+
+  - id: e-rc-ttl
+    question: '`ping 10.0.5.5` prints `From 10.0.1.1 icmp_seq=1 Time to live exceeded`, once for each request. What is the likeliest cause?'
+    options:
+      - '`10.0.5.5` is down'
+      - 'A firewall on `10.0.1.1` rejects pings'
+      - text: 'A routing loop: two routers send the packet back and forth until its TTL runs out'
+        correct: true
+      - 'The packets are too big for a link on the way'
+    explain: 'A ping starts with a TTL of 64, and only a loop or a path of over 64 routers uses it up. `traceroute -n` shows the loop as the same two addresses in turn.'
+
+  - id: e-rc-bang-x
+    question: 'A `traceroute -n` ends with the line `3  10.0.2.1  0.210 ms !X`. What stopped it?'
+    options:
+      - text: 'A firewall on `10.0.2.1` that rejects the probes as *administratively prohibited*'
+        correct: true
+      - 'The destination, which is down'
+      - 'A routing loop'
+      - 'Loss of the probes at hop 3'
+    explain: '`!X` is *communication administratively prohibited*, the ICMP a reject rule can send. `!H` is *host unreachable* and `!N` *network unreachable*.'
+
+  - id: e-rc-pmtu
+    question: '`tracepath -n 10.0.9.5` prints the line `2:  10.0.1.1  0.310ms pmtu 1400`. What does it tell you?'
+    options:
+      - '`10.0.1.1` drops packets bigger than 1400 bytes without a word'
+      - text: '`10.0.1.1` could not send 1500-byte packets on and said so, so the path takes at most 1400 bytes from there'
+        correct: true
+      - 'The client''s own interface has an MTU of 1400'
+      - '`10.0.1.1` answers only packets of 1400 bytes'
+    explain: '`tracepath` starts at its own interface''s MTU and lowers it when a router answers *fragmentation needed*. The line where `pmtu` changes is the router in front of the narrower link.'
+
+  - id: e-rc-dest-loss
+    question: 'An `mtr` report shows 0% loss at hops 1 to 3, and 30% at hop 4, the destination. What do you know?'
+    options:
+      - 'Hop 4 keeps its ICMP errors down, and nothing is lost'
+      - 'The loss is at hop 1'
+      - '`mtr` sent too few probes to say'
+      - text: 'Packets are lost on the way from hop 3 to the destination or back, or in the destination itself'
+        correct: true
+    explain: 'Real loss starts at one hop and shows on every hop after it. The destination answers with echo replies, which the ICMP error limit leaves alone, so loss there is not a router keeping its errors down.'
+
+  - id: e-pc-buffered
+    question: '`sudo tcpdump -n -i eth0 port 53 | grep lab.test` prints nothing for a long time while lookups run. Why?'
+    options:
+      - '`grep` cannot read `tcpdump`''s output'
+      - 'Port 53 needs `-i any`'
+      - text: 'Output to a pipe is held twice, by the kernel and by `tcpdump`; `--immediate-mode` and `-l` make each line come at once'
+        correct: true
+      - 'The filter needs quotes'
+    explain: 'The kernel hands packets over in blocks when the output is not a terminal, and `tcpdump` fills its output buffer before `grep` sees any of it. `--immediate-mode` takes the first away, and `-l`, line-buffered, the second.'
+
+  - id: e-pc-snaplen
+    question: 'A capture written with `-s 96` reads back with each packet''s headers, and `-A` shows almost none of the page''s text. Why?'
+    options:
+      - 'The page was compressed'
+      - '`-A` prints only headers'
+      - 'The capture dropped the packets with the page'
+      - text: 'The snapshot length kept only the first 96 bytes of each packet: the headers, and little after them'
+        correct: true
+    explain: '`-s` keeps a capture small, and passwords and pages out of the file. The default, 262144 bytes, keeps any whole packet.'
+
+  - id: e-pc-wrong-side
+    question: 'On a router, a capture on `eth0` shows a client''s SYNs to a server, and a capture on `eth1`, towards the server, shows none of them. What does it tell you?'
+    options:
+      - text: 'The router does not send them on: a forward rule, a missing route, or forwarding switched off'
+        correct: true
+      - 'The server drops them'
+      - 'The server''s answers take another way'
+      - '`tcpdump` on `eth1` needs promiscuous mode'
+    explain: 'A router''s two interfaces see different packets, and the one where a packet stops appearing is the clue. A packet that comes in on one side and never leaves on the other was lost in the router itself.'
+
+  - id: e-rd-dns-time
+    question: '`tshark -r web.pcap -Y ''dns.flags.response == 1'' -T fields -e dns.qry.name -e dns.time` prints about `0.0002` for every name, and `4.0012` for `db.lab.test`. What do you know?'
+    options:
+      - 'The network to the name server is slow'
+      - text: 'The name server took four seconds over that one question: it, or the servers behind it, were slow for that name'
+        correct: true
+      - '`db.lab.test` does not exist'
+      - 'The client asked four times'
+    explain: '`dns.time` is the time from a question to its answer, as `http.time` is for HTTP. The other names were answered at once over the same path, so the wait is the server''s, for that name.'
+
+  - id: e-rd-time-order
+    question: '`capinfos` says `Strict time order: False` for a file. What most likely made it so?'
+    options:
+      - 'Packets dropped by the kernel during the capture'
+      - 'A snapshot length that cut the packets short'
+      - text: 'Files joined end to end with `mergecap -a`, so that some packets come after later ones'
+        correct: true
+      - 'A display filter given with `-Y`'
+    explain: 'Strict time order means each packet is later than the one before it. `mergecap` merges by time and keeps the order; with `-a` it puts the files one after the other.'
+
+  - id: e-rd-expert
+    question: 'Which `tshark` statistic lists what the dissectors found worth a note, such as resets, retransmissions and zero windows?'
+    options:
+      - '`-z conv,tcp`'
+      - '`-z io,stat,1`'
+      - '`-z io,phs`'
+      - text: '`-z expert`'
+        correct: true
+    explain: '`conv,tcp` lists the conversations, `io,stat,1` counts frames and bytes each second, and `io,phs` is the protocol hierarchy. With any of them, `-q` leaves out the packets.'
+
+  - id: e-hb-exit-zero
+    question: 'A health check runs `curl -s -o /dev/null http://10.0.0.5/health` and takes exit status 0 as healthy. The service answers `503`. What does the check report?'
+    options:
+      - text: 'Healthy: `curl` exits 0 for any answer it got, whatever the status, unless given `-f`'
+        correct: true
+      - 'Unhealthy: `curl` exits 22'
+      - 'Unhealthy: `curl` exits 7'
+      - 'Nothing: `curl` waits for a better answer'
+    explain: 'With `-f`, `--fail`, an answer of 400 or more ends in exit 22. Without it, check `-w ''%{http_code}''`.'
+
+  - id: e-hb-insecure
+    question: '`curl https://shop.lab.test/` fails with a certificate error, and `curl -k https://shop.lab.test/` gets the page. What does `-k` prove?'
+    options:
+      - 'The certificate is fine, and `curl` is wrong'
+      - 'That `-k` is the fix'
+      - text: 'Everything but the certificate check works: the fault is the CA file, the name, or the certificate on the server'
+        correct: true
+      - 'The server does not use TLS'
+    explain: '`-k` skips the check, which shows that the rest works and fixes nothing. `--cacert` names the CA file to trust.'
+
+  - id: e-hb-host
+    question: '`curl http://10.0.0.5/` gets the default site of a server that serves several sites over plain HTTP, told apart by name. How do you get `shop.lab.test`''s page from that address?'
+    options:
+      - '`curl http://10.0.0.5/shop.lab.test`'
+      - text: '`curl -H ''Host: shop.lab.test'' http://10.0.0.5/`, or `curl --resolve shop.lab.test:80:10.0.0.5 http://shop.lab.test/`'
+        correct: true
+      - '`curl --connect-timeout 3 http://10.0.0.5/`'
+      - '`curl -k http://10.0.0.5/`'
+    explain: 'The server picks the site by the `Host` header. Over HTTPS, `--resolve` is the way, since the certificate check needs the name too.'
+
+  - id: e-ns-unfiltered
+    question: '`nmap -sA -p 443 10.0.0.5` shows `443/tcp unfiltered`. What does that tell you?'
+    options:
+      - 'Port 443 is open'
+      - 'Port 443 is closed'
+      - 'A firewall drops the probes'
+      - text: 'The probe got through and the host answered with a reset; whether a program listens, the ACK scan cannot say'
+        correct: true
+    explain: 'A host answers a lone ACK with a reset, open port or closed. The ACK scan maps a firewall: `unfiltered` means the probe got through, `filtered` that it did not.'
+
+  - id: e-ns-rare-port
+    question: 'A web server listens on TCP port 18080. `nmap 10.0.0.5` lists `22/tcp open ssh` and nothing else. Why?'
+    options:
+      - text: 'Without `-p`, `nmap` scans the 1,000 most common ports, and 18080 is not one of them'
+        correct: true
+      - 'Port 18080 is filtered'
+      - 'The server answers only HTTPS'
+      - '`nmap` needs `-sV` to find a web server'
+    explain: '`-p-` scans every port, 1 to 65535, `-p 18080` that one, and `--top-ports N` the N most common. A service moved to a rare port is missed by the default list.'
+
+  - id: e-ns-as-you
+    question: 'As you, not root, `nmap -sU 10.0.0.5` does not run. Why?'
+    options:
+      - 'A UDP scan needs `-Pn`'
+      - text: 'Without root, `nmap` can only make connect scans: no SYN scan and no UDP scan'
+        correct: true
+      - 'The host drops UDP'
+      - 'A UDP scan needs `-sV`'
+    explain: 'A connect scan asks the kernel to connect, which any user may. A SYN scan and a UDP scan send packets `nmap` builds itself, which takes root.'
+
+  - id: e-nr-servfail
+    question: '`dig queue.lab.test` shows `status: SERVFAIL`. Where do you look?'
+    options:
+      - 'At the spelling of the name'
+      - 'At whether the name has an address record'
+      - text: 'At the server, and the servers behind it: it could not find out, as they are down or the answer failed a check'
+        correct: true
+      - 'At the client''s `/etc/hosts`'
+    explain: 'A misspelled or missing name is `NXDOMAIN`, and a name with no record of the type asked is `NOERROR` with no answer. `SERVFAIL` is the server saying it could not get an answer.'
+
+  - id: e-nr-refused
+    question: '`host example.org` says `Host example.org not found: 5(REFUSED)`, and other machines find it. What is the likeliest fault on this machine?'
+    options:
+      - text: '`resolv.conf` names a server that will not answer for this client, or for this name'
+        correct: true
+      - '`example.org` does not exist'
+      - 'The name server is down'
+      - '`nsswitch.conf` leaves out `dns`'
+    explain: '`REFUSED` is an answer: the server is up and will not serve the question. A missing name is `NXDOMAIN`, and a server that is down does not answer at all.'
+
+  - id: e-nr-first-silent
+    question: '`resolv.conf` lists two name servers, and only the second answers. With the default options, how long does each lookup wait before its answer, if no search domain is tried?'
+    options:
+      - 'Not at all: the resolver asks both at once'
+      - 'Ten seconds'
+      - 'Two seconds'
+      - text: 'About five seconds, the `timeout` spent on the silent first server'
+        correct: true
+    explain: 'The resolver asks the servers in order and waits `timeout`, five seconds, for each that is silent. Ten seconds is a lookup with the silent server alone, which fails after both attempts.'
+
+  - id: e-nr-dns-first
+    question: '`nsswitch.conf` has `hosts: dns files`. A name is in `/etc/hosts` with one address, and in DNS with another. Which does `getent hosts` return?'
+    options:
+      - 'The one in `/etc/hosts`, which always comes first'
+      - text: 'The one from DNS: the sources are asked in the order of the `hosts:` line, and the first that has the name wins'
+        correct: true
+      - 'Both'
+      - 'Neither, as the two disagree'
+    explain: 'The usual line, `files dns`, asks the file first. `dig` asks DNS whatever the line says, and `getent -s files` the file alone.'
+
+  - id: e-fs-overlimits
+    question: 'During an upload, `tc -s qdisc show dev eth1` on a router shows a `tbf` whose `overlimits` grows by thousands a second and whose `dropped` grows by a few. What is it doing?'
+    options:
+      - text: 'Holding the upload to its rate: each overlimit is a packet that had to wait for it'
+        correct: true
+      - 'Losing packets at random'
+      - 'Nothing: the counters are for the other direction'
+      - 'Reordering the packets'
+    explain: '`overlimits` counts the times a packet waited for the rate, and `dropped` the packets the queue had no room for. A queue whose `overlimits` grows while a transfer runs is the one holding it back.'
+
+  - id: e-fs-send-q
+    question: 'During a slow download, the server''s `ss -tn` shows a large `Send-Q`, and the client''s `Recv-Q` is 0 each time you look. Where is the bottleneck?'
+    options:
+      - 'The program on the client, which does not read'
+      - 'The program on the server, which has nothing to send'
+      - text: 'The network: the data is on its way, or lost and sent again'
+        correct: true
+      - 'The name lookup'
+    explain: 'The client reads what arrives at once, and the server''s data waits for acknowledgements. A client program that does not read leaves data in its `Recv-Q` instead.'
+
+  - id: e-fs-time-wait
+    question: 'On a busy client, `ss -tn` lists a few connections, and `netstat -tn` hundreds more, all in `TIME_WAIT`. Why the difference?'
+    options:
+      - '`netstat` counts each connection twice'
+      - text: '`ss` leaves `TIME_WAIT` out unless asked, with `-a` or a `state` filter, and `netstat` lists it'
+        correct: true
+      - 'The `TIME_WAIT` connections are in another namespace'
+      - '`netstat` reads an old copy of the table'
+    explain: 'Both read the same kernel table. A connection in `TIME_WAIT` is already closed, on the side that closed first.'
+
+  - id: e-tm-neigh-cmd
+    kind: command
+    question: 'Show the neighbour table: the addresses on this machine''s links, and the MAC address learned for each.'
+    accept:
+      - 'ip neigh'
+      - 'ip neigh show'
+      - 'ip n'
+    pattern: '^ip (?:neigh|neighbour|neighbor|n)(?: (?:show|list|ls))?$'
+    explain: '`REACHABLE` means the address answered recently, and `FAILED` that ARP went unanswered.'
+
+  - id: e-tm-curl-cmd
+    kind: command
+    question: 'With `curl`, fetch `http://10.0.0.5:8080/`, with no progress meter but with error messages, giving up on the connection after 3 seconds.'
+    accept:
+      - 'curl -sS --connect-timeout 3 http://10.0.0.5:8080/'
+      - 'curl --connect-timeout 3 -sS http://10.0.0.5:8080/'
+    pattern: '^(?=.* -(?:sS|Ss)(?: |$))(?=.* --connect-timeout 3(?: |$))(?=.* http://10\.0\.0\.5:8080/?$)curl(?: (?:-sS|-Ss|--connect-timeout 3)){2} http://10\.0\.0\.5:8080/?$'
+    explain: '`-s` hides the meter and `-S` brings the error back; `--connect-timeout` limits the connection, and `-m` the whole transfer.'
+
+  - id: e-rc-tcp-trace-cmd
+    kind: command
+    question: 'As root, trace the path to TCP port 443 of `10.0.0.5` with SYN probes, printing addresses without names.'
+    accept:
+      - 'traceroute -n -T -p 443 10.0.0.5'
+      - 'sudo traceroute -n -T -p 443 10.0.0.5'
+      - 'traceroute -T -p 443 -n 10.0.0.5'
+    pattern: '^(?=.* -n(?: |$))(?=.* -T(?: |$))(?=.* -p 443(?: |$))(?:sudo )?traceroute(?: (?:-n|-T|-p 443)){3} 10\.0\.0\.5$'
+    explain: 'TCP probes to a port the firewalls let through get further than UDP ones, which go to ports nothing listens on.'
+
+  - id: e-rc-size-cmd
+    kind: command
+    question: 'Send 3 pings to `10.0.0.5`, each carrying 1400 bytes of data.'
+    accept:
+      - 'ping -c 3 -s 1400 10.0.0.5'
+      - 'ping -s 1400 -c 3 10.0.0.5'
+    pattern: '^(?=.* -c ?3(?: |$))(?=.* -s ?1400(?: |$))ping(?: (?:-c ?3|-s ?1400)){2} 10\.0\.0\.5$'
+    explain: '`-s` is the data, without the 8 bytes of the ICMP header and the 20 of the IP header: a 1400-byte ping is a 1428-byte packet.'
+
+  - id: e-pc-arp-cmd
+    kind: command
+    question: 'Capture the ARP packets on `eth0`, with addresses as numbers and the Ethernet header of each frame.'
+    accept:
+      - 'tcpdump -n -e -i eth0 arp'
+      - 'sudo tcpdump -n -e -i eth0 arp'
+      - 'tcpdump -ne -i eth0 arp'
+    pattern: '^(?=.* -(?:n|ne|en)(?: |$))(?=.* -(?:e|ne|en)(?: |$))(?=.* -i eth0(?: |$))(?:sudo )?tcpdump(?: (?:-n|-e|-ne|-en|-i eth0)){2,3} arp$'
+    explain: '`-e` adds the source and destination MAC addresses, which an ARP problem is about: who asks, and who answers.'
+
+  - id: e-pc-live-file-cmd
+    kind: command
+    question: 'Capture on `eth1` into `web.pcap`, writing each packet to the file as it comes, so that it can be read while the capture runs.'
+    accept:
+      - 'tcpdump -i eth1 -U -w web.pcap'
+      - 'sudo tcpdump -i eth1 -U -w web.pcap'
+      - 'tcpdump -U -i eth1 -w web.pcap'
+    pattern: '^(?=.* -i eth1(?: |$))(?=.* -U(?: |$))(?=.* -w web\.pcap(?: |$))(?:sudo )?tcpdump(?: -n)?(?: (?:-i eth1|-U|-w web\.pcap)){3}(?: -n)?$'
+    explain: 'Without `-U`, packets wait in `tcpdump`''s buffer until it stops, and `-r` on the file finds little or nothing.'
+
+  - id: e-rd-conv-cmd
+    kind: command
+    question: 'From `web.pcap`, list the TCP conversations alone, without the packets.'
+    accept:
+      - 'tshark -r web.pcap -q -z conv,tcp'
+      - 'tshark -q -r web.pcap -z conv,tcp'
+    pattern: '^(?=.* -r web\.pcap(?: |$))(?=.* -q(?: |$))(?=.* -z conv,tcp(?: |$))tshark(?: (?:-r web\.pcap|-q|-z conv,tcp)){3}$'
+    explain: '`-z` asks for a statistic, and `-q` keeps the packets out, so that only the statistic prints.'
+
+  - id: e-rd-first-cmd
+    kind: command
+    question: 'Copy the first 100 packets of `web.pcap` into `first.pcap`, with `editcap`.'
+    accept:
+      - 'editcap -r web.pcap first.pcap 1-100'
+    pattern: '^editcap -r web\.pcap first\.pcap 1-100$'
+    explain: 'Packet numbers after the file names are removed; with `-r`, they are the ones kept.'
+
+  - id: e-hb-head-cmd
+    kind: command
+    question: 'With `curl`, ask `http://10.154.1.1:8080/` for its headers alone, sending `HEAD`.'
+    accept:
+      - 'curl -I http://10.154.1.1:8080/'
+      - 'curl --head http://10.154.1.1:8080/'
+      - 'curl -sI http://10.154.1.1:8080/'
+    pattern: '^curl (?:-I|-sI|-Is|--head|-s -I|-I -s) http://10\.154\.1\.1:8080/?$'
+    explain: '`-I` sends `HEAD`; `-i` prints the headers with the body of a normal request.'
+
+  - id: e-hb-connect-to-cmd
+    kind: command
+    question: 'With `curl`, fetch `https://shop.lab.test/` from port 8443 of `10.154.1.1`, whatever DNS says, leaving the URL as it is.'
+    accept:
+      - 'curl --connect-to shop.lab.test:443:10.154.1.1:8443 https://shop.lab.test/'
+    pattern: '^curl --connect-to (?:shop\.lab\.test)?:(?:443)?:10\.154\.1\.1:8443 https://shop\.lab\.test/?$'
+    explain: '`--resolve` can change only the address; `--connect-to` changes the address and the port, and the URL keeps the name for the `Host` header and the certificate.'
+
+  - id: e-ns-all-ports-cmd
+    kind: command
+    question: 'Scan every TCP port of `10.155.2.40`, 1 to 65535, without reverse DNS.'
+    accept:
+      - 'nmap -n -p- 10.155.2.40'
+      - 'nmap -p- -n 10.155.2.40'
+      - 'sudo nmap -n -p- 10.155.2.40'
+    pattern: '^(?=.* -n(?: |$))(?=.* -p(?:-| ?1-65535)(?: |$))(?:sudo )?nmap(?: (?:-n|-p-|-p ?1-65535)){2} 10\.155\.2\.40$'
+    explain: 'The default is the 1,000 most common ports; `-p-` is all of them, which takes longer against a firewall that drops.'
+
+  - id: e-ns-open-cmd
+    kind: command
+    question: 'Scan `10.155.2.0/24` without reverse DNS, showing only the open ports, and only the hosts that have one.'
+    accept:
+      - 'nmap -n --open 10.155.2.0/24'
+      - 'nmap --open -n 10.155.2.0/24'
+      - 'sudo nmap -n --open 10.155.2.0/24'
+    pattern: '^(?=.* -n(?: |$))(?=.* --open(?: |$))(?:sudo )?nmap(?: (?:-n|--open)){2} 10\.155\.2\.0/24$'
+    explain: '`--open` leaves out the closed and filtered ports, and the hosts with nothing open.'
+
+  - id: e-nr-tries-cmd
+    kind: command
+    question: 'With `dig`, look up `web.lab.test`, asking each name server only once, so that a silent server costs one timeout.'
+    accept:
+      - 'dig +tries=1 web.lab.test'
+      - 'dig web.lab.test +tries=1'
+    pattern: '^dig (?:(?:\+tries=1|\+retry=0) web\.lab\.test|web\.lab\.test (?:\+tries=1|\+retry=0))$'
+    explain: '`dig` tries each server three times unless told otherwise; `+tries=1` keeps its wait to one timeout, and it names the server that timed out.'
+
+  - id: e-fs-qdisc-cmd
+    kind: command
+    question: 'Show the queues of `eth1` with their counters: the bytes and packets sent, the drops, and the overlimits.'
+    accept:
+      - 'tc -s qdisc show dev eth1'
+      - 'sudo tc -s qdisc show dev eth1'
+    pattern: '^(?:sudo )?tc -s(?:tat(?:istics)?)? qdisc (?:show|ls|list) dev eth1$'
+    explain: 'A queue drops before the interface, so `ip -s link` never counts those drops; `tc -s qdisc` does.'
+
+practical:
+  tasks:
+    - id: p-office
+      title: The new intranet
+      goal: |
+        The office client `of-cl` cannot open `http://intranet.office.test/`, served by `of-srv` through the router `of-r1`. Two things are wrong. The client's `resolv.conf`, `hosts` and `nsswitch.conf` are in `~/lab/network-troubleshooting/exam/office`, and `sh cl.sh COMMAND` there runs a command on the client with them. Fix the client's files and `of-srv`'s routes, leaving `of-r1` as it is, so that `of-cl` gets the page by its name, and the other names in its `hosts` keep working.
+      hints:
+        - 'Work up from `of-cl`: in the folder, `sh cl.sh getent ahosts intranet.office.test` gives the address programs get, and `sh cl.sh dig +short intranet.office.test` the one DNS has, if DNS answers.'
+        - '`sudo ip netns exec of-cl ping -c 2 10.150.2.10`, and the same from `of-r1`, tell the way there from the way back. `sudo ip -n of-srv route` shows where `of-srv` sends its answers.'
+        - 'In the folder, `sed -i ''/intranet\.office\.test/d'' hosts`, and `sudo ip -n of-srv route add default via 10.150.2.1`.'
+      setup: |
+        for n in of-cl of-r1 of-srv; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        D=/home/learner/lab/network-troubleshooting/exam/office; mkdir -p $D; cd $D || exit 1
+        for n in of-cl of-r1 of-srv; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 net.ipv4.icmp_ratelimit=0; sudo ip -n $n link set lo up; done
+        sudo ip -n of-cl link add eth0 type veth peer name eth0 netns of-r1
+        sudo ip -n of-r1 link add eth1 type veth peer name eth0 netns of-srv
+        sudo ip -n of-cl addr add 10.150.1.2/24 dev eth0; sudo ip -n of-r1 addr add 10.150.1.1/24 dev eth0
+        sudo ip -n of-r1 addr add 10.150.2.1/24 dev eth1
+        for a in 10 53; do sudo ip -n of-srv addr add 10.150.2.$a/24 dev eth0; done
+        for l in of-cl:eth0 of-r1:eth0 of-r1:eth1 of-srv:eth0; do sudo ip -n ${l%:*} link set ${l#*:} up; done
+        sudo ip -n of-cl route add default via 10.150.1.1
+        sudo ip netns exec of-r1 sysctl -q -w net.ipv4.ip_forward=1
+        cat > dns.py <<'EOF'
+        import socket, struct, sys
+        zone = dict(line.split() for line in open(sys.argv[2]))
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind((sys.argv[1], 53))
+        while True:
+            query, peer = s.recvfrom(512)
+            labels, i = [], 12
+            while query[i]:
+                labels.append(query[i + 1:i + 1 + query[i]].decode())
+                i += 1 + query[i]
+            name = ".".join(labels).lower()
+            code = struct.unpack(">H", query[i + 1:i + 3])[0]
+            rcode = (0 if name in zone else 3) if name.split(".")[-1] == "test" else 5
+            answer = b"\xc0\x0c" + struct.pack(">HHIH", 1, 1, 60, 4) + socket.inet_aton(zone[name]) if rcode == 0 and code == 1 else b""
+            try:
+                s.sendto(query[:2] + struct.pack(">HHHHH", 0x8180 | rcode, 1, 1 if answer else 0, 0, 0) + query[12:i + 5] + answer, peer)
+            except OSError:
+                pass
+        EOF
+        cat > page.py <<'EOF'
+        import sys
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                data = sys.argv[2].encode() + b"\n"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            def log_message(self, *args):
+                pass
+        HTTPServer((sys.argv[1], 80), Handler).serve_forever()
+        EOF
+        printf 'intranet.office.test 10.150.2.10\nfiles.office.test 10.150.2.20\n' > zone
+        sudo setsid -f ip netns exec of-srv python3 dns.py 10.150.2.53 zone < /dev/null > /dev/null 2>&1
+        sudo setsid -f ip netns exec of-srv python3 page.py 10.150.2.10 'intranet: welcome to the office' < /dev/null > /dev/null 2>&1
+        i=0; until [ "$(sudo ip netns exec of-srv ss -Hltun | wc -l)" -ge 2 ]; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        rm -f dns.py page.py zone
+        printf 'nameserver 10.150.2.53\n' > resolv.conf
+        printf '127.0.0.1 localhost\n10.150.1.40 printer.office.test printer\n10.150.2.9 intranet.office.test intranet\n' > hosts
+        printf 'passwd: files\ngroup: files\nhosts: files dns\n' > nsswitch.conf
+        cat > cl.sh <<'EOF'
+        # cl.sh COMMAND...: runs COMMAND in the namespace of-cl, as you, with this
+        # folder's resolv.conf, hosts and nsswitch.conf mounted over the ones in /etc
+        cd "$(dirname "$0")" || exit 1
+        exec sudo ip netns exec of-cl sh -c 'for f in resolv.conf hosts nsswitch.conf; do mount --bind $f /etc/$f; done; exec setpriv --reuid="$SUDO_UID" --regid="$SUDO_GID" --init-groups --reset-env "$@"' sh "$@"
+        EOF
+      checks:
+        - name: of-cl gets the page by name, its other names still resolve, and of-r1 is as it was
+          run: |
+            cd /home/learner/lab/network-troubleshooting/exam/office || exit 0
+            [ -z "$(sudo ip netns exec of-r1 nft list ruleset)" ] && [ "$(sudo ip -n of-r1 route | wc -l)" = 2 ] && w="of-r1 as it was" || w="of-r1 changed"
+            o=$(sudo ip netns exec of-cl sh -c 'for f in resolv.conf hosts nsswitch.conf; do mount --bind $f /etc/$f || exit 0; done; p=$(curl -s -m 12 http://intranet.office.test/ || echo "no page"); f=$(getent hosts files.office.test | cut -d " " -f 1); r=$(getent -s files hosts printer.office.test | cut -d " " -f 1); echo "$p; files ${f:-none}; printer ${r:-none}"')
+            echo "$o; $w"
+          expect: "intranet: welcome to the office; files 10.150.2.20; printer 10.150.1.40; of-r1 as it was"
+      solution: |
+        cd ~/lab/network-troubleshooting/exam/office
+        sed -i '/intranet\.office\.test/d' hosts
+        sudo ip -n of-srv route add default via 10.150.2.1
+
+    - id: p-slow-api
+      title: Two slow servers
+      goal: |
+        Three API servers answer the client `sa-cl` through the router `sa-r1`: `10.150.12.21` and `10.150.12.23` on `sa-a`, and `10.150.13.22` on `sa-b`. Users say that two of them are slow. One is slow because its program is; that program is not yours, so write its address to `~/lab/network-troubleshooting/exam/api/report.txt`, as the line `server ADDRESS`. The other is slow because of a queue on the way: take that queue away, leaving the other queues as they are.
+      hints:
+        - '`sudo ip netns exec sa-cl curl -s -o /dev/null -w ''%{time_connect} %{time_starttransfer}\n'' http://10.150.12.21/` times the handshake and the first byte. Try all three addresses.'
+        - 'A slow handshake is the way; a fast handshake and a slow first byte is the program. A queue delays what its machine sends: `sudo tc -n NAME qdisc show` for `sa-r1`, `sa-a` and `sa-b`.'
+        - '`sudo tc -n sa-b qdisc del dev eth0 root`, and `echo ''server 10.150.12.21'' > ~/lab/network-troubleshooting/exam/api/report.txt`.'
+      setup: |
+        for n in sa-cl sa-r1 sa-a sa-b; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        D=/home/learner/lab/network-troubleshooting/exam/api; mkdir -p $D; cd $D || exit 1; rm -f report.txt
+        for n in sa-cl sa-r1 sa-a sa-b; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1 net.ipv4.icmp_ratelimit=0; sudo ip -n $n link set lo up; done
+        sudo ip -n sa-cl link add eth0 type veth peer name eth0 netns sa-r1
+        sudo ip -n sa-r1 link add eth1 type veth peer name eth0 netns sa-a
+        sudo ip -n sa-r1 link add eth2 type veth peer name eth0 netns sa-b
+        sudo ip -n sa-cl addr add 10.150.11.2/24 dev eth0; sudo ip -n sa-r1 addr add 10.150.11.1/24 dev eth0
+        sudo ip -n sa-r1 addr add 10.150.12.1/24 dev eth1; sudo ip -n sa-r1 addr add 10.150.13.1/24 dev eth2
+        for a in 21 23; do sudo ip -n sa-a addr add 10.150.12.$a/24 dev eth0; done
+        sudo ip -n sa-b addr add 10.150.13.22/24 dev eth0
+        for l in sa-cl:eth0 sa-r1:eth0 sa-r1:eth1 sa-r1:eth2 sa-a:eth0 sa-b:eth0; do sudo ip -n ${l%:*} link set ${l#*:} up; done
+        sudo ip -n sa-cl route add default via 10.150.11.1
+        sudo ip -n sa-a route add default via 10.150.12.1; sudo ip -n sa-b route add default via 10.150.13.1
+        sudo ip netns exec sa-r1 sysctl -q -w net.ipv4.ip_forward=1
+        sudo tc -n sa-r1 qdisc add dev eth1 root sfq
+        sudo tc -n sa-r1 qdisc add dev eth2 root pfifo limit 1000
+        sudo tc -n sa-b qdisc add dev eth0 root netem delay 200ms
+        cat > page.py <<'EOF'
+        import sys, time
+        from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                time.sleep(float(sys.argv[2]))
+                data = b"ok\n"
+                self.send_response(200)
+                self.send_header("Content-Length", str(len(data)))
+                self.end_headers()
+                self.wfile.write(data)
+            def log_message(self, *args):
+                pass
+        ThreadingHTTPServer((sys.argv[1], 80), Handler).serve_forever()
+        EOF
+        for s in a:10.150.12.21:1.5 a:10.150.12.23:0 b:10.150.13.22:0; do h=${s%%:*}; r=${s#*:}; sudo setsid -f ip netns exec sa-$h python3 page.py ${r%:*} ${r#*:} < /dev/null > /dev/null 2>&1; done
+        i=0; until [ "$(sudo ip netns exec sa-a ss -Htln | wc -l)" -ge 2 ] && sudo ip netns exec sa-b ss -Htln | grep -q .; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        rm -f page.py
+      checks:
+        - name: report.txt names the slow program, 10.150.13.22 answers in under 20 ms, and sa-r1 keeps its queues
+          run: |
+            r=$(cat /home/learner/lab/network-troubleshooting/exam/api/report.txt 2>/dev/null | paste -sd , -)
+            p=$(sudo ip netns exec sa-cl ping -c 3 -i 0.2 -q 10.150.13.22 | awk -F / '/^rtt/ {print ($5 < 20 ? "fast" : "slow")}')
+            a=$(sudo tc -n sa-r1 qdisc show dev eth1 | awk 'NR == 1 {print $2}'); b=$(sudo tc -n sa-r1 qdisc show dev eth2 | awk 'NR == 1 {print $2}')
+            echo "report: ${r:-none}; 10.150.13.22 ${p:-unreachable}; sa-r1 $a $b"
+          expect: "report: server 10.150.12.21; 10.150.13.22 fast; sa-r1 sfq pfifo"
+      solution: |
+        for a in 10.150.12.21 10.150.12.23 10.150.13.22; do sudo ip netns exec sa-cl curl -s -o /dev/null -w "$a %{time_connect} %{time_starttransfer}\n" http://$a/; done
+        for n in sa-r1 sa-a sa-b; do echo "== $n"; sudo tc -n $n qdisc show | grep -v noqueue; done
+        sudo tc -n sa-b qdisc del dev eth0 root
+        echo 'server 10.150.12.21' > ~/lab/network-troubleshooting/exam/api/report.txt
+
+    - id: p-reports
+      title: Reports that never arrive
+      goal: |
+        An agent on `ag-cl` sends a report over UDP every half second to a collector on `ag-col`, behind the router `ag-r1`, and the collector has received none. The agent's settings are not yours to read or change. Find where the reports are lost, and let them through by taking away the one firewall rule that stops them, keeping every other rule of `ag-r1` and `ag-col` as it is. The collector writes the last report it got to `~/lab/network-troubleshooting/exam/reports/last.txt`.
+      hints:
+        - '`sudo ip netns exec ag-cl tcpdump -n -i eth0 -c 3 udp` shows where the agent sends its reports.'
+        - 'On `ag-r1`, `tcpdump -n -i any` shows each packet on each interface it crosses: a report that comes `In` on `eth0` and never goes `Out` on `eth1` stops in the router.'
+        - '`sudo ip netns exec ag-r1 nft -a list ruleset` lists the rules with their handles, and `sudo ip netns exec ag-r1 nft delete rule inet filter forward handle N` deletes one.'
+      setup: |
+        for n in ag-cl ag-r1 ag-col; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        D=/home/learner/lab/network-troubleshooting/exam/reports; mkdir -p $D; cd $D || exit 1; rm -f last.txt
+        for n in ag-cl ag-r1 ag-col; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ag-cl link add eth0 type veth peer name eth0 netns ag-r1
+        sudo ip -n ag-r1 link add eth1 type veth peer name eth0 netns ag-col
+        sudo ip -n ag-cl addr add 10.150.21.2/24 dev eth0; sudo ip -n ag-r1 addr add 10.150.21.1/24 dev eth0
+        sudo ip -n ag-r1 addr add 10.150.22.1/24 dev eth1; sudo ip -n ag-col addr add 10.150.22.30/24 dev eth0
+        for l in ag-cl:eth0 ag-r1:eth0 ag-r1:eth1 ag-col:eth0; do sudo ip -n ${l%:*} link set ${l#*:} up; done
+        sudo ip -n ag-cl route add default via 10.150.21.1; sudo ip -n ag-col route add default via 10.150.22.1
+        sudo ip netns exec ag-r1 sysctl -q -w net.ipv4.ip_forward=1
+        echo 'table inet filter { chain forward { type filter hook forward priority 0; tcp dport 23 drop; udp dport 161 drop; udp dport 6000-6999 drop; }; }' | sudo ip netns exec ag-r1 nft -f -
+        echo 'table inet guard { chain input { type filter hook input priority 0; udp dport 514 drop; tcp dport 8000-8999 drop; }; }' | sudo ip netns exec ag-col nft -f -
+        cat > collector.py <<'EOF'
+        import socket
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.bind(("10.150.22.30", 6514))
+        while True:
+            data, peer = s.recvfrom(1024)
+            with open("/home/learner/lab/network-troubleshooting/exam/reports/last.txt", "w") as f:
+                f.write("from %s: %s" % (peer[0], data.decode(errors="replace")))
+        EOF
+        cat > agent.py <<'EOF'
+        import socket, time
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        while True:
+            s.sendto(b"agent ag-cl: disk 71%\n", ("10.150.22.30", 6514))
+            time.sleep(0.5)
+        EOF
+        sudo setsid -f ip netns exec ag-col python3 collector.py < /dev/null > /dev/null 2>&1
+        sudo setsid -f ip netns exec ag-cl python3 agent.py < /dev/null > /dev/null 2>&1
+        i=0; until sudo ip netns exec ag-col ss -Hlun | grep -q ':6514 ' && sudo ip netns exec ag-cl ss -Huan | grep -q .; do i=$((i + 1)); [ $i -gt 50 ] && break; sleep 0.1; done
+        rm -f collector.py agent.py
+      checks:
+        - name: the agent's reports reach the collector, and both firewalls keep their other rules
+          run: |
+            f=/home/learner/lab/network-troubleshooting/exam/reports/last.txt
+            i=0; until grep -q '^from 10.150.21.2: agent ag-cl' $f 2>/dev/null; do i=$((i + 1)); [ $i -gt 40 ] && break; sleep 0.1; done
+            grep -q '^from 10.150.21.2: agent ag-cl' $f 2>/dev/null && a="arrive" || a="do not arrive"
+            k=$(sudo ip netns exec ag-r1 nft list ruleset 2>/dev/null | grep -cE 'tcp dport 23 drop|udp dport 161 drop')
+            c=$(sudo ip netns exec ag-col nft list ruleset 2>/dev/null | grep -cE 'udp dport 514 drop|tcp dport 8000-8999 drop')
+            echo "reports $a; ag-r1 keeps $k of 2 rules, ag-col $c of 2"
+          expect: "reports arrive; ag-r1 keeps 2 of 2 rules, ag-col 2 of 2"
+      solution: |
+        sudo ip netns exec ag-cl timeout 5 tcpdump -n -i eth0 -c 3 udp
+        sudo ip netns exec ag-r1 timeout 5 tcpdump -n -i any -c 4 udp
+        h=$(sudo ip netns exec ag-r1 nft -a list chain inet filter forward | awk '/6000-6999/ {print $NF}')
+        sudo ip netns exec ag-r1 nft delete rule inet filter forward handle $h

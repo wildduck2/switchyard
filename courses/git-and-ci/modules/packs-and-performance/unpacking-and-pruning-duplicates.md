@@ -453,16 +453,12 @@ solution: |
 id: unpack-size-field
 question: "`git count-objects -v` reports `size: 156` loose and `size-pack: 5` for the same thirty-nine objects. Why the difference?"
 options:
-  - id: a
-    text: "Each loose object takes a whole filesystem block and is compressed alone, while the pack shares one file and uses deltas"
+  - text: "Each loose object takes a whole filesystem block and is compressed alone, while the pack shares one file and uses deltas"
     correct: true
-  - id: b
-    text: "Loose objects are stored uncompressed; packing compresses them"
-  - id: c
-    text: "`size` counts the objects twice because they are also in the pack"
-  - id: d
-    text: "`size-pack` excludes the index, which holds most of the data"
-explanation: |
+  - text: "Loose objects are stored uncompressed; packing compresses them"
+  - text: "`size` counts the objects twice because they are also in the pack"
+  - text: "`size-pack` excludes the index, which holds most of the data"
+explain: |
   Both fields are disk usage in kibibytes. Thirty-nine files at a four-kibibyte block each is a hundred and fifty-six, whatever the objects actually hold; the pack puts all thirty-nine in one file and deltifies ten of them. Loose objects are zlib-compressed too — the difference is per-file overhead and the absence of deltas, not the absence of compression.
 ```
 
@@ -470,16 +466,12 @@ explanation: |
 id: unpack-prune-packable
 question: "What does the `prune-packable` field of `git count-objects -v` count?"
 options:
-  - id: a
-    text: "Loose objects that also exist in a pack, and can therefore be deleted safely"
+  - text: "Loose objects that also exist in a pack, and can therefore be deleted safely"
     correct: true
-  - id: b
-    text: "Objects that no ref reaches, and that `git prune` would remove"
-  - id: c
-    text: "Objects in packs that are no longer reachable and could be dropped on the next repack"
-  - id: d
-    text: "Loose objects old enough to pass the two-week expiry window"
-explanation: |
+  - text: "Objects that no ref reaches, and that `git prune` would remove"
+  - text: "Objects in packs that are no longer reachable and could be dropped on the next repack"
+  - text: "Loose objects old enough to pass the two-week expiry window"
+explain: |
   It is the overlap between the loose store and the packs, which is exactly what `git prune-packed` removes. Unreachability is a different question with a different command — `git prune` — and a different risk profile, because removing the only copy of an object is not the same as removing the second one.
 ```
 
@@ -487,16 +479,12 @@ explanation: |
 id: unpack-survivor
 question: "You write a blob with `git hash-object -w`, reference it from nothing, then run `git prune-packed` and `git repack -ad`. What happens to it?"
 options:
-  - id: a
-    text: "It stays loose: nothing in a pack duplicates it, and repacking only packs what the refs reach"
+  - text: "It stays loose: nothing in a pack duplicates it, and repacking only packs what the refs reach"
     correct: true
-  - id: b
-    text: "`git prune-packed` removes it, since no ref needs it"
-  - id: c
-    text: "`git repack -ad` packs it and then deletes the loose copy"
-  - id: d
-    text: "It is moved into a cruft pack with its creation time recorded"
-explanation: |
+  - text: "`git prune-packed` removes it, since no ref needs it"
+  - text: "`git repack -ad` packs it and then deletes the loose copy"
+  - text: "It is moved into a cruft pack with its creation time recorded"
+explain: |
   `prune-packed` deletes only objects that exist in a pack as well, and this one does not. `repack -a` packs objects reachable from the refs, and nothing reaches this blob, so it is not a candidate; `-d` then finds nothing redundant. Removing it takes `git prune`, which has an expiry window precisely because unreachable-and-recent is what an in-progress operation looks like.
 ```
 
@@ -504,15 +492,11 @@ explanation: |
 id: unpack-who-prunes
 question: "When does `git prune-packed` normally run?"
 options:
-  - id: a
-    text: "As part of `git repack -d`, which `git gc` runs"
+  - text: "As part of `git repack -d`, which `git gc` runs"
     correct: true
-  - id: b
-    text: "On every commit, to keep the loose store small"
-  - id: c
-    text: "Never automatically — it must always be run by hand"
-  - id: d
-    text: "Whenever a fetch installs a new pack"
-explanation: |
+  - text: "On every commit, to keep the loose store small"
+  - text: "Never automatically — it must always be run by hand"
+  - text: "Whenever a fetch installs a new pack"
+explain: |
   `git repack -d` removes the packs its new pack made redundant and runs `git prune-packed` to remove the loose copies as well, so the ordinary maintenance path cleans up after itself. Typing it by hand is for the two cases the automatic path misses: a repack that was interrupted between the two steps, and a `git unpack-objects` you want to undo.
 ```

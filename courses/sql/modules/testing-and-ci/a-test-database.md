@@ -160,7 +160,7 @@ question: "Why does a test suite need a fresh database for each run rather than 
 options:
   - text: "A run that inherits the rows a previous run left behind cannot be trusted, because its results depend on that leftover state."
     correct: true
-    explain: "The point of a fresh database is a known starting state; a run that reads another run's rows has results that depend on history, not on what the test set up."
+    why: "The point of a fresh database is a known starting state; a run that reads another run's rows has results that depend on history, not on what the test set up."
   - text: "PostgreSQL refuses to run two test suites against the same database."
     why: "Nothing in the server forbids it; the problem is that shared state makes the results unreliable, not that the server blocks it."
   - text: "A reused database loses its schema between runs."
@@ -175,7 +175,7 @@ question: "What makes the from-scratch approach slow for a large project?"
 options:
   - text: "Every build replays every migration, and a long migration history is replayed in full for each database created."
     correct: true
-    explain: "The migrations always produce the same schema, so replaying hundreds of them for every test database recomputes the same result over and over."
+    why: "The migrations always produce the same schema, so replaying hundreds of them for every test database recomputes the same result over and over."
   - text: "CREATE DATABASE is a slow statement on its own."
     why: "The single CREATE DATABASE is cheap; the cost is the migrations replayed after it, once per database."
   - text: "The migrations are recompiled each time they run."
@@ -190,7 +190,7 @@ question: "What is the key idea of a template database?"
 options:
   - text: "Run the migrations once into one database, keep it, and copy it for each test database instead of replaying the migrations."
     correct: true
-    explain: "The waste was replaying the migrations, so the fix is to replay them a single time into a template and make every test database a copy of it."
+    why: "The waste was replaying the migrations, so the fix is to replay them a single time into a template and make every test database a copy of it."
   - text: "Keep a SQL file of the schema and run it faster than the migrations."
     why: "A schema file is still replayed per database; the template avoids replay entirely by copying an already-built database."
   - text: "Mark one database read-only so tests cannot change it."
@@ -205,7 +205,7 @@ question: "What does CREATE DATABASE t1 TEMPLATE tmpl actually do?"
 options:
   - text: "It copies the template's files on disk block for block into the new database, so the new database is the template's exact contents with no migrations replayed."
     correct: true
-    explain: "The copy is a block-for-block duplicate of the template's files; the migrations ran once, when the template was built, and the copy inherits their result."
+    why: "The copy is a block-for-block duplicate of the template's files; the migrations ran once, when the template was built, and the copy inherits their result."
   - text: "It records a reference to the template and shares its storage until the first write."
     why: "There is no copy-on-write sharing here; the new database gets its own full copy of the files immediately."
   - text: "It re-runs the migrations but skips the ones already applied to the template."
@@ -220,7 +220,7 @@ question: "The plain CREATE DATABASE t1, with no TEMPLATE clause, still copies s
 options:
   - text: "The built-in template1 database, which is why a new database already has the system catalogs and template1's extensions."
     correct: true
-    explain: "Every database is created from a template, and the default is template1; naming your own template points the same machinery at a database that already carries your schema."
+    why: "Every database is created from a template, and the default is template1; naming your own template points the same machinery at a database that already carries your schema."
   - text: "Nothing: a plain CREATE DATABASE builds an empty database from scratch."
     why: "It is not built from nothing; it is copied from template1, which is why a fresh database already has the catalogs."
   - text: "The postgres maintenance database."
@@ -235,7 +235,7 @@ question: "Why count statements rather than measure wall-clock time to show what
 options:
   - text: "Wall-clock time on a shared machine reflects the machine as much as the method, while the statement count is exact and reproducible."
     correct: true
-    explain: "The saving is the migration replays avoided, which is a count of databases times migrations; that number is reproducible, a stopwatch on a busy host is not."
+    why: "The saving is the migration replays avoided, which is a count of databases times migrations; that number is reproducible, a stopwatch on a busy host is not."
   - text: "Wall-clock time is always longer for the template approach."
     why: "The template approach is faster in practice; the reason to count is reproducibility, not that timing favours one side."
   - text: "PostgreSQL does not record how long a statement takes."
@@ -250,7 +250,7 @@ question: "CREATE DATABASE ... TEMPLATE fails with 55006 (ObjectInUse). What cau
 options:
   - text: "Another session is connected to the template, and the copy refuses to read a source that might change under it."
     correct: true
-    explain: "The copy reads the template's files and needs them to hold still, so one open connection, a forgotten psql or a pooler, makes every copy fail until it is closed."
+    why: "The copy reads the template's files and needs them to hold still, so one open connection, a forgotten psql or a pooler, makes every copy fail until it is closed."
   - text: "The template is larger than the free disk space."
     why: "A disk-space failure is a different error; 55006 is specifically about the source being in use by another session."
   - text: "The new database name is already taken."
@@ -265,7 +265,7 @@ question: "What does setting datistemplate = true on a database do?"
 options:
   - text: "It lets a non-owner use the database as a template and protects it from DROP until the flag is cleared."
     correct: true
-    explain: "The flag marks a database as a template: a non-owner may copy it, and DROP DATABASE refuses it with 42809 until the flag is cleared, so it is not dropped by accident."
+    why: "The flag marks a database as a template: a non-owner may copy it, and DROP DATABASE refuses it with 42809 until the flag is cleared, so it is not dropped by accident."
   - text: "It makes the database read-only for every user."
     why: "The flag does not make the database read-only; it governs who may copy it and protects it from DROP."
   - text: "It is required before any database can be used as a template."
@@ -280,7 +280,7 @@ question: "A suite runs its test files in parallel. How do the runs each get a f
 options:
   - text: "Each run copies the one template into a database with its own name, so the copies are independent and never share state."
     correct: true
-    explain: "One template, many copies: each run gets a private database to read, write and drop, and a fresh name per run also avoids the terminate-and-drop dance of a shared database."
+    why: "One template, many copies: each run gets a private database to read, write and drop, and a fresh name per run also avoids the terminate-and-drop dance of a shared database."
   - text: "The runs take turns using one database, serialized by a lock."
     why: "Serializing defeats the parallelism; the point is a separate database per run so they need not take turns."
   - text: "They all connect to the template and roll back at the end."
@@ -301,7 +301,6 @@ The copy reads the template's files, so it needs them to hold still: a `CREATE D
 id: td-t1
 title: "Build from scratch, build from a template"
 folder: /home/learner/lab/td-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/td-t1
@@ -389,7 +388,6 @@ checks:
 id: td-t2
 title: "The copy is exact, and protected"
 folder: /home/learner/lab/td-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/td-t2
@@ -478,7 +476,6 @@ checks:
 id: td-t3
 title: "A clean database per run"
 folder: /home/learner/lab/td-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/td-t3

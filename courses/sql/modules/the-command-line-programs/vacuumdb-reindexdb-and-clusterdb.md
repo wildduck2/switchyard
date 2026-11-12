@@ -1040,7 +1040,7 @@ question: A single-table vacuumdb run under the echo option prints two maintenan
 options:
   - text: A statement that updates the database-wide statistics, which every per-table statement was told to skip
     correct: true
-    explain: Each per-table statement carries the clause that skips the database statistics, and one final statement updates them once for the whole run, which is cheaper than doing it per table.
+    why: Each per-table statement carries the clause that skips the database statistics, and one final statement updates them once for the whole run, which is cheaper than doing it per table.
   - text: A repeat of the same vacuum, because the program vacuums the toast table separately
     why: A vacuum of a table takes its toast table with it, in the same statement, unless the option that skips the toast table says otherwise.
   - text: A commit, because the program wraps the run in a transaction
@@ -1054,7 +1054,7 @@ question: Both analyze options are given on the same command line. What does the
 options:
   - text: An analyze on its own, because the analyze-only option wins
     correct: true
-    explain: The option that does less wins, so a command line carrying both sends the bare analyze and no vacuum at all, which is a surprise if the intention was to vacuum.
+    why: The option that does less wins, so a command line carrying both sends the bare analyze and no vacuum at all, which is a surprise if the intention was to vacuum.
   - text: A vacuum with the analyze clause, because the earlier option wins
     why: The order the options were typed in does not come into it. The analyze-only option takes precedence whichever way round they are given.
   - text: An error, because the two options contradict each other
@@ -1068,7 +1068,7 @@ question: A nightly job runs vacuumdb with the option that analyzes only relatio
 options:
   - text: Those tables are empty, so an analyze of them writes no statistics rows and they are missing statistics for ever
     correct: true
-    explain: The option looks for relations the planner has nothing for, and an empty table produces nothing to find, so it qualifies on every run no matter how often it is analyzed.
+    why: The option looks for relations the planner has nothing for, and an empty table produces nothing to find, so it qualifies on every run no matter how often it is analyzed.
   - text: The analyze is failing silently on those two tables
     why: A failure would print the server's error, and for an analyze under vacuumdb it would be a warning or would stop the run, not silence.
   - text: Autovacuum is removing the statistics between runs
@@ -1082,7 +1082,7 @@ question: What is the difference between the jobs option and the parallel option
 options:
   - text: Jobs is how many connections the program opens; parallel is how many workers the server uses inside one statement
     correct: true
-    explain: Jobs hands the table list out between that many connections, so it competes with the connection limit, while parallel becomes a clause of the vacuum and competes with the server's worker pool.
+    why: Jobs hands the table list out between that many connections, so it competes with the connection limit, while parallel becomes a clause of the vacuum and competes with the server's worker pool.
   - text: Jobs is for vacuumdb and parallel is for reindexdb
     why: Jobs exists in vacuumdb and reindexdb; parallel is a vacuum clause and belongs to vacuumdb alone.
   - text: Jobs runs the databases in parallel and parallel runs the tables in parallel
@@ -1096,7 +1096,7 @@ question: A table had half its rows deleted. A plain vacuumdb run reports a thou
 options:
   - text: A plain vacuum makes the space inside the pages reusable by that table and does not give pages back to the filesystem
     correct: true
-    explain: That is the division this whole lesson rests on, since the space is free for new rows in the same table and only the full form writes a new file and returns the difference to the filesystem.
+    why: That is the division this whole lesson rests on, since the space is free for new rows in the same table and only the full form writes a new file and returns the difference to the filesystem.
   - text: The vacuum has not finished; the file shrinks when the next checkpoint runs
     why: Nothing later shrinks the file. The report is the end of the operation, and a second run reports the same thing.
   - text: The pages are not removed because the deleted rows are still visible to an open transaction
@@ -1110,7 +1110,7 @@ question: A maintenance script runs as a role that owns some of a database and n
 options:
   - text: vacuumdb warns per table and exits zero, while reindexdb and clusterdb stop at the first refusal with a status of one
     correct: true
-    explain: The three programs genuinely disagree, and it decides what a nightly script does, since the vacuum gets through most of the database while the reindex stops and leaves the rest untouched.
+    why: The three programs genuinely disagree, and it decides what a nightly script does, since the vacuum gets through most of the database while the reindex stops and leaves the rest untouched.
   - text: All three warn and carry on, because they are built from the same code
     why: They share the connection code, not the error handling. Only vacuumdb turns a refusal into a warning.
   - text: All three stop at the first refusal
@@ -1124,7 +1124,7 @@ question: A vacuum meets a table locked by somebody else. What is the difference
 options:
   - text: The skip option warns, leaves the table and carries on with a status of zero; a lock timeout cancels the statement and the run stops with a status of one
     correct: true
-    explain: They are not two spellings of the same caution. One is per table and survivable, the other ends the whole run, so a maintenance window usually wants the first.
+    why: They are not two spellings of the same caution. One is per table and survivable, the other ends the whole run, so a maintenance window usually wants the first.
   - text: Both skip the table and carry on; the timeout only changes how long it waits first
     why: The cancelled statement is an error from the server, and an error other than a privilege refusal stops a vacuumdb run.
   - text: The skip option waits for the lock for the length of the timeout, then skips
@@ -1138,7 +1138,7 @@ question: What does a clusterdb run with no table named do on a database where n
 options:
   - text: It sends one bare cluster statement, which does nothing, and exits zero
     correct: true
-    explain: The statement with no argument means every table that has a clustered index, so on a database where no table names one it is a successful statement that touches nothing.
+    why: The statement with no argument means every table that has a clustered index, so on a database where no table names one it is a successful statement that touches nothing.
   - text: It refuses, because there is nothing to cluster
     why: Nothing refuses it. The server has a form of the statement that means the whole database, and an empty set of tables is not an error.
   - text: It clusters every table by its primary key
@@ -1152,7 +1152,7 @@ question: A script calls mysqlcheck with the repair option against an InnoDB tab
 options:
   - text: That the repair succeeded, because a note saying the engine does not support repair still exits zero
     correct: true
-    explain: The output carries the note and the status carries nothing, which is the same shape of trap as the MySQL health check in the previous lesson, where the text and the status say different things.
+    why: The output carries the note and the status carries nothing, which is the same shape of trap as the MySQL health check in the previous lesson, where the text and the status say different things.
   - text: That the repair failed, because the status is one
     why: The status is zero. Nothing about this counts as a failure to the program.
   - text: Nothing, because the program refuses the option for that engine before connecting
@@ -1164,7 +1164,6 @@ options:
 id: md-sends
 title: What the three programs send
 folder: /home/learner/lab/md-sends
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/md-sends
   rm -f /home/learner/lab/md-sends/one.txt /home/learner/lab/md-sends/clauses.txt /home/learner/lab/md-sends/scope.txt /home/learner/lab/md-sends/other.txt
@@ -1243,7 +1242,6 @@ checks:
 id: md-choose
 title: Choosing, jobs and refusals
 folder: /home/learner/lab/md-choose
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/md-choose
   rm -f /home/learner/lab/md-choose/missing.txt /home/learner/lab/md-choose/jobs.txt /home/learner/lab/md-choose/priv.txt /home/learner/lab/md-choose/refuse.txt
@@ -1331,7 +1329,6 @@ checks:
 id: md-engines
 title: Size, a lock and two other engines
 folder: /home/learner/lab/md-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/md-engines
   rm -f /home/learner/lab/md-engines/size.txt /home/learner/lab/md-engines/lock.txt /home/learner/lab/md-engines/mysql.txt /home/learner/lab/md-engines/sqlite.txt

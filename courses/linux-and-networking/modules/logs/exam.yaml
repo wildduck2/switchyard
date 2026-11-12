@@ -1,0 +1,505 @@
+id: logs-exam
+title: "[[logs]] exam: Logs"
+intro: |
+  The practical part asks you to find a service's errors in the journal, to give a program's messages a file of their own that rotates every day, and to find the names an intruder tried over SSH, end their session and keep them out.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-tj-p-err
+    question: '`journalctl -p err` lists which messages?'
+    options:
+      - text: 'Those of priority `err` and every priority worse: `crit`, `alert` and `emerg`'
+        correct: true
+      - 'Those of priority `err` only'
+      - 'Those of priority `err` and every priority less urgent, down to `debug`'
+      - 'Those that a unit wrote to its standard error'
+    explain: '`-p` takes a level and everything more urgent. `-p err..err` is the one level, and a range such as `-p warning..err` the levels between.'
+
+  - id: e-tj-unit-cmd
+    kind: command
+    question: 'Show the messages of `cron.service`, from this boot only.'
+    accept:
+      - 'journalctl -b -u cron'
+      - 'journalctl -u cron -b'
+    pattern: '^(sudo )?journalctl(?=.* (-b|--boot)( 0)?( |$))(?=.* (-u ?|--unit[= ])cron(\.service)?( |$))( (-b|--boot)( 0)?| (-u ?|--unit[= ])cron(\.service)?)+$'
+    explain: '`-u` takes a unit, with or without `.service`, and `-b` alone is this boot. `-b -1` would be the one before.'
+
+  - id: e-tj-denied
+    question: 'As a user, `journalctl` prints `No journal files were opened due to insufficient permissions`. What does that say?'
+    options:
+      - text: 'Nothing was read: this user may not read the journal, and `sudo` or the group `systemd-journal` lets them'
+        correct: true
+      - 'The journal is empty, as nothing has been logged since the boot'
+      - 'journald is not running, and must be started first'
+      - 'The journal files are damaged, and `journalctl --verify` names them'
+    explain: 'A user reads their own messages at most. The system journal needs root, or `systemd-journal` or `adm`, joined with `usermod -aG` and a new login.'
+
+  - id: e-tj-follow-cmd
+    kind: command
+    question: 'Follow, as they come, the messages that `logger -t shop` writes.'
+    accept:
+      - 'journalctl -f -t shop'
+      - 'journalctl -t shop -f'
+    pattern: '^(sudo )?journalctl(?=.* (-f|--follow)( |$))(?=.* (-t ?|--identifier[= ])shop( |$))( (-f|--follow)| (-t ?|--identifier[= ])shop)+$'
+    explain: '`-t` is the tag, `SYSLOG_IDENTIFIER=`, which `logger -t` sets. `-f` prints the newest lines, then each new one, until `Ctrl-C`.'
+
+  - id: e-tj-case
+    question: '`journalctl -g Timeout` misses a line that says `timeout reached`. Why?'
+    options:
+      - text: 'A capital letter in the pattern makes the search exact about case'
+        correct: true
+      - '`-g` matches whole words only'
+      - '`-g` searches the field names, not the messages'
+      - 'The line is older than the current boot, and `-g` reads this boot only'
+    explain: 'With no capital, `-g` ignores case; with one, it is exact. `--case-sensitive=false` ignores it either way.'
+
+  - id: e-tj-plus
+    question: 'Which messages does `journalctl _COMM=cron + SYSLOG_IDENTIFIER=shop PRIORITY=3` list?'
+    options:
+      - text: 'Every message of the program `cron`, and the messages tagged `shop` of priority `err`'
+        correct: true
+      - 'The messages of `cron` and of `shop`, all of priority `err`'
+      - 'The messages of `cron` that also have the tag `shop` and priority `err`'
+      - 'None: a message cannot have two of those fields'
+    explain: 'Terms side by side must all match; `+` starts another group, and a message that matches either group is listed. `PRIORITY=3` belongs to the second.'
+
+  - id: e-js-auto
+    question: '`Storage=auto` is set, and `/var/log/journal` does not exist. Where does the journal go?'
+    options:
+      - text: 'In memory, in `/run/log/journal`, and it is gone at the next boot'
+        correct: true
+      - 'journald makes `/var/log/journal` and writes there'
+      - 'Nowhere: journald passes the messages on to rsyslog only'
+      - 'In `/var/log/syslog`'
+    explain: '`auto` writes to the disk only if the folder exists. `persistent` makes it, and `volatile` keeps the journal in memory however it is.'
+
+  - id: e-js-dropin
+    question: 'You set `SystemMaxUse=1G` in `/etc/systemd/journald.conf` and restart journald, and it still says `max 50M`. What is the likely reason?'
+    options:
+      - text: 'A file in `journald.conf.d` sets `SystemMaxUse=` too, and is read later, so it wins'
+        correct: true
+      - '`SystemMaxUse=` takes effect only after a reboot'
+      - 'The value must be in bytes, `1073741824`'
+      - 'journald reads only `/usr/lib/systemd/journald.conf`'
+    explain: 'Drop-ins are read after the main file. `systemd-analyze cat-config systemd/journald.conf` prints every file in the order they are read.'
+
+  - id: e-js-vacuum-cmd
+    kind: command
+    question: 'Delete the oldest archived journal files until the journal on the disk uses less than 500M.'
+    accept:
+      - 'sudo journalctl --vacuum-size=500M'
+    pattern: '^sudo journalctl --vacuum-size[= ]500M$'
+    explain: '`--vacuum-time=2weeks` deletes by age, and `--vacuum-files=` by count. A file journald writes now is not archived, and stays.'
+
+  - id: e-js-rotate
+    question: 'After `journalctl --vacuum-size=100M` the journal still uses 180M. Why?'
+    options:
+      - text: 'A vacuum deletes archived files only, and most of it is in the files journald still writes; `--rotate` archives them first'
+        correct: true
+      - 'The vacuum works in the background, and the space comes back later'
+      - '`--vacuum-size=` counts compressed bytes only'
+      - 'The limit must be given in `journald.conf` before a vacuum can use it'
+    explain: '`journalctl --rotate --vacuum-size=100M` does both in one command.'
+
+  - id: e-js-rescue-cmd
+    kind: command
+    question: 'A server that no longer boots has its disk mounted at `/mnt`. Show the messages of its `ssh` unit, from its own journal.'
+    accept:
+      - 'journalctl -D /mnt/var/log/journal -u ssh'
+      - 'journalctl --root=/mnt -u ssh'
+    pattern: '^(sudo )?journalctl(?=.* ((-D ?|--directory[= ])/mnt/var/log/journal/?|--root[= ]/mnt/?)( |$))(?=.* (-u ?|--unit[= ])ssh(\.service)?( |$))( (-D ?|--directory[= ])/mnt/var/log/journal/?| --root[= ]/mnt/?| (-u ?|--unit[= ])ssh(\.service)?)+$'
+    explain: '`-D` reads the journal files in a folder, and `--root=` finds them under another root. With neither, `journalctl` reads this machine''s journal.'
+
+  - id: e-js-maxlevel
+    question: 'What does `MaxLevelStore=warning` in `journald.conf` do?'
+    options:
+      - text: 'journald stores messages of priority `warning` and worse, and the `notice`, `info` and `debug` ones are not kept'
+        correct: true
+      - 'journald stores only messages of priority `warning`'
+      - 'journald warns when the journal reaches its size limit'
+      - 'journald keeps `warning` and worse for longer than the rest'
+    explain: 'It saves space, and loses the ordinary messages that would explain a problem. A size limit keeps them all while there is room.'
+
+  - id: e-sr-facility
+    question: 'In `logger -p local3.err "batch failed"`, what are `local3` and `err`?'
+    options:
+      - text: '`local3` is the facility, one of eight left to each site, and `err` the priority'
+        correct: true
+      - '`local3` is the host, and `err` the file the message goes to'
+      - '`local3` is the priority, and `err` the facility'
+      - '`local3` is the tag, and `err` the unit'
+    explain: 'A syslog message carries both: the facility says what kind of program sent it, the priority how urgent it is. rsyslog''s selectors are `FACILITY.PRIORITY`.'
+
+  - id: e-sr-stop
+    question: '`/etc/rsyslog.d/30-batch.conf` has `local3.* /var/log/batch.log`, then `& stop`. What does `& stop` do?'
+    options:
+      - text: 'It ends the way of `local3` messages through the rules, so the rules of `50-default.conf` do not write them to `syslog` as well'
+        correct: true
+      - 'It stops rsyslog when `batch.log` cannot be written'
+      - 'It stops `batch.log` from growing past its size limit'
+      - 'It sends a `stop` to the program that wrote the message'
+    explain: '`&` repeats the selector before it. With no `stop`, the message goes on and reaches every rule that matches it.'
+
+  - id: e-sr-check-cmd
+    kind: command
+    question: 'Check all of rsyslog''s configuration for errors, without restarting it.'
+    accept:
+      - 'sudo rsyslogd -N1'
+    pattern: '^sudo rsyslogd -N ?1$'
+    explain: 'rsyslog leaves out a line it cannot read, and says so only in the journal. `-N1` reads the files and reports, and its status is not 0 for an error.'
+
+  - id: e-sr-enable-cmd
+    kind: command
+    question: 'On Ubuntu 26.04 rsyslog is installed and disabled. Make it run now, and at every boot, with one command.'
+    accept:
+      - 'sudo systemctl enable --now rsyslog'
+    pattern: '^sudo systemctl (enable --now|--now enable) rsyslog(\.service)?$'
+    explain: 'A `start` alone is not enough: `syslog.socket`, through which journald passes the messages, wants `syslog.service`, the link that `enable` makes.'
+
+  - id: e-sr-exact
+    question: 'Which selector matches the messages of priority `err` and no other priority?'
+    options:
+      - text: '`*.=err`'
+        correct: true
+      - '`*.err`'
+      - '`*.!err`'
+      - '`err.*`'
+    explain: '`*.err` is `err` and worse, `*.!err` every priority less urgent than `err`, and `err.*` would be a facility called `err`.'
+
+  - id: e-sr-order
+    question: '`/etc/rsyslog.d/60-app.conf` has `local4.* /var/log/app.log`, then `& stop`, and `local4` messages still reach `/var/log/syslog`. Why?'
+    options:
+      - text: 'The files run in the order of their names, and `50-default.conf` writes `syslog` before `60-app.conf` stops them'
+        correct: true
+      - '`stop` works only with the old `FACILITY.PRIORITY` selectors'
+      - 'rsyslog reads `/var/log/syslog` back and copies it to every file'
+      - '`local4` is kept for the kernel'
+    explain: 'A rule that stops messages before the usual files must come before them: `30-app.conf`. `rsyslogd -N1` says nothing of this, as both files are right.'
+
+  - id: e-tk-restrict
+    question: 'As a user, `dmesg` prints `dmesg: read kernel buffer failed: Operation not permitted`. What does that say?'
+    options:
+      - text: '`kernel.dmesg_restrict` is 1, and only root, or a program with `CAP_SYSLOG`, may read the ring buffer: `sudo dmesg`'
+        correct: true
+      - 'The ring buffer is empty since the boot'
+      - 'The kernel was started without a log'
+      - 'Another user has the ring buffer open'
+    explain: 'The kernel''s messages can show addresses and devices, so Ubuntu keeps them from users. The journal''s copy, `journalctl -k`, follows the journal''s own rights.'
+
+  - id: e-tk-lastboot-cmd
+    kind: command
+    question: 'The machine crashed and was started again. Show the kernel''s messages from the boot before this one.'
+    accept:
+      - 'journalctl -k -b -1'
+      - 'sudo journalctl -k -b -1'
+    pattern: '^(sudo )?journalctl(?=.* (-k|--dmesg)( |$))(?=.* (-b ?-1|--boot[= ]-1)( |$))( (-k|--dmesg)| (-b ?-1|--boot[= ]-1))+$'
+    explain: 'The ring buffer starts empty at every boot, so `dmesg` has only this one. The journal keeps the kernel''s messages of earlier boots, when it is on the disk.'
+
+  - id: e-tk-oom
+    question: 'The kernel''s log has `python3 invoked oom-killer`, and a few lines later `Killed process 4242 (java)`. Which process was killed?'
+    options:
+      - text: '`java`, process 4242: python3 only asked for the memory that was not there'
+        correct: true
+      - '`python3`, which the first line names'
+      - 'Both, as one asked and the other had the memory'
+      - 'Neither: those lines are a warning, and the kill comes later'
+    explain: 'The OOM killer picks the process that frees the most, by its `oom_score`, which is often not the one that asked.'
+
+  - id: e-tk-time
+    question: 'On a laptop that slept for an hour, `dmesg -T` shows a line an hour before it happened. Why?'
+    options:
+      - text: '`-T` adds the seconds since boot to the boot''s time, and those seconds do not count the sleep; `journalctl -k` has the real time'
+        correct: true
+      - 'The kernel writes its messages in UTC, and `-T` ignores the time zone'
+      - 'The ring buffer was cleared while the laptop slept'
+      - '`-T` shows the time each line was read, not written'
+    explain: 'Each line in the ring buffer has its seconds since boot, the clock that stops in a sleep. journald writes the wall-clock time as it receives each line.'
+
+  - id: e-tk-levels-cmd
+    kind: command
+    question: 'With `dmesg`, show only the kernel''s messages of the levels `err` and `warn`.'
+    accept:
+      - 'sudo dmesg -l err,warn'
+    pattern: '^sudo dmesg (-l ?|--level[= ])(err,warn|warn,err)$'
+    explain: '`-l` takes a list of levels, each exactly. `-x` adds each line''s facility and level, and `journalctl -k -p warning` does the same from the journal.'
+
+  - id: e-lr-dry-cmd
+    kind: command
+    question: 'See what logrotate would do with all its rules and their defaults, without rotating anything.'
+    accept:
+      - 'sudo logrotate -d /etc/logrotate.conf'
+    pattern: '^(sudo )?logrotate (-d|--debug) /etc/logrotate\.conf$'
+    explain: '`-d` only says what it would do; `-v` rotates and says what it does. One rule''s file alone leaves out the defaults that `/etc/logrotate.conf` sets.'
+
+  - id: e-lr-first
+    question: 'You add a `daily` rule for `/var/log/shop/app.log`, and the next run of logrotate does not rotate it. Why?'
+    options:
+      - text: 'logrotate had no record of that log, so it noted the time and will rotate it a day later; `-f` rotates it now'
+        correct: true
+      - 'A new rule is read only after `logrotate.timer` is restarted'
+      - '`daily` rotates at midnight only'
+      - 'A log under 1M is never rotated'
+    explain: 'The state file, `/var/lib/logrotate/status`, has the last rotation of each log. A log it does not know starts from the first time it is seen.'
+
+  - id: e-lr-reopen
+    question: 'A rule with `create` rotates `app.log`. Since then `app.log` stays empty, and `app.log.1` keeps growing. Why?'
+    options:
+      - text: 'The program has the file open, and goes on writing to it under its new name; a `postrotate` that makes it reopen, or `copytruncate`, fixes it'
+        correct: true
+      - '`create` makes the new file read-only'
+      - 'logrotate renamed the files the wrong way round'
+      - 'The program needs `delaycompress` to find the new file'
+    explain: 'A rename leaves an open file open. rsyslog''s rule runs `rsyslog-rotate` after, which sends rsyslog a `HUP` to reopen its files.'
+
+  - id: e-lr-zeros
+    question: 'With `copytruncate`, a program''s log is full of zero bytes after each rotation. What is the program doing?'
+    options:
+      - text: 'It writes without `O_APPEND`, so it goes on at its old place in the emptied file, and the gap reads as zeros'
+        correct: true
+      - 'It writes faster than logrotate can copy'
+      - 'It compresses its own log'
+      - 'It opens the file read-only'
+    explain: 'A file opened for appending, as `>>` does, writes at the end, wherever that is now. A program that keeps its place needs a reopen in `postrotate` instead.'
+
+  - id: e-lr-delay
+    question: 'A rule has `rotate 3`, `compress` and `delaycompress`. Which old files are there after three rotations?'
+    options:
+      - text: '`app.log.1`, `app.log.2.gz` and `app.log.3.gz`'
+        correct: true
+      - '`app.log.1.gz`, `app.log.2.gz` and `app.log.3.gz`'
+      - '`app.log.1`, `app.log.2` and `app.log.3.gz`'
+      - '`app.log.1.gz` only'
+    explain: '`delaycompress` leaves the newest old file as it is, for a program that may still write to it, and compresses it at the next rotation.'
+
+  - id: e-lr-force-cmd
+    kind: command
+    question: 'Rotate the logs of `/etc/logrotate.d/shop` now, due or not, and print each step.'
+    accept:
+      - 'sudo logrotate -v -f /etc/logrotate.d/shop'
+    pattern: '^sudo logrotate (-v -f|-f -v|-vf|-fv|--verbose --force|--force --verbose) /etc/logrotate\.d/shop$'
+    explain: '`-f` rotates whatever the time, and `-v` prints what it does. Without `-v` a run that works prints nothing.'
+
+  - id: e-rl-forward
+    question: 'Which line in `/etc/rsyslog.d/90-remote.conf` sends every message to `10.0.0.5`, port 514, over TCP?'
+    options:
+      - text: '`*.* action(type="omfwd" target="10.0.0.5" port="514" protocol="tcp")`'
+        correct: true
+      - '`*.* @10.0.0.5:514`'
+      - '`*.* action(type="omfile" file="10.0.0.5:514")`'
+      - '`module(load="imtcp") input(type="imtcp" port="514")`'
+    explain: '`@` alone is UDP, and `@@` TCP, in the old syntax. `imtcp` is the other end: the receiver''s TCP input.'
+
+  - id: e-rl-down
+    question: 'A plain forward, with no queue, sends to a server that is down for five minutes. What becomes of the messages in those minutes?'
+    options:
+      - text: 'They are lost, and nothing on the server says so; the forward is suspended, and resumes when the server is back'
+        correct: true
+      - 'rsyslog keeps them in memory, and sends them when the server is back'
+      - 'rsyslog writes them to `/var/spool/rsyslog`, and sends them later'
+      - 'rsyslog stops writing the local files too, until the server is back'
+    explain: 'With no queue a message is sent at once, or not at all. The journal has them, and the sender''s own files.'
+
+  - id: e-rl-queue
+    question: 'What makes a forward keep its messages while the server is down, and send them when it is back?'
+    options:
+      - text: 'A queue on the action, `queue.type="LinkedList"`, with `action.resumeRetryCount="-1"` to retry for ever'
+        correct: true
+      - '`protocol="udp"`'
+      - 'A second forward to the same server'
+      - '`& stop` after the forward'
+    explain: '`queue.filename=` makes the queue disk-assisted: its overflow, and with `queue.saveOnShutdown="on"` what is left when rsyslog stops, goes to `/var/spool/rsyslog`.'
+
+  - id: e-rl-hostname
+    question: 'A receiver files each message by `%HOSTNAME%`. Can someone on another machine have messages filed as the database server''s?'
+    options:
+      - text: 'Yes: the sender writes `HOSTNAME` in the message; `%FROMHOST-IP%` is the address the connection came from'
+        correct: true
+      - 'No: rsyslog checks the name against the address'
+      - 'No: `%HOSTNAME%` is looked up in DNS by the receiver'
+      - 'Only over UDP'
+    explain: 'A firewall that lets only your machines reach the port, and TLS with a certificate for each, make the name worth more.'
+
+  - id: e-rl-copy
+    question: 'Why does the forward go in `90-remote.conf`, with no `stop` after it?'
+    options:
+      - text: 'It runs after `50-default.conf`, so the local files are written as before, and the server gets a copy'
+        correct: true
+      - 'rsyslog reads only the files from `90-` on for its outputs'
+      - 'A forward must be the last action, or rsyslog will not start'
+      - '`stop` after a forward would stop the server'
+    explain: 'A forward before the usual files, with `& stop`, would keep the messages from them. If the server is down, they would be in no file of this machine.'
+
+  - id: e-rl-send-cmd
+    kind: command
+    question: 'With `logger`, send the message `hello`, tagged `test`, to a receiver on `127.0.0.1`, port `10514`, over TCP.'
+    accept:
+      - 'logger --tcp -n 127.0.0.1 -P 10514 -t test hello'
+      - 'logger -T -n 127.0.0.1 -P 10514 -t test hello'
+    pattern: '^logger(?=.* (-T|--tcp)( |$))(?=.* (-n ?|--server[= ])127\.0\.0\.1( |$))(?=.* (-P ?|--port[= ])10514( |$))(?=.* (-t ?|--tag[= ])test( |$))( (-T|--tcp|(-n ?|--server[= ])127\.0\.0\.1|(-P ?|--port[= ])10514|(-t ?|--tag[= ])test))+ ("hello"|''hello''|hello)$'
+    explain: '`-n` is the server, `-P` the port, and `-T` TCP; `logger` alone writes to this machine''s journal. It is a quick test of a receiver before the senders.'
+
+  - id: e-li-who
+    question: '`/run/utmp` does not exist on Ubuntu 26.04. Where do `who` and `w` get the logins now?'
+    options:
+      - text: 'From systemd-logind, which knows every session'
+        correct: true
+      - 'From `/var/log/wtmp.db`'
+      - 'From the journal'
+      - 'From `/etc/passwd`'
+    explain: '`loginctl list-sessions` shows the same sessions, with the `manager` one of each user''s `systemd --user`. `last` reads wtmpdb''s database, the logins since the records began.'
+
+  - id: e-li-failed-cmd
+    kind: command
+    question: 'Show sshd''s `Failed password` lines in the journal, only the text of each.'
+    accept:
+      - "sudo journalctl -u ssh -g 'Failed password' -o cat"
+    pattern: '^sudo journalctl(?=.* (-u ?|--unit[= ])ssh(\.service)?( |$))(?=.* (-g ?|--grep[= ])(''Failed password''|"Failed password")( |$))(?=.* (-o ?|--output[= ])cat( |$))( (-u ?|--unit[= ])ssh(\.service)?| (-g ?|--grep[= ])(''Failed password''|"Failed password")| (-o ?|--output[= ])cat)+$'
+    explain: 'sshd runs as `ssh.service` on Ubuntu. `Invalid user` lines are the names with no account, and the addresses are after `from`.'
+
+  - id: e-li-lastb
+    question: 'Where are the failed SSH logins on Ubuntu 26.04?'
+    options:
+      - text: 'In the journal, from sshd: `lastb` is gone, and sshd does not write its failures to `btmp`'
+        correct: true
+      - 'In `/var/log/btmp`, read with `lastb`'
+      - 'In `/var/log/wtmp.db`, read with `last -f`'
+      - 'In `/var/lib/lastlog/lastlog2.db`'
+    explain: '`journalctl -u ssh -g "Failed password|Invalid user"` lists them, and with rsyslog on they are in `/var/log/auth.log` too.'
+
+  - id: e-li-terminate-cmd
+    kind: command
+    question: 'End every session of the user `bilal`, with all their processes, now.'
+    accept:
+      - 'sudo loginctl terminate-user bilal'
+    pattern: '^sudo loginctl terminate-user bilal$'
+    explain: '`terminate-session` ends one session, by its number from `loginctl list-sessions`. Neither keeps bilal from logging in again.'
+
+  - id: e-li-lock
+    question: 'bilal logs in over SSH with a key. You run `sudo usermod -L bilal`. What changes?'
+    options:
+      - text: 'Little: the sessions go on, and the key still lets bilal in; `chage -E 0` stops every login, and `loginctl terminate-user` ends the ones now'
+        correct: true
+      - 'The sessions end, and bilal cannot log in again'
+      - 'bilal cannot log in again, but the sessions go on'
+      - 'The key is deleted'
+    explain: '`-L` puts a `!` before the password''s hash, so no password matches. A key never uses the password, and sshd lets it in; an expired account is refused by PAM, keys too.'
+
+practical:
+  tasks:
+    - id: p-invoices
+      title: The invoice run's errors
+      goal: |
+        In the lab machine, `invoices.service` ran once since the boot, and so did `stock.service`. Write the messages that `invoices.service` logged at priority `err` and worse, the text of each alone, oldest first, to `/home/learner/lab/exam-invoices/errors.txt`.
+      hints:
+        - '`journalctl -u invoices` is the unit''s messages, with systemd''s own lines about it.'
+        - '`-p err` is `err` and every priority worse.'
+        - '`-o cat` leaves out the time, the host and the program.'
+      folder: /home/learner/lab/exam-invoices
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-invoices; rm -f /home/learner/lab/exam-invoices/errors.txt
+        lab run 'systemd-run --quiet --wait --unit=invoices --description="The invoice run" sh -c "echo \"<6>run started\"; echo \"<3>card 4411 declined\"; echo \"<4>card 5502 retried\"; echo \"<2>ledger unreachable\"; echo \"<5>retrying the ledger\"; echo \"<3>card 7302 declined\"; echo \"<6>run finished\""; systemd-run --quiet --wait --unit=stock --description="The stock run" sh -c "echo \"<3>stock feed failed\""; i=0; until journalctl -u stock -o cat | grep -q "stock feed failed" || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done' > /dev/null 2>&1
+      checks:
+        - name: the invoice run's messages of err and worse, the text alone, oldest first
+          run: |
+            cat /home/learner/lab/exam-invoices/errors.txt
+          expect: |
+            card 4411 declined
+            ledger unreachable
+            card 7302 declined
+      solution: |
+        lab run 'journalctl -u invoices -p err -o cat > /home/learner/lab/exam-invoices/errors.txt'
+
+    - id: p-payments
+      title: A log of its own, rotated
+      goal: |
+        In the lab machine, the payments program logs on the facility `local5`. Make rsyslog write every `local5` message to `/var/log/payments.log`, and none of them to `/var/log/syslog`, which must keep getting the rest; rsyslog must run, and start at boot. Then, with a file of your own in `/etc/logrotate.d`, rotate `payments.log` every day, keep 7 old files, compress them, and have rsyslog write to the new `payments.log` after each rotation.
+      hints:
+        - 'rsyslog is off in the lab machine: `systemctl enable --now rsyslog`.'
+        - 'A rule in a file that sorts before `50-default.conf`: `local5.* /var/log/payments.log`, then `& stop`.'
+        - 'rsyslog keeps its files open. `/etc/logrotate.d/rsyslog` makes it reopen them with a `postrotate` that runs `/usr/lib/rsyslog/rsyslog-rotate`.'
+      folder: /home/learner/lab/exam-payments
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-payments
+        lab boot > /dev/null 2>&1
+      checks:
+        - name: rsyslog runs, and starts at boot
+          run: |
+            lab run 'systemctl is-enabled rsyslog; systemctl is-active rsyslog'
+          expect: |
+            enabled
+            active
+        - name: a local5 message goes to payments.log and not to syslog, and the rest to syslog
+          run: |
+            lab run 't=$(date +%s%N); m="pay-$t"; n="rest-$t"; logger -t payments -p local5.notice "$m"; logger -t other -p user.notice "$n"; i=0; until { grep -qs "$m" /var/log/payments.log && grep -qs "$n" /var/log/syslog; } || [ $i -ge 40 ]; do i=$((i+1)); sleep 0.25; done; if grep -qs "$m" /var/log/payments.log; then echo "in payments.log"; else echo "not in payments.log"; fi; if grep -qs "$m" /var/log/syslog; then echo "in syslog"; else echo "not in syslog"; fi; if grep -qs "$n" /var/log/syslog; then echo "the rest in syslog"; else echo "the rest not in syslog"; fi'
+          expect: |
+            in payments.log
+            not in syslog
+            the rest in syslog
+        - name: the rule rotates payments.log every day, and keeps 7
+          run: |
+            lab run 'f=$(grep -l "/var/log/payments.log" /etc/logrotate.d/* | head -n 1); { grep -v "^include" /etc/logrotate.conf; echo "include $f"; } > /tmp/lr-check.conf; logrotate -d -s /tmp/lr-check.state /tmp/lr-check.conf 2>&1 | grep "^rotating pattern: /var/log/payments" | grep -o "after 1 days\|(7 rotations)"'
+          expect: |
+            after 1 days
+            (7 rotations)
+        - name: after two rotations, the old file is compressed, and rsyslog writes to the new payments.log
+          run: |
+            lab run 'f=$(grep -l "/var/log/payments.log" /etc/logrotate.d/* | head -n 1); { grep -v "^include" /etc/logrotate.conf; echo "include $f"; } > /tmp/lr-check.conf; w() { logger -t payments -p local5.notice "$1"; i=0; until grep -qs "$1" /var/log/payments.log || [ $i -ge 20 ]; do i=$((i+1)); sleep 0.25; done; }; t=$(date +%s%N); w "first-$t"; logrotate -f -s /tmp/lr-check.state /tmp/lr-check.conf > /dev/null 2>&1; w "second-$t"; logrotate -f -s /tmp/lr-check.state /tmp/lr-check.conf > /dev/null 2>&1; w "third-$t"; if zcat /var/log/payments.log.2.gz 2>/dev/null | grep -q "first-$t"; then echo "payments.log.2.gz has the first lines"; else echo "no payments.log.2.gz with the first lines"; fi; if grep -qs "third-$t" /var/log/payments.log; then echo "written to the new payments.log"; else echo "not written to the new payments.log"; fi'
+          expect: |
+            payments.log.2.gz has the first lines
+            written to the new payments.log
+      solution: |
+        lab run "printf '%s\n' 'local5.*    /var/log/payments.log' '& stop' > /etc/rsyslog.d/30-payments.conf && rsyslogd -N1 && systemctl enable --now rsyslog && systemctl restart rsyslog"
+        lab run "printf '%s\n' '/var/log/payments.log {' '    daily' '    rotate 7' '    compress' '    missingok' '    postrotate' '        /usr/lib/rsyslog/rsyslog-rotate' '    endscript' '}' > /etc/logrotate.d/payments"
+
+    - id: p-intruder
+      title: Someone came in
+      goal: |
+        Someone tried names over SSH on the lab machine, then logged in as `bilal` with a key, and is still logged in. Write the names they tried that have no account to `/home/learner/lab/exam-intruder/invalid.txt`, each once, one a line, in alphabetical order. Then end bilal's sessions, and make sure that bilal cannot log in again, with their password or their key. Keep their account, and let the other users log in as before.
+      hints:
+        - 'sshd logs a name with no account as `Invalid user NAME from ...`.'
+        - '`loginctl terminate-user` ends every session of a user, with all their processes.'
+        - '`usermod -L` locks the password only, and a key still gets in. An account that has expired, `chage -E 0`, is refused with a key too.'
+      folder: /home/learner/lab/exam-intruder
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-intruder; rm -f /home/learner/lab/exam-intruder/invalid.txt
+        rm -rf /tmp/exam-key; mkdir /tmp/exam-key; ssh-keygen -q -t ed25519 -N "" -f /tmp/exam-key/k; cp /tmp/exam-key/k.pub /home/learner/lab/.exam-key.pub
+        lab run 'systemctl start ssh; for u in amira bilal; do useradd -m -s /bin/bash $u; mkdir -p /home/$u/.ssh; cp /home/learner/lab/.exam-key.pub /home/$u/.ssh/authorized_keys; chown -R $u: /home/$u/.ssh; chmod 700 /home/$u/.ssh; done; echo "bilal:Bilal-pass-1" | chpasswd' > /dev/null 2>&1
+        rm -f /home/learner/lab/.exam-key.pub
+        for u in oracle admin postgres admin test; do ssh -n -i /tmp/exam-key/k -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$u@10.200.1.2" true > /dev/null 2>&1; done
+        setsid ssh -n -i /tmp/exam-key/k -o BatchMode=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null bilal@10.200.1.2 sleep 3600 > /dev/null 2>&1 < /dev/null &
+        i=0; until [ "$(lab run 'loginctl list-sessions --no-legend' 2>/dev/null | grep -cw bilal)" -ge 1 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 0.5; done
+      checks:
+        - name: the names that have no account, each once, in order
+          run: |
+            cat /home/learner/lab/exam-intruder/invalid.txt
+          expect: |
+            admin
+            oracle
+            postgres
+            test
+        - name: no process of bilal's runs
+          run: |
+            i=0; until [ "$(lab run 'pgrep -u bilal | wc -l')" -eq 0 ] || [ $i -ge 30 ]; do i=$((i+1)); sleep 0.5; done; lab run 'echo "$(pgrep -u bilal | wc -l) processes"'
+          expect: 0 processes
+        - name: bilal's key no longer gets in, and amira's still does
+          run: |
+            for u in bilal amira; do if ssh -n -i /tmp/exam-key/k -o BatchMode=yes -o ConnectTimeout=5 -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$u@10.200.1.2" true > /dev/null 2>&1; then echo "$u gets in"; else echo "$u is refused"; fi; done
+          expect: |
+            bilal is refused
+            amira gets in
+        - name: bilal's password no longer gets in
+          run: |
+            lab run 'p=$(getent shadow bilal | cut -d: -f2); e=$(getent shadow bilal | cut -d: -f8); sh=$(getent passwd bilal | cut -d: -f7); today=$(( $(date +%s) / 86400 )); if [ -n "$e" ] && [ "$e" -le "$today" ]; then echo refused; elif [ "${p#!}" != "$p" ] || [ "$p" = "*" ]; then echo refused; else case "$sh" in */nologin|*/false) echo refused ;; *) echo "the password still gets bilal in" ;; esac; fi'
+          expect: refused
+        - name: bilal's account is still there
+          run: |
+            lab run 'id -un bilal'
+          expect: bilal
+      solution: |
+        lab run "journalctl -u ssh -g 'Invalid user' -o cat | awk '{print \$3}' | sort -u > /home/learner/lab/exam-intruder/invalid.txt"
+        lab run 'chage -E 0 bilal && loginctl terminate-user bilal'

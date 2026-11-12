@@ -834,7 +834,7 @@ question: What is the difference between converting a null and building with one
 options:
   - text: Converting a null returns a SQL null, and building an array or object with a null puts a JSON null in the document
     correct: true
-    explain: The conversion function is strict, so a null argument gives a null result of the document type rather than a document containing null. The builders are not strict about values, so a null value becomes the JSON null and the key or the element is present. The difference shows the moment either result is nested inside something larger, and the function that strips nulls removes the second kind at every depth.
+    why: The conversion function is strict, so a null argument gives a null result of the document type rather than a document containing null. The builders are not strict about values, so a null value becomes the JSON null and the key or the element is present. The difference shows the moment either result is nested inside something larger, and the function that strips nulls removes the second kind at every depth.
   - text: Both return a document containing null
     why: Only the builders do. Converting a null gives a null, which is a different thing from a document whose content is null.
   - text: Both return a SQL null
@@ -848,7 +848,7 @@ question: Converting a table row gives one spelling with sorted keys and spaces,
 options:
   - text: The older function returns the text type, so neither the key order nor the spacing was its choice, while the newer one returns the document type and the document type sorts keys
     correct: true
-    explain: The older function predates the document type and is printing text it assembled from the row in column order. The newer one builds a document, and a document has its keys sorted by length and then by bytes whatever order the columns were in. The older one also takes a second argument for pretty printing, which exists only because it predates the function that does that properly.
+    why: The older function predates the document type and is printing text it assembled from the row in column order. The newer one builds a document, and a document has its keys sorted by length and then by bytes whatever order the columns were in. The older one also takes a second argument for pretty printing, which exists only because it predates the function that does that properly.
   - text: The older function is deprecated and no longer maintained
     why: It is neither deprecated nor broken. It does a slightly different job and is the only one that pretty prints.
   - text: The newer one sorts because it was asked to
@@ -862,7 +862,7 @@ question: The builder that takes text arrays produced a document whose values ar
 options:
   - text: Nothing went wrong, it takes a text array, so the values were already text before the function saw them
     correct: true
-    explain: There is nowhere in the call for a type other than text, so the 1 in the array is the text 1 and comes out as a string. All three shapes it accepts behave the same way. This is the usual cause of a document full of quoted numbers, and the fix is to use the builder that takes arguments, where each value keeps its own type.
+    why: There is nowhere in the call for a type other than text, so the 1 in the array is the text 1 and comes out as a string. All three shapes it accepts behave the same way. This is the usual cause of a document full of quoted numbers, and the fix is to use the builder that takes arguments, where each value keeps its own type.
   - text: The array was the wrong shape, so the values were read as keys
     why: The shape was right and the keys are right. It is the values that are strings, and they would be strings in every accepted shape.
   - text: A cast was needed on the result
@@ -876,7 +876,7 @@ question: A nested value came out as a string with escaped quotes instead of a n
 options:
   - text: The value was handed to the builder as text, and text becomes a string
     correct: true
-    explain: A builder has no way to know that a piece of text is meant to be a document, so it does the only correct thing and stores a string. Nothing warns about it, and both results are valid documents, which is why this one survives into production. If the value is already a document, pass it as a document, and if it is text containing a document, cast it first.
+    why: A builder has no way to know that a piece of text is meant to be a document, so it does the only correct thing and stores a string. Nothing warns about it, and both results are valid documents, which is why this one survives into production. If the value is already a document, pass it as a document, and if it is text containing a document, cast it first.
   - text: The inner document was invalid, so it was stored as text
     why: It was perfectly valid. Validity has nothing to do with it.
   - text: The builder escapes nested documents by design
@@ -890,7 +890,7 @@ question: An aggregate that builds an array returns null rather than an empty ar
 options:
   - text: When it runs over no rows, and the fix is a coalesce with an empty array literal
     correct: true
-    explain: An aggregate over no rows returns null exactly as a sum over no rows does. For a document being assembled for a client that means a null where a list was expected, and for a not null column it means a rejected insert. The coalesce belongs on almost every one of these aggregates, and the cases where it is needed are the ones nobody tested.
+    why: An aggregate over no rows returns null exactly as a sum over no rows does. For a document being assembled for a client that means a null where a list was expected, and for a not null column it means a rejected insert. The coalesce belongs on almost every one of these aggregates, and the cases where it is needed are the ones nobody tested.
   - text: When every value it aggregated was null
     why: Nulls in the values give an array of JSON nulls, which is a different problem with a different fix.
   - text: When the ordering clause is missing
@@ -904,7 +904,7 @@ question: A left join plus an aggregate gives a parent with no children an array
 options:
   - text: The join produced one row for that parent with every child column null, and a null aggregated into an array is a JSON null
     correct: true
-    explain: That is what a left join is for, so nothing is broken and nothing warns. The aggregate was handed a real row whose values happen to be null. The fixes are a filter clause that excludes the rows the join invented, or a correlated subquery, or a lateral join, the last two of which never produce the invented row at all.
+    why: That is what a left join is for, so nothing is broken and nothing warns. The aggregate was handed a real row whose values happen to be null. The fixes are a filter clause that excludes the rows the join invented, or a correlated subquery, or a lateral join, the last two of which never produce the invented row at all.
   - text: The aggregate counted the missing child as a null element
     why: There is no missing child to count. The row exists, with null columns.
   - text: The group by was on the wrong column
@@ -918,7 +918,7 @@ question: The same builder called with the same duplicate key twice gives two di
 options:
   - text: The text spelling keeps both keys because it is building text, and the document spelling keeps the last because it is building a document
     correct: true
-    explain: A builder is not a way round the normalisation the type performs. The text spelling also keeps the argument order and the document spelling sorts. The text result is a document no two parsers will necessarily agree about, which is a reason to prefer the document spelling whenever the keys come from data.
+    why: A builder is not a way round the normalisation the type performs. The text spelling also keeps the argument order and the document spelling sorts. The text result is a document no two parsers will necessarily agree about, which is a reason to prefer the document spelling whenever the keys come from data.
   - text: The document spelling raises an error for the duplicate
     why: It keeps the last value quietly. Only the unique aggregate and the standard constructor with the unique keys clause refuse.
   - text: The text spelling raises an error
@@ -932,7 +932,7 @@ question: What do the two standard constructors do with a null by default?
 options:
   - text: The object constructor keeps it and the array constructor drops it
     correct: true
-    explain: That asymmetry is in the SQL standard rather than a Postgres decision, and it is the single best reason to write the null clause out in full rather than relying on the default. With the clause written, both constructors do whatever the clause says and the reader does not have to remember which default applied to which.
+    why: That asymmetry is in the SQL standard rather than a Postgres decision, and it is the single best reason to write the null clause out in full rather than relying on the default. With the clause written, both constructors do whatever the clause says and the reader does not have to remember which default applied to which.
   - text: Both keep it
     why: The array constructor drops it unless told otherwise.
   - text: Both drop it
@@ -946,7 +946,7 @@ question: Which statement about the other two engines is right?
 options:
   - text: SQLite returns an empty array for an aggregate over no rows and refuses a key that is not text, where MySQL returns null and coerces the key
     correct: true
-    explain: SQLite is the stricter of the two about keys and the friendlier about the empty case, which is the one place in this lesson it is friendlier than either of the others. MySQL coerces a number key to a string exactly as the Postgres builder does, and returns null for the empty aggregate exactly as Postgres does.
+    why: SQLite is the stricter of the two about keys and the friendlier about the empty case, which is the one place in this lesson it is friendlier than either of the others. MySQL coerces a number key to a string exactly as the Postgres builder does, and returns null for the empty aggregate exactly as Postgres does.
   - text: Both engines return an empty array for an aggregate over no rows
     why: MySQL returns null, like Postgres.
   - text: Neither engine has an object aggregate
@@ -958,7 +958,6 @@ options:
 id: p-bj-converting
 title: "One document per row"
 folder: /home/learner/lab/json-converting
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-converting
   cd /home/learner/lab/json-converting
@@ -1080,7 +1079,6 @@ checks:
 id: p-bj-building
 title: "Building and aggregating"
 folder: /home/learner/lab/json-building
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-building
   cd /home/learner/lab/json-building
@@ -1229,7 +1227,6 @@ checks:
 id: p-bj-nesting
 title: "A nested document, and the other two engines"
 folder: /home/learner/lab/json-nesting
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-nesting
   cd /home/learner/lab/json-nesting

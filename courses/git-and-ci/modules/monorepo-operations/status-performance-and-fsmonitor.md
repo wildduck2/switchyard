@@ -523,16 +523,12 @@ solution: |
 id: status-v2-columns
 question: "A porcelain v2 line reads `1 .M N... 100644 100644 100644 <oid> <oid>  dir01/file002.txt`, and the two object names are the same. What is the state of that file?"
 options:
-  - id: a
-    text: "Modified in the working tree and not staged, so HEAD and the index still agree"
+  - text: "Modified in the working tree and not staged, so HEAD and the index still agree"
     correct: true
-  - id: b
-    text: "Staged and not modified since"
-  - id: c
-    text: "Unchanged; the line is reporting a mode change"
-  - id: d
-    text: "Untracked, with the modes left over from a previous commit"
-explanation: |
+  - text: "Staged and not modified since"
+  - text: "Unchanged; the line is reporting a mode change"
+  - text: "Untracked, with the modes left over from a previous commit"
+explain: |
   The two letters are staged first, unstaged second: `.M` is a clean index and a dirty working tree. That is also why the two object names match — they are the HEAD and index versions, which nothing has touched. The working tree's content has no object name in the line because Git has not hashed it, which is the other reason there are three modes and two hashes.
 ```
 
@@ -540,16 +536,12 @@ explanation: |
 id: status-trace-counters
 question: "You want to know whether a setting made `git status` cheaper on a repository where the whole command takes four milliseconds. What is the measurement?"
 options:
-  - id: a
-    text: "The Trace2 counters — `sum_lstat`, `paths-visited`, `opendir` — before and after"
+  - text: "The Trace2 counters — `sum_lstat`, `paths-visited`, `opendir` — before and after"
     correct: true
-  - id: b
-    text: "The wall clock, averaged over ten runs"
-  - id: c
-    text: "The size of the index before and after"
-  - id: d
-    text: "`git count-objects -v`, which reports the scan cost"
-explanation: |
+  - text: "The wall clock, averaged over ten runs"
+  - text: "The size of the index before and after"
+  - text: "`git count-objects -v`, which reports the scan cost"
+explain: |
   At that scale the clock measures the machine's mood, not the change: the variation between runs is larger than the difference you are looking for. The counters are deterministic — a stat per tracked file, a path per entry visited, an `opendir` per directory actually read — and they move only when Git really does less work.
 ```
 
@@ -557,16 +549,12 @@ explanation: |
 id: status-untracked-cache-forms
 question: "You run `git update-index --untracked-cache` and the walk gets cheaper. A colleague clones the repository and sees no improvement. Why?"
 options:
-  - id: a
-    text: "That command writes an index extension, which is local and not cloned; the setting that re-creates it is `core.untrackedCache`"
+  - text: "That command writes an index extension, which is local and not cloned; the setting that re-creates it is `core.untrackedCache`"
     correct: true
-  - id: b
-    text: "The cache needs a second warm-up run, which their clone has not had"
-  - id: c
-    text: "Their filesystem failed `--test-untracked-cache`"
-  - id: d
-    text: "The extension is in the clone, but their Git is too old to read it"
-explanation: |
+  - text: "The cache needs a second warm-up run, which their clone has not had"
+  - text: "Their filesystem failed `--test-untracked-cache`"
+  - text: "The extension is in the clone, but their Git is too old to read it"
+explain: |
   Nothing about the untracked cache travels with a clone: the index is built locally, and an index extension is part of it. `core.untrackedCache=true` is a configuration setting, and configuration is not cloned either — but it is the thing to put in a setup script, because it re-creates the extension every time the index is written.
 ```
 
@@ -574,15 +562,11 @@ explanation: |
 id: status-fsmonitor-platforms
 question: "`git fsmonitor--daemon status` says the daemon is not supported on this platform, and `core.fsmonitor=true` is accepted without complaint. What happens on the next `git status`?"
 options:
-  - id: a
-    text: "Nothing: no daemon, no query, and the trace shows only an empty result being applied"
+  - text: "Nothing: no daemon, no query, and the trace shows only an empty result being applied"
     correct: true
-  - id: b
-    text: "Git starts the daemon anyway and it fails on the first query"
-  - id: c
-    text: "Git falls back to the `fsmonitor-watchman` hook if one is installed"
-  - id: d
-    text: "`git status` refuses to run until the setting is removed"
-explanation: |
+  - text: "Git starts the daemon anyway and it fails on the first query"
+  - text: "Git falls back to the `fsmonitor-watchman` hook if one is installed"
+  - text: "`git status` refuses to run until the setting is removed"
+explain: |
   Accepting a setting is not the same as acting on it, which is exactly why the trace is worth reading: `core.fsmonitor=true` asks for the built-in daemon, and where there is no daemon there is nothing to ask. On such a platform the working option is the hook form — `core.fsmonitor` set to the path of a script that speaks the query protocol.
 ```

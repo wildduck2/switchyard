@@ -1845,7 +1845,7 @@ question: A startup script written years ago runs postmaster -D /var/lib/postgre
 options:
   - text: Nothing at all, because there is no such program any more, so the shell cannot find it and reports a failure
     correct: true
-    explain: The second name for the server executable was removed in version 16. Only postgres is installed, as a symbolic link in the local binary directory pointing into the version's own directory. The name survives in the lock file postmaster.pid, in the options file postmaster.opts and in most of the error messages, which is why people still think the program exists. A script calling it gets no output and the shell's status for a command that was not found.
+    why: The second name for the server executable was removed in version 16. Only postgres is installed, as a symbolic link in the local binary directory pointing into the version's own directory. The name survives in the lock file postmaster.pid, in the options file postmaster.opts and in most of the error messages, which is why people still think the program exists. A script calling it gets no output and the shell's status for a command that was not found.
   - text: It starts the server, because postmaster is still installed as a second link to the same executable
     why: That was true for twenty years and stopped being true in version 16. A listing of the version's own binary directory shows postgres and no postmaster.
   - text: It starts the server but warns that the name is deprecated
@@ -1860,7 +1860,7 @@ question: A monitoring script runs postgres -C shared_buffers -D dir and postgre
 options:
   - text: The first prints its value and the second refuses, because the checksum setting is read from the control file and that needs the lock a running server holds
     correct: true
-    explain: The option -C has two behaviours. Anything that comes from the configuration file can be read at any time, because reading the file needs nothing. Anything computed from the data directory, such as data_checksums and wal_segment_size, needs the program to go far enough into startup to open the control file, which means taking the lock in postmaster.pid. The refusal is the ordinary one a second server would get, with the running server's process identifier in the hint. The same command works once the cluster is stopped.
+    why: The option -C has two behaviours. Anything that comes from the configuration file can be read at any time, because reading the file needs nothing. Anything computed from the data directory, such as data_checksums and wal_segment_size, needs the program to go far enough into startup to open the control file, which means taking the lock in postmaster.pid. The refusal is the ordinary one a second server would get, with the running server's process identifier in the hint. The same command works once the cluster is stopped.
   - text: Both print their values, because -C never starts anything
     why: It starts enough of the server to read the data directory when the setting requires it, and that is what collides with the running server.
   - text: Both refuse, because -C always needs the lock
@@ -1875,7 +1875,7 @@ question: A server is started with postgres -D d -p 6114 -k /sock -N 10 -B 2048 
 options:
   - text: Five, because the port and the socket directory count too
     correct: true
-    explain: Every option that sets a run-time parameter is recorded with the source command line, and the port and the socket directory are run-time parameters like any other. So the count is five rather than the three that look like settings, and reading that count is the cheapest way to find out what a running server was told on its line. It is also more reliable than postmaster.opts, which records what the last start was given rather than what the server is using.
+    why: Every option that sets a run-time parameter is recorded with the source command line, and the port and the socket directory are run-time parameters like any other. So the count is five rather than the three that look like settings, and reading that count is the cheapest way to find out what a running server was told on its line. It is also more reliable than postmaster.opts, which records what the last start was given rather than what the server is using.
   - text: Three, because only -N, -B and -F set parameters
     why: The port and the socket directory are parameters as well, named port and unix_socket_directories, and they are recorded the same way.
   - text: Zero, because command line options are not recorded as a source
@@ -1890,7 +1890,7 @@ question: A cluster whose configuration file says to listen on no addresses is s
 options:
   - text: It listens on every address the machine has, because -i sets the address list to the wildcard
     correct: true
-    explain: The option does not add one address, it sets listen_addresses to the wildcard, and the log proves it with two lines, one for the IPv4 wildcard and one for the IPv6 one. A reading of the setting afterwards returns a single asterisk. That is why the help text marks the option deprecated and why the modern advice is to name the addresses you mean, either with -h on the line or in the file. One letter is enough to turn a socket-only cluster into one reachable from anywhere the network allows.
+    why: The option does not add one address, it sets listen_addresses to the wildcard, and the log proves it with two lines, one for the IPv4 wildcard and one for the IPv6 one. A reading of the setting afterwards returns a single asterisk. That is why the help text marks the option deprecated and why the modern advice is to name the addresses you mean, either with -h on the line or in the file. One letter is enough to turn a socket-only cluster into one reachable from anywhere the network allows.
   - text: It listens on the loopback address only
     why: That would be the effect of naming the loopback address with -h. The bare option is the wildcard.
   - text: It has no effect, because the configuration file wins over the command line
@@ -1905,7 +1905,7 @@ question: A server is started with postgres -D d -c config_file=/etc/pg/alt.conf
 options:
   - text: The settings from the file have the source configuration file, the two file name settings have the source override, and nothing at all has the source command line
     correct: true
-    explain: The count of command line settings is zero even though an option was typed on the command line, because config_file is not an ordinary parameter being set early. It is the question of which file to read, which has to be answered before there is a configuration to have sources in. The server records it, and the derived hba_file, as override, its name for a value fixed before the file was read and not changeable by it. A script that looks for the file name among the command line settings will not find it.
+    why: The count of command line settings is zero even though an option was typed on the command line, because config_file is not an ordinary parameter being set early. It is the question of which file to read, which has to be answered before there is a configuration to have sources in. The server records it, and the derived hba_file, as override, its name for a value fixed before the file was read and not changeable by it. A script that looks for the file name among the command line settings will not find it.
   - text: config_file has the source command line, like any other option on the line
     why: The reading shows override rather than command line, because the setting was resolved before the configuration file was read.
   - text: Every setting in the named file has the source command line, because the file was named there
@@ -1920,7 +1920,7 @@ question: A cluster was started by hand with a port and a socket directory on th
 options:
   - text: They are lost, because nothing reads postmaster.opts back, even though the server wrote the whole line into it
     correct: true
-    explain: The server writes its own command line into postmaster.opts in the data directory on every start, with one quoted word per argument, and nothing ever reads it back. pg_ctl start does not consult it and neither does anything else, so the cluster comes back with whatever the configuration file says. The file is a record for a person, not a command to replay, and with pg_ctl -o it does not even contain the data directory, so copying the line out of it and running that would start a server with nowhere to live.
+    why: The server writes its own command line into postmaster.opts in the data directory on every start, with one quoted word per argument, and nothing ever reads it back. pg_ctl start does not consult it and neither does anything else, so the cluster comes back with whatever the configuration file says. The file is a record for a person, not a command to replay, and with pg_ctl -o it does not even contain the data directory, so copying the line out of it and running that would start a server with nowhere to live.
   - text: pg_ctl replays them, because that is what postmaster.opts is for
     why: The file is written for a person to read. No program reads it back.
   - text: They are kept, because the server copied them into postgresql.auto.conf
@@ -1935,7 +1935,7 @@ question: A file of formatted SQL, with statements broken across several lines f
 options:
   - text: Each line is treated as a complete statement, so the fragments are sent one at a time and the first one that is not valid SQL on its own is a syntax error
     correct: true
-    explain: In single user mode the delimiter is the newline, not the semicolon, which is the opposite of every other way of talking to Postgres. A statement ending in a semicolon on one line runs, a statement with no semicolon at all runs just the same, and a statement split over two lines is sent as two statements. The error names a character position in the fragment it was given and echoes the fragment rather than the whole statement. The option -j turns the behaviour off for the case where a statement really has to span lines.
+    why: In single user mode the delimiter is the newline, not the semicolon, which is the opposite of every other way of talking to Postgres. A statement ending in a semicolon on one line runs, a statement with no semicolon at all runs just the same, and a statement split over two lines is sent as two statements. The error names a character position in the fragment it was given and echoes the fragment rather than the whole statement. The option -j turns the behaviour off for the case where a statement really has to span lines.
   - text: It works, because the parser accumulates lines until it sees a semicolon
     why: That is what psql does. This mode ends the statement at the newline.
   - text: It works, because single user mode ignores whitespace including newlines
@@ -1950,7 +1950,7 @@ question: A cluster crashed with a hundred committed rows in the log and not yet
 options:
   - text: Nothing at all, because the control file now says the cluster was shut down cleanly, so the start does no recovery and the hundred rows are simply gone
     correct: true
-    explain: That is the whole cost of the program in one sentence. The reset writes a control file saying the cluster was shut down, which is what makes the next start skip recovery, and there is no recovery line in the log and no error anywhere. The rows were committed and acknowledged and nothing records their loss. The program refuses on an unclean cluster until it is forced, and that refusal with its three lines of fact, consequence and override is the last warning anybody gets. After a forced reset the right move is to dump everything, rebuild with initdb and reload, because a reset can leave indexes pointing at rows that are not there.
+    why: That is the whole cost of the program in one sentence. The reset writes a control file saying the cluster was shut down, which is what makes the next start skip recovery, and there is no recovery line in the log and no error anywhere. The rows were committed and acknowledged and nothing records their loss. The program refuses on an unclean cluster until it is forced, and that refusal with its three lines of fact, consequence and override is the last warning anybody gets. After a forced reset the right move is to dump everything, rebuild with initdb and reload, because a reset can leave indexes pointing at rows that are not there.
   - text: It replays the log on the next start, because a reset only renames the segments
     why: There is no log left to replay. The segments are gone and the control file points at a new one.
   - text: It logs that the system was not properly shut down and recovers what it can
@@ -1965,7 +1965,7 @@ question: A MySQL instance is started with --innodb-force-recovery=1. A health c
 options:
   - text: The flag reads zero while every write is refused, because the recovery level blocks writes without setting the read-only flag
     correct: true
-    explain: The pair of readings is the measurement. The recovery level is 1 and the read-only flag is 0, so by the server's own account this is a writable instance, and yet an insert is refused with an error naming the real reason. Reads work normally. The same invisibility applies to the grant tables mode, which is in no variable and no log line and is only detectable from the refusal of account management statements. So the only reliable test of whether a MySQL instance in a recovery mode can take writes is to write.
+    why: The pair of readings is the measurement. The recovery level is 1 and the read-only flag is 0, so by the server's own account this is a writable instance, and yet an insert is refused with an error naming the real reason. Reads work normally. The same invisibility applies to the grant tables mode, which is in no variable and no log line and is only detectable from the refusal of account management statements. So the only reliable test of whether a MySQL instance in a recovery mode can take writes is to write.
   - text: Nothing, because the read-only flag is set whenever the recovery level is above zero
     why: The reading is zero, which is exactly why the check is wrong.
   - text: The server refuses connections, so the check fails for a different reason
@@ -1978,7 +1978,6 @@ options:
 id: p-pe-run
 title: "Where the program is and what the line records"
 folder: /home/learner/lab/pe-run
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pe-run
   rm -f /home/learner/lab/pe-run/where.txt /home/learner/lab/pe-run/cfield.txt /home/learner/lab/pe-run/fg.txt /home/learner/lab/pe-run/line.txt
@@ -2065,7 +2064,6 @@ checks:
 id: p-pe-single
 title: "Single user mode and its delimiter"
 folder: /home/learner/lab/pe-single
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pe-single
   rm -f /home/learner/lab/pe-single/refuse.txt /home/learner/lab/pe-single/one.txt /home/learner/lab/pe-single/split.txt /home/learner/lab/pe-single/wrote.txt
@@ -2152,7 +2150,6 @@ checks:
 id: p-pe-reset
 title: "Resetting the log and the other two engines"
 folder: /home/learner/lab/pe-reset
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pe-reset
   rm -f /home/learner/lab/pe-reset/dry.txt /home/learner/lab/pe-reset/refuse.txt /home/learner/lab/pe-reset/cost.txt /home/learner/lab/pe-reset/my.txt

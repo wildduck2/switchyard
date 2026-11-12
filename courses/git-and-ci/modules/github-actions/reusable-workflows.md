@@ -688,63 +688,47 @@ solution: |
 id: reuse-steps-or-jobs
 question: "Five repositories each build on `ubuntu-latest` and then publish from a second job that runs on a self-hosted runner and needs a database service. You want to write that pair once. Composite action or reusable workflow?"
 options:
-  - id: a
-    text: "A reusable workflow, because a composite action's steps run inside the calling job and cannot bring their own runner or services"
+  - text: "A reusable workflow, because a composite action's steps run inside the calling job and cannot bring their own runner or services"
     correct: true
-  - id: b
-    text: "A composite action, since it is the lighter of the two and can declare `runs-on` for its own steps"
-  - id: c
-    text: "Either one; the difference is only in where the file lives and how it is referenced"
-  - id: d
-    text: "Neither — a `services` block can only be written in the workflow that triggers, so this has to stay duplicated"
-explanation: |
+  - text: "A composite action, since it is the lighter of the two and can declare `runs-on` for its own steps"
+  - text: "Either one; the difference is only in where the file lives and how it is referenced"
+  - text: "Neither — a `services` block can only be written in the workflow that triggers, so this has to stay duplicated"
+explain: |
   A composite action is a sequence of steps the calling job splices in. It has no `runs-on`, no `services`, no `strategy`, no `permissions` and no outputs at the job level, because it is not a job: it runs on the machine the caller is already on, in the caller's workspace, with the caller's environment. That makes it the right tool for the five tedious steps every job repeats, and the wrong tool for anything that needs a machine of its own. A reusable workflow is the other shape — a whole workflow file with `on: workflow_call`, containing jobs that bring their own runner labels, services, matrices and permissions — and a calling job hands the work over rather than performing it, which is why that job may have `uses`, `with`, `secrets`, `name`, `needs`, `if` and `permissions`, and nothing else. The practical test is one question: does the thing you are factoring out need to decide where it runs? If yes it is a job, and jobs are packaged as workflows. The two also compose — a reusable workflow's jobs are free to use composite actions for their repeated steps — and that is usually what a mature repository ends up with.
 ```
 ```quiz
 id: reuse-action-inputs-are-strings
 question: "A composite action declares an input `verbose` with `default: false`, and a step inside it is guarded by `if: ${{ inputs.verbose }}`. The caller never passes the input. Does the step run?"
 options:
-  - id: a
-    text: "Yes: the default arrives as the four-character string `false`, and a non-empty string is truthy"
+  - text: "Yes: the default arrives as the four-character string `false`, and a non-empty string is truthy"
     correct: true
-  - id: b
-    text: "No: the default is the boolean false, so the condition is false and the step is skipped"
-  - id: c
-    text: "No: an input the caller did not pass is absent rather than defaulted, and an absent value is falsy"
-  - id: d
-    text: "Yes, but only because the condition is missing a comparison; with `== true` it would be skipped"
-explanation: |
+  - text: "No: the default is the boolean false, so the condition is false and the step is skipped"
+  - text: "No: an input the caller did not pass is absent rather than defaulted, and an absent value is falsy"
+  - text: "Yes, but only because the condition is missing a comparison; with `== true` it would be skipped"
+explain: |
   Action inputs are strings. The metadata schema for an action has `description`, `required`, `default` and `deprecationMessage` for each input, and no `type` — write one and it is ignored, which is itself worth flagging in review because it reads as though it does something. So `default: false` is the text `false`, and in an expression any non-empty string is truthy, which makes the guard pass exactly when you expected it to fail. The habit is to compare: `if: inputs.verbose == 'true'`, with the caller passing the word, and the same care anywhere an input reaches a shell, where it is text again whatever you believed it was. Answer **d** is close to right about the fix and wrong about the mechanism — `inputs.verbose == true` compares a string against a boolean, which Actions resolves by coercing, so the reliable comparison is against the string. Typed inputs do exist, in exactly one place: `on.workflow_call.inputs` and `on.workflow_dispatch.inputs` take `type: string`, `boolean`, `number` or `choice`, and the runner validates and converts at that boundary. If a value's type has to be trusted, pass it across a workflow call, not into an action.
 ```
 ```quiz
 id: reuse-resolution-differs
 question: "In the same workflow, a job uses `./.github/actions/pack` and another job uses `./.github/workflows/called.yml`. With no checkout step anywhere, which reference can the runner resolve?"
 options:
-  - id: a
-    text: "The workflow reference: it is read from the repository before any job starts, while the action is looked for in the job's workspace"
+  - text: "The workflow reference: it is read from the repository before any job starts, while the action is looked for in the job's workspace"
     correct: true
-  - id: b
-    text: "The action reference: an action is fetched by the service, and a reusable workflow is read out of the checked-out tree"
-  - id: c
-    text: "Both, since both are paths inside the repository the run was triggered for"
-  - id: d
-    text: "Neither, because a path-based reference of any kind requires a checkout"
-explanation: |
+  - text: "The action reference: an action is fetched by the service, and a reusable workflow is read out of the checked-out tree"
+  - text: "Both, since both are paths inside the repository the run was triggered for"
+  - text: "Neither, because a path-based reference of any kind requires a checkout"
+explain: |
   The two paths look alike and are resolved by different things at different times. A `uses: ./…` on a *step* is an action reference, resolved on the runner, inside that job's workspace — and a workspace starts empty, so without `actions/checkout` the job fails with a message about not being able to read `action.yml` at a path under the runner's work directory. A `uses: ./…` on a *job* is a reusable-workflow reference, resolved while the run is being planned, from the repository at the ref that triggered it; no runner and no workspace are involved, which is why it works with no checkout, why the file must be committed and pushed to be callable, and why a branch that lacks it cannot call it. Two consequences follow. A called workflow's jobs each start with their own empty workspace, so each one still needs its own checkout — being called does not inherit anything. And locally, the two failures have different fixes: a workflow reference that cannot be read is a wrong path or ref, while an action reference that cannot be read is a missing checkout, which in this sandbox means running with an image and `--bind` so the workspace is the repository.
 ```
 ```quiz
 id: reuse-who-enforces
 question: "A caller omits an input the called workflow declares as required, and a composite action's `run` step has no `shell`. Run locally, both are green. Where does each defect actually get caught?"
 options:
-  - id: a
-    text: "The call is caught by `actionlint`, which compares the call against the callee; the action is caught by nothing standard, because the linter does not read action metadata"
+  - text: "The call is caught by `actionlint`, which compares the call against the callee; the action is caught by nothing standard, because the linter does not read action metadata"
     correct: true
-  - id: b
-    text: "Both are caught by `actionlint`, which lints every YAML file under `.github`"
-  - id: c
-    text: "Both are caught by the runner as soon as the job starts, so a green local run means neither defect is present"
-  - id: d
-    text: "Neither can be caught before pushing, since only the hosted service holds the schemas"
-explanation: |
+  - text: "Both are caught by `actionlint`, which lints every YAML file under `.github`"
+  - text: "Both are caught by the runner as soon as the job starts, so a green local run means neither defect is present"
+  - text: "Neither can be caught before pushing, since only the hosted service holds the schemas"
+explain: |
   The local runner enforces almost none of the call contract: a missing required input resolves to the empty string, a missing required secret resolves to the empty string, and a composite step without a shell is given one. All three run green, and on the hosted service the first two fail the run before a job starts and the third is rejected as invalid metadata — which is the worst possible division of labour, because the fast feedback is the lenient one. `actionlint` closes most of it. It follows a local `uses: ./.github/workflows/…`, reads the callee's `workflow_call` block, and reports a required input or secret that is not passed, an input that is not declared, a `needs.<job>.outputs.<name>` that the callee does not produce, and a calling job carrying keys it may not have. What it does not do is read an `action.yml`: pointed at one it complains that the `jobs` section is missing, because to a workflow linter an action is a malformed workflow. So composite-action rules — a shell on every script step, an output whose value names a step that exists, an input pretending to have a type — need a check of your own, which is a short script over the metadata and is the only local enforcement those rules will get.
 ```

@@ -1259,7 +1259,7 @@ question: A function is declared returns setof record with no output parameters.
 options:
   - text: It is refused, because a column definition list is required for a function returning record
     correct: true
-    explain: A result type of record with no output parameters tells the server nothing about the shape, so the caller has to supply it as a column definition list after the alias. The names and types in that list are the caller's choice and nothing checks them until the rows arrive, which is why this is the form to avoid.
+    why: A result type of record with no output parameters tells the server nothing about the shape, so the caller has to supply it as a column definition list after the alias. The names and types in that list are the caller's choice and nothing checks them until the rows arrive, which is why this is the form to avoid.
   - text: It returns one column holding a composite value
     why: That is what a function with a known composite type does in a select list. A bare record has no type to make a composite of.
   - text: It returns the columns its query produced, named after them
@@ -1274,7 +1274,7 @@ question: A function returning a table of two columns is called in a select list
 options:
   - text: One column per row, holding both fields as a composite value
     correct: true
-    explain: In a FROM clause the composite is expanded into columns; in a select list the function's result is a value of the whole composite type, printed with its fields in parentheses. Taking it apart then needs a cast or a dot, which is why a call moved from one place to the other seems to change shape.
+    why: In a FROM clause the composite is expanded into columns; in a select list the function's result is a value of the whole composite type, printed with its fields in parentheses. Taking it apart then needs a cast or a dot, which is why a call moved from one place to the other seems to change shape.
   - text: The same two columns, because the function decides its own shape
     why: The function decides the type. Where the call sits decides whether that type is expanded into columns.
   - text: An error, because a set returning function cannot be in a select list
@@ -1289,7 +1289,7 @@ question: A set returning function runs to the end of its body without adding a 
 options:
   - text: No rows at all
     correct: true
-    explain: A set return of nothing is an empty set rather than one row holding a null, which is the difference between a set return and a scalar return and the reason a set function is the right shape for something that may legitimately find nothing.
+    why: A set return of nothing is an empty set rather than one row holding a null, which is the difference between a set return and a scalar return and the reason a set function is the right shape for something that may legitimately find nothing.
   - text: One row whose value is null
     why: That is what a scalar function returns when it has nothing to say. A set function with nothing to say returns an empty set.
   - text: An error, because the function must return something
@@ -1304,7 +1304,7 @@ question: A function is declared returns table (id int, label text) and its body
 options:
   - text: The first call is refused, because the name could mean the output column or the table column
     correct: true
-    explain: The column names in a returns table clause are variables of the function, exactly as if they had been declared, so a body mentioning a column of the same name has written something ambiguous. Renaming the output columns is the fix a reader of the body cannot miss.
+    why: The column names in a returns table clause are variables of the function, exactly as if they had been declared, so a body mentioning a column of the same name has written something ambiguous. Renaming the output columns is the fix a reader of the body cannot miss.
   - text: Nothing, because the table column wins inside a query
     why: Neither wins by default. The server refuses rather than choosing, and the two settings that make it choose are silent about which way they went.
   - text: It is refused at creation, because the names collide
@@ -1319,7 +1319,7 @@ question: A function declares two output columns and its return query produces o
 options:
   - text: At the first call, with a detail line giving both column counts
     correct: true
-    explain: The message is about the structure of the query not matching the function result type, and the detail gives the number returned and the number expected. Nothing at creation looked at it, because return query takes a query whose shape the compiler does not resolve.
+    why: The message is about the structure of the query not matching the function result type, and the detail gives the number returned and the number expected. Nothing at creation looked at it, because return query takes a query whose shape the compiler does not resolve.
   - text: At creation, because the compiler compares the query with the declaration
     why: The compiler does not resolve the query inside a return query. Only a body it parses as part of the declaration, which is not this, is checked that early.
   - text: Never, because the missing column is filled with a null
@@ -1334,7 +1334,7 @@ question: A set returning function is declared strict and called with a null arg
 options:
   - text: No rows, and the body never runs
     correct: true
-    explain: Strict means the function returns null for a null argument, and for a set return that is spelled as returning no rows at all. Anything in the body meant to handle the null, such as a coalesce, never gets the chance.
+    why: Strict means the function returns null for a null argument, and for a set return that is spelled as returning no rows at all. Anything in the body meant to handle the null, such as a coalesce, never gets the chance.
   - text: One row holding a null
     why: A strict scalar function returns a null value. A strict set function returns an empty set.
   - text: An error naming the null argument
@@ -1349,7 +1349,7 @@ question: A PL/pgSQL set returning function is joined to a table. What row count
 options:
   - text: A thousand, unless the function carries a rows estimate of its own
     correct: true
-    explain: The default is a thousand and it is not measured from anything, because the planner cannot look inside a PL/pgSQL body and has no statistics about what it returns. Every join order and method above the function is chosen from that guess, so a function used in joins whose count is roughly known should be given an estimate with alter function.
+    why: The default is a thousand and it is not measured from anything, because the planner cannot look inside a PL/pgSQL body and has no statistics about what it returns. Every join order and method above the function is chosen from that guess, so a function used in joins whose count is roughly known should be given an estimate with alter function.
   - text: The number of rows it returned the last time it was called
     why: Nothing records that. There are no statistics of any kind about a function's result size.
   - text: One, because the planner assumes the worst
@@ -1364,7 +1364,7 @@ question: A caller asks a PL/pgSQL set returning function for one row with a lim
 options:
   - text: All of it, and the whole result is held before the caller sees anything
     correct: true
-    explain: There is no streaming and no early stop. The limit is applied to the finished result, so a function that announces each row announces all of them, and a result larger than the working memory setting is written to a temporary file even though one row was asked for.
+    why: There is no streaming and no early stop. The limit is applied to the finished result, so a function that announces each row announces all of them, and a result larger than the working memory setting is written to a temporary file even though one row was asked for.
   - text: Enough of it to produce one row, then the body is abandoned
     why: Nothing stops the body. A limit, a filter, a join that matches nothing and a client that disconnects all leave it running to the end.
   - text: All of it, but nothing is held, because the rows are streamed as they are produced
@@ -1379,7 +1379,7 @@ question: Which set returning function does the planner see the table underneath
 options:
   - text: One written in plain SQL as a single query and declared stable
     correct: true
-    explain: Such a function is inlined, so there is no Function Scan at all and the plan is the plan of the body, costed from the real statistics of the tables it reads and able to stop early. A set returning function whose body is one query belongs in plain SQL for exactly this reason.
+    why: Such a function is inlined, so there is no Function Scan at all and the plan is the plan of the body, costed from the real statistics of the tables it reads and able to stop early. A set returning function whose body is one query belongs in plain SQL for exactly this reason.
   - text: One written in PL/pgSQL with a single return query statement
     why: That is still a Function Scan whose row count is a guess. The language rather than the number of statements is what decides.
   - text: One written in PL/pgSQL and given a rows estimate
@@ -1392,7 +1392,6 @@ options:
 id: p-rs-shapes
 title: "Every way a function can declare a set"
 folder: /home/learner/lab/rs-shapes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-shapes
   rm -f /home/learner/lab/rs-shapes/shapes.txt /home/learner/lab/rs-shapes/produce.txt /home/learner/lab/rs-shapes/names.txt /home/learner/lab/rs-shapes/refuse.txt
@@ -1691,7 +1690,6 @@ checks:
 id: p-rs-calls
 title: "Where the call can go, and what the planner knows"
 folder: /home/learner/lab/rs-calls
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-calls
   rm -f /home/learner/lab/rs-calls/calls.txt /home/learner/lab/rs-calls/plan.txt /home/learner/lab/rs-calls/filter.txt /home/learner/lab/rs-calls/inline.txt
@@ -1857,7 +1855,6 @@ checks:
 id: p-rs-cost
 title: "What it cannot do, and the other two engines"
 folder: /home/learner/lab/rs-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rs-cost
   rm -f /home/learner/lab/rs-cost/stream.txt /home/learner/lab/rs-cost/spill.txt /home/learner/lab/rs-cost/mysql.txt /home/learner/lab/rs-cost/sqlite.txt

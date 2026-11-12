@@ -424,16 +424,12 @@ solution: |
 id: alt-what-cacheinfo-reads
 question: "`git update-index --add --cacheinfo 100644,<object>,notes.md` succeeded, and there is no `notes.md` anywhere on disk. How?"
 options:
-  - id: a
-    text: "`--cacheinfo` places an entry from the values you give it — it never reads the working tree, and the path need not exist"
+  - text: "`--cacheinfo` places an entry from the values you give it — it never reads the working tree, and the path need not exist"
     correct: true
-  - id: b
-    text: "Git created an empty `notes.md` as a side effect"
-  - id: c
-    text: "The entry is provisional until a file appears at that path"
-  - id: d
-    text: "It read the file from the object store and wrote it out"
-explanation: |
+  - text: "Git created an empty `notes.md` as a side effect"
+  - text: "The entry is provisional until a file appears at that path"
+  - text: "It read the file from the object store and wrote it out"
+explain: |
   An index entry is a mode, an object name, a stage and a path. `--cacheinfo` is the command that writes one of those directly, which is why it works for paths that have never been checked out — and why building a tree for content that exists only in the object store takes three commands and no filesystem.
 ```
 
@@ -441,16 +437,12 @@ explanation: |
 id: alt-same-tree
 question: "Two alternate indexes were built in different orders — one from `read-tree HEAD` then edits, one from empty then `--index-info` — and both produced the tree `790372d8…`. Why the same name?"
 options:
-  - id: a
-    text: "A tree is a function of its entries alone: same modes, names and paths, same tree object"
+  - text: "A tree is a function of its entries alone: same modes, names and paths, same tree object"
     correct: true
-  - id: b
-    text: "Git cached the first tree and reused its name"
-  - id: c
-    text: "`write-tree` names trees after the commit they were derived from"
-  - id: d
-    text: "Coincidence — tree names collide often for small trees"
-explanation: |
+  - text: "Git cached the first tree and reused its name"
+  - text: "`write-tree` names trees after the commit they were derived from"
+  - text: "Coincidence — tree names collide often for small trees"
+explain: |
   Tree objects record sorted entries and nothing else: no order of assembly, no timestamps, no provenance. Two indexes holding the same entries are the same snapshot, and content addressing makes that identity visible as an identical object name — the same property that lets a fetch skip objects the other side already has.
 ```
 
@@ -458,16 +450,12 @@ explanation: |
 id: alt-missing-ok
 question: "What does `git write-tree --missing-ok` do that plain `git write-tree` refuses?"
 options:
-  - id: a
-    text: "It writes the tree even though an entry names an object the repository does not have — producing exactly the damage `git fsck` calls a missing object"
+  - text: "It writes the tree even though an entry names an object the repository does not have — producing exactly the damage `git fsck` calls a missing object"
     correct: true
-  - id: b
-    text: "It skips entries whose files are missing from the working tree"
-  - id: c
-    text: "It writes the tree without verifying the index's checksum"
-  - id: d
-    text: "It creates placeholder blobs for the missing objects"
-explanation: |
+  - text: "It skips entries whose files are missing from the working tree"
+  - text: "It writes the tree without verifying the index's checksum"
+  - text: "It creates placeholder blobs for the missing objects"
+explain: |
   Plain `write-tree` is the layer that checks the names in the index resolve to real objects, and it stops with `error: invalid object` when one does not. `--missing-ok` exists for tools that assemble trees before fetching their contents; reach for it by accident and the repository now holds a tree pointing into nothing.
 ```
 
@@ -475,15 +463,11 @@ explanation: |
 id: alt-exported
 question: "You export `GIT_INDEX_FILE=/tmp/build.index` in your shell and carry on working. What is the risk?"
 options:
-  - id: a
-    text: "Every later Git command in that shell uses that index, so `git status` reports nonsense and `git commit` would commit the scratch snapshot"
+  - text: "Every later Git command in that shell uses that index, so `git status` reports nonsense and `git commit` would commit the scratch snapshot"
     correct: true
-  - id: b
-    text: "None: Git ignores the variable for porcelain commands like `status` and `commit`"
-  - id: c
-    text: "The repository's real index is deleted when the variable is set"
-  - id: d
-    text: "Only plumbing commands honour it, so the risk is limited to scripts"
-explanation: |
+  - text: "None: Git ignores the variable for porcelain commands like `status` and `commit`"
+  - text: "The repository's real index is deleted when the variable is set"
+  - text: "Only plumbing commands honour it, so the risk is limited to scripts"
+explain: |
   Every index-aware command honours the variable, porcelain included, which is the whole point — and the reason to write it as a one-shot prefix on the single command that needs it. A `git commit` run with a stray alternate index does not warn you; it simply commits what the index says.
 ```

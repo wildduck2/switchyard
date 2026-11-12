@@ -991,7 +991,7 @@ question: One insert against a table with a DO ALSO rule on it is explained with
 options:
   - text: Two plans, one for the statement and one for the rule action
     correct: true
-    explain: The rewriter turned one statement into two before the planner saw either of them, so the planner planned both and the output holds both. There is no line anywhere in it naming the rule.
+    why: The rewriter turned one statement into two before the planner saw either of them, so the planner planned both and the output holds both. There is no line anywhere in it naming the rule.
   - text: One plan with a line underneath it naming the rule and its call count
     why: That line exists, but only for a trigger. The planner has no node and no summary line for a rule.
   - text: One plan, because the rule action runs after the statement has finished
@@ -1006,7 +1006,7 @@ question: Two thousand rows go in through a DO ALSO rule, and two thousand throu
 options:
   - text: Two thousand calls for the trigger and nothing at all for the rule
     correct: true
-    explain: The trigger calls its function once per row. The rule needed no function, so the view that counts function calls has no row for that side of the comparison at all.
+    why: The trigger calls its function once per row. The rule needed no function, so the view that counts function calls has no row for that side of the comparison at all.
   - text: One call each, because both are one statement
     why: The trigger is called for each row. Only the rule side is once per statement.
   - text: Two thousand each, because the rule action runs per row too
@@ -1021,7 +1021,7 @@ question: An insert that generates no rows runs against a table carrying a DO AL
 options:
   - text: The rule action ran and wrote nothing, and the trigger was never called
     correct: true
-    explain: The action was rewritten into the statement and executed over the same empty set of rows, so it inserted nothing. The trigger is called per row, and there were no rows.
+    why: The action was rewritten into the statement and executed over the same empty set of rows, so it inserted nothing. The trigger is called per row, and there were no rows.
   - text: Neither ran, because the server skips both when a statement affects no rows
     why: Nothing is skipped on the rule side. The action is part of the statement and runs with it.
   - text: Both ran once, with null values for the new row
@@ -1036,7 +1036,7 @@ question: A rule carries a condition on the new row. Where is that condition eva
 options:
   - text: In the rewritten statement, so it is planned with everything else
     correct: true
-    explain: The condition is spliced into the action, which is why a condition that is constant for the statement shows up as a one-time filter in the plan and the whole node is thrown away.
+    why: The condition is spliced into the action, which is why a condition that is constant for the statement shows up as a one-time filter in the plan and the whole node is thrown away.
   - text: Once per row by the executor, before it decides to run the action
     why: That is how a trigger condition works. A rule has no per-row decision to make.
   - text: By the rewriter, which drops the action when the condition is false
@@ -1051,7 +1051,7 @@ question: Which of these may a rule action be?
 options:
   - text: A select, an insert, an update, a delete, or a notify
     correct: true
-    explain: Those five, and several of them in brackets. Everything else is a syntax error, including data definition, the statement that empties a table, and a copy.
+    why: Those five, and several of them in brackets. Everything else is a syntax error, including data definition, the statement that empties a table, and a copy.
   - text: Any single statement the server accepts
     why: Data definition, truncate and copy are all syntax errors in a rule action.
   - text: Any statement except data definition
@@ -1066,7 +1066,7 @@ question: Which pair is right about what each mechanism can see?
 options:
   - text: Only a rule can act on a read, and only a trigger can see a truncate
     correct: true
-    explain: There is no trigger timing for a read, which is a syntax error in the grammar, and there is no rule event for a truncate, which is a syntax error too. The mechanism that acts on a read is a view.
+    why: There is no trigger timing for a read, which is a syntax error in the grammar, and there is no rule event for a truncate, which is a syntax error too. The mechanism that acts on a read is a view.
   - text: Both can act on a read, and only a trigger can see a truncate
     why: A trigger on a read is a syntax error at the event name. The feature does not exist.
   - text: Only a rule can act on a read, and both can see a truncate
@@ -1081,7 +1081,7 @@ question: A session sets the replication role to replica and inserts a row into 
 options:
   - text: The rule does not apply and the row lands in the table the client named
     correct: true
-    explain: A rule has the same four enabled states a trigger has, and the ordinary state means origin sessions only. The statement runs as written, with no error and nothing in the tag to say the destination changed.
+    why: A rule has the same four enabled states a trigger has, and the ordinary state means origin sessions only. The statement runs as written, with no error and nothing in the tag to say the destination changed.
   - text: The rule applies as usual, because rewriting happens before anything about replication is considered
     why: The rewriter checks the rule state against the session role. Only a replica or always state applies in replica mode.
   - text: The statement is refused, because the rule cannot be applied
@@ -1096,7 +1096,7 @@ question: A rule action inserts a row that collides with a primary key. What doe
 options:
   - text: The constraint violation on a table the statement never mentioned, with nothing naming the rule
     correct: true
-    explain: There is no context line for a rule, so the only clue is a relation name the client did not type. The same collision through a trigger carries the statement inside the body and the function and its line number.
+    why: There is no context line for a rule, so the only clue is a relation name the client did not type. The same collision through a trigger carries the statement inside the body and the function and its line number.
   - text: The violation with a context line naming the rule and the relation it is on
     why: No such line is printed. That is most of what makes a rule hard to debug.
   - text: A warning, with the base insert going through
@@ -1111,7 +1111,7 @@ question: A table has an unconditional ON INSERT DO INSTEAD rule that writes els
 options:
   - text: The rule, and the trigger was never called
     correct: true
-    explain: The rewriter replaced the insert before the executor started, so there was no insert into that table left to fire a trigger on it. A trigger on the table the rule writes to does fire, because the rewritten statement is an ordinary insert.
+    why: The rewriter replaced the insert before the executor started, so there was no insert into that table left to fire a trigger on it. A trigger on the table the rule writes to does fire, because the rewritten statement is an ordinary insert.
   - text: Both, with the trigger firing on the rewritten statement
     why: The trigger belongs to the relation it was created on. The rewritten statement names a different one.
   - text: The trigger, because the executor runs after the rewriter
@@ -1124,7 +1124,6 @@ options:
 id: p-rvt-cost
 title: "The same job twice, and what each one costs"
 folder: /home/learner/lab/rvt-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rvt-cost
   rm -f /home/learner/lab/rvt-cost/both.txt /home/learner/lab/rvt-cost/plans.txt /home/learner/lab/rvt-cost/calls.txt /home/learner/lab/rvt-cost/nothing.txt /home/learner/lab/rvt-cost/ua1.sql
@@ -1311,7 +1310,6 @@ checks:
 id: p-rvt-limits
 title: "What a rule may not hold, and what only a trigger sees"
 folder: /home/learner/lab/rvt-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rvt-limits
   rm -f /home/learner/lab/rvt-limits/refuse.txt /home/learner/lab/rvt-limits/actions.txt /home/learner/lab/rvt-limits/events.txt /home/learner/lab/rvt-limits/replica.txt /home/learner/lab/rvt-limits/ub1.sql
@@ -1514,7 +1512,6 @@ checks:
 id: p-rvt-order
 title: "Which one ran, and what each error says"
 folder: /home/learner/lab/rvt-order
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rvt-order
   rm -f /home/learner/lab/rvt-order/wins.txt /home/learner/lab/rvt-order/errors.txt /home/learner/lab/rvt-order/depends.txt /home/learner/lab/rvt-order/others.txt /home/learner/lab/rvt-order/uc.db /home/learner/lab/rvt-order/uc1.sql

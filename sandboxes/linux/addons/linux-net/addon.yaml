@@ -1,0 +1,128 @@
+name: linux-net
+title: Network tools
+description: >-
+  What the Linux course's networking modules use beside the base's iproute2, ping, dig and curl:
+  tcpdump and tshark for captures; ethtool, traceroute, tracepath, arping, mtr, nmap, ncat, socat,
+  iperf3, iptraf-ng and telnet for testing; nftables, iptables, conntrack, ipvsadm and ulogd2 for
+  firewalls, NAT and load balancing; WireGuard's tools and ipcalc; FRR for OSPF and BGP; and
+  NetworkManager, netplan, ifupdown, net-tools and bridge-utils for the ways an interface is
+  configured. None of their services runs in the node: the lessons start what they teach in a
+  network namespace or in the lab machine. About 330 MB on disk, most of it Wireshark's library,
+  FRR and Nmap's scripts.
+install: |
+  echo "Installing the capture, test, firewall, routing and configuration tools"
+  # The capture and test tools; the firewall's, with ulogd2 for what a rule's `log group` sends it,
+  # since in a namespace a plain `log` rule writes nothing to the kernel's log; FRR; the four ways
+  # an interface is configured, with the old net-tools and bridge-utils; and ndisc6's rdisc6, which
+  # asks a router for its advertisement. The base's policy-rc.d keeps the installs from starting
+  # FRR, NetworkManager, iperf3's server or ulogd2.
+  #
+  # tcpdump, FRR, NetworkManager and netplan need systemd, though none of them runs under it here;
+  # NetworkManager needs D-Bus, FRR's logrotate a cron, and FRR lsof. linux-lab asks for the first
+  # four and linux-system for lsof, and each purges what it asked for when it comes off: named here
+  # too, they stay while this add-on is on
+  #
+  # tshark asks whether a group may capture without root, and iperf3 whether its server starts at
+  # boot: no to both, as captures and servers run in namespaces, which take sudo anyway
+  printf '%s\n' 'wireshark-common wireshark-common/install-setuid boolean false' \
+    'iperf3 iperf3/start_daemon boolean false' | debconf-set-selections
+  # the accounts the installs make, as they are before them, for the remove to delete. An install
+  # run again keeps the first copy
+  s=/var/lib/sandbox/linux-net
+  if [ ! -d $s ]; then
+    mkdir -p $s
+    cp -p /etc/passwd /etc/group $s/
+    # and whether there is an /etc/network/interfaces, which ifupdown's postinst writes and its purge
+    # leaves as the admin's
+    if [ ! -e /etc/network/interfaces ]; then : >$s/no-interfaces; fi
+  fi
+  # systemd's changes outside its own files, as they are before it comes: it links /etc/mtab and
+  # /etc/vconsole.conf, fills /etc/machine-id, moves /etc/default/locale to /etc/locale.conf and
+  # links it back, and makes folders like /root/.ssh. One copy, shared with linux-lab and Docker's
+  # tools, whose packages bring systemd too: taken by whichever add-on brings it, put back by
+  # whichever takes it off
+  y=/var/lib/sandbox/systemd
+  if [ ! -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    mkdir -p $y
+    printf '%s\n' etc/default/locale etc/locale.conf etc/vconsole.conf etc/mtab etc/machine-id \
+      root/.ssh var/lib/machines var/lib/portables var/lib/private >$y/changed
+    for p in $(cat $y/changed); do
+      if [ -e "/$p" ] || [ -L "/$p" ]; then echo "$p"; fi
+    done | tar -C / -cpf $y/changed.tar -T -
+  fi
+  packages install systemd dbus cron logrotate lsof tcpdump tshark ethtool traceroute iputils-tracepath \
+    iputils-arping mtr-tiny nmap ncat socat iperf3 iptraf-ng inetutils-telnet nftables iptables conntrack \
+    ipvsadm ulogd2 wireguard-tools ipcalc frr network-manager netplan.io ifupdown net-tools bridge-utils ndisc6
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/passwd /etc/passwd >$s/users
+  awk -F: 'NR == FNR { old[$1]; next } !($1 in old) { print $1 }' $s/group /etc/group >$s/groups
+remove: |
+  mine="systemd dbus cron logrotate lsof tcpdump tshark ethtool traceroute iputils-tracepath iputils-arping mtr-tiny nmap ncat socat iperf3 iptraf-ng inetutils-telnet nftables iptables conntrack ipvsadm ulogd2 wireguard-tools ipcalc frr network-manager netplan.io ifupdown net-tools bridge-utils ndisc6"
+  # one that a package installed by hand from outside this add-on depends on, as Docker's docker-ce
+  # does on iptables, is not purged, which would take that package with it, or which apt refuses
+  # outright when that package is held, as the Docker add-on holds docker-ce: marked as pulled in, it
+  # goes with the autoremove after the last package that needs it. The ones another add-on that is
+  # still on asked for, the packages helper leaves
+  state=${SANDBOX_PACKAGES_STATE:-/var/lib/sandbox/packages}
+  others=" $(for f in "$state"/*; do if [ -f "$f" ] && [ "${f##*/}" != "${SANDBOX_CACHE##*/}" ]; then tr '\n' ' ' <"$f"; fi; done) "
+  manual=" $(apt-mark showmanual | tr '\n' ' ') "
+  going=''
+  for p in $mine; do
+    case $others in *" $p "*) going="$going $p"; continue ;; esac
+    if ! sim=$(apt-get -s purge "$p" 2>/dev/null) || echo "$sim" | awk -v mine=" $mine " -v manual="$manual" \
+      '/^(Purg|Remv) / && !index(mine, " " $2 " ") && index(manual, " " $2 " ") { n++ } END { exit !n }'; then
+      apt-mark auto "$p" >/dev/null
+    else
+      going="$going $p"
+    fi
+  done
+  packages remove $going
+  # systemd's changes go back from the copy taken before it came, once it is gone: linux-lab or
+  # Docker's tools may still be on, and keep it
+  y=/var/lib/sandbox/systemd
+  if [ -d $y ] && [ "$(dpkg-query -W -f='${db:Status-Status}' systemd 2>/dev/null)" != installed ]; then
+    for p in $(cat $y/changed); do
+      if [ -d "/$p" ] && [ ! -L "/$p" ]; then rmdir "/$p" 2>/dev/null || :; else rm -f "/$p"; fi
+    done
+    tar -C / -xpf $y/changed.tar
+    rm -rf $y
+  fi
+  s=/var/lib/sandbox/linux-net
+  if [ -f $s/no-interfaces ] && [ "$(dpkg-query -W -f='${db:Status-Status}' ifupdown 2>/dev/null)" != installed ]; then
+    rm -f /etc/network/interfaces
+    rmdir /etc/network 2>/dev/null || :
+  fi
+  # the accounts the installs made, each once no file on the node is its any more and no package
+  # still on declares it for systemd-sysusers: systemd's and D-Bus's stay while linux-lab keeps them,
+  # and go with its remove
+  if [ -d $s ]; then
+    used=$({
+      find / -xdev \( -path /proc -o -path /sys -o -path /dev -o -path /run -o -path /tmp \) \
+        -prune -o -printf 'u %u\ng %g\n' 2>/dev/null
+      awk '$1 ~ /^u/ { print "u " $2; print "g " $2 } $1 == "g" { print "g " $2 }' /usr/lib/sysusers.d/*.conf 2>/dev/null
+    } | sort -u)
+    for u in $(cat $s/users 2>/dev/null); do
+      if getent passwd "$u" >/dev/null && ! echo "$used" | grep -qxF "u $u"; then userdel "$u"; fi
+    done
+    # and the group an account that stays has for its own, which groupdel refuses
+    used=$(echo "$used"; awk -F: 'NR == FNR { g[$3] = $1; next } { print "g " g[$4] }' /etc/group /etc/passwd)
+    for g in $(cat $s/groups 2>/dev/null); do
+      if getent group "$g" >/dev/null && ! echo "$used" | grep -qxF "g $g"; then groupdel "$g"; fi
+    done
+    # the ones that stay go to the lists of the other add-ons on that keep one, for whichever comes
+    # off last to delete
+    for o in /var/lib/sandbox/*/users; do
+      if [ "$o" != $s/users ] && [ -f "$o" ]; then
+        for a in $(cat $s/users 2>/dev/null); do if getent passwd "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    for o in /var/lib/sandbox/*/groups; do
+      if [ "$o" != $s/groups ] && [ -f "$o" ]; then
+        for a in $(cat $s/groups 2>/dev/null); do if getent group "$a" >/dev/null; then echo "$a"; fi; done >>"$o"
+      fi
+    done
+    rm -rf $s
+  fi
+  rmdir /var/lib/sandbox 2>/dev/null || :
+  # dpkg's file of permission overrides, which the installs made, stays behind empty
+  if [ ! -s /var/lib/dpkg/statoverride ]; then rm -f /var/lib/dpkg/statoverride; fi
+ready: { run: 'command -v tcpdump && command -v tshark && command -v vtysh && command -v nmcli && command -v netplan', timeout: 60 }

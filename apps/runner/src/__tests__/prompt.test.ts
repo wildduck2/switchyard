@@ -16,6 +16,10 @@ it("knows a prompt by its last $, # or > and a space, past the sequences shells 
   expect(atPromptEnd(`${E}]2;root@node1: ~${BEL}${E}]1;~${BEL}$ ${E}[?2004h${E}[?1h${E}=`)).toBe(true)
   // a title ended by ESC \ rather than BEL
   expect(atPromptEnd(`${E}]2;lab${E}\\$ `)).toBe(true)
+  // bash in the lab machine: systemd 259's OSC 3008 context, closing the last command and opening
+  // the shell's, before each prompt (/etc/profile.d/80-systemd-osc-context.sh)
+  const ctx = "machineid=0123456789abcdef0123456789abcdef;user=learner;hostname=lab1;bootid=f00d;pid=42"
+  expect(atPromptEnd(`${E}]3008;end=7f2c;exit=success${E}\\${E}]3008;start=9a1b;${ctx};type=shell;cwd=/home/learner${E}\\learner@lab1:~$ `)).toBe(true)
 })
 
 it("does not take a running command, or a prompt's theme, for a prompt it knows", () => {

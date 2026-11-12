@@ -1618,7 +1618,6 @@ practical:
           run: cd /home/learner/lab/exam-rp/one && test -s resumed.txt && cat resumed.txt
           expect: |
             800 true
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rp/one
         rm -f streaming.txt readonly.txt paused.txt resumed.txt p1.log s1.log
@@ -1691,7 +1690,6 @@ practical:
             table public.t: INSERT: id[bigint]:1 amount[numeric]:12.50
             table public.t: INSERT: id[bigint]:2 amount[numeric]:7.25
             4 0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rp/two
         rm -f fresh.txt held.txt refused.txt decoded.txt p1.log
@@ -1762,7 +1760,6 @@ practical:
           run: cd /home/learner/lab/exam-rp/three && test -s moved.txt && cat moved.txt
           expect: |
             standby2 sync
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rp/three
         rm -f roles.txt waiting.txt cancelled.txt moved.txt p1.log s1.log s2.log waited.log
@@ -1849,7 +1846,6 @@ practical:
           run: cd /home/learner/lab/exam-rp/four && test -s moved.txt && cat moved.txt
           expect: |
             501 501
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-rp/four
         rm -f published.txt refused.txt copied.txt moved.txt p1.log s1.log

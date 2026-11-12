@@ -1501,7 +1501,7 @@ question: A script printed `not ok 1 - this failure is expected # TODO not imple
 options:
   - text: The TODO directive, which marks the failure as expected so the harness counts it without failing the run
     correct: true
-    explain: A directive is the text after a `#` on a result line. `# TODO` tells the harness this check is known to fail, so it is reported and not counted against the run - which is how a test written before the fix it tests for can be committed. The `# skip` directive on the second line works the same way for a check that was not run at all.
+    why: A directive is the text after a `#` on a result line. `# TODO` tells the harness this check is known to fail, so it is reported and not counted against the run - which is how a test written before the fix it tests for can be committed. The `# skip` directive on the second line works the same way for a check that was not run at all.
   - text: The fact that only one of the two checks failed, which is under the harness's failure threshold
     why: There is no threshold. The failing test in the earlier section was one of three and the run failed, with `Result` reading `FAIL` and exit status 1.
   - text: The trailing `1..2` plan, which declares the run complete whatever the results were
@@ -1516,7 +1516,7 @@ question: One script called both `note` and `diag`. Reading its standard output 
 options:
   - text: Standard output for `note`, which joins the TAP stream, and standard error for `diag`, which bypasses the harness and reaches the terminal
     correct: true
-    explain: Both print a `#` comment, so a TAP reader ignores either. The stream they print to is what decides who sees them. The harness swallows standard output and summarises it, and passes standard error straight through - so a message for the log goes through `note` and a message for the person running the suite right now goes through `diag`.
+    why: Both print a `#` comment, so a TAP reader ignores either. The stream they print to is what decides who sees them. The harness swallows standard output and summarises it, and passes standard error straight through - so a message for the log goes through `note` and a message for the person running the suite right now goes through `diag`.
   - text: The note is only printed when the harness is run with `-v`, and the diagnostic is printed always
     why: The note appeared in the plain `perl` run with no harness and no flags at all. What `-v` changes is whether `prove` relays standard output, not whether the script writes it.
   - text: The note attaches to the preceding result and the diagnostic attaches to the following one
@@ -1531,7 +1531,7 @@ question: A script printed `ok 1`, then `Bail out!  the server would not start`,
 options:
   - text: It abandoned the whole run rather than this one file, because it says that continuing is pointless rather than that one check was wrong
     correct: true
-    explain: The line `FAILED--Further testing stopped` is `prove` giving up on every file still queued. A `not ok` records one wrong answer and the harness moves to the next file, which is right when the next file can still run and wrong when the thing that failed was the cluster every later file needs. The parse error is the second half of the message - the stream ended with no plan, so the harness knows it was cut short rather than finished.
+    why: The line `FAILED--Further testing stopped` is `prove` giving up on every file still queued. A `not ok` records one wrong answer and the harness moves to the next file, which is right when the next file can still run and wrong when the thing that failed was the cluster every later file needs. The parse error is the second half of the message - the stream ended with no plan, so the harness knows it was cut short rather than finished.
   - text: It reported a failure that the exit status alone would have hidden
     why: The exit status was 255, which a harness reading nothing but status would have called a failure. The bail out is about scope, not visibility.
   - text: It made the harness re-run the file to confirm the failure
@@ -1546,7 +1546,7 @@ question: Of the two hundred and sixty two scripts, two hundred and sixty one ca
 options:
   - text: Because a script that orchestrates servers cannot know its result count in advance, since a step that skips changes it
     correct: true
-    explain: Forty nine of these scripts can skip the whole file and many skip individual checks on a feature this build lacks, so the number of results depends on what the machine has. An up-front plan would have to be edited for every added check and would be wrong on any machine that skipped one. The trailing plan is computed from what actually ran.
+    why: Forty nine of these scripts can skip the whole file and many skip individual checks on a feature this build lacks, so the number of results depends on what the machine has. An up-front plan would have to be edited for every added check and would be wrong on any machine that skipped one. The trailing plan is computed from what actually ran.
   - text: Because an up-front plan is not valid TAP and the harness would reject it
     why: It is valid, and the lesson ran one - `use Test::More tests => 2` printed `1..2` first and `prove` accepted it. The project chose not to use it rather than being unable to.
   - text: Because `done_testing` reports a shortfall when the script dies early and an up-front plan cannot
@@ -1561,7 +1561,7 @@ question: One of the two hundred and sixty two scripts has no `done_testing` and
 options:
   - text: From the C program, which prints TAP itself, with the Perl script existing only to route that output through the harness's logging
     correct: true
-    explain: The script's own comment says it defers entirely to the executable. Because the handles it passes are the ones `Test::More` would print to, everything the C program writes is tied to the same log file and the same stream the harness reads. It is the same arrangement as `pg_regress`, which has its own `plan` and `note` macros, one level down.
+    why: The script's own comment says it defers entirely to the executable. Because the handles it passes are the ones `Test::More` would print to, everything the C program writes is tied to the same log file and the same stream the harness reads. It is the same arrangement as `pg_regress`, which has its own `plan` and `note` macros, one level down.
   - text: From `prove`, which synthesises a plan for any script that produced results without one
     why: It synthesises nothing. A stream with no plan is the parse error the bail out produced - `No plan found in TAP output`.
   - text: From `Test::More`, which plans automatically when a script exits without calling `done_testing`
@@ -1576,7 +1576,7 @@ question: Two hundred and twenty nine of the scripts use `PostgreSQL::Test::Clus
 options:
   - text: Every script is either one that builds and runs a server of its own, or one that only runs a program and checks what it printed
     correct: true
-    explain: There is no third kind and no script that uses neither. `Cluster` is what gives you `init`, `start`, `safe_psql` and `wait_for_catchup`; `Utils` alone gives you the `command_` and `program_` helpers. The thirty three are mostly named `001_basic.pl` and assert that a program's `--help`, `--version` and bad-option handling work.
+    why: There is no third kind and no script that uses neither. `Cluster` is what gives you `init`, `start`, `safe_psql` and `wait_for_catchup`; `Utils` alone gives you the `command_` and `program_` helpers. The thirty three are mostly named `001_basic.pl` and assert that a program's `--help`, `--version` and bad-option handling work.
   - text: Thirty three of the scripts are broken, because a test with no cluster cannot test a database
     why: They test the command line programs, which is a third of what this suite exists for. `vacuumlo`'s whole suite is fourteen lines and needs no server because `--help` needs no server.
   - text: Two hundred and twenty nine scripts cannot run without a server already running on the node
@@ -1591,7 +1591,7 @@ question: Running `configure --enable-tap-tests` exited 1 with `Can't locate IPC
 options:
   - text: The check is itself a TAP test, and it died on its `use` line before it could produce a single result
     correct: true
-    explain: The script `config/check_modules.pl` is thirty lines that `use IPC::Run 0.79`, `use Test::More 0.98` and `use Time::HiRes 1.52`, report the versions through `diag`, and end with `ok(1)` and `done_testing()`. A `use` is compiled before anything runs, so a missing module is a compilation error - which is why the answer arrives as four lines of Perl noise with the useful part on the first one.
+    why: The script `config/check_modules.pl` is thirty lines that `use IPC::Run 0.79`, `use Test::More 0.98` and `use Time::HiRes 1.52`, report the versions through `diag`, and end with `ok(1)` and `done_testing()`. A `use` is compiled before anything runs, so a missing module is a compilation error - which is why the answer arrives as four lines of Perl noise with the useful part on the first one.
   - text: The `configure` script does not understand TAP, so it discards any result lines and reports only the exit status
     why: There were no result lines to discard. The script never reached `ok(1)`.
   - text: The module is present but too old, and a version check is reported as an error rather than a failure
@@ -1606,7 +1606,7 @@ question: The packaged server on this node reports `--enable-tap-tests` and `PRO
 options:
   - text: The tests ran on the packager's machine as a gate on the package, and only the harness was shipped, because nobody runs these tests against a packaged server
     correct: true
-    explain: The build machine had `IPC::Run` or `configure` would have refused exactly as it did here. What the package ships under `pgxs` is `isolation`, `perl` and `regress` - the harnesses with none of the tests - which is there so an out of tree extension can test itself in the same style. The previous lesson found the same split for the regression suite.
+    why: The build machine had `IPC::Run` or `configure` would have refused exactly as it did here. What the package ships under `pgxs` is `isolation`, `perl` and `regress` - the harnesses with none of the tests - which is there so an out of tree extension can test itself in the same style. The previous lesson found the same split for the regression suite.
   - text: The package is broken, because a build that enabled the tests should have installed them
     why: Nothing installs the tests, by design. `make install` has no rule that copies `t` directories, and the previous lesson found nought expected files installed either.
   - text: The option was enabled by mistake and had no effect on the build
@@ -1621,7 +1621,7 @@ question: The script `027_stream_regress.pl` builds a primary with streaming ena
 options:
   - text: That replaying everything the regression suite does, through the WAL onto a standby, leaves a server that still gives the same answers
     correct: true
-    explain: The schedule it names is the previous lesson's two hundred and thirty one tests, so one result here stands for all of them, and the value of the script is not any individual answer but that the whole workload survived replication. It is twelve lines of glue - `pg_regress` knows how to run a lot of SQL against one server, `Cluster.pm` knows how to build a primary and a standby, and the test gets the first run against the second.
+    why: The schedule it names is the previous lesson's two hundred and thirty one tests, so one result here stands for all of them, and the value of the script is not any individual answer but that the whole workload survived replication. It is twelve lines of glue - `pg_regress` knows how to run a lot of SQL against one server, `Cluster.pm` knows how to build a primary and a standby, and the test gets the first run against the second.
   - text: That `pg_regress` can be invoked from Perl
     why: That is the mechanism, not the subject. If invocation were the point the script would not need a standby, extra `max_connections`, or `pg_stat_statements` turned on.
   - text: That the regression suite passes, which the regression suite already establishes on its own
@@ -1692,7 +1692,6 @@ options:
 id: p-tp-tap-of-your-own
 title: "TAP tests of your own"
 folder: /home/learner/lab/tp-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/tp-t1
@@ -1942,7 +1941,6 @@ checks:
 id: p-tp-the-tap-suite-in-the-tree
 title: "The TAP suite in the tree"
 folder: /home/learner/lab/tp-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/tp-src
@@ -2206,7 +2204,6 @@ checks:
 id: p-tp-the-harness-and-the-refusal
 title: "The harness, and why it will not run here"
 folder: /home/learner/lab/tp-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/tp-src

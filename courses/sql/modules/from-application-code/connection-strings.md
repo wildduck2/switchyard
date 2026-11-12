@@ -673,7 +673,7 @@ question: With `PGSERVICEFILE` pointing at a file whose `[primary]` block sets `
 options:
   - text: The service file overrides the environment, so the order is the connection string, then the service file, then the environment, then the compiled-in default
     correct: true
-    explain: The same file lost to an explicit `application_name=from-string port=6252` in the string, which connected to 6252 as `from-string`. So the string is above the file and the file is above the environment. An application that sets `PGHOST` in a container and also ships a service file naming a host connects to the host in the file.
+    why: The same file lost to an explicit `application_name=from-string port=6252` in the string, which connected to 6252 as `from-string`. So the string is above the file and the file is above the environment. An application that sets `PGHOST` in a container and also ships a service file naming a host connects to the host in the file.
   - text: The environment is read only when no connection string is given at all, so setting any option in the string disables it
     why: The environment-only row gave `from-env` with an empty string, but the string-and-environment row kept `from-string` for `application_name` while nothing in that string set anything else. An option in a string does not switch off the environment for other options.
   - text: A service name is expanded by psql before libpq sees it, so the environment never gets a chance
@@ -687,7 +687,7 @@ question: One unreachable address with `connect_timeout=2` waited out one timeou
 options:
   - text: The timeout bounds each host's attempt rather than the whole string, so the worst case is the timeout multiplied by the number of hosts
     correct: true
-    explain: Five hosts at `connect_timeout=5` can take twenty-five seconds to fail. A request handler that gives up after ten seconds has given up while libpq is still working through the list, and the connection it was waiting for may still arrive afterwards.
+    why: Five hosts at `connect_timeout=5` can take twenty-five seconds to fail. A request handler that gives up after ten seconds has given up while libpq is still working through the list, and the connection it was waiting for may still arrive afterwards.
   - text: The timeout applies to the whole attempt, and the second measurement was slower only because three connections were made instead of one
     why: Only one connection was made in each case - the third host answered. The extra time is two timeouts waited out at two seconds each, which is the timeout being spent twice.
   - text: A host that is unreachable is retried, so the two seconds were doubled by a retry rather than by a second host
@@ -701,7 +701,7 @@ question: The string `host=127.0.0.1 port=6251 dbname=postgres user=learner opti
 options:
   - text: The connection string is split on spaces, so `statement_timeout=3s` was read as a second keyword and the value of `options` was only the `-c`
     correct: true
-    explain: The error names the setting you were trying to pass, which makes it look as though the setting was rejected by the server. It never reached the server. Quoting the value, escaping the space with a backslash, or writing `%20` in a URI all work, and the last of those also needs `%3D` for the equals sign.
+    why: The error names the setting you were trying to pass, which makes it look as though the setting was rejected by the server. It never reached the server. Quoting the value, escaping the space with a backslash, or writing `%20` in a URI all work, and the last of those also needs `%3D` for the equals sign.
   - text: Only one setting may be passed in `options`, and the string tried to pass two
     why: Two work. `options='-c statement_timeout=6s -c lock_timeout=1s'` set both, which is the normal case for an application that wants both timeouts.
   - text: The setting `statement_timeout` cannot be set from `options` because it is changeable only after login
@@ -715,7 +715,7 @@ question: Over a list that put the read-only cluster first, `target_session_attr
 options:
   - text: One asks whether the server is a standby and the other asks whether the session can write, so a primary that has been set read-only answers yes to `primary` and no to `read-write`
     correct: true
-    explain: The read-only cluster differed from the other one in exactly one setting, `default_transaction_read_only`, and that is what `read-write` looked at. If the code needs to write, ask for `read-write`. `primary` is for when you need the original rather than a copy.
+    why: The read-only cluster differed from the other one in exactly one setting, `default_transaction_read_only`, and that is what `read-write` looked at. If the code needs to write, ask for `read-write`. `primary` is for when you need the original rather than a copy.
   - text: The value `primary` is an older spelling kept for compatibility and matches any host, which is why it took the first one
     why: Asking for `standby` on the same list rejected both hosts and failed with `server is not in hot standby mode`, so these values really are checked. The first host was taken because it passed the check.
   - text: Asking for `read-write` reconnects to find a writable host and `primary` does not, so only the first one saw the second cluster
@@ -729,7 +729,7 @@ question: In a row of deliberately malformed options, `nosuch=1`, `port=abc`, `s
 options:
   - text: A negative timeout means no timeout, so a configuration that gets the sign wrong has switched the timeout off rather than made it short
     correct: true
-    explain: The four that failed fail loudly, at the client, before anything connects. This one succeeds and leaves the connection unbounded, which shows up much later as an attempt that hangs rather than as a bad value.
+    why: The four that failed fail loudly, at the client, before anything connects. This one succeeds and leaves the connection unbounded, which shows up much later as an attempt that hangs rather than as a bad value.
   - text: It connected because the value was clamped to the compiled-in default, which is two seconds
     why: There is no compiled-in default for `connect_timeout` - the defaults table shows it empty, which is the same thing as no timeout. There is nothing to clamp to.
   - text: Negative numbers are valid for every integer option, so the measurement says nothing specific about this one
@@ -743,7 +743,7 @@ question: A password file line reading `localhost:6251:postgres:app:labpass` did
 options:
   - text: The host as written in the connection string, not the address it resolves to, so a name in the file matches only a connection that used that name
     correct: true
-    explain: It is the same reason `hostaddr` breaks a password file - the lookup has a name to match only if the string gave one. The fix is to write the file in whatever form the application's connection string uses, or to wildcard the field.
+    why: It is the same reason `hostaddr` breaks a password file - the lookup has a name to match only if the string gave one. The fix is to write the file in whatever form the application's connection string uses, or to wildcard the field.
   - text: The file was read in order and stopped at the first line, which was a different one
     why: Each of the five lines in that measurement was the only line in the file when it was tested. The `localhost` line was the whole file and still did not match.
   - text: The name `localhost` resolves to the IPv6 loopback on this machine, so it matched a different address
@@ -757,7 +757,7 @@ question: Against a role behind `scram-sha-256`, `require_auth=none` failed with
 options:
   - text: It lets the client state which authentication exchanges it will take part in, so a server asking for a weaker one gets nothing
     correct: true
-    explain: Demanding `password` or `md5` failed the same way. That is the protection - a server replaced by something that asks for a cleartext password never receives one, because the client refuses the exchange rather than completing it and complaining afterwards. The negated form `!password` and a comma-separated list both work.
+    why: Demanding `password` or `md5` failed the same way. That is the protection - a server replaced by something that asks for a cleartext password never receives one, because the client refuses the exchange rather than completing it and complaining afterwards. The negated form `!password` and a comma-separated list both work.
   - text: It selects which method the client prefers, and the connection failed because `none` sorted before the method the server offered
     why: There is no preference order being applied. `none` means the client will accept no authentication at all, and the server asked for some, so the requirement was not met.
   - text: It is the client half of `pg_hba.conf` and has to name the same method the server's rule names, including `trust`
@@ -771,7 +771,7 @@ question: At mode 644 the password file produced `has group or world access`, li
 options:
   - text: The client library, on its own, with nothing in the protocol asking for it
     correct: true
-    explain: The server never learns that a file exists. libpq decided that a file anyone can read is not a password file, warned, and carried on as though it had nothing. A driver in another language that claims to support a password file has to implement this check too, or it is not supporting the same thing.
+    why: The server never learns that a file exists. libpq decided that a file anyone can read is not a password file, warned, and carried on as though it had nothing. A driver in another language that claims to support a password file has to implement this check too, or it is not supporting the same thing.
   - text: The server, which refuses an authentication attempt from a client whose password file is world-readable
     why: The server cannot see the client's filesystem. The warning is printed by the client before anything is sent, and the failure that follows is `fe_sendauth`, which is also the client's.
   - text: The operating system, which refused to open the file at that mode
@@ -785,7 +785,7 @@ question: A psycopg connection made with `host=127.0.0.1 ... password=labpass` r
 options:
   - text: The driver resolved the host itself and passed the address as `hostaddr` so the attempt would not block in the resolver, added a default for `sslcertmode`, and leaves the password out of the dsn it reports
     correct: true
-    explain: It is the same `hostaddr` the earlier section described a pooler setting for you, arriving here from the driver instead. And the omission is useful - a program that logs the dsn when a connection fails is not logging the secret, which is why that is the thing to log.
+    why: It is the same `hostaddr` the earlier section described a pooler setting for you, arriving here from the driver instead. And the omission is useful - a program that logs the dsn when a connection fails is not logging the secret, which is why that is the thing to log.
   - text: The dsn is the server's view of the connection, so it shows what the server resolved and not what the client sent
     why: The server has no view of a dsn. This string is built by the client from the options it used, which is why the password could be left out of it at all.
   - text: The password was moved into the password file, which is why it no longer appears in the string
@@ -824,7 +824,6 @@ Everything in the string is visible in `ps` to anyone on the client machine, pas
 id: cs-t1
 title: "The four spellings and the order they win in"
 folder: /home/learner/lab/cs-t1
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -991,7 +990,6 @@ checks:
 id: cs-t2
 title: "The options that decide how a connection behaves badly"
 folder: /home/learner/lab/cs-t2
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -1135,7 +1133,6 @@ checks:
 id: cs-t3
 title: "A list of hosts, a password and what the client may demand"
 folder: /home/learner/lab/cs-t3
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin

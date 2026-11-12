@@ -556,16 +556,12 @@ solution: |
 id: merge3-what-read-tree-compares
 question: "Why does `git read-tree -m` leave `hours.md` at three stages even though the two sides changed different lines?"
 options:
-  - id: a
-    text: "It compares object names, never content — two different object names on the two sides is all it looks at"
+  - text: "It compares object names, never content — two different object names on the two sides is all it looks at"
     correct: true
-  - id: b
-    text: "Because the file has more than one line"
-  - id: c
-    text: "Because neither side matches the base exactly"
-  - id: d
-    text: "Because `-m` always writes three stages for every path"
-explanation: |
+  - text: "Because the file has more than one line"
+  - text: "Because neither side matches the base exactly"
+  - text: "Because `-m` always writes three stages for every path"
+explain: |
   Reading the blobs would make the tree-level merge as expensive as the file-level one, so `read-tree -m` stops at "both sides moved this path". Deciding whether two sets of line changes can live together is `git merge-file`'s job, one path at a time, and only for the paths that got three stages.
 ```
 
@@ -573,16 +569,12 @@ explanation: |
 id: merge3-write-tree-refuses
 question: "`git write-tree` on an index with unmerged entries fails. Why can it not just pick a side?"
 options:
-  - id: a
-    text: "A tree stores one object name per path, so there is nowhere to record that a path has three candidate versions"
+  - text: "A tree stores one object name per path, so there is nowhere to record that a path has three candidate versions"
     correct: true
-  - id: b
-    text: "It could, but the designers thought it too dangerous"
-  - id: c
-    text: "The stages are stored in a separate file that `write-tree` cannot read"
-  - id: d
-    text: "It can, with `--missing-ok`"
-explanation: |
+  - text: "It could, but the designers thought it too dangerous"
+  - text: "The stages are stored in a separate file that `write-tree` cannot read"
+  - text: "It can, with `--missing-ok`"
+explain: |
   Stages exist only in the index; the tree format has no representation for them. That is why conflict resolution always ends in a stage-zero entry, and why a repository can never contain a commit with a conflict in it — the conflict lives in your index until you settle it.
 ```
 
@@ -590,16 +582,12 @@ explanation: |
 id: merge3-merge-file-status
 question: "`git merge-file -p a b c` exits with 2. What does that mean?"
 options:
-  - id: a
-    text: "The merge produced two conflict regions; the output is still a complete file, with markers"
+  - text: "The merge produced two conflict regions; the output is still a complete file, with markers"
     correct: true
-  - id: b
-    text: "Two of the three files could not be read"
-  - id: c
-    text: "The second file was malformed"
-  - id: d
-    text: "Nothing useful — any non-zero status means it failed"
-explanation: |
+  - text: "Two of the three files could not be read"
+  - text: "The second file was malformed"
+  - text: "Nothing useful — any non-zero status means it failed"
+explain: |
   `merge-file` reports the number of conflicts as its exit status, so 0 means it merged cleanly and anything up to 127 is a count. A status above 127 is a real error. A script that wants the merged text regardless, markers and all, simply takes the output and looks at the number to decide what to do next.
 ```
 
@@ -607,15 +595,11 @@ explanation: |
 id: merge3-isolated
 question: "What makes the merge in this lesson leave the repository's own working tree and index alone?"
 options:
-  - id: a
-    text: "`GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` point the same repository at a different directory and a different index"
+  - text: "`GIT_DIR`, `GIT_WORK_TREE` and `GIT_INDEX_FILE` point the same repository at a different directory and a different index"
     correct: true
-  - id: b
-    text: "`git merge-index` always works on a copy"
-  - id: c
-    text: "The `-o` option keeps the merge out of the working tree"
-  - id: d
-    text: "Nothing — the working tree was modified and then restored"
-explanation: |
+  - text: "`git merge-index` always works on a copy"
+  - text: "The `-o` option keeps the merge out of the working tree"
+  - text: "Nothing — the working tree was modified and then restored"
+explain: |
   Those three variables are the whole trick, and every command in the sandbox inherits them from the environment. The repository supplies the objects; the index and the files live somewhere disposable. Only `git update-ref` at the very end writes something into the repository that another process could see.
 ```

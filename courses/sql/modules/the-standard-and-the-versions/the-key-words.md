@@ -195,7 +195,7 @@ question: "What does `pg_get_keywords()` give you, and why does it matter when n
 options:
   - text: "Every key word the parser knows, each with a category that says whether the word can be used as a bare identifier."
     correct: true
-    explain: "Key words and identifiers share one namespace; the category is what tells you whether a chosen column name will parse bare or must be quoted."
+    why: "Key words and identifiers share one namespace; the category is what tells you whether a chosen column name will parse bare or must be quoted."
   - text: "The list of columns in the current table."
     why: "That is `information_schema.columns`; `pg_get_keywords()` lists the parser's reserved vocabulary, not a table's columns."
   - text: "The SQL statements a user is allowed to run."
@@ -210,7 +210,7 @@ question: "The catalog sorts key words into four categories. Which split decides
 options:
   - text: "Reserved (R and T) cannot be a bare identifier; unreserved (U and C) can."
     correct: true
-    explain: "Both reserved categories are off-limits as a plain name; the R/T and U/C sub-splits are only about whether the word may also name a function or type."
+    why: "Both reserved categories are off-limits as a plain name; the R/T and U/C sub-splits are only about whether the word may also name a function or type."
   - text: "Only category R is forbidden; T, U and C all work bare."
     why: "T is reserved too -- a word like `binary` (category T) also fails as a bare column name; the T label only adds that it may still be a function or type name."
   - text: "The four categories are ranked by speed, not by whether a word is reserved."
@@ -225,7 +225,7 @@ question: "You run `create table t (order int)`. What happens and why?"
 options:
   - text: "A syntax error at `order`, because the parser reads the reserved word as a key word, not as the name you meant."
     correct: true
-    explain: "`order` is reserved (category R); the parser cannot take it as an identifier, so the statement fails to parse where the name should be."
+    why: "`order` is reserved (category R); the parser cannot take it as an identifier, so the statement fails to parse where the name should be."
   - text: "The table is created with a column named `order`."
     why: "A reserved word cannot be a bare column name; the statement does not parse, so no table is created."
   - text: "A warning, but the column is created anyway."
@@ -240,7 +240,7 @@ question: "How do you use a reserved word like `order` as a column name, and wha
 options:
   - text: "Double-quote it as `\"order\"` -- and then quote it in every query that ever touches it."
     correct: true
-    explain: "Quotes make the parser take the word literally as an identifier; the column stays `\"order\"` forever, so every later reference must quote it too."
+    why: "Quotes make the parser take the word literally as an identifier; the column stays `\"order\"` forever, so every later reference must quote it too."
   - text: "Wrap it in single quotes, as `'order'`."
     why: "Single quotes make a string literal, not an identifier; a column name needs double quotes."
   - text: "Prefix it with the table name and nothing else is needed."
@@ -255,7 +255,7 @@ question: "Why does `create table t (value int, between int)` succeed with no qu
 options:
   - text: "`value` and `between` are unreserved key words (categories U and C), which are already legal bare identifiers."
     correct: true
-    explain: "Unreserved words can be used as names without quotes; PostgreSQL keeps the reserved set small so common words stay usable."
+    why: "Unreserved words can be used as names without quotes; PostgreSQL keeps the reserved set small so common words stay usable."
   - text: "Because PostgreSQL silently quotes them for you."
     why: "Nothing is quoted; unreserved words are legal identifiers as written, no escaping involved."
   - text: "Because `value` and `between` are not key words at all."
@@ -270,7 +270,7 @@ question: "What does quoting an identifier do to its letter case?"
 options:
   - text: "It preserves the case exactly; a bare identifier is instead folded to lower case."
     correct: true
-    explain: "`\"MixedCase\"` keeps its capitals, so a later bare `MixedCase` folds to `mixedcase` and does not match -- only the quoted spelling does."
+    why: "`\"MixedCase\"` keeps its capitals, so a later bare `MixedCase` folds to `mixedcase` and does not match -- only the quoted spelling does."
   - text: "It folds the name to upper case."
     why: "Quoting preserves whatever case you wrote; it does not upper-case anything. It is the bare form that folds, and it folds to lower case."
   - text: "Case is always ignored, quoted or not."
@@ -285,7 +285,7 @@ question: "Why can a column name work bare on PostgreSQL yet break on another da
 options:
   - text: "The SQL standard reserves a larger, different set of words, so a word unreserved in PostgreSQL may be reserved elsewhere."
     correct: true
-    explain: "`value`, `year`, `month` and `day` are unreserved in PostgreSQL but reserved in the standard; they parse here and may be rejected by an engine that follows the standard's list."
+    why: "`value`, `year`, `month` and `day` are unreserved in PostgreSQL but reserved in the standard; they parse here and may be rejected by an engine that follows the standard's list."
   - text: "Other databases are simply buggy and reject valid SQL."
     why: "Rejecting a standard-reserved word is correct behaviour; PostgreSQL is the one being lenient by leaving the word unreserved."
   - text: "Nothing -- if it parses on PostgreSQL it parses everywhere."
@@ -300,7 +300,7 @@ question: "Before naming a column, how do you tell whether the word needs quotin
 options:
   - text: "Look the word up in `pg_get_keywords()`: no row means safe, R or T means reserved, U or C means fine bare."
     correct: true
-    explain: "One query turns the question into a lookup -- a word with no row is not a key word at all, and the category of a word that is tells you whether you must quote it."
+    why: "One query turns the question into a lookup -- a word with no row is not a key word at all, and the category of a word that is tells you whether you must quote it."
   - text: "Try to create the table and see if it crashes the server."
     why: "A reserved name causes a parse error, not a crash, and you can answer the question without running any DDL by querying the catalog."
   - text: "Assume any short word is reserved and quote everything."
@@ -315,7 +315,7 @@ question: "You need a column that collides with the reserved word `user`. Which 
 options:
   - text: "Rename it, e.g. to `username`, so the SQL stays unquoted for the life of the table."
     correct: true
-    explain: "Quoting `\"user\"` works but forces a quote in every future query; renaming spends the name once and keeps the SQL plain."
+    why: "Quoting `\"user\"` works but forces a quote in every future query; renaming spends the name once and keeps the SQL plain."
   - text: "Quote it as `\"user\"` -- it is the cleaner of the two."
     why: "Quoting works but is the costlier fix: the quote is permanent, required in every query, view and migration that touches the column."
   - text: "Leave it bare; `user` is special and the parser allows it."
@@ -336,7 +336,6 @@ Reserved is not one list. The SQL standard reserves a larger, different set than
 id: kw-t1
 title: "Reserved words and quoting them"
 folder: /home/learner/lab/kw-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/kw-t1
@@ -443,7 +442,6 @@ checks:
 id: kw-t2
 title: "Unreserved words, case, and the standard"
 folder: /home/learner/lab/kw-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/kw-t2
@@ -549,7 +547,6 @@ checks:
 id: kw-t3
 title: "Collisions, both fixes, and the rule"
 folder: /home/learner/lab/kw-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/kw-t3

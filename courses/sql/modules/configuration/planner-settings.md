@@ -1587,7 +1587,6 @@ checks:
     run: cd /home/learner/lab/pl-lab/switch && test -s reset.txt && cat reset.txt
     expect: |
       off|on|session
-timeout: 300
 solution: |
   cd /home/learner/lab/pl-lab/switch
   rm -f same.txt marked.txt sort.txt reset.txt
@@ -1647,7 +1646,6 @@ checks:
     run: cd /home/learner/lab/pl-lab/cost && test -s cache.txt && cat cache.txt
     expect: |
       Hash Join|Merge Join
-timeout: 300
 solution: |
   cd /home/learner/lab/pl-lab/cost
   rm -f hand.txt plan.txt flip.txt cache.txt
@@ -1711,7 +1709,6 @@ checks:
     run: cd /home/learner/lab/pl-lab/order && test -s role.txt && cat role.txt
     expect: |
       {random_page_cost=1.1}
-timeout: 300
 solution: |
   cd /home/learner/lab/pl-lab/order
   rm -f collapse.txt geqo.txt where.txt role.txt

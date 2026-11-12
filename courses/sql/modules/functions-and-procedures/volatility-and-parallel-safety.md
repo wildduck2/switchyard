@@ -1354,7 +1354,7 @@ question: A function is created with no volatility clause and no parallel clause
 options:
   - text: Volatile and parallel unsafe, the most pessimistic pair available
     correct: true
-    explain: The server has no way to inspect a body and work out what it does, so it assumes the worst of both attributes. The practical consequence is that a brand new function gets no plan-time folding, cannot be an index condition, cannot be indexed as an expression and blocks every parallel plan, all at once.
+    why: The server has no way to inspect a body and work out what it does, so it assumes the worst of both attributes. The practical consequence is that a brand new function gets no plan-time folding, cannot be an index condition, cannot be indexed as an expression and blocks every parallel plan, all at once.
   - text: Volatile and parallel safe, because volatility is the only thing that matters
     why: The two attributes are independent and both default to the pessimistic value. Parallel safety has to be declared.
   - text: Stable and parallel restricted, inferred from the body
@@ -1369,7 +1369,7 @@ question: A function marked stable is called in the select list of a query that 
 options:
   - text: Three times, because stable is a promise about the answer rather than a cache
     correct: true
-    explain: Stable means the answer would be the same if the question were asked again inside the same statement. It does not mean the server remembers the answer, and there is no setting that makes it remember. What the mark buys is the right to be used as an index condition, which is a different thing from being called fewer times.
+    why: Stable means the answer would be the same if the question were asked again inside the same statement. It does not mean the server remembers the answer, and there is no setting that makes it remember. What the mark buys is the right to be used as an index condition, which is a different thing from being called fewer times.
   - text: Once, because the answer is the same for the whole statement
     why: That is what people expect the word to mean and it is not what it does. There is no result cache anywhere in the server.
   - text: Once per row only if the arguments are constant
@@ -1384,7 +1384,7 @@ question: Why can asking for the plan of a query change the state of the databas
 options:
   - text: An immutable function with constant arguments is evaluated while planning, so the plan carries its result and the call has already happened
     correct: true
-    explain: Plan-time folding is the whole point of the immutable mark. If the function lies about immutability and has a side effect, such as consuming a sequence value, the side effect happens when you explain the query and not when you run it. The volatile twin of the same body is left as a call in the plan and is not touched.
+    why: Plan-time folding is the whole point of the immutable mark. If the function lies about immutability and has a side effect, such as consuming a sequence value, the side effect happens when you explain the query and not when you run it. The volatile twin of the same body is left as a call in the plan and is not touched.
   - text: Every plan runs the query once to collect row counts
     why: A plain plan does not execute the query. Only the analyze option does, and that is a different thing from folding.
   - text: The planner calls every function in the query to estimate selectivity
@@ -1399,7 +1399,7 @@ question: Which of these refuses a function that is not marked immutable?
 options:
   - text: An index expression, an index predicate and a generated column
     correct: true
-    explain: Those are the three places where the answer is written to disk and never recomputed from the function, so the server insists the function promise never to change its mind. All three refuse a stable function in as many words, and the generated column refusal does not even name the function, it just says the generation expression is not immutable.
+    why: Those are the three places where the answer is written to disk and never recomputed from the function, so the server insists the function promise never to change its mind. All three refuse a stable function in as many words, and the generated column refusal does not even name the function, it just says the generation expression is not immutable.
   - text: A check constraint, because a constraint has to hold for ever
     why: A check constraint accepts a volatile function with no complaint in all three engines, which is a real hole, since the constraint is evaluated once when the row is written and never again.
   - text: A column default, because the default is stored with the table
@@ -1414,7 +1414,7 @@ question: A function marked immutable reads one row of a configuration table, an
 options:
   - text: Nothing is logged and the index keeps the answers it computed when it was built, so the index and a sequential scan disagree
     correct: true
-    explain: The index entries were computed from the function as it behaved at build time, and nothing in the server connects a row of one table to an index on another, so no invalidation happens. The reading in the lesson is two thousand rows through the index and zero rows from a sequential scan of the same table in the same transaction, with the sequential scan being right. Only a rebuild of the index fixes it.
+    why: The index entries were computed from the function as it behaved at build time, and nothing in the server connects a row of one table to an index on another, so no invalidation happens. The reading in the lesson is two thousand rows through the index and zero rows from a sequential scan of the same table in the same transaction, with the sequential scan being right. Only a rebuild of the index fixes it.
   - text: The index is marked invalid and the planner stops using it
     why: There is no mechanism that could notice. Index validity is about failed concurrent builds, not about an expression whose meaning changed.
   - text: The update is refused because an index depends on the function
@@ -1429,7 +1429,7 @@ question: An index exists on an immutable function, and the function is then alt
 options:
   - text: It keeps using the index, because the rule is only checked when the index is created
     correct: true
-    explain: The alter is accepted, the catalogue shows the function as volatile, the index definition still names it, and the plan still shows a bitmap index scan with the function call as the index condition. The planner matches the expression in the query against the expression recorded in the index and never re-asks whether that expression is still allowed to be indexed.
+    why: The alter is accepted, the catalogue shows the function as volatile, the index definition still names it, and the plan still shows a bitmap index scan with the function call as the index condition. The planner matches the expression in the query against the expression recorded in the index and never re-asks whether that expression is still allowed to be indexed.
   - text: The alter is refused because an index depends on the function
     why: The alter succeeds with no warning. Nothing in the dependency machinery looks at volatility.
   - text: The index becomes unusable and the planner falls back to a sequential scan
@@ -1444,7 +1444,7 @@ question: What is the difference between a parallel restricted function and a pa
 options:
   - text: Restricted keeps the function in the leader while the workers still scan, and unsafe removes every parallel plan for the whole query
     correct: true
-    explain: With the restricted mark the plan in the lesson still has a gather and a parallel sequential scan, but the aggregate is no longer partial and no longer below the gather, so the rows come back to the leader and the function runs there. With the unsafe mark there is no gather anywhere, even when the function sits above a subquery and nothing would have needed to move.
+    why: With the restricted mark the plan in the lesson still has a gather and a parallel sequential scan, but the aggregate is no longer partial and no longer below the gather, so the rows come back to the leader and the function runs there. With the unsafe mark there is no gather anywhere, even when the function sits above a subquery and nothing would have needed to move.
   - text: Restricted allows one worker and unsafe allows none
     why: The worker count comes from the per-gather setting and the plan shape, not from the mark. The restricted plan in the lesson still planned two workers.
   - text: Restricted is checked at run time and unsafe at plan time
@@ -1459,7 +1459,7 @@ question: An immutable function over a two hundred thousand row table gets a pla
 options:
   - text: Parallel safety is a separate attribute that defaults to unsafe, and nothing about being immutable sets it
     correct: true
-    explain: The two attributes are independent. Every immutable function that ships with the server is also parallel safe, which makes the pair look connected, but a function you create is immutable only if you say so and parallel safe only if you say so separately. This is the most common reason a query that should go parallel does not, and it costs one clause to fix.
+    why: The two attributes are independent. Every immutable function that ships with the server is also parallel safe, which makes the pair look connected, but a function you create is immutable only if you say so and parallel safe only if you say so separately. This is the most common reason a query that should go parallel does not, and it costs one clause to fix.
   - text: The table is too small for a parallel plan whatever the settings say
     why: The minimum table size for a parallel scan was set to zero along with the costs, and the same query with a parallel safe function did get a parallel plan.
   - text: An aggregate cannot be computed in parallel
@@ -1474,7 +1474,7 @@ question: What does declaring a MySQL function deterministic actually buy?
 options:
   - text: Permission to evaluate the call once when every argument is constant and it is being compared against something, and nothing at all for indexes
     correct: true
-    explain: The measured readings are one call for a constant argument in a where clause, three calls for the same thing without the declaration, three calls for a column argument, and three calls in a select list. The declaration is also one of the three that satisfy the binary logging requirement. For a functional index or a generated column it buys nothing, because MySQL refuses every stored function in both places whatever its declaration says.
+    why: The measured readings are one call for a constant argument in a where clause, three calls for the same thing without the declaration, three calls for a column argument, and three calls in a select list. The declaration is also one of the three that satisfy the binary logging requirement. For a functional index or a generated column it buys nothing, because MySQL refuses every stored function in both places whatever its declaration says.
   - text: Permission to build a functional index on the function
     why: The deterministic function and the random built-in are refused from a functional index with exactly the same message.
   - text: A result cache for the function across statements
@@ -1487,7 +1487,6 @@ options:
 id: p-vp-marks
 title: "The marks, what they fold and how often they run"
 folder: /home/learner/lab/vp-marks
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/vp-marks
   rm -f /home/learner/lab/vp-marks/marks.txt /home/learner/lab/vp-marks/folding.txt /home/learner/lab/vp-marks/calls.txt /home/learner/lab/vp-marks/places.txt
@@ -1698,7 +1697,6 @@ checks:
 id: p-vp-stale
 title: "A function that lies, and the index that remembers"
 folder: /home/learner/lab/vp-stale
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/vp-stale
   rm -f /home/learner/lab/vp-stale/lie.txt /home/learner/lab/vp-stale/stale.txt /home/learner/lab/vp-stale/altered.txt /home/learner/lab/vp-stale/fixed.txt
@@ -1878,7 +1876,6 @@ checks:
 id: p-vp-parallel
 title: "The three parallel marks, and the other two engines"
 folder: /home/learner/lab/vp-parallel
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/vp-parallel
   rm -f /home/learner/lab/vp-parallel/plans.txt /home/learner/lab/vp-parallel/worker.txt /home/learner/lab/vp-parallel/mysql.txt /home/learner/lab/vp-parallel/sqlite.txt

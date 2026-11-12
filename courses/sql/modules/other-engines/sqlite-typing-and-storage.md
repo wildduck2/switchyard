@@ -190,7 +190,7 @@ question: "In SQLite, what does `typeof(x)` report, and where does a value's typ
 options:
   - text: "It reports the value's storage class (null, integer, real, text or blob); the type belongs to the value, not the column."
     correct: true
-    explain: "SQLite is dynamically typed: each value carries one of five storage classes, and typeof() reads it back. A column has only an affinity."
+    why: "SQLite is dynamically typed: each value carries one of five storage classes, and typeof() reads it back. A column has only an affinity."
   - text: "The column's declared type, which every value in it shares."
     why: "A column's declared type only sets an affinity; different rows in one column can have different storage classes, so typeof() reads the value, not the column."
   - text: "Always `text`, because SQLite stores everything as text."
@@ -205,7 +205,7 @@ question: "How does SQLite decide a column's affinity from `create table t (b va
 options:
   - text: "By the declared type's name: `varchar` contains CHAR, which gives TEXT affinity."
     correct: true
-    explain: "Affinity comes from substrings of the declared-type name: CHAR/CLOB/TEXT -> TEXT, INT -> INTEGER, REAL/FLOA/DOUB -> REAL, empty or BLOB -> none, anything else -> NUMERIC."
+    why: "Affinity comes from substrings of the declared-type name: CHAR/CLOB/TEXT -> TEXT, INT -> INTEGER, REAL/FLOA/DOUB -> REAL, empty or BLOB -> none, anything else -> NUMERIC."
   - text: "By the value inserted; `varchar` means nothing until data arrives."
     why: "Affinity is fixed when the table is created, from the declared-type name, not from the first value inserted."
   - text: "`varchar(9)` means a hard 9-character limit is enforced."
@@ -220,7 +220,7 @@ question: "You insert the text `'123'` and the real `45.0` into a column with IN
 options:
   - text: "Both are stored as the integer class, because each converts to an integer without losing anything."
     correct: true
-    explain: "INTEGER affinity coerces a value to integer only when lossless: '123' spells an integer and 45.0 has no fractional part, so both become integers."
+    why: "INTEGER affinity coerces a value to integer only when lossless: '123' spells an integer and 45.0 has no fractional part, so both become integers."
   - text: "`'123'` stays text and `45.0` stays real; affinity never changes a literal's class."
     why: "INTEGER affinity does change the class when the conversion is lossless, so both '123' and 45.0 are stored as integers."
   - text: "Both are rejected, because the column expects integer literals only."
@@ -235,7 +235,7 @@ question: "Into that same INTEGER-affinity column you insert `'abc'` and `'12.5'
 options:
   - text: "`'abc'` stays text and `'12.5'` stays real; neither converts to an integer without loss, so both are stored unchanged."
     correct: true
-    explain: "Affinity coerces only when lossless. 'abc' is not a number and '12.5' has a fraction that would be lost, so SQLite leaves each in its own class."
+    why: "Affinity coerces only when lossless. 'abc' is not a number and '12.5' has a fraction that would be lost, so SQLite leaves each in its own class."
   - text: "Both are stored as integers -- `'abc'` as 0 and `'12.5'` as 12."
     why: "SQLite does not silently truncate or zero a value; when the conversion would lose data it keeps the original class, so 'abc' stays text and '12.5' stays real."
   - text: "Both raise an error, because they are not integers."
@@ -250,7 +250,7 @@ question: "You insert the integer literal `123` into a column with TEXT affinity
 options:
   - text: "The string `'123'`, with class text -- TEXT affinity converts a number to its text form."
     correct: true
-    explain: "TEXT affinity prefers the text class, so a number inserted into the column is stored as its textual spelling, class text."
+    why: "TEXT affinity prefers the text class, so a number inserted into the column is stored as its textual spelling, class text."
   - text: "The integer `123`, class integer, unchanged."
     why: "TEXT affinity converts the number to text; the stored value is the string '123' with class text, not an integer."
   - text: "It is rejected, because 123 is not a string literal."
@@ -265,7 +265,7 @@ question: "A column with NUMERIC affinity receives the text `'3.0'`. What class 
 options:
   - text: "Integer -- NUMERIC prefers a number and narrows a whole-valued real to an integer, so `'3.0'` becomes `3`."
     correct: true
-    explain: "NUMERIC takes numeric text as a number and prefers integer when the value is whole; 3.0 is whole, so it is stored as the integer 3."
+    why: "NUMERIC takes numeric text as a number and prefers integer when the value is whole; 3.0 is whole, so it is stored as the integer 3."
   - text: "Real `3.0`, because the literal was written with a decimal point."
     why: "NUMERIC narrows a whole-valued number to integer regardless of how it was spelled, so '3.0' is stored as the integer 3, not real."
   - text: "Text `'3.0'`, because NUMERIC leaves text alone."
@@ -280,7 +280,7 @@ question: "What does declaring a column `integer primary key` do in an ordinary 
 options:
   - text: "It makes that column an alias for the table's hidden integer rowid, not a separate stored integer."
     correct: true
-    explain: "A column declared exactly `integer primary key` becomes an alias for the rowid; id and rowid are then the same value, and its class is always integer."
+    why: "A column declared exactly `integer primary key` becomes an alias for the rowid; id and rowid are then the same value, and its class is always integer."
   - text: "It creates a second integer column indexed separately from the rowid."
     why: "`integer primary key` does not add a separate column; it aliases the existing rowid, so id and rowid are one and the same."
   - text: "It has the same effect as `int primary key`."
@@ -295,7 +295,7 @@ question: "In a table created with `strict`, you insert the text `'abc'` into a 
 options:
   - text: "The insert is rejected with an error: a STRICT table stores no value that does not fit its column's declared type."
     correct: true
-    explain: "STRICT turns affinity off and enforces the declared type, so 'abc' into an integer column is an error rather than a stored text value."
+    why: "STRICT turns affinity off and enforces the declared type, so 'abc' into an integer column is an error rather than a stored text value."
   - text: "`'abc'` is stored as text, because SQLite always keeps dynamic typing."
     why: "STRICT tables switch dynamic typing off for their typed columns; a value that does not fit is rejected, not stored as text."
   - text: "`'abc'` is coerced to the integer 0."
@@ -310,7 +310,7 @@ question: "Why would you declare a column `any` inside a STRICT table?"
 options:
   - text: "To keep dynamic typing for that one column, letting it store values of different classes while the rest of the table stays strictly typed."
     correct: true
-    explain: "ANY is STRICT's escape hatch: an ANY column coerces nothing and stores each value with its own class, for the one column whose type is meant to vary."
+    why: "ANY is STRICT's escape hatch: an ANY column coerces nothing and stores each value with its own class, for the one column whose type is meant to vary."
   - text: "Because STRICT tables require every column to be declared `any`."
     why: "STRICT allows six type names; ANY is only one of them and is used deliberately for a column whose class varies, not required for all columns."
   - text: "To make the column reject every value, since ANY matches nothing."
@@ -325,7 +325,6 @@ options:
 id: ty-t1
 title: "Storage classes and affinity"
 folder: /home/learner/lab/ty-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ty-t1
@@ -416,7 +415,6 @@ checks:
 id: ty-t2
 title: "Coercion, no affinity, and the rowid"
 folder: /home/learner/lab/ty-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ty-t2
@@ -505,7 +503,6 @@ checks:
 id: ty-t3
 title: "STRICT tables and the rule"
 folder: /home/learner/lab/ty-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ty-t3

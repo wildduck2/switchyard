@@ -873,7 +873,7 @@ question: "A table has just been loaded with four hundred rows and no vacuum has
 options:
   - text: "The free space map, because the insert path creates it; the visibility map waits for a vacuum"
     correct: true
-    explain: "An insert that has to find a page is the thing that needs the free space map, so it is created while the rows go in. Nothing but a vacuum can set a bit in the visibility map, because setting one means checking every tuple on a page, so the _vm file does not exist until the first vacuum."
+    why: "An insert that has to find a page is the thing that needs the free space map, so it is created while the rows go in. Nothing but a vacuum can set a bit in the visibility map, because setting one means checking every tuple on a page, so the _vm file does not exist until the first vacuum."
   - text: "Both, since initdb creates every fork of every relation"
     why: "A fork is created when something writes to it. pg_relation_size of a fork that has never been written is zero, and the file is not on disk."
   - text: "Neither, since both are maintained by vacuum"
@@ -888,7 +888,7 @@ question: "pg_freespace reports 6816 bytes free on a page. Why is that number al
 options:
   - text: "The map stores one byte per page, and the byte is the free space divided by 32"
     correct: true
-    explain: "A byte has 256 values and a page has 8192 bytes, so each step is 32 bytes. The value is rounded down, which is why the map never promises more room than there is."
+    why: "A byte has 256 values and a page has 8192 bytes, so each step is 32 bytes. The value is rounded down, which is why the map never promises more room than there is."
   - text: "Tuples are aligned to 32 bytes, so free space comes in units of 32"
     why: "Tuples are aligned to 8 bytes, which is visible in the page lesson as the gap between the starts of two 34 byte tuples. The 32 here comes from the size of the map entry."
   - text: "The map rounds up to the next multiple of 32 to save space"
@@ -903,7 +903,7 @@ question: "What shape does one page of the free space map have?"
 options:
   - text: "A binary tree of one byte entries where every parent holds the largest of its children, with 4096 leaves"
     correct: true
-    explain: "A search for a page with a given amount of free space walks down from slot 0 and looks at one node per level, so the map answers in a few reads rather than in one read per page. fsm_page_contents prints the slots that are not zero, which is the path from the root to the leaves that have something."
+    why: "A search for a page with a given amount of free space walks down from slot 0 and looks at one node per level, so the map answers in a few reads rather than in one read per page. fsm_page_contents prints the slots that are not zero, which is the path from the root to the leaves that have something."
   - text: "A flat array of one byte per page, read from the start until a page with enough room is found"
     why: "That is the obvious design and it would be linear in the size of the table. The entries are arranged as a tree precisely to avoid that."
   - text: "A list of the pages that have free space, in descending order of how much"
@@ -918,7 +918,7 @@ question: "A vacuum set page 0 to 1856 bytes free. One row of 44 bytes was then 
 options:
   - text: "1856, because the map is a hint that an insert corrects only when a page turns out not to fit the row"
     correct: true
-    explain: "A vacuum writes accurate values into the map. The insert path reads it, takes a page, and updates the entry only on failure. So pg_freespace tells you what the last vacuum saw, which is the right answer for choosing a page and the wrong one for measuring bloat."
+    why: "A vacuum writes accurate values into the map. The insert path reads it, takes a page, and updates the entry only on failure. So pg_freespace tells you what the last vacuum saw, which is the right answer for choosing a page and the wrong one for measuring bloat."
   - text: "1812, since the insert updates the map as part of writing the row"
     why: "The page header says 1812, which is the real gap. The map was not touched, and the two disagree by exactly the size of the row."
   - text: "0, because any write to a page invalidates its entry"
@@ -933,7 +933,7 @@ question: "What do the two bits of the visibility map say about a page?"
 options:
   - text: "That every tuple on it is visible to every transaction, and that every tuple on it is frozen"
     correct: true
-    explain: "The first bit is what lets a reader skip the heap, which is the whole basis of an index only scan. The second is what lets an aggressive vacuum skip the page, because a frozen page holds no transaction id that could ever need rewriting."
+    why: "The first bit is what lets a reader skip the heap, which is the whole basis of an index only scan. The second is what lets an aggressive vacuum skip the page, because a frozen page holds no transaction id that could ever need rewriting."
   - text: "That the page has free space, and that the page is full"
     why: "Those are two of the three page header flags, and they are about space rather than visibility. The free space question is the other map."
   - text: "That the page has been written since the last checkpoint, and since the last backup"
@@ -948,7 +948,7 @@ question: "An index only scan reported Heap Fetches: 0 yesterday and Heap Fetche
 options:
   - text: "A page holding those rows was written to, which cleared its visibility map bit, so each row now needs a heap visit"
     correct: true
-    explain: "One update is enough. The bit is per page, so updating one row on a page makes every index only scan over any row on that page fetch from the heap. A vacuum sets the bit again and the count goes back to zero."
+    why: "One update is enough. The bit is per page, so updating one row on a page makes every index only scan over any row on that page fetch from the heap. A vacuum sets the bit again and the count goes back to zero."
   - text: "The index became bloated, so the scan has to check more entries"
     why: "The count of heap fetches is not about the index. It counts the rows whose page was not marked all visible."
   - text: "The planner switched to a different plan"
@@ -963,7 +963,7 @@ question: "A vacuum of a three page table whose every page is marked all visible
 options:
   - text: "A vacuum skips a run of all visible pages only when the run is at least 32 pages long"
     correct: true
-    explain: "Reading 31 pages in one sequential request is cheaper than seeking past them, so below the threshold the vacuum reads everything. The 217 page table in the same lesson scanned one page out of 217."
+    why: "Reading 31 pages in one sequential request is cheaper than seeking past them, so below the threshold the vacuum reads everything. The 217 page table in the same lesson scanned one page out of 217."
   - text: "An ordinary vacuum never skips pages; only an aggressive one does"
     why: "It is the other way round for the second bit. An ordinary vacuum skips all visible pages, and an aggressive one skips only all frozen ones."
   - text: "The bits were not really set, because pg_visibility reads the heap rather than the map"
@@ -978,7 +978,7 @@ question: "What happens when you run pg_truncate_visibility_map on a busy table?
 options:
   - text: "The fork is removed, every index only scan starts fetching from the heap, and the next vacuum rebuilds it with one full scan"
     correct: true
-    explain: "Nothing is lost, because the map holds nothing that is not derivable from the heap. What it costs is the scan to rebuild it, plus the heap fetches in between. It is the recovery step for a map you suspect, not a tuning knob."
+    why: "Nothing is lost, because the map holds nothing that is not derivable from the heap. What it costs is the scan to rebuild it, plus the heap fetches in between. It is the recovery step for a map you suspect, not a tuning knob."
   - text: "The rows become invisible until the next vacuum"
     why: "Visibility is decided by the transaction ids in each tuple header. The map only says when a reader can avoid looking at them."
   - text: "It is refused while the table has an index, since an index only scan depends on the map"
@@ -993,7 +993,7 @@ question: "Where do the other two engines keep the same two pieces of informatio
 options:
   - text: "InnoDB keeps free space in extent descriptors inside the tablespace and has no visibility map, and SQLite chains whole free pages from the file header and has no visibility question"
     correct: true
-    explain: "InnoDB's only SQL reading is a free extent count per file, with an extent of a megabyte, and a page cannot be all visible there because the old version of a row is in the undo log rather than in the page. SQLite puts a page on the free list only when it empties, with the trunk page number and the count in bytes 32 to 39 of the header, and has one writer, so an index entry cannot be visible to one reader and not another."
+    why: "InnoDB's only SQL reading is a free extent count per file, with an extent of a megabyte, and a page cannot be all visible there because the old version of a row is in the undo log rather than in the page. SQLite puts a page on the free list only when it empties, with the trunk page number and the count in bytes 32 to 39 of the header, and has one writer, so an index entry cannot be visible to one reader and not another."
   - text: "Both keep a free space map per table, and neither tracks visibility"
     why: "Neither has a per table free space file. InnoDB's structures are inside the tablespace and SQLite's free list is one chain for the whole file."
   - text: "InnoDB keeps both in the buffer pool views, and SQLite keeps both in dbstat"
@@ -1034,7 +1034,6 @@ SQLite has a free list of whole pages chained from bytes 32 to 39 of the file he
 id: p-fv-freespace
 title: "The free space map of a table of your own"
 folder: /home/learner/lab/fv-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fv-t1
   cd /home/learner/lab/fv-t1
@@ -1197,7 +1196,6 @@ checks:
 id: p-fv-visibility
 title: "The visibility map and what depends on it"
 folder: /home/learner/lab/fv-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fv-t2
   cd /home/learner/lab/fv-t2
@@ -1394,7 +1392,6 @@ checks:
 id: p-fv-engines
 title: "The same two questions in the other two engines"
 folder: /home/learner/lab/fv-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fv-t3
   cd /home/learner/lab/fv-t3

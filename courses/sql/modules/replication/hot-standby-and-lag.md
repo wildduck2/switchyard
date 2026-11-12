@@ -1576,7 +1576,7 @@ question: A standby is monitored by subtracting pg_last_xact_replay_timestamp() 
 options:
   - text: Nothing is wrong. That subtraction is the age of the last commit, and on a quiet primary it grows at one second per second
     correct: true
-    explain: The reading is correct and the conclusion drawn from it is not. Nothing was committed, so nothing was replayed, so the newest replayed transaction gets older. A check on the byte difference between the sent and replayed positions reports zero throughout.
+    why: The reading is correct and the conclusion drawn from it is not. Nothing was committed, so nothing was replayed, so the newest replayed transaction gets older. A check on the byte difference between the sent and replayed positions reports zero throughout.
   - text: The standby has stopped replaying and the connection is dead
     why: Then the byte difference between the primary's sent position and the standby's replay position would be growing. It is zero.
   - text: The function returns the time the standby started when nothing has been replayed since
@@ -1591,7 +1591,7 @@ question: Replay is paused on a standby and five hundred rows have been written 
 options:
   - text: Whatever it reported last, because a standby that is not replaying has nothing new to report about replay
     correct: true
-    explain: The interval columns are built from the standby's own reports about log it has dealt with. A paused standby deals with nothing, so the last interval it sent stands, and it was accurate when it was sent.
+    why: The interval columns are built from the standby's own reports about log it has dealt with. A paused standby deals with nothing, so the last interval it sent stands, and it was accurate when it was sent.
   - text: The time since the pause was requested
     why: Nothing measures that. The intervals are measured by sending a timestamp and waiting for it to come back, and a paused standby sends nothing back about replay.
   - text: Null, because replay is not happening
@@ -1606,7 +1606,7 @@ question: A standby was built an hour ago from a base backup and has been stream
 options:
   - text: It has replayed no transaction, because nothing it received was a commit
     correct: true
-    explain: The function reports the commit timestamp of the last replayed transaction, and there has not been one. A monitoring query that subtracts it from the clock has to survive the null, which a surprising number of them do not.
+    why: The function reports the commit timestamp of the last replayed transaction, and there has not been one. A monitoring query that subtracts it from the clock has to survive the null, which a surprising number of them do not.
   - text: The function only works after the standby has been promoted
     why: It is a standby function and returns a value as soon as a commit has been replayed.
   - text: track_commit_timestamp is off
@@ -1621,7 +1621,7 @@ question: max_standby_streaming_delay is set to -1 on a standby that runs a two 
 options:
   - text: Replay stops at the first conflicting record and waits for the report to finish, so the standby falls up to two hours behind
     correct: true
-    explain: Minus one means wait forever. The report survives, every other reader on the standby sees an increasingly old copy, and the primary cannot recycle the log the standby has not replayed. Either reads are interruptible or replay is.
+    why: Minus one means wait forever. The report survives, every other reader on the standby sees an increasingly old copy, and the primary cannot recycle the log the standby has not replayed. Either reads are interruptible or replay is.
   - text: The report is cancelled as soon as a conflicting record arrives
     why: That is what a positive value does. Minus one is the opposite setting.
   - text: Replay continues and the report gets wrong answers
@@ -1636,7 +1636,7 @@ question: Two queries on a standby are cancelled an hour apart. One detail line 
 options:
   - text: The first is a snapshot conflict decided conservatively, the second is a lock conflict decided exactly
     correct: true
-    explain: Replay does not know which rows the first query would have read, only that its snapshot is older than the rows being removed, so the word is might. The second is not a guess at all, because replay genuinely could not take a lock the query genuinely held.
+    why: Replay does not know which rows the first query would have read, only that its snapshot is older than the rows being removed, so the word is might. The second is not a guess at all, because replay genuinely could not take a lock the query genuinely held.
   - text: The first came from a vacuum and the second from a checkpoint
     why: The second came from a statement that changed the table's definition, which needs the heaviest lock on both servers.
   - text: The first is controlled by max_standby_streaming_delay and the second by max_standby_archive_delay
@@ -1651,7 +1651,7 @@ question: hot_standby_feedback is on and the standby streams through a replicati
 options:
   - text: In the slot's xmin column, and the walsender's backend_xmin stays empty
     correct: true
-    explain: A standby with a slot has its feedback recorded in the slot, which is why a monitoring query that reads only pg_stat_replication can report that feedback is doing nothing while it is working perfectly. Without a slot, the walsender's own column is where it lands.
+    why: A standby with a slot has its feedback recorded in the slot, which is why a monitoring query that reads only pg_stat_replication can report that feedback is doing nothing while it is working perfectly. Without a slot, the walsender's own column is where it lands.
   - text: In pg_stat_replication.backend_xmin, which is the only place it is ever kept
     why: That is where it lands when the standby streams without a slot. With a slot, that column stays null.
   - text: In the standby's own pg_stat_activity, since the transaction is running there
@@ -1666,7 +1666,7 @@ question: A standby with hot_standby_feedback on keeps losing queries to conflic
 options:
   - text: Nothing. Feedback is about row versions, and a lock is not a row version
     correct: true
-    explain: Feedback prevents the primary from removing rows a standby query needs. It has no effect on a replayed statement needing a lock the query holds, and the only two things that matter for that conflict are the delay setting and the length of the query.
+    why: Feedback prevents the primary from removing rows a standby query needs. It has no effect on a replayed statement needing a lock the query holds, and the only two things that matter for that conflict are the delay setting and the length of the query.
   - text: It will make the primary wait for the lock instead of replaying the change
     why: The primary is not waiting for anything. The lock being waited for is on the standby, by replay.
   - text: It will convert the cancellations into waits
@@ -1681,7 +1681,7 @@ question: An application opens a repeatable read transaction on a standby, reads
 options:
   - text: Nothing, until it next tries to use the connection, which fails because the connection was terminated
     correct: true
-    explain: With no statement running there is nothing to cancel, so the conflict is resolved by terminating the connection. A client sitting idle in a transaction is not reading from its socket and finds out only when it speaks, which is why this arrives as a connection that dropped for no reason.
+    why: With no statement running there is nothing to cancel, so the conflict is resolved by terminating the connection. A client sitting idle in a transaction is not reading from its socket and finds out only when it speaks, which is why this arrives as a connection that dropped for no reason.
   - text: A cancelled statement error on the statement it was running
     why: It was not running a statement. That is the whole reason this outcome is different.
   - text: Nothing at all, because an idle transaction holds no snapshot
@@ -1696,7 +1696,7 @@ question: A MySQL replica's Seconds_Behind_Source reads NULL. A monitoring scrip
 options:
   - text: That the thread collecting the log has stopped, so nothing is arriving at all
     correct: true
-    explain: The column is defined as how far behind the applied events are, and with nothing arriving there is no event to compare the clock against. Comparing the two transaction sets with gtid_subtract is the measurement that survives either thread being stopped.
+    why: The column is defined as how far behind the applied events are, and with nothing arriving there is no event to compare the clock against. Comparing the two transaction sets with gtid_subtract is the measurement that survives either thread being stopped.
   - text: That the applier has stopped while the collector runs
     why: In that state the column reports a growing number of seconds, because the relay log holds events it can date.
   - text: That the delay setting is in effect
@@ -1711,7 +1711,6 @@ options:
 id: hl-lag
 title: "Pause a standby and find the honest measurement"
 folder: /home/learner/lab/hl-lag
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hl-lag
   rm -f /home/learner/lab/hl-lag/paused.txt /home/learner/lab/hl-lag/apart.txt /home/learner/lab/hl-lag/honest.txt /home/learner/lab/hl-lag/caught.txt
@@ -1786,7 +1785,6 @@ checks:
 id: hl-delay
 title: "A standby that is behind on purpose"
 folder: /home/learner/lab/hl-delay
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hl-delay
   rm -f /home/learner/lab/hl-delay/delay.txt /home/learner/lab/hl-delay/holding.txt /home/learner/lab/hl-delay/appeared.txt /home/learner/lab/hl-delay/nothing.txt
@@ -1857,7 +1855,6 @@ checks:
 id: hl-conflict
 title: "Cancel a read, then stall replay instead"
 folder: /home/learner/lab/hl-conflict
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hl-conflict
   rm -f /home/learner/lab/hl-conflict/cancelled.txt /home/learner/lab/hl-conflict/counted.txt /home/learner/lab/hl-conflict/stalled.txt /home/learner/lab/hl-conflict/recovered.txt

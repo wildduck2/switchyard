@@ -654,16 +654,12 @@ solution: |
 id: dul-index-untouched
 question: "A script writes a blob, a tree and a commit with Dulwich's object API and points `refs/heads/main` at the commit. `git status` then reports a staged modification. What went wrong?"
 options:
-  - id: a
-    text: "Nothing went wrong: the branch moved but the index and working tree were never updated, so Git is correctly reporting that the three disagree"
+  - text: "Nothing went wrong: the branch moved but the index and working tree were never updated, so Git is correctly reporting that the three disagree"
     correct: true
-  - id: b
-    text: "The commit is malformed, and Git is reporting the difference between what it can parse and what it cannot"
-  - id: c
-    text: "Dulwich wrote the objects loose while Git expects them packed, so the index cannot match"
-  - id: d
-    text: "The branch reference was written without a trailing newline, so Git is reading a different commit"
-explanation: |
+  - text: "The commit is malformed, and Git is reporting the difference between what it can parse and what it cannot"
+  - text: "Dulwich wrote the objects loose while Git expects them packed, so the index cannot match"
+  - text: "The branch reference was written without a trailing newline, so Git is reading a different commit"
+explain: |
   `git status` compares three things: HEAD's tree, the index and the working tree. The script changed the first and nothing else, so all three disagreements it reports are real. `git fsck` passing is the proof that the objects themselves are fine. Which part of this a library does for you is the thing to check before choosing one: the low-level object API deliberately does not touch the index, because its main use is on bare repositories where there is no index to touch, while `porcelain.commit` stages and updates like Git would. `git reset --hard HEAD` brings the other two into line afterwards.
 ```
 
@@ -671,16 +667,12 @@ explanation: |
 id: dul-fetch-refs
 question: "`porcelain.fetch` returns successfully and the fetched commit is in the object store, but `git log origin/main` still shows the old commit. Why?"
 options:
-  - id: a
-    text: "A fetch transfers objects and reports which refs the remote has; updating your remote-tracking refs is a separate step the library leaves to the caller"
+  - text: "A fetch transfers objects and reports which refs the remote has; updating your remote-tracking refs is a separate step the library leaves to the caller"
     correct: true
-  - id: b
-    text: "The refs did update, but Git caches `packed-refs` and needs `git pack-refs` before it can see them"
-  - id: c
-    text: "Dulwich writes remote-tracking refs under a different namespace, so they must be read as `refs/dulwich/origin/main`"
-  - id: d
-    text: "The objects arrived but the fetch was shallow, so Git refuses to move a ref onto a commit whose history is incomplete"
-explanation: |
+  - text: "The refs did update, but Git caches `packed-refs` and needs `git pack-refs` before it can see them"
+  - text: "Dulwich writes remote-tracking refs under a different namespace, so they must be read as `refs/dulwich/origin/main`"
+  - text: "The objects arrived but the fetch was shallow, so Git refuses to move a ref onto a commit whose history is incomplete"
+explain: |
   Git's `git fetch` does two jobs at once — move objects, and apply the remote's refspec to your remote-tracking namespace — and doing both is so habitual that the second is invisible. Dulwich's `fetch` does the first and hands you the remote's refs in its result, because it has no opinion about your refspec. Updating `refs/remotes/origin/main` is then one assignment. This split is worth remembering generally: with a library, ask of every operation which of Git's side effects it includes, because a library author's idea of the operation is usually narrower and more honest than the command's.
 ```
 
@@ -688,16 +680,12 @@ explanation: |
 id: dul-compare-ids
 question: "You are writing tests that compare a library's output with Git's. Which comparison is safe?"
 options:
-  - id: a
-    text: "Object ids, because they are a property of the content; the text around them is each implementation's own choice"
+  - text: "Object ids, because they are a property of the content; the text around them is each implementation's own choice"
     correct: true
-  - id: b
-    text: "Whole lines of tree listings, because the format is fixed by gitformat-pack and cannot vary"
-  - id: c
-    text: "The output of describe, because it is derived mechanically from the tags in the repository"
-  - id: d
-    text: "Status output, because porcelain formats are documented as stable for exactly this purpose"
-explanation: |
+  - text: "Whole lines of tree listings, because the format is fixed by gitformat-pack and cannot vary"
+  - text: "The output of describe, because it is derived mechanically from the tags in the repository"
+  - text: "Status output, because porcelain formats are documented as stable for exactly this purpose"
+explain: |
   An object id is a hash of the object's bytes, so any correct implementation computes the same one, and a test that compares ids is testing the thing that matters. Everything else is presentation. In this lesson Dulwich prints a tree's directory mode as `40000` where Git pads it to `040000`, and returns `g528a97d` from describe where Git returns `528a97d`. Both are reasonable renderings of identical facts. Git's own porcelain formats are stable *for Git*, which is a promise to people parsing `git status`, not a specification other projects are bound by.
 ```
 
@@ -705,15 +693,11 @@ explanation: |
 id: dul-relative-remote
 question: "A program calls `porcelain.fetch(repo, \"origin\")` and gets `NotGitRepository: No git repository was found at ../origin.git`. The repository's remote really is configured, and `git fetch` works from the same checkout. What is the difference?"
 options:
-  - id: a
-    text: "The remote's URL is relative, and the library resolves it against the process's working directory rather than against the repository"
+  - text: "The remote's URL is relative, and the library resolves it against the process's working directory rather than against the repository"
     correct: true
-  - id: b
-    text: "The library cannot read a remote out of `.git/config` at all, so the name was never resolved"
-  - id: c
-    text: "A relative remote URL is a Git extension that only `git fetch` implements"
-  - id: d
-    text: "The repository has no `refs/remotes/origin/HEAD`, which the library needs in order to resolve a remote by name"
-explanation: |
+  - text: "The library cannot read a remote out of `.git/config` at all, so the name was never resolved"
+  - text: "A relative remote URL is a Git extension that only `git fetch` implements"
+  - text: "The repository has no `refs/remotes/origin/HEAD`, which the library needs in order to resolve a remote by name"
+explain: |
   The name resolved fine — the error quotes the configured URL, `../origin.git`, so the library found it. What it then did was open that path relative to wherever the process happens to be, which is only right if the process is sitting in the repository's parent. Git resolves relative remote URLs against the repository. This class of bug is worth looking for in any library that takes a repository as an argument rather than requiring you to be inside it: relative paths in configuration, in `.gitmodules` and in `include.path` all have to be resolved against something, and a reimplementation can pick the wrong something. Passing an absolute path is the fix and the habit.
 ```

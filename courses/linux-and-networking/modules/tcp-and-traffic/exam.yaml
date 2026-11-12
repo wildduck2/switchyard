@@ -1,0 +1,574 @@
+id: tcp-and-traffic-exam
+title: "[[tcp-and-traffic]] exam: TCP in depth and traffic control"
+intro: |
+  The practical part asks you to get downloads across a narrow link from a server that drops all ICMP and hold them to a rate, to make an application notice a dead database in seconds instead of hours, and to fix a shaped line that sends too much and makes calls wait.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-cs-hidden
+    question: 'A web server closes each connection as soon as it has sent its answer. Just after a request, `ss -tn` on the server prints only its header line, while `ss -tan` shows a connection to the client. Which state is it in?'
+    options:
+      - 'ESTAB, which `ss -tn` hides until the connection has carried data both ways'
+      - text: 'TIME-WAIT: the server closed first, and without `-a` or a `state`, `ss -t` leaves TIME-WAIT out'
+        correct: true
+      - 'CLOSE-WAIT, which only `-a` shows'
+      - 'FIN-WAIT-2, which only `-a` shows'
+    explain: 'Plain `ss -t` leaves out listeners, TIME-WAIT and SYN-RECV. ESTAB, CLOSE-WAIT and FIN-WAIT-2 all show without `-a`, and TIME-WAIT is on the side that closed first, here the server.'
+
+  - id: e-cs-refused
+    question: 'A client connects to a port on which nothing listens, on a host with no firewall. What does the client see?'
+    options:
+      - 'A connection in SYN-SENT, its SYN resent for about two minutes'
+      - 'A connection in SYN-RECV until the host''s timer runs out'
+      - text: 'A reset at once: `connect` fails with `Connection refused`, and no connection is left in `ss`'
+        correct: true
+      - 'An ESTAB connection that the host resets when the first data arrives'
+    explain: 'A closed port answers the SYN with a reset. A pile of SYN-SENT means the SYNs get no answer at all: a host that is down, or a firewall that drops them.'
+
+  - id: e-cs-finwait1
+    question: '`ss -tano state fin-wait-1` shows a connection with `Send-Q 1` and `timer:(on,1.6sec,3)`. What is it waiting for?'
+    options:
+      - 'The peer''s FIN, which ends the peer''s half of the connection'
+      - 'Its own program to call `close`'
+      - '60 seconds, after which it is removed'
+      - text: 'The acknowledgement of its FIN, which it has resent three times on the retransmission timer'
+        correct: true
+    explain: 'The 1 in `Send-Q` is the FIN itself, not yet acknowledged. Once it is, the connection goes to FIN-WAIT-2 and waits for the peer''s FIN; the 60 seconds are TIME-WAIT''s, after both FINs.'
+
+  - id: e-cs-syncookies
+    question: 'A server''s queue of half-open connections is full of SYN-RECV entries from made-up addresses. With the default settings, what happens to the SYN of a real client?'
+    options:
+      - text: 'The kernel answers it with a SYN cookie, keeping no record, and builds the connection from the client''s ACK'
+        correct: true
+      - 'It is dropped until the SYN-RECV entries time out, about a minute later'
+      - 'The kernel resets the oldest SYN-RECV entry to make room'
+      - 'The kernel raises `somaxconn` for the listener until it fits'
+    explain: '`tcp_syncookies` is on by default and acts when the queue is full: the answer encodes what the kernel would have kept, and a real client''s ACK brings it back. Made-up addresses never answer, so they cost nothing more.'
+
+  - id: e-cs-fd-limit
+    question: 'A server program never closes the connections its clients have closed, and they pile up in CLOSE-WAIT. With the default limits, what eventually breaks?'
+    options:
+      - text: 'The program reaches its limit of open files, 1024, and every new `accept` fails with `Too many open files`'
+        correct: true
+      - 'Nothing: the kernel closes CLOSE-WAIT connections after `tcp_fin_timeout`'
+      - 'The port runs out of numbers, and new clients get `Connection refused`'
+      - 'Keepalives close them after two hours'
+    explain: 'Each connection is an open file descriptor until the program closes it. `tcp_fin_timeout` is for orphans in FIN-WAIT-2, and nothing in the kernel ends a CLOSE-WAIT that its program still holds.'
+
+  - id: e-wf-scale-fixed
+    question: 'During a long transfer, the receiver''s `tcp_rmem` is raised from `4096 131072 1048576` to `4096 131072 16777216`. What happens to the window scale of the connection already open?'
+    options:
+      - 'It grows at once, since the kernel offers a new scale in its next acknowledgement'
+      - 'It grows after the next zero window'
+      - text: 'Nothing: the scale is agreed in the handshake and kept for the life of the connection'
+        correct: true
+      - 'The connection is reset, and the program must connect again'
+    explain: 'A new largest buffer applies to connections made after it. The open one keeps its scale, and with it the largest window it can offer.'
+
+  - id: e-wf-syn-win
+    question: 'A SYN carries `win 64240` and `wscale 7`. How large a window does it offer?'
+    options:
+      - '64240 × 128 bytes, about 8 MB'
+      - '64240 ÷ 128 bytes, about 500'
+      - '65535 bytes, the most that 16 bits hold'
+      - text: '64240 bytes: the window in a SYN is never scaled'
+        correct: true
+    explain: 'Scaling starts once both sides have agreed to it, after the handshake. From then on, the same field from this host is multiplied by 2⁷.'
+
+  - id: e-wf-persist
+    question: 'A receiver''s program stops reading for an hour with its connection open, and its window falls to zero. What does the sender do in that hour?'
+    options:
+      - text: 'It sends zero-window probes on its `persist` timer; each one is answered, so the connection stays open'
+        correct: true
+      - 'It resends its unacknowledged data, and gives up after `tcp_retries2` resends, about 15 minutes'
+      - 'It closes the connection after the two hours of a keepalive'
+      - 'Nothing at all until the receiver sends a window update'
+    explain: 'Everything sent has arrived and been acknowledged, so there is nothing to resend. The probes ask whether the window has opened, in case the update that says so is lost, and a receiver that answers them keeps the connection alive.'
+
+  - id: e-wf-window-rate
+    question: 'Nothing is lost on a path with an 80 ms round trip, its links carry 1 Gbit/s, and one transfer runs at 50 Mbit/s and no faster. About what window is it held to?'
+    options:
+      - 'About 64 KB'
+      - 'About 5 MB'
+      - text: 'About 500 KB: a connection sends at most one window per round trip, and 50 Mbit/s × 0.08 s is 500 KB'
+        correct: true
+      - 'About 6 KB'
+    explain: '50 000 000 ÷ 8 × 0.08 is 500 000 bytes. 64 KB per 80 ms would be about 6.5 Mbit/s, and 5 MB would allow 500 Mbit/s.'
+
+  - id: e-lr-fast-count
+    question: 'The receiver''s acknowledgements repeat `ack 80001` with growing SACK blocks, and a millisecond later the sender resends the segment at 80001, though its `rto` is 201 ms. Which `nstat` counter counts what happened?'
+    options:
+      - '`TcpExtTCPTimeouts`, since the segment was resent'
+      - text: '`TcpExtTCPSackRecovery`: the duplicate acknowledgements and SACK blocks showed the hole, and fast retransmit resent it without the timer'
+        correct: true
+      - '`TcpExtTCPLossProbes`, a tail loss probe'
+      - 'None: a segment resent this way is counted only in `TcpOutSegs`'
+    explain: '`TcpExtTCPTimeouts` counts the slow way, when the timer runs out, and `TcpExtTCPLossProbes` the resends of the last segment of a burst. Every segment sent again, either way, also adds to `TcpRetransSegs`.'
+
+  - id: e-lr-tlp
+    question: 'The last three segments of a short answer are lost, and nothing is sent after them. How does Linux usually find out sooner than the retransmission timeout?'
+    options:
+      - 'From the receiver''s duplicate acknowledgements'
+      - 'From a zero window that the receiver sends'
+      - 'It does not: it waits for the timeout'
+      - text: 'It resends the last segment after about two round trips, a tail loss probe, and the acknowledgement shows what is missing'
+        correct: true
+    explain: 'Duplicate acknowledgements need segments to arrive after the hole, and here none do. `TcpExtTCPLossProbes` counts these probes.'
+
+  - id: e-lr-netem-one-side
+    question: 'Host A has `netem loss 5%` as the root qdisc of its eth0, and host B has nothing. B sends A a large file. What is lost?'
+    options:
+      - text: 'None of B''s data. 5% of A''s acknowledgements are lost, which TCP barely notices, since a later acknowledgement covers an earlier one'
+        correct: true
+      - '5% of B''s data, since netem acts on the whole link'
+      - '5% of B''s data and 5% of A''s acknowledgements'
+      - 'Nothing at all, since netem needs a delay to work'
+    explain: 'A root qdisc acts on what its interface sends. To lose data on its way to A, netem goes on B''s eth0, or on both ends for both directions.'
+
+  - id: e-lr-cwnd
+    question: 'During a transfer with some loss, `ss -ti` on the sender shows `cwnd:11`, while the receiver offers a window of several megabytes. What holds the transfer back?'
+    options:
+      - 'The receiver''s window'
+      - 'The sender''s `tcp_wmem`'
+      - text: 'The congestion window: the sender keeps at most 11 segments unacknowledged, whatever the receiver offers'
+        correct: true
+      - 'The MSS, which loss lowers'
+    explain: 'A sender has in flight the smaller of its congestion window and the receiver''s window. Loss cuts the congestion window, so with loss, buffers far larger than it change nothing.'
+
+  - id: e-lr-retries2-time
+    question: 'A namespace has `tcp_retries2` set to 8. About how long after its peer vanishes does a program''s write fail there?'
+    options:
+      - 'About 1.6 seconds, 8 times 200 ms'
+      - 'About 15 minutes, as with the default'
+      - 'About 8 seconds, one for each resend'
+      - text: 'About 100 seconds: the timeout doubling from 200 ms, 0.2 + 0.4 + … + 51.2'
+        correct: true
+    explain: 'The kernel turns the count into a time as if each timeout were twice the last, starting at 200 ms: nine of them for 8 resends, 102 seconds. The default, 15, comes to about 15 minutes.'
+
+  - id: e-mt-icmp-from
+    question: '`ping -M do -s 1472 10.0.9.9` prints `From 10.0.2.1 icmp_seq=1 Frag needed and DF set (mtu = 1400)`. Who is `10.0.2.1`?'
+    options:
+      - '`10.0.9.9`''s own gateway, from which every such message comes'
+      - text: 'The router that could not send the packet on, because the link after it carries 1400 bytes at most'
+        correct: true
+      - 'The local host, which checked the packet against its own MTU'
+      - '`10.0.9.9`, whose link has an MTU of 1400'
+    explain: 'The message comes from where the packet stopped: the router in front of the narrow link, which may be anywhere on the path. A host whose own link is too small refuses with a local error instead.'
+
+  - id: e-mt-df
+    question: 'Why does a router answer a TCP segment too large for its next link with `Frag needed`, instead of fragmenting it?'
+    options:
+      - 'Routers never fragment IPv4 packets'
+      - 'The MSS forbids fragments'
+      - text: 'TCP sets `DF`, do not fragment, on everything it sends, so the router may only drop it and say why'
+        correct: true
+      - 'Fragmenting is only for UDP'
+    explain: 'With `DF` set, the sender learns the path MTU and makes its segments fit, instead of having every one cut in two on the way. A sender that never gets the message never learns, which is the black hole.'
+
+  - id: e-mt-mss-learned
+    question: 'The host `left` has an Ethernet link, MTU 1500, and has learned a path MTU of 1400 to `10.0.9.9`. What MSS does it announce in a new SYN to `10.0.9.9`?'
+    options:
+      - text: '1360: a host that has learned a smaller path MTU to an address announces an MSS to fit it'
+        correct: true
+      - '1460, its own link''s MTU less 40'
+      - '1400, the path MTU'
+      - '1372, the largest ping that fits'
+    explain: '1400 less 20 bytes of IP header and 20 of TCP is 1360. That is why a test for black holes needs `ip route flush cache` first: a host that remembers the MTU never sends anything too large.'
+
+  - id: e-mt-tracepath
+    question: '`tracepath -n 10.0.9.9` prints ` 2:  10.0.1.1   0.008ms pmtu 1400` and ends with `Resume: pmtu 1400 hops 3 back 3`. What does that say?'
+    options:
+      - 'That `10.0.9.9`''s own link has an MTU of 1400'
+      - 'That tracepath fragmented its probes into pieces of 1400 bytes'
+      - 'That only hop 2 needs packets of 1400 bytes, and the rest of the path carries 1500'
+      - text: 'That `10.0.1.1` could not send 1500-byte packets on, and everything to `10.0.9.9` must be 1400 bytes or less'
+        correct: true
+    explain: 'tracepath sends with `DF` set, as large as it can, and lowers its size when a router reports an MTU. The path MTU is the smallest on the way, wherever that link is.'
+
+  - id: e-st-queue-empty
+    question: 'Clients of a server say connecting is slow. `ss -lnt` shows its listener with `Recv-Q 0` and `Send-Q 4096`. What does that line tell you?'
+    options:
+      - 'That 4096 connections are waiting to be accepted'
+      - text: 'That no connection is waiting to be accepted, so the listen queue is not the problem'
+        correct: true
+      - 'That the queue is full, since `Send-Q` is at its limit'
+      - 'That 4096 bytes are waiting to be sent'
+    explain: 'For a listener, `Recv-Q` is the connections waiting for `accept`, and `Send-Q` the backlog it may hold. A full queue shows `Recv-Q` above `Send-Q`, and `TcpExtListenOverflows` counting.'
+
+  - id: e-st-restart
+    question: 'A server''s configuration asks for a backlog of 2048. `net.core.somaxconn` was 128 when it started, and has just been raised to 4096, yet `ss -lnt` still shows `Send-Q 128` for its listener. Why?'
+    options:
+      - text: 'A listener keeps the backlog it got when it called `listen`; the server must be restarted to get 2048'
+        correct: true
+      - '`somaxconn` takes effect only after a reboot'
+      - '`Send-Q` counts bytes for a listener, not connections'
+      - 'The kernel never gives a listener more than 128'
+    explain: 'The kernel cut 2048 down to 128 when the program called `listen`, without an error. A new `somaxconn` applies to sockets that call `listen` after it.'
+
+  - id: e-st-ka-detect
+    question: 'A namespace has `tcp_keepalive_time` 30, `tcp_keepalive_intvl` 5 and `tcp_keepalive_probes` 4. A program there turns keepalives on, sets no times, and waits in `recv` on an idle connection whose peer loses power. When does `recv` fail?'
+    options:
+      - 'After 30 seconds idle, when the first probe goes unanswered'
+      - 'After 20 seconds, 4 probes of 5'
+      - text: 'About 50 seconds after the last packet: 30 idle, then 4 probes 5 seconds apart'
+        correct: true
+      - 'After about 15 minutes, from `tcp_retries2`'
+    explain: '30 + 4 × 5 is 50. `tcp_retries2` applies to data that is not acknowledged, and a connection that is only waiting has none in flight.'
+
+  - id: e-st-rmem-third
+    question: 'Programs in a namespace set no buffer sizes, and their TCP receive buffers should be able to grow to 16 MB for a long path. Which setting allows that?'
+    options:
+      - '`net.core.rmem_max`'
+      - '`tcp_rmem`''s second number'
+      - text: '`tcp_rmem`''s third number, the largest an autotuned buffer may grow to'
+        correct: true
+      - '`tcp_wmem`''s third number'
+    explain: '`rmem_max` limits what a program may set with `SO_RCVBUF`, while buffers the kernel tunes itself grow up to `tcp_rmem`''s third number. The second is where they start.'
+
+  - id: e-ts-noqueue
+    question: '`tc qdisc show dev eth0`, on one end of a veth pair, prints `qdisc noqueue 0: root refcnt 2`. What does that mean?'
+    options:
+      - 'eth0 is down, so it has no queue'
+      - 'eth0 drops everything it is given to send'
+      - 'eth0 sends one packet at a time'
+      - text: 'Packets go straight to the device, with no queue to shape or reorder them; virtual devices such as veth start this way'
+        correct: true
+    explain: 'A qdisc added as root takes the place of `noqueue`, and deleting it brings `noqueue` back.'
+
+  - id: e-ts-uplink
+    question: 'A router has eth0 towards its LAN and eth1 towards a 20 Mbit/s uplink. Uploads from the LAN fill the modem''s queue. Where does the shaping qdisc go?'
+    options:
+      - text: 'The root of eth1, where the uploads leave the router, at a little under 20 Mbit/s'
+        correct: true
+      - 'The root of eth0, where the uploads come in'
+      - 'An ingress qdisc on eth1'
+      - 'An ingress qdisc on eth0, with a filter that shapes'
+    explain: 'A root qdisc acts on what its interface sends. Shaping a little under the uplink''s rate moves the queue from the modem into the router, where a qdisc decides what leaves first.'
+
+  - id: e-ts-ingress
+    question: 'Why can an ingress qdisc police traffic, but not shape it?'
+    options:
+      - 'Shaping needs classes, and an ingress qdisc has none'
+      - text: 'What arrives has already crossed the link: it can be let through or dropped, but not held back and sent later'
+        correct: true
+      - 'Filters can match only the packets that leave, not those that arrive'
+      - 'Policing and shaping are the same, under two names'
+    explain: 'Shaping holds packets in a queue until the rate allows them, and only the side that sends can do that. Dropping what arrives makes TCP slow down, more roughly, as a policer does; `tbf` shapes with no classes at all.'
+
+  - id: e-ts-fw-handle
+    question: 'An nftables rule does `meta mark set 16`, and a tc filter is `handle 16 fw flowid 1:30`. `tc filter show` prints the filter with `handle 0x10`. Do the marked packets go to `1:30`?'
+    options:
+      - 'No: the filter waits for the mark 0x16, which is 22'
+      - text: 'Yes: `fw`''s handle is the mark, given in decimal and shown in hexadecimal, and 16 is 0x10'
+        correct: true
+      - 'No: tc does not see a mark set by nftables'
+      - 'Only once the nftables rule also names the class `1:30`'
+    explain: '`handle 30` shows as `0x1e` the same way. Class numbers are the opposite: in `1:30` the 30 is already hexadecimal, class 48.'
+
+  - id: e-cs-synsent-cmd
+    kind: command
+    question: 'List the TCP connections in SYN-SENT, with numbers for addresses and ports, and with their timers.'
+    accept:
+      - 'ss -tno state syn-sent'
+    pattern: '^(sudo )?ss -(?=[tnoa]*t)(?=[tnoa]*n)(?=[tnoa]*o)[tnoa]{3,4} state syn-sent$'
+    explain: 'The timer is `on`, the retransmission timer of the SYN, and its last number counts the SYNs already resent. Many of them mean that the SYNs get no answer.'
+
+  - id: e-cs-port-cmd
+    kind: command
+    question: 'List every TCP connection whose remote port is 5432, in any state, with numbers for addresses and ports.'
+    accept:
+      - "ss -tan 'dport = :5432'"
+    pattern: '^(sudo )?ss -(?=[tan]*t)(?=[tan]*a)(?=[tan]*n)[tan]{3} ([''"]?)dport (=|eq) :5432\2$'
+    explain: 'Without `-a`, TIME-WAIT and SYN-RECV would be left out. `dport` is the remote port and `sport` the local one.'
+
+  - id: e-wf-ws-cmd
+    kind: command
+    question: 'Window scaling has been turned off in the namespace `far`. Turn it back on there.'
+    accept:
+      - 'sudo ip netns exec far sysctl -w net.ipv4.tcp_window_scaling=1'
+    pattern: '^sudo ip netns exec far sysctl (-q )?-w (-q )?net\.ipv4\.tcp_window_scaling=1$'
+    explain: 'It applies to connections made after it. A connection opened without it agreed on no scale in its handshake, and keeps a window of 64 KB at most.'
+
+  - id: e-wf-ssi-cmd
+    kind: command
+    question: 'Show the TCP connections, with numbers for addresses and ports, and TCP''s own information on each: the round trip, the window scale and the congestion window.'
+    accept:
+      - 'ss -tni'
+    pattern: '^(sudo )?ss -(?=[tnia]*t)(?=[tnia]*n)(?=[tnia]*i)[tnia]{3,4}$'
+    explain: '`-i` adds a line to each connection with `wscale`, `rto`, `rtt`, `mss`, `cwnd` and the counts of what was resent.'
+
+  - id: e-lr-change-cmd
+    kind: command
+    question: 'eth0''s root qdisc is `netem delay 20ms`. Change it in place to 20 ms of delay and 5% loss.'
+    accept:
+      - 'sudo tc qdisc change dev eth0 root netem delay 20ms loss 5%'
+    pattern: '^sudo tc qdisc (change|replace) dev eth0 root netem (delay 20ms loss 5%|loss 5% delay 20ms)$'
+    explain: '`change` keeps the qdisc and gives it new settings, where `add` fails because eth0 has a root qdisc already. netem forgets what the new line leaves out, so the delay is given again.'
+
+  - id: e-lr-retries-cmd
+    kind: command
+    question: 'Make TCP in the namespace `app` give up on unacknowledged data after 6 resends.'
+    accept:
+      - 'sudo ip netns exec app sysctl -w net.ipv4.tcp_retries2=6'
+    pattern: '^sudo ip netns exec app sysctl (-q )?-w (-q )?net\.ipv4\.tcp_retries2=6$'
+    explain: 'Six resends come to about 25 seconds, 0.2 + 0.4 + … + 12.8. `tcp_retries1` only has IP check the route again, and ends nothing.'
+
+  - id: e-mt-ping-cmd
+    kind: command
+    question: 'Send 3 pings to `10.0.9.9` that make IP packets of 1400 bytes, and that must not be fragmented.'
+    accept:
+      - 'ping -M do -s 1372 -c 3 10.0.9.9'
+    pattern: '^(sudo )?ping(?=.* -M do( |$))(?=.* -s 1372( |$))(?=.* -c 3( |$))( (-M do|-s 1372|-c 3)){3} 10\.0\.9\.9$'
+    explain: '`-s` is the size of the data, to which IP and ICMP add 28 bytes. `-M do` sets `DF`, so a router with a narrower link answers with its MTU instead of fragmenting.'
+
+  - id: e-mt-route-cmd
+    kind: command
+    question: 'Show the route this host would use to reach `10.0.9.9`, with any path MTU it has learned for it.'
+    accept:
+      - 'ip route get 10.0.9.9'
+    pattern: '^(sudo )?ip r(o(u(te?)?)?)? g(et?)? 10\.0\.9\.9$'
+    explain: 'A learned MTU shows as `cache expires 412sec mtu 1400`: an exception the kernel forgets after ten minutes, or at once with `ip route flush cache`.'
+
+  - id: e-mt-flush-cmd
+    kind: command
+    question: 'Make this host forget every path MTU it has learned, so that the next test starts from nothing.'
+    accept:
+      - 'sudo ip route flush cache'
+    pattern: '^sudo ip r(o(u(te?)?)?)? flush cache$'
+    explain: 'A host that remembers a smaller MTU announces a smaller MSS and never sends anything too large, which hides a black hole from a test.'
+
+  - id: e-st-ka-cmd
+    kind: command
+    question: 'In the namespace `db`, make keepalives start after 120 seconds idle, for every program that turns them on without a time of its own.'
+    accept:
+      - 'sudo ip netns exec db sysctl -w net.ipv4.tcp_keepalive_time=120'
+    pattern: '^sudo ip netns exec db sysctl (-q )?-w (-q )?net\.ipv4\.tcp_keepalive_time=120$'
+    explain: 'It applies only to sockets with `SO_KEEPALIVE` on. A program that never turns it on gets no probes, whatever the namespace says.'
+
+  - id: e-st-overflow-cmd
+    kind: command
+    question: 'Print how many times a listen queue has overflowed since the counters started, without touching `nstat`''s history file.'
+    accept:
+      - 'nstat -asz TcpExtListenOverflows'
+    pattern: '^(sudo )?nstat -(?=[asz]*a)(?=[asz]*s)[asz]{2,3} TcpExtListenOverflows$'
+    explain: '`-a` counts from the start instead of since the last run, `-s` leaves the history file alone, and `-z` prints the counter even when it is 0.'
+
+  - id: e-ts-del-cmd
+    kind: command
+    question: 'Remove every qdisc added to eth0''s sending side, so that it goes back to its default.'
+    accept:
+      - 'sudo tc qdisc del dev eth0 root'
+    pattern: '^sudo tc qdisc del(ete)? dev eth0 root$'
+    explain: 'Deleting the root takes its classes, filters and child qdiscs with it. An ingress qdisc is apart from the root, and has its own `del dev eth0 ingress`.'
+
+  - id: e-ts-ingress-cmd
+    kind: command
+    question: 'Give eth0 the qdisc for what it receives, to which policing filters can be attached.'
+    accept:
+      - 'sudo tc qdisc add dev eth0 ingress'
+    pattern: '^sudo tc qdisc (add|replace) dev eth0 (handle ffff: )?ingress$'
+    explain: 'Its handle is always `ffff:`, and filters attach to it with `parent ffff:`.'
+
+  - id: e-ts-sfq-cmd
+    kind: command
+    question: 'In the htb class `1:20` of eth0, put an `sfq` qdisc with the handle `20:` and `perturb 10`, so that each flow in the class gets a queue of its own.'
+    accept:
+      - 'sudo tc qdisc add dev eth0 parent 1:20 handle 20: sfq perturb 10'
+    pattern: '^sudo tc qdisc (add|replace) dev eth0 (parent 1:20 handle 20:|handle 20: parent 1:20) sfq perturb 10$'
+    explain: '`parent` names the class it goes in, and `handle` names the new qdisc. Without one, a leaf class has a plain queue, first in, first out.'
+
+practical:
+  tasks:
+    - id: p-narrow-branch
+      title: A narrow, busy branch
+      goal: |
+        The branch client `ex-cl` downloads from the server `ex-srv`, `10.130.3.2`, through two routers: `ex-r1`, the branch's own, and `ex-r2`. Downloads hang once the connection opens. `ex-srv` drops every ICMP packet, and is not yours to change. On `ex-r1` alone, make downloads to `ex-cl` work, and hold what `ex-r1` sends to `ex-cl` on its `eth0` to 5 Mbit/s, so that downloads leave room on the branch's line.
+      hints:
+        - 'From `ex-cl`, `tracepath -n 10.130.3.2` finds the narrow link. The server never learns of it, since its firewall drops the message that says so.'
+        - 'Lower the MSS in the SYNs that `ex-r1` forwards, with `sudo ip netns exec ex-r1 nft`: a table, a chain `{ type filter hook forward priority 0; }`, and the rule `tcp flags syn tcp option maxseg size set rt mtu`.'
+        - 'The limit is a root `tbf` on `ex-r1`''s `eth0`: `sudo tc -n ex-r1 qdisc add dev eth0 root tbf rate 5mbit burst 32kbit latency 50ms`.'
+      setup: |
+        for n in ex-cl ex-r1 ex-r2 ex-srv; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        for n in ex-cl ex-r1 ex-r2 ex-srv; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-cl link add eth0 type veth peer name eth0 netns ex-r1
+        sudo ip -n ex-r1 link add eth1 mtu 1400 type veth peer name eth0 mtu 1400 netns ex-r2
+        sudo ip -n ex-r2 link add eth1 type veth peer name eth0 netns ex-srv
+        sudo ip -n ex-cl addr add 10.130.1.2/24 dev eth0; sudo ip -n ex-r1 addr add 10.130.1.1/24 dev eth0; sudo ip -n ex-r1 addr add 10.130.2.1/24 dev eth1
+        sudo ip -n ex-r2 addr add 10.130.2.2/24 dev eth0; sudo ip -n ex-r2 addr add 10.130.3.1/24 dev eth1; sudo ip -n ex-srv addr add 10.130.3.2/24 dev eth0
+        for n in ex-cl ex-r1 ex-r2 ex-srv; do sudo ip -n $n link set eth0 up; done; for n in ex-r1 ex-r2; do sudo ip -n $n link set eth1 up; sudo ip netns exec $n sysctl -q -w net.ipv4.ip_forward=1; done
+        sudo ip -n ex-cl route add default via 10.130.1.1; sudo ip -n ex-srv route add default via 10.130.3.1
+        sudo ip -n ex-r1 route add 10.130.3.0/24 via 10.130.2.2; sudo ip -n ex-r2 route add 10.130.1.0/24 via 10.130.2.1
+        echo 'table inet guard { chain input { type filter hook input priority 0; meta l4proto icmp drop; }; }' | sudo ip netns exec ex-srv nft -f -
+      checks:
+        - name: ex-r1 shapes its eth0
+          run: |
+            q=$(sudo tc -n ex-r1 qdisc show dev eth0 | awk '$4 == "root" {print $2}')
+            case "$q" in noqueue|"") echo "ex-r1's eth0 has no qdisc";; *) echo "ex-r1 shapes its eth0 with $q";; esac
+          match: "ex-r1 shapes its eth0 with [a-z_]+"
+        - name: a 512 KB download from ex-srv reaches ex-cl, with ex-cl, ex-r2 and ex-srv as they were
+          run: |
+            sudo ip -n ex-srv route flush cache; sudo ip -n ex-cl route flush cache
+            sudo ip netns pids ex-srv | xargs -r sudo kill -9
+            sudo setsid -f ip netns exec ex-srv timeout 15 sh -c 'head -c 524288 /dev/zero | nc -N -l 10.130.3.2 9300' < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-srv ss -Htln 'sport = :9300' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            n=$(sudo ip netns exec ex-cl timeout 6 nc -d 10.130.3.2 9300 | wc -c)
+            b=""
+            [ "$(sudo ip netns exec ex-srv nft list ruleset | grep -vE '^[[:space:]]*(table |chain |type |\}|$)' | tr -d '\t' | paste -sd ';')" = "meta l4proto icmp drop" ] || b="$b ex-srv's firewall,"
+            [ "$(sudo ip netns exec ex-srv sysctl -n net.ipv4.tcp_mtu_probing)" = 0 ] || b="$b ex-srv's tcp_mtu_probing,"
+            for h in ex-cl ex-r2; do [ -z "$(sudo ip netns exec $h nft list ruleset)" ] || b="$b $h's firewall,"; done
+            for x in ex-cl:eth0:1500 ex-r2:eth0:1400 ex-r2:eth1:1500 ex-srv:eth0:1500; do h=${x%%:*}; d=${x#*:}; d=${d%:*}; sudo ip -n $h -o link show $d | grep -q " mtu ${x##*:} " || b="$b $h's $d MTU,"; done
+            for h in ex-cl ex-r2 ex-srv; do sudo ip -n $h route show table all | grep -qE ' (mtu|advmss) ' && b="$b $h's routes,"; sudo tc -n $h qdisc show | grep -qv ' noqueue ' && b="$b $h's qdiscs,"; done
+            [ -z "$b" ] && s="ex-cl, ex-r2 and ex-srv as they were" || s="changed outside ex-r1:${b%,}"
+            echo "received $n bytes, $s"
+          expect: "received 524288 bytes, ex-cl, ex-r2 and ex-srv as they were"
+        - name: a 1 MB download from ex-srv arrives at about 5 Mbit/s
+          run: |
+            sudo ip -n ex-srv route flush cache; sudo ip -n ex-cl route flush cache
+            sudo ip netns pids ex-srv | xargs -r sudo kill -9
+            sudo setsid -f ip netns exec ex-srv timeout 15 sh -c 'head -c 1048576 /dev/zero | nc -N -l 10.130.3.2 9301' < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-srv ss -Htln 'sport = :9301' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo ip netns exec ex-cl timeout 12 python3 - <<'EOF'
+            import socket, time
+            c = socket.create_connection(("10.130.3.2", 9301), timeout=5)
+            n = 0
+            t = None
+            try:
+                while True:
+                    d = c.recv(65536)
+                    if not d:
+                        break
+                    if t is None:
+                        t = time.monotonic()
+                    else:
+                        n += len(d)
+            except OSError:
+                print("stalled after %d bytes" % n)
+                raise SystemExit
+            rate = n * 8 / max(time.monotonic() - t, 1e-6) / 1e6
+            print("about 5 Mbit/s" if 4.0 <= rate <= 5.6 else "%.1f Mbit/s" % rate)
+            EOF
+          expect: "about 5 Mbit/s"
+      solution: |
+        sudo ip netns exec ex-r1 nft add table inet lab
+        sudo ip netns exec ex-r1 nft add chain inet lab forward '{ type filter hook forward priority 0; }'
+        sudo ip netns exec ex-r1 nft add rule inet lab forward tcp flags syn tcp option maxseg size set rt mtu
+        sudo tc -n ex-r1 qdisc add dev eth0 root tbf rate 5mbit burst 32kbit latency 50ms
+
+    - id: p-dead-peer
+      title: A database that vanished
+      goal: |
+        An application in the namespace `ex-app` keeps connections open to its database in `ex-db`, at `10.131.0.1`, with keepalives on and no times of its own. When the database's host loses power, the application's writes hang for a quarter of an hour, and its idle connections notice nothing for over two hours. Without changing the application, make TCP in `ex-app`, and only there, give up on unacknowledged data after 4 resends, and have keepalives find a dead peer within a minute of a connection going idle.
+      hints:
+        - 'Resends of unacknowledged data are counted against `net.ipv4.tcp_retries2`.'
+        - 'Keepalives find a dead peer after `tcp_keepalive_time` + `tcp_keepalive_intvl` × `tcp_keepalive_probes` seconds: for example 30, 5 and 4.'
+        - '`sudo ip netns exec ex-app sysctl -w net.ipv4.tcp_retries2=4 net.ipv4.tcp_keepalive_time=30 net.ipv4.tcp_keepalive_intvl=5 net.ipv4.tcp_keepalive_probes=4`'
+      setup: |
+        for n in ex-app ex-db; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        for n in ex-app ex-db; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-app link add eth0 type veth peer name eth0 netns ex-db
+        sudo ip -n ex-db addr add 10.131.0.1/24 dev eth0; sudo ip -n ex-app addr add 10.131.0.2/24 dev eth0
+        sudo ip -n ex-db link set eth0 up; sudo ip -n ex-app link set eth0 up
+        sudo tc -n ex-db qdisc add dev eth0 root netem delay 20ms
+      checks:
+        - name: ex-app gives up after 4 resends, and ex-db keeps the default
+          run: |
+            echo "ex-app: $(sudo ip netns exec ex-app sysctl -n net.ipv4.tcp_retries2 2>&1), ex-db: $(sudo ip netns exec ex-db sysctl -n net.ipv4.tcp_retries2 2>&1)"
+          expect: "ex-app: 4, ex-db: 15"
+        - name: a write from ex-app to a database that went silent fails within 10 seconds
+          run: |
+            sudo ip netns pids ex-db 2>/dev/null | xargs -r sudo kill -9; sudo tc -n ex-app qdisc del dev eth0 root 2>/dev/null
+            sudo setsid -f ip netns exec ex-db timeout 25 nc -d -l 10.131.0.1 5432 < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-db ss -Htln 'sport = :5432' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            ( sleep 1; sudo tc -n ex-app qdisc add dev eth0 root netem loss 100% ) &
+            r=$(sudo ip netns exec ex-app timeout 16 python3 -c 'import socket, time
+            c = socket.create_connection(("10.131.0.1", 5432), timeout=3); c.settimeout(None); t = time.monotonic()
+            try:
+                while True: c.sendall(b"x" * 65536)
+            except OSError as e: print("gave up" if time.monotonic() - t < 11 else "too slow")' 2>&1 | tail -n 1)
+            wait; sudo tc -n ex-app qdisc del dev eth0 root 2>/dev/null
+            echo "${r:-still writing}"
+          expect: "gave up"
+        - name: keepalives in ex-app find a dead peer within a minute, and ex-db keeps the defaults
+          run: |
+            set -- $(sudo ip netns exec ex-app sysctl -n net.ipv4.tcp_keepalive_time net.ipv4.tcp_keepalive_intvl net.ipv4.tcp_keepalive_probes)
+            s=$(( $1 + $2 * $3 ))
+            [ $s -le 60 ] && a="within a minute" || a="after $s seconds"
+            echo "ex-app: $a, ex-db: $(sudo ip netns exec ex-db sysctl -n net.ipv4.tcp_keepalive_time 2>&1)"
+          expect: "ex-app: within a minute, ex-db: 7200"
+        - name: a new connection from ex-app with keepalives on has its first probe due within a minute
+          run: |
+            for n in ex-app ex-db; do sudo ip netns pids $n | xargs -r sudo kill -9; done
+            i=0; while sudo ip netns exec ex-app ss -Htn state established 'dport = :5433' | grep -q .; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo setsid -f ip netns exec ex-db timeout 20 nc -d -l 10.131.0.1 5433 < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-db ss -Htln 'sport = :5433' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo setsid -f ip netns exec ex-app timeout 15 python3 -c 'import socket, time; c = socket.create_connection(("10.131.0.1", 5433)); c.setsockopt(socket.SOL_SOCKET, socket.SO_KEEPALIVE, 1); time.sleep(12)' < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-app ss -Htno state established 'dport = :5433' | grep -q keepalive; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo ip netns exec ex-app ss -Htno state established 'dport = :5433' | grep -o 'timer:(keepalive,[^,]*' | awk -F, '{v = $2; if (v ~ /ms$/) s = v / 1000; else if (v ~ /sec$/) s = v + 0; else if (v ~ /min$/) s = v * 60; else s = 99999; print (s <= 60 ? "within a minute" : "first probe in " v)} END {if (NR == 0) print "no keepalive timer"}'
+          expect: "within a minute"
+      solution: |
+        sudo ip netns exec ex-app sysctl -w net.ipv4.tcp_retries2=4 net.ipv4.tcp_keepalive_time=30 net.ipv4.tcp_keepalive_intvl=5 net.ipv4.tcp_keepalive_probes=4
+
+    - id: p-branch-line
+      title: Calls over a busy line
+      goal: |
+        The line from `ex-hq` to the branch `ex-br`, at `10.132.0.1`, carries 4 Mbit/s. Someone set `ex-hq`'s `eth0` to send no more than that, yet the line's provider says `ex-hq` sends far more, and calls to the branch stall whenever a file is on its way there. Make `ex-hq` send no more than about 4 Mbit/s on its `eth0`, and keep pings from `ex-hq` to `ex-br` under 20 ms while a transfer runs.
+      hints:
+        - 'Read the root qdisc of `ex-hq`''s `eth0` with `tc -n ex-hq qdisc show dev eth0`, and mind its unit: in tc, `mbps` is megabytes per second.'
+        - 'With the rate right, one flow''s long queue still makes every other packet wait behind it. A queue for each flow lets a ping go first.'
+        - '`sudo tc -n ex-hq qdisc change dev eth0 root handle 1: tbf rate 4mbit burst 32kbit latency 400ms`, then an `sfq` in tbf''s class: `sudo tc -n ex-hq qdisc add dev eth0 parent 1:1 handle 10: sfq perturb 10`.'
+      setup: |
+        for n in ex-hq ex-br; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        for n in ex-hq ex-br; do sudo ip netns add $n; sudo ip netns exec $n sysctl -q -w net.ipv6.conf.all.disable_ipv6=1 net.ipv6.conf.default.disable_ipv6=1; sudo ip -n $n link set lo up; done
+        sudo ip -n ex-hq link add eth0 type veth peer name eth0 netns ex-br
+        sudo ip -n ex-br addr add 10.132.0.1/24 dev eth0; sudo ip -n ex-hq addr add 10.132.0.2/24 dev eth0
+        sudo ip -n ex-br link set eth0 up; sudo ip -n ex-hq link set eth0 up
+        sudo tc -n ex-hq qdisc add dev eth0 root handle 1: tbf rate 4mbps burst 32kbit latency 400ms
+      checks:
+        - name: a transfer from ex-hq arrives at about 4 Mbit/s
+          run: |
+            for n in ex-hq ex-br; do sudo ip netns pids $n | xargs -r sudo kill -9; done
+            sudo setsid -f ip netns exec ex-hq timeout 15 sh -c 'head -c 1048576 /dev/zero | nc -N -l 10.132.0.2 9801' < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-hq ss -Htln 'sport = :9801' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo ip netns exec ex-br timeout 12 python3 - <<'EOF'
+            import socket, time
+            c = socket.create_connection(("10.132.0.2", 9801), timeout=10)
+            n = len(c.recv(65536))
+            t = time.monotonic()
+            while True:
+                d = c.recv(65536)
+                if not d:
+                    break
+                n += len(d)
+            rate = n * 8 / max(time.monotonic() - t, 1e-6) / 1e6
+            print("about 4 Mbit/s" if 3.2 <= rate <= 4.4 else "%.1f Mbit/s" % rate)
+            EOF
+          expect: "about 4 Mbit/s"
+        - name: during a transfer at about 4 Mbit/s, pings from ex-hq to ex-br average under 20 ms
+          run: |
+            for n in ex-hq ex-br; do sudo ip netns pids $n | xargs -r sudo kill -9; done
+            f=$(mktemp)
+            sudo setsid -f ip netns exec ex-hq timeout 20 sh -c 'head -c 2500000 /dev/zero | nc -N -l 10.132.0.2 9802' < /dev/null > /dev/null 2>&1
+            i=0; until sudo ip netns exec ex-hq ss -Htln 'sport = :9802' | grep -q LISTEN; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            sudo ip netns exec ex-br timeout 15 python3 -c 'import socket, time
+            c = socket.create_connection(("10.132.0.2", 9802), timeout=10)
+            n = len(c.recv(65536))
+            t = time.monotonic()
+            while True:
+                d = c.recv(65536)
+                if not d:
+                    break
+                n += len(d)
+            rate = n * 8 / max(time.monotonic() - t, 1e-6) / 1e6
+            print("about 4 Mbit/s" if 3.2 <= rate <= 4.4 else "%.1f Mbit/s" % rate)' > "$f" 2>&1 &
+            i=0; until sudo ip netns exec ex-hq ss -Htn state established 'sport = :9802' | grep -q .; do i=$((i + 1)); [ $i -gt 30 ] && break; sleep 0.1; done
+            p=$(sudo ip netns exec ex-hq ping -q -c 10 -i 0.2 -W 2 10.132.0.1 | awk -F/ '/^rtt/ {print $5}')
+            wait
+            r=$(cat "$f"); rm -f "$f"
+            q=$(awk -v p="$p" 'BEGIN {if (p == "") print "no replies"; else if (p < 20) print "pings under 20 ms"; else printf "pings take %d ms\n", p}')
+            echo "$r, $q"
+          expect: "about 4 Mbit/s, pings under 20 ms"
+      solution: |
+        sudo tc -n ex-hq qdisc change dev eth0 root handle 1: tbf rate 4mbit burst 32kbit latency 400ms
+        sudo tc -n ex-hq qdisc add dev eth0 parent 1:1 handle 10: sfq perturb 10

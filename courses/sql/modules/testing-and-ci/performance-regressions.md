@@ -193,7 +193,7 @@ question: "What is a performance regression, as this lesson defines it?"
 options:
   - text: "The query still returns the right rows, but the planner stopped using an index and now scans the whole table."
     correct: true
-    explain: "The answer is unchanged, so a correctness test stays green; what changed is the plan, which is why you have to assert on the plan to catch it."
+    why: "The answer is unchanged, so a correctness test stays green; what changed is the plan, which is why you have to assert on the plan to catch it."
   - text: "The query started returning the wrong rows after a schema change."
     why: "Wrong rows are a correctness failure that an ordinary assertion catches; a performance regression leaves the rows correct and changes only the plan."
   - text: "The database ran out of connections under load."
@@ -208,7 +208,7 @@ question: "What does plain `EXPLAIN` do?"
 options:
   - text: "It asks the planner which plan it would use and prints that plan, without running the statement."
     correct: true
-    explain: "`EXPLAIN` shows the chosen plan as a tree; it does not execute the query, so it has no actual times -- only `EXPLAIN (ANALYZE)` runs it."
+    why: "`EXPLAIN` shows the chosen plan as a tree; it does not execute the query, so it has no actual times -- only `EXPLAIN (ANALYZE)` runs it."
   - text: "It runs the query and reports how long each step took."
     why: "That is `EXPLAIN (ANALYZE)`; plain `EXPLAIN` only shows the plan the planner would choose and never executes the query."
   - text: "It rewrites the query into a faster form."
@@ -223,7 +223,7 @@ question: "What should a regression test assert on?"
 options:
   - text: "The plan's structure -- the top node's type, and that the expected index is used."
     correct: true
-    explain: "The node type is what a regression changes and what stays stable across machines; asserting on it catches the plan change and nothing else."
+    why: "The node type is what a regression changes and what stays stable across machines; asserting on it catches the plan change and nothing else."
   - text: "That the query ran in under a fixed number of milliseconds."
     why: "The actual time varies every run and is worst on the loaded CI machine; a time assertion fails with a perfect plan, so it is the flakiest choice."
   - text: "That the total cost is below a fixed number."
@@ -238,7 +238,7 @@ question: "Why read the plan from `EXPLAIN (FORMAT JSON)` instead of the text ou
 options:
   - text: "JSON gives each node as an object with named fields like `Node Type` and `Index Name`, so the test reads a field instead of matching human text."
     correct: true
-    explain: "The text layout can wrap or change wording between versions; the JSON field names are stable, so an assertion on `Node Type` is robust."
+    why: "The text layout can wrap or change wording between versions; the JSON field names are stable, so an assertion on `Node Type` is robust."
   - text: "JSON output is faster to produce than text."
     why: "Format does not change how the plan is computed; the reason is that JSON is structured and parseable, not quicker."
   - text: "JSON includes the actual run times that text omits."
@@ -253,7 +253,7 @@ question: "Why must a test not assert on the `cost=` numbers in a plan?"
 options:
   - text: "They are planner estimates in arbitrary units that move with table size, statistics, settings and version."
     correct: true
-    explain: "`COSTS OFF` exists precisely to remove them for plan comparison; asserting on a cost makes the test break on an upgrade or a bigger table with no real regression."
+    why: "`COSTS OFF` exists precisely to remove them for plan comparison; asserting on a cost makes the test break on an upgrade or a bigger table with no real regression."
   - text: "They are always zero unless `ANALYZE` is run."
     why: "Costs are present in a plain `EXPLAIN` without `ANALYZE`; they are estimates, not zeros, and the problem is that they move."
   - text: "They are measured in milliseconds and so are machine-specific."
@@ -268,7 +268,7 @@ question: "What is the `rows=` value on a plan node?"
 options:
   - text: "The planner's estimate of how many rows the node will produce, computed from statistics -- not the real count."
     correct: true
-    explain: "It is a guess from the statistics and drifts as they are resampled; assert on the node type, which is structural, not on an estimate that moves."
+    why: "It is a guess from the statistics and drifts as they are resampled; assert on the node type, which is structural, not on an estimate that moves."
   - text: "The exact number of rows the query returned when it last ran."
     why: "Plain `EXPLAIN` never runs the query, so `rows=` cannot be an observed count; it is an estimate. Actual counts appear only under `ANALYZE`."
   - text: "The number of rows in the whole table."
@@ -283,7 +283,7 @@ question: "Why is the actual time from `EXPLAIN (ANALYZE)` the most dangerous th
 options:
   - text: "It varies every run and varies most on the loaded CI machine, so a time threshold fails with a correct plan."
     correct: true
-    explain: "The measured time depends on cache, load and hardware; the reproducible form turns timing (and buffers and summary) off and leaves the structure to assert on."
+    why: "The measured time depends on cache, load and hardware; the reproducible form turns timing (and buffers and summary) off and leaves the structure to assert on."
   - text: "It is always larger than the estimated cost, so the two disagree."
     why: "Cost and time are in different units and are not meant to match; the hazard is that the time is noisy, not that it differs from the cost."
   - text: "`ANALYZE` changes the data, so the next run differs."
@@ -298,7 +298,7 @@ question: "Why can a plan test seeded with only a handful of rows assert the wro
 options:
   - text: "On a tiny table a sequential scan is cheaper than the index, so the planner picks `Seq Scan` even though the index exists."
     correct: true
-    explain: "The plan is a function of data volume; seed production-like volume so the plan under test is the plan you actually ship, not the plan for five rows."
+    why: "The plan is a function of data volume; seed production-like volume so the plan under test is the plan you actually ship, not the plan for five rows."
   - text: "A handful of rows cannot be indexed at all."
     why: "A small table can have indexes; the planner simply chooses not to use them because scanning a few rows is cheaper. The index still exists."
   - text: "The test will error because there are not enough rows to run `EXPLAIN`."
@@ -313,7 +313,7 @@ question: "Besides data volume, what else can change the plan out from under a t
 options:
   - text: "The session's planner settings and the current statistics; pin the settings the plan depends on and run `ANALYZE` first."
     correct: true
-    explain: "Turning off `enable_indexscan` alone flips an `Index Scan` to a `Seq Scan`; the plan is a function of settings and statistics, so a stable test fixes both."
+    why: "Turning off `enable_indexscan` alone flips an `Index Scan` to a `Seq Scan`; the plan is a function of settings and statistics, so a stable test fixes both."
   - text: "Nothing else; once the data is seeded the plan is fixed."
     why: "Settings such as `enable_indexscan` and `work_mem`, and the freshness of the statistics, all move the plan even with the data unchanged."
   - text: "The client library used to connect; use a different driver."
@@ -334,7 +334,6 @@ The plan is a function of the planner's inputs, so make those inputs determinist
 id: pr-t1
 title: "Catch a regression by its plan shape"
 folder: /home/learner/lab/pr-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t1
@@ -439,7 +438,6 @@ checks:
 id: pr-t2
 title: "The numbers a plan test must not touch"
 folder: /home/learner/lab/pr-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t2
@@ -546,7 +544,6 @@ checks:
 id: pr-t3
 title: "Pin the plan, and other shapes"
 folder: /home/learner/lab/pr-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t3

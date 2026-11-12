@@ -1,0 +1,515 @@
+id: directory-services-exam
+title: "[[directory-services]] exam: Directory services"
+intro: |
+  The practical part asks you to add a user and a Unix group to lab1's directory; to change lab1's slapd itself, its log level, an index and an access rule; and to give lab1 the directory's users through SSSD, with a login rule and homes made on the first login.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-lc-rdn
+    question: 'An entry''s RDN is `cn=ops`, and its parent is `ou=groups,dc=lab,dc=test`. What is its DN?'
+    options:
+      - text: '`cn=ops,ou=groups,dc=lab,dc=test`'
+        correct: true
+      - '`dc=test,dc=lab,ou=groups,cn=ops`'
+      - '`ou=groups,dc=lab,dc=test,cn=ops`'
+      - '`cn=ops`'
+    explain: 'A DN is the RDN followed by the parent''s DN, read from the entry up to the top of the tree.'
+
+  - id: e-lc-auxiliary
+    question: 'Which list of object classes makes a valid entry for a person who logs in to Linux machines?'
+    options:
+      - text: '`inetOrgPerson`, `posixAccount` and `shadowAccount`'
+        correct: true
+      - '`posixAccount` and `shadowAccount`'
+      - '`posixAccount` alone'
+      - '`shadowAccount` and `top`'
+    explain: 'Every entry needs one structural class, here `inetOrgPerson`; `posixAccount` and `shadowAccount` are auxiliary and add the Unix attributes.'
+
+  - id: e-lc-must
+    question: 'An `inetOrgPerson` entry with `cn` and no `sn` is added. What does the server answer?'
+    options:
+      - text: '`Object class violation (65)`, since `sn` is a MUST attribute of `person`'
+        correct: true
+      - '`No such object (32)`'
+      - '`Invalid syntax (21)`'
+      - 'Nothing: missing attributes are left empty'
+    explain: '`inetOrgPerson` inherits `person`''s MUST list, `cn` and `sn`. The MAY attributes can be left out.'
+
+  - id: e-lc-parent
+    question: 'An LDIF file adds `uid=jo,ou=staff,dc=lab,dc=test` before `ou=staff,dc=lab,dc=test`. What happens at the first entry?'
+    options:
+      - text: '`No such object (32)`: the parent does not exist yet'
+        correct: true
+      - 'The server makes `ou=staff` itself'
+      - 'The server keeps the entry until its parent comes'
+      - 'Nothing: entries in one file are added at once'
+    explain: 'Each entry is added in turn, and a parent must exist first. `matchedDN` in the error names the deepest part of the DN that does exist.'
+
+  - id: e-lc-base64
+    question: 'Which of these values does an LDIF writer, such as `ldapsearch`, print in base64, with `::`?'
+    options:
+      - text: '` meeting rooms`, with a space in front'
+        correct: true
+      - '`meeting rooms`'
+      - '`Kim Lee`'
+      - '`/home/kim`'
+    explain: 'A value that starts with a space, a colon or `<`, ends with a space, or holds bytes that are not plain text is written in base64; spaces inside a value are fine.'
+
+  - id: e-lc-scope
+    question: 'Which search finds the entries directly under `ou=people,dc=lab,dc=test`, and not the unit itself or anything deeper?'
+    options:
+      - text: '`ldapsearch -x -b ou=people,dc=lab,dc=test -s one`'
+        correct: true
+      - '`ldapsearch -x -b ou=people,dc=lab,dc=test -s base`'
+      - '`ldapsearch -x -b ou=people,dc=lab,dc=test -s sub`'
+      - '`ldapsearch -x -b dc=lab,dc=test -s one`'
+    explain: '`base` is the entry alone, `one` its children, and `sub`, the default, the entry and everything under it.'
+
+  - id: e-lc-filter
+    question: 'Which filter finds the accounts in the group with GID 10000 that are not `kim`?'
+    options:
+      - text: '`(&(objectClass=posixAccount)(gidNumber=10000)(!(uid=kim)))`'
+        correct: true
+      - '`(|(objectClass=posixAccount)(gidNumber=10000)(!(uid=kim)))`'
+      - '`(&(objectClass=posixAccount)(gidNumber=10000)(uid!=kim))`'
+      - '`(objectClass=posixAccount)&(gidNumber=10000)&!(uid=kim)`'
+    explain: 'Filters are prefix: `&` for and, `|` for or, `!` for not, each around parenthesized filters. There is no `!=`.'
+
+  - id: e-lc-operational
+    question: '`ldapsearch` prints no `entryUUID`, `modifiersName` or `createTimestamp`. What asks for them?'
+    options:
+      - text: '`+` among the attributes, as `ldapsearch -x … ''(uid=kim)'' +`'
+        correct: true
+      - '`-a always`'
+      - '`*`, which means every attribute'
+      - 'Binding as the admin'
+    explain: 'Operational attributes are kept by the server and sent only when named, or when `+` asks for all of them; `*` is every user attribute.'
+
+  - id: e-lc-search-cmd
+    kind: command
+    question: 'Search the tree `dc=lab,dc=test` on `ldap://localhost`, anonymously with a simple bind and with plain LDIF output, for the entry whose `uid` is `sam`.'
+    accept:
+      - "ldapsearch -x -LLL -H ldap://localhost -b dc=lab,dc=test '(uid=sam)'"
+    pattern: '^(?=.* -x )(?=.* -LLL )(?=.* -H ldap://localhost/? )(?=.* -b dc=lab,dc=test )ldapsearch(?: (?:-x|-LLL|-H ldap://localhost/?|-b dc=lab,dc=test)){4} (?:''\(uid=sam\)''|"\(uid=sam\)"|uid=sam)$'
+    explain: '`-x` is a simple bind, here with no DN, `-LLL` drops comments and the LDIF version, `-H` is the server and `-b` the base. The filter is quoted, since the shell would read the parentheses.'
+
+  - id: e-lc-slappasswd-cmd
+    kind: command
+    question: 'Make the `{SSHA}` hash of the password `Jo-dir-26`, to put in a `userPassword` line.'
+    accept:
+      - 'slappasswd -s Jo-dir-26'
+    pattern: '^(?:sudo )?slappasswd(?: -h ''?\{SSHA\}''?)? -s Jo-dir-26(?: -h ''?\{SSHA\}''?)?$'
+    explain: '`{SSHA}`, a salted SHA-1, is the default scheme; the salt makes a new hash each time. Without `-s`, it asks for the password twice.'
+
+  - id: e-ls-slapdd
+    question: 'An admin changes a file under `/etc/ldap/slapd.d` with a text editor. What goes wrong?'
+    options:
+      - text: 'The file''s CRC32 checksum no longer matches, and `slapd` reports it as damaged'
+        correct: true
+      - 'Nothing, once `slapd` restarts'
+      - 'The change applies at once, without a restart'
+      - '`slapd` deletes the file'
+    explain: 'Each file says not to edit it, and carries a checksum `slapd` keeps; `ldapmodify` on `cn=config` over `ldapi:///` changes the configuration, and takes effect at once.'
+
+  - id: e-ls-external
+    question: 'Why can root change `cn=config` with `ldapmodify -Y EXTERNAL -H ldapi:///` and no password?'
+    options:
+      - text: 'Over the Unix socket, the server knows the client''s UID and GID, and a rule gives `gidNumber=0+uidNumber=0,cn=peercred,cn=external,cn=auth` manage access'
+        correct: true
+      - '`ldapi:///` skips every access rule'
+      - 'Root''s password is read from `/etc/shadow`'
+      - '`EXTERNAL` means the admin''s password in `/etc/ldap/ldap.conf`'
+    explain: 'SASL EXTERNAL takes the identity from the connection: the socket''s peer credentials. `ldapwhoami -Y EXTERNAL -H ldapi:///` shows that DN.'
+
+  - id: e-ls-first-match
+    question: 'The rules are `{0}to attrs=userPassword by self write by anonymous auth by * none` and then `{1}to * by * read`. What may an anonymous client do with `kim`''s `userPassword`?'
+    options:
+      - text: 'Bind as `kim` with it, and nothing else: `auth` lets the server check the value, and a search leaves it out'
+        correct: true
+      - 'Read it, under `{1}`'
+      - 'Nothing at all, so `kim` cannot log in'
+      - 'Write it, before `kim` has bound'
+    explain: 'The first rule whose `to` matches decides, and in it the first `by` that matches the client: `anonymous auth` here, so `{1}` is never reached for `userPassword`.'
+
+  - id: e-ls-insert
+    question: 'A database has rules `{0}` to `{3}`. A modify has `delete: olcAccess` and `olcAccess: {1}`. What are the rules after it?'
+    options:
+      - text: 'The old `{0}`, and the old `{2}` and `{3}` as `{1}` and `{2}`'
+        correct: true
+      - '`{0}`, `{2}` and `{3}`, with a gap at `{1}`'
+      - 'None: `delete: olcAccess` removes every rule'
+      - 'An error: a rule is deleted by its text, not its number'
+    explain: 'The number in braces is the place in the list; deleting or inserting a rule renumbers the ones after it.'
+
+  - id: e-ls-undefined
+    question: 'Adding `objectClass: inetLocalMailRecipient` to an entry fails with `objectClass: value #0 invalid per syntax (21)`. What is the likely cause?'
+    options:
+      - text: 'The schema that defines the class is not loaded into `cn=schema,cn=config`'
+        correct: true
+      - 'The class name is case-sensitive'
+      - 'The entry already has the class'
+      - 'Only the admin may add object classes'
+    explain: 'The server knows only the classes and attributes in its schemas; `sudo ldapadd -Q -Y EXTERNAL -H ldapi:/// -f /etc/ldap/schema/misc.ldif` loads the one that defines this class.'
+
+  - id: e-ls-loglevel
+    question: 'With `olcLogLevel: stats`, a search logs `SEARCH RESULT tag=101 err=0 … nentries=1 text=`. What do `err=0` and `nentries=1` say?'
+    options:
+      - text: 'The search succeeded, LDAP''s result code 0, and the server sent one entry'
+        correct: true
+      - 'No error was logged, and the search took one second'
+      - 'The search failed once, and was retried'
+      - 'The client asked for one entry'
+    explain: 'Each operation ends with a `RESULT` line carrying LDAP''s result code, the one clients print, such as `32` for `No such object`.'
+
+  - id: e-ls-slapadd
+    question: 'An admin backs up only `slapcat -n 1`. What is missing from that backup?'
+    options:
+      - text: 'The configuration, `-n 0`: the schemas, indexes and access rules that went with the data'
+        correct: true
+      - 'The users'' passwords'
+      - 'The operational attributes, such as `entryUUID`'
+      - 'Nothing: database 1 holds everything'
+    explain: 'Database 0 is `cn=config`; back it up too, with `slapcat -n 0`, and restore it first.'
+
+  - id: e-ls-index
+    question: 'When is `slapindex` needed?'
+    options:
+      - text: 'After entries are loaded with `slapadd`, or for a `slapd.conf` server, with `slapd` stopped'
+        correct: true
+      - 'After every `olcDbIndex` change made with `ldapmodify`'
+      - 'Before every `slapcat`'
+      - 'While `slapd` runs, each night'
+    explain: 'An index added online with `ldapmodify` is built by the server itself; `slapindex` writes the database files directly, so `slapd` must be stopped.'
+
+  - id: e-ls-slaptest-cmd
+    kind: command
+    question: 'Check `slapd`''s configuration in `/etc/ldap/slapd.d`, as root, without starting the server.'
+    accept:
+      - 'sudo slaptest -u -F /etc/ldap/slapd.d'
+    pattern: '^(?:sudo )?slaptest(?: -u)? -F /etc/ldap/slapd\.d/?(?: -u)?$'
+    explain: '`-F` names the configuration directory, and `-u` skips opening the database files; it prints `config file testing succeeded`.'
+
+  - id: e-ls-slapcat-cmd
+    kind: command
+    question: 'Dump database 1 to the file `/root/backup.ldif`, as root.'
+    accept:
+      - 'sudo slapcat -n 1 -l /root/backup.ldif'
+    pattern: '^(?:sudo )?slapcat (?:(?:-n 1|-b dc=lab,dc=test) -l /root/backup\.ldif|-l /root/backup\.ldif (?:-n 1|-b dc=lab,dc=test))$'
+    explain: '`-n 1` is the first database after `cn=config`, `{1}mdb`, and `-b` names it by its suffix; `-l` is the file, standard output without it.'
+
+  - id: e-cl-ldapconf
+    question: 'Which file gives every OpenLDAP client on a machine its default server and base?'
+    options:
+      - text: '`/etc/ldap/ldap.conf`, with `URI` and `BASE`'
+        correct: true
+      - '`/etc/ldap/slapd.d/cn=config.ldif`'
+      - '`/etc/default/slapd`'
+      - '`/etc/sssd/sssd.conf`'
+    explain: 'A user''s `~/.ldaprc` is read after it, and an `LDAP` in front of an option''s name sets it in the environment, `LDAPBASE` for one; `-H` and `-b` win over all of them.'
+
+  - id: e-cl-z
+    question: 'What does `-ZZ` do that `-Z` does not?'
+    options:
+      - text: 'It stops when the server does not take StartTLS, where `-Z` carries on in clear'
+        correct: true
+      - 'It uses `ldaps://` on port 636'
+      - 'It skips the certificate check'
+      - 'It starts TLS twice'
+    explain: 'With a certificate the client cannot verify, both stop; only a server''s refusal of StartTLS lets `-Z` go on, in clear text.'
+
+  - id: e-cl-hostname
+    question: 'The server''s certificate is for `ldap.lab.test`, and the client trusts its CA. What does `ldapwhoami -x -ZZ -H ldap://localhost` get?'
+    options:
+      - text: '`hostname does not match name in peer certificate`, and nothing is sent'
+        correct: true
+      - '`anonymous`, since `localhost` is the same machine'
+      - '`Confidentiality required (13)`'
+      - '`anonymous`, in clear'
+    explain: 'The client checks the name it connected to against the certificate''s names. Connect to the name the certificate has.'
+
+  - id: e-cl-sizelimit
+    question: 'A search ends with `Size limit exceeded (4)`. What does that mean?'
+    options:
+      - text: 'The server stopped at its limit, or at the one `-z` asked for, and the client has only some of the matching entries'
+        correct: true
+      - 'The entries are too large to send'
+      - 'The search failed, and nothing was returned'
+      - 'The database is full'
+    explain: '`olcSizeLimit`, 500 unless set, limits clients that are not the admin; a program that reads every entry pages through them with `-E pr=SIZE`.'
+
+  - id: e-cl-separator
+    question: 'A modify adds `telephoneNumber: +1 555 0101` to `kim`, and it works. What does the same `ldapmodify` get when it runs again?'
+    options:
+      - text: '`Type or value exists (20)`, and the entry stays as it was'
+        correct: true
+      - 'Success, and `kim` has the number twice'
+      - 'Success, and nothing changes'
+      - '`No such object (32)`'
+    explain: 'An attribute holds each value once, and `add:` of a value that is there fails; `replace:` sets the values whatever they were, so it can run again.'
+
+  - id: e-cl-delete-all
+    question: 'A modify has `delete: telephoneNumber` and no value under it. What happens to an entry with two telephone numbers?'
+    options:
+      - text: 'Both go: the whole attribute is removed'
+        correct: true
+      - 'The first value goes'
+      - 'Nothing: a value must be named'
+      - 'The last value goes'
+    explain: 'With values after it, `delete:` removes only those; with none, every value.'
+
+  - id: e-cl-nonleaf
+    question: '`ldapdelete` on `ou=former,dc=lab,dc=test` answers `Operation not allowed on non-leaf (66)`. What deletes the unit and what is under it?'
+    options:
+      - text: '`ldapdelete -r`, which deletes the subtree from the bottom up'
+        correct: true
+      - '`ldapdelete -f`'
+      - '`ldapmodify` with `changetype: delete` on the unit'
+      - 'Nothing: units cannot be deleted'
+    explain: 'LDAP deletes leaves only; `-r` searches the subtree and deletes it, deepest first, without asking.'
+
+  - id: e-cl-move
+    question: 'Which change moves `uid=sam,ou=people,dc=lab,dc=test` under `ou=former,dc=lab,dc=test`, as the same entry with the same RDN?'
+    options:
+      - text: '`changetype: moddn` with `newrdn: uid=sam`, `deleteoldrdn: 1` and `newsuperior: ou=former,dc=lab,dc=test`'
+        correct: true
+      - '`changetype: modify` with `replace: dn`'
+      - 'Deleting the entry, and adding it under `ou=former`'
+      - '`changetype: modrdn` with `newrdn: uid=sam,ou=former,dc=lab,dc=test`'
+    explain: 'A move keeps the entry, its `entryUUID` too; deleting and adding makes a new one. Groups that name the old DN still name it, unless the `refint` overlay runs.'
+
+  - id: e-cl-ldapdelete-cmd
+    kind: command
+    question: 'As the admin, `cn=admin,dc=lab,dc=test` with the password `secret`, delete `ou=former,dc=lab,dc=test` and everything under it, on `ldap://localhost`.'
+    accept:
+      - 'ldapdelete -x -H ldap://localhost -D cn=admin,dc=lab,dc=test -w secret -r ou=former,dc=lab,dc=test'
+    pattern: '^(?=.* -x )(?=.* -r )(?=.* -D cn=admin,dc=lab,dc=test )(?=.* -H ldap://localhost/? )(?=.* -w secret )ldapdelete(?: (?:-x|-r|-H ldap://localhost/?|-D cn=admin,dc=lab,dc=test|-w secret)){5} ou=former,dc=lab,dc=test$'
+    explain: '`-r` deletes the subtree, deepest entries first; `-D` and `-w` bind as the admin, and `-x` makes it a simple bind.'
+
+  - id: e-cl-ldappasswd-cmd
+    kind: command
+    question: 'As `kim`, `uid=kim,ou=people,dc=lab,dc=test` with the password `Kim-dir-26`, change `kim`''s own password to `Kim-new-26` on `ldap://localhost`, giving the old one.'
+    accept:
+      - 'ldappasswd -x -H ldap://localhost -D uid=kim,ou=people,dc=lab,dc=test -w Kim-dir-26 -a Kim-dir-26 -s Kim-new-26'
+    pattern: '^(?=.* -x )(?=.* -D uid=kim,ou=people,dc=lab,dc=test )(?=.* -w Kim-dir-26 )(?=.* -a Kim-dir-26 )(?=.* -s Kim-new-26)(?=.* -H ldap://localhost/?( |$))ldappasswd(?: (?:-x|-H ldap://localhost/?|-D uid=kim,ou=people,dc=lab,dc=test|-w Kim-dir-26|-a Kim-dir-26|-s Kim-new-26)){6}(?: uid=kim,ou=people,dc=lab,dc=test)?$'
+    explain: '`-a` is the old password and `-s` the new one; with no DN after the options, the target is the DN that bound. The server stores an `{SSHA}` hash of it.'
+
+  - id: e-ll-nsswitch
+    question: '`/etc/nsswitch.conf` has `passwd: files sss`. What does that line do?'
+    options:
+      - text: 'Users are looked up in `/etc/passwd` first, and then asked of SSSD'
+        correct: true
+      - 'Passwords are checked in `/etc/shadow`, then by SSSD'
+      - 'SSSD copies the directory''s users into `/etc/passwd`'
+      - 'Users are asked of SSSD first, then the files'
+    explain: 'NSS is for lookups: names, IDs, groups. Passwords go through PAM, where `pam_sss` follows `pam_unix`.'
+
+  - id: e-ll-mode
+    question: '`systemctl start sssd` fails, and the journal says `File ownership and permissions check failed`. What fixes it?'
+    options:
+      - text: '`chmod 600 /etc/sssd/sssd.conf`, owned by root'
+        correct: true
+      - '`chmod 644 /etc/sssd/sssd.conf`, so that `sssd` can read it'
+      - '`chown sssd /etc/ldap/ldap.conf`'
+      - 'Adding `services = nss, pam`'
+    explain: 'The file may hold a bind password, and SSSD refuses it while other users can read it.'
+
+  - id: e-ll-getent-s
+    question: 'What does `getent -s sss passwd kim` do that `getent passwd kim` does not?'
+    options:
+      - text: 'It asks SSSD alone, and not `/etc/passwd`'
+        correct: true
+      - 'It clears SSSD''s cache for `kim`'
+      - 'It shows `kim`''s password hash'
+      - 'It lists every user SSSD knows'
+    explain: '`-s` names the source, whatever `nsswitch.conf` says; `getent -s files` is the local files alone.'
+
+  - id: e-ll-groupofnames
+    question: 'The directory has a `posixGroup` `team` and a `groupOfNames` `helpdesk`. With SSSD''s default schema, what does `getent group team helpdesk` show?'
+    options:
+      - text: '`team` only: `helpdesk` has no `gidNumber`, and `rfc2307` reads `posixGroup` entries and their `memberUid`'
+        correct: true
+      - 'Both, with their members'
+      - '`helpdesk` only'
+      - 'Neither, without `enumerate = true`'
+    explain: '`ldap_schema = rfc2307bis` reads members as DNs, from `member`, in groups that are also `posixGroup`.'
+
+  - id: e-ll-starttls
+    question: 'With `ldap_uri = ldap://ldap.lab.test` and no TLS option in `sssd.conf`, what does SSSD send first on each new connection, as `slapd`''s log shows?'
+    options:
+      - text: 'StartTLS, `EXT oid=1.3.6.1.4.1.1466.20037`'
+        correct: true
+      - 'A bind as the admin'
+      - 'A search for every user'
+      - 'Nothing in particular: it searches in clear'
+    explain: '`ldap_id_use_start_tls` is true by default, and the certificate must verify, `ldap_tls_reqcert = demand`.'
+
+  - id: e-ll-use-first-pass
+    question: '`/etc/pam.d/common-auth` has `pam_sss.so use_first_pass` after `pam_unix`. What does `use_first_pass` do?'
+    options:
+      - text: '`pam_sss` takes the password `pam_unix` already asked for, and does not ask again'
+        correct: true
+      - '`pam_sss` accepts only the first password a user ever set'
+      - '`pam_sss` is tried first'
+      - '`pam_sss` caches the password'
+    explain: 'One prompt serves both modules: a local user''s password is checked by `pam_unix`, and a directory user''s by `pam_sss`.'
+
+  - id: e-ll-mkhomedir
+    question: '`pam_mkhomedir` made `kim`''s home on the first login. What is in it, and what is its mode on Ubuntu?'
+    options:
+      - text: 'A copy of `/etc/skel`, owned by `kim` and their group, with mode `750` from `HOME_MODE` in `/etc/login.defs`'
+        correct: true
+      - 'Nothing, with mode `700`'
+      - 'A copy of root''s home, with mode `755`'
+      - 'The files the directory lists for `kim`'
+    explain: '`mkhomedir_helper`, the program `pam_mkhomedir` runs, takes a umask, a skeleton directory and a mode after the user, to make a home without a login.'
+
+  - id: e-ll-offline
+    question: '`slapd` is down. Which of these still works on a client with SSSD?'
+    options:
+      - text: '`getent passwd sam`, for a user SSSD looked up before, from its cache'
+        correct: true
+      - 'A login by a user who never logged in on that client'
+      - 'A password change with `passwd`'
+      - 'A search with `ldapsearch`'
+    explain: 'SSSD answers lookups from its cache while it is offline, and logins against the hashes of logins that worked; anything that must reach the server waits for it.'
+
+  - id: e-ll-ssf
+    question: 'After `olcSecurity: ssf=64` on `cn=config`, why does root''s `ldapmodify -Y EXTERNAL -H ldapi:///` still work?'
+    options:
+      - text: 'A connection over `ldapi:///` counts as strength `71`, above `64`'
+        correct: true
+      - '`olcSecurity` does not apply to `cn=config`'
+      - 'Root is never subject to `olcSecurity`'
+      - 'SASL EXTERNAL always uses TLS'
+    explain: 'The local socket cannot be read on the wire, and `slapd` gives it `71`; TLS gives `256` here, and a clear `ldap://` connection `0`, which gets `Confidentiality required (13)`.'
+
+  - id: e-ll-sss-cache-cmd
+    kind: command
+    question: 'Make SSSD treat what it cached about the user `kim` as out of date, so that the next lookup asks the server.'
+    accept:
+      - 'sudo sss_cache -u kim'
+    pattern: '^(?:sudo )?sss_cache (?:-u kim|--user kim|--user=kim|-E|--everything)$'
+    explain: '`-u` is one user, `-g` one group and `-E` every entry. Without it, entries last `entry_cache_timeout`, 90 minutes by default.'
+
+practical:
+  tasks:
+    - id: p-dir-people
+      title: A user and a group
+      goal: |
+        On `lab1`, as the admin, `cn=admin,dc=lab,dc=test` with the password `secret`: add a user `jo`, `uid=jo,ou=people,dc=lab,dc=test`, named Jo Park, a `posixAccount` with UID `10004`, GID `10000`, the home `/home/jo` and the shell `/bin/bash`, whose password `Jo-dir-26` is stored as an `{SSHA}` hash; and a Unix group `dev`, `cn=dev,ou=groups,dc=lab,dc=test`, with GID `10002` and the members `jo` and `kim`.
+      hints:
+        - '`inetOrgPerson` needs `cn` and `sn`, and `posixAccount` adds the Unix attributes.'
+        - '`slappasswd -s Jo-dir-26` makes the hash.'
+        - 'A `posixGroup` lists its members with `memberUid`.'
+      folder: /home/learner/lab/exam-people
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-people
+        lab run /usr/local/lib/lab/ldap-lab >/dev/null 2>&1
+      checks:
+        - name: jo logs in with Jo-dir-26
+          run: |
+            lab run 'ldapwhoami -x -H ldap://localhost -D uid=jo,ou=people,dc=lab,dc=test -w Jo-dir-26'
+          expect: "dn:uid=jo,ou=people,dc=lab,dc=test"
+        - name: jo is a posixAccount with the right IDs, home and shell
+          run: |
+            lab run 'ldapsearch -x -LLL -H ldap://localhost -b ou=people,dc=lab,dc=test "(&(objectClass=posixAccount)(uid=jo)(uidNumber=10004)(gidNumber=10000)(homeDirectory=/home/jo)(loginShell=/bin/bash))" dn'
+          expect: "dn: uid=jo,ou=people,dc=lab,dc=test"
+        - name: the password is an {SSHA} hash
+          run: |
+            lab run 'ldapsearch -x -LLL -o ldif_wrap=no -H ldap://localhost -D cn=admin,dc=lab,dc=test -w secret -b uid=jo,ou=people,dc=lab,dc=test -s base userPassword | sed -n "s/^userPassword:: //p" | base64 -d | cut -c1-6'
+          expect: "{SSHA}"
+        - name: dev has GID 10002 and the members jo and kim
+          run: |
+            lab run 'ldapsearch -x -LLL -H ldap://localhost -b ou=groups,dc=lab,dc=test "(&(objectClass=posixGroup)(cn=dev)(gidNumber=10002))" memberUid | sed -n "s/^memberUid: //p" | sort | paste -sd " "'
+          expect: "jo kim"
+      solution: |
+        cd ~/lab/exam-people
+        lab run 'h=$(slappasswd -s Jo-dir-26); printf "%s\n" "dn: uid=jo,ou=people,dc=lab,dc=test" "objectClass: inetOrgPerson" "objectClass: posixAccount" "uid: jo" "cn: Jo Park" "sn: Park" "uidNumber: 10004" "gidNumber: 10000" "homeDirectory: /home/jo" "loginShell: /bin/bash" "userPassword: $h" "" "dn: cn=dev,ou=groups,dc=lab,dc=test" "objectClass: posixGroup" "cn: dev" "gidNumber: 10002" "memberUid: jo" "memberUid: kim" | ldapadd -x -H ldap://localhost -D cn=admin,dc=lab,dc=test -w secret'
+
+    - id: p-dir-server
+      title: The server's own settings
+      goal: |
+        On `lab1`, change `slapd` itself, through `cn=config`: make it log each connection, operation and result, with `olcLogLevel: stats`; give database `{1}mdb` an equality index on `mail`; and give `telephoneNumber` an access rule of its own, ahead of the rule that lets everyone read everything: each user may write their own, users who are logged in may read it, and anonymous clients get nothing of it. Keep the other rules as they are.
+      hints:
+        - '`sudo ldapmodify -Q -Y EXTERNAL -H ldapi:///`, with `dn: cn=config` for the log level and `dn: olcDatabase={1}mdb,cn=config` for the rest.'
+        - '`add: olcAccess` with `olcAccess: {N}to attrs=…` inserts the rule at place `N`; list the rules first.'
+        - '`by self write by users read by * none`.'
+      folder: /home/learner/lab/exam-server
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-server
+        lab run /usr/local/lib/lab/ldap-lab >/dev/null 2>&1
+      checks:
+        - name: slapd logs stats
+          run: |
+            lab run 'ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config -s base olcLogLevel | sed -n "s/^olcLogLevel: //p"'
+          expect: "stats"
+        - name: mail has an equality index
+          run: |
+            lab run 'ldapsearch -Q -LLL -o ldif_wrap=no -Y EXTERNAL -H ldapi:/// -b "olcDatabase={1}mdb,cn=config" -s base olcDbIndex | grep -cE "^olcDbIndex: ([A-Za-z]+,)*mail(,[A-Za-z]+)* ([a-z]+,)*eq(,[a-z]+)*\$"'
+          expect: "1"
+        - name: kim writes their own number, and alex cannot
+          run: |
+            lab run 'for u in kim:Kim-dir-26 alex:Alex-dir-26; do printf "dn: uid=kim,ou=people,dc=lab,dc=test\nchangetype: modify\nreplace: telephoneNumber\ntelephoneNumber: +1 555 0101\n" | ldapmodify -x -H ldap://localhost -D uid=${u%%:*},ou=people,dc=lab,dc=test -w ${u#*:} >/dev/null 2>&1; echo "${u%%:*} $?"; done'
+          expect: |
+            kim 0
+            alex 50
+        - name: alex reads kim's number, and anonymous clients do not
+          run: |
+            lab run 'printf "dn: uid=kim,ou=people,dc=lab,dc=test\nchangetype: modify\nreplace: telephoneNumber\ntelephoneNumber: +1 555 0199\n" | ldapmodify -x -H ldap://localhost -D cn=admin,dc=lab,dc=test -w secret >/dev/null; ldapsearch -x -LLL -H ldap://localhost -D uid=alex,ou=people,dc=lab,dc=test -w Alex-dir-26 -b uid=kim,ou=people,dc=lab,dc=test -s base telephoneNumber | sed -n "s/^telephoneNumber: //p"; ldapsearch -x -LLL -H ldap://localhost -b uid=kim,ou=people,dc=lab,dc=test -s base telephoneNumber | grep -c "^telephoneNumber"'
+          expect: |
+            +1 555 0199
+            0
+        - name: kim's password still works, and alex still reads kim's name
+          run: |
+            lab run 'ldapwhoami -x -H ldap://localhost -D uid=kim,ou=people,dc=lab,dc=test -w Kim-dir-26 && ldapsearch -x -LLL -H ldap://localhost -b uid=kim,ou=people,dc=lab,dc=test -s base cn | sed -n "s/^cn: //p"'
+          expect: |
+            dn:uid=kim,ou=people,dc=lab,dc=test
+            Kim Lee
+      solution: |
+        cd ~/lab/exam-server
+        lab run 'printf "%s\n" "dn: cn=config" "changetype: modify" "replace: olcLogLevel" "olcLogLevel: stats" "" "dn: olcDatabase={1}mdb,cn=config" "changetype: modify" "add: olcDbIndex" "olcDbIndex: mail eq" "-" "add: olcAccess" "olcAccess: {2}to attrs=telephoneNumber by self write by users read by * none" | ldapmodify -Q -Y EXTERNAL -H ldapi:///'
+
+    - id: p-dir-sssd
+      title: Logins for ops
+      goal: |
+        On `lab1`, the directory takes encrypted connections only, and the lab's root CA is `/srv/ca/root/ca.crt`. Give `lab1` the directory's users and groups through SSSD, with a domain `lab` that finds users and checks passwords at `ldap://ldap.lab.test`, under `dc=lab,dc=test`; let only the members of the directory's group `ops` log in through it; and make each directory user's home on their first login.
+      hints:
+        - '`/etc/sssd/sssd.conf`, root''s and mode 600, with `[sssd]` and `[domain/lab]`; StartTLS is the default, and `ldap_tls_cacert` names the CA.'
+        - '`access_provider = simple` with `simple_allow_groups`.'
+        - '`pam-auth-update --enable mkhomedir`, with `DEBIAN_FRONTEND=noninteractive`.'
+      folder: /home/learner/lab/exam-sssd
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-sssd
+        lab run '/usr/local/lib/lab/ldap-lab tls; printf "dn: cn=config\nchangetype: modify\nreplace: olcSecurity\nolcSecurity: ssf=64\n" | ldapmodify -Q -Y EXTERNAL -H ldapi:///' >/dev/null 2>&1
+      checks:
+        - name: sam is a user of lab1, in team and ops
+          timeout: 30
+          run: |
+            lab run 'for i in 1 2 3 4 5 6 7 8 9 10; do getent passwd sam >/dev/null && break; sleep 1; done; getent passwd sam; id -Gn sam'
+          expect: |
+            sam:*:10003:10000:Sam Reyes:/home/sam:/bin/bash
+            team ops
+        - name: sam, in ops, may log in, and kim may not
+          run: |
+            lab run 'for u in sam kim; do printf "%s " $u; sssctl user-checks $u -a acct -s login 2>&1 | sed -n "s/^pam_acct_mgmt: //p"; done'
+          expect: |
+            sam Success
+            kim Permission denied
+        - name: sam's password works, and the first session makes sam's home
+          run: |
+            lab run 'printf "Sam-dir-26\n" | sssctl user-checks sam -a auth -s login 2>&1 | grep -o "pam_authenticate for user \[sam\]: .*"; sssctl user-checks sam -a open -s login >/dev/null 2>&1; stat -c "%U %G %a" /home/sam'
+          expect: |
+            pam_authenticate for user [sam]: Success
+            sam team 750
+        - name: the server still requires TLS
+          run: |
+            lab run 'ldapsearch -Q -LLL -Y EXTERNAL -H ldapi:/// -b cn=config -s base olcSecurity | sed -n "s/^olcSecurity: //p"'
+          expect: "ssf=64"
+      solution: |
+        cd ~/lab/exam-sssd
+        lab run 'printf "%s\n" "[sssd]" "services = nss, pam" "domains = lab" "" "[domain/lab]" "id_provider = ldap" "auth_provider = ldap" "access_provider = simple" "simple_allow_groups = ops" "ldap_uri = ldap://ldap.lab.test" "ldap_search_base = dc=lab,dc=test" "ldap_tls_cacert = /srv/ca/root/ca.crt" "cache_credentials = true" > /etc/sssd/sssd.conf && chmod 600 /etc/sssd/sssd.conf && systemctl restart sssd && DEBIAN_FRONTEND=noninteractive pam-auth-update --enable mkhomedir'

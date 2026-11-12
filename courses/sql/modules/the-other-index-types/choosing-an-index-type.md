@@ -309,13 +309,13 @@ question: What decides which access method a query needs?
 options:
   - text: "The operator in the condition"
     correct: true
-    explain: "Equality, range, containment, overlap, distance and pattern each point at a different method, whatever the column holds."
+    why: "Equality, range, containment, overlap, distance and pattern each point at a different method, whatever the column holds."
   - text: "The data type of the column"
-    explain: "A timestamptz column can take four of the six, and a text column can take three. The type narrows nothing."
+    why: "A timestamptz column can take four of the six, and a text column can take three. The type narrows nothing."
   - text: "The number of rows in the table"
-    explain: "Size affects whether an index is worth building, not which kind answers the question."
+    why: "Size affects whether an index is worth building, not which kind answers the question."
   - text: "The number of distinct values in the column"
-    explain: "It affects selectivity and hash index size, but not which method can serve the operator."
+    why: "It affects selectivity and hash index size, but not which method can serve the operator."
 ```
 
 ```quiz
@@ -324,13 +324,13 @@ question: A plan reads `Index Only Scan using t_b on t` with a `Filter` line und
 options:
   - text: "The server read the whole index from end to end and tested every entry, because the condition is not one the index can look up"
     correct: true
-    explain: "It chose the index because it is smaller than the table, not because it could descend."
+    why: "It chose the index because it is smaller than the table, not because it could descend."
   - text: "The index was used for a lookup and then the rows were filtered further"
-    explain: "That would show an index condition as well as the filter. A filter alone means nothing was looked up."
+    why: "That would show an index condition as well as the filter. A filter alone means nothing was looked up."
   - text: "The visibility map was not set"
-    explain: "That would show heap fetches, not a filter."
+    why: "That would show heap fetches, not a filter."
   - text: "The statistics were stale"
-    explain: "Stale statistics change which plan is chosen, not whether a condition can be an index condition."
+    why: "Stale statistics change which plan is chosen, not whether a condition can be an index condition."
 ```
 
 ```quiz
@@ -339,13 +339,13 @@ question: Why was the BRIN index never used, although it was the smallest index 
 options:
   - text: "A B-tree on the same column was present, and an index-only scan over it costs less than a bitmap scan that reads a megabyte of the table"
     correct: true
-    explain: "BRIN earns its place where the B-tree is not affordable. Beside one it is dead weight."
+    why: "BRIN earns its place where the B-tree is not affordable. Beside one it is dead weight."
   - text: "BRIN indexes have to be summarised before the planner will consider them"
-    explain: "Unsummarised ranges make the scan read more pages; they do not stop the planner considering the index."
+    why: "Unsummarised ranges make the scan read more pages; they do not stop the planner considering the index."
   - text: "The planner never costs BRIN indexes against B-trees"
-    explain: "It costs every candidate; the B-tree simply won."
+    why: "It costs every candidate; the B-tree simply won."
   - text: "The range was too narrow for BRIN"
-    explain: "A narrow range is the case BRIN is best at."
+    why: "A narrow range is the case BRIN is best at."
 ```
 
 ```quiz
@@ -354,13 +354,13 @@ question: When is a B-tree the right answer for a column that is written in time
 options:
   - text: "When anything in the workload orders or limits by that column, since a BRIN index cannot produce rows in order"
     correct: true
-    explain: "Without it, ten rows in order cost a sort of the whole table."
+    why: "Without it, ten rows in order cost a sort of the whole table."
   - text: "Always, since BRIN is approximate"
-    explain: "A BRIN scan rechecks every row, so the answer is exact. The approximation is in which pages it reads."
+    why: "A BRIN scan rechecks every row, so the answer is exact. The approximation is in which pages it reads."
   - text: "When the table is small"
-    explain: "On a small table neither index matters much; the ordering question is what decides."
+    why: "On a small table neither index matters much; the ordering question is what decides."
   - text: "When the column is unique"
-    explain: "Uniqueness is a reason for a unique B-tree, but it is not what this comparison turned on."
+    why: "Uniqueness is a reason for a unique B-tree, but it is not what this comparison turned on."
 ```
 
 ```quiz
@@ -369,13 +369,13 @@ question: Why is an ordinary B-tree on an array column almost always waste?
 options:
   - text: "It is sorted by whole arrays, so it answers equality and ordering of whole arrays and nothing about the elements inside them"
     correct: true
-    explain: "The planner walks past it for a containment query, and the writes still cost."
+    why: "The planner walks past it for a containment query, and the writes still cost."
   - text: "Arrays cannot be indexed by a B-tree at all"
-    explain: "They can; there is a default operator class. It just does not answer the question anyone asks."
+    why: "They can; there is a default operator class. It just does not answer the question anyone asks."
   - text: "It is always larger than a GIN index"
-    explain: "It usually is, but size is not the reason it fails to serve the query."
+    why: "It usually is, but size is not the reason it fails to serve the query."
   - text: "The planner cannot estimate array selectivity"
-    explain: "It can; the index simply has nothing to offer for a containment condition."
+    why: "It can; the index simply has nothing to offer for a containment condition."
 ```
 
 ```quiz
@@ -384,13 +384,13 @@ question: Which access method is the only one of the six that can enforce unique
 options:
   - text: "The B-tree"
     correct: true
-    explain: "It is also the only one that can do all four of the capabilities at once, which is why it is the default."
+    why: "It is also the only one that can do all four of the capabilities at once, which is why it is the default."
   - text: "GiST"
-    explain: "GiST can carry included columns and several key columns, and can do neither of these two. An exclusion constraint is how it enforces a rule."
+    why: "GiST can carry included columns and several key columns, and can do neither of these two. An exclusion constraint is how it enforces a rule."
   - text: "The hash index"
-    explain: "It can do none of the four."
+    why: "It can do none of the four."
   - text: "BRIN"
-    explain: "It can take several key columns and nothing else of the four."
+    why: "It can take several key columns and nothing else of the four."
 ```
 
 ```quiz
@@ -399,13 +399,13 @@ question: BRIN has the most operator classes of any access method in the server.
 options:
   - text: "How many data types the method can be pointed at, and nothing else"
     correct: true
-    explain: "BRIN ships three classes for nearly every scalar type, which adds up fast and says nothing about usefulness."
+    why: "BRIN ships three classes for nearly every scalar type, which adds up fast and says nothing about usefulness."
   - text: "How many operators it can serve"
-    explain: "That is the strategy count, which is a different measure."
+    why: "That is the strategy count, which is a different measure."
   - text: "How widely it is used"
-    explain: "The catalog does not record that; the usage counters do."
+    why: "The catalog does not record that; the usage counters do."
   - text: "How many columns an index of that method may have"
-    explain: "That is a capability property, and it is thirty-two for every method that allows more than one."
+    why: "That is a capability property, and it is thirty-two for every method that allows more than one."
 ```
 
 ```quiz
@@ -414,13 +414,13 @@ question: Four of the five decisions in this lesson do not exist in MySQL. Why?
 options:
   - text: "InnoDB has one general index type, plus a spatial index and a full-text index that ordinary operators cannot reach"
     correct: true
-    explain: "No hash index, no BRIN, no trigram index and nothing like GiST for an overlap."
+    why: "No hash index, no BRIN, no trigram index and nothing like GiST for an overlap."
   - text: "MySQL chooses the index type automatically from the column"
-    explain: "There is nothing to choose between for an ordinary column; the engine has one type."
+    why: "There is nothing to choose between for an ordinary column; the engine has one type."
   - text: "MySQL has the same types under different names"
-    explain: "The spatial index is an R-tree and the full-text index is inverted, and that is the whole list."
+    why: "The spatial index is an R-tree and the full-text index is inverted, and that is the whole list."
   - text: "The index type is set per table rather than per index"
-    explain: "It is declared per index; the declaration is simply ignored where the engine has nothing to offer."
+    why: "It is declared per index; the declaration is simply ignored where the engine has nothing to offer."
 ```
 
 ```quiz
@@ -429,13 +429,13 @@ question: You find two indexes on one column, a B-tree and a hash index, and the
 options:
   - text: "Drop the hash index, since it is paying write cost on every insert for reads that never come"
     correct: true
-    explain: "Two indexes on one column where one is strictly better is two sets of writes for one set of reads."
+    why: "Two indexes on one column where one is strictly better is two sets of writes for one set of reads."
   - text: "Drop the B-tree, since the hash index is smaller"
-    explain: "The B-tree is the one being used, and it serves ranges and ordering the hash index cannot."
+    why: "The B-tree is the one being used, and it serves ranges and ordering the hash index cannot."
   - text: "Leave both, since the planner may want the hash one later"
-    explain: "If the workload changes you can build it again in a minute. Until then it costs on every write."
+    why: "If the workload changes you can build it again in a minute. Until then it costs on every write."
   - text: "Force the hash index with a planner setting"
-    explain: "Forcing a plan that costs more is not a fix for anything."
+    why: "Forcing a plan that costs more is not a fix for anything."
 ```
 
 ```mistakes

@@ -1935,7 +1935,6 @@ practical:
             the pid file is gone
             the statistics file is there
             Database cluster state:               shut down
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m55/one
         W=/home/learner/lab/exam-m55/one
@@ -2139,7 +2138,6 @@ practical:
             24|23|2047|8192|16384|32768
             256|512|768|4096|128|32
             the cluster is stopped
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m55/two
         W=/home/learner/lab/exam-m55/two
@@ -2353,7 +2351,6 @@ practical:
 
             32768|256 MB|32|2
             the cluster is stopped
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m55/three
         W=/home/learner/lab/exam-m55/three
@@ -2576,7 +2573,6 @@ practical:
             (3 rows)
 
             both clusters are stopped and the files are gone
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m55/four
         W=/home/learner/lab/exam-m55/four

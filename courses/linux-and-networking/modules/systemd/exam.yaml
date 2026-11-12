@@ -1,0 +1,506 @@
+id: systemd-exam
+title: "[[systemd]] exam: systemd"
+intro: |
+  The practical part asks you to add an option to a packaged report and run it every night with a timer, to serve a program on a port with a process and a memory limit for each client, and to run two tunnels from one template unit, at boot and again after a failure.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-wi-degraded
+    question: '`systemctl is-system-running` prints `degraded`. What does that say about the machine?'
+    options:
+      - text: 'The boot finished, and at least one unit is failed'
+        correct: true
+      - 'The boot is still going on, and some units wait for others'
+      - 'systemd runs in a container, with some of its features turned off'
+      - 'A unit is masked, so the machine cannot reach its default target'
+    explain: '`running` is a finished boot with nothing failed, `starting` a boot still going on, and `degraded` a finished boot with a unit failed. `systemctl --failed` names the units.'
+
+  - id: e-wi-failed-cmd
+    kind: command
+    question: 'List only the units that are failed.'
+    accept:
+      - 'systemctl --failed'
+      - 'systemctl list-units --state=failed'
+    pattern: '^systemctl( list-units)? (--failed|--state[= ]failed)$'
+    explain: '`--failed` is short for `--state=failed`, and `list-units` is what `systemctl` does with no command.'
+
+  - id: e-wi-enabled-inactive
+    question: '`systemctl is-enabled ssh` prints `enabled`, and `systemctl is-active ssh` prints `inactive`. How can both be true?'
+    options:
+      - text: 'Enabled says the unit starts at boot, and active says whether it runs now: it started at boot, and was stopped since'
+        correct: true
+      - 'ssh failed at boot, and `is-active` says `inactive` for a failed unit'
+      - '`is-enabled` reads the file in `/etc`, and `is-active` the one in `/usr/lib`'
+      - 'ssh waits for its timer, and becomes active when the timer goes off'
+    explain: 'The two are independent: enabling makes links for the next boot, starting runs it now. A failed unit is `failed` to `is-active`, not `inactive`.'
+
+  - id: e-wi-blame
+    question: 'The boot takes forty seconds. Which command lists the units that took longest to start, the slowest first?'
+    options:
+      - text: '`systemd-analyze blame`'
+        correct: true
+      - '`systemd-analyze critical-chain`'
+      - '`systemctl list-jobs`'
+      - '`systemctl list-units --state=activating`'
+    explain: '`blame` sorts the units by the time each took. A unit can be slow and still not delay the boot, since others start beside it; `critical-chain` shows the chain the boot waited on.'
+
+  - id: e-sv-reload-or-restart
+    kind: command
+    question: 'nginx''s configuration changed. Apply it with one command that reloads nginx if it can, and restarts it if it cannot.'
+    accept:
+      - 'sudo systemctl reload-or-restart nginx'
+    pattern: '^sudo systemctl reload-or-restart nginx(\.service)?$'
+    explain: 'A reload keeps the process and its connections, and needs `ExecReload=` in the unit. `reload-or-restart` falls back to a restart for a unit that has none.'
+
+  - id: e-sv-try-restart
+    kind: command
+    question: 'A script updated a library that `app.service` uses. Restart app if it runs now, and leave it stopped if it is stopped.'
+    accept:
+      - 'sudo systemctl try-restart app'
+    pattern: '^sudo systemctl try-restart app(\.service)?$'
+    explain: '`restart` starts a stopped unit as well. `try-restart` restarts only a unit that runs, which is what a package script wants.'
+
+  - id: e-sv-disabled-starts
+    question: '`atd` is disabled, and it is running again some mornings. What is the likely cause?'
+    options:
+      - text: 'Another unit, a socket or a timer starts it: disabling removes only its own `[Install]` links, and `mask` stops every start'
+        correct: true
+      - '`disable` takes effect at the next boot only'
+      - 'A disabled unit is started by `default.target` once a day'
+      - 'The package re-enables it each night'
+    explain: 'Disabled means no link of its own makes it start at boot. A `Wants=` from another unit, a socket, a timer or a person still can. `systemctl mask atd` links it to `/dev/null`, and then nothing starts it.'
+
+  - id: e-sv-start-limit
+    question: '`systemctl start app` fails, and the journal says `Start request repeated too quickly`. You fixed the cause. What next?'
+    options:
+      - text: '`sudo systemctl reset-failed app`, then start it'
+        correct: true
+      - '`sudo systemctl daemon-reload`, which clears the counter'
+      - '`sudo systemctl unmask app`, since the start limit masked it'
+      - 'Nothing: the next `systemctl start` resets the counter by itself'
+    explain: 'The start limit refuses starts for its interval after too many in a row. `reset-failed` clears the failed state and the counter, and the next start is tried.'
+
+  - id: e-sv-journal-cmd
+    kind: command
+    question: 'Show the journal of `ssh.service` only, as root, with no other unit''s lines.'
+    accept:
+      - 'sudo journalctl -u ssh'
+    pattern: '^sudo journalctl (-u |--unit[= ])ssh(\.service)?$'
+    explain: '`-u` keeps the lines of one unit, from its program and from systemd about it. `-u` again adds a second unit.'
+
+  - id: e-uf-notify
+    question: 'A daemon takes ten seconds to load its data, and units with `After=` it must wait until it serves. Which `Type=` fits, and what must the daemon do?'
+    options:
+      - text: '`Type=notify`, and the daemon sends `READY=1` to systemd once its data is loaded'
+        correct: true
+      - '`Type=exec`, and the daemon exits once its data is loaded'
+      - '`Type=simple`, and the daemon writes a PID file once its data is loaded'
+      - '`Type=oneshot`, and the daemon runs in the background'
+    explain: 'With `notify`, the start is done only when the daemon says so, with `sd_notify` or `systemd-notify --ready`. With `simple` and `exec`, the start is done as soon as the program runs, ready or not.'
+
+  - id: e-uf-forking
+    question: 'An old daemon forks a child, and its first process exits; the child serves. How does its unit say so?'
+    options:
+      - text: '`Type=forking`, with `PIDFile=` naming the file where the daemon writes the child''s PID'
+        correct: true
+      - '`Type=simple`, which follows the child by itself'
+      - '`Type=oneshot` with `RemainAfterExit=yes`'
+      - '`Type=exec`, with `KillMode=process`'
+    explain: 'With `forking`, the start is done when the first process exits, and systemd watches what it left. `PIDFile=` tells it which process is the main one. A daemon that can run in the foreground is better run that way, with `simple` or `exec`.'
+
+  - id: e-uf-verify-cmd
+    kind: command
+    question: 'Check `/etc/systemd/system/app.service` for mistakes, without loading it into systemd.'
+    accept:
+      - 'systemd-analyze verify /etc/systemd/system/app.service'
+    pattern: '^(sudo )?systemd-analyze verify (/etc/systemd/system/)?app\.service$'
+    explain: '`verify` reads the file as systemd would, and reports unknown settings, wrong values and programs that are missing. `daemon-reload` would load the file with its mistakes.'
+
+  - id: e-uf-escape
+    question: 'A template `mount-check@.service` needs an instance for the path `/srv/my data`. What does `systemd-escape --path ''/srv/my data''` give?'
+    options:
+      - text: '`srv-my\x20data`: the first slash goes, the other slashes become dashes, and the space is written `\x20`'
+        correct: true
+      - '`/srv/my data`, since a path is a valid instance name'
+      - '`-srv-my-data`: every slash and the space become dashes'
+      - '`srv_my_data`: slashes and spaces become underscores'
+    explain: 'A unit name cannot hold a slash, so a dash stands for one, and a dash or a space in the path is written as `\x2d` or `\x20`. `--unescape --path` turns it back.'
+
+  - id: e-uf-where
+    question: 'You write a unit of your own, `report.service`. Where does its file go?'
+    options:
+      - text: '`/etc/systemd/system`, which is the administrator''s and which packages do not touch'
+        correct: true
+      - '`/usr/lib/systemd/system`, beside the units of packages'
+      - '`/run/systemd/system`, where systemd looks first'
+      - '`/lib/systemd/user`, the folder for units that are not a package''s'
+    explain: 'Packages own `/usr/lib/systemd/system`, and `/run` is gone at the next boot. `/etc/systemd/system` is yours, and a file there hides a package''s of the same name.'
+
+  - id: e-dg-partof
+    question: '`worker.service` must stop and restart whenever `app.service` does, and starting worker must not start app. Which line in worker''s `[Unit]`?'
+    options:
+      - text: '`PartOf=app.service`'
+        correct: true
+      - '`Requires=app.service`'
+      - '`BindsTo=app.service`'
+      - '`Wants=app.service`'
+    explain: '`PartOf=` passes app''s stops and restarts to worker, and nothing else. `Requires=` and `BindsTo=` also pass them, but starting worker would start app; `Wants=` passes no stop at all.'
+
+  - id: e-dg-conflicts
+    question: '`a.service` has `Conflicts=b.service`. b runs, and you start a. What happens?'
+    options:
+      - text: 'b is stopped, and a starts'
+        correct: true
+      - 'a is refused while b runs'
+      - 'Both run, and systemd logs a warning'
+      - 'a starts, and b is stopped only at the next boot'
+    explain: 'A conflict stops the other unit when one starts. It is how every service is stopped at shutdown: `Conflicts=shutdown.target` is among the default dependencies.'
+
+  - id: e-dg-add-wants-cmd
+    kind: command
+    question: 'Make `multi-user.target` want `app.service`, so that it starts at boot, without editing either unit''s file.'
+    accept:
+      - 'sudo systemctl add-wants multi-user.target app.service'
+    pattern: '^sudo systemctl add-wants multi-user\.target app(\.service)?$'
+    explain: '`add-wants` makes the link in `multi-user.target.wants`, as `enable` does from an `[Install]` section. It is for a unit with no `[Install]`, or a target other than its own.'
+
+  - id: e-dg-reverse-cmd
+    kind: command
+    question: 'List the units that pull `db.service` in, the other way round from what `list-dependencies` shows by default.'
+    accept:
+      - 'systemctl list-dependencies --reverse db'
+    pattern: '^systemctl list-dependencies (--reverse db(\.service)?|db(\.service)? --reverse)$'
+    explain: 'By default the tree is what the unit pulls in. `--reverse` gives the units whose `Wants=`, `Requires=` and the like name it.'
+
+  - id: e-dg-rescue
+    question: 'The network service hangs the boot of a server. You want a root shell with the local filesystems mounted, and no services. Which command?'
+    options:
+      - text: '`sudo systemctl rescue`'
+        correct: true
+      - '`sudo systemctl isolate multi-user.target`'
+      - '`sudo systemctl set-default basic.target`'
+      - '`sudo systemctl stop default.target`'
+    explain: '`rescue` isolates `rescue.target`: the local filesystems and a root shell on the console, and the services stopped. `emergency.target` is less still, with only the root filesystem, read-only.'
+
+  - id: e-od-runtime
+    question: 'Where does `sudo systemctl edit --runtime app` put its drop-in, and how long does it last?'
+    options:
+      - text: 'In `/run/systemd/system/app.service.d/override.conf`, until the next boot'
+        correct: true
+      - 'In `/etc/systemd/system/app.service.d/override.conf`, until it is reverted'
+      - 'In systemd''s memory only, until the next `daemon-reload`'
+      - 'In `/usr/lib/systemd/system/app.service.d/`, until the package is updated'
+    explain: '`/run` is a tmpfs, empty at every boot. A drop-in there tries a change; one in `/etc` keeps it.'
+
+  - id: e-od-full
+    question: 'Why is a drop-in better than `systemctl edit --full` for one changed line?'
+    options:
+      - text: '`--full` copies the whole unit to `/etc`, and the copy hides every later change the package makes to its file'
+        correct: true
+      - '`--full` needs a reboot to take effect'
+      - 'A drop-in is read faster than a whole unit'
+      - '`--full` cannot change `ExecStart=`'
+    explain: 'With a drop-in, the package''s file stays the unit, and an update to it reaches you with your one line still on top. `systemd-delta` shows a full copy as `[OVERRIDDEN]`.'
+
+  - id: e-od-revert-cmd
+    kind: command
+    question: 'Undo every change made to `cron.service` in `/etc` and `/run`: drop-ins, a full copy and `set-property` settings.'
+    accept:
+      - 'sudo systemctl revert cron'
+    pattern: '^sudo systemctl revert cron(\.service)?$'
+    explain: '`revert` removes the unit''s files and drop-ins in `/etc` and `/run`, `system.control` among them, and unmasks it, leaving the package''s file. A `daemon-reload` is part of it.'
+
+  - id: e-od-type-dropin
+    question: '`/etc/systemd/system/service.d/10-nice.conf` has `[Service]` and `Nice=5`. Which units does it reach?'
+    options:
+      - text: 'Every service on the machine'
+        correct: true
+      - 'A unit named `service.service`, if there is one'
+      - 'None: a drop-in folder must name a unit'
+      - 'Only the services whose files are in `/etc/systemd/system`'
+    explain: 'A folder named for a type, `service.d`, reaches every unit of that type, as `t-.service.d` reaches every service whose name starts with `t-`, and `user@.service.d` every instance of a template.'
+
+  - id: e-od-delta-cmd
+    kind: command
+    question: 'List only the units whose files in `/etc` hide a package''s whole file.'
+    accept:
+      - 'systemd-delta --type=overridden'
+    pattern: '^systemd-delta (--type[= ]|-t ?)overridden$'
+    explain: '`systemd-delta` lists every change to the package''s files. `--type=overridden` keeps the whole files that hide another, and `extended` the units with drop-ins.'
+
+  - id: e-ti-inactive
+    question: 'A cleanup must run ten minutes after its last run ended, however long each run takes. Which line in its timer?'
+    options:
+      - text: '`OnUnitInactiveSec=10min`'
+        correct: true
+      - '`OnUnitActiveSec=10min`'
+      - '`OnActiveSec=10min`'
+      - '`OnCalendar=*:0/10`'
+    explain: '`OnUnitInactiveSec=` counts from when the service last stopped, and `OnUnitActiveSec=` from when it last started, so a run of eight minutes would leave two. `OnActiveSec=` counts from the timer''s own start, and `*:0/10` is every ten minutes of the clock.'
+
+  - id: e-ti-random
+    question: 'A timer has `OnCalendar=*-*-* 04:00` and `RandomizedDelaySec=1h`. When does its service run?'
+    options:
+      - text: 'Once a day, at a time between 04:00 and 05:00 chosen at random'
+        correct: true
+      - 'Every hour, at a random minute'
+      - 'At 04:00, and again at a random time in the hour after'
+      - 'At 04:00 or 05:00, whichever the machine is less busy at'
+    explain: 'The delay is added to each time the calendar gives, so that many machines with the same timer do not all start at 04:00. `systemctl list-timers` shows the time it chose.'
+
+  - id: e-ti-list-missing
+    question: '`/etc/systemd/system/backup.timer` is written and loaded, and `systemctl list-timers` does not show it. What is the likely reason?'
+    options:
+      - text: 'The timer is not started: `list-timers` shows the timers that wait, and `--all` adds the others'
+        correct: true
+      - '`list-timers` shows only the timers of packages, in `/usr/lib`'
+      - 'A timer is listed only after its service has run once'
+      - 'The timer has `Persistent=true`, which `list-timers` leaves out'
+    explain: 'A timer waits only once it is started, by `systemctl start`, or at boot by `enable`. `systemctl list-timers --all backup.timer` shows it with no `NEXT`, and `systemctl enable --now` starts it.'
+
+  - id: e-ti-calendar-cmd
+    kind: command
+    question: 'Check what the calendar expression `Mon..Fri 06:30` means, and when it next comes, without writing a timer.'
+    accept:
+      - 'systemd-analyze calendar ''Mon..Fri 06:30'''
+    pattern: '^systemd-analyze calendar (''Mon\.\.Fri 06:30''|"Mon\.\.Fri 06:30")$'
+    explain: '`systemd-analyze calendar` prints the expression in its normalized form, `Mon..Fri *-*-* 06:30:00`, and the next time it matches. `--iterations=N` gives more.'
+
+  - id: e-ti-once-cmd
+    kind: command
+    question: 'Run `/usr/local/bin/cleanup` once, half an hour from now, with a transient timer.'
+    accept:
+      - 'sudo systemd-run --on-active=30min /usr/local/bin/cleanup'
+    pattern: '^sudo systemd-run --on-active[= ](30min|30m|1800|1800s) /usr/local/bin/cleanup$'
+    explain: '`--on-active=` makes a transient timer, and a transient service for the command that the timer starts once. `--on-calendar=` takes a calendar expression in its place.'
+
+  - id: e-ac-list-cmd
+    kind: command
+    question: 'List the sockets systemd listens on, with the unit each one starts.'
+    accept:
+      - 'systemctl list-sockets'
+    pattern: '^systemctl list-sockets$'
+    explain: '`list-sockets` gives each socket''s address in `LISTEN`, the socket unit, and in `ACTIVATES` the service a connection starts. `--all` adds the sockets that do not listen.'
+
+  - id: e-ac-inetd
+    question: 'What does `--inetd` change in `systemd-socket-activate -l 127.0.0.1:9000 --inetd -a /bin/date`?'
+    options:
+      - text: 'The connection becomes `date`''s standard input and output, so a program that knows nothing of sockets can serve'
+        correct: true
+      - '`date` gets the listening socket as file descriptor 3, and accepts connections itself'
+      - 'It listens on UDP in place of TCP'
+      - 'It starts `date` once at the start, and passes every connection to it'
+    explain: 'With `--inetd`, as with `StandardInput=socket` in a unit, each connection is the program''s input and output. Without it, the program gets the socket as fd 3, with `LISTEN_FDS` set, and must know what to do with it.'
+
+  - id: e-ac-trigger-limit
+    question: '`conf.path` has `PathChanged=/srv/app/state.json`, which a program rewrites hundreds of times a second. The path unit fails with `trigger-limit-hit`. Why?'
+    options:
+      - text: 'It went off more than 200 times in 2 seconds, the default `TriggerLimitBurst=` and `TriggerLimitIntervalSec=`, and systemd stopped it'
+        correct: true
+      - 'inotify cannot watch a file that changes that often'
+      - 'Its service was still running, and a path unit fails if it cannot start it'
+      - '`PathChanged=` works on folders only'
+    explain: 'A path unit that goes off too often is stopped, so that a loop cannot take the machine. A file that changes all the time wants a timer that looks at it, or a program that watches it itself.'
+
+  - id: e-ac-not-empty
+    question: 'A path unit has `DirectoryNotEmpty=/srv/incoming`. Its service reads the files there and leaves them. What happens?'
+    options:
+      - text: 'The service starts again each time it ends, as long as the folder has files'
+        correct: true
+      - 'The service runs once, and again only when a new file arrives'
+      - 'The service runs once, and the path unit stops'
+      - 'Nothing: the files were there before the path unit started'
+    explain: 'systemd checks the condition again when the service ends, and a folder that is still not empty starts it again. The service must move or remove what it has done.'
+
+  - id: e-ac-socket-why
+    question: 'What does an enabled `ssh.socket`, in place of an enabled `ssh.service`, give a machine?'
+    options:
+      - text: 'The port is open from early in the boot, and sshd starts only when someone connects'
+        correct: true
+      - 'Two sshd processes, one for each unit'
+      - 'Connections on a socket file in place of a TCP port'
+      - 'sshd restarts after each connection, with its configuration read again'
+    explain: 'systemd holds the listening socket, and starts the service with it on the first connection. Until then sshd uses no memory, and a client that connects early waits in the queue instead of being refused.'
+
+  - id: e-ru-setprop-cmd
+    kind: command
+    question: 'Hold the running `spin.service` to 30% of one CPU until the next boot, without writing anything to `/etc`.'
+    accept:
+      - 'sudo systemctl set-property --runtime spin CPUQuota=30%'
+    pattern: '^sudo systemctl set-property --runtime spin(\.service)? CPUQuota=30%$'
+    explain: '`set-property` changes a running unit''s cgroup at once. With `--runtime`, the setting goes to `/run/systemd/system.control`, gone at the next boot; without it, to `/etc/systemd/system.control`.'
+
+  - id: e-ru-cgls-cmd
+    kind: command
+    question: 'Print the cgroup tree of `system.slice` alone, with no pager.'
+    accept:
+      - 'systemd-cgls --no-pager /system.slice'
+    pattern: '^systemd-cgls (--no-pager (/system\.slice|-u system\.slice|--unit[= ]system\.slice)|(/system\.slice|-u system\.slice|--unit[= ]system\.slice) --no-pager)$'
+    explain: 'A path from the root of `/sys/fs/cgroup` limits the tree to that cgroup, and `-u` names it as a unit. `--no-pager` prints it all at once.'
+
+  - id: e-ru-high-max
+    question: 'A unit must be slowed once it uses more than 400M of memory, and its processes killed at 500M. Which settings?'
+    options:
+      - text: '`MemoryHigh=400M` and `MemoryMax=500M`'
+        correct: true
+      - '`MemoryMax=400M` and `MemorySwapMax=500M`'
+      - '`MemoryMin=400M` and `MemoryMax=500M`'
+      - '`MemoryHigh=500M` and `MemoryMax=400M`'
+    explain: 'Above `MemoryHigh=`, the kernel takes memory back from the unit hard, which slows it and kills nothing. At `MemoryMax=`, the OOM killer acts in the unit.'
+
+  - id: e-ru-tasks
+    question: 'A service reaches its `TasksMax=` and asks for one more process. What happens?'
+    options:
+      - text: '`fork()` fails, and the program gets an error it must handle; nothing is killed'
+        correct: true
+      - 'The kernel kills the oldest process in the unit'
+      - 'systemd stops the unit, with `Result: resources`'
+      - 'The new process waits until one of the others ends'
+    explain: 'The pids controller refuses the new process, `Cannot fork` in a shell. Whether the unit then fails depends on what the program does with the error.'
+
+  - id: e-ru-scope-terminal
+    question: 'You run `sudo systemd-run --scope -p MemoryMax=2G make -j8`, and close the terminal halfway. What happens to the build?'
+    options:
+      - text: 'It ends with the terminal: in a scope, `make` is the terminal''s child, and the scope only groups and limits it'
+        correct: true
+      - 'It goes on, since systemd runs it as a service'
+      - 'It goes on, and its output goes to the journal'
+      - 'It is paused until a terminal is opened again'
+    explain: 'A scope gives a command its own cgroup and limits, and leaves it where it runs. A build that must outlive the terminal runs as a service, with `--unit=` and no `--scope`.'
+
+  - id: e-ru-dash-slice
+    question: 'A unit has `Slice=batch-imports.slice`, and no file for that slice exists. Where in the cgroup tree is the unit?'
+    options:
+      - text: 'In `/batch.slice/batch-imports.slice`: a dash in a slice''s name is a level, and systemd makes both slices'
+        correct: true
+      - 'In `/batch-imports.slice`, beside `system.slice`'
+      - 'In `/system.slice`: a slice with no file is ignored'
+      - 'Nowhere: the unit fails to start until the slice has a file'
+    explain: 'Slices nest by name, as `user-1000.slice` is in `user.slice`. A slice with no file is made empty, with no limits, when a unit needs it.'
+
+practical:
+  tasks:
+    - id: p-nightly
+      title: The report, every night
+      goal: |
+        In the lab machine, the package's `/usr/lib/systemd/system/report.service` runs `/usr/local/bin/report --all`. With a drop-in, so that the package's later changes to its file still reach the unit, make it run `/usr/local/bin/report --all --quiet`. Then make a timer, `report.timer`, run it every night at 01:30, and at the next boot after a night the machine was off. Both must last after a reboot.
+      hints:
+        - '`systemctl edit report` writes a drop-in in `/etc`. In it, `ExecStart=` with nothing after it empties the list before the new line.'
+        - 'The timer needs `OnCalendar=`, `Persistent=true` and `[Install]` with `WantedBy=timers.target`.'
+        - 'A timer named `report.timer` starts `report.service` without `Unit=`.'
+      folder: /home/learner/lab/exam-nightly
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-nightly
+        lab run "printf '%s\n' '#!/bin/sh' 'echo \"report \$*\" >> /var/log/report.log' > /usr/local/bin/report && chmod +x /usr/local/bin/report && printf '%s\n' '[Unit]' 'Description=The nightly report' '' '[Service]' 'Type=oneshot' 'ExecStart=/usr/local/bin/report --all' > /usr/lib/systemd/system/report.service && systemctl daemon-reload" > /dev/null 2>&1
+      checks:
+        - name: one start runs the report once, with --all and --quiet
+          run: |
+            lab run 'systemctl daemon-reload; rm -f /var/log/report.log; systemctl start report.service; tr " " "\n" < /var/log/report.log | sort'
+          expect: |
+            --all
+            --quiet
+            report
+        - name: the unit is still the package's file, with a drop-in in /etc
+          run: |
+            lab run 'systemctl show -p FragmentPath --value report.service; grep -c -- --quiet /usr/lib/systemd/system/report.service; if systemctl show -p DropInPaths --value report.service | tr " " "\n" | grep -q "^/etc/"; then echo "a drop-in in /etc"; else echo "no drop-in in /etc"; fi'
+          expect: |
+            /usr/lib/systemd/system/report.service
+            0
+            a drop-in in /etc
+        - name: report.timer goes off at 01:30 every day, and catches up
+          run: |
+            lab run 'systemctl show -p TimersCalendar --value report.timer | grep -o "OnCalendar=[^;]*" | sed "s/ *$//"; systemctl show -p Persistent --value report.timer; systemctl show -p Triggers --value report.timer'
+          expect: |
+            OnCalendar=*-*-* 01:30:00
+            yes
+            report.service
+        - name: the timer starts at boot, and waits now
+          run: |
+            lab run 'systemctl is-enabled report.timer; systemctl is-active report.timer'
+          expect: |
+            enabled
+            active
+      solution: |
+        lab run "printf '%s\n' '[Service]' 'ExecStart=' 'ExecStart=/usr/local/bin/report --all --quiet' | systemctl edit --stdin report"
+        lab run "printf '%s\n' '[Unit]' 'Description=The report, every night' '' '[Timer]' 'OnCalendar=01:30' 'Persistent=true' '' '[Install]' 'WantedBy=timers.target' > /etc/systemd/system/report.timer"
+        lab run 'systemctl daemon-reload && systemctl enable --now report.timer'
+
+    - id: p-lookup
+      title: A process and a limit for each client
+      goal: |
+        In the lab machine, `/usr/local/bin/lookup` answers one client on its standard input and output: it reads a word and prints it in capitals, with the memory limit of the cgroup it runs in. Serve it on `127.0.0.1:7171` with a socket unit, `lookup.socket`, that starts a process for each connection, and hold each of those processes to 50M of memory. It must listen after a reboot too.
+      hints:
+        - '`Accept=yes` in `[Socket]` starts an instance of a template, `lookup@.service`, for each connection.'
+        - '`StandardInput=socket` makes the connection the program''s input, and its output follows.'
+        - 'The limit goes in the service, where the processes are: `MemoryMax=50M` in `lookup@.service`.'
+      folder: /home/learner/lab/exam-lookup
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-lookup
+        lab run "printf '%s\n' '#!/bin/sh' 'read -r word' 'echo \"\$(echo \"\$word\" | tr a-z A-Z) \$(cat /sys/fs/cgroup\$(cut -d: -f3- /proc/self/cgroup)/memory.max)\"' > /usr/local/bin/lookup && chmod +x /usr/local/bin/lookup" > /dev/null 2>&1
+      checks:
+        - name: two clients get their words back, each with a 50M limit
+          run: |
+            lab run 'printf "milk\n" | timeout 5 nc -N 127.0.0.1 7171; printf "eggs\n" | timeout 5 nc -N 127.0.0.1 7171'
+          expect: |
+            MILK 52428800
+            EGGS 52428800
+        - name: lookup.socket starts a process for each connection
+          run: |
+            lab run 'systemctl show -p Accept --value lookup.socket; systemctl show -p Listen --value lookup.socket'
+          expect: |
+            yes
+            127.0.0.1:7171 (Stream)
+        - name: the socket listens at boot, and now
+          run: |
+            lab run 'systemctl is-enabled lookup.socket; systemctl is-active lookup.socket'
+          expect: |
+            enabled
+            active
+      solution: |
+        lab run "printf '%s\n' '[Unit]' 'Description=Lookups' '' '[Socket]' 'ListenStream=127.0.0.1:7171' 'Accept=yes' '' '[Install]' 'WantedBy=sockets.target' > /etc/systemd/system/lookup.socket"
+        lab run "printf '%s\n' '[Unit]' 'Description=A lookup' '' '[Service]' 'ExecStart=/usr/local/bin/lookup' 'StandardInput=socket' 'MemoryMax=50M' > /etc/systemd/system/lookup@.service"
+        lab run 'systemctl daemon-reload && systemctl enable --now lookup.socket'
+
+    - id: p-tunnels
+      title: Two tunnels, one template
+      goal: |
+        In the lab machine, `/usr/local/bin/tunnel NAME` keeps a tunnel to NAME open, and runs until it is stopped. Write one template unit, `/etc/systemd/system/tunnel@.service`, and run it for `east` and for `west`: now, at every boot, and started again by systemd whenever its process dies of a failure.
+      hints:
+        - '`%i` in the template is the instance name, the part after `@`.'
+        - '`Restart=on-failure` starts it again after an exit with an error or a signal such as `KILL`.'
+        - '`[Install]` with `WantedBy=multi-user.target`, then `systemctl enable --now tunnel@east tunnel@west`.'
+      folder: /home/learner/lab/exam-tunnels
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-tunnels
+        lab run "printf '%s\n' '#!/bin/sh' 'echo \"tunnel to \$1\" > /run/tunnel-\$1' 'exec sleep infinity' > /usr/local/bin/tunnel && chmod +x /usr/local/bin/tunnel" > /dev/null 2>&1
+      checks:
+        - name: both tunnels run, from the one template
+          run: |
+            lab run 'for i in east west; do systemctl is-active tunnel@$i.service; systemctl show -p FragmentPath --value tunnel@$i.service; cat /run/tunnel-$i; done'
+          expect: |
+            active
+            /etc/systemd/system/tunnel@.service
+            tunnel to east
+            active
+            /etc/systemd/system/tunnel@.service
+            tunnel to west
+        - name: both start at boot
+          run: |
+            lab run 'systemctl is-enabled tunnel@east.service tunnel@west.service'
+          expect: |
+            enabled
+            enabled
+        - name: a tunnel killed is started again
+          run: |
+            lab run 'kill -9 $(systemctl show -p MainPID --value tunnel@east.service); for i in $(seq 50); do [ "$(systemctl show -p NRestarts --value tunnel@east.service)" = 1 ] && [ "$(systemctl is-active tunnel@east.service)" = active ] && break; sleep 0.2; done; systemctl is-active tunnel@east.service; systemctl show -p NRestarts --value tunnel@east.service'
+          expect: |
+            active
+            1
+      solution: |
+        lab run "printf '%s\n' '[Unit]' 'Description=Tunnel to %i' '' '[Service]' 'ExecStart=/usr/local/bin/tunnel %i' 'Restart=on-failure' '' '[Install]' 'WantedBy=multi-user.target' > /etc/systemd/system/tunnel@.service"
+        lab run 'systemctl daemon-reload && systemctl enable --now tunnel@east.service tunnel@west.service'

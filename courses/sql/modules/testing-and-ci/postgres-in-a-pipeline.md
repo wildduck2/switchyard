@@ -232,7 +232,7 @@ question: "A pipeline job starts on a hosted runner. What is true about the data
 options:
   - text: "Nothing of yours is on the machine yet, so the job has to bring a database up, load the schema and tear it down itself, on every run."
     correct: true
-    explain: "A runner is a fresh machine with your checked-out code and nothing else; the test database does not exist until the job creates it."
+    why: "A runner is a fresh machine with your checked-out code and nothing else; the test database does not exist until the job creates it."
   - text: "The runner keeps the database from the previous run, so the job can reuse it."
     why: "Each run starts clean; there is no database carried over, which is the whole reason the job must build one."
   - text: "A database is always available on localhost:5432 by default on every runner."
@@ -247,7 +247,7 @@ question: "What does a `services: postgres` block with a health check do on a Gi
 options:
   - text: "The runner starts the image as a side-car container for the job, maps its port onto the job's localhost, and holds the steps until the health check passes."
     correct: true
-    explain: "On hosted runners the service feature starts containers before the job and gates the steps on their health; it is the least-code way to get a database there."
+    why: "On hosted runners the service feature starts containers before the job and gates the steps on their health; it is the least-code way to get a database there."
   - text: "It installs Postgres as a package on the runner and starts it as a system service."
     why: "A service block runs a container image; it does not apt-install anything on the runner."
   - text: "It is documentation only and has no effect at run time."
@@ -262,7 +262,7 @@ question: "You run the service-container workflow with act (which behaves like a
 options:
   - text: "The `services:` feature belongs to GitHub's hosted-runner agent; a self-hosted runner and act ignore the block, so no container is started and nothing listens on that port."
     correct: true
-    explain: "Services are started by the hosted agent, not by the workflow language; without that agent the block is read and silently skipped."
+    why: "Services are started by the hosted agent, not by the workflow language; without that agent the block is read and silently skipped."
   - text: "act does not support Postgres images."
     why: "act runs any image fine; it simply never starts the service container the block declares."
   - text: "The health check syntax is wrong, so the container was killed."
@@ -277,7 +277,7 @@ question: "On a self-hosted runner that ignores `services:`, a workflow points i
 options:
   - text: "The tests connect to whatever database already owns 5432 and run against it, so the job goes green or red for reasons unrelated to the database the workflow meant to start -- a pass against the wrong database that nobody rechecks."
     correct: true
-    explain: "A silent wrong-database connection is more dangerous than a failure, because a green run is trusted and never looked at again."
+    why: "A silent wrong-database connection is more dangerous than a failure, because a green run is trusted and never looked at again."
   - text: "The job fails with connection refused, exactly as on an unused port."
     why: "Something is listening on 5432, so the connection succeeds; that is the danger, not a refusal."
   - text: "Docker refuses to map 5432 because it is in use, so the job errors clearly."
@@ -292,7 +292,7 @@ question: "Why does starting Postgres yourself with a `docker run` step run the 
 options:
   - text: "The step depends only on `docker` and `psql`, which every runner has, instead of on the hosted-runner-only `services:` feature."
     correct: true
-    explain: "Using only tools present on every runner makes the workflow portable; the database comes up the same way regardless of who runs the job."
+    why: "Using only tools present on every runner makes the workflow portable; the database comes up the same way regardless of who runs the job."
   - text: "docker run is a GitHub Action that GitHub ships to every runner."
     why: "docker is an ordinary command on the runner, not an action GitHub injects; that is exactly why it is portable."
   - text: "act rewrites services blocks into docker run commands behind the scenes."
@@ -307,7 +307,7 @@ question: "The `Start Postgres` step runs `docker run -d` and then loops on `pg_
 options:
   - text: "docker run returns when the container is created, not when Postgres accepts connections, so the next step can race the server and fail intermittently with connection refused."
     correct: true
-    explain: "There is a gap between the container existing and the server opening its socket; without a readiness wait, a step that connects in that gap fails some of the time."
+    why: "There is a gap between the container existing and the server opening its socket; without a readiness wait, a step that connects in that gap fails some of the time."
   - text: "Nothing; docker run blocks until Postgres is fully ready."
     why: "The -d flag detaches and returns immediately; the server is not ready yet when it does."
   - text: "The container never starts without the loop."
@@ -322,7 +322,7 @@ question: "The self-start workflow maps the container's 5432 onto host port 5543
 options:
   - text: "So the pipeline's database cannot collide with a Postgres already listening on the default 5432 -- the stray-server trap, avoided by never reaching for the port something else is likely to hold."
     correct: true
-    explain: "Choosing an unlikely port keeps the tests pointed at the database you started, not one that happens to already own the default port."
+    why: "Choosing an unlikely port keeps the tests pointed at the database you started, not one that happens to already own the default port."
   - text: "Postgres cannot bind 5432 inside a container."
     why: "Postgres uses 5432 inside the container fine; the choice is about the host-side port the test connects to."
   - text: "55432 is required by act."
@@ -337,7 +337,7 @@ question: "The `Stop Postgres` step is marked `if: always()`. What does that buy
 options:
   - text: "The cleanup runs whether the job passed or failed, so a failed run still removes its container; without it, cleanup is skipped after a failure and dead containers pile up on a self-hosted runner."
     correct: true
-    explain: "By default a step is skipped once an earlier step failed; if: always() overrides that so teardown happens on every outcome."
+    why: "By default a step is skipped once an earlier step failed; if: always() overrides that so teardown happens on every outcome."
   - text: "It makes the step run before the others, always first."
     why: "if: always() controls whether a step runs given earlier failures, not its position in the order."
   - text: "It retries the step until it succeeds."
@@ -352,7 +352,7 @@ question: "A change seeds one book too few. The migration step prints `INSERT 0 
 options:
   - text: "The test did: it asserted four books and got three, so the Test step failed and the job failed -- and because Stop Postgres is if: always(), the container was still removed."
     correct: true
-    explain: "The schema was valid, so migrate succeeded; only the data was wrong, which only the test asserting on counts can catch, and the always() teardown still ran."
+    why: "The schema was valid, so migrate succeeded; only the data was wrong, which only the test asserting on counts can catch, and the always() teardown still ran."
   - text: "The migration step failed, because inserting three rows is a schema error."
     why: "Inserting fewer rows is valid SQL; the migration succeeds, and the wrong count surfaces only in the test."
   - text: "Nothing caught it; the job passed because the migration succeeded."
@@ -367,7 +367,6 @@ options:
 id: pp-t1
 title: "Start Postgres in the pipeline and migrate it"
 folder: /home/learner/lab/pp-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pp-t1
@@ -458,7 +457,6 @@ checks:
 id: pp-t2
 title: "Run the tests against it, and catch a bad change"
 folder: /home/learner/lab/pp-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pp-t2
@@ -552,7 +550,6 @@ checks:
 id: pp-t3
 title: "The service-container trap, and cleanup on failure"
 folder: /home/learner/lab/pp-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pp-t3

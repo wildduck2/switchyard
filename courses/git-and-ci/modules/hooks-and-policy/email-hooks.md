@@ -297,80 +297,60 @@ Three of the four patches are in, by three different routes, and the fourth was 
 id: mail-order
 question: "In what order does `git am` call its hooks?"
 options:
-  - id: a
-    text: "`pre-applypatch`, `applypatch-msg`, `post-applypatch`"
-  - id: b
-    text: "`applypatch-msg`, `pre-applypatch`, `post-applypatch`"
+  - text: "`pre-applypatch`, `applypatch-msg`, `post-applypatch`"
+  - text: "`applypatch-msg`, `pre-applypatch`, `post-applypatch`"
     correct: true
-  - id: c
-    text: "`pre-commit`, `commit-msg`, `post-commit`"
-  - id: d
-    text: "`applypatch-msg`, `post-applypatch`, `pre-applypatch`"
-explanation: "`applypatch-msg` comes first, with the message as it arrived and nothing applied yet. `pre-applypatch` runs with the change staged and no commit made. `post-applypatch` runs once the commit exists. The commit hooks are not involved at all."
+  - text: "`pre-commit`, `commit-msg`, `post-commit`"
+  - text: "`applypatch-msg`, `post-applypatch`, `pre-applypatch`"
+explain: "`applypatch-msg` comes first, with the message as it arrived and nothing applied yet. `pre-applypatch` runs with the change staged and no commit made. `post-applypatch` runs once the commit exists. The commit hooks are not involved at all."
 ```
 
 ```quiz
 id: mail-refuse-state
 question: "A `pre-applypatch` hook exits non-zero. What state is the repository left in?"
 options:
-  - id: a
-    text: "Clean; nothing was applied"
-  - id: b
-    text: "The patch is staged in the index and no commit was made"
+  - text: "Clean; nothing was applied"
+  - text: "The patch is staged in the index and no commit was made"
     correct: true
-  - id: c
-    text: "The commit was made and then undone"
-  - id: d
-    text: "The patch is applied to the working tree but not the index"
-explanation: "`pre-applypatch` runs after the patch has been applied and staged, so a refusal there leaves the change in the index with the `am` still in progress. `git am --abort` puts it back. A refusal from `applypatch-msg`, which runs earlier, leaves a clean tree instead."
+  - text: "The commit was made and then undone"
+  - text: "The patch is applied to the working tree but not the index"
+explain: "`pre-applypatch` runs after the patch has been applied and staged, so a refusal there leaves the change in the index with the `am` still in progress. `git am --abort` puts it back. A refusal from `applypatch-msg`, which runs earlier, leaves a clean tree instead."
 ```
 
 ```quiz
 id: mail-noverify
 question: "`git am --no-verify` is used. Which of the three hooks still runs?"
 options:
-  - id: a
-    text: "`applypatch-msg`"
-  - id: b
-    text: "`pre-applypatch`"
-  - id: c
-    text: "`post-applypatch`"
+  - text: "`applypatch-msg`"
+  - text: "`pre-applypatch`"
+  - text: "`post-applypatch`"
     correct: true
-  - id: d
-    text: "All three; `--no-verify` only affects `git commit`"
-explanation: "`--no-verify` skips the hooks that can refuse, which are `applypatch-msg` and `pre-applypatch`. `post-applypatch` runs after the commit exists and could not have refused anything, so it is left alone."
+  - text: "All three; `--no-verify` only affects `git commit`"
+explain: "`--no-verify` skips the hooks that can refuse, which are `applypatch-msg` and `pre-applypatch`. `post-applypatch` runs after the commit exists and could not have refused anything, so it is left alone."
 ```
 
 ```quiz
 id: mail-validate-args
 question: "What is the second argument given to a `sendemail-validate` hook?"
 options:
-  - id: a
-    text: "The number of the patch in the series"
-  - id: b
-    text: "A file holding the headers Git is about to send"
+  - text: "The number of the patch in the series"
+  - text: "A file holding the headers Git is about to send"
     correct: true
-  - id: c
-    text: "The address the patch is going to"
-  - id: d
-    text: "Nothing; the hook takes one argument"
-explanation: "The first argument is the patch file and the second is a temporary file with the resolved headers, including From, To, Subject and the message identifier. The position in the series arrives as `GIT_SENDEMAIL_FILE_COUNTER` and `GIT_SENDEMAIL_FILE_TOTAL` instead."
+  - text: "The address the patch is going to"
+  - text: "Nothing; the hook takes one argument"
+explain: "The first argument is the patch file and the second is a temporary file with the resolved headers, including From, To, Subject and the message identifier. The position in the series arrives as `GIT_SENDEMAIL_FILE_COUNTER` and `GIT_SENDEMAIL_FILE_TOTAL` instead."
 ```
 
 ```quiz
 id: mail-validate-refuse
 question: "A three-patch series is sent, and `sendemail-validate` refuses the third. What happens to the first two?"
 options:
-  - id: a
-    text: "They are sent; only the third is held back"
-  - id: b
-    text: "They are sent and then recalled"
-  - id: c
-    text: "Nothing is sent at all"
+  - text: "They are sent; only the third is held back"
+  - text: "They are sent and then recalled"
+  - text: "Nothing is sent at all"
     correct: true
-  - id: d
-    text: "They are sent if `--dry-run` was given"
-explanation: "Validation runs over every patch in the series before any of them is sent, so one refusal stops the lot and Git reports `no patches were sent`. For a series that only applies in order, that is the useful behaviour."
+  - text: "They are sent if `--dry-run` was given"
+explain: "Validation runs over every patch in the series before any of them is sent, so one refusal stops the lot and Git reports `no patches were sent`. For a series that only applies in order, that is the useful behaviour."
 ```
 
 ## Practice

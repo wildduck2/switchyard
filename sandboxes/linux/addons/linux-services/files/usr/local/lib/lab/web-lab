@@ -1,0 +1,87 @@
+#!/bin/sh
+# web-lab: the web module's networks, made in the lab machine its setups boot.
+#
+# Clients: a bridge, lan0, with the machine at 192.168.10.1/24, and two network namespaces on it,
+# pc1 at 192.168.10.11 and pc2 at 192.168.10.12, each with one NIC, eth0, and a default route
+# through the machine, as the browsers of a LAN whose web server and proxy the machine is.
+#
+# Back ends: a bridge, srv0, with the machine at 10.0.80.1/24, and the namespaces web1, web2 and
+# web3, at 10.0.80.11, .12 and .13, each running backend@web1 and so on: /usr/local/lib/lab/backend,
+# which answers every request on port 80 with the request it got. `systemctl stop backend@web2`
+# takes one down, and `systemctl start backend@web2` brings it back. The back ends have no route
+# but srv0's, so they answer the machine alone: the clients reach them through a proxy on it.
+#
+# Each run makes the namespaces and their back ends again; the bridges stay, as a server
+# listening on one of their addresses would lose it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "web-lab: run it in the lab machine, as lab run /usr/local/lib/lab/web-lab does" >&2
+  exit 1
+}
+set -eu
+
+# a namespace and everything running in it
+gone() {
+  for n in "$@"; do
+    pids=$(ip netns pids "$n" 2>/dev/null) || continue
+    # shellcheck disable=SC2086 # one PID a word
+    if [ -n "$pids" ]; then kill -9 $pids 2>/dev/null || :; fi
+    # the cable first: a namespace's NICs go some time after the namespace, and a new one of the
+    # same name finds the old one in its way
+    ip link del "$n" 2>/dev/null || :
+    ip netns del "$n"
+  done
+}
+
+# a namespace on a bridge: name, bridge, address, and the bridge's address for a client's
+# default route
+host() {
+  ip netns add "$1"
+  ip link add "$1" type veth peer name eth0 netns "$1"
+  ip link set "$1" master "$2" up
+  ip -n "$1" link set lo up
+  ip -n "$1" addr add "$3/24" dev eth0
+  ip -n "$1" link set eth0 up
+  if [ -n "${4:-}" ]; then ip -n "$1" route add default via "$4"; fi
+}
+
+bridge() {
+  ip link show "$1" >/dev/null 2>&1 || ip link add "$1" type bridge
+  ip addr replace "$2/24" dev "$1"
+  ip link set "$1" up
+}
+
+for b in web1 web2 web3; do systemctl stop "backend@$b" 2>/dev/null || :; done
+gone pc1 pc2 web1 web2 web3
+bridge lan0 192.168.10.1
+bridge srv0 10.0.80.1
+host pc1 lan0 192.168.10.11 192.168.10.1
+host pc2 lan0 192.168.10.12 192.168.10.1
+host web1 srv0 10.0.80.11
+host web2 srv0 10.0.80.12
+host web3 srv0 10.0.80.13
+
+cat >/etc/systemd/system/backend@.service <<'EOF'
+[Unit]
+Description=web-lab's back end %i, in the namespace %i
+
+[Service]
+NetworkNamespacePath=/run/netns/%i
+ExecStart=/usr/bin/python3 /usr/local/lib/lab/backend %i
+User=www-data
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+EOF
+systemctl daemon-reload
+for b in web1 web2 web3; do systemctl start "backend@$b"; done
+# listening before the lesson's next command asks them anything
+for b in web1 web2 web3; do
+  i=0
+  until [ -n "$(ip netns exec "$b" ss -Hltn 'sport = :80')" ]; do
+    i=$((i + 1))
+    if [ $i -gt 100 ]; then
+      echo "web-lab: backend@$b is not listening after 10 seconds" >&2
+      systemctl status --no-pager "backend@$b" >&2 || :
+      exit 1
+    fi
+    sleep 0.1
+  done
+done

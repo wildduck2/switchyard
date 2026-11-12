@@ -555,62 +555,46 @@ solution: |
 id: publish-check-mode
 question: "What does `git push --recurse-submodules=check` do?"
 options:
-  - id: a
-    text: "Pushes the submodules, then checks the superproject."
-  - id: b
-    text: "Refuses the push if any submodule commit it would record cannot be found on a remote, and sends nothing."
+  - text: "Pushes the submodules, then checks the superproject."
+  - text: "Refuses the push if any submodule commit it would record cannot be found on a remote, and sends nothing."
     correct: true
-  - id: c
-    text: "Checks that the submodules are clean before pushing."
-  - id: d
-    text: "Verifies the submodule signatures."
-explanation: "It is a pre-flight test for the one failure submodules make easy: publishing a pin that points at a commit only you have. Nothing is sent when it refuses, and the message names the path and suggests `on-demand`."
+  - text: "Checks that the submodules are clean before pushing."
+  - text: "Verifies the submodule signatures."
+explain: "It is a pre-flight test for the one failure submodules make easy: publishing a pin that points at a commit only you have. Nothing is sent when it refuses, and the message names the path and suggests `on-demand`."
 ```
 
 ```quiz
 id: publish-on-demand-order
 question: "In `--recurse-submodules=on-demand`, which repository is pushed first, and why does it matter?"
 options:
-  - id: a
-    text: "The superproject, so the pin is recorded before the dependency moves."
-  - id: b
-    text: "The submodule, so the recorded commit is already fetchable by the time the pin arrives."
+  - text: "The superproject, so the pin is recorded before the dependency moves."
+  - text: "The submodule, so the recorded commit is already fetchable by the time the pin arrives."
     correct: true
-  - id: c
-    text: "They are pushed at the same time, in one transaction."
-  - id: d
-    text: "Whichever has fewer commits to send."
-explanation: "Dependency first, project second. If the dependency's push fails, the superproject's push does not happen, so there is never a moment when the server holds a pin pointing at a commit nobody can fetch."
+  - text: "They are pushed at the same time, in one transaction."
+  - text: "Whichever has fewer commits to send."
+explain: "Dependency first, project second. If the dependency's push fails, the superproject's push does not happen, so there is never a moment when the server holds a pin pointing at a commit nobody can fetch."
 ```
 
 ```quiz
 id: publish-three-stages
 question: "`git ls-files -u deps/yardlib` prints three lines, all mode `160000`. What are they?"
 options:
-  - id: a
-    text: "Three files inside the submodule that conflict."
-  - id: b
-    text: "The common ancestor's pin, this side's pin and the other side's pin."
+  - text: "Three files inside the submodule that conflict."
+  - text: "The common ancestor's pin, this side's pin and the other side's pin."
     correct: true
-  - id: c
-    text: "Three remotes the submodule could be fetched from."
-  - id: d
-    text: "The submodule's last three commits."
-explanation: "Stages 1, 2 and 3 are base, ours and theirs, exactly as for a conflicted file — except that the content of each stage is a commit id. The conflict is about which id belongs in the tree, and Git will not pick unless one is an ancestor of the other."
+  - text: "Three remotes the submodule could be fetched from."
+  - text: "The submodule's last three commits."
+explain: "Stages 1, 2 and 3 are base, ours and theirs, exactly as for a conflicted file — except that the content of each stage is a commit id. The conflict is about which id belongs in the tree, and Git will not pick unless one is an ancestor of the other."
 ```
 
 ```quiz
 id: publish-resolve-where
 question: "Where is a gitlink conflict resolved?"
 options:
-  - id: a
-    text: "In the superproject, by editing the conflict markers in the file."
-  - id: b
-    text: "In the submodule: get its checkout to a commit that suits both sides, then `git add` the path in the superproject."
+  - text: "In the superproject, by editing the conflict markers in the file."
+  - text: "In the submodule: get its checkout to a commit that suits both sides, then `git add` the path in the superproject."
     correct: true
-  - id: c
-    text: "With `git checkout --theirs deps/yardlib`, which is the only supported resolution."
-  - id: d
-    text: "By deleting the submodule and adding it again."
-explanation: "There are no conflict markers — a gitlink has no text. You decide which commit the path should hold, usually by merging the two sides inside the submodule, and `git add <path>` stages whatever the submodule's HEAD is now. The superproject merge then commits normally."
+  - text: "With `git checkout --theirs deps/yardlib`, which is the only supported resolution."
+  - text: "By deleting the submodule and adding it again."
+explain: "There are no conflict markers — a gitlink has no text. You decide which commit the path should hold, usually by merging the two sides inside the submodule, and `git add <path>` stages whatever the submodule's HEAD is now. The superproject merge then commits normally."
 ```

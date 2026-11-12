@@ -2013,7 +2013,6 @@ practical:
             1.4|1.8|1.4--1.5--1.6--1.7--1.8
             what is left:
             0|0|1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m50/one
         rm -f avail.txt control.txt scripts.txt install.txt
@@ -2174,7 +2173,6 @@ practical:
             16|24
             what is left:
             1|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m50/two
         rm -f uuids.txt keys.txt hashes.txt secrets.txt
@@ -2412,7 +2410,6 @@ practical:
             DETAIL:  Key (n)=(NAME7) already exists.
             what is left:
             1|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m50/three
         rm -f pairs.txt mapindex.txt fold.txt collate.txt
@@ -2700,7 +2697,6 @@ practical:
             1
             ls: cannot access 'ob.sql': No such file or directory
             ls: cannot access 'ob1.db': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m50/four
         rm -f foreign.txt plans.txt trust.txt engines.txt ob.sql ob1.db

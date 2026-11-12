@@ -1,0 +1,539 @@
+id: dns-exam
+title: "[[dns]] exam: DNS"
+intro: |
+  The practical part asks you to give `lab.test` a second mail host, with its reverse name, and close `lab1`'s resolver to the world while its zones stay open; to serve a new zone that only a TSIG key may change; and to have named sign `lab.test` itself and link it to its parent, so that `delv` follows the chain from the lab's root.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-hw-getent
+    question: 'After a change, `dig @10.53.0.3 www.shop.test` gives the new address, and a program on the same machine still connects to the old one. Which command asks the way the program does?'
+    options:
+      - '`dig +trace www.shop.test`'
+      - '`dig @10.53.0.1 www.shop.test`'
+      - text: '`getent hosts www.shop.test`'
+        correct: true
+      - '`dig +norecurse @10.53.0.3 www.shop.test`'
+    explain: '`getent` goes through the C library, `/etc/nsswitch.conf` and the server in `/etc/resolv.conf`, as programs do; every `dig @server` asks the server it names, which is not the resolver the program uses.'
+
+  - id: e-hw-trace
+    question: 'After `www.shop.test` moved, `dig +trace www.shop.test` shows its new address, and clients of the resolver still get the old one. Why?'
+    options:
+      - text: '`+trace` walks from the root itself, without the resolver''s cache; the resolver holds the old answer until its TTL runs out'
+        correct: true
+      - '`+trace` asks the zone''s secondaries, which got the change first'
+      - '`+trace` uses TCP, and the servers answer TCP from a newer copy of the zone'
+      - 'The clients read `/etc/hosts` before DNS'
+    explain: '`dig +trace` shows the servers as they are now, not what a resolver remembers. The resolver keeps an answer for its TTL, which is why a TTL is lowered a day before a change, or the resolvers you run are flushed.'
+
+  - id: e-hw-ncache
+    question: 'A zone''s SOA has `86400` as its last field, and a BIND resolver with its defaults gets `NXDOMAIN` for a name in it. For how long at most does it answer that name with `NXDOMAIN`?'
+    options:
+      - 'One day, the SOA''s last field'
+      - text: 'Three hours: `max-ncache-ttl` is `10800`, and it caps the time the SOA gives'
+        correct: true
+      - 'Until the name is added: the zone''s server tells the resolver'
+      - 'Not at all: a resolver keeps only answers, not a *no*'
+    explain: 'A *no* is cached for the SOA''s TTL or its last field, the lower of the two, and BIND cuts that to `max-ncache-ttl`, three hours by default. Nothing tells a resolver that a name was added.'
+
+  - id: e-hw-norecurse-cmd
+    kind: command
+    question: 'Ask the lab''s root server, `10.53.0.1`, for `www.shop.test` as a resolver walking down would, without asking it to walk for you.'
+    accept:
+      - 'dig +norecurse @10.53.0.1 www.shop.test'
+      - 'dig @10.53.0.1 +norecurse www.shop.test'
+      - 'dig +norec @10.53.0.1 www.shop.test'
+    pattern: '^dig(?=.* \+norec(?:urse)?(?: |$))(?=.* @10\.53\.0\.1(?: |$))(?=.* www\.shop\.test\.?(?: |$))(?: (?:\+norec(?:urse)?|@10\.53\.0\.1|www\.shop\.test\.?|A|a)){3,4}$'
+    explain: '`+norecurse` leaves the `rd` flag off, so the root answers with what it has, a referral to `test.`''s servers; with `rd`, it adds `recursion requested but not available`.'
+
+  - id: e-hw-flush-cmd
+    kind: command
+    question: 'Empty the whole cache of the named you run on this machine.'
+    accept:
+      - 'sudo rndc flush'
+    pattern: '^(?:sudo )?rndc flush$'
+    explain: '`rndc flush` drops every cached answer, and `rndc flushname` or `rndc flushtree` one name or a name and everything under it. `rndc` needs `sudo` to read `rndc.key`.'
+
+  - id: e-rec-mx-target
+    question: 'A zone has `@ IN MX 10 10.200.1.2`. What happens to mail for the domain?'
+    options:
+      - 'Senders deliver to `10.200.1.2`'
+      - 'Senders look up the PTR of `10.200.1.2` and deliver to that name'
+      - text: 'The data is read as a name, not an address: senders look for a host called `10.200.1.2`, find none, and the mail does not arrive'
+        correct: true
+      - '`named-checkzone` refuses the zone: an MX may not hold digits'
+    explain: 'An MX names a host with A or AAAA records of its own, never an address and never a CNAME. `10.200.1.2` is a valid name of four labels, so the zone loads and the mail goes nowhere.'
+
+  - id: e-rec-soa-contact
+    question: 'The SOA of `lab.test` is `ns1.lab.test. hostmaster.lab.test. 2026103101 3600 600 1209600 300`. Who is the zone''s contact?'
+    options:
+      - text: '`hostmaster@lab.test`: the second name, with its first dot read as the `@`'
+        correct: true
+      - '`hostmaster.lab.test@ns1.lab.test`'
+      - 'Nobody: the second name is the zone''s secondary server'
+      - '`ns1@lab.test`'
+    explain: 'The first name is the primary server and the second a mailbox written as a name: the first label is the part before the `@`. A dot inside that part is written `\.`.'
+
+  - id: e-rec-exit
+    question: 'A script runs `dig nothere.lab.test` and tests the exit status. What does it get for a name that does not exist?'
+    options:
+      - '`1`'
+      - '`3`, the code of `NXDOMAIN`'
+      - '`9`'
+      - text: '`0`, as for a name that exists: `dig` got a reply'
+        correct: true
+    explain: '`dig` exits `0` whenever a reply came back, `NXDOMAIN` too, and `9` when none did. A script reads `status:`, or uses `dig +short` and tests for empty output.'
+
+  - id: e-rec-reverse-cmd
+    kind: command
+    question: 'Ask for the name of the address `10.200.2.2`, letting `dig` write the reverse name for you.'
+    accept:
+      - 'dig -x 10.200.2.2'
+      - 'dig +short -x 10.200.2.2'
+    pattern: '^dig(?: \+short)? -x 10\.200\.2\.2(?: \+short)?$'
+    explain: '`-x` turns the address into `2.2.200.10.in-addr.arpa` and asks for its `PTR`; written by hand, the bytes go in reverse order.'
+
+  - id: e-cl-edit-link
+    question: '`/etc/resolv.conf` is a link to `/run/systemd/resolve/stub-resolv.conf`. Someone adds `nameserver 10.53.0.2` to it, and an hour later the line is gone. Why?'
+    options:
+      - 'NetworkManager restores a backup of the file every hour'
+      - text: 'The edit went into resolved''s own file in `/run`, which resolved writes over at its next change; its servers belong in `resolved.conf.d` or the link''s settings'
+        correct: true
+      - '`/run` is emptied every hour'
+      - 'The C library removes servers it cannot reach'
+    explain: 'A write through the link edits resolved''s file. resolved writes it again whenever its links or servers change, and reads none of it back in `stub` mode.'
+
+  - id: e-cl-server-stub
+    question: '`dig www.lab.test` ends with `;; SERVER: 127.0.0.53#53(127.0.0.53) (UDP)`. Which server answered?'
+    options:
+      - 'A DNS server at `127.0.0.53` that knows `lab.test`'
+      - '`lab.test`''s own server, through a NAT on the loopback'
+      - text: 'systemd-resolved''s stub; `resolvectl query` says which link and server it asked'
+        correct: true
+      - 'named, which listens on every `127.x` address'
+    explain: '`127.0.0.53` is resolved, which asks the servers it has for the link. `resolvectl query`, `resolvectl status` and `resolvectl monitor` show where the answer came from.'
+
+  - id: e-cl-netns
+    question: 'A network namespace on a machine running resolved has a `resolv.conf` with `nameserver 127.0.0.53`, and every lookup in it fails. Why?'
+    options:
+      - 'resolved refuses questions from other namespaces'
+      - 'The stub answers only the names in `/etc/hosts`'
+      - 'The stub listens on port `5353` inside namespaces'
+      - text: 'The namespace has a loopback of its own, where nothing listens; it needs the servers in `/run/systemd/resolve/resolv.conf`, at addresses it can reach'
+        correct: true
+    explain: 'Each network namespace, and each container, has its own `lo`. `127.0.0.53` there is not the host''s stub.'
+
+  - id: e-cl-mx-cmd
+    kind: command
+    question: 'Through systemd-resolved, ask for the `MX` records of `lab.test`, with the protocol and the source of the answer.'
+    accept:
+      - 'resolvectl query -t MX lab.test'
+      - 'resolvectl query --type=MX lab.test'
+      - 'resolvectl query lab.test -t MX'
+    pattern: '^resolvectl (?:query (?:(?:-t ?|--type[= ])(?:MX|mx) lab\.test\.?|lab\.test\.? (?:-t ?|--type[= ])(?:MX|mx))|(?:-t ?|--type[= ])(?:MX|mx) query lab\.test\.?)$'
+    explain: '`resolvectl query` prints the records, then `Information acquired via protocol DNS`, whether the data was authenticated, and whether it came from the network or the cache.'
+
+  - id: e-cl-flush-cmd
+    kind: command
+    question: 'Empty systemd-resolved''s cache.'
+    accept:
+      - 'resolvectl flush-caches'
+      - 'sudo resolvectl flush-caches'
+    pattern: '^(?:sudo )?resolvectl flush-caches$'
+    explain: 'The next `resolvectl query` for a name says `Data from: network` again, as resolved has to ask its servers.'
+
+  - id: e-cr-too-quickly
+    question: 'named failed to start after an edit. You fix the file, and `systemctl start named` fails at once, with `named.service: Start request repeated too quickly.` in the journal. What now?'
+    options:
+      - 'Wait a day: systemd counts starts per boot'
+      - text: '`systemctl reset-failed named`, then start it: systemd''s own restarts used up the starts the unit allows'
+        correct: true
+      - 'Edit the unit to remove `Restart=on-failure`'
+      - '`rndc reconfig`, which starts named'
+    explain: 'With `Restart=on-failure`, systemd started the broken named again and again, until `StartLimitBurst`, five starts in ten seconds. `reset-failed` clears the count; `rndc` needs a running named.'
+
+  - id: e-cr-semicolon
+    question: '`named-checkconf bad.conf` prints `bad.conf:3: missing '';'' before ''}''` and `bad.conf:4: missing '';'' before ''}''`. Line 3 is `allow-recursion { localhost; localnets }` and line 4 is `};`. How many mistakes are there?'
+    options:
+      - 'Two, one on each line'
+      - 'One, on line 4'
+      - 'None: `named-checkconf` exits `1` only for warnings'
+      - text: 'One, the missing `;` after `localnets`; the parser, out of step, reports line 4''s `};` as well'
+        correct: true
+    explain: 'A missing `;` is reported where the parser noticed it, at the next word, and a grammar error can drag the following lines with it. Line 4 is right.'
+
+  - id: e-cr-rndc-sudo
+    question: 'As `learner`, `rndc reload` prints `rndc: error: open: /etc/bind/rndc.key: permission denied`. Why?'
+    options:
+      - text: '`rndc` signs its command with the key in `rndc.key`, which only `bind` and `root` may read; run it with `sudo`'
+        correct: true
+      - 'named refuses control commands from users other than `bind`'
+      - 'The control channel is closed until `controls` is added to `named.conf`'
+      - '`rndc reload` is allowed only while named is stopped'
+    explain: 'The file is readable by `bind`, so `rndc` as `learner` cannot sign anything. Ubuntu''s named has a control channel on `127.0.0.1` by default, with that key.'
+
+  - id: e-cr-acl-order
+    question: 'named has `allow-recursion { 10.53.0.0/24; !10.53.0.9; };`. Does a client at `10.53.0.9` get a walk?'
+    options:
+      - 'No: `!10.53.0.9` names it exactly, and an exact entry wins'
+      - text: 'Yes: the first entry that matches decides, and `10.53.0.0/24` comes first'
+        correct: true
+      - 'No: a list with a `!` refuses everything not named in it'
+      - 'named refuses to load a list that names an address twice'
+    explain: 'Entries are tried in order. To refuse `10.53.0.9` and let the rest of the network in, `!10.53.0.9;` goes first.'
+
+  - id: e-cr-querylog-cmd
+    kind: command
+    question: 'Make the running named log every question it gets, without editing its files or restarting it.'
+    accept:
+      - 'sudo rndc querylog on'
+    pattern: '^(?:sudo )?rndc querylog on$'
+    explain: '`querylog yes;` in `options` is read only when named starts, and `rndc querylog` alone turns the log the other way from what it was.'
+
+  - id: e-az-checkzone-warning
+    question: '`named-checkzone lab.test db.try` prints `zone lab.test/IN: lab.test/MX ''mail.lab.test.lab.test'' has no address records (A or AAAA)`, then `loaded serial 2026103101` and `OK`. What is wrong in the file?'
+    options:
+      - 'Nothing: the zone loads, and the warning is about the mail server being down'
+      - '`mail.lab.test` has no A record in the zone'
+      - text: 'The MX names `mail.lab.test` without its final dot, so the origin was added to it'
+        correct: true
+      - 'The zone has two MX records'
+    explain: 'A name without its final dot is relative, wherever it is in a line. The zone loads and the MX points nowhere; the warnings above `OK` are zones that load and answer wrong.'
+
+  - id: e-az-reverse-owner
+    question: 'The zone `200.10.in-addr.arpa` has the line `2.2.200.10.in-addr.arpa IN PTR lab2.lab.test.`. What does `dig -x 10.200.2.2` get?'
+    options:
+      - '`lab2.lab.test.`'
+      - text: 'No such name: the owner, without its dot, is `2.2.200.10.in-addr.arpa.200.10.in-addr.arpa.`'
+        correct: true
+      - '`lab2.lab.test.200.10.in-addr.arpa.`'
+      - '`named-checkzone` refuses the zone'
+    explain: 'The owner is relative like any other name. Write `2.2`, or the whole name with its final dot; the data, with its dot, is right.'
+
+  - id: e-az-glue
+    question: '`named-checkzone lab.test db.try` prints `zone lab.test/IN: NS ''ns1.lab.test'' has no address records (A or AAAA)` and `not loaded due to errors.` What does the zone lack?'
+    options:
+      - 'A PTR record for `ns1`'
+      - 'A secondary server'
+      - 'An `A` record for the zone''s own name'
+      - text: 'An address for `ns1.lab.test`: a server named in the zone''s NS, inside the zone, needs its A or AAAA there'
+        correct: true
+    explain: 'named refuses a zone whose own name server, inside it, has no address in it, and the parent needs that address as glue too. An MX target without one only gets a warning.'
+
+  - id: e-az-leading-space
+    question: 'In a zone file, the line after `lab2 IN A 10.200.2.2` was meant to be `web IN A 10.200.2.8`, and starts with a space by mistake. What does named make of it?'
+    options:
+      - 'The leading space is ignored, and `web.lab.test` gets its address'
+      - text: 'The line takes the owner of the one before, `lab2`, and `web` is read where the class or type should be: an error, or a record for the wrong name'
+        correct: true
+      - 'The line is a comment'
+      - 'It becomes `web` at the zone''s own name'
+    explain: 'A line that starts with white space has no owner of its own and uses the last one written, which is how lines under the SOA belong to `@`.'
+
+  - id: e-az-checkzone-cmd
+    kind: command
+    question: 'Check the file `/etc/bind/db.lab.test` as the zone `lab.test`, before named loads it.'
+    accept:
+      - 'named-checkzone lab.test /etc/bind/db.lab.test'
+    pattern: '^(?:sudo )?named-checkzone(?: -q)? lab\.test\.? /etc/bind/db\.lab\.test$'
+    explain: 'The zone''s name comes first, as it is the origin added to every relative name; then the file. `OK` and exit `0` mean it loads, and the lines above `OK` still matter.'
+
+  - id: e-sz-ixfr-etc
+    question: 'A zone in `/etc/bind/db.lab.test` has `ixfr-from-differences yes;`, and its secondaries still get the whole zone after each change. The journal says `create: permission denied`. Why?'
+    options:
+      - 'The secondaries have no journal of their own'
+      - 'IXFR needs a TSIG key'
+      - text: 'named, as `bind`, cannot write the zone''s journal in `/etc/bind`, so it has no differences to send; zones named writes to go in `/var/lib/bind`'
+        correct: true
+      - '`ixfr-from-differences` works only for dynamic zones'
+    explain: 'With no journal, a primary answers an IXFR with the whole zone. `/var/lib/bind` belongs to the group `bind`, which may write there.'
+
+  - id: e-sz-serial-ahead
+    question: 'A slip of one digit set `lab.test`''s serial to `2026113104`, a month ahead, and every secondary copied it. How is the serial brought back to `2026103104`?'
+    options:
+      - 'Write `2026103104` and reload: the secondaries see a new serial and copy it'
+      - text: 'Write `4173596751`, the bad serial plus `2147483647`, and wait until every secondary has it, then write `2026103104`; or `rndc retransfer lab.test` on each secondary you run'
+        correct: true
+      - 'Lower it one step a day, so the secondaries follow'
+      - '`rndc reload -force lab.test` on the primary'
+    explain: 'Serials compare in a circle, RFC 1982: a lower number looks older, and the secondaries keep their copy. One jump of up to half the circle wraps it past zero, and the next serial is then higher.'
+
+  - id: e-sz-allow-transfer
+    question: 'A zone has `allow-transfer { 10.200.2.2; };` and no other `allow-` option. Who may ask it for `www.lab.test`?'
+    options:
+      - 'Only `10.200.2.2`'
+      - 'Only `10.200.2.2` and the server itself'
+      - 'Nobody until `allow-query` is set'
+      - text: 'Anyone `allow-query` lets in, every client by default: `allow-transfer` covers only transfers'
+        correct: true
+    explain: '`allow-transfer` decides who gets the whole zone; who may query it is `allow-query`. Neither is a firewall for the rest.'
+
+  - id: e-sz-axfr-cmd
+    kind: command
+    question: 'Ask `10.200.1.2` for a whole copy of the zone `lab.test`, as a secondary would.'
+    accept:
+      - 'dig @10.200.1.2 lab.test AXFR'
+      - 'dig @10.200.1.2 AXFR lab.test'
+      - 'dig axfr @10.200.1.2 lab.test'
+    pattern: '^dig(?=.* @10\.200\.1\.2(?: |$))(?=.* lab\.test\.?(?: |$))(?=.* (?:AXFR|axfr)(?: |$))(?: (?:@10\.200\.1\.2|lab\.test\.?|AXFR|axfr|-t (?:AXFR|axfr))){3}$'
+    explain: 'AXFR is the whole zone, over TCP, from SOA to SOA. A refused one ends with `; Transfer failed.`'
+
+  - id: e-sz-nssearch-cmd
+    kind: command
+    question: 'Print the SOA of `lab.test` as each of its name servers has it, to compare their serials.'
+    accept:
+      - 'dig +nssearch lab.test'
+    pattern: '^dig (?:\+nssearch lab\.test\.?|lab\.test\.? \+nssearch)$'
+    explain: '`+nssearch` asks every server in the zone''s NS records for its SOA, one line each with the server''s address. Raise a serial from the highest one shown.'
+
+  - id: e-dv-etc-bind
+    question: '`nsupdate` adds a record to `lab.test`, whose file is `/etc/bind/db.lab.test` and whose statement has an `update-policy`. The update fails with `SERVFAIL`. What does the journal say, and what is the fix?'
+    options:
+      - text: '`create: permission denied`: named cannot make the zone''s `.jnl` in `/etc/bind`; the zone goes in `/var/lib/bind`'
+        correct: true
+      - '`update denied`: the key is wrong'
+      - '`zone is frozen`: `rndc thaw lab.test`'
+      - '`not authoritative`: the zone needs `type primary`'
+    explain: 'Every update is written to the journal before it is answered. A key that is not allowed gets `REFUSED`, not `SERVFAIL`.'
+
+  - id: e-dv-localnets
+    question: 'On `lab1`, which has `10.200.1.2` and the world-side `10.53.0.254`, an inside view has `match-clients { localnets; };`. Who lands in it?'
+    options:
+      - 'Only clients on `lab1` itself'
+      - 'Only the lab''s network, `10.200.1.0/24`'
+      - text: 'Every network `lab1` has an address on, the world''s `10.53.0.0/24` too'
+        correct: true
+      - 'Nobody: `localnets` is allowed only in `allow-` options'
+    explain: '`localnets` is every network the machine is on, outside ones included. Name the inside networks.'
+
+  - id: e-dv-views-zones
+    question: 'After two `view` blocks are added to named.conf, `named-checkconf` says `when using ''view'' statements, all zones must be in views`. Which zones does it mean?'
+    options:
+      - 'Only the zones of type `forward`'
+      - text: 'Every zone left outside the views, Ubuntu''s `named.conf.default-zones` too: they go into the views that need them'
+        correct: true
+      - 'The root hints, which may not be in a view'
+      - 'Zones that two views both have'
+    explain: 'Once there are views, every zone belongs to one. The default zones, `localhost` and the reverse ones, go into each view that resolves.'
+
+  - id: e-dv-forward-cached
+    question: 'A resolver had answered `NXDOMAIN` for `git.corp.test`. A `forward` zone for `corp.test` is added and loaded, and clients still get `NXDOMAIN`. Why, and what is the fix?'
+    options:
+      - 'A forward zone works only after a restart'
+      - 'Forwarding needs `forward only;`'
+      - 'The forwarder must be listed in `allow-recursion`'
+      - text: 'The *no* from before is cached until it expires; `rndc flushtree corp.test`'
+        correct: true
+    explain: 'The cache answers before any zone is looked at again. `flushtree` drops `corp.test` and every cached name under it.'
+
+  - id: e-dv-freeze-cmd
+    kind: command
+    question: 'Before editing the file of the dynamic zone `lab.test` by hand, make named write its journal into the file and stop taking updates for it.'
+    accept:
+      - 'sudo rndc freeze lab.test'
+    pattern: '^(?:sudo )?rndc freeze lab\.test\.?$'
+    explain: 'The newest changes are in the journal until named writes them out. After the edit, raise the serial and `rndc thaw lab.test`.'
+
+  - id: e-ds-own-server
+    question: '`dig +dnssec @10.200.1.2 www.lab.test`, asked of the signed zone''s own server, shows the RRSIGs and `flags: qr aa rd`, with no `ad`. Is the zone''s signing broken?'
+    options:
+      - 'Yes: a signed zone''s answers always carry `ad`'
+      - 'Yes: `ad` is missing because the DS is wrong'
+      - text: 'Not from this: the server answers from its own copy with `aa` and does not check it; `delv` or a validating resolver elsewhere says whether the chain holds'
+        correct: true
+      - 'No: `ad` appears only over TCP'
+    explain: '`ad` is a validating resolver''s word that it checked the chain. A zone''s own server vouches for its data with `aa` instead.'
+
+  - id: e-ds-new-ds
+    question: 'A DS for `lab.test` was just added to `test.`, and `delv -a lab.anchor www.lab.test` through the lab''s resolver still says `; unsigned answer`. What is the likely cause?'
+    options:
+      - text: 'The resolver cached `test.`''s signed proof that `lab.test` had no DS, and uses it until its TTL runs out; `rndc flushtree lab.test` drops it'
+        correct: true
+      - 'A DS works only a day after the zone was signed'
+      - '`delv` reads the DS from `lab.anchor`'
+      - 'The DS is of the ZSK'
+    explain: 'With `synth-from-dnssec`, a resolver answers from the NSEC it holds. A DS of the wrong key would make the answer bogus, `no valid signature found` with no answer, not *unsigned*.'
+
+  - id: e-ds-delv-broken
+    question: 'In the lab, `delv lab2.lab.test` ends with `;; resolution failed: broken trust chain`. What is the likely cause?'
+    options:
+      - '`lab.test` is not signed'
+      - 'The resolver at `127.0.0.1` does not validate'
+      - 'Every signature in the lab has expired'
+      - text: '`delv` trusts the internet''s root key, built into BIND, and the lab''s root is signed with another; give it the lab''s with `-a`'
+        correct: true
+    explain: 'The chain breaks at the top, `./DNSKEY`, before `lab.test` is reached. An unsigned `lab.test` under a trusted root would be `; unsigned answer`, not a failure.'
+
+  - id: e-ds-ds-hidden
+    question: '`rndc dnssec -status lab.test`, for a zone under `dnssec-policy default`, shows `- ds: hidden` for its key. What does that mean?'
+    options:
+      - 'The key''s private half is hidden from other users'
+      - text: 'named does not count on a DS for the key at the parent yet: nobody told it with `rndc dnssec -checkds published`, and it has not found one at the parent''s servers'
+        correct: true
+      - 'The DS has been published and has reached every cache'
+      - 'The key signs nothing yet'
+    explain: 'Each part of a key moves from `hidden` through `rumoured` to `omnipresent`. A rollover of the key waits for the DS states, so named must know when the parent has the DS.'
+
+  - id: e-ds-delv-cmd
+    kind: command
+    question: 'Check the chain of trust of `www.lab.test` with `delv`, trusting the lab''s root key in the file `lab.anchor` in this directory instead of the internet''s.'
+    accept:
+      - 'delv -a lab.anchor www.lab.test'
+    pattern: '^delv(?=.* -a ?(?:\./)?lab\.anchor(?: |$))(?=.* www\.lab\.test\.?(?: |$))(?: (?:-a ?(?:\./)?lab\.anchor|www\.lab\.test\.?|A|a)){2,3}$'
+    explain: '`-a` reads a `trust-anchors` statement from the file. `; fully validated` is the chain checked from that key down.'
+
+  - id: e-ds-dsfromkey-cmd
+    kind: command
+    question: 'Print the DS record of `lab.test` for its parent, from the signed zone file `db.lab.test.signed` in this directory.'
+    accept:
+      - 'dnssec-dsfromkey -f db.lab.test.signed lab.test'
+    pattern: '^(?:sudo )?dnssec-dsfromkey(?: -2)? -f (?:\./)?db\.lab\.test\.signed lab\.test\.?$'
+    explain: '`-f` reads the DNSKEY records from a zone file and makes a DS for the key with flags `257`, the KSK, not the ZSK.'
+
+practical:
+  tasks:
+    - id: p-mail
+      title: A second mail host
+      goal: |
+        On `lab1`, give `lab.test` a backup mail host: `mx2.lab.test`, `A` `10.200.1.26`, in an `MX` record with preference `20`, after `mail.lab.test`'s `10`. Its address must give its name back, from the reverse zone `200.10.in-addr.arpa`. Raise both zones' serials and have named load them. Then close named's resolver to the world: it still answers everyone for its own zones, but walks for other names, and answers from its cache, only for `lab1` itself.
+      hints:
+        - 'The zone files are `/etc/bind/db.lab.test` and `/etc/bind/db.10.200`; `named-checkzone` before `rndc reload`.'
+        - 'In the reverse zone, an owner without its final dot gets `200.10.in-addr.arpa` added.'
+        - '`allow-recursion` goes in `options`, in `/etc/bind/named.conf.options`, and `allow-query-cache` follows it when only it is set. `ip netns exec world dig @10.53.0.254 ...` asks as the world.'
+      folder: /home/learner/lab/exam-mail
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-mail
+        lab run '/usr/local/lib/lab/dns-lab zones' > /dev/null 2>&1
+      checks:
+        - name: lab.test has mx2 at 10.200.1.26, as its second MX
+          run: |
+            lab run 'for i in $(seq 30); do dig +short @10.200.1.2 mx2.lab.test | grep -q . && break; sleep 0.2; done; dig +short @10.200.1.2 lab.test MX | sort -n; dig +short @10.200.1.2 mx2.lab.test'
+          expect: |
+            10 mail.lab.test.
+            20 mx2.lab.test.
+            10.200.1.26
+        - name: 10.200.1.26 is mx2.lab.test
+          run: |
+            lab run 'for i in $(seq 30); do dig +short @10.200.1.2 -x 10.200.1.26 | grep -q . && break; sleep 0.2; done; dig +short @10.200.1.2 -x 10.200.1.26'
+          expect: "mx2.lab.test."
+        - name: both serials are raised
+          run: |
+            lab run 'for z in lab.test 200.10.in-addr.arpa; do s=$(dig +short @10.200.1.2 $z SOA | cut -d " " -f 3); if [ "${s:-0}" -gt 2026103101 ]; then echo "$z raised"; else echo "$z ${s:-none}"; fi; done'
+          expect: |
+            lab.test raised
+            200.10.in-addr.arpa raised
+        - name: the world gets lab1's zones but no walks, and lab1 still gets them
+          run: |
+            lab run 'ip netns exec world dig @10.53.0.254 www.shop.test | grep -o "status: [A-Z]*"; ip netns exec world dig +short @10.53.0.254 lab2.lab.test; ip netns exec world dig +short @10.53.0.254 -x 10.200.2.2; dig +short @127.0.0.1 www.shop.test | tail -n 1'
+          expect: |
+            status: REFUSED
+            10.200.2.2
+            lab2.lab.test.
+            10.53.0.80
+        - name: lab2 gets mx2 from lab1, but no walks
+          node: 2
+          timeout: 180
+          run: |
+            lab run 'for i in $(seq 30); do dig +short +tries=2 +timeout=3 @10.200.1.2 mx2.lab.test | grep -q . && break; sleep 0.2; done; dig +short @10.200.1.2 mx2.lab.test; dig @10.200.1.2 www.shop.test | grep -o "status: [A-Z]*"'
+          expect: |
+            10.200.1.26
+            status: REFUSED
+      solution: |
+        cd ~/lab/exam-mail
+        lab run "sed -i -e 's/2026103101 ; serial/2026103102 ; serial/' -e '\$a @ IN MX 20 mx2' -e '\$a mx2 IN A 10.200.1.26' /etc/bind/db.lab.test"
+        lab run "sed -i -e 's/2026103101 3600/2026103102 3600/' -e '\$a 26.1 IN PTR mx2.lab.test.' /etc/bind/db.10.200"
+        lab run "sed -i 's|directory \"/var/cache/bind\";|& allow-recursion { localhost; };|' /etc/bind/named.conf.options"
+        lab run "named-checkzone -q lab.test /etc/bind/db.lab.test && named-checkzone -q 200.10.in-addr.arpa /etc/bind/db.10.200 && named-checkconf && rndc reload"
+
+    - id: p-office
+      title: The office zone
+      goal: |
+        On `lab1`, serve a new zone, `office.test`, from the file `/var/lib/bind/db.office.test`: its SOA, one NS, `ns1.lab.test.`, and `printer.office.test`, `A` `10.200.1.40`. Make a TSIG key called `office-upd` with `tsig-keygen`, in `/etc/bind/office-upd.key`, which only `root` and the group `bind` may read. Updates signed with it may add and delete `A` and `TXT` records anywhere in the zone, and nothing else; unsigned updates are refused. Then add `scanner.office.test`, `A` `10.200.1.41`, with `nsupdate`.
+      hints:
+        - 'A zone file needs `$TTL`, an SOA and the NS; the zone statement goes in `/etc/bind/named.conf.local`, and the key file is `include`d there.'
+        - '`update-policy { grant KEY RULE TYPES; };`: the rule `zonesub` takes every name in the zone.'
+        - '`nsupdate -k FILE` signs with the key in FILE, and `server 10.200.1.2` sends the update there.'
+      folder: /home/learner/lab/exam-office
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-office
+        lab run '/usr/local/lib/lab/dns-lab zones' > /dev/null 2>&1
+      checks:
+        - name: printer and scanner have their addresses
+          run: |
+            lab run 'dig +short @10.200.1.2 printer.office.test; dig +short @10.200.1.2 scanner.office.test'
+          expect: |
+            10.200.1.40
+            10.200.1.41
+        - name: the key may add and delete an A record, and not add an MX
+          run: |
+            lab run 'k=/etc/bind/office-upd.key; printf "%s\n" "server 10.200.1.2" "update add check.office.test. 60 IN A 10.200.1.199" send | nsupdate -k $k && dig +short @10.200.1.2 check.office.test && printf "%s\n" "server 10.200.1.2" "update delete check.office.test. A" send | nsupdate -k $k && dig +short @10.200.1.2 check.office.test | wc -l; printf "%s\n" "server 10.200.1.2" "update add check.office.test. 60 IN MX 10 mail.lab.test." send | nsupdate -k $k 2>&1'
+          expect: |
+            10.200.1.199
+            0
+            update failed: REFUSED
+        - name: an unsigned update is refused
+          run: |
+            lab run 'dig +short @10.200.1.2 office.test SOA | grep -q . && printf "%s\n" "server 10.200.1.2" "update add check.office.test. 60 IN A 10.200.1.199" send | nsupdate 2>&1'
+          expect: "update failed: REFUSED"
+        - name: the key file is office-upd's, private to bind, and the zone keeps its journal in /var/lib/bind
+          run: |
+            lab run 'f=/etc/bind/office-upd.key; grep -c "^key \"office-upd\"" $f; stat -c %G $f; echo $(( $(stat -c %a $f) % 10 )); ls /var/lib/bind/db.office.test.jnl'
+          expect: |
+            1
+            bind
+            0
+            /var/lib/bind/db.office.test.jnl
+      solution: |
+        cd ~/lab/exam-office
+        lab run "tsig-keygen office-upd | install -m 640 -g bind /dev/stdin /etc/bind/office-upd.key"
+        lab run "printf '%s\n' '\$TTL 3600' '@ IN SOA ns1.lab.test. hostmaster.lab.test. 2026103101 3600 600 1209600 300' '  IN NS ns1.lab.test.' 'printer IN A 10.200.1.40' > /var/lib/bind/db.office.test"
+        lab run "printf '%s\n' 'include \"/etc/bind/office-upd.key\";' 'zone \"office.test\" {' '    type primary;' '    file \"/var/lib/bind/db.office.test\";' '    update-policy { grant office-upd zonesub A TXT; };' '};' >> /etc/bind/named.conf.local"
+        lab run "named-checkconf -z > /dev/null && rndc reconfig"
+        lab run "sleep 1; printf '%s\n' 'server 10.200.1.2' 'update add scanner.office.test. 3600 IN A 10.200.1.41' send | nsupdate -k /etc/bind/office-upd.key"
+
+    - id: p-signed
+      title: lab.test signs itself
+      goal: |
+        On `lab1`, have named sign `lab.test` itself, under the policy `default`: the zone's unsigned file moves to `/var/lib/bind/db.lab.test`, and named keeps the keys in `/var/lib/bind/keys`. Link the zone to its parent: put its DS into the world's `test.` zone, `/etc/world/db.test`, sign that zone again with its key in `/etc/world/keys`, and restart the unit `world`. With the lab's root key as the trust anchor, `delv` must fully validate `www.lab.test`. And named must answer no one with its version.
+      hints:
+        - '`dnssec-policy default;` and `key-directory` go in the zone''s statement; named makes the key, and `rndc dnssec -status lab.test` shows it.'
+        - '`dnssec-dsfromkey -f - lab.test` reads the DNSKEY records from its input, for example from `dig @10.200.1.2 lab.test DNSKEY`. The world''s zones are signed with `dnssec-signzone -S -z`, into `db.test.signed`.'
+        - 'The lab''s root key is in `/etc/bind/named.conf.root-hints`, for `delv -a`, and `rndc flushtree lab.test` drops a proof of no DS the resolver may hold.'
+      folder: /home/learner/lab/exam-signed
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-signed
+        lab run '/usr/local/lib/lab/dns-lab zones' > /dev/null 2>&1
+      checks:
+        - name: named signs lab.test under the policy default
+          run: |
+            lab run 'rndc dnssec -status lab.test 2>&1 | head -n 1; rndc zonestatus lab.test | grep -E "^(secure|inline signing):"'
+          expect: |
+            dnssec-policy: default
+            secure: yes
+            inline signing: yes
+        - name: the zone's file in /var/lib/bind is unsigned, and its key is in /var/lib/bind/keys
+          run: |
+            lab run 'grep -c RRSIG /var/lib/bind/db.lab.test; ls /var/lib/bind/keys | grep -c "^Klab\.test\.+013+[0-9]*\.private$"'
+          expect: |
+            0
+            1
+        - name: delv fully validates www.lab.test
+          run: |
+            lab run 'sed -n "/trust-anchors/,/^};/p" /etc/bind/named.conf.root-hints > /run/check.anchor; rndc flushtree lab.test; delv -a /run/check.anchor www.lab.test 2>&1 | head -n 1'
+          expect: "; fully validated"
+        - name: version.bind gets no answer
+          run: |
+            lab run 'dig @10.200.1.2 CH TXT version.bind | grep -o "ANSWER: [0-9]*"'
+          expect: "ANSWER: 0"
+      solution: |
+        cd ~/lab/exam-signed
+        lab run "mv /etc/bind/db.lab.test /var/lib/bind/ && install -d -o bind -g bind /var/lib/bind/keys"
+        lab run "sed -i 's|file \"/etc/bind/db.lab.test\";|file \"/var/lib/bind/db.lab.test\"; dnssec-policy default; key-directory \"/var/lib/bind/keys\";|' /etc/bind/named.conf.local"
+        lab run "sed -i 's|directory \"/var/cache/bind\";|& version none;|' /etc/bind/named.conf.options"
+        lab run "named-checkconf && rndc reload && sleep 3"
+        lab run "dig @10.200.1.2 lab.test DNSKEY | dnssec-dsfromkey -f - lab.test >> /etc/world/db.test"
+        lab run "cd /etc/world && dnssec-signzone -q -K keys -S -z -o test -f db.test.signed db.test && systemctl restart world"

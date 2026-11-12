@@ -897,7 +897,7 @@ question: A pg_recvlogical has written six lines into its output file and is the
 options:
   - text: Exactly where it was before the stream started, if no status message had been sent
     correct: true
-    explain: The lesson measured it. With the status interval set to an hour, the only status message sent was the one at startup, for 0/0, and the interrupt sent nothing. The slot was byte for byte where it had been, with two transactions already in the file.
+    why: The lesson measured it. With the status interval set to an hour, the only status message sent was the one at startup, for 0/0, and the interrupt sent nothing. The slot was byte for byte where it had been, with two transactions already in the file.
   - text: At the position of the last change written to the file
     why: Writing to the file tells the server nothing. The server only knows what a status message tells it.
   - text: At the position of the last change, because the program flushes on exit
@@ -912,7 +912,7 @@ question: pg_recvlogical is running with --fsync-interval 3600 and --status-inte
 options:
   - text: The server advances a slot from the flush position, and the flush position is still 0/0
     correct: true
-    explain: That is the measurement in the lesson. The program spoke every second for twelve seconds and the slot did not move, because what it was reporting as flushed was nothing. The write position is information, the flush position is the promise.
+    why: That is the measurement in the lesson. The program spoke every second for twelve seconds and the slot did not move, because what it was reporting as flushed was nothing. The write position is information, the flush position is the promise.
   - text: Because the status interval has to be lower than the fsync interval
     why: It was lower. One second against an hour. The order of the two numbers is not the problem.
   - text: Because a slot only moves when the program exits
@@ -927,7 +927,7 @@ question: What does reaching the position given to --endpos do to the slot?
 options:
   - text: It flushes and confirms exactly that position, whatever the two intervals are set to
     correct: true
-    explain: The first stream in the lesson used the default intervals, ran for well under a second, and left the slot's confirmed flush position equal to the position given, which was then checked with an equality test.
+    why: The first stream in the lesson used the default intervals, ran for well under a second, and left the slot's confirmed flush position equal to the position given, which was then checked with an equality test.
   - text: It leaves the slot where the last status message left it
     why: The run was far shorter than the ten second default, so no status message on a timer could have been sent, and the position was still exact.
   - text: It confirms the position of the last transaction handed over, which may be earlier
@@ -942,7 +942,7 @@ question: A consumer was stopped and restarted, and its output file now holds a 
 options:
   - text: Nothing in the program. The consumer has to tolerate a repeat, or record what it has applied itself
     correct: true
-    explain: The window can be made smaller with the two intervals but it cannot be closed. The lesson's SQLite section is the reason, because the only arrangement that avoids the choice is one where the position and the output are written in the same transaction, and a slot is not in your transaction.
+    why: The window can be made smaller with the two intervals but it cannot be closed. The lesson's SQLite section is the reason, because the only arrangement that avoids the choice is one where the position and the output are written in the same transaction, and a slot is not in your transaction.
   - text: Pass a flag to make the program truncate its output file on start
     why: There is no such flag and there should not be, since truncating would throw away changes that were confirmed.
   - text: Use --startpos to resume from the last line in the file
@@ -957,7 +957,7 @@ question: pg_recvlogical is started with --startpos set to a position the slot p
 options:
   - text: The server forwards the request to the slot's own position and streams from there, and writes a line saying it did
     correct: true
-    explain: Two such requests were made in the lesson, one from the slot's recent position and one from 0/1000000, and both returned nothing. The server log holds a line for each, saying the position has already been streamed and naming where it forwarded to.
+    why: Two such requests were made in the lesson, one from the slot's recent position and one from 0/1000000, and both returned nothing. The server log holds a line for each, saying the position has already been streamed and naming where it forwarded to.
   - text: The stream starts at the position given and replays everything after it
     why: Both attempts returned nothing at all, although the log behind the slot was still being held.
   - text: The program refuses to start and names the slot's minimum position
@@ -972,7 +972,7 @@ question: A consumer looks stuck, so somebody starts a second pg_recvlogical aga
 options:
   - text: That the replication slot is active for a process id
     correct: true
-    explain: It is the same refusal a second subscriber gets, and the lesson produced it deliberately while the first stream was running. A slot is one position and has one reader.
+    why: It is the same refusal a second subscriber gets, and the lesson produced it deliberately while the first stream was running. A slot is one position and has one reader.
   - text: Both stream, and each gets every change
     why: That would need two positions. A copy of the slot, as the last lesson showed, is how you get a second cursor.
   - text: The second one waits until the first disconnects
@@ -987,7 +987,7 @@ question: What does the server log line about a stream starting say that the cat
 options:
   - text: Two positions, the commit boundary changes will be sent after and the earlier position reading starts from
     correct: true
-    explain: The detail line gives both. They differ because a transaction that committed after the boundary may have started before it, so its records have to be read from earlier in the log to produce its changes.
+    why: The detail line gives both. They differ because a transaction that committed after the boundary may have started before it, so its records have to be read from earlier in the log to produce its changes.
   - text: The name of the output plugin the slot was created with
     why: That is in the catalog, in the plugin column.
   - text: How many changes the stream is about to hand over
@@ -1002,7 +1002,7 @@ question: What does a MySQL source remember about a client reading its binary lo
 options:
   - text: Nothing. There is no slot and no recorded position, and the same range reads the same twice
     correct: true
-    explain: The lesson read one range twice and got the same checksum both times, and the view that would hold a reader's configuration had no rows at all. The position belongs to the reader.
+    why: The lesson read one range twice and got the same checksum both times, and the view that would hold a reader's configuration had no rows at all. The position belongs to the reader.
   - text: A position per reader, in a table in the mysql schema
     why: A replica keeps its own position in a table on the replica. A source keeps nothing.
   - text: A slot, created automatically when the reader connects
@@ -1017,7 +1017,7 @@ question: A script consumes a change log by writing its output and then recordin
 options:
   - text: The first repeats work and the second loses it
     correct: true
-    explain: The lesson ran both halves against the same SQLite change log. The output half on its own produced the row for id 4 twice. The position half on its own meant the row for id 5 never arrived and never would.
+    why: The lesson ran both halves against the same SQLite change log. The output half on its own produced the row for id 4 twice. The position half on its own meant the row for id 5 never arrived and never would.
   - text: Both repeat work, because neither recorded the position
     why: The second one did record it, before writing anything, which is exactly why the change it never wrote is now unreachable.
   - text: Both lose work, because a crash between two steps always loses the step that did not run
@@ -1030,7 +1030,6 @@ options:
 id: rv-stream
 title: A slot and a stream, without SQL
 folder: /home/learner/lab/rv-stream
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-stream
   rm -f /home/learner/lab/rv-stream/slot.txt /home/learner/lab/rv-stream/changes.txt /home/learner/lab/rv-stream/flushed.txt /home/learner/lab/rv-stream/nofile.txt
@@ -1100,7 +1099,6 @@ checks:
 id: rv-twice
 title: A stream that was stopped, and the change that came twice
 folder: /home/learner/lab/rv-twice
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-twice
   rm -f /home/learner/lab/rv-twice/before.txt /home/learner/lab/rv-twice/unmoved.txt /home/learner/lab/rv-twice/after.txt /home/learner/lab/rv-twice/count.txt
@@ -1183,7 +1181,6 @@ checks:
 id: rv-start
 title: One reader, and no going back
 folder: /home/learner/lab/rv-start
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rv-start
   rm -f /home/learner/lab/rv-start/active.txt /home/learner/lab/rv-start/forwarded.txt /home/learner/lab/rv-start/option.txt /home/learner/lab/rv-start/gone.txt

@@ -1,0 +1,504 @@
+id: email-exam
+title: "[[email]] exam: Email"
+intro: |
+  The practical part asks you to make lab1's Postfix deliver to Maildirs, with two aliases; to give a user a Sieve script that files list mail and copies the boss's mail to a colleague; and to serve IMAP alone, over TLS with the lab's certificate, to a user whose password you set.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-em-msa
+    question: 'Which part of a mail system is the MSA?'
+    options:
+      - text: 'The server that takes a user''s new mail from their client, on the submission port, after a login'
+        correct: true
+      - 'The client the user reads and writes mail in'
+      - 'The program that writes a message into the recipient''s mailbox'
+      - 'The server that takes mail from other servers on port 25'
+    explain: 'The MUA is the client, the MSA takes its mail on 587 or 465, MTAs pass it between servers on port 25, and the MDA stores it. Postfix is often both the MSA and the MTA.'
+
+  - id: e-em-mx-cmd
+    kind: command
+    question: 'Show the MX records of the domain `south.test`.'
+    accept:
+      - 'dig south.test MX'
+    pattern: '^(?:dig (?:\+short )?(?:south\.test (?:MX|mx)|(?:MX|mx) south\.test|-t (?:MX|mx) south\.test)(?: \+short)?|host -t (?:MX|mx) south\.test)$'
+    explain: 'Each MX record has a preference and a host; senders try the lowest number first. `+short` prints the answers alone.'
+
+  - id: e-em-envelope-rcpt
+    question: 'A message''s `To:` header is `alex@south.test`, and the client sent `RCPT TO:<sam@south.test>`. Who does the server deliver it to?'
+    options:
+      - text: '`sam@south.test`, the envelope recipient'
+        correct: true
+      - '`alex@south.test`, from the header'
+      - 'Both'
+      - 'Neither, since they differ'
+    explain: 'Servers deliver by the envelope, `MAIL FROM` and `RCPT TO`. The headers are part of the message, for the reader; `Bcc` works because the envelope has addresses the headers do not.'
+
+  - id: e-em-bounce
+    question: 'A message cannot be delivered, and the server sends a bounce. Where does it go?'
+    options:
+      - text: 'To the envelope sender, from `MAIL FROM`, which the mailbox shows as `Return-Path:`'
+        correct: true
+      - 'To the address in the `From:` header'
+      - 'To the address in `Reply-To:`'
+      - 'To the postmaster of the sending domain'
+    explain: 'A bounce goes to the envelope sender, and is itself sent with an empty `MAIL FROM:<>`, so that a bounce is never bounced.'
+
+  - id: e-em-550
+    question: 'A Postfix delivering a message gets `550 5.1.1 <nosuch@south.test>: Recipient address rejected` after `RCPT TO`. What does it do?'
+    options:
+      - text: 'Gives up on that recipient and sends the sender a bounce'
+        correct: true
+      - 'Keeps it in the queue and tries again later'
+      - 'Tries the next MX host'
+      - 'Delivers it to the postmaster of `south.test`'
+    explain: 'A `5xx` is permanent and a `4xx` temporary. Only temporary failures stay in the queue to be tried again.'
+
+  - id: e-em-ehlo
+    question: 'What does a server''s answer to `EHLO` have that its answer to `HELO` does not?'
+    options:
+      - text: 'The SMTP extensions it supports, such as `SIZE`, `STARTTLS` and `8BITMIME`, one per line'
+        correct: true
+      - 'The recipients it takes mail for'
+      - 'Its certificate'
+      - 'Its MX records'
+    explain: '`HELO` is the old greeting and gets one line. `EHLO` asks for extended SMTP, and the client uses only what the answer lists.'
+
+  - id: e-em-received-top
+    question: 'Which `Received:` line in a message did the last server it passed through add?'
+    options:
+      - text: 'The top one, since each server adds its line above the others'
+        correct: true
+      - 'The bottom one'
+      - 'The one with the latest time, wherever it is'
+      - 'None; the last server adds `Delivered-To:` instead'
+    explain: 'The lines read from the bottom up, from the first server to the last. Only the lines added by servers you trust can be believed; the rest may be forged.'
+
+  - id: e-em-data-end
+    question: 'How does an SMTP client end a message after `DATA`?'
+    options:
+      - text: 'With a line holding a single dot'
+        correct: true
+      - 'With `QUIT`'
+      - 'With an empty line'
+      - 'With `END DATA`'
+    explain: 'The server answers the dot with `250` and a queue ID. A line of the message that starts with a dot is sent with a second dot, which the server removes.'
+
+  - id: e-pf-bv-cmd
+    kind: command
+    question: 'Without sending anything, have Postfix mail you a report of where mail for `team@north.test` would be delivered.'
+    accept:
+      - 'sendmail -bv team@north.test'
+    pattern: '^(?:sudo )?(?:/usr/sbin/)?sendmail -bv team@north\.test$'
+    explain: '`-bv` checks the address as Postfix would deliver it, aliases and forwards expanded, and mails the report to the sender.'
+
+  - id: e-pf-master-cf
+    question: 'Which file lists Postfix''s services, such as `smtpd` on port 25, with options for each?'
+    options:
+      - text: '`/etc/postfix/master.cf`'
+        correct: true
+      - '`/etc/postfix/main.cf`'
+      - '`/etc/services`'
+      - '`/var/spool/postfix/pid/master.pid`'
+    explain: '`master.cf` has one line per service, with `-o` lines that set a `main.cf` parameter for that service alone. `postconf -M` prints and changes it.'
+
+  - id: e-pf-newaliases-cmd
+    kind: command
+    question: 'You added a line to `/etc/aliases`. Rebuild the database Postfix reads it from.'
+    accept:
+      - 'sudo newaliases'
+    pattern: '^sudo (?:newaliases|postalias /etc/aliases|sendmail -bi)$'
+    explain: 'Postfix reads `/etc/aliases.db`, not the text file. `newaliases` is the sendmail command every MTA provides; `postalias` is Postfix''s own.'
+
+  - id: e-pf-flush-cmd
+    kind: command
+    question: 'The receiving server is back. Have Postfix try every deferred message again now.'
+    accept:
+      - 'sudo postqueue -f'
+    pattern: '^(?:sudo )?(?:postqueue -f|postfix flush|sendmail -q)$'
+    explain: 'Deferred mail is tried again on a schedule, five minutes after the first try and up to an hour apart. `postqueue -f` tries it all at once.'
+
+  - id: e-pf-hold
+    question: 'Which command sets message `3F2A1B0` aside, so that Postfix does not try to deliver it, until you release it?'
+    options:
+      - text: '`sudo postsuper -h 3F2A1B0`'
+        correct: true
+      - '`sudo postsuper -d 3F2A1B0`'
+      - '`sudo postqueue -i 3F2A1B0`'
+      - '`sudo postcat -q 3F2A1B0`'
+    explain: '`-h` moves it to the `hold` queue and `-H` releases it; `-d` deletes, `postqueue -i` delivers it now, and `postcat -q` shows it.'
+
+  - id: e-pf-forward-alone
+    question: '`kim`''s `~/.forward` has one line, `sam@south.test`. What happens to mail for `kim`?'
+    options:
+      - text: 'It goes to `sam@south.test`, and none is kept for `kim`'
+        correct: true
+      - 'It goes to `sam@south.test`, and a copy stays in `kim`''s mailbox'
+      - 'It stays in `kim`''s mailbox, and `sam` is told'
+      - 'It bounces, since `.forward` needs a backslash'
+    explain: 'A `.forward` replaces the delivery. `\kim` in it would also deliver to `kim`''s own mailbox, with no further forwarding.'
+
+  - id: e-pf-size
+    question: 'A client sends a 15 MB message to a Postfix with its default settings. What happens?'
+    options:
+      - text: 'It is refused with `552`, since `message_size_limit` is 10 MB'
+        correct: true
+      - 'It is taken and split into parts'
+      - 'It is taken, since Postfix has no limit by default'
+      - 'It is deferred until the queue has room'
+    explain: '`smtpd` announces the limit as `SIZE` in its `EHLO` answer, and refuses a message over it. `mailbox_size_limit` must not be smaller.'
+
+  - id: e-pf-mydestination
+    question: 'Which `main.cf` parameter lists the domains Postfix delivers to local users?'
+    options:
+      - text: '`mydestination`'
+        correct: true
+      - '`mynetworks`'
+      - '`relay_domains`'
+      - '`myorigin`'
+    explain: '`mydestination` is the domains that are this machine; `mynetworks` is who may relay, `relay_domains` the domains it passes on, and `myorigin` the domain added to local senders.'
+
+  - id: e-rs-mynetworks
+    question: 'Postfix''s relay restrictions start with `permit_mynetworks`. What may a client whose address is in `mynetworks` do?'
+    options:
+      - text: 'Send mail to any domain through this server'
+        correct: true
+      - 'Only send mail to the server''s own domains'
+      - 'Log in without a password'
+      - 'Skip TLS'
+    explain: 'Clients in `mynetworks` are trusted to relay. A `mynetworks` wider than the server''s own networks makes an open relay.'
+
+  - id: e-rs-open-relay
+    question: 'Which setting makes a Postfix on the internet an open relay?'
+    options:
+      - text: '`mynetworks = 0.0.0.0/0`'
+        correct: true
+      - '`mydestination = $myhostname`'
+      - '`smtpd_tls_security_level = may`'
+      - '`relayhost = [mail.south.test]`'
+    explain: 'Every address is in `0.0.0.0/0`, so everyone passes `permit_mynetworks` and may relay to anywhere; spammers find such a server within hours.'
+
+  - id: e-rs-smarthost-login
+    question: 'lab1 sends through a smarthost that asks for a login. Which settings does lab1''s Postfix need, with `relayhost`?'
+    options:
+      - text: '`smtp_sasl_auth_enable = yes` and `smtp_sasl_password_maps = hash:/etc/postfix/sasl_passwd`, with the file built by `postmap`'
+        correct: true
+      - '`smtpd_sasl_auth_enable = yes` and `smtpd_sasl_type = dovecot`'
+      - '`mynetworks` with the smarthost''s address'
+      - '`smtp_tls_security_level = none`'
+    explain: 'The `smtp_` settings are Postfix as a client; the `smtpd_` ones are Postfix as a server. The password file is root''s, mode `600`.'
+
+  - id: e-rs-secure
+    question: 'lab2 has `smtp_tls_security_level = secure`, and lab1''s certificate is from a CA lab2 does not trust. What happens to lab2''s mail for lab1?'
+    options:
+      - text: 'It stays in lab2''s queue, deferred, since the certificate cannot be verified'
+        correct: true
+      - 'It is sent without TLS'
+      - 'It is sent with TLS, and the log says `Untrusted`'
+      - 'It bounces at once'
+    explain: '`secure` needs a verified certificate with the right name, or nothing is sent. `encrypt` needs TLS without checking the certificate, and `may` uses TLS when it is offered.'
+
+  - id: e-rs-encrypt
+    question: 'What does `smtp_tls_security_level = encrypt` do that `may` does not?'
+    options:
+      - text: 'It sends nothing to a server that does not offer TLS'
+        correct: true
+      - 'It verifies the server''s certificate'
+      - 'It encrypts the message for the recipient alone'
+      - 'It turns on DANE'
+    explain: '`encrypt` makes TLS mandatory but takes any certificate; `may` falls back to plain text. Neither checks who the server is; `secure` and `dane` do.'
+
+  - id: e-rs-dkim
+    question: 'Where does a receiver find the public key that checks a message''s DKIM signature?'
+    options:
+      - text: 'In a DNS `TXT` record at the selector the signature names, under `_domainkey` in the signing domain'
+        correct: true
+      - 'In the message, after the signature'
+      - 'In the sender''s SPF record'
+      - 'In the TLS certificate of the sending server'
+    explain: 'A signature has `d=` for the domain and `s=` for the selector; the key is at `s._domainkey.d`, so a domain can have several keys at once.'
+
+  - id: e-rs-dmarc
+    question: 'What does DMARC add to SPF and DKIM?'
+    options:
+      - text: 'That a check must pass for the domain in `From:`, and what a receiver does with a message that fails, with reports to the domain'
+        correct: true
+      - 'Encryption of the message between servers'
+      - 'A list of the servers allowed to send for the domain'
+      - 'A signature over the headers'
+    explain: 'SPF checks the envelope sender''s domain and DKIM the signing domain; DMARC asks that one of them be aligned with the `From:` the reader sees, and publishes `p=none`, `quarantine` or `reject`.'
+
+  - id: e-rs-sendmail-mc
+    question: 'On a server running Sendmail, which file does an admin edit, to make `sendmail.cf` from?'
+    options:
+      - text: '`/etc/mail/sendmail.mc`, turned into `sendmail.cf` with `m4`'
+        correct: true
+      - '`/etc/mail/sendmail.cf` itself, by hand'
+      - '`/etc/exim4/exim4.conf`'
+      - '`/etc/postfix/main.cf`'
+    explain: '`sendmail.cf` is too dense to edit; the `.mc` file is a set of macros, and the build makes the `.cf`. Exim''s Debian setup builds its file with `update-exim4.conf`.'
+
+  - id: e-df-maildir-new-cur
+    question: 'In a Maildir, where does a new message appear, and where is it once a mail client has seen it?'
+    options:
+      - text: 'In `new`, and then in `cur`, with its flags added to its name'
+        correct: true
+      - 'In `tmp`, and then in `new`'
+      - 'In `cur`, and then in `new`'
+      - 'In the mbox, and then in `cur`'
+    explain: 'A message is written in `tmp` and renamed into `new`; a client moves it to `cur` and adds `:2,` and flags such as `S` for seen.'
+
+  - id: e-df-mailbox-transport
+    question: 'Which Postfix setting hands every local user''s mail to Dovecot''s LMTP?'
+    options:
+      - text: '`mailbox_transport = lmtp:unix:private/dovecot-lmtp`'
+        correct: true
+      - '`home_mailbox = lmtp:dovecot`'
+      - '`relayhost = lmtp:[127.0.0.1]`'
+      - '`mydestination = dovecot`'
+    explain: '`local` still reads aliases and `.forward`, then hands the mailbox delivery to the transport, here the socket Dovecot made in Postfix''s chroot.'
+
+  - id: e-df-sievec-cmd
+    kind: command
+    question: 'As the user who owns it, check the Sieve script `~/sieve/rules.sieve` for errors by compiling it.'
+    accept:
+      - 'sievec ~/sieve/rules.sieve'
+    pattern: '^sievec (?:~|/home/[a-z]+)/sieve/rules\.sieve$'
+    explain: '`sievec` prints each error with its line, or writes `rules.svbin` beside the script. `sieve-test` then shows what the script would do with a message.'
+
+  - id: e-df-active
+    question: 'Which Sieve script does Dovecot run for `kim`, as this module set it up?'
+    options:
+      - text: 'The one `~/.dovecot.sieve` links to'
+        correct: true
+      - 'Every script in `~/sieve`'
+      - '`/etc/dovecot/sieve/default.sieve`'
+      - 'The newest file in `~/sieve`'
+    explain: '`sieve_script personal` has `path = ~/sieve` for the scripts and `active_path = ~/.dovecot.sieve` for the one that runs.'
+
+  - id: e-df-size-test
+    question: 'Which Sieve test is true for a message of 200 kB?'
+    options:
+      - text: '`size :over 100K`'
+        correct: true
+      - '`size :under 100K`'
+      - '`header :over "size" "100K"`'
+      - '`size :is 200K`'
+    explain: '`size` takes `:over` or `:under` and a number with `K`, `M` or `G`. There is no exact size test.'
+
+  - id: e-df-stop
+    question: 'A Sieve script has `fileinto "Lists"; stop;` for list mail. What does `stop` do?'
+    options:
+      - text: 'Ends the script, so the rules after it are not run for that message'
+        correct: true
+      - 'Refuses the message'
+      - 'Deletes the message after it is filed'
+      - 'Stops Dovecot''s delivery of every message'
+    explain: '`stop` ends the script; the actions already taken stand, and the implicit keep happens only if no action cancelled it.'
+
+  - id: e-df-copy
+    question: 'Which Sieve action forwards a copy of a message to `alex@north.test` and keeps the original?'
+    options:
+      - text: '`redirect :copy "alex@north.test";` with `require "copy";`'
+        correct: true
+      - '`redirect "alex@north.test";` alone'
+      - '`fileinto "alex@north.test";`'
+      - '`forward "alex@north.test";`'
+    explain: '`redirect` alone cancels the implicit keep. `:copy` leaves it, as `keep;` after the `redirect` would.'
+
+  - id: e-df-procmail-c
+    question: 'In a procmail recipe, what does the `c` in `:0 c` do?'
+    options:
+      - text: 'Makes it a copy, so the message also goes on to the recipes after it'
+        correct: true
+      - 'Matches the headers case-sensitively'
+      - 'Takes a lock while writing'
+      - 'Continues only if the condition fails'
+    explain: 'Without `c`, a recipe that delivers ends the message''s trip through the file. A second `:` after `:0` is the lock.'
+
+  - id: e-ip-doveconf-cmd
+    kind: command
+    question: 'Print the settings of Dovecot that are not at their defaults.'
+    accept:
+      - 'doveconf -n'
+    pattern: '^(?:sudo )?doveconf -n$'
+    explain: '`doveconf -n` reads `dovecot.conf` and every file it includes, as Dovecot does. `-a` prints every setting, and `-h NAME` one value alone.'
+
+  - id: e-ip-auth-test-cmd
+    kind: command
+    question: 'Check whether Dovecot accepts the password `Kim-mail-26` for the user `kim`.'
+    accept:
+      - 'sudo doveadm auth test kim Kim-mail-26'
+    pattern: '^sudo doveadm auth test kim Kim-mail-26$'
+    explain: '`doveadm auth test` asks the passdb as a login would, and exits `0` or `77`. `doveadm user kim` asks the userdb where the user''s mail is.'
+
+  - id: e-ip-995
+    question: 'Which port does POP3 in TLS, POP3S, use?'
+    options:
+      - text: '`995`'
+        correct: true
+      - '`110`'
+      - '`993`'
+      - '`465`'
+    explain: '110 is POP3, with `STLS`; 143 and 993 are IMAP and IMAPS; 587 and 465 are submission and submissions.'
+
+  - id: e-ip-ssl-required
+    question: 'What does Dovecot''s `ssl = required` add to Ubuntu''s `ssl = yes`?'
+    options:
+      - text: 'It refuses every way of logging in without TLS, not only passwords in clear text'
+        correct: true
+      - 'It offers TLS, which `yes` does not'
+      - 'It closes ports 143 and 110'
+      - 'It verifies each client''s certificate'
+    explain: 'With `yes`, `auth_allow_cleartext = no` already refuses clear-text passwords on plain connections from other machines. `required` refuses the other mechanisms too.'
+
+  - id: e-ip-uid
+    question: 'Why does an IMAP client keep track of messages by UID rather than by their number?'
+    options:
+      - text: 'A message''s number changes when one before it is expunged; its UID does not, while `UIDVALIDITY` is the same'
+        correct: true
+      - 'UIDs are shorter'
+      - 'Numbers are different for each client'
+      - 'Only UIDs work over TLS'
+    explain: 'Numbers run from 1 to the number of messages. A UID is given once in a mailbox, and `UIDVALIDITY` changing tells a client to forget the ones it had.'
+
+  - id: e-ip-doveadm-move
+    question: 'Which command moves every message from `boss@south.test` in `kim`''s inbox into `kim`''s mailbox `Boss`?'
+    options:
+      - text: '`sudo doveadm move -u kim Boss mailbox INBOX FROM boss@south.test`'
+        correct: true
+      - '`sudo doveadm move -u kim INBOX Boss FROM boss@south.test`'
+      - '`sudo doveadm mailbox move -u kim Boss boss@south.test`'
+      - '`sudo doveadm copy -u kim Boss mailbox INBOX FROM boss@south.test`'
+    explain: '`move` takes the mailbox it moves to, then a search query; `copy` leaves the originals in the inbox.'
+
+  - id: e-ip-same-machine
+    question: 'Dovecot has `ssl = required`, and a plain IMAP login on port 143 from the server itself works. Why?'
+    options:
+      - text: 'Dovecot counts a connection from the server''s own address as secured, since no network carries it'
+        correct: true
+      - '`ssl = required` applies only to port 993'
+      - 'The client started TLS by itself'
+      - '`root` can always log in'
+    explain: 'The log says `secured` for such a login, and `TLS` for one over TLS. From another machine the same login is refused.'
+
+  - id: e-ip-courier
+    question: 'On a server running Courier IMAP, which command shows what its authentication daemon knows of the user `kim`?'
+    options:
+      - text: '`authtest kim`'
+        correct: true
+      - '`doveadm user kim`'
+      - '`makeuserdb kim`'
+      - '`maildirmake kim`'
+    explain: '`authtest` asks `authdaemond`, which uses the modules in `authdaemonrc`. `makeuserdb` builds Courier''s user database, and `maildirmake` makes a Maildir.'
+
+practical:
+  tasks:
+    - id: p-mail-team
+      title: Maildirs and a team
+      goal: |
+        On `lab1`, Postfix delivers to mbox files in `/var/mail`, and the users `kim` and `alex` exist. Make Postfix itself deliver every user's mail to a Maildir called `Maildir` in their home, with no other delivery agent; make mail for `team@north.test` go to both `kim` and `alex`, and mail for `help@north.test` to `kim`.
+      hints:
+        - '`home_mailbox` with a trailing slash makes a Maildir.'
+        - 'Two lines in `/etc/aliases`, `team: kim, alex` and `help: kim`, then `sudo newaliases`.'
+        - '`sudo postfix reload` after `postconf -e`.'
+      folder: /home/learner/lab/exam-team
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-team
+        lab run '/usr/local/lib/lab/mail-lab postfix; useradd -m -s /bin/bash kim; useradd -m -s /bin/bash alex' >/dev/null 2>&1
+      checks:
+        - name: mail for team reaches both Maildirs
+          timeout: 30
+          run: |
+            lab run 't=check-team-$(date +%s%N); echo x | mail -s "$t" team@north.test; i=0; until [ "$(grep -ls "^Subject: $t" /home/kim/Maildir/new/* /home/alex/Maildir/new/* 2>/dev/null | wc -l)" -ge 2 ] || [ $i -ge 100 ]; do i=$((i+1)); sleep 0.1; done; for u in kim alex; do grep -lqs "^Subject: $t" /home/$u/Maildir/new/* && echo $u; done'
+          expect: |
+            kim
+            alex
+        - name: mail for help reaches kim's Maildir
+          timeout: 30
+          run: |
+            lab run 't=check-help-$(date +%s%N); echo x | mail -s "$t" help@north.test; i=0; until grep -lqs "^Subject: $t" /home/kim/Maildir/new/* || [ $i -ge 100 ]; do i=$((i+1)); sleep 0.1; done; grep -lqs "^Subject: $t" /home/kim/Maildir/new/* && echo kim'
+          expect: "kim"
+        - name: Postfix delivers to Maildir/ itself
+          run: |
+            lab run 'postconf -xh home_mailbox; postconf -xh mailbox_transport mailbox_command | grep -c .'
+          expect: |
+            Maildir/
+            0
+      solution: |
+        cd ~/lab/exam-team
+        lab run 'postconf -e "home_mailbox = Maildir/"; printf "%s\n" "team: kim, alex" "help: kim" >> /etc/aliases; newaliases; postfix reload'
+
+    - id: p-mail-sieve
+      title: Lists and the boss
+      goal: |
+        On `lab1`, Postfix hands every user's mail to Dovecot's LMTP with Sieve, as in *Delivery and filtering*, and the users `kim` and `alex` exist. Give `kim` an active Sieve script, `/home/kim/sieve/main.sieve`, owned by `kim`, that files every message with a `List-Id:` header into a folder `Lists`, made if it does not exist; keeps every message whose `From:` address is `boss@south.test` in the inbox and sends a copy to `alex@north.test`; and keeps the rest in the inbox.
+      hints:
+        - '`exists "list-id"` is the test for the header, and `fileinto :create` needs `require ["fileinto", "mailbox"];`.'
+        - '`redirect :copy` keeps the original, with `require "copy";`.'
+        - '`~/.dovecot.sieve` is a link to the active script, and `sievec` checks it.'
+      folder: /home/learner/lab/exam-sieve
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-sieve
+        lab run '/usr/local/lib/lab/mail-lab dovecot; useradd -m -s /bin/bash kim; useradd -m -s /bin/bash alex' >/dev/null 2>&1
+      checks:
+        - name: list mail is filed in Lists
+          timeout: 30
+          run: |
+            lab run 't=check-$(date +%s%N); printf "From: News <news@south.test>\nTo: kim@north.test\nList-Id: News <news.south.test>\nSubject: $t\n\nx\n" | sendmail -f news@south.test kim; i=0; until doveadm search -u kim mailbox Lists SUBJECT "$t" 2>/dev/null | grep -q . || [ $i -ge 100 ]; do i=$((i+1)); sleep 0.1; done; echo "$(doveadm search -u kim mailbox Lists SUBJECT "$t" 2>/dev/null | wc -l) $(doveadm search -u kim mailbox INBOX SUBJECT "$t" | wc -l)"'
+          expect: "1 0"
+        - name: the boss's mail is kept, and alex gets a copy
+          timeout: 30
+          run: |
+            lab run 't=check-$(date +%s%N); printf "From: Boss <boss@south.test>\nTo: kim@north.test\nSubject: $t\n\nx\n" | sendmail -f boss@south.test kim; i=0; until doveadm search -u alex mailbox INBOX SUBJECT "$t" 2>/dev/null | grep -q . || [ $i -ge 100 ]; do i=$((i+1)); sleep 0.1; done; echo "$(doveadm search -u kim mailbox INBOX SUBJECT "$t" | wc -l) $(doveadm search -u alex mailbox INBOX SUBJECT "$t" 2>/dev/null | wc -l)"'
+          expect: "1 1"
+        - name: other mail stays in the inbox
+          timeout: 30
+          run: |
+            lab run 't=check-$(date +%s%N); printf "From: Sam <sam@north.test>\nTo: kim@north.test\nSubject: $t\n\nx\n" | sendmail -f sam@north.test kim; i=0; until doveadm search -u kim mailbox INBOX SUBJECT "$t" 2>/dev/null | grep -q . || [ $i -ge 100 ]; do i=$((i+1)); sleep 0.1; done; doveadm search -u kim mailbox INBOX SUBJECT "$t" | grep -q . && echo kept'
+          expect: "kept"
+        - name: the script is kim's and active
+          run: |
+            lab run 'stat -c %U /home/kim/sieve/main.sieve; readlink -f /home/kim/.dovecot.sieve'
+          expect: |
+            kim
+            /home/kim/sieve/main.sieve
+      solution: |
+        cd ~/lab/exam-sieve
+        lab run 'mkdir -p /home/kim/sieve && printf "%s\n" "require [\"fileinto\", \"mailbox\", \"copy\"];" "if exists \"list-id\" { fileinto :create \"Lists\"; stop; }" "if address :is \"from\" \"boss@south.test\" { redirect :copy \"alex@north.test\"; }" > /home/kim/sieve/main.sieve && ln -sfn sieve/main.sieve /home/kim/.dovecot.sieve && chown -R kim: /home/kim/sieve && chown -h kim: /home/kim/.dovecot.sieve'
+
+    - id: p-mail-imap
+      title: IMAP alone, over TLS
+      goal: |
+        On `lab1`, Dovecot serves IMAP and POP3 with the package's own certificate, and the user `sam` exists, with mail and no password. The lab's CA has issued `/etc/ssl/lab/mail.north.test.chain.crt` and its key, `/etc/ssl/lab/mail.north.test.key`. Give `sam` the password `Sam-mail-26`; make Dovecot use that certificate and refuse every login that has not started TLS; and turn POP3 off, so that ports 110 and 995 are closed, keeping IMAP.
+      hints:
+        - '`echo ''sam:Sam-mail-26'' | sudo chpasswd` sets the password.'
+        - 'In `/etc/dovecot/local.conf`: `ssl = required`, `ssl_server_cert_file`, `ssl_server_key_file`, and a `protocols { pop3 = no }` block.'
+        - 'A protocol turned off needs `sudo systemctl restart dovecot`; `sudo ss -ltn` shows the ports.'
+      folder: /home/learner/lab/exam-imap
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-imap
+        lab run '/usr/local/lib/lab/mail-lab dovecot; useradd -m -s /bin/bash sam; echo hello | mail -s Hello sam; /usr/local/lib/lab/tls-lab; /usr/local/lib/lab/tls-lab issue mail.north.test' >/dev/null 2>&1
+      checks:
+        - name: sam logs in over IMAPS, verified with the lab's CA
+          timeout: 30
+          run: |
+            lab run 'curl -sS --cacert /srv/ca/root/ca.crt -u sam:Sam-mail-26 imaps://mail.north.test/ 2>&1 | grep -o INBOX'
+          expect: "INBOX"
+        - name: TLS is required for every login
+          run: |
+            lab run 'doveconf -h ssl'
+          expect: "required"
+        - name: IMAP listens, and POP3 does not
+          run: |
+            lab run 'ss -ltn | grep -qE ":143 " && echo imap; ss -ltn | grep -cE ":(110|995) "'
+          expect: |
+            imap
+            0
+      solution: |
+        cd ~/lab/exam-imap
+        lab run 'echo sam:Sam-mail-26 | chpasswd; printf "%s\n" "ssl = required" "ssl_server_cert_file = /etc/ssl/lab/mail.north.test.chain.crt" "ssl_server_key_file = /etc/ssl/lab/mail.north.test.key" "protocols {" "  pop3 = no" "}" >> /etc/dovecot/local.conf; systemctl restart dovecot'

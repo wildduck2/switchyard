@@ -1182,7 +1182,7 @@ question: The releases in `release-18.sgml` are numbered 18.0, 18.1, 18.2, 18.3,
 options:
   - text: It was wrapped and then withdrawn, and the manual says so in the 18.6 notes
     correct: true
-    explain: The line is in the file - 18.5 was never released, due to a regression discovered post-wrap. A version number is stamped into the source when the release is wrapped, so a release pulled after wrapping has already consumed its number and the next release takes the one after. The project writes the gap down rather than leaving you to wonder, and so does the packager, who prepended the same sentence to the Ubuntu changelog entry.
+    why: The line is in the file - 18.5 was never released, due to a regression discovered post-wrap. A version number is stamped into the source when the release is wrapped, so a release pulled after wrapping has already consumed its number and the next release takes the one after. The project writes the gap down rather than leaving you to wonder, and so does the packager, who prepended the same sentence to the Ubuntu changelog entry.
   - text: It is in the file but under a different id, since the six `sect1` ids do not all match their versions
     why: The six ids read `release-18-6`, `release-18-4`, `release-18-3`, `release-18-2`, `release-18-1` and `release-18`. There is no seventh section and no `release-18-5` anywhere in the file.
   - text: The notes for it are on the website with the prior releases, because withdrawn releases are moved there
@@ -1197,7 +1197,7 @@ question: A cluster running 18.1 is about to be upgraded to 18.6. The 18.6 Migra
 options:
   - text: Because 18.3, 18.4 and 18.6 all carry a forward reference to 18.2, whose own Migration section asks for `ltree` indexes to be reindexed
     correct: true
-    explain: The Migration sections chain backwards. 18.6's says "if you are upgrading from a version earlier than 18.2, see those release notes", and so do 18.3's and 18.4's. 18.2's own section is the one that asks for the reindex. A cluster that skips releases has to read every intervening Migration section, not just the newest one, and the notes are written on the assumption that you will.
+    why: The Migration sections chain backwards. 18.6's says "if you are upgrading from a version earlier than 18.2, see those release notes", and so do 18.3's and 18.4's. 18.2's own section is the one that asks for the reindex. A cluster that skips releases has to read every intervening Migration section, not just the newest one, and the notes are written on the assumption that you will.
   - text: Because the Migration section only covers the storage format, and behaviour changes are elsewhere
     why: It is the other way round. The storage format is guaranteed not to change in a minor release; the Migration section exists precisely for the behaviour changes and the data cleanups.
   - text: Because 18.5 is missing, so the chain of notes is broken and the 18.4 section has to be read instead
@@ -1212,7 +1212,7 @@ question: One 18.6 entry is sixty five lines in the source. Twenty of them are a
 options:
   - text: The scope of the fix, since the branch list names every stable branch the commit was applied to and the timestamps show it was co-ordinated
     correct: true
-    explain: The rendered entry links two commits - this branch's and the one beside it. The comment lists all fourteen, seven per author, across `master`, 19, 18, 17, 16, 15 and 14, all within a minute of each other on one morning. A fix back-patched to six stable branches in one sitting is a security fix, and the comment is where that is visible. A reader of the website never sees any of it.
+    why: The rendered entry links two commits - this branch's and the one beside it. The comment lists all fourteen, seven per author, across `master`, 19, 18, 17, 16, 15 and 14, all within a minute of each other on one morning. A fix back-patched to six stable branches in one sitting is a security fix, and the comment is where that is visible. A reader of the website never sees any of it.
   - text: The text of the commit messages, which is why the comment is so much longer than the entry
     why: The comment holds names, branches, hashes and timestamps. The commit messages are on the other side of the links, at the project's commit redirector.
   - text: The CVE number, which is kept out of the rendered entry until the embargo lifts
@@ -1227,7 +1227,7 @@ question: On the 18.6 server, `pg_control_system()` answers `1800` and `20250629
 options:
   - text: That no change in six minor releases altered the on-disk definition of the system catalogues, which is the manual's compatibility promise as a fact
     correct: true
-    explain: The `CATALOG_VERSION_NO` constant is bumped by any commit that changes the catalogues' on-disk definition, and a server refuses to start on a data directory whose number does not match its own. It has not moved across five hundred and sixty nine changes in 18.0 through 18.6. That is why every 18.x binary opens every 18.x data directory, and the day it moves is the day the major version moves with it.
+    why: The `CATALOG_VERSION_NO` constant is bumped by any commit that changes the catalogues' on-disk definition, and a server refuses to start on a data directory whose number does not match its own. It has not moved across five hundred and sixty nine changes in 18.0 through 18.6. That is why every 18.x binary opens every 18.x data directory, and the day it moves is the day the major version moves with it.
   - text: That the data directory on this node was created in June 2025
     why: It is a constant compiled into the binary from `catversion.h`, not a timestamp of anything on this machine. `initdb` copies it into the control file so the two can be compared.
   - text: That the catalogues have not changed at all since June 2025, including their contents
@@ -1242,7 +1242,7 @@ question: 18.6 is a minor release, and its first item adds a new server paramete
 options:
   - text: The rule is about the on-disk format, and a new parameter is a new name in a view rather than a new byte in the data directory
     correct: true
-    explain: The manual's promise is specific - minor releases never change the internal storage format and are always compatible in both directions. A new GUC adds a row to `pg_settings` and leaves the data directory alone, so `CATALOG_VERSION_NO` does not move. It can still break you, which is why the item is first and why `pg_upgrade --check` was taught to fail when the new cluster's setting does not permit the plugins the old cluster's slots use.
+    why: The manual's promise is specific - minor releases never change the internal storage format and are always compatible in both directions. A new GUC adds a row to `pg_settings` and leaves the data directory alone, so `CATALOG_VERSION_NO` does not move. It can still break you, which is why the item is first and why `pg_upgrade --check` was taught to fail when the new cluster's setting does not permit the plugins the old cluster's slots use.
   - text: It does not sit with it, and the parameter is why 18.5 was withdrawn
     why: 18.5 was withdrawn for a regression found after wrapping, and the notes say nothing more about it. The parameter arrived in 18.6 as the first item of its Changes section.
   - text: The parameter is only read at build time, so no running server is affected
@@ -1257,7 +1257,7 @@ question: Nine greps over `release-18.sgml` gave `logical replication` 16, `part
 options:
   - text: Turning "what changed" into "what changed in the part I use", which is the only version of the question an operator can act on
     correct: true
-    explain: Five hundred and sixty nine items is too many to read and the wrong thing to read. A count per feature tells you where to spend the reading - sixteen paragraphs if your system is built on logical replication, nought if it does not use `ltree`. The two advisories in 18.6's Migration section are both reachable this way, from `GIN` to the `reltuples` entry and from `btree_gist` to the `NaN` entry.
+    why: Five hundred and sixty nine items is too many to read and the wrong thing to read. A count per feature tells you where to spend the reading - sixteen paragraphs if your system is built on logical replication, nought if it does not use `ltree`. The two advisories in 18.6's Migration section are both reachable this way, from `GIN` to the `reltuples` entry and from `btree_gist` to the `NaN` entry.
   - text: Measuring which subsystems are least stable, so that the ones with high counts can be avoided
     why: A high count means a subsystem that is heavily used and actively worked on. `GIN` at fifty seven and `partition` at fifty two are two of the most used features in the server.
   - text: Finding the items that apply to your major version, since the counts differ per branch
@@ -1272,7 +1272,7 @@ question: The 18.6 entry about parallel GIN index builds says a bogus `reltuples
 options:
   - text: Because installing the fix stops new bad values being written and does nothing about the ones already in `pg_class`
     correct: true
-    explain: The bug wrote a nonsense row count, possibly `Infinity` or `NaN`. The new binary cannot repair a number another binary already stored, so a table affected before the upgrade stays unprocessed by autovacuum afterwards. That is why the entry hands you a query over tables with GIN indexes and tells you that a manual `ANALYZE`, or creating another index, resets the value.
+    why: The bug wrote a nonsense row count, possibly `Infinity` or `NaN`. The new binary cannot repair a number another binary already stored, so a table affected before the upgrade stays unprocessed by autovacuum afterwards. That is why the entry hands you a query over tables with GIN indexes and tells you that a manual `ANALYZE`, or creating another index, resets the value.
   - text: Because the fix requires a reindex of every GIN index before the server will start
     why: Nothing requires a reindex here. The index is fine; it is the row count in `pg_class` that is wrong. The reindex advisory in the same section belongs to `btree_gist` and `ltree`.
   - text: Because the bad value is in the index itself and only a rebuild can read it back out
@@ -1287,7 +1287,7 @@ question: The Ubuntu changelog's top entry and the upstream 18.6 Migration secti
 options:
   - text: A line the packager added about 18.5 never having been released, and a cross-reference that upstream wrote as a link and the packager rewrote as a sentence
     correct: true
-    explain: Everything else is identical, which is the finding. The migration advice you act on when you take an Ubuntu update is upstream's advice transcribed, so the packager's bullets can be trusted and the full entry can be read upstream when a bullet is too short. The two differences are both honest - a user of the package sees version numbers and deserves to be told one is missing, and a `linkend` into another section of the manual cannot survive into a plain text file.
+    why: Everything else is identical, which is the finding. The migration advice you act on when you take an Ubuntu update is upstream's advice transcribed, so the packager's bullets can be trusted and the full entry can be read upstream when a bullet is too short. The two differences are both honest - a user of the package sees version numbers and deserves to be told one is missing, and a `linkend` into another section of the manual cannot survive into a plain text file.
   - text: The packager dropped the GIN advisory, since Ubuntu builds without GIN support
     why: The GIN paragraph is in both, word for word. Nothing in the server is built without GIN.
   - text: The packager rewrote the advice in their own words throughout, which is why only two lines matched
@@ -1302,7 +1302,7 @@ question: Ten changelog entries cover six upstream releases. One of them, `18.1-
 options:
   - text: A rebuild of the same upstream release with a different packaging revision, in which nothing in the server changed
     correct: true
-    explain: The version is `18.1-2` against `18.1-1`. Everything left of the dash is upstream's and everything right of it is the packager's, so a bumped suffix with an unchanged prefix is the packaging changing and the source not. It is the first thing to check when chasing a behaviour difference between two installed versions, because the difference may not be upstream's at all - and it is where two of the four extra changelog entries come from.
+    why: The version is `18.1-2` against `18.1-1`. Everything left of the dash is upstream's and everything right of it is the packager's, so a bumped suffix with an unchanged prefix is the packaging changing and the source not. It is the first thing to check when chasing a behaviour difference between two installed versions, because the difference may not be upstream's at all - and it is where two of the four extra changelog entries come from.
   - text: An 18.1 security release that upstream published without a release note
     why: Every upstream release has a note in `release-18.sgml`, and there are six of them. An entry with no upstream release behind it is a packaging revision.
   - text: The entry for 18.5, filed under 18.1 because 18.5 was withdrawn
@@ -1366,7 +1366,6 @@ options:
 id: p-rn-the-notes-in-the-tree
 title: "The notes in the tree"
 folder: /home/learner/lab/rn-t1
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rn-src
@@ -1593,7 +1592,6 @@ checks:
 id: p-rn-one-entry-and-the-census
 title: "One entry, and the census"
 folder: /home/learner/lab/rn-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rn-src
@@ -1851,7 +1849,6 @@ checks:
 id: p-rn-the-promise-and-the-packager
 title: "The promise, and the packager"
 folder: /home/learner/lab/rn-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rn-src

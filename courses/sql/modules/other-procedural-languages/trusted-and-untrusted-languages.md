@@ -824,7 +824,7 @@ question: Which column of pg_language decides whether a role that is not a super
 options:
   - text: lanpltrusted
     correct: true
-    explain: A true in that column means the server believes a function body in the language cannot reach anything outside the database, so it checks the usage privilege. A false means it checks for superuser instead.
+    why: A true in that column means the server believes a function body in the language cannot reach anything outside the database, so it checks the usage privilege. A false means it checks for superuser instead.
   - text: lanispl
     why: That column says whether the language is run by a call handler. The sql language has a false in it and is open to everybody.
   - text: lanacl
@@ -839,7 +839,7 @@ question: A role with no privileges on the database runs create extension plperl
 options:
   - text: Both are refused, the first saying the role must have create privilege on the database and the second saying it must be a superuser
     correct: true
-    explain: The control file of the trusted extension carries a trusted = true line, which makes the missing privilege a grantable one. The untrusted extension has no such line, so there is nothing to grant.
+    why: The control file of the trusted extension carries a trusted = true line, which makes the missing privilege a grantable one. The untrusted extension has no such line, so there is nothing to grant.
   - text: Both are refused with the same message, because installing a language needs a superuser
     why: The two hints differ, and that difference is the whole point of the trusted line in a control file.
   - text: The first goes through and the second is refused
@@ -854,7 +854,7 @@ question: A superuser runs grant usage on language plperlu to pl_app. What happe
 options:
   - text: The statement is refused, with a detail line saying grant and revoke are not allowed on untrusted languages
     correct: true
-    explain: Only a superuser can use an untrusted language, so a privilege on one would be meaningless. The server refuses the statement rather than let somebody believe they have granted something.
+    why: Only a superuser can use an untrusted language, so a privilege on one would be meaningless. The server refuses the statement rather than let somebody believe they have granted something.
   - text: The grant succeeds and pl_app can then create a function in plperlu
     why: There is no privilege that opens an untrusted language. The check the server makes is a test of superuser status.
   - text: The grant succeeds but changes nothing
@@ -869,7 +869,7 @@ question: has_language_privilege for a role on plperlu returns true, and the sam
 options:
   - text: The privileges column is at its default, which is usage to everybody, and the server tests superuser status before it ever looks at the privilege
     correct: true
-    explain: A null privileges column means the default for the object type, and for a language that default is usage granted to public. The untrusted check happens first and does not consult it.
+    why: A null privileges column means the default for the object type, and for a language that default is usage granted to public. The untrusted check happens first and does not consult it.
   - text: The function is reporting on the trusted sibling by mistake
     why: It reports on the language it was given. The answer for plperlu really is true.
   - text: The role needs usage and create, and it only has usage
@@ -884,7 +884,7 @@ question: A four line PL/Perl function body opens a file and returns its first l
 options:
   - text: An error saying open is trapped by the operation mask, with a context line naming the compilation of the function
     correct: true
-    explain: A trusted PL/Perl body is compiled inside Perl's Safe module with a mask that refuses a list of operations, and the compilation happens when the function is created, so the function never exists.
+    why: A trusted PL/Perl body is compiled inside Perl's Safe module with a mask that refuses a list of operations, and the compilation happens when the function is created, so the function never exists.
   - text: Nothing, and the error arrives when the function is called
     why: That is what happens for a module load, which is not a masked operation. An open is caught at compilation.
   - text: Nothing, because the file is readable by the server
@@ -899,7 +899,7 @@ question: What does trusted not protect?
 options:
   - text: The data, since a trusted function reads and writes every row its caller may reach
     correct: true
-    explain: Trusted is a statement about the operating system. PL/Perl has a function for running SQL and it is not masked, because running SQL is what the function is there for.
+    why: Trusted is a statement about the operating system. PL/Perl has a function for running SQL and it is not masked, because running SQL is what the function is there for.
   - text: Nothing, since a trusted language is a full sandbox
     why: It is a sandbox against the operating system only. The database is wide open to it.
   - text: The data, because a trusted function always runs as its owner
@@ -914,7 +914,7 @@ question: Why is there no trusted PL/Python?
 options:
   - text: Restricting Python inside one process is not something the language supports, so the extension ships only in its unrestricted form
     correct: true
-    explain: There is no equivalent of Perl's operation mask and the import machinery can be reached too many ways, so every attempt at a restricted Python interpreter has failed. The consequence is that every PL/Python function was created by a superuser.
+    why: There is no equivalent of Perl's operation mask and the import machinery can be reached too many ways, so every attempt at a restricted Python interpreter has failed. The consequence is that every PL/Python function was created by a superuser.
   - text: It exists but is not installed on this machine
     why: The list of available extensions holds one Python entry and its name ends in u. There is no trusted one to install.
   - text: Python 3 removed the restricted execution modules, so the trusted version was dropped
@@ -929,7 +929,7 @@ question: A DO block with a body in the sql language is refused. What does the m
 options:
   - text: That the language does not support inline code execution, because the sql row has no inline handler
     correct: true
-    explain: A DO block is run by the language's inline handler, and the three languages built into the server have none. The catalogue says so in the laninline column.
+    why: A DO block is run by the language's inline handler, and the three languages built into the server have none. The catalogue says so in the laninline column.
   - text: That DO requires a procedural language, because sql is not one
     why: The flag that says procedural is a different column, and the message names the missing feature rather than the flag.
   - text: That the body must be a single statement
@@ -944,7 +944,7 @@ question: An extension that installed a language is dropped while four functions
 options:
   - text: The drop is refused and lists all four functions, and a cascade drops the language, its C functions and all four
     correct: true
-    explain: Every function in a language depends on the language, and the language is part of the extension, so the ordinary dependency machinery holds the whole chain together and names it in the detail lines.
+    why: Every function in a language depends on the language, and the language is part of the extension, so the ordinary dependency machinery holds the whole chain together and names it in the detail lines.
   - text: The drop goes through and the four functions are left broken
     why: The server does not leave a function pointing at a language that is gone. It refuses or it cascades.
   - text: The language survives the drop because a language cannot belong to an extension
@@ -957,7 +957,6 @@ options:
 id: p-tu-catalogue
 title: "The language catalogue and the two ways in"
 folder: /home/learner/lab/pl-catalogue
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-catalogue
   rm -f /home/learner/lab/pl-catalogue/languages.txt /home/learner/lab/pl-catalogue/control.txt /home/learner/lab/pl-catalogue/installed.txt /home/learner/lab/pl-catalogue/library.txt
@@ -1143,7 +1142,6 @@ checks:
 id: p-tu-privileges
 title: "Who may write a function, and the grant that is refused"
 folder: /home/learner/lab/pl-privileges
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-privileges
   rm -f /home/learner/lab/pl-privileges/allowed.txt /home/learner/lab/pl-privileges/refused.txt /home/learner/lab/pl-privileges/grant.txt /home/learner/lab/pl-privileges/inline.txt
@@ -1313,7 +1311,6 @@ checks:
 id: p-tu-limits
 title: "What trusted stops, and what the other engines have"
 folder: /home/learner/lab/pl-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-limits
   rm -f /home/learner/lab/pl-limits/trapped.txt /home/learner/lab/pl-limits/untrusted.txt /home/learner/lab/pl-limits/reach.txt /home/learner/lab/pl-limits/others.txt

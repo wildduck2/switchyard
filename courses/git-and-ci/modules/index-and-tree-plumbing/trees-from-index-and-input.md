@@ -396,16 +396,12 @@ solution: |
 id: tree-what-is-stored
 question: "Which of these is stored inside a tree object?"
 options:
-  - id: a
-    text: "A mode, a name and an object name for each entry, sorted — and nothing else"
+  - text: "A mode, a name and an object name for each entry, sorted — and nothing else"
     correct: true
-  - id: b
-    text: "The full path of every file beneath it"
-  - id: c
-    text: "The size and modification time of each file"
-  - id: d
-    text: "A pointer back to the commit that introduced it"
-explanation: |
+  - text: "The full path of every file beneath it"
+  - text: "The size and modification time of each file"
+  - text: "A pointer back to the commit that introduced it"
+explain: |
   Paths are built by walking: `yard/bakery/bread.md` is three entries in three trees, and no single object holds that string. Sizes come from the blobs, times and authorship come from commits, and a tree has no idea which commits use it — which is exactly what lets one unchanged directory's tree be shared by thousands of commits.
 ```
 
@@ -413,16 +409,12 @@ explanation: |
 id: tree-mktree-roundtrip
 question: "`git ls-tree -z HEAD | git mktree -z` printed the same object name as `HEAD^{tree}`. What does that demonstrate?"
 options:
-  - id: a
-    text: "That `ls-tree` prints exactly the tree's entries, so writing them back produces the identical object"
+  - text: "That `ls-tree` prints exactly the tree's entries, so writing them back produces the identical object"
     correct: true
-  - id: b
-    text: "That `mktree` recognised the tree and returned it from a cache"
-  - id: c
-    text: "That `-z` makes `mktree` reuse the input tree rather than building one"
-  - id: d
-    text: "Nothing: `mktree` always returns the name of the tree its input came from"
-explanation: |
+  - text: "That `mktree` recognised the tree and returned it from a cache"
+  - text: "That `-z` makes `mktree` reuse the input tree rather than building one"
+  - text: "Nothing: `mktree` always returns the name of the tree its input came from"
+explain: |
   There is no cache and no provenance involved. `mktree` builds an object out of the entries it is handed and hashes it; getting the same name back means the entries it was handed are byte-for-byte the entries the original tree holds. Feed it one changed mode and the name changes.
 ```
 
@@ -430,16 +422,12 @@ explanation: |
 id: tree-sorting
 question: "A tree holds a file `yard.md` and a directory `yard`. In what order does Git store them?"
 options:
-  - id: a
-    text: "`yard.md` first, because a directory is compared as though its name ended in `/`, and `.` sorts before `/`"
+  - text: "`yard.md` first, because a directory is compared as though its name ended in `/`, and `.` sorts before `/`"
     correct: true
-  - id: b
-    text: "`yard` first, because directories always sort before files"
-  - id: c
-    text: "`yard` first, plain alphabetical order"
-  - id: d
-    text: "Either order; tree entries are unordered"
-explanation: |
+  - text: "`yard` first, because directories always sort before files"
+  - text: "`yard` first, plain alphabetical order"
+  - text: "Either order; tree entries are unordered"
+explain: |
   The slash is part of the comparison, and it changes the answer for exactly the names that share a prefix with a directory. Writing trees from another language and ignoring this gives objects Git will read but `git fsck` calls `not properly sorted` — and two implementations that disagree about a tree's bytes disagree about its name.
 ```
 
@@ -447,15 +435,11 @@ explanation: |
 id: tree-prefix
 question: "What does `git write-tree --prefix=yard` write?"
 options:
-  - id: a
-    text: "A tree for the `yard` part of the index, naming the same object as `HEAD:yard` when the index matches the commit"
+  - text: "A tree for the `yard` part of the index, naming the same object as `HEAD:yard` when the index matches the commit"
     correct: true
-  - id: b
-    text: "A tree of the whole index, with every path prefixed by `yard/`"
-  - id: c
-    text: "A tree of the working tree's `yard` directory, ignoring the index"
-  - id: d
-    text: "Nothing — it only prints the name of an existing tree"
-explanation: |
+  - text: "A tree of the whole index, with every path prefixed by `yard/`"
+  - text: "A tree of the working tree's `yard` directory, ignoring the index"
+  - text: "Nothing — it only prints the name of an existing tree"
+explain: |
   `--prefix` narrows which part of the index is written, and the result is an ordinary tree object for that directory. It writes objects when they are new and is free when they are not, because the name is computed from the entries either way — which is what makes splitting a directory out of a repository cheap.
 ```

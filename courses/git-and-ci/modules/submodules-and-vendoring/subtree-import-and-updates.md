@@ -442,62 +442,46 @@ solution: |
 id: subtree-what-is-in-the-tree
 question: "After `git subtree add --prefix=vendor/yardlib`, what does `git ls-tree -r HEAD` show for that path?"
 options:
-  - id: a
-    text: "A `160000 commit` entry, as for a submodule."
-  - id: b
-    text: "Ordinary blobs, because the dependency's files are now files in this project."
+  - text: "A `160000 commit` entry, as for a submodule."
+  - text: "Ordinary blobs, because the dependency's files are now files in this project."
     correct: true
-  - id: c
-    text: "Nothing until the subtree is initialised."
-  - id: d
-    text: "A symbolic link to the dependency's repository."
-explanation: "That is the whole difference. A subtree import copies content into the project's trees, so there is no gitlink, no `.gitmodules` and nothing for a clone to set up. The cost is that the project now carries the dependency's content in its own objects."
+  - text: "Nothing until the subtree is initialised."
+  - text: "A symbolic link to the dependency's repository."
+explain: "That is the whole difference. A subtree import copies content into the project's trees, so there is no gitlink, no `.gitmodules` and nothing for a clone to set up. The cost is that the project now carries the dependency's content in its own objects."
 ```
 
 ```quiz
 id: subtree-squash-choice
 question: "What does `--squash` change about an import?"
 options:
-  - id: a
-    text: "It compresses the objects more tightly."
-  - id: b
-    text: "The dependency's commits are replaced by one synthetic commit holding its content, instead of joining the project's history."
+  - text: "It compresses the objects more tightly."
+  - text: "The dependency's commits are replaced by one synthetic commit holding its content, instead of joining the project's history."
     correct: true
-  - id: c
-    text: "It imports only the latest file, not the directory."
-  - id: d
-    text: "It makes the import a fast-forward rather than a merge."
-explanation: "Without it, every commit of the dependency becomes a commit of the project and shows up in `git log` forever. With it, you get one commit saying where the content came from. Whichever is chosen, `git subtree pull` has to be given the same flag."
+  - text: "It imports only the latest file, not the directory."
+  - text: "It makes the import a fast-forward rather than a merge."
+explain: "Without it, every commit of the dependency becomes a commit of the project and shows up in `git log` forever. With it, you get one commit saying where the content came from. Whichever is chosen, `git subtree pull` has to be given the same flag."
 ```
 
 ```quiz
 id: subtree-split-what
 question: "What does `git subtree split --prefix=vendor/yardlib -b fromtheyard` produce?"
 options:
-  - id: a
-    text: "A branch of the project with everything except the prefix."
-  - id: b
-    text: "A branch whose history contains only the commits that touched the prefix, with the prefix stripped so those files are at the root."
+  - text: "A branch of the project with everything except the prefix."
+  - text: "A branch whose history contains only the commits that touched the prefix, with the prefix stripped so those files are at the root."
     correct: true
-  - id: c
-    text: "A patch file for the dependency."
-  - id: d
-    text: "A new clone of the dependency in a subdirectory."
-explanation: "It rebuilds the prefix as a project in its own right, and recognises earlier imports so the result continues the dependency's real history rather than starting again. That branch is what `git subtree push` sends upstream."
+  - text: "A patch file for the dependency."
+  - text: "A new clone of the dependency in a subdirectory."
+explain: "It rebuilds the prefix as a project in its own right, and recognises earlier imports so the result continues the dependency's real history rather than starting again. That branch is what `git subtree push` sends upstream."
 ```
 
 ```quiz
 id: subtree-vs-submodule
 question: "A dependency must be present for anyone who clones the project, including people with no access to the dependency's server. Subtree or submodule?"
 options:
-  - id: a
-    text: "Submodule, with `--recurse-submodules` in the clone instructions."
-  - id: b
-    text: "Subtree: the content is in the project's own objects, so a clone of the project is all anyone needs."
+  - text: "Submodule, with `--recurse-submodules` in the clone instructions."
+  - text: "Subtree: the content is in the project's own objects, so a clone of the project is all anyone needs."
     correct: true
-  - id: c
-    text: "Either; both store the dependency's content in the project."
-  - id: d
-    text: "Neither; use a package manager."
-explanation: "A submodule records a pointer, so every clone needs the dependency's server to be reachable and the extra command to be run. A subtree records the files, so a plain clone has everything. The trade is repository size and a deliberate update step."
+  - text: "Either; both store the dependency's content in the project."
+  - text: "Neither; use a package manager."
+explain: "A submodule records a pointer, so every clone needs the dependency's server to be reachable and the extra command to be run. A subtree records the files, so a plain clone has everything. The trade is repository size and a deliberate update step."
 ```

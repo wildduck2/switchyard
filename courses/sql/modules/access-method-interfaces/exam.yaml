@@ -1037,7 +1037,6 @@ practical:
             fastupdate=off
             20|25
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m58/one
         W=/home/learner/lab/exam-m58/one
@@ -1195,7 +1194,6 @@ practical:
             120
             t_p_gist|396
             t_p_spgist|303
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m58/two
         W=/home/learner/lab/exam-m58/two
@@ -1348,7 +1346,6 @@ practical:
             loopback|learner|t|f|
             ERROR:  foreign table "orders" does not allow inserts
             5000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m58/three
         W=/home/learner/lab/exam-m58/three
@@ -1530,7 +1527,6 @@ practical:
             e4.db
             0|0|0
             5
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m58/four
         W=/home/learner/lab/exam-m58/four

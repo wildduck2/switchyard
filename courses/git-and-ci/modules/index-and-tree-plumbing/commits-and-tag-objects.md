@@ -446,16 +446,12 @@ solution: |
 id: commit-what-is-in-it
 question: "Where is the diff stored in a commit object?"
 options:
-  - id: a
-    text: "Nowhere — a commit stores one tree, its parents, two identities and a message; the diff is computed against the parent when you ask for it"
+  - text: "Nowhere — a commit stores one tree, its parents, two identities and a message; the diff is computed against the parent when you ask for it"
     correct: true
-  - id: b
-    text: "After the message, in unified diff format"
-  - id: c
-    text: "In a separate object the commit points at"
-  - id: d
-    text: "In the packfile, as a delta against the parent commit"
-explanation: |
+  - text: "After the message, in unified diff format"
+  - text: "In a separate object the commit points at"
+  - text: "In the packfile, as a delta against the parent commit"
+explain: |
   Commits are snapshots, not changes. `git show` computes the diff on the spot by walking this commit's tree against its parent's, which is why a merge commit can show nothing at all and why the same commit can be displayed against a different parent with `-m`. Packfile deltas are a storage trick underneath, unrelated to what the commit object contains.
 ```
 
@@ -463,16 +459,12 @@ explanation: |
 id: commit-tree-moves-nothing
 question: "`git commit-tree` printed a commit name. What changed in the repository?"
 options:
-  - id: a
-    text: "One new object exists; no ref, no HEAD, no index and no file in the working tree moved"
+  - text: "One new object exists; no ref, no HEAD, no index and no file in the working tree moved"
     correct: true
-  - id: b
-    text: "The current branch advanced to the new commit"
-  - id: c
-    text: "HEAD was detached onto the new commit"
-  - id: d
-    text: "Nothing at all until you run `git commit`"
-explanation: |
+  - text: "The current branch advanced to the new commit"
+  - text: "HEAD was detached onto the new commit"
+  - text: "Nothing at all until you run `git commit`"
+explain: |
   Writing the object and naming it are separate acts, and `commit-tree` only does the first — the commit is unreachable until `git update-ref` or a branch update points something at it. That separation is what lets a script build several candidate commits and decide afterwards which one to keep.
 ```
 
@@ -480,16 +472,12 @@ explanation: |
 id: commit-parents-order
 question: "You pass `-p A -p B` to `git commit-tree`. Does the order matter?"
 options:
-  - id: a
-    text: "Yes: the first parent is the mainline, which is what `HEAD^1`, `git log --first-parent` and merge-base calculations follow"
+  - text: "Yes: the first parent is the mainline, which is what `HEAD^1`, `git log --first-parent` and merge-base calculations follow"
     correct: true
-  - id: b
-    text: "No: parents are stored as an unordered set"
-  - id: c
-    text: "Yes, but only for display in `git log --graph`"
-  - id: d
-    text: "No: Git reorders them by commit date when it writes the object"
-explanation: |
+  - text: "No: parents are stored as an unordered set"
+  - text: "Yes, but only for display in `git log --graph`"
+  - text: "No: Git reorders them by commit date when it writes the object"
+explain: |
   Parent lines are stored in the order given, and that order is load-bearing. Swapping them produces a different object with a different name, and it changes what `--first-parent` reports — which for a repository that merges feature branches into a trunk is the difference between a readable mainline and nonsense.
 ```
 
@@ -497,15 +485,11 @@ explanation: |
 id: tag-annotated-vs-lightweight
 question: "`git cat-file -t v1` says `tag` and `git cat-file -t v3` says `commit`. What is the difference between the two tags?"
 options:
-  - id: a
-    text: "`v1` is annotated — the ref points at a tag object that points at the commit; `v3` is lightweight — the ref points straight at the commit"
+  - text: "`v1` is annotated — the ref points at a tag object that points at the commit; `v3` is lightweight — the ref points straight at the commit"
     correct: true
-  - id: b
-    text: "`v3` is broken: a tag ref must always point at a tag object"
-  - id: c
-    text: "`v1` is signed and `v3` is not"
-  - id: d
-    text: "`v3` is a branch that happens to live under `refs/tags/`"
-explanation: |
+  - text: "`v3` is broken: a tag ref must always point at a tag object"
+  - text: "`v1` is signed and `v3` is not"
+  - text: "`v3` is a branch that happens to live under `refs/tags/`"
+explain: |
   A lightweight tag is nothing but a ref, so it carries no tagger, no date, no message and no signature. An annotated tag is a real object with all of those, and the ref points at it — which is why `git rev-parse v1` and `git rev-parse v1^{commit}` give different answers, and why release tooling insists on annotated tags.
 ```

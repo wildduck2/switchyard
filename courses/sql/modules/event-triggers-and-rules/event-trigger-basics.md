@@ -1052,7 +1052,7 @@ question: How many event triggers does a stock Postgres database contain?
 options:
   - text: None, because every event trigger in a database was created by somebody
     correct: true
-    explain: The first reading of the lesson counts them and gets zero. That is unlike ordinary triggers, where the catalogue holds the foreign key machinery and five functions the server ships, so an empty count here means the mechanism is entirely opt in.
+    why: The first reading of the lesson counts them and gets zero. That is unlike ordinary triggers, where the catalogue holds the foreign key machinery and five functions the server ships, so an empty count here means the mechanism is entirely opt in.
   - text: One for each of the five events, disabled by default
     why: The count is zero. There is nothing to enable.
   - text: Four, which are the internal triggers a foreign key leaves behind
@@ -1067,7 +1067,7 @@ question: Why does a cluster with twelve databases need an event trigger created
 options:
   - text: Because the catalogue that holds event triggers is not shared, so one belongs to the database it was created in
     correct: true
-    explain: The reading of relisshared says f for pg_event_trigger, and a catalogue that is not shared has one copy per database. An audit of schema changes built this way is therefore an audit of one database, which is the first thing to know before relying on it.
+    why: The reading of relisshared says f for pg_event_trigger, and a catalogue that is not shared has one copy per database. An audit of schema changes built this way is therefore an audit of one database, which is the first thing to know before relying on it.
   - text: Because an event trigger function cannot be called from another database
     why: The function is also per database, but the reason is the catalogue rather than the function.
   - text: Because each database has its own superuser list
@@ -1082,7 +1082,7 @@ question: A command names a table that does not exist. Which of the two command 
 options:
   - text: The start event fires and the end event does not
     correct: true
-    explain: Both failing commands in the lesson produced one notice, from the start event, and then the error. The end event fires only for a command that worked, which is why an audit on the end event records changes and one on the start event records attempts.
+    why: Both failing commands in the lesson produced one notice, from the start event, and then the error. The end event fires only for a command that worked, which is why an audit on the end event records changes and one on the start event records attempts.
   - text: Both fire, since the command was still attempted
     why: Only one notice appeared. The end event never ran.
   - text: Neither fires, since the command failed
@@ -1097,7 +1097,7 @@ question: Why does CREATE ROLE fire no event trigger?
 options:
   - text: Because a role is a shared object belonging to the cluster, and an event trigger lives in one database
     correct: true
-    explain: The three role commands in the lesson produced no notice at all, and the same holds for a database and a tablespace. A cluster wide audit of role changes cannot be built this way, which leaves the server log as the place to look.
+    why: The three role commands in the lesson produced no notice at all, and the same holds for a database and a tablespace. A cluster wide audit of role changes cannot be built this way, which leaves the server log as the place to look.
   - text: Because CREATE ROLE is not data definition
     why: It certainly changes the database. The reason is that the object is shared.
   - text: Because the trigger had a tag filter that excluded it
@@ -1112,7 +1112,7 @@ question: What happens when a command on an event trigger runs while an event tr
 options:
   - text: Nothing fires, because commands on event triggers never fire event triggers
     correct: true
-    explain: Creating, disabling and dropping an event trigger each produced only the command tag. That exclusion is what makes a guard removable, and it also means the one schema change this mechanism cannot see is a change to itself.
+    why: Creating, disabling and dropping an event trigger each produced only the command tag. That exclusion is what makes a guard removable, and it also means the one schema change this mechanism cannot see is a change to itself.
   - text: It fires once, with the tag CREATE EVENT TRIGGER
     why: No notice appeared for any of the three commands.
   - text: It is refused while another event trigger exists on the same event
@@ -1127,7 +1127,7 @@ question: A table is created with a serial primary key and a unique text column.
 options:
   - text: Once, because an event trigger fires per command rather than per object
     correct: true
-    explain: That statement created a table, a sequence and two indexes, and the output holds one pair of notices tagged CREATE TABLE. Reading the objects a command created needs a separate function, which is the subject of the next lesson.
+    why: That statement created a table, a sequence and two indexes, and the output holds one pair of notices tagged CREATE TABLE. Reading the objects a command created needs a separate function, which is the subject of the next lesson.
   - text: Four times, once per object created
     why: Only one notice per event appeared.
   - text: Twice, once for the table and once for the sequence
@@ -1142,7 +1142,7 @@ question: An event trigger is created on sql_drop with a tag filter naming CREAT
 options:
   - text: Accepts it and stores it, and the trigger can never fire
     correct: true
-    explain: The create succeeded, the catalogue row shows the event and the tag, and neither creating nor dropping a table produced a notice. The filter is not checked against the event, so a trigger that does nothing at all is a legal trigger and nothing announces it.
+    why: The create succeeded, the catalogue row shows the event and the tag, and neither creating nor dropping a table produced a notice. The filter is not checked against the event, so a trigger that does nothing at all is a legal trigger and nothing announces it.
   - text: Refuses it, because the drop event cannot carry that tag
     why: The statement printed CREATE EVENT TRIGGER. Nothing was refused.
   - text: Accepts it and fires it for every drop, ignoring the filter
@@ -1157,7 +1157,7 @@ question: What does a body get when it reads TG_WHEN inside an event trigger fun
 options:
   - text: The ordinary error for a name that is not in scope, since only TG_EVENT and TG_TAG exist
     correct: true
-    explain: The message is that the column does not exist, with a QUERY line showing the bare name, which is what any undefined identifier in a PL/pgSQL expression produces. An event trigger function has two special variables and nothing else, so anything more has to be queried.
+    why: The message is that the column does not exist, with a QUERY line showing the bare name, which is what any undefined identifier in a PL/pgSQL expression produces. An event trigger function has two special variables and nothing else, so anything more has to be queried.
   - text: The word before or after, depending on the event
     why: The variable does not exist here. That one belongs to an ordinary trigger function.
   - text: Null, since the value is undefined for an event trigger
@@ -1172,7 +1172,7 @@ question: A migration opens a transaction, creates a table and rolls back. What 
 options:
   - text: Nothing, because the function runs inside the command's own transaction
     correct: true
-    explain: The reading shows zero log rows and no table. That is right for a record of what the database looks like now and a hole in a record of what somebody tried to do, and the start event does not fill it because that row is rolled back too.
+    why: The reading shows zero log rows and no table. That is right for a record of what the database looks like now and a hole in a record of what somebody tried to do, and the start event does not fill it because that row is rolled back too.
   - text: One row, because the trigger wrote it in a transaction of its own
     why: There is no separate transaction. The count afterwards is zero.
   - text: One row marked as rolled back
@@ -1185,7 +1185,6 @@ options:
 id: p-eb-create
 title: "A trigger on a command, and what it may not be"
 folder: /home/learner/lab/eb-create
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/eb-create
   rm -f /home/learner/lab/eb-create/catalogue.txt /home/learner/lab/eb-create/events.txt /home/learner/lab/eb-create/firing.txt /home/learner/lab/eb-create/refused.txt
@@ -1340,7 +1339,6 @@ checks:
 id: p-eb-filter
 title: "What is caught, what is not, and the tag filter"
 folder: /home/learner/lab/eb-filter
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/eb-filter
   rm -f /home/learner/lab/eb-filter/caught.txt /home/learner/lab/eb-filter/ignored.txt /home/learner/lab/eb-filter/filter.txt /home/learner/lab/eb-filter/scope.txt
@@ -1555,7 +1553,6 @@ checks:
 id: p-eb-log
 title: "A log of every schema change, and the one switch that stops it"
 folder: /home/learner/lab/eb-log
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/eb-log
   rm -f /home/learner/lab/eb-log/log.txt /home/learner/lab/eb-log/rollback.txt /home/learner/lab/eb-log/limits.txt /home/learner/lab/eb-log/other.txt

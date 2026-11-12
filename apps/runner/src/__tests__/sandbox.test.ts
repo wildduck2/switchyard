@@ -30,6 +30,14 @@ it("opens a terminal as its account, in its home, with what a login sets", () =>
   expect(e.Cmd).toEqual(["sh", "-c", startCommand(p, "/home/learner")])
 })
 
+it("opens a lesson's shell only when /etc/shells lists it, and the profile's shell when not", () => {
+  const cmd = startCommand(p, "/home/learner", "zsh")
+  expect(cmd).toContain(`s=$(command -v 'zsh')`)
+  expect(cmd).toContain(`grep -qxF "$s" /etc/shells`)
+  expect(cmd.endsWith(startCommand(p, "/home/learner").replace(/^cd '\/home\/learner'; /, ""))).toBe(true)
+  expect(shellExec(p, { user: "learner", home: "/home/learner" }, "abc", "zsh").Cmd).toEqual(["sh", "-c", cmd])
+})
+
 it("pins the Docker Hub cache's registry image by its digest, so a start never pulls a newer one", () => {
   expect(MIRROR.image).toMatch(/^ghcr\.io\/distribution\/distribution:3@sha256:[0-9a-f]{64}$/)
 })

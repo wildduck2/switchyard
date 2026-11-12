@@ -1445,7 +1445,7 @@ question: A primary and its standby are both up and in sync, nothing has been pr
 options:
   - text: It reports that source and target cluster are on the same timeline, says no rewind required, and exits zero
     correct: true
-    explain: A rewind needs a divergence, and a divergence means two timelines. Two clusters on the same timeline have never parted, so there is no common point to rewind to and nothing to copy. The important part is the exit status of zero, which makes this a success rather than an error. A nightly repair script that treats any output from the program as a failure will report a perfectly healthy pair as broken.
+    why: A rewind needs a divergence, and a divergence means two timelines. Two clusters on the same timeline have never parted, so there is no common point to rewind to and nothing to copy. The important part is the exit status of zero, which makes this a success rather than an error. A nightly repair script that treats any output from the program as a failure will report a perfectly healthy pair as broken.
   - text: It copies every block from the source, because with no divergence point it has to assume the whole directory differs
     why: The program computes the difference from the divergence point, so with no divergence it has no work list at all, and it does not fall back to copying everything.
   - text: It fails with an error saying the two clusters are from different systems
@@ -1460,7 +1460,7 @@ question: pg_rewind is run against a target whose postmaster is still up. What d
 options:
   - text: It announces that it is executing postgres for the target server to complete crash recovery, that attempt fails on the lock file, and the program reports that single-user mode in the target cluster failed
     correct: true
-    explain: The control file of a running cluster says it is in production, and so does the control file of a cluster that crashed. The program cannot tell those two apart by reading, so it tries the one thing that would fix the second case. It starts postgres in single-user mode, that start collides with the live postmaster holding postmaster.pid, and the program gives up. The detail line prints the whole command it tried, which is how you learn the recovery attempt is a real postgres --single.
+    why: The control file of a running cluster says it is in production, and so does the control file of a cluster that crashed. The program cannot tell those two apart by reading, so it tries the one thing that would fix the second case. It starts postgres in single-user mode, that start collides with the live postmaster holding postmaster.pid, and the program gives up. The detail line prints the whole command it tried, which is how you learn the recovery attempt is a real postgres --single.
   - text: It reports that the data directory is locked by another process and exits without trying anything
     why: There is no such check. The program finds out by attempting the recovery, which is why the lock file error comes from postgres rather than from pg_rewind.
   - text: It proceeds anyway and corrupts the running cluster
@@ -1475,7 +1475,7 @@ question: A cluster was created by an older release with wal_log_hints off and d
 options:
   - text: It cannot be rewound, and neither setting can be turned on while the server is running, so the decision has to have been made earlier
     correct: true
-    explain: A rewind works out which blocks the losing side changed by reading that side's write-ahead log, and the log only describes a change if the change was logged. Some page changes, hint bits in particular, are not logged unless wal_log_hints is on or checksums are on, which force them to be written out properly. With both off the log is incomplete and the block list would be wrong. PostgreSQL 18 turns checksums on by default at initdb, which is why a cluster made by this release is rewindable without anybody deciding so.
+    why: A rewind works out which blocks the losing side changed by reading that side's write-ahead log, and the log only describes a change if the change was logged. Some page changes, hint bits in particular, are not logged unless wal_log_hints is on or checksums are on, which force them to be written out properly. With both off the log is incomplete and the block list would be wrong. PostgreSQL 18 turns checksums on by default at initdb, which is why a cluster made by this release is rewindable without anybody deciding so.
   - text: It can still be rewound, but only with the --no-ensure-shutdown option
     why: That option is about whether the program runs crash recovery on the target. It has nothing to do with which page changes are logged.
   - text: It can be rewound as long as the target is cleanly shut down
@@ -1490,7 +1490,7 @@ question: A rewind of 51 MB out of a 71 MB source directory finishes and the tar
 options:
   - text: The rewind copied the source's postgresql.conf along with everything else, so the target now has the source's port, and the source is still running on it
     correct: true
-    explain: pg_rewind copies the contents of the source data directory, and in an installation built with a bare initdb the configuration files live inside that directory. The target comes back with two port lines, the source's being last and therefore winning, so it tries to listen where the source already is. The error names a lock file rather than a port because the Unix socket file is what collides first. Appending the target's own port fixes it, and keeping configuration outside the data directory avoids it.
+    why: pg_rewind copies the contents of the source data directory, and in an installation built with a bare initdb the configuration files live inside that directory. The target comes back with two port lines, the source's being last and therefore winning, so it tries to listen where the source already is. The error names a lock file rather than a port because the Unix socket file is what collides first. Appending the target's own port fixes it, and keeping configuration outside the data directory avoids it.
   - text: The rewind left backup_label behind, and a cluster with a backup label cannot start until the label is removed
     why: backup_label is exactly what makes the target start in recovery, which is what is wanted. It is not an obstacle to starting.
   - text: The --config-file option was not passed, which is what tells the program to leave configuration files alone
@@ -1505,7 +1505,7 @@ question: After the rewind the old primary comes up as a standby. Fifty rows had
 options:
   - text: The hundred rows from the new primary and none of the fifty
     correct: true
-    explain: The rewind rolled the target back to the last checkpoint the two clusters shared and then replayed the new primary's history forward, so everything the target wrote after the divergence is gone and everything the source wrote is present. Those fifty rows were committed, acknowledged to whoever wrote them, and are now unrecoverable from this directory. That is not a defect, it is the definition of a rewind, and it is why the choice of which side to rewind is made once.
+    why: The rewind rolled the target back to the last checkpoint the two clusters shared and then replayed the new primary's history forward, so everything the target wrote after the divergence is gone and everything the source wrote is present. Those fifty rows were committed, acknowledged to whoever wrote them, and are now unrecoverable from this directory. That is not a defect, it is the definition of a rewind, and it is why the choice of which side to rewind is made once.
   - text: All hundred and fifty, since a rewind merges both sides
     why: There is no merge anywhere in the program. It has one source and one target, and the target is made to match.
   - text: The fifty rows from the old primary and none of the hundred
@@ -1520,7 +1520,7 @@ question: pg_createsubscriber is pointed at a directory that is a fresh cluster 
 options:
   - text: That the subscriber data directory is not a copy of the source database cluster, which is the same message a cluster it has already converted gets
     correct: true
-    explain: The only thing the program checks is whether the two system identifiers match, because the identifier is what proves the target came from the same initdb as the publisher. A fresh cluster has its own identifier and fails. So does a cluster this program has already converted, because the last thing a successful conversion does is change the target's identifier. The two situations are indistinguishable from the message, and both mean the same thing in practice, which is that you need a physical standby and this is not one.
+    why: The only thing the program checks is whether the two system identifiers match, because the identifier is what proves the target came from the same initdb as the publisher. A fresh cluster has its own identifier and fails. So does a cluster this program has already converted, because the last thing a successful conversion does is change the target's identifier. The two situations are indistinguishable from the message, and both mean the same thing in practice, which is that you need a physical standby and this is not one.
   - text: That the data directory does not exist
     why: That message is for a path that is not there. This one exists and is a valid cluster.
   - text: It converts it anyway and produces a subscriber with an empty copy of every table
@@ -1535,7 +1535,7 @@ question: A subscription normally copies every table in full when it starts. A d
 options:
   - text: The program sets the subscription's replication progress to the position the standby had already replayed to, so the subscription believes it already has everything up to that point
     correct: true
-    explain: This is the step that makes the whole program worth having. The standby was already a byte-for-byte copy up to some position, so the data is on disk and the only thing missing is for the subscription to know it. The program writes that position into the replication origin, which is why the tables come up in state r for ready without an initial copy and why the origin's remote position is not zero. For a large database this turns hours of copying into seconds of bookkeeping.
+    why: This is the step that makes the whole program worth having. The standby was already a byte-for-byte copy up to some position, so the data is on disk and the only thing missing is for the subscription to know it. The program writes that position into the replication origin, which is why the tables come up in state r for ready without an initial copy and why the origin's remote position is not zero. For a large database this turns hours of copying into seconds of bookkeeping.
   - text: The tables were created with copy_data set to false, so nothing is ever copied, including later changes
     why: Turning the copy off would leave the subscription ignorant of the existing rows and it would apply only new changes. Here the position is set so that the existing rows are accounted for.
   - text: The copy happened during the conversion, which is why the program takes as long as it does
@@ -1550,7 +1550,7 @@ question: A MySQL replica with automatic positioning is stopped, a row is writte
 options:
   - text: It reconnects with no error, applies the transaction it was missing, and keeps its own extra transaction for ever, so it ends up with more rows than the source
     correct: true
-    explain: The replica asks for everything in the source's identifier set that is not in its own, receives exactly that, and applies it. Its own extra transaction is in its set and in nobody else's, so nothing ever asks for it and nothing ever removes it. The connection state is on, no worker reports an error, and the replica now serves a row the source has never seen. There is no equivalent of pg_rewind, so the only remedy is to replace the replica, which is what the clone plugin would be for if it were loaded.
+    why: The replica asks for everything in the source's identifier set that is not in its own, receives exactly that, and applies it. Its own extra transaction is in its set and in nobody else's, so nothing ever asks for it and nothing ever removes it. The connection state is on, no worker reports an error, and the replica now serves a row the source has never seen. There is no equivalent of pg_rewind, so the only remedy is to replace the replica, which is what the clone plugin would be for if it were loaded.
   - text: Replication stops with an errant transaction error naming the identifier that exists only on the replica
     why: Nothing checks for that. The identifier set on the replica is simply a superset, and the protocol has no objection to a superset.
   - text: The extra row is rolled back when the replica reconnects, because the source's history wins
@@ -1565,7 +1565,7 @@ question: A monitoring script runs pg_rewind, captures standard output, and repo
 options:
   - text: Nothing, because the program writes every message to standard error, and standard output is empty even on a successful rewind
     correct: true
-    explain: Measured directly, the standard output of a complete rewind is zero bytes. The divergence position, the common checkpoint, the amount to copy and the final line all go to standard error. A pipeline built around standard output keeps nothing at all, which is particularly unhelpful here because the diverged position is the one piece of information worth recording from a rewind.
+    why: Measured directly, the standard output of a complete rewind is zero bytes. The divergence position, the common checkpoint, the amount to copy and the final line all go to standard error. A pipeline built around standard output keeps nothing at all, which is particularly unhelpful here because the diverged position is the one piece of information worth recording from a rewind.
   - text: The progress lines only, since those are the ones -P adds to standard output
     why: The progress counter goes to standard error with everything else. -P changes what is written, not where.
   - text: The whole report, since programs write their normal output to standard output and only errors to standard error
@@ -1578,7 +1578,6 @@ options:
 id: p-rw-rewind
 title: "A divergence and a rewind"
 folder: /home/learner/lab/rw-rewind
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rw-rewind
   rm -f /home/learner/lab/rw-rewind/prereq.txt /home/learner/lab/rw-rewind/refuse.txt /home/learner/lab/rw-rewind/diverge.txt /home/learner/lab/rw-rewind/rewind.txt
@@ -1717,7 +1716,6 @@ checks:
 id: p-rw-after
 title: "What a rewind leaves behind"
 folder: /home/learner/lab/rw-after
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rw-after
   rm -f /home/learner/lab/rw-after/left.txt /home/learner/lab/rw-after/trap.txt /home/learner/lab/rw-after/follow.txt /home/learner/lab/rw-after/stream.txt
@@ -1838,7 +1836,6 @@ checks:
 id: p-rw-subscriber
 title: "Converting a standby into a subscriber"
 folder: /home/learner/lab/rw-sub
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/rw-sub
   rm -f /home/learner/lab/rw-sub/dryrun.txt /home/learner/lab/rw-sub/convert.txt /home/learner/lab/rw-sub/refuse.txt /home/learner/lab/rw-sub/engines.txt

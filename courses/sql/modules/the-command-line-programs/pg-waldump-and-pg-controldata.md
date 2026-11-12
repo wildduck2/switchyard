@@ -1420,7 +1420,7 @@ question: A machine is powered off while a Postgres server is running. Before an
 options:
   - text: In production, because nothing was running to write anything else
     correct: true
-    explain: The state field is written by the server, and the value that means a clean stop is written by the shutdown checkpoint. A server that was killed took no such checkpoint, so the last value written is still the one it wrote when it started accepting connections. That stale value is exactly how the next startup finds out that it has to recover.
+    why: The state field is written by the server, and the value that means a clean stop is written by the shutdown checkpoint. A server that was killed took no such checkpoint, so the last value written is still the one it wrote when it started accepting connections. That stale value is exactly how the next startup finds out that it has to recover.
   - text: In crash recovery, because that is what the server is about to do
     why: That value is written while a recovery is actually running. Nothing writes it in advance, and no process exists to write anything at all between the power cut and the next start.
   - text: Shut down, because the field records that the server is not running
@@ -1435,7 +1435,7 @@ question: The control file of a running cluster gives a checkpoint location and 
 options:
   - text: The redo location, which is earlier, because the checkpoint took time and everything written while it ran must be replayed
     correct: true
-    explain: The redo location is recorded when the checkpoint begins, and the checkpoint record itself is written when it ends. Everything in between is work the checkpoint did not necessarily flush, so replay has to begin at the earlier of the two. On a cluster that was idle at the moment of a checkpoint the two can be equal, which is why comparing them is a measurement rather than a rule.
+    why: The redo location is recorded when the checkpoint begins, and the checkpoint record itself is written when it ends. Everything in between is work the checkpoint did not necessarily flush, so replay has to begin at the earlier of the two. On a cluster that was idle at the moment of a checkpoint the two can be equal, which is why comparing them is a measurement rather than a rule.
   - text: The checkpoint location, because that is where the checkpoint record is
     why: That is where the record is, not where replay begins. Starting there would skip every change made while the checkpoint was running.
   - text: Either one, because they describe the same event
@@ -1450,7 +1450,7 @@ question: Why does the control file store max_connections, max_worker_processes,
 options:
   - text: Because a standby replaying this log needs at least as many of each as the primary had
     correct: true
-    explain: The log can contain a record about a lock or a prepared transaction that the replaying server has to find room for in its own shared memory. The numbers are written into the file so that a standby can compare them with its own at startup and refuse, naming the parameter, rather than run out of room in the middle of a replay.
+    why: The log can contain a record about a lock or a prepared transaction that the replaying server has to find room for in its own shared memory. The numbers are written into the file so that a standby can compare them with its own at startup and refuse, naming the parameter, rather than run out of room in the middle of a replay.
   - text: Because the server cannot read postgresql.conf until recovery has finished
     why: The configuration file is read before anything else at startup, including before recovery.
   - text: Because changing them requires rewriting the data directory
@@ -1465,7 +1465,7 @@ question: One statement inserts three rows into a table that has a single btree 
 options:
   - text: Seven, which are three heap inserts, three btree leaf inserts and one commit
     correct: true
-    explain: Each row is one record for the table and one for the index, in that order, because the row has to exist before an index entry can point at it. The commit record is the seventh, and it is the only one of the seven that makes the other six true. A second index would make it ten.
+    why: Each row is one record for the table and one for the index, in that order, because the row has to exist before an index entry can point at it. The commit record is the seventh, and it is the only one of the seven that makes the other six true. A second index would make it ten.
   - text: Four, which are three heap inserts and one commit, because index maintenance is not logged
     why: Index changes are logged like any other change. A btree leaf insert appears for every row.
   - text: Two, which are one record for the statement and one commit
@@ -1480,7 +1480,7 @@ question: A dump of the records written immediately after a checkpoint shows one
 options:
   - text: A copy of the whole page, minus the empty hole in the middle of it
     correct: true
-    explain: A checkpoint resets the flag that says each page has already been written out in full, so the first change to any page after one carries an image of that page. That is what makes a page that was half written when the machine stopped repairable. The image is stored without the free space in the middle, so it is smaller than a page.
+    why: A checkpoint resets the flag that says each page has already been written out in full, so the first change to any page after one carries an image of that page. That is what makes a page that was half written when the machine stopped repairable. The image is stored without the free space in the middle, so it is smaller than a page.
   - text: The old version of the row, kept so that the update can be undone
     why: Postgres does not log old row versions for undo. The old version stays in the table and is cleaned up by vacuum.
   - text: The index entries the update had to change
@@ -1495,7 +1495,7 @@ question: A script runs pg_waldump on the segment file that the server is curren
 options:
   - text: It prints the records, then an error saying the record length is invalid, and exits 1
     correct: true
-    explain: The current segment is only partly written, so the dump runs off the end of the valid records into zeroes and reports that as an error. The status is 1 every time, which means a script written that way always fails. The fix is to give an end position rather than to ignore the status.
+    why: The current segment is only partly written, so the dump runs off the end of the valid records into zeroes and reports that as an error. The status is 1 every time, which means a script written that way always fails. The fix is to give an end position rather than to ignore the status.
   - text: It prints the records and exits 0, because reaching the end of the log is not an error
     why: Reaching the end of the written records inside a file that is not full is reported as an error, and the status is 1.
   - text: It refuses to open the file at all, because the server has it open
@@ -1510,7 +1510,7 @@ question: Why must the per-record form of the statistics option be written as --
 options:
   - text: Because a short option cannot carry an optional argument
     correct: true
-    explain: The argument to this option is optional, and a short option with an optional argument has no way to tell a value apart from the next argument on the command line. So the short form takes no value at all, a value written after an equals sign is read as an unknown option, and a value written after a space is read as a file name.
+    why: The argument to this option is optional, and a short option with an optional argument has no way to tell a value apart from the next argument on the command line. So the short form takes no value at all, a value written after an equals sign is read as an unknown option, and a value written after a space is read as a file name.
   - text: Because the short form means something different from the long form
     why: They are the same option. The difference is only in whether a value can be attached.
   - text: Because the value must be quoted and only the long form allows quoting
@@ -1525,7 +1525,7 @@ question: A monitoring account has no privileges on any object in a cluster, and
 options:
   - text: Everything, if it can read the data directory, because neither program connects to the server
     correct: true
-    explain: Both programs open files directly. There is no connection, no role and no authentication anywhere in either of them, so no privilege can stop them and no audit inside the server can record them. What controls them is the file system, which is why the data directory is created with no access for anyone but its owner.
+    why: Both programs open files directly. There is no connection, no role and no authentication anywhere in either of them, so no privilege can stop them and no audit inside the server can record them. What controls them is the file system, which is why the data directory is created with no access for anyone but its owner.
   - text: Nothing, because both programs connect as the operating system user and are refused
     why: Neither program opens a connection at all. There is no option in either of them that names a host, a port or a role.
   - text: Only pg_controldata, because reading the log needs replication privileges
@@ -1540,7 +1540,7 @@ question: Where is the information that Postgres keeps in global/pg_control kept
 options:
   - text: In the first hundred bytes of the database file, and the shell reads them through pragmas
     correct: true
-    explain: The header of page one holds the format string, the page size, the file change counter, the schema version and the two numbers an application may set for itself. There is no separate file and no separate program. The pragmas report those fields, and the same bytes can be read with any program that dumps a file.
+    why: The header of page one holds the format string, the page size, the file change counter, the schema version and the two numbers an application may set for itself. There is no separate file and no separate program. The pragmas report those fields, and the same bytes can be read with any program that dumps a file.
   - text: In a hidden table that only the library can read
     why: The fields are in the header of the first page, before any table. The internal tables that do exist hold the schema, not these counters.
   - text: In the log file beside the database
@@ -1553,7 +1553,6 @@ options:
 id: wd-control
 title: The whole control file and what it refuses
 folder: /home/learner/lab/wd-control
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wd-control
   rm -f /home/learner/lab/wd-control/groups.txt /home/learner/lab/wd-control/sql.txt /home/learner/lab/wd-control/refusals.txt /home/learner/lab/wd-control/states.txt
@@ -1675,7 +1674,6 @@ checks:
 id: wd-records
 title: One transaction, its filters and its full page image
 folder: /home/learner/lab/wd-records
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wd-records
   rm -f /home/learner/lab/wd-records/records.txt /home/learner/lab/wd-records/filters.txt /home/learner/lab/wd-records/stats.txt /home/learner/lab/wd-records/fpi.txt
@@ -1796,7 +1794,6 @@ checks:
 id: wd-crash
 title: A crash, a standby and two other engines
 folder: /home/learner/lab/wd-crash
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/wd-crash
   rm -f /home/learner/lab/wd-crash/crash.txt /home/learner/lab/wd-crash/standby.txt /home/learner/lab/wd-crash/engines.txt /home/learner/lab/wd-crash/sqlite.txt

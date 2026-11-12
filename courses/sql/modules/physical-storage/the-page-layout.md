@@ -835,7 +835,7 @@ question: "A heap page header says lower is 764 and upper is 792. How many line 
 options:
   - text: "185 line pointers and 28 bytes free"
     correct: true
-    explain: "The array starts at byte 24, so 764 minus 24 is 740 bytes of pointers, and a line pointer is 4 bytes: 185 of them. The free space is the gap between the two offsets, 792 minus 764."
+    why: "The array starts at byte 24, so 764 minus 24 is 740 bytes of pointers, and a line pointer is 4 bytes: 185 of them. The free space is the gap between the two offsets, 792 minus 764."
   - text: "191 line pointers and 28 bytes free"
     why: "764 divided by 4 is 191, but the array does not start at byte zero. The first 24 bytes are the page header."
   - text: "185 line pointers and 7400 bytes free"
@@ -850,7 +850,7 @@ question: "A line pointer has lp_flags 2 and lp_len 0. What is it and where does
 options:
   - text: "A redirect: there is no tuple here, and the slot number to follow is in the lp_off field"
     correct: true
-    explain: "A prune replaces the first version of a heap only tuple chain with a redirect so that index entries pointing at that slot still resolve. The offset field holds a line pointer number rather than a byte offset."
+    why: "A prune replaces the first version of a heap only tuple chain with a redirect so that index entries pointing at that slot still resolve. The offset field holds a line pointer number rather than a byte offset."
   - text: "A dead pointer: the reader stops, because the tuple is gone and nothing replaces it"
     why: "That is lp_flags 3. A dead pointer is kept only until the indexes have been cleaned of it."
   - text: "An unused slot: the reader skips it and it can be given to the next insert"
@@ -865,7 +865,7 @@ question: "You delete one row from a page and read the page again immediately. W
 options:
   - text: "Nothing in the line pointer: the delete wrote a transaction id into the tuple's xmax, and the bytes are where they were"
     correct: true
-    explain: "A delete is a write inside the tuple header. The slot is still normal, the length is unchanged and the offset is unchanged. Only a vacuum or a prune frees anything."
+    why: "A delete is a write inside the tuple header. The slot is still normal, the length is unchanged and the offset is unchanged. Only a vacuum or a prune frees anything."
   - text: "The slot became unused and the free space grew"
     why: "That is what a vacuum does afterwards. The delete itself does not touch the line pointer."
   - text: "The slot became a redirect pointing at nothing"
@@ -880,7 +880,7 @@ question: "A vacuum removed one dead tuple from a page. Why did the offsets of o
 options:
   - text: "The tuples are compacted toward the end of the page, but slot numbers are addresses that indexes point at, so the array keeps its length"
     correct: true
-    explain: "Renumbering slots would mean rewriting every index entry for the page. The tuple area is defragmented instead, which rewrites the offsets inside the line pointers."
+    why: "Renumbering slots would mean rewriting every index entry for the page. The tuple area is defragmented instead, which rewrites the offsets inside the line pointers."
   - text: "The array did shrink, but lower is not updated until the next insert"
     why: "lower is the end of the array and it is exact. It did not move because the array did not."
   - text: "The tuples were not moved, and the offsets changed because the page was rewritten by the write ahead log"
@@ -895,7 +895,7 @@ question: "An update changed a column that no index covers, and the new version 
 options:
   - text: "Two normal tuples, with the old version's t_ctid pointing at the new version's slot, and no new index entry"
     correct: true
-    explain: "That is a heap only tuple update. The index entry still names the old slot, so the chain is what gets the reader to the current version."
+    why: "That is a heap only tuple update. The index entry still names the old slot, so the chain is what gets the reader to the current version."
   - text: "One tuple, because the new version overwrote the old one in place"
     why: "Nothing is updated in place here. Every update writes a new version and leaves the old one for transactions that can still see it."
   - text: "Two normal tuples and a new index entry pointing at the new slot"
@@ -910,7 +910,7 @@ question: "You set fillfactor to 50 on a table of 400 small rows. What happens t
 options:
   - text: "Each page is declared full at about half, so the table takes more pages, and the room left over lets later updates stay on the same page"
     correct: true
-    explain: "In the lesson the same 400 rows went from 184 rows a page over three pages to 92 rows a page over five, with 4120 bytes left free on the first page. The room is for new versions of rows already there."
+    why: "In the lesson the same 400 rows went from 184 rows a page over three pages to 92 rows a page over five, with 4120 bytes left free on the first page. The room is for new versions of rows already there."
   - text: "The pages are half the size, so the file is the same and the reads are cheaper"
     why: "A page is always block_size bytes. fillfactor changes how much of it an insert may use, not how big it is."
   - text: "Nothing until the table is rewritten, because fillfactor is only read by cluster and vacuum full"
@@ -925,7 +925,7 @@ question: "A page header from a btree index says special is 8176, and one from a
 options:
   - text: "The last 16 bytes of the index page belong to the access method, and a heap page has no access method data, so its special space is empty"
     correct: true
-    explain: "For a btree those 16 bytes hold the two neighbour block numbers, the level and a flags word, which is what makes an ordered scan able to walk the leaves without going back up the tree."
+    why: "For a btree those 16 bytes hold the two neighbour block numbers, the level and a flags word, which is what makes an ordered scan able to walk the leaves without going back up the tree."
   - text: "The index page is 16 bytes smaller, which is why its page size field differs"
     why: "Both pages are 8192 bytes and both say so. special is an offset inside the page, not a size."
   - text: "The heap page has not been written yet, so its special offset is still the default"
@@ -940,7 +940,7 @@ question: "data_checksums is on, but the checksum field of a page read with get_
 options:
   - text: "The checksum is computed on the way to disk, and this copy came from the buffer cache where the page has changed since it was last written"
     correct: true
-    explain: "The field is filled in by the write, and verified by the read from disk. page_checksum will compute what the value would be for a given block number, and that is the right way to see it."
+    why: "The field is filled in by the write, and verified by the read from disk. page_checksum will compute what the value would be for a given block number, and that is the right way to see it."
   - text: "Checksums are only written for index pages, and this is a heap page"
     why: "Every page of every relation is checksummed when the setting is on. The kind of page does not come into it."
   - text: "The setting was turned on after the cluster was created, so old pages have no checksum"
@@ -955,7 +955,7 @@ question: "What does the equivalent reading look like in MySQL and in SQLite?"
 options:
   - text: "MySQL has 16 KB pages and views that say what is in a page in the buffer pool but not its bytes, and SQLite has 4 KB pages with the size in the file header and two virtual tables giving a row per page and the raw bytes"
     correct: true
-    explain: "InnoDB's buffer pool views report the kind of page, the record count and the data size for pages that happen to be in memory. SQLite's dbstat gives one row per page and sqlite_dbpage hands back the page itself."
+    why: "InnoDB's buffer pool views report the kind of page, the record count and the data size for pages that happen to be in memory. SQLite's dbstat gives one row per page and sqlite_dbpage hands back the page itself."
   - text: "Both have a page inspection module like this one, installed the same way"
     why: "Only this server has pageinspect. MySQL's page reader is a separate program outside the server, and SQLite's readings are built in rather than installed."
   - text: "All three use 8 KB pages, since that is the usual unit of a filesystem read"
@@ -1000,7 +1000,6 @@ SQLite uses 4 KB pages with the same slotted layout, declares the size in the fi
 id: p-pl-header
 title: "A page of your own, read field by field"
 folder: /home/learner/lab/pl-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-t1
   cd /home/learner/lab/pl-t1
@@ -1164,7 +1163,6 @@ checks:
 id: p-pl-index
 title: "An index page, a free space map page and the sums"
 folder: /home/learner/lab/pl-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-t2
   cd /home/learner/lab/pl-t2
@@ -1297,7 +1295,6 @@ checks:
 id: p-pl-engines
 title: "fillfactor, an update that does not fit, and the other engines"
 folder: /home/learner/lab/pl-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pl-t3
   cd /home/learner/lab/pl-t3

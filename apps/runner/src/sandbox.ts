@@ -82,13 +82,17 @@ interface Active {
 const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
-/** what a terminal runs in a node: the profile's shell in the account's home, or sh when the shell is missing */
-export function startCommand(p: Profile, home: string): string {
-  return `cd ${quote(home)}; if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
+/**
+ * what a terminal runs in a node, in the account's home: the shell a lesson names when the node has it
+ * and /etc/shells lists it, else the profile's shell, or sh when that is missing too
+ */
+export function startCommand(p: Profile, home: string, shell?: string): string {
+  const named = shell ? `s=$(command -v ${quote(shell)}); if [ -n "$s" ] && grep -qxF "$s" /etc/shells; then exec "$s" -l; fi; ` : ""
+  return `cd ${quote(home)}; ${named}if command -v ${quote(p.shell[0])} >/dev/null 2>&1; then exec ${p.shell.map(quote).join(" ")}; else exec sh -l; fi`
 }
 
 /** the exec that opens a terminal: a TTY, as the account, in its home, with what a login sets */
-export function shellExec(p: Profile, a: Account, session: string) {
+export function shellExec(p: Profile, a: Account, session: string, shell?: string) {
   return {
     AttachStdin: true,
     AttachStdout: true,
@@ -97,7 +101,7 @@ export function shellExec(p: Profile, a: Account, session: string) {
     User: a.user,
     WorkingDir: a.home,
     Env: ["TERM=xterm-256color", "LANG=C.UTF-8", ...accountEnv(a), `SWITCHYARD_SESSION=${session}`],
-    Cmd: ["sh", "-c", startCommand(p, a.home)],
+    Cmd: ["sh", "-c", startCommand(p, a.home, shell)],
   }
 }
 
@@ -1052,14 +1056,14 @@ export class Sandbox extends EventEmitter {
     })
   }
 
-  /** interactive shell with a TTY on a node, as the profile's user */
-  async openShell(n: number, cols: number, rows: number): Promise<Shell> {
+  /** interactive shell with a TTY on a node, as the profile's user: the profile's shell, or the one named */
+  async openShell(n: number, cols: number, rows: number, named?: string): Promise<Shell> {
     const container = await this.node(n)
     const p = this.running.lp.profile
     // every process started from this shell inherits the session id, so closing the
     // shell can also stop whatever is still running in it (docker logs -f, a foreground run…)
     const session = crypto.randomBytes(6).toString("hex")
-    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p), session) })
+    const ex = await this.docker.json<{ Id: string }>("POST", `/containers/${container}/exec`, { body: shellExec(p, accountOf(p), session, named) })
     const sock: RawStream = await this.docker.hijack(`/exec/${ex.Id}/start`, { Detach: false, Tty: true, ConsoleSize: [rows, cols] })
     const exitCbs: ((code: number) => void)[] = []
     let closed = false

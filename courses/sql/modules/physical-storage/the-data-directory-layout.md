@@ -1169,7 +1169,7 @@ question: "Where are the rows of an ordinary table in the postgres database kept
 options:
   - text: "In base/5/<relfilenode>, where 5 is the database oid and relfilenode is the relation's file number"
     correct: true
-    explain: "A database is a directory under base named after its oid, and a relation's main fork is a file in it named after its relfilenode. pg_relation_filepath does both lookups for you."
+    why: "A database is a directory under base named after its oid, and a relation's main fork is a file in it named after its relfilenode. pg_relation_filepath does both lookups for you."
   - text: "In base/5/<oid>, since a relation's file is named after its oid"
     why: "That is true only for a table that has never been rewritten. truncate, cluster, vacuum full and a rewriting alter table all give the relation a new relfilenode while its oid stays."
   - text: "In one file per database, with the tables inside it"
@@ -1184,7 +1184,7 @@ question: "A catalog table's relfilenode is 0. What does that mean?"
 options:
   - text: "Its file number is in pg_filenode.map instead of in the catalog, because the server has to find it before it can read any catalog"
     correct: true
-    explain: "To read pg_class the server must already know which file pg_class is in, and it cannot ask pg_class. The mapped relations are listed in a 524 byte binary file in global and in each database directory, and pg_relation_filepath knows how to read it."
+    why: "To read pg_class the server must already know which file pg_class is in, and it cannot ask pg_class. The mapped relations are listed in a 524 byte binary file in global and in each database directory, and pg_relation_filepath knows how to read it."
   - text: "The relation has no file, because it is a view or a partitioned table"
     why: "Those also have relfilenode 0, but they have no path either. pg_relation_filepath answers for a mapped catalog, which proves the file exists."
   - text: "The table is empty and the file has not been created yet"
@@ -1199,7 +1199,7 @@ question: "A vacuum has just run on a table and the directory now has three file
 options:
   - text: "The free space map and the visibility map, named with _fsm and _vm after the file number"
     correct: true
-    explain: "The free space map records roughly how much room is left on each page so an insert can find somewhere without reading the table, and the visibility map holds two bits per page saying whether every row on it is visible to everyone and whether every row is frozen."
+    why: "The free space map records roughly how much room is left on each page so an insert can find somewhere without reading the table, and the visibility map holds two bits per page saying whether every row on it is visible to everyone and whether every row is frozen."
   - text: "The second and third segments of the table, because it grew past one gigabyte"
     why: "Those exist, but they are named with a dot and a number after the file number, and only past one gigabyte."
   - text: "The index and the TOAST table"
@@ -1214,7 +1214,7 @@ question: "What does truncate do to a table's file?"
 options:
   - text: "It creates a new file, records the new number in the catalog, and leaves the old file to be deleted when the transaction commits"
     correct: true
-    explain: "That is why a truncate of a huge table is instant while a delete of every row is not, and why the file number is not a stable identifier for a relation."
+    why: "That is why a truncate of a huge table is instant while a delete of every row is not, and why the file number is not a stable identifier for a relation."
   - text: "It truncates the file to zero bytes in place"
     why: "The file number changes, which is visible in pg_relation_filepath before and after. A rollback has to be able to leave the old file in place."
   - text: "It deletes the file and leaves the relation with none until the next insert"
@@ -1229,7 +1229,7 @@ question: "What is in the global directory?"
 options:
   - text: "The relations shared by every database in the cluster, plus pg_control and the file number map"
     correct: true
-    explain: "There are forty six shared relations and forty six numbered files in global. They are shared because there is one copy of the roles, the databases, the tablespaces and the shared dependencies for the whole cluster."
+    why: "There are forty six shared relations and forty six numbered files in global. They are shared because there is one copy of the roles, the databases, the tablespaces and the shared dependencies for the whole cluster."
   - text: "The catalog tables, since every database needs them"
     why: "Most catalog tables are per database and have a file in each database's directory. Only the ones marked shared live in global."
   - text: "Anything that is not in a database, such as the write ahead log and the configuration"
@@ -1244,7 +1244,7 @@ question: "What do the first eight characters of a write ahead log file name say
 options:
   - text: "The timeline, which starts at one and goes up by one every time the cluster is recovered to a point in time"
     correct: true
-    explain: "A segment name is twenty four hexadecimal characters in three groups of eight: the timeline, then the high word of the log position, then the segment within it. pg_walfile_name turns an LSN into the name of the file it falls in."
+    why: "A segment name is twenty four hexadecimal characters in three groups of eight: the timeline, then the high word of the log position, then the segment within it. pg_walfile_name turns an LSN into the name of the file it falls in."
   - text: "The segment number, counting up from one as the log fills"
     why: "That is the last group. The whole name is read left to right from the coarsest part to the finest."
   - text: "The major version of the server that wrote it"
@@ -1259,7 +1259,7 @@ question: "What does creating a tablespace put in the data directory?"
 options:
   - text: "One symbolic link under pg_tblspc, named after the tablespace's oid, pointing at the directory you gave"
     correct: true
-    explain: "Nothing else. Inside the target directory the server makes one subdirectory named after the major version and the catalog version, so that a pg_upgrade can write a second cluster's files into the same tablespace without colliding."
+    why: "Nothing else. Inside the target directory the server makes one subdirectory named after the major version and the catalog version, so that a pg_upgrade can write a second cluster's files into the same tablespace without colliding."
   - text: "A copy of the data directory's structure, so that the tablespace can hold whole databases"
     why: "The tablespace directory holds one version named subdirectory and then one directory per database that has something in it. There is no second control file and no second log."
   - text: "A configuration line naming the directory, read at startup"
@@ -1274,7 +1274,7 @@ question: "What does a clean stop leave in the data directory that an immediate 
 options:
   - text: "The statistics file under pg_stat, and a control file whose state says shut down"
     correct: true
-    explain: "A clean stop runs a checkpoint, writes the cumulative counters from shared memory to pg_stat/pgstat.stat, and removes the pid file. Startup reads that file and deletes it. An immediate stop writes no statistics and leaves the state as it was, so recovery replays from the last checkpoint and every counter comes back at zero."
+    why: "A clean stop runs a checkpoint, writes the cumulative counters from shared memory to pg_stat/pgstat.stat, and removes the pid file. Startup reads that file and deletes it. An immediate stop writes no statistics and leaves the state as it was, so recovery replays from the last checkpoint and every counter comes back at zero."
   - text: "The options file, which is written at shutdown so a restart can repeat the command line"
     why: "postmaster.opts is written when the server starts, and it survives both kinds of stop."
   - text: "The pid file, which records that the shutdown was orderly"
@@ -1289,7 +1289,7 @@ question: "How do the other two engines lay out the same thing?"
 options:
   - text: "MySQL keeps one data directory with a directory per schema and a file per table named after the table, and SQLite keeps one file whose size is the page size times the page count"
     correct: true
-    explain: "MySQL's path is readable without a lookup, ./learner/dd_m.ibd, while this server's base/5/16384 needs two. SQLite's single file holds the schema, the tables and the indexes, with a -wal and a -shm file beside it only while a connection is open in that journal mode."
+    why: "MySQL's path is readable without a lookup, ./learner/dd_m.ibd, while this server's base/5/16384 needs two. SQLite's single file holds the schema, the tables and the indexes, with a -wal and a -shm file beside it only while a connection is open in that journal mode."
   - text: "Both keep one file per table, as this server does"
     why: "SQLite keeps everything in one file. Its page count and page size multiply out to the file size exactly."
   - text: "MySQL names each table's file after an internal number, as this server does"
@@ -1334,7 +1334,6 @@ MySQL keeps one data directory with a file per table named after the table, and 
 id: p-dd-layout
 title: "A data directory of your own, and a table in it"
 folder: /home/learner/lab/dd-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dd-t1
   cd /home/learner/lab/dd-t1
@@ -1452,7 +1451,6 @@ checks:
 id: p-dd-control
 title: "global, the control file, the configuration and the log"
 folder: /home/learner/lab/dd-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dd-t2
   cd /home/learner/lab/dd-t2
@@ -1603,7 +1601,6 @@ checks:
 id: p-dd-engines
 title: "A tablespace, a spill, a clean stop and the other engines"
 folder: /home/learner/lab/dd-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dd-t3
   cd /home/learner/lab/dd-t3

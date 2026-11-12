@@ -315,13 +315,13 @@ question: What does a partial index hold?
 options:
   - text: "Entries only for the rows that satisfy its WHERE clause"
     correct: true
-    explain: "Which is why it is smaller and why writes that fail the predicate do not touch it."
+    why: "Which is why it is smaller and why writes that fail the predicate do not touch it."
   - text: "Entries for every row, with the non-matching ones marked"
-    explain: "Nothing is stored for a non-matching row at all."
+    why: "Nothing is stored for a non-matching row at all."
   - text: "Only the first few characters of each value"
-    explain: "That is a prefix index, which is a different feature and belongs to MySQL."
+    why: "That is a prefix index, which is a different feature and belongs to MySQL."
   - text: "A compressed form of the full index"
-    explain: "The entries it does hold are ordinary entries; there is no compression involved."
+    why: "The entries it does hold are ordinary entries; there is no compression involved."
 ```
 
 ```quiz
@@ -330,13 +330,13 @@ question: When may a query use a partial index?
 options:
   - text: "When the server can prove the query's condition implies the index's predicate"
     correct: true
-    explain: "Implication, not equality, and not what a human can see about the data."
+    why: "Implication, not equality, and not what a human can see about the data."
   - text: "When the query's condition is exactly the index's predicate"
-    explain: "Too strict: an extra condition joined with AND still qualifies."
+    why: "Too strict: an extra condition joined with AND still qualifies."
   - text: "When the query mentions the column named in the predicate"
-    explain: "A query can mention it with a condition that admits excluded rows."
+    why: "A query can mention it with a condition that admits excluded rows."
   - text: "Whenever the index is smaller than the table"
-    explain: "Size decides whether the planner wants it, never whether it is allowed to."
+    why: "Size decides whether the planner wants it, never whether it is allowed to."
 ```
 
 ```quiz
@@ -345,13 +345,13 @@ question: An index is partial on `status = 'pending'` and the only two values in
 options:
   - text: "The set of values a column holds is a statistic, not a guarantee, so the implication cannot be proved"
     correct: true
-    explain: "A proof that depends on which rows exist today would stop being true on the next insert."
+    why: "A proof that depends on which rows exist today would stop being true on the next insert."
   - text: "Not-equal is not an operator a B-tree can serve"
-    explain: "True in general, but here the index needs no condition at all; the obstacle is the proof."
+    why: "True in general, but here the index needs no condition at all; the obstacle is the proof."
   - text: "The planner estimated too many rows"
-    explain: "The index is not a candidate at all, so there is nothing to cost."
+    why: "The index is not a candidate at all, so there is nothing to cost."
   - text: "The predicate column is not in the index key"
-    explain: "That is deliberate and does not affect which queries qualify."
+    why: "That is deliberate and does not affect which queries qualify."
 ```
 
 ```quiz
@@ -360,13 +360,13 @@ question: An index is partial on `status = 'pending'`. What belongs in its key?
 options:
   - text: "A column queries actually search or order by, such as a timestamp"
     correct: true
-    explain: "Every entry already satisfies the predicate, so the status would be the same value in every entry."
+    why: "Every entry already satisfies the predicate, so the status would be the same value in every entry."
   - text: "The status, since that is what the queries filter on"
-    explain: "Those queries need no condition on the status at all once they reach this index."
+    why: "Those queries need no condition on the status at all once they reach this index."
   - text: "Nothing; a partial index needs no key"
-    explain: "An index is a sorted structure and the key is what it is sorted by."
+    why: "An index is a sorted structure and the key is what it is sorted by."
   - text: "The primary key, so rows can be found"
-    explain: "The row pointer is in every entry already."
+    why: "The row pointer is in every entry already."
 ```
 
 ```quiz
@@ -375,13 +375,13 @@ question: Why can a prepared statement lose a partial index?
 options:
   - text: "A generic plan is built without the parameter value, and a comparison with an unknown cannot be proved to imply the predicate"
     correct: true
-    explain: "The custom plan, built for the actual value, uses the index."
+    why: "The custom plan, built for the actual value, uses the index."
   - text: "Prepared statements cannot use indexes"
-    explain: "They use ordinary indexes normally; only the proof is affected."
+    why: "They use ordinary indexes normally; only the proof is affected."
   - text: "The parameter is sent as text and the column is not"
-    explain: "Parameter types are resolved at prepare time and are not the issue."
+    why: "Parameter types are resolved at prepare time and are not the issue."
   - text: "The plan cache stores plans without index information"
-    explain: "A cached plan names its indexes like any other."
+    why: "A cached plan names its indexes like any other."
 ```
 
 ```quiz
@@ -390,13 +390,13 @@ question: Why can `WHERE escalated_at > '2026-06-01'` use an index partial on `e
 options:
   - text: "A comparison with a strict operator cannot be true of an empty value, so the condition implies the predicate"
     correct: true
-    explain: "The server knows which operators are strict and uses that in the proof."
+    why: "The server knows which operators are strict and uses that in the proof."
   - text: "Because the index contains every row anyway"
-    explain: "It contains only the rows with a value, which is the point."
+    why: "It contains only the rows with a value, which is the point."
   - text: "Because IS NOT NULL is special-cased for all conditions"
-    explain: "A condition that can be true of an empty value, such as a coalesce, would not qualify."
+    why: "A condition that can be true of an empty value, such as a coalesce, would not qualify."
   - text: "It cannot; the plan shows a sequential scan"
-    explain: "The lesson measures the index scan after dropping the full index."
+    why: "The lesson measures the index scan after dropping the full index."
 ```
 
 ```quiz
@@ -405,13 +405,13 @@ question: What happens to a partial index when a row that fails its predicate is
 options:
   - text: "Nothing at all; the index is not touched"
     correct: true
-    explain: "Which is half the saving, and the half people forget."
+    why: "Which is half the saving, and the half people forget."
   - text: "An entry is added and marked as excluded"
-    explain: "No entry exists for an excluded row."
+    why: "No entry exists for an excluded row."
   - text: "The index is marked for rebuilding"
-    explain: "Nothing invalidates an index here."
+    why: "Nothing invalidates an index here."
   - text: "The predicate is re-evaluated against the whole table"
-    explain: "The predicate is evaluated for the new row and that is all."
+    why: "The predicate is evaluated for the new row and that is all."
 ```
 
 ```quiz
@@ -420,13 +420,13 @@ question: What can a partial unique index do that a table constraint cannot?
 options:
   - text: "Enforce uniqueness over a subset of rows, such as one active row per customer"
     correct: true
-    explain: "A unique constraint covers every row in the table."
+    why: "A unique constraint covers every row in the table."
   - text: "Enforce uniqueness across two tables"
-    explain: "Neither can do that."
+    why: "Neither can do that."
   - text: "Reject duplicates without an index"
-    explain: "A unique constraint is backed by an index as well."
+    why: "A unique constraint is backed by an index as well."
   - text: "Allow duplicates to be inserted and cleaned up later"
-    explain: "Nothing deferred is happening here."
+    why: "Nothing deferred is happening here."
 ```
 
 ```quiz
@@ -435,13 +435,13 @@ question: What does MySQL offer in place of partial indexes?
 options:
   - text: "Nothing for the size saving, and a generated column that is empty for excluded rows for the unique case"
     correct: true
-    explain: "A unique index ignores empty values, so excluded rows never collide."
+    why: "A unique index ignores empty values, so excluded rows never collide."
   - text: "Prefix indexes, which are the same feature under another name"
-    explain: "A prefix index indexes the first characters of a string and is unrelated."
+    why: "A prefix index indexes the first characters of a string and is unrelated."
   - text: "The same WHERE syntax, since 8.0"
-    explain: "The statement in the lesson is a syntax error."
+    why: "The statement in the lesson is a syntax error."
   - text: "Functional indexes, which can express any predicate"
-    explain: "They index an expression over every row; they do not leave rows out."
+    why: "They index an expression over every row; they do not leave rows out."
 ```
 
 ```mistakes

@@ -484,16 +484,12 @@ solution: |
 id: pkt-what-the-length-counts
 question: "A packet begins with the four bytes `003d`. How many bytes of payload follow the length field?"
 options:
-  - id: a
-    text: "57 — the length is 61 and it counts the four bytes of the length field itself"
+  - text: "57 — the length is 61 and it counts the four bytes of the length field itself"
     correct: true
-  - id: b
-    text: "61 — the length field counts only what comes after it"
-  - id: c
-    text: "3d in hexadecimal, so 61 bytes of payload plus a line feed the length does not count"
-  - id: d
-    text: "It depends on the capability in use; `side-band-64k` changes how the length is read"
-explanation: |
+  - text: "61 — the length field counts only what comes after it"
+  - text: "3d in hexadecimal, so 61 bytes of payload plus a line feed the length does not count"
+  - text: "It depends on the capability in use; `side-band-64k` changes how the length is read"
+explain: |
   `gitprotocol-common` is explicit: the pkt-len is the total length of the line in hexadecimal, and it includes the four bytes used to hold it. `003d` is 61 bytes on the wire, of which four are the prefix and 57 are payload — for a ref line, that is the forty-character object name, a space, the ref name and a trailing line feed.
 ```
 
@@ -501,16 +497,12 @@ explanation: |
 id: pkt-flush-is-not-empty
 question: "What is the difference between a packet of `0000` and a packet of `0004`?"
 options:
-  - id: a
-    text: "`0000` is a flush packet, a signal that a list has ended; `0004` would be a data packet with an empty payload, which implementations should not send"
+  - text: "`0000` is a flush packet, a signal that a list has ended; `0004` would be a data packet with an empty payload, which implementations should not send"
     correct: true
-  - id: b
-    text: "They are two spellings of the same thing, and receivers treat them identically"
-  - id: c
-    text: "`0000` ends the connection, while `0004` ends the current list and keeps the connection open"
-  - id: d
-    text: "`0004` is the flush packet in protocol v2, and `0000` is the v0 spelling"
-explanation: |
+  - text: "They are two spellings of the same thing, and receivers treat them identically"
+  - text: "`0000` ends the connection, while `0004` ends the current list and keeps the connection open"
+  - text: "`0004` is the flush packet in protocol v2, and `0000` is the v0 spelling"
+explain: |
   The manual draws this line itself: a pkt-line with a length field of zero is a special case that must be handled differently from an empty pkt-line, and implementations should not send `0004`. A flush ends a list — the ref advertisement, a section of a v2 response — and the connection usually carries on afterwards.
 ```
 
@@ -518,16 +510,12 @@ explanation: |
 id: pkt-capability-direction
 question: "A trace shows the server advertising `report-status-v2` and `delete-refs`, and no `deepen-since`. Which service is on the other end?"
 options:
-  - id: a
-    text: "`git-receive-pack` — those capabilities are about applying ref updates and reporting the result, which is the push side"
+  - text: "`git-receive-pack` — those capabilities are about applying ref updates and reporting the result, which is the push side"
     correct: true
-  - id: b
-    text: "`git-upload-pack` with shallow support turned off in the configuration"
-  - id: c
-    text: "Either one; the capability set depends on the transport rather than the service"
-  - id: d
-    text: "A protocol v2 server, which advertises the push capabilities to both sides"
-explanation: |
+  - text: "`git-upload-pack` with shallow support turned off in the configuration"
+  - text: "Either one; the capability set depends on the transport rather than the service"
+  - text: "A protocol v2 server, which advertises the push capabilities to both sides"
+explain: |
   The two services advertise overlapping but distinct sets. `report-status`, `report-status-v2`, `delete-refs`, `quiet` and `atomic` come from `git-receive-pack`; the `deepen-` family, `include-tag`, `multi_ack`, `thin-pack` and `symref` come from `git-upload-pack`. The ones about pack encoding and multiplexing, such as `ofs-delta` and `side-band-64k`, appear on both.
 ```
 
@@ -535,15 +523,11 @@ explanation: |
 id: pkt-informative-errors
 question: "The daemon in this lesson answers a request for a repository it does not serve with `ERR no such repository: /missing.git`. Why is that not the default behaviour?"
 options:
-  - id: a
-    text: "Because a detailed error lets a stranger discover which repositories exist by trying names, so `--informative-errors` is opt-in"
+  - text: "Because a detailed error lets a stranger discover which repositories exist by trying names, so `--informative-errors` is opt-in"
     correct: true
-  - id: b
-    text: "Because the `ERR` packet is not part of the protocol and older clients cannot parse it"
-  - id: c
-    text: "Because sending it requires the client to have advertised the `report-status` capability first"
-  - id: d
-    text: "Because the daemon cannot tell a missing repository from an unexported one until the client sends a want line"
-explanation: |
+  - text: "Because the `ERR` packet is not part of the protocol and older clients cannot parse it"
+  - text: "Because sending it requires the client to have advertised the `report-status` capability first"
+  - text: "Because the daemon cannot tell a missing repository from an unexported one until the client sends a want line"
+explain: |
   `git daemon` defaults to a vague refusal precisely so that error text cannot be used to enumerate repository names on a public server. `--informative-errors` turns the useful message back on, which is right for a lab or an internal host and a decision worth making deliberately anywhere else.
 ```

@@ -577,16 +577,12 @@ solution: |
 id: age-fetch-head-only
 question: "You run `git fetch ../courier/ship2.bundle main` in a clone made from a bundle, and it reports a branch arriving at `FETCH_HEAD`. Why does `git status` still show the branch in step with `origin/main`?"
 options:
-  - id: a
-    text: "The refspec had no destination, so only FETCH_HEAD was written — `origin/main` is a tracking ref for the file the clone came from, and that file has not changed"
+  - text: "The refspec had no destination, so only FETCH_HEAD was written — `origin/main` is a tracking ref for the file the clone came from, and that file has not changed"
     correct: true
-  - id: b
-    text: "The fetch failed silently because a bundle cannot update tracking refs"
-  - id: c
-    text: "`git status` does not read tracking refs after a fetch until the next `git gc`"
-  - id: d
-    text: "The shipment only contained the prerequisite, so there was nothing to be behind by"
-explanation: |
+  - text: "The fetch failed silently because a bundle cannot update tracking refs"
+  - text: "`git status` does not read tracking refs after a fetch until the next `git gc`"
+  - text: "The shipment only contained the prerequisite, so there was nothing to be behind by"
+explain: |
   A bare branch name on a fetch command line means *bring this and leave it in FETCH_HEAD*, which is why the next step is a merge from `FETCH_HEAD` rather than from a tracking branch. If you would rather the tracking ref moved, give the fetch a destination — a refspec like `refs/heads/*:refs/remotes/origin/*` — or point `origin` at the shipment with `git remote set-url` and let the clone's configured refspec do it.
 ```
 
@@ -594,16 +590,12 @@ explanation: |
 id: age-order-enforcement
 question: "A bag arrives with two incremental bundles and no note about order. You apply the later one first. What happens?"
 options:
-  - id: a
-    text: "The fetch is refused with a prerequisite error and a status of 1, and nothing is written to the repository — the receiving end checks the header before unpacking"
+  - text: "The fetch is refused with a prerequisite error and a status of 1, and nothing is written to the repository — the receiving end checks the header before unpacking"
     correct: true
-  - id: b
-    text: "The objects are unpacked and left dangling until the earlier bundle fills the gap"
-  - id: c
-    text: "The fetch succeeds and the history is created with a gap in it"
-  - id: d
-    text: "Git reorders the bundles automatically by reading both headers"
-explanation: |
+  - text: "The objects are unpacked and left dangling until the earlier bundle fills the gap"
+  - text: "The fetch succeeds and the history is created with a gap in it"
+  - text: "Git reorders the bundles automatically by reading both headers"
+explain: |
   Each incremental bundle's prerequisite is the tip of the shipment before it, so a chain only goes on in the order it was cut, and the repository receiving it is what enforces that. The check happens when the bundle is opened: the tip is unchanged and the object count is unchanged after a refusal. `git bundle verify` asks the same question without the fetch, which is the civilised way to work out the order from the files themselves.
 ```
 
@@ -611,16 +603,12 @@ explanation: |
 id: age-unbundle-scope
 question: "`git bundle unbundle full.bundle` in an empty repository prints four ref lines and exits 0, but `git for-each-ref` then counts no refs. What was created?"
 options:
-  - id: a
-    text: "The objects only — unbundle is the object half of a fetch, and the ref lines it prints are the names it did *not* create, left for you to place with `git update-ref`"
+  - text: "The objects only — unbundle is the object half of a fetch, and the ref lines it prints are the names it did *not* create, left for you to place with `git update-ref`"
     correct: true
-  - id: b
-    text: "Nothing: unbundle is a dry run and the status of 0 only means the file parsed"
-  - id: c
-    text: "The refs were created but are invisible until the repository is repacked"
-  - id: d
-    text: "The objects and the refs, but under a `refs/bundle/` prefix that `for-each-ref` hides"
-explanation: |
+  - text: "Nothing: unbundle is a dry run and the status of 0 only means the file parsed"
+  - text: "The refs were created but are invisible until the repository is repacked"
+  - text: "The objects and the refs, but under a `refs/bundle/` prefix that `for-each-ref` hides"
+explain: |
   Unbundle reads the pack into the object store and stops. That is useful when the sender's names are not the names you want — an incoming `main` that would clobber yours, or a restore that must land under a different prefix — and it is a trap otherwise: a repository with objects and no refs has nothing reachable, so the next `git gc` is entitled to remove them. `git fetch` with an explicit refspec does both halves, which is what you want almost every time.
 ```
 
@@ -628,15 +616,11 @@ explanation: |
 id: age-not-a-clone-source
 question: "Why can `git clone` not use an incremental bundle, no matter how the command is written?"
 options:
-  - id: a
-    text: "A clone starts from an empty object store, so a bundle with a prerequisite can never have it satisfied — and a range bundle carries no HEAD line to say what to check out either"
+  - text: "A clone starts from an empty object store, so a bundle with a prerequisite can never have it satisfied — and a range bundle carries no HEAD line to say what to check out either"
     correct: true
-  - id: b
-    text: "Clone only accepts bundles written in version 3 of the format"
-  - id: c
-    text: "Clone refuses any bundle that contains fewer refs than the source repository had"
-  - id: d
-    text: "It can, as long as the prerequisite commit is named on the command line"
-explanation: |
+  - text: "Clone only accepts bundles written in version 3 of the format"
+  - text: "Clone refuses any bundle that contains fewer refs than the source repository had"
+  - text: "It can, as long as the prerequisite commit is named on the command line"
+explain: |
   The prerequisite is a demand on the receiving repository, and a brand new one has nothing in it. The failure says both parts: the prerequisite line from the bundle reader, then `fatal: remote transport reported error` from the clone, with a status of 128. Clone from the complete bundle, then apply the incrementals with `git fetch` — which is the shape of every air-gapped exchange: one big file once, small files thereafter.
 ```

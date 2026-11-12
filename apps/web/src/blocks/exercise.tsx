@@ -8,7 +8,7 @@ import { runner } from "@/sandbox/runner-client"
 import { exerciseFileMode } from "@switchyard/kit/grading"
 import { MAX_EXEC_MS } from "@switchyard/kit/protocol"
 import type { ExerciseItem } from "@switchyard/kit/types"
-import { CheckResults, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
+import { CheckResults, Hints, type Run, runChecks, SandboxNotice, SetupButton, setupTimedOut, type TaskProps } from "./checks"
 import { CodeBlock } from "./code-block"
 import { Confirm } from "./confirm"
 import { draftOf, saveDraft } from "./drafts"
@@ -108,6 +108,7 @@ export function ExerciseBlock({ item, state, onResult, exam, draft }: TaskProps<
           <span className="font-medium">All checks passed.</span>
         </Feedback>
       )}
+      {!exam && !state?.ok && <Hints hints={item.hints} />}
       {solution && (
         <Collapse open={showSolution} gap={ITEM_GAP}>
           <div className="flex flex-col gap-2">

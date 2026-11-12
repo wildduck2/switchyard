@@ -580,7 +580,7 @@ question: "What are the three parts of a snapshot?"
 options:
   - text: "The oldest id that was still running, one past the newest id that had finished, and the list of running ids between them"
     correct: true
-    explain: "Everything below the first number is settled, everything at or above the second had not finished, and the list names the ones in between that were still running."
+    why: "Everything below the first number is settled, everything at or above the second had not finished, and the list names the ones in between that were still running."
   - text: "The oldest id in the cluster, the newest id in the cluster, and the ids that aborted"
     why: "A snapshot says nothing about which transactions aborted. That is the commit log's job, and the lesson read an aborted id that the snapshot called visible."
   - text: "The transaction id, the command id, and the isolation level"
@@ -595,7 +595,7 @@ question: "A session holds an open transaction with id 756 and the snapshot you 
 options:
   - text: "Because xmax is one past the newest transaction that has finished, so 756 is at xmax and the rule covers it already"
     correct: true
-    explain: "An id at or above xmax is invisible without being named. The list is only for ids below xmax that are still running, which needs something newer to have finished first."
+    why: "An id at or above xmax is invisible without being named. The list is only for ids below xmax that are still running, which needs something newer to have finished first."
   - text: "Because the list only holds transactions that have written something"
     why: "The lesson put two transactions in the list that had only called the function that assigns an id."
   - text: "Because the session had not committed, and the list holds committed ids"
@@ -610,7 +610,7 @@ question: "pg_visible_in_snapshot returns true for a transaction that rolled bac
 options:
   - text: "No, because the function answers only the snapshot question, which is whether the transaction had finished when the snapshot was taken"
     correct: true
-    explain: "A rollback is a finish. Whether it committed is the commit log's question, and visibility needs both answers."
+    why: "A rollback is a finish. Whether it committed is the commit log's question, and visibility needs both answers."
   - text: "Yes, an aborted transaction is never visible to anybody"
     why: "Its rows are never visible, but the function is not reporting on rows. It is reporting where the id sits relative to the three numbers."
   - text: "No, because the rollback had not been written to the commit log yet"
@@ -625,7 +625,7 @@ question: "A transaction inserts a row, and pg_visible_in_snapshot says its own 
 options:
   - text: "Because the visibility check asks whether the row was written by the reading transaction first, and only reaches the snapshot if it was not"
     correct: true
-    explain: "For your own writes the answer comes from the command id in the header, which is how later statements of one transaction see what earlier ones wrote."
+    why: "For your own writes the answer comes from the command id in the header, which is how later statements of one transaction see what earlier ones wrote."
   - text: "Because an insert refreshes the snapshot"
     why: "The snapshot read after the insert had the same three numbers. Nothing refreshed it."
   - text: "Because a transaction's own id is added to its own running list"
@@ -640,7 +640,7 @@ question: "How many snapshots does one transaction take in each of the two level
 options:
   - text: "One per statement in read committed, and one for the whole transaction in repeatable read"
     correct: true
-    explain: "The two readings proved it: two different snapshots and two counts in the first, one snapshot and one count twice in the second."
+    why: "The two readings proved it: two different snapshots and two counts in the first, one snapshot and one count twice in the second."
   - text: "One per statement in both, with repeatable read adding a lock"
     why: "Repeatable read reported the same three numbers twice. Neither level takes any lock for reading."
   - text: "One per transaction in both, with read committed refreshing it on commit"
@@ -655,7 +655,7 @@ question: "When does a repeatable read transaction take its snapshot?"
 options:
   - text: "At its first statement, not at begin"
     correct: true
-    explain: "A transaction that began, waited five seconds while a row was inserted, and then read, counted the new row."
+    why: "A transaction that began, waited five seconds while a row was inserted, and then read, counted the new row."
   - text: "At begin, which is why the level is called repeatable read"
     why: "The reading disproves it: the row committed after begin and was visible to the first statement."
   - text: "At its first write, so a read only transaction has no snapshot"
@@ -670,7 +670,7 @@ question: "What does backend_xmin in pg_stat_activity hold back?"
 options:
   - text: "A vacuum, which may not remove row versions that are newer than the oldest snapshot anybody holds"
     correct: true
-    explain: "The vacuum reported one dead row that was not yet removable and a removable cutoff equal to that number, and removed it as soon as the session holding the snapshot ended."
+    why: "The vacuum reported one dead row that was not yet removable and a removable cutoff equal to that number, and removed it as soon as the session holding the snapshot ended."
   - text: "Other sessions' writes, which wait until the snapshot is released"
     why: "A snapshot takes no lock. The delete in the reading succeeded immediately while the snapshot was held."
   - text: "The commit log, whose pages cannot be written until every snapshot is gone"
@@ -685,7 +685,7 @@ question: "What is pg_export_snapshot for?"
 options:
   - text: "Letting another session read the database as of the same instant, by adopting the snapshot with set transaction snapshot"
     correct: true
-    explain: "The importing session counted one row where a fresh session counted two, and reported the exporter's three numbers rather than its own."
+    why: "The importing session counted one row where a fresh session counted two, and reported the exporter's three numbers rather than its own."
   - text: "Writing a snapshot to disk so it survives a restart"
     why: "The file lives in pg_snapshots only while the exporting transaction is open, and the lesson watched it disappear when that transaction ended."
   - text: "Making a snapshot last longer than the transaction that took it"
@@ -700,7 +700,7 @@ question: "Where do the other two engines keep the same thing?"
 options:
   - text: "MySQL builds a read view over the undo log, and SQLite gives a reader the old pages from the log or refuses the writer"
     correct: true
-    explain: "The read view is not readable as rows and its counterpart to the removable cutoff is the history list length, while SQLite needed no ids at all in write ahead log mode and fell back to locking the writer out in journal mode."
+    why: "The read view is not readable as rows and its counterpart to the removable cutoff is the history list length, while SQLite needed no ids at all in write ahead log mode and fell back to locking the writer out in journal mode."
   - text: "Both keep a snapshot of three numbers that SQL can read"
     why: "Neither has anything of the kind. The lesson found no table or routine in that engine named after either idea."
   - text: "MySQL keeps old versions in the table like this server, and SQLite keeps none"
@@ -734,7 +734,6 @@ An exported snapshot lets several sessions read one instant, lives as a file in 
 id: p-sn-three-numbers
 title: "The three numbers of a snapshot of your own"
 folder: /home/learner/lab/sn-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sn-t1
   cd /home/learner/lab/sn-t1
@@ -858,7 +857,6 @@ checks:
 id: p-sn-isolation
 title: "When each level takes its snapshot"
 folder: /home/learner/lab/sn-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sn-t2
   cd /home/learner/lab/sn-t2
@@ -984,7 +982,6 @@ checks:
 id: p-sn-horizon
 title: "The horizon, an exported snapshot, and the other two engines"
 folder: /home/learner/lab/sn-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sn-t3
   cd /home/learner/lab/sn-t3

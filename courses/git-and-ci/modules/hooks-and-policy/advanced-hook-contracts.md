@@ -652,78 +652,58 @@ solution: |
 id: adv-who-writes-the-ref
 question: "A push lands on `refs/for/main/topic`, the server has `receive.procReceiveRefs` set to `refs/for`, and the hook answers `ok` with an `option refname` line. Which reference does `receive-pack` write?"
 options:
-  - id: a
-    text: "`refs/for/main/topic`, as asked"
-  - id: b
-    text: "The one named in the `option refname` line"
-  - id: c
-    text: "None of them: writing any reference is now the hook's job"
+  - text: "`refs/for/main/topic`, as asked"
+  - text: "The one named in the `option refname` line"
+  - text: "None of them: writing any reference is now the hook's job"
     correct: true
-  - id: d
-    text: "Both, so the request and the result can be told apart"
-explanation: "Handing a namespace to `proc-receive` hands over the writing as well. `receive-pack` stores nothing under that namespace; the `option refname` line only tells the pushing side what name to print, and the reference exists because the hook created it."
+  - text: "Both, so the request and the result can be told apart"
+explain: "Handing a namespace to `proc-receive` hands over the writing as well. `receive-pack` stores nothing under that namespace; the `option refname` line only tells the pushing side what name to print, and the reference exists because the hook created it."
 ```
 
 ```quiz
 id: adv-index-arguments
 question: "`post-index-change` is run with `0` as its first argument and `1` as its second. What happened?"
 options:
-  - id: a
-    text: "The working tree was updated, and no skip-worktree bit moved"
-  - id: b
-    text: "The index was written through the path that can change skip-worktree bits, and nothing on disk changed"
+  - text: "The working tree was updated, and no skip-worktree bit moved"
+  - text: "The index was written through the path that can change skip-worktree bits, and nothing on disk changed"
     correct: true
-  - id: c
-    text: "The index write failed and was rolled back"
-  - id: d
-    text: "A file was deleted from the working tree"
-explanation: "The first argument is `1` only when the working tree moved with the index, which happens for a branch switch, a hard reset, a merge or `git read-tree -u`. The second is `1` for any `git update-index` write, whether or not a bit really changed."
+  - text: "The index write failed and was rolled back"
+  - text: "A file was deleted from the working tree"
+explain: "The first argument is `1` only when the working tree moved with the index, which happens for a branch switch, a hard reset, a merge or `git read-tree -u`. The second is `1` for any `git update-index` write, whether or not a bit really changed."
 ```
 
 ```quiz
 id: adv-gc-refusal
 question: "A `pre-auto-gc` hook exits with status 1 during a `git commit`. What happens?"
 options:
-  - id: a
-    text: "The commit fails, and the message is kept in `.git/COMMIT_EDITMSG`"
-  - id: b
-    text: "Housekeeping is skipped and the commit goes ahead"
+  - text: "The commit fails, and the message is kept in `.git/COMMIT_EDITMSG`"
+  - text: "Housekeeping is skipped and the commit goes ahead"
     correct: true
-  - id: c
-    text: "Housekeeping runs anyway, because the hook is only advisory"
-  - id: d
-    text: "Git retries the hook once before giving up"
-explanation: "A refusal from `pre-auto-gc` cancels the housekeeping only. The command that triggered it carries on and reports success, which is why `git gc --auto` itself exits zero after the refusal."
+  - text: "Housekeeping runs anyway, because the hook is only advisory"
+  - text: "Git retries the hook once before giving up"
+explain: "A refusal from `pre-auto-gc` cancels the housekeeping only. The command that triggered it carries on and reports success, which is why `git gc --auto` itself exits zero after the refusal."
 ```
 
 ```quiz
 id: adv-sample-hooks
 question: "A new repository contains `.git/hooks/fsmonitor-watchman.sample`. What does Git do with it?"
 options:
-  - id: a
-    text: "Runs it whenever `git status` needs to know what changed"
-  - id: b
-    text: "Nothing: the `.sample` suffix means no hook by that name exists"
+  - text: "Runs it whenever `git status` needs to know what changed"
+  - text: "Nothing: the `.sample` suffix means no hook by that name exists"
     correct: true
-  - id: c
-    text: "Runs it only if Watchman is installed"
-  - id: d
-    text: "Runs it once, when the repository is created"
-explanation: "Samples are documentation that happens to be executable. Git looks for a hook by its exact name, so `git hook run fsmonitor-watchman` reports that it cannot find one. This hook is also unusual in being wired up by `core.fsmonitor` rather than by its file name."
+  - text: "Runs it only if Watchman is installed"
+  - text: "Runs it once, when the repository is created"
+explain: "Samples are documentation that happens to be executable. Git looks for a hook by its exact name, so `git hook run fsmonitor-watchman` reports that it cannot find one. This hook is also unusual in being wired up by `core.fsmonitor` rather than by its file name."
 ```
 
 ```quiz
 id: adv-p4-no-verify
 question: "`git p4 submit --no-verify` is run with both `p4-prepare-changelist` and `p4-changelist` installed. Which of them runs?"
 options:
-  - id: a
-    text: "Neither"
-  - id: b
-    text: "Both"
-  - id: c
-    text: "`p4-prepare-changelist` only"
+  - text: "Neither"
+  - text: "Both"
+  - text: "`p4-prepare-changelist` only"
     correct: true
-  - id: d
-    text: "`p4-changelist` only"
-explanation: "`p4-prepare-changelist` runs before the editor and is explicitly not suppressed by `--no-verify`, because its purpose is to prepare the message rather than to check it. `p4-changelist` runs after the editor and is suppressed."
+  - text: "`p4-changelist` only"
+explain: "`p4-prepare-changelist` runs before the editor and is explicitly not suppressed by `--no-verify`, because its purpose is to prepare the message rather than to check it. `p4-changelist` runs after the editor and is suppressed."
 ```

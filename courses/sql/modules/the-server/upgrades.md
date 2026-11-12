@@ -1375,7 +1375,6 @@ checks:
     run: cd /home/learner/lab/ug-lab/task1 && test -s old.txt && cat old.txt
     expect: |
       the old cluster is intact
-timeout: 300
 solution: |
   cd /home/learner/lab/ug-lab/task1
   rm -f compat.txt rows.txt stats.txt old.txt
@@ -1435,7 +1434,6 @@ checks:
     run: cd /home/learner/lab/ug-lab/task2 && test -s dead.txt && cat dead.txt
     expect: |
       the old control file is gone
-timeout: 300
 solution: |
   cd /home/learner/lab/ug-lab/task2
   rm -f refusal.txt enabled.txt link.txt dead.txt
@@ -1497,7 +1495,6 @@ checks:
     run: cd /home/learner/lab/ug-lab/task3 && test -s slots.txt && cat slots.txt
     expect: |
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/ug-lab/task3
   rm -f copied.txt seq.txt fixed.txt slots.txt

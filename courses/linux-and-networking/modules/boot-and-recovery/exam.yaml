@@ -1,0 +1,463 @@
+id: boot-and-recovery-exam
+title: "[[boot-and-recovery]] exam: Boot and recovery"
+intro: |
+  The practical part asks you to make sense of a boot's readings from files, name the files a network boot looks for, and write the files that keep an old-style service and a boot's mounts safe. All of it happens in your lab folder, on the node, so that nothing needs to reboot.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-chain-order
+    question: 'What is the order of a normal boot?'
+    options:
+      - text: 'Firmware, bootloader, kernel, initramfs, init'
+        correct: true
+      - 'Bootloader, firmware, initramfs, kernel, init'
+      - 'Firmware, kernel, bootloader, init, initramfs'
+      - 'Kernel, firmware, bootloader, initramfs, init'
+    explain: 'Each stage loads the next. The firmware finds the bootloader, which loads the kernel and the initramfs. The kernel runs the initramfs, which hands over to init.'
+  - id: e-chain-root
+    question: 'Why can a kernel need a file from a disk it cannot yet read, and how is that solved?'
+    options:
+      - 'The firmware reads the disk for it, all the way through the boot'
+      - text: 'The driver for the root disk may be a module on that disk, so the bootloader also loads an initramfs holding it'
+        correct: true
+      - 'The kernel asks GRUB to read each file it needs'
+      - 'It is not solved, so all drivers are built in'
+    explain: 'The initramfs is in memory before the kernel starts. It holds the modules and programs to reach the real root.'
+  - id: e-chain-blame
+    question: '`systemd-analyze blame` puts one service at the top with 40 seconds. What does that prove?'
+    options:
+      - 'The boot took 40 seconds longer because of it'
+      - text: 'That service took 40 seconds to start, which may or may not have held anything up, since others start in parallel'
+        correct: true
+      - 'The service failed'
+      - 'The service started last'
+    explain: 'blame lists how long each unit took. critical-chain shows what the boot actually waited for.'
+  - id: e-uefi-esp
+    question: 'What is the EFI System Partition?'
+    options:
+      - 'A partition that holds the kernel''s modules'
+      - text: 'A FAT partition holding bootloaders as files, which UEFI firmware can read for itself'
+        correct: true
+      - 'The first 440 bytes of the disk'
+      - 'An area of flash in the motherboard'
+    explain: 'UEFI understands FAT. It reads a bootloader named by a boot entry, or the fallback EFI/BOOT/BOOTX64.EFI.'
+  - id: e-uefi-entry
+    question: 'Where does UEFI keep its list of what to boot, which `efibootmgr` prints?'
+    options:
+      - 'In `/boot/efi/grub.cfg`'
+      - text: 'In the firmware''s NVRAM variables, not on the disk'
+        correct: true
+      - 'In the disk''s MBR'
+      - 'In `/etc/default/grub`'
+    explain: 'That is why moving a disk to another machine can lose its entry, and why the fallback path on the ESP exists.'
+  - id: e-uefi-shim
+    question: 'Under Secure Boot, why does a Linux boot go through `shimx64.efi` first?'
+    options:
+      - 'It makes the boot faster'
+      - text: 'Firmware trusts Microsoft''s key; shim is signed with it, and shim then trusts the distribution''s key, which signed GRUB and the kernel'
+        correct: true
+      - 'It is a compressed copy of GRUB'
+      - 'It is what reads the FAT partition'
+    explain: 'Each stage checks the next. mokutil adds your own keys to what shim will accept.'
+  - id: e-bios-mbr
+    question: 'A BIOS machine boots from where?'
+    options:
+      - text: 'The first sector of the disk: 440 bytes of code, and then the partition table'
+        correct: true
+      - 'A file on a FAT partition'
+      - 'The file `/boot/grub/grub.cfg`, read directly'
+      - 'A list of NVRAM entries'
+    explain: 'That sector is too small for GRUB, so it loads core.img, which on a GPT disk is in the BIOS boot partition.'
+  - id: e-grub-edit
+    question: 'You changed `GRUB_TIMEOUT` in `/etc/default/grub`, and nothing changed at the next boot. What was missed?'
+    options:
+      - '`grub-install`'
+      - text: '`update-grub`, or `grub-mkconfig -o /boot/grub/grub.cfg`'
+        correct: true
+      - '`systemctl daemon-reload`'
+      - '`update-initramfs -u`'
+    explain: 'GRUB reads grub.cfg, and that is generated from the settings. grub-install writes the bootloader itself, not its menu.'
+  - id: e-grub-install
+    question: 'What is the difference between `grub-install` and `grub-mkconfig`?'
+    options:
+      - 'They are two names for one program'
+      - text: '`grub-install` writes the bootloader to a disk or the ESP; `grub-mkconfig` writes the menu it reads'
+        correct: true
+      - '`grub-install` is for BIOS, and `grub-mkconfig` for UEFI'
+      - '`grub-mkconfig` reinstalls the kernel'
+    explain: 'One is the program and the other its configuration. A menu change needs only the second.'
+  - id: e-grub-root
+    question: 'In GRUB, `set root=(hd0,gpt16)` and `linux /vmlinuz root=LABEL=cloudimg-rootfs`. What is each `root`?'
+    options:
+      - 'They must name one partition, as they are one setting'
+      - text: 'The first is where GRUB reads files; the second tells the kernel what to mount as /'
+        correct: true
+      - 'The first is the kernel''s, the second the initramfs''s'
+      - 'Both are read by the firmware'
+    explain: 'They often differ: here /boot is one partition, and the root another. GRUB also counts disks from 0, and partitions from 1.'
+  - id: e-grub-legacy
+    question: 'A very old machine has `/boot/grub/menu.lst`. What is it?'
+    options:
+      - text: 'GRUB Legacy''s menu, which is written by hand, unlike a generated grub.cfg'
+        correct: true
+      - 'A list of kernel modules'
+      - 'The fallback of GRUB 2'
+      - 'The menu of ISOLINUX'
+    explain: 'GRUB Legacy also numbers partitions from 0, so (hd0,0) is the first partition, where GRUB 2 has (hd0,1).'
+  - id: e-other-isolinux
+    question: 'Which program of the SYSLINUX family boots a CD or an ISO image?'
+    options:
+      - '`pxelinux.0`'
+      - '`extlinux`'
+      - text: '`isolinux.bin`, reading `isolinux.cfg`'
+        correct: true
+      - '`syslinux.efi`'
+    explain: 'extlinux boots from Linux filesystems, syslinux from FAT, pxelinux from the network.'
+  - id: e-other-hybrid
+    question: 'What does `isohdpfx.bin` add to an ISO?'
+    options:
+      - 'UEFI support'
+      - text: 'A first sector, so that the same image boots from a USB stick under a BIOS'
+        correct: true
+      - 'A compressed kernel'
+      - 'The PXE configuration'
+    explain: 'That is what makes it a hybrid. efiboot.img is the addition for UEFI.'
+  - id: e-other-pxe-order
+    question: 'A PXE client with MAC 52:54:00:12:34:56 and IP 10.0.2.15 fetches names from `pxelinux.cfg/`. Which comes first of these?'
+    options:
+      - '`default`'
+      - '`0A0002`'
+      - '`0A00020F`'
+      - text: '`01-52-54-00-12-34-56`'
+        correct: true
+    explain: 'The order is the UUID, the MAC, the hex IP and then shorter forms of it, and last default.'
+  - id: e-other-uefi-pxe
+    question: 'What does a DHCP server give a UEFI x86_64 network client, in place of `pxelinux.0`?'
+    options:
+      - 'The same file: it works on all clients'
+      - text: 'An EFI program, such as `uefi/shim.efi`, chosen by the architecture in option 93'
+        correct: true
+      - 'A kernel directly'
+      - 'An ISO image'
+    explain: 'pxelinux.0 is BIOS code. On a UEFI client, shim then fetches uefi/grubx64.efi.'
+  - id: e-other-sdboot
+    question: 'Where must a kernel be for systemd-boot to load it?'
+    options:
+      - '`/boot`, on any filesystem'
+      - text: 'On the ESP, as it reads no other filesystem'
+        correct: true
+      - 'In NVRAM'
+      - 'On a network server'
+    explain: 'It has no filesystem drivers beyond what the firmware gives it, and that is FAT.'
+  - id: e-ramfs-format
+    question: 'What is an initramfs, as a file?'
+    options:
+      - 'An ext2 image'
+      - text: 'A cpio archive, usually compressed, that the kernel unpacks into a tmpfs'
+        correct: true
+      - 'A tar file read by GRUB'
+      - 'A squashfs image'
+    explain: 'The old initrd was a filesystem image in a RAM block device, and that needed its driver built in. Linux keeps the old name for the new thing.'
+  - id: e-ramfs-rebuild
+    question: 'You added a module to `/etc/initramfs-tools/modules`. When does it reach the boot?'
+    options:
+      - 'At the next boot, on its own'
+      - text: 'After `update-initramfs -u` rebuilds the file in /boot'
+        correct: true
+      - 'After `depmod -a`'
+      - 'After `update-grub`'
+    explain: 'The settings are read only while building. dracut --force is the same step on Red Hat systems.'
+  - id: e-ramfs-gave-up
+    question: 'A boot ends at `(initramfs)` with `Gave up waiting for root file system device`. Which is NOT a likely cause?'
+    options:
+      - 'A mistake in `root=` on the command line'
+      - 'The disk''s driver is not in the initramfs'
+      - text: 'A bad line in /etc/fstab for /data'
+        correct: true
+      - 'The disk has failed or has been removed'
+    explain: 'fstab is on the root, which has not been mounted yet, so it is read after this stage. A bad line there lands in emergency mode, not (initramfs).'
+  - id: e-ramfs-panic
+    question: 'What does `VFS: Unable to mount root fs on unknown-block(0,0)` usually mean?'
+    options:
+      - 'A typo in `/etc/fstab`'
+      - text: 'The kernel, with no initramfs or no driver, never found the disk'
+        correct: true
+      - 'The root filesystem needs an fsck'
+      - 'The password file is damaged'
+    explain: 'With an initramfs you would have a shell. Booting a new kernel with no initramfs built for it is the common way to get this.'
+  - id: e-target-nested
+    question: 'Which is true of `rescue.target` and `emergency.target`?'
+    options:
+      - 'They are two names for one target'
+      - text: 'rescue mounts local filesystems and runs basic services; emergency has only a read-only root and a shell'
+        correct: true
+      - 'emergency has the network, and rescue does not'
+      - 'Both are reached only from a USB'
+    explain: 'Emergency mode asks the least of the machine, and that is why a broken fstab lands there.'
+  - id: e-target-isolate
+    question: 'What does `systemctl isolate multi-user.target` do that `systemctl set-default multi-user.target` does not?'
+    options:
+      - text: 'It changes the running system now, stopping units the target does not want'
+        correct: true
+      - 'It lasts through reboots'
+      - 'It installs the target''s services'
+      - 'It works over SSH only'
+    explain: 'set-default moves a link for the next boot, and has no effect on the running state.'
+  - id: e-target-map
+    question: 'Which runlevel means the same as `graphical.target`?'
+    options:
+      - '1'
+      - '3'
+      - text: '5'
+        correct: true
+      - '6'
+    explain: '0 is poweroff, 1 is rescue, 2 to 4 are multi-user, 5 is graphical and 6 is reboot.'
+  - id: e-target-show
+    question: 'After `shutdown -h +60 "New disk"`, what cancels it?'
+    options:
+      - text: '`shutdown -c`'
+        correct: true
+      - '`shutdown -k`'
+      - '`systemctl cancel`'
+      - 'Removing `/etc/nologin`'
+    explain: 'The schedule is kept in /run/systemd/shutdown/scheduled. shutdown -c also tells users.'
+  - id: e-sysv-rc
+    question: 'What does `K20web` in `/etc/rc3.d` do on entering runlevel 3?'
+    options:
+      - 'It deletes the web service'
+      - text: 'It runs the web script with `stop`, before any S link runs'
+        correct: true
+      - 'It kills the machine after 20 seconds'
+      - 'It starts web with priority 20'
+    explain: 'rc runs K links with stop in name order, and then S links with start in name order.'
+  - id: e-sysv-generated
+    question: 'How does systemd run a script from `/etc/init.d` that has no unit of its own?'
+    options:
+      - 'It cannot'
+      - text: '`systemd-sysv-generator` makes a unit whose ExecStart is the script with `start`'
+        correct: true
+      - 'It starts SysV init as a child process'
+      - 'It runs every script at boot, in order'
+    explain: 'The unit appears in /run/systemd/generator.late, and the status says loaded and generated.'
+  - id: e-rescue-mode
+    question: 'What does `sulogin` guard, and what happens if the root account is locked?'
+    options:
+      - 'It guards the disk, and it unlocks root by itself'
+      - text: 'It asks for root''s password in front of a maintenance shell, and without a usable password it gives no shell'
+        correct: true
+      - 'It guards GRUB''s menu'
+      - 'It runs fsck, and it skips it when root is locked'
+    explain: 'That is why a cloud image needs another way in. init=/bin/bash goes around it, since no init runs at all.'
+  - id: e-rescue-fsck
+    question: 'Why should `fsck` not run on a mounted filesystem?'
+    options:
+      - 'It cannot open the device'
+      - 'It is too slow'
+      - text: 'The kernel and fsck each change what the other has read, so a repair can cause damage'
+        correct: true
+      - 'A mounted filesystem has no superblock'
+    explain: 'The boot runs it before mounting. To check the root, boot from elsewhere, or use fsck.mode=force.'
+  - id: e-kcmd-efiboot
+    kind: command
+    question: 'Set the next boot only to entry `0003`, with `efibootmgr`.'
+    accept:
+      - 'efibootmgr -n 0003'
+      - 'efibootmgr --bootnext 0003'
+    pattern: '^(sudo )?efibootmgr (-n|--bootnext) 0003$'
+    explain: '`-n` is `BootNext`: it applies once, and the order is left as it was.'
+  - id: e-kcmd-mkconfig
+    kind: command
+    question: 'Write GRUB''s menu to the file GRUB reads, with `grub-mkconfig`.'
+    accept:
+      - 'grub-mkconfig -o /boot/grub/grub.cfg'
+    pattern: '^(sudo )?grub-mkconfig (-o|--output)[ =]/boot/grub/grub\.cfg$'
+    explain: 'With no `-o`, it prints to standard output and changes nothing.'
+  - id: e-kcmd-listramfs
+    kind: command
+    question: 'List the files inside `/boot/initrd.img-7.0.0-38-generic`.'
+    accept:
+      - 'lsinitramfs /boot/initrd.img-7.0.0-38-generic'
+    pattern: '^(sudo )?lsinitramfs /boot/initrd\.img-7\.0\.0-38-generic$'
+    explain: '`lsinitrd` is the same for one built by dracut.'
+  - id: e-kcmd-update
+    kind: command
+    question: 'Rebuild the initramfs of kernel `7.0.0-38-generic`, on Ubuntu.'
+    accept:
+      - 'update-initramfs -u -k 7.0.0-38-generic'
+    pattern: '^(sudo )?update-initramfs (-u -k|-k|-uk) ?(7\.0\.0-38-generic)( -u)?$'
+    explain: '`-u` updates, and `-k` names the kernel, which otherwise is the newest in /boot.'
+  - id: e-kcmd-default
+    kind: command
+    question: 'Make the machine boot to text logins from now on, naming the target.'
+    accept:
+      - 'systemctl set-default multi-user.target'
+    pattern: '^(sudo )?systemctl set-default multi-user(\.target)?$'
+    explain: 'It moves the link at `/etc/systemd/system/default.target`.'
+  - id: e-kcmd-rescue
+    kind: command
+    question: 'Switch the running machine to the rescue target, with `isolate`.'
+    accept:
+      - 'systemctl isolate rescue.target'
+    pattern: '^(sudo )?systemctl isolate rescue(\.target)?$'
+    explain: 'Do this at a console. It stops SSH along with everything else that the target does not want.'
+  - id: e-kcmd-shutdown
+    kind: command
+    question: 'Power off in 10 minutes, with the message `Back at noon`.'
+    accept:
+      - 'shutdown -h +10 "Back at noon"'
+      - 'shutdown -P +10 "Back at noon"'
+    pattern: '^(sudo )?shutdown (-[hP] |--poweroff )?\+10 [''"]Back at noon[''"]$'
+    explain: 'The time comes first, then the message, which goes to everyone logged in.'
+  - id: e-kcmd-rc
+    kind: command
+    question: 'Make the start and stop links for the service `tickd`, from its script''s header, on Ubuntu.'
+    accept:
+      - 'update-rc.d tickd defaults'
+    pattern: '^(sudo )?update-rc\.d tickd defaults$'
+    explain: 'On the Red Hat family it is `chkconfig --add tickd`.'
+  - id: e-kcmd-remount
+    kind: command
+    question: 'Make the read-only root filesystem writable, without unmounting it.'
+    accept:
+      - 'mount -o remount,rw /'
+    pattern: '^(sudo )?mount -o ?(remount,rw|rw,remount) /$'
+    explain: 'It is the first step at an emergency or `init=/bin/bash` shell.'
+  - id: e-kcmd-verify
+    kind: command
+    question: 'Check `/etc/fstab` for mistakes before you reboot, with `findmnt`.'
+    accept:
+      - 'findmnt --verify'
+    pattern: '^(sudo )?findmnt (--verify|-x)$'
+    explain: 'A bad line reported here is one that does not cost a console visit.'
+  - id: e-kcmd-word
+    kind: command
+    question: 'Give the single word to add to the kernel''s command line to boot to the rescue target.'
+    accept:
+      - 'systemd.unit=rescue.target'
+    pattern: '^systemd\.unit=rescue(\.target)?$'
+    explain: 'It lasts for one boot. At GRUB''s menu, press `e` and add it to the end of the `linux` line.'
+  - id: e-kcmd-wall
+    kind: command
+    question: 'Send the text in the file `notice.txt` to every logged-in terminal.'
+    accept:
+      - 'wall notice.txt'
+      - 'wall < notice.txt'
+    pattern: '^(sudo )?(wall notice\.txt|wall < ?notice\.txt|cat notice\.txt \| (sudo )?wall)$'
+    explain: 'Users who have run `mesg n` are skipped, unless root sent it.'
+
+practical:
+  tasks:
+    - id: p-pxe
+      title: 'Which machine reads which file'
+      goal: |
+        `/home/learner/lab/exam-pxe/hosts` lists three machines, one per line, each with a name, a MAC and an IP address.
+
+        In `/home/learner/lab/exam-pxe/tftp/pxelinux.cfg/`, make one file per machine, each holding one line, `DEFAULT` and the machine's name, such as `DEFAULT db1`. Name each file by the machine's **IP address**, in the form PXELINUX looks for.
+
+        Also make a file that gives every other machine in `10.20.30.0/24` the line `DEFAULT rescue`, and is not a `default` file.
+      hints:
+        - 'An IP-named file is the address in upper-case hex, two digits per byte. `printf "%02X" 10` prints `0A`.'
+        - 'PXELINUX shortens the hex from the right. A /24 is the first six digits.'
+      folder: /home/learner/lab/exam-pxe
+      setup: |
+        [ -d /home/learner/lab/exam-pxe ] || {
+          mkdir -p /home/learner/lab/exam-pxe/tftp/pxelinux.cfg
+          cd /home/learner/lab/exam-pxe
+          printf '%s\n' 'db1 52:54:00:00:00:11 10.20.30.11' 'web1 52:54:00:00:00:12 10.20.30.200' 'mon1 52:54:00:00:00:13 10.20.30.7' > hosts
+        }
+      checks:
+        - name: db1's file, by its IP in hex
+          run: cat /home/learner/lab/exam-pxe/tftp/pxelinux.cfg/0A141E0B 2>&1
+          expect: DEFAULT db1
+        - name: web1's file
+          run: cat /home/learner/lab/exam-pxe/tftp/pxelinux.cfg/0A141EC8 2>&1
+          expect: DEFAULT web1
+        - name: mon1's file
+          run: cat /home/learner/lab/exam-pxe/tftp/pxelinux.cfg/0A141E07 2>&1
+          expect: DEFAULT mon1
+        - name: the subnet's file
+          run: cat /home/learner/lab/exam-pxe/tftp/pxelinux.cfg/0A141E 2>&1
+          expect: DEFAULT rescue
+      solution: |
+        cd ~/lab/exam-pxe/tftp/pxelinux.cfg
+        echo "DEFAULT db1" > 0A141E0B
+        echo "DEFAULT web1" > 0A141EC8
+        echo "DEFAULT mon1" > 0A141E07
+        echo "DEFAULT rescue" > 0A141E
+    - id: p-fstab
+      title: 'Save a machine from its own fstab'
+      goal: |
+        `/home/learner/lab/exam-fstab/fstab` is a copy of a machine's `/etc/fstab`. The machine lost its backup disk, `/dev/sdc1`, and the line for it stopped the last boot at emergency mode.
+
+        The disk will come back next week, so do not remove the line. Change only that line, by adding the option `nofail`, and a 10-second limit on how long the boot waits for the device, `x-systemd.device-timeout=10s`, after the options it has.
+
+        Save the changed file in place. Then check it with `findmnt --verify --tab-file`, and put the one line of its summary, which counts the parse errors, in `/home/learner/lab/exam-fstab/verified.txt`. It finds errors and warnings here, since none of these disks is on this node. What matters is that the file parses.
+      hints:
+        - 'The options are the fourth field, joined by commas.'
+        - '`sed -i "/sdc1/s/defaults/defaults,nofail,x-systemd.device-timeout=10s/" fstab` touches only that line.'
+        - 'The summary goes to standard error: `findmnt --verify --tab-file fstab 2>&1 | grep "parse errors"`.'
+      folder: /home/learner/lab/exam-fstab
+      setup: |
+        [ -d /home/learner/lab/exam-fstab ] || {
+          mkdir -p /home/learner/lab/exam-fstab
+          cd /home/learner/lab/exam-fstab
+          printf '%s\n' 'LABEL=root / ext4 defaults 0 1' 'LABEL=BOOT /boot ext4 defaults 0 2' '/dev/sdc1 /backup ext4 defaults 0 2' 'tmpfs /scratch tmpfs size=1G 0 0' > fstab
+        }
+      checks:
+        - name: the backup line has both options after what it had
+          run: grep sdc1 /home/learner/lab/exam-fstab/fstab | tr -s ' ' | cut -d' ' -f2,4 2>&1
+          expect: /backup defaults,nofail,x-systemd.device-timeout=10s
+        - name: the other lines are as they were
+          run: grep -c nofail /home/learner/lab/exam-fstab/fstab; grep -vc sdc1 /home/learner/lab/exam-fstab/fstab
+          expect: |
+            1
+            3
+        - name: verified.txt holds the summary, with no parse errors
+          run: grep -o '^0 parse errors' /home/learner/lab/exam-fstab/verified.txt 2>&1
+          expect: 0 parse errors
+      solution: |
+        cd ~/lab/exam-fstab
+        sed -i "/sdc1/s/defaults/defaults,nofail,x-systemd.device-timeout=10s/" fstab
+        findmnt --verify --tab-file fstab 2>&1 | grep "parse errors" > verified.txt
+    - id: p-menu
+      title: 'Rewrite the settings for a boot'
+      goal: |
+        `/home/learner/lab/exam-grub/grub` is a copy of a machine's `/etc/default/grub`. Change it, in place, so that:
+
+        - The menu appears for 5 seconds, always: `GRUB_TIMEOUT` is `5`, and `GRUB_TIMEOUT_STYLE` is `menu`.
+        - The kernel's words in `GRUB_CMDLINE_LINUX_DEFAULT` are exactly `console=ttyS0 systemd.unit=multi-user.target`.
+
+        Then write `/home/learner/lab/exam-grub/next-step.txt`, holding only the one command that, on the real machine, would make those settings count. Use the full form, `grub-mkconfig` with its output file.
+      hints:
+        - 'Three lines change, and all can be done with `sed -i "s/^NAME=.*/NAME=value/"`.'
+        - 'The value of the third has a space, so it needs its double quotes kept in the file. Single-quote the sed expression.'
+      folder: /home/learner/lab/exam-grub
+      setup: |
+        [ -d /home/learner/lab/exam-grub ] || {
+          mkdir -p /home/learner/lab/exam-grub
+          cd /home/learner/lab/exam-grub
+          printf '%s\n' 'GRUB_DEFAULT=0' 'GRUB_TIMEOUT_STYLE=hidden' 'GRUB_TIMEOUT=0' 'GRUB_DISTRIBUTOR="Ubuntu"' 'GRUB_CMDLINE_LINUX_DEFAULT="quiet splash"' 'GRUB_CMDLINE_LINUX=""' > grub
+        }
+      checks:
+        - name: the timeout and style
+          run: grep -E '^GRUB_TIMEOUT(_STYLE)?=' /home/learner/lab/exam-grub/grub | sort
+          expect: |
+            GRUB_TIMEOUT=5
+            GRUB_TIMEOUT_STYLE=menu
+        - name: the kernel's words
+          run: grep '^GRUB_CMDLINE_LINUX_DEFAULT=' /home/learner/lab/exam-grub/grub
+          expect: GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 systemd.unit=multi-user.target"
+        - name: the other three are as they were
+          run: grep -q '^GRUB_TIMEOUT=5$' /home/learner/lab/exam-grub/grub && grep -cE '^(GRUB_DEFAULT=0|GRUB_DISTRIBUTOR="Ubuntu"|GRUB_CMDLINE_LINUX="")$' /home/learner/lab/exam-grub/grub
+          expect: "3"
+        - name: the next step
+          run: cat /home/learner/lab/exam-grub/next-step.txt 2>&1
+          expect: grub-mkconfig -o /boot/grub/grub.cfg
+      solution: |
+        cd ~/lab/exam-grub
+        sed -i 's/^GRUB_TIMEOUT=.*/GRUB_TIMEOUT=5/' grub
+        sed -i 's/^GRUB_TIMEOUT_STYLE=.*/GRUB_TIMEOUT_STYLE=menu/' grub
+        sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT=.*/GRUB_CMDLINE_LINUX_DEFAULT="console=ttyS0 systemd.unit=multi-user.target"/' grub
+        echo "grub-mkconfig -o /boot/grub/grub.cfg" > next-step.txt

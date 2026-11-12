@@ -1287,7 +1287,7 @@ question: A foreign key is declared once. Where does it appear in psql's descrip
 options:
   - text: On both tables, worded differently, and the cascade shows on both
     correct: true
-    explain: The child lists it under foreign-key constraints and names what it points at, while the parent lists it under referenced by and names what points at it.
+    why: The child lists it under foreign-key constraints and names what it points at, while the parent lists it under referenced by and names what points at it.
   - text: Only on the table that declares it, since that is where the constraint lives
     why: The parent's description has a referenced-by group naming the same constraint.
   - text: Only on the table it points at, since that is the one being protected
@@ -1302,7 +1302,7 @@ question: A table has one trigger you created and a foreign key that cascades. W
 options:
   - text: Only the trigger you created, because psql filters out the ones the server made
     correct: true
-    explain: The catalog holds three triggers for that table, two of them internal referential integrity triggers with generated names, and the description shows one.
+    why: The catalog holds three triggers for that table, two of them internal referential integrity triggers with generated names, and the description shows one.
   - text: All three, with the internal ones marked as internal
     why: The description has no such marking, and the internal triggers are not printed at all.
   - text: Only the internal ones, since the server owns the table's integrity
@@ -1317,7 +1317,7 @@ question: What does the plus add to the description of a view?
 options:
   - text: The view definition, rendered back from the parse tree
     correct: true
-    explain: Without the plus a view description is a column table and nothing else, which is why the plus is worth typing on a view almost every time.
+    why: Without the plus a view description is a column table and nothing else, which is why the plus is worth typing on a view almost every time.
   - text: The text of the create statement exactly as it was typed
     why: Nothing in Postgres stores that text, and the definition printed has explicit casts the author did not write.
   - text: The size of the view on disk
@@ -1332,7 +1332,7 @@ question: You run the table listing with a pattern naming a system catalog, with
 options:
   - text: The catalog is listed, because a pattern turns the system filter off by itself
     correct: true
-    explain: The counts for the pattern with and without the S are identical, since psql only hides system objects when you have given it no pattern at all.
+    why: The counts for the pattern with and without the S are identical, since psql only hides system objects when you have given it no pattern at all.
   - text: Nothing is listed, because only the capital S can show a system object
     why: The measured count with a pattern and no S is the same as the count with the S.
   - text: Nothing is listed, and the command exits one
@@ -1347,7 +1347,7 @@ question: A bare listing of partitioned tables in a database that has one comes 
 options:
   - text: The table's schema is not on the search path, and a listing with no pattern only searches the path
     correct: true
-    explain: The same command with a pattern naming the schema finds the table, which is the rule the previous lesson measured for every describing command.
+    why: The same command with a pattern naming the schema finds the table, which is the rule the previous lesson measured for every describing command.
   - text: Partitioned tables need the capital S to be listed
     why: They are not system objects, and the S has nothing to do with this.
   - text: The partitions hide the parent from the listing
@@ -1362,7 +1362,7 @@ question: A script needs to know whether one table exists. Which psql behaviour 
 options:
   - text: Describing a single object that does not exist exits one, while a listing that matched nothing exits zero
     correct: true
-    explain: The same missing name gives exit one from the single-object form and exit zero from the listing form, so only the first can be used as a test.
+    why: The same missing name gives exit one from the single-object form and exit zero from the listing form, so only the first can be used as a test.
   - text: Both forms exit one, so either can be used
     why: The listing form exits zero, because an empty list is a valid answer about a set.
   - text: Both forms exit zero, so neither can be used
@@ -1377,7 +1377,7 @@ question: You want the catalog query behind a describing command. What gives it 
 options:
   - text: The capital E option, or the same thing set as a variable inside a session
     correct: true
-    explain: It prints every query the client is about to send, schema-qualified and with the pattern already compiled into a regular expression.
+    why: It prints every query the client is about to send, schema-qualified and with the pattern already compiled into a regular expression.
   - text: Statement logging on the server, which is the only place the query exists
     why: The client prints it before sending, which needs no server setting and no log access.
   - text: The question mark command, which documents each command's query
@@ -1392,7 +1392,7 @@ question: A MySQL table was created with three spaces between the words and lowe
 options:
   - text: A new statement the server wrote, with canonical spelling and the engine and charset it chose
     correct: true
-    explain: MySQL stored the table rather than the statement, so what comes back describes the table and is not what anybody typed.
+    why: MySQL stored the table rather than the statement, so what comes back describes the table and is not what anybody typed.
   - text: The statement exactly as it was typed, which is what the server stored
     why: The spacing, the capitalisation and the added engine clause all prove otherwise.
   - text: An error, because the statement was not valid SQL
@@ -1407,7 +1407,7 @@ question: What is true of a description in Postgres that is not true of one in M
 options:
   - text: It is a client feature over catalogs every role can read, so no account can be stopped from enumerating a schema
     correct: true
-    explain: The role holding select on one table described it completely, and in MySQL the account with no privilege on the database was refused before the statement was parsed.
+    why: The role holding select on one table described it completely, and in MySQL the account with no privilege on the database was refused before the statement was parsed.
   - text: It is slower, because the client has to build the query
     why: The query is a constant in the client and the work is the same select either way.
   - text: It is filtered by privilege, which is why a reviewer must use a superuser
@@ -1420,7 +1420,6 @@ options:
 id: do-anatomy
 title: The groups of one description
 folder: /home/learner/lab/do-anatomy
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/do-anatomy
   rm -f /home/learner/lab/do-anatomy/groups.txt /home/learner/lab/do-anatomy/plus.txt /home/learner/lab/do-anatomy/sides.txt /home/learner/lab/do-anatomy/hidden.txt
@@ -1492,7 +1491,6 @@ checks:
 id: do-kinds
 title: A letter per kind, and the filter
 folder: /home/learner/lab/do-kinds
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/do-kinds
   rm -f /home/learner/lab/do-kinds/kinds.txt /home/learner/lab/do-kinds/sysfilter.txt /home/learner/lab/do-kinds/source.txt /home/learner/lab/do-kinds/exits.txt
@@ -1571,7 +1569,6 @@ checks:
 id: do-sql
 title: The query behind the command, in three engines
 folder: /home/learner/lab/do-sql
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/do-sql
   rm -f /home/learner/lab/do-sql/query.txt /home/learner/lab/do-sql/own.txt /home/learner/lab/do-sql/mysqlddl.txt /home/learner/lab/do-sql/sqlite.txt

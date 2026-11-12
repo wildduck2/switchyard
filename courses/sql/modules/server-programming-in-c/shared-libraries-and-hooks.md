@@ -890,7 +890,7 @@ question: "What makes a shared library a server module?"
 options:
   - text: "The server opens the file and calls a function in it called _PG_init, by that exact name, and that function installs whatever it wants to install"
     correct: true
-    explain: "The name is the whole interface. There is no registration call, no manifest and no catalogue row: the server looks up that one symbol, calls it, and whatever the function did to the server's hook variables is now in effect for that process."
+    why: "The name is the whole interface. There is no registration call, no manifest and no catalogue row: the server looks up that one symbol, calls it, and whatever the function did to the server's hook variables is now in effect for that process."
   - text: "A row in a catalogue that lists the module and the hooks it wants"
     why: "There is no catalogue of modules and no catalogue of hooks. A module leaves no row behind anywhere, which is part of why a missing one is only visible in the log."
   - text: "A create module statement, which validates the library before registering it"
@@ -904,7 +904,7 @@ question: "A module counts the statements it sees in a static C variable. What i
 options:
   - text: "The statements of one connection, because a connection is a process and the library was loaded into that process"
     correct: true
-    explain: "Every backend is a separate process with its own copy of the library's globals. Two connections with the same module loaded have two independent counters, and neither can see the other's."
+    why: "Every backend is a separate process with its own copy of the library's globals. Two connections with the same module loaded have two independent counters, and neither can see the other's."
   - text: "Every statement the server has run since it started"
     why: "That would need shared memory, which a module has to ask for explicitly, and may only ask for when it is loaded by the postmaster."
   - text: "Every statement of every connection that loaded the module"
@@ -918,7 +918,7 @@ question: "Where are the hooks a module can install declared?"
 options:
   - text: "In the server header files, each one beside the code that calls it, which is how twenty headers come to have one"
     correct: true
-    explain: "There is no central list, in the headers or in the documentation, because the server has no central list either. A hook is a global function pointer declared where the call site lives, which is why finding them means reading the headers."
+    why: "There is no central list, in the headers or in the documentation, because the server has no central list either. A hook is a global function pointer declared where the call site lives, which is why finding them means reading the headers."
   - text: "In one header listing every hook the server offers"
     why: "No such header exists. The declarations are spread across the executor, planner, parser, utility, authentication, logging and catalogue headers."
   - text: "In a system view, so that a module can ask which hooks are available"
@@ -932,7 +932,7 @@ question: "Why should a hook function save the previous value of the hook and ca
 options:
   - text: "So that two modules can both install the same hook, with every link in the chain still running"
     correct: true
-    explain: "The hook is one pointer. A module that overwrites it without keeping the old value switches off every module loaded before it, and nothing refuses that or warns about it: the statements keep working and somebody else's counter silently stops."
+    why: "The hook is one pointer. A module that overwrites it without keeping the old value switches off every module loaded before it, and nothing refuses that or warns about it: the statements keep working and somebody else's counter silently stops."
   - text: "Because the server refuses to install a hook that does not chain"
     why: "The server has no way to tell. Installing a hook is an assignment to a variable, and there is no check of any kind."
   - text: "So that the module can be unloaded later and the previous hook restored"
@@ -946,7 +946,7 @@ question: "What does shared_preload_libraries make possible that session_preload
 options:
   - text: "Asking for shared memory, starting background workers, and being in the server before any connection exists"
     correct: true
-    explain: "The two shared memory hooks are only called in a process that was loaded by the postmaster, and shared memory has to be reserved before the postmaster forks anything. That is why the statement counter refuses to work any other way."
+    why: "The two shared memory hooks are only called in a process that was loaded by the postmaster, and shared memory has to be reserved before the postmaster forks anything. That is why the statement counter refuses to work any other way."
   - text: "Nothing: it is the same loading with a different privilege requirement"
     why: "Both load the library, but only one of them loads it into the postmaster, and the things that need the postmaster are exactly what the setting is for."
   - text: "Loading the library without a restart"
@@ -960,7 +960,7 @@ question: "The settings view reports an empty value with pending_restart true. W
 options:
   - text: "The configuration file now says something the running process cannot adopt without restarting, so the two disagree"
     correct: true
-    explain: "The value column is what this process is actually using and the flag is the server telling you the file has moved on. Until the restart, nothing has changed about how the server behaves."
+    why: "The value column is what this process is actually using and the flag is the server telling you the file has moved on. Until the restart, nothing has changed about how the server behaves."
   - text: "The restart has been scheduled and will happen at the next checkpoint"
     why: "Nothing is scheduled. The server will carry on with the old value indefinitely until somebody restarts it."
   - text: "The setting was written with a value the server rejected"
@@ -974,7 +974,7 @@ question: "A cluster has a library named in shared_preload_libraries and the fil
 options:
   - text: "The server does not start, and the reason is in the log file and nowhere else"
     correct: true
-    explain: "The postmaster opens its preloaded libraries before there is any connection to report to, so a failure there is fatal and silent except for the log. Nothing in SQL can fix it, because nothing in SQL is running."
+    why: "The postmaster opens its preloaded libraries before there is any connection to report to, so a failure there is fatal and silent except for the log. Nothing in SQL can fix it, because nothing in SQL is running."
   - text: "The server starts and the module is simply absent"
     why: "That is what happens for a missing library in the user setting on one connection. For the postmaster setting it is fatal to the whole server."
   - text: "The server starts in single user mode so the setting can be corrected"
@@ -988,7 +988,7 @@ question: "local_preload_libraries may be set by any user. What stops that from 
 options:
   - text: "It will only load from a plugins subdirectory of the library directory, which somebody with root has to create and fill"
     correct: true
-    explain: "The control is not who may set the setting but who may put a file in that directory. A module placed there is one the machine's administrator has decided is safe for anybody, and a user who names anything else cannot connect at all."
+    why: "The control is not who may set the setting but who may put a file in that directory. A module placed there is one the machine's administrator has decided is safe for anybody, and a user who names anything else cannot connect at all."
   - text: "The server checks the library for a signature before loading it"
     why: "There is no signing of any kind. The only check is that the file is openable and has the magic block."
   - text: "The setting is ignored unless the user is a superuser"
@@ -1002,7 +1002,7 @@ question: "A module has been taken off the machine and the setting that named it
 options:
   - text: "They keep the code they have, because there is no way to unload a library from a running process"
     correct: true
-    explain: "A hook installed in a process stays for the life of that process. The entry point has no counterpart for unloading, and the one that used to exist was removed from the headers. Only processes that start afterwards are affected."
+    why: "A hook installed in a process stays for the life of that process. The entry point has no counterpart for unloading, and the one that used to exist was removed from the headers. Only processes that start afterwards are affected."
   - text: "The hooks are uninstalled at the end of the current transaction"
     why: "Nothing walks back through the hook variables. The server does not even know which module installed which pointer."
   - text: "They fail with an error the next time a hooked function is reached"
@@ -1015,7 +1015,6 @@ options:
 id: p-hk-build
 title: "A module built and loaded"
 folder: /home/learner/lab/hooks-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hooks-t1
   cd /home/learner/lab/hooks-t1
@@ -1205,7 +1204,6 @@ checks:
 id: p-hk-chain
 title: "A broken chain and the three settings"
 folder: /home/learner/lab/hooks-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hooks-t2
   cd /home/learner/lab/hooks-t2
@@ -1457,7 +1455,6 @@ checks:
 id: p-hk-missing
 title: "A library that is not there"
 folder: /home/learner/lab/hooks-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hooks-t3
   cd /home/learner/lab/hooks-t3

@@ -907,7 +907,6 @@ checks:
     run: cd /home/learner/lab/fl-lab/order && test -s last.txt && cat last.txt
     expect: |
       32768
-timeout: 300
 solution: |
   cd /home/learner/lab/fl-lab/order
   rm -f won.txt rows.txt skipped.txt last.txt
@@ -970,7 +969,6 @@ checks:
     run: cd /home/learner/lab/fl-lab/relative && test -s forgiving.txt && cat forgiving.txt
     expect: |
       33792
-timeout: 300
 solution: |
   cd /home/learner/lab/fl-lab/relative
   rm -f tried.txt unchanged.txt fixed.txt forgiving.txt
@@ -1033,7 +1031,6 @@ checks:
     run: cd /home/learner/lab/fl-lab/split && test -s nosrv.txt && cat nosrv.txt
     expect: |
       /home/learner/lab/fl-lab/split/pg
-timeout: 300
 solution: |
   cd /home/learner/lab/fl-lab/split
   rm -f broke.txt loc.txt src.txt nosrv.txt

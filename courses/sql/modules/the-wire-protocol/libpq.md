@@ -1309,7 +1309,7 @@ question: With `PGSERVICEFILE` set and the service defined, `PQconninfoParse("se
 options:
   - text: Parsing a string is not resolving a connection, and the service file is read when the connection is made
     correct: true
-    explain: The same string handed to `PQconnectdb` connected to host 127.0.0.1 on port 6139, so the file was read - just later. `PQconninfoParse` reports the string, and a missing service is not an error until a connection asks for it.
+    why: The same string handed to `PQconnectdb` connected to host 127.0.0.1 on port 6139, so the file was read - just later. `PQconninfoParse` reports the string, and a missing service is not an error until a connection asks for it.
   - text: The service file was not found, so the option was left as written
     why: A missing file is reported. `service=nosuch` with the same `PGSERVICEFILE` failed with `definition of service "nosuch" not found`, which is the file being read and the entry not being in it.
   - text: A service entry is expanded only by psql, not by the library
@@ -1323,7 +1323,7 @@ question: For a plain string `PQescapeLiteral` returned `'plain'`, but for one h
 options:
   - text: An `E` prefix is a token, and a token cannot be glued to whatever the program wrote before it, so the library puts a space in front of its own output
     correct: true
-    explain: Concatenating `where x=` with `E'...'` would give `where x=E'...'`, which parses, but concatenating an identifier or a keyword with it would not. The space makes the returned text safe to paste anywhere a value goes.
+    why: Concatenating `where x=` with `E'...'` would give `where x=E'...'`, which parses, but concatenating an identifier or a keyword with it would not. The space makes the returned text safe to paste anywhere a value goes.
   - text: It separates the quotes from the value, which an escaped string needs
     why: The quotes are already around the value in both cases. The only difference between the two returns is the `E` and the space, and the plain string got neither.
   - text: It marks the string as having been escaped, so a second call can skip it
@@ -1337,7 +1337,7 @@ question: For the input `O'Reilly`, `PQescapeLiteral` gave `'O''Reilly'`, `PQesc
 options:
   - text: It escapes the contents and nothing else, so the caller supplies the quotes, which is why its output has none
     correct: true
-    explain: The other two return a complete token, quotes included, and choose the quoting rule - single quotes with doubling for a value, double quotes for a name. `PQescapeStringConn` writes into a buffer you own and leaves the quoting to you, which is the older interface and the easier one to get wrong.
+    why: The other two return a complete token, quotes included, and choose the quoting rule - single quotes with doubling for a value, double quotes for a name. `PQescapeStringConn` writes into a buffer you own and leaves the quoting to you, which is the older interface and the easier one to get wrong.
   - text: It escapes for an identifier rather than a value
     why: That is `PQescapeIdentifier`, which returned the name in double quotes with the single quote left alone, because a single quote means nothing inside a double-quoted name.
   - text: It is the only one of the three that depends on the connection
@@ -1351,7 +1351,7 @@ question: In the fifty options `PQconndefaults` reports, `password` is the only 
 options:
   - text: That the option's value should not be shown on screen if the program is asking a person for it
     correct: true
-    explain: The field exists for exactly one purpose - a program that builds a connection dialog from the defaults list needs to know which box to turn into a password box. The library has no interface of its own, so it describes its options and lets the caller draw them.
+    why: The field exists for exactly one purpose - a program that builds a connection dialog from the defaults list needs to know which box to turn into a password box. The library has no interface of its own, so it describes its options and lets the caller draw them.
   - text: That the option accepts a wildcard, so one value can match several servers
     why: That is the password file's syntax, where a `*` in a field matches anything. It has nothing to do with the option's `dispchar`.
   - text: That the value is required and must be supplied
@@ -1365,7 +1365,7 @@ question: The log held four `execute` lines - three for `<unnamed>` and one for 
 options:
   - text: Each `PQexecParams` and `PQexecPrepared` on an unnamed statement logged `<unnamed>`, and `PQprepare` with the name `s` is what put a name in the fourth
     correct: true
-    explain: The three unnamed lines come from the two `PQexecParams` calls and the `binary` run, which all parse into the unnamed statement. `PQprepare(c, "s", ...)` names one, and the `PQexecPrepared` that follows is logged with that name.
+    why: The three unnamed lines come from the two `PQexecParams` calls and the `binary` run, which all parse into the unnamed statement. `PQprepare(c, "s", ...)` names one, and the `PQexecPrepared` that follows is logged with that name.
   - text: psql produced the unnamed ones and the C program the named one
     why: psql's statements are logged as `statement:`, not `execute:`. All 29 statement lines are psql's and the four execute lines are the program's.
   - text: The unnamed ones are failures, retried under a name
@@ -1379,7 +1379,7 @@ question: A select of `null::text` and `''` gave two columns that both read `val
 options:
   - text: That `PQgetvalue` cannot distinguish them, and only `PQgetisnull` can, because a null is represented by an empty string in the result buffer
     correct: true
-    explain: The library has one buffer per field and no spare value to mean absent, so it answers the question separately. A driver that maps results to a language's own types has to call `PQgetisnull` for every field or it will turn every null into an empty string.
+    why: The library has one buffer per field and no spare value to mean absent, so it answers the question separately. A driver that maps results to a language's own types has to call `PQgetisnull` for every field or it will turn every null into an empty string.
   - text: That a null column is not sent at all, so the program must count columns carefully
     why: The column is there, with a name and a type and a format, and the row has a value for it. What the wire carries for a null is a length of -1, which the library turns into an empty buffer.
   - text: That the two are the same value in this server, and the distinction is in the client
@@ -1393,7 +1393,7 @@ question: A `varchar(10)` column reported `type 1043, modifier 14`. Where does 1
 options:
   - text: The declared length plus four bytes of overhead, and only code that knows the type can take it apart, which is why the library passes it through untouched
     correct: true
-    explain: The catalogue holds the same 14 in `pg_attribute.atttypmod`, and `numeric(8,2)` holds 524294 in the same column - strip four and the high half is the precision 8, the low half the scale 2. A modifier is a type-private integer; the protocol and the library only carry it.
+    why: The catalogue holds the same 14 in `pg_attribute.atttypmod`, and `numeric(8,2)` holds 524294 in the same column - strip four and the high half is the precision 8, the low half the scale 2. A modifier is a type-private integer; the protocol and the library only carry it.
   - text: The number of bytes the value will occupy on the wire
     why: The `size` field is that one, and it read -1 here, meaning variable. The value `x` arrived with a length of 1.
   - text: The maximum number of characters, which libpq adjusts by four for the length word
@@ -1407,7 +1407,7 @@ question: A connection with `target_session_attrs=read-only` failed with `sessio
 options:
   - text: The client library, after connecting and asking the server whether the session was read-only
     correct: true
-    explain: The connection was made, authenticated, and then dropped by libpq because the answer did not match what the caller asked for. The server has no idea the requirement existed - `default_transaction_read_only` and `transaction_read_only` are both `off`, which is simply the truth it reported.
+    why: The connection was made, authenticated, and then dropped by libpq because the answer did not match what the caller asked for. The server has no idea the requirement existed - `default_transaction_read_only` and `transaction_read_only` are both `off`, which is simply the truth it reported.
   - text: The server, which refuses a connection whose requested attributes it cannot satisfy
     why: Nothing in the startup packet names the attribute. It is a client option, which is why it appears in the defaults list under `PGTARGETSESSIONATTRS` and not in `pg_settings`.
   - text: The connection never reached the server, because the option is checked locally
@@ -1421,7 +1421,7 @@ question: The node has the `mysql` client program but no `mysql_config`, no `mys
 options:
   - text: The client program has the library built into it, and the files needed to write your own client are a separate package that is not installed
     correct: true
-    explain: A client library and a client program are different deliverables. Here the program is complete and the development files are absent, so a C program against that engine cannot be compiled in this node at all - which is the honest state of it, and the reason the lesson reads the client's own `status` output instead.
+    why: A client library and a client program are different deliverables. Here the program is complete and the development files are absent, so a C program against that engine cannot be compiled in this node at all - which is the honest state of it, and the reason the lesson reads the client's own `status` output instead.
   - text: That engine has no client library, and every client speaks the protocol itself
     why: It has one, and it is what the `mysql` program is built on. It is simply linked statically here, so there is no shared object to find.
   - text: The library is there but under a name `ldd` does not report
@@ -1474,7 +1474,6 @@ options:
 id: p-lq-connecting-and-what-the-library-knows
 title: "Connecting, and what the library knows"
 folder: /home/learner/lab/lq-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lq-t1
   cd /home/learner/lab/lq-t1
@@ -2071,7 +2070,6 @@ checks:
 id: p-lq-a-result-its-types-and-its-parameters
 title: "A result, its types and its parameters"
 folder: /home/learner/lab/lq-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lq-t2
   cd /home/learner/lab/lq-t2
@@ -2649,7 +2647,6 @@ checks:
 id: p-lq-errors-escaping-and-the-other-engines
 title: "Errors, escaping and the other engines"
 folder: /home/learner/lab/lq-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lq-t3
   cd /home/learner/lab/lq-t3

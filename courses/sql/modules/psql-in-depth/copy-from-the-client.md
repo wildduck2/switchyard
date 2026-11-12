@@ -782,7 +782,7 @@ question: What is the one difference between the SQL copy statement and the back
 options:
   - text: The server opens the file for the statement, and the client opens it for the command
     correct: true
-    explain: Everything else follows from that. The command sends a copy from standard input and streams the bytes it reads, so the path, the privileges, the ownership and the log entry are all the client's rather than the server's.
+    why: Everything else follows from that. The command sends a copy from standard input and streams the bytes it reads, so the path, the privileges, the ownership and the log entry are all the client's rather than the server's.
   - text: The statement is faster because it does not go through the client
     why: It usually is faster, but that is a consequence of who reads the file, not the difference itself.
   - text: The command only works on CSV files
@@ -797,7 +797,7 @@ question: A client side copy loads a file into a table on a server that logs eve
 options:
   - text: A copy from standard input, with no file name anywhere in it
     correct: true
-    explain: The client rewrote the command before sending it, so the server was never told the path. An audit of the log can say that rows were loaded and cannot say where they came from.
+    why: The client rewrote the command before sending it, so the server was never told the path. An audit of the log can say that rows were loaded and cannot say where they came from.
   - text: The command exactly as it was typed, backslash and all
     why: A meta-command never reaches the server, so there is nothing for it to log.
   - text: The statement with the path in it, the same as the SQL form
@@ -812,7 +812,7 @@ question: Both forms are given the relative path sub/inner.csv. What happens?
 options:
   - text: The client side form finds it next to your working directory and the server side form looks for it in the data directory
     correct: true
-    explain: The server's working directory is the data directory, which is why a relative path in a copy statement almost never finds what you meant. Write an absolute path there, always.
+    why: The server's working directory is the data directory, which is why a relative path in a copy statement almost never finds what you meant. Write an absolute path there, always.
   - text: Both find it, since both resolve against your working directory
     why: Only the client knows your working directory. The server resolves the path in its own.
   - text: Both fail, since a relative path is not allowed in either
@@ -827,7 +827,7 @@ question: A nightly export writes a file with a server side copy and the applica
 options:
   - text: The server wrote it, so it is owned by the operating system account the server runs as
     correct: true
-    explain: That is the usual reason an export lands unreadable, and the usual fix is the client side form rather than loosening the directory, because then the file belongs to whoever ran the client.
+    why: That is the usual reason an export lands unreadable, and the usual fix is the client side form rather than loosening the directory, because then the file belongs to whoever ran the client.
   - text: The server writes every file with no read permission at all
     why: The permissions are ordinary. It is the owner that is not who you expected.
   - text: The file is still open until the transaction commits
@@ -842,7 +842,7 @@ question: A role that is not a superuser needs to load a file and to produce a C
 options:
   - text: Nothing, as long as both are done through the client, because copying from standard input and to standard output needs no privilege
     correct: true
-    explain: That is exactly what the refusal's own hint says. The restriction is on reading and writing files on the server, which needs membership in one of the two predefined roles, and handing that out is a cluster-wide read or write of the server's filesystem.
+    why: That is exactly what the refusal's own hint says. The restriction is on reading and writing files on the server, which needs membership in one of the two predefined roles, and handing that out is a cluster-wide read or write of the server's filesystem.
   - text: Membership in the file-reading predefined role, for both halves
     why: That is only needed for the server side form. The client side form needs nothing.
   - text: The insert privilege on the table and nothing else, even for the server side form
@@ -857,7 +857,7 @@ question: What does the third value of the header option do?
 options:
   - text: It checks that the names in the first line are the table's columns in order, and refuses the load if they are not
     correct: true
-    explain: It is the one to use in anything automated. Without it a file whose columns have been reordered loads perfectly well into the wrong columns, as long as the types happen to be compatible.
+    why: It is the one to use in anything automated. Without it a file whose columns have been reordered loads perfectly well into the wrong columns, as long as the types happen to be compatible.
   - text: It writes the header on the way out as well as skipping it on the way in
     why: Writing on the way out is what the plain value already does for a copy to.
   - text: It uses the names in the first line to decide which columns to load, in any order
@@ -872,7 +872,7 @@ question: A load is run with the option that ignores errors. Which row still fai
 options:
   - text: A row whose values convert fine but whose key already exists in the table
     correct: true
-    explain: The option covers exactly one kind of failure, a value that cannot be converted to the column's type. A duplicate key, a null in a not-null column and a failed check all still fail the whole statement, which is worth knowing before trusting it.
+    why: The option covers exactly one kind of failure, a value that cannot be converted to the column's type. A duplicate key, a null in a not-null column and a failed check all still fail the whole statement, which is worth knowing before trusting it.
   - text: A row with a letter in an integer column
     why: That is precisely the case the option skips, counting it in a notice.
   - text: A row with more fields than the table has columns
@@ -887,7 +887,7 @@ question: A copy has to export the result of a three-line query. What works?
 options:
   - text: Writing the query on one line for the meta-command, or using the SQL statement to standard output, which has no such limit
     correct: true
-    explain: A meta-command ends at the end of the line, so the parenthesised query has to fit on one. Copying a query to standard output as SQL needs no privilege either, so nothing is lost by writing the statement when the query is long.
+    why: A meta-command ends at the end of the line, so the parenthesised query has to fit on one. Copying a query to standard output as SQL needs no privilege either, so nothing is lost by writing the statement when the query is long.
   - text: Nothing, since neither form takes a query
     why: Both take a parenthesised query in place of the table name.
   - text: Continuing the meta-command on the next line with a backslash at the end
@@ -902,7 +902,7 @@ question: How do the other two engines do the same job?
 options:
   - text: MySQL splits the two with the local keyword and has no local form of writing a file, and SQLite has an import dot-command that belongs to the shell
     correct: true
-    explain: MySQL restricts the server side read to one directory by a setting rather than a privilege, needs the local form enabled on both ends, and coerces a value the column cannot hold rather than refusing it. SQLite creates a missing table with every column text and stores whatever the file said.
+    why: MySQL restricts the server side read to one directory by a setting rather than a privilege, needs the local form enabled on both ends, and coerces a value the column cannot hold rather than refusing it. SQLite creates a missing table with every column text and stores whatever the file said.
   - text: Both have the same pair of commands with the same names
     why: Neither has a client command with a backslash in front of it, and SQLite has no server to read a file at all.
   - text: MySQL refuses an unconvertible value the way Postgres does
@@ -915,7 +915,6 @@ options:
 id: co-two-commands
 title: The two copies, side by side
 folder: /home/learner/lab/co-two
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-two
   rm -f /home/learner/lab/co-two/denied.txt /home/learner/lab/co-two/client.txt /home/learner/lab/co-two/logged.txt /home/learner/lab/co-two/owner.txt
@@ -982,7 +981,6 @@ checks:
 id: co-formats
 title: The shape of the file
 folder: /home/learner/lab/co-formats
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-formats
   rm -f /home/learner/lab/co-formats/header.txt /home/learner/lab/co-formats/match.txt /home/learner/lab/co-formats/nulls.txt /home/learner/lab/co-formats/cols.txt
@@ -1052,7 +1050,6 @@ checks:
 id: co-errors
 title: A row the column cannot hold
 folder: /home/learner/lab/co-errors
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-errors
   rm -f /home/learner/lab/co-errors/plain.txt /home/learner/lab/co-errors/skip.txt /home/learner/lab/co-errors/limit.txt /home/learner/lab/co-errors/others.txt

@@ -1054,7 +1054,7 @@ question: "A script says set s and then uses a colon and the name s in a stateme
 options:
   - text: "The colon and the word, unchanged, which is usually a syntax error"
     correct: true
-    explain: "An unset name is left in place. The client substitutes only names it knows, so a misspelled variable arrives at the server as a colon followed by a word and the server reports a syntax error at the colon."
+    why: "An unset name is left in place. The client substitutes only names it knows, so a misspelled variable arrives at the server as a colon followed by a word and the server reports a syntax error at the colon."
   - text: "An empty string, so the statement runs with a gap in it"
     why: "That is what an unset variable does in a shell, not in psql. Nothing is removed."
   - text: "A null, which the statement compares against"
@@ -1069,7 +1069,7 @@ question: "Which form of interpolation should be used for a value that goes in a
 options:
   - text: "A colon, then the name in single quotes"
     correct: true
-    explain: "That form produces a string literal, with the quotes added by the client and any apostrophe in the value doubled. It is the only form that is safe for a value."
+    why: "That form produces a string literal, with the quotes added by the client and any apostrophe in the value doubled. It is the only form that is safe for a value."
   - text: "A colon and the bare name"
     why: "That pastes the text with no quotes, so a value is read as a column name or breaks the statement."
   - text: "A colon, then the name in double quotes"
@@ -1084,7 +1084,7 @@ question: "What does the client store when a variable is set from the prompt wit
 options:
   - text: "The words joined together with no spaces"
     correct: true
-    explain: "A meta-command argument is split on whitespace before the command sees it, so three tokens arrive and the set command concatenates them."
+    why: "A meta-command argument is split on whitespace before the command sees it, so three tokens arrive and the set command concatenates them."
   - text: "The three words with single spaces between them"
     why: "The spaces are gone by the time the command runs. Only the command line option preserves them."
   - text: "Only the first word, with the rest discarded"
@@ -1099,7 +1099,7 @@ question: "A script runs psql with a variable given by the command line option a
 options:
   - text: "A SQL string given with the command option is sent as it stands and is not parsed by the client"
     correct: true
-    explain: "Interpolation happens in the client's parser, and a command option holding SQL bypasses it. The same text on standard input or in a file is interpolated."
+    why: "Interpolation happens in the client's parser, and a command option holding SQL bypasses it. The same text on standard input or in a file is interpolated."
   - text: "The variable was not set, because the option only sets environment variables"
     why: "The option does set the variable, and a backslash command in the same invocation will show its value."
   - text: "The option has to come after the statement"
@@ -1114,7 +1114,7 @@ question: "Where does the client not substitute a variable?"
 options:
   - text: "Inside a SQL string literal"
     correct: true
-    explain: "The client's scanner knows where a literal starts and ends and leaves its contents alone, so a colon and a name inside quotes stay as written."
+    why: "The client's scanner knows where a literal starts and ends and leaves its contents alone, so a colon and a name inside quotes stay as written."
   - text: "In the argument of a meta-command"
     why: "That is substituted, and it is the behaviour most of the client's own commands rely on."
   - text: "In a statement read from a file"
@@ -1129,7 +1129,7 @@ question: "Why is there a separate form that asks whether a variable is set?"
 options:
   - text: "Because an ordinary substitution cannot tell a variable set to nothing from one that was never set"
     correct: true
-    explain: "Both produce no text. The test form returns TRUE or FALSE instead, which is also the shape the conditional commands want."
+    why: "Both produce no text. The test form returns TRUE or FALSE instead, which is also the shape the conditional commands want."
   - text: "Because it is faster than substituting the value"
     why: "Speed has nothing to do with it. Both are local string handling."
   - text: "Because it works on the automatic variables and the plain form does not"
@@ -1144,7 +1144,7 @@ question: "What does the command that stores a query result into variables insis
 options:
   - text: "Exactly one row, and a name for every column that a variable may be called"
     correct: true
-    explain: "More than one row and no rows are both errors that set nothing, and a column with the server's placeholder name or a name with a space in it is refused as a variable name."
+    why: "More than one row and no rows are both errors that set nothing, and a column with the server's placeholder name or a name with a space in it is refused as a variable name."
   - text: "Exactly one column, of any name"
     why: "Several columns are fine and set several variables at once."
   - text: "A transaction, because it reads the result twice"
@@ -1159,7 +1159,7 @@ question: "A statement runs and matches no rows. What does the variable holding 
 options:
   - text: "Zero"
     correct: true
-    explain: "The three variables that describe the last statement are rewritten after every statement, so a statement that touched nothing sets the count to zero rather than leaving the previous value in place."
+    why: "The three variables that describe the last statement are rewritten after every statement, so a statement that touched nothing sets the count to zero rather than leaving the previous value in place."
   - text: "The count from the statement before it"
     why: "It is rewritten every time. Only the last error pair survives a later statement."
   - text: "Nothing, because the variable is unset when there are no rows"
@@ -1174,7 +1174,7 @@ question: "Why can a MySQL user variable not hold a table name for the next stat
 options:
   - text: "Because it is a value in the server rather than text in the client, so there is no substitution step"
     correct: true
-    explain: "A psql variable is pasted into the statement text before it is sent. A MySQL user variable is a value the server already holds, and a value cannot stand where a name belongs, so the statement has to be built as a string and prepared."
+    why: "A psql variable is pasted into the statement text before it is sent. A MySQL user variable is a value the server already holds, and a value cannot stand where a name belongs, so the statement has to be built as a string and prepared."
   - text: "Because table names in MySQL are case-sensitive"
     why: "Case has nothing to do with it. The parser rejects the at sign where a name belongs."
   - text: "Because the variable would have to be quoted as an identifier"
@@ -1187,7 +1187,6 @@ options:
 id: pv-forms
 title: The three forms, measured
 folder: /home/learner/lab/pv-forms
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv-forms
   rm -f /home/learner/lab/pv-forms/plain.txt /home/learner/lab/pv-forms/wrong.txt /home/learner/lab/pv-forms/right.txt /home/learner/lab/pv-forms/ident.txt
@@ -1249,7 +1248,6 @@ checks:
 id: pv-gset
 title: A query that writes a variable
 folder: /home/learner/lab/pv-gset
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv-gset
   rm -f /home/learner/lab/pv-gset/one.txt /home/learner/lab/pv-gset/two.txt /home/learner/lab/pv-gset/refuse.txt /home/learner/lab/pv-gset/after.txt
@@ -1317,7 +1315,6 @@ checks:
 id: pv-channels
 title: Where the substitution happens, in three clients
 folder: /home/learner/lab/pv-channels
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pv-channels
   rm -f /home/learner/lab/pv-channels/channels.txt /home/learner/lab/pv-channels/literal.txt /home/learner/lab/pv-channels/mysql.txt /home/learner/lab/pv-channels/sqlite.txt

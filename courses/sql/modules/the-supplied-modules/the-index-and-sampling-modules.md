@@ -1043,7 +1043,7 @@ question: Of the five modules in this lesson, bloom is the only one that is not 
 options:
   - text: Its install statement creates an access method, which is server wide machinery, while the other four only add operator classes to methods that already exist.
     correct: true
-    explain: A trusted module may be installed by any role with create on the database. Adding types to GIN and GiST changes nothing outside the database, and adding an access method puts a row in pg_am and a handler in the server, so the control file leaves the trusted line out and the install needs a superuser.
+    why: A trusted module may be installed by any role with create on the database. Adding types to GIN and GiST changes nothing outside the database, and adding an access method puts a row in pg_am and a handler in the server, so the control file leaves the trusted line out and the install needs a superuser.
   - text: It reads a file from the data directory, so a role that may install it may read any file there.
     why: That is the reason the extended synonym dictionary template is untrusted. Bloom reads no files.
   - text: It is the only one of the five with a shared library, so it is the only one the dynamic loader has to map.
@@ -1057,7 +1057,7 @@ question: The bloom operator class for integer holds one strategy, which is the 
 options:
   - text: Every query whose condition on an indexed column is anything other than equality, including ranges, orderings and prefix matches.
     correct: true
-    explain: An index can only answer a condition whose operator is in the class. One strategy means one operator, so the inequality in the lesson got a sequential scan even though the column was indexed, and no amount of tuning changes that.
+    why: An index can only answer a condition whose operator is in the class. One strategy means one operator, so the inequality in the lesson got a sequential scan even though the column was indexed, and no amount of tuning changes that.
   - text: Indexing more than one column in a single bloom index.
     why: The capability table shows can_multi_col is true for bloom, and the lesson's index covers five columns. Several columns is the one thing the module is for.
   - text: Using the index when the query names only some of the indexed columns.
@@ -1071,7 +1071,7 @@ question: A bloom index on two hundred thousand rows came out at three thousand 
 options:
   - text: The row count and the signature length, and nothing else.
     correct: true
-    explain: Every row contributes a fixed number of bits, so the size is rows times length. Raising length from eighty to two hundred and fifty six took the index from three hundred and ninety four pages to nine hundred and thirty six, and that is the only lever there is.
+    why: Every row contributes a fixed number of bits, so the size is rows times length. Raising length from eighty to two hundred and fifty six took the index from three hundred and ninety four pages to nine hundred and thirty six, and that is the only lever there is.
   - text: The number of distinct values in the indexed columns.
     why: A B-tree or a GIN index gets smaller when values repeat. A signature index stores one fixed size signature per row whatever the values are.
   - text: The width of the text columns in the index.
@@ -1085,7 +1085,7 @@ question: A bloom index scan reported four thousand four hundred and twenty six 
 options:
   - text: They are false positives, rows whose hashed values set the same signature bits as the value being looked for, so the index could not rule them out.
     correct: true
-    explain: A signature match says maybe, never yes. The recheck visits each candidate row and applies the real condition, and the rows it discards are the price of a small index. Raising the signature length lowers that count and raises the size.
+    why: A signature match says maybe, never yes. The recheck visits each candidate row and applies the real condition, and the rows it discards are the price of a small index. Raising the signature length lowers that count and raises the size.
   - text: Rows that were deleted but whose index entries had not been cleaned up yet.
     why: That shows up as a difference between index entries and live rows after a delete. Nothing was deleted here, and the removed rows are live rows that simply do not match.
   - text: Rows the bitmap had to recheck because it ran out of memory and became lossy.
@@ -1099,7 +1099,7 @@ question: The lesson's B-tree and bloom index cover the same five columns. Which
 options:
   - text: The B-tree answered the queries whose conditions started at its first column, and the bloom index answered the ones that named a subset not including it.
     correct: true
-    explain: A B-tree search starts at the leading key column, so a condition on the fourth column alone leaves it with nothing to do but read every entry. A bloom signature has no first column, so any subset of the five is the same amount of work.
+    why: A B-tree search starts at the leading key column, so a condition on the fourth column alone leaves it with nothing to do but read every entry. A bloom signature has no first column, so any subset of the five is the same amount of work.
   - text: The B-tree answered everything, because it holds the values and the bloom index only holds hashes.
     why: It answered two of the four queries. For the other two the planner chose the bloom index, and after that index was dropped it fell back to a sequential scan.
   - text: The bloom index answered everything selective and the B-tree only the exact five column lookup.
@@ -1113,7 +1113,7 @@ question: Raising the signature length to two hundred and fifty six bits made th
 options:
   - text: The index grew to nine hundred and thirty six pages, and reading it plus the heap visits it saves came to more than reading the table.
     correct: true
-    explain: A bloom scan reads the whole index. At eighty bits that is three hundred and ninety four pages against six thousand six hundred and sixty seven in the heap, which is worth it; at two hundred and fifty six it is nine hundred and thirty six, and the arithmetic turns over. The best length is the cheapest total, not the fewest false positives.
+    why: A bloom scan reads the whole index. At eighty bits that is three hundred and ninety four pages against six thousand six hundred and sixty seven in the heap, which is worth it; at two hundred and fifty six it is nine hundred and thirty six, and the arithmetic turns over. The best length is the cheapest total, not the fewest false positives.
   - text: The longer signature made the index lossier, so the recheck would have discarded more rows.
     why: It is the other way round. More bits per row means fewer collisions and fewer false positives. The index got better at its job and too expensive to read.
   - text: The length parameter is only honoured up to a hundred and twenty eight bits, so the index was built wrong.
@@ -1127,7 +1127,7 @@ question: A GIN index on an integer column was smaller than a B-tree on the same
 options:
   - text: An index only scan, with no heap fetches, because a B-tree entry holds a copy of the value the query needs.
     correct: true
-    explain: GIN entries do not hold the indexed value in a form the executor can return, so a GIN plan is always a bitmap scan followed by heap visits. Here that was two thousand heap blocks against none, which is why the larger index won.
+    why: GIN entries do not hold the indexed value in a form the executor can return, so a GIN plan is always a bitmap scan followed by heap visits. Here that was two thousand heap blocks against none, which is why the larger index won.
   - text: Answer the equality condition at all, since GIN needs an array or a document on the left.
     why: After the B-tree was dropped the GIN index answered the same query and found the same two thousand rows. That is exactly what btree_gin is for.
   - text: Use fewer index pages, because the B-tree is more compact for repeated values.
@@ -1141,7 +1141,7 @@ question: With a GiST index on an integer column, ordering by the distance from 
 options:
   - text: A B-tree can walk its keys in key order, and the order asked for is by distance from a value, which is not the key order.
     correct: true
-    explain: GiST holds a summary of a subtree in each inner entry, so it can compute a lower bound on the distance to anything below that entry and visit subtrees nearest first. A B-tree has no such bound, so the same question needs two walks, one in each direction, and a merge.
+    why: GiST holds a summary of a subtree in each inner entry, so it can compute a lower bound on the distance to anything below that entry and visit subtrees nearest first. A B-tree has no such bound, so the same question needs two walks, one in each direction, and a merge.
   - text: A B-tree has no operator class for integer, so the distance operator cannot be resolved.
     why: The integer B-tree class is the oldest one there is. What it lacks is the distance operator, which arrived with btree_gist, and the ordered scan that uses it.
   - text: The ordering operator is only defined for the gbtreekey types, which a B-tree cannot store.
@@ -1155,7 +1155,7 @@ question: You need a sample of exactly five hundred rows, and you need the same 
 options:
   - text: Neither of them on its own, because system_rows gives the exact count but refuses the repeatable clause, so a reproducible fixed size sample has to be a repeatable percentage with a limit on top.
     correct: true
-    explain: The refusal in the lesson is explicit, and system_time is worse for this because its count depends on the clock. A repeatable bernoulli or system sample with a seed gives the same rows every time, and a limit cuts it to the size you want.
+    why: The refusal in the lesson is explicit, and system_time is worse for this because its count depends on the clock. A repeatable bernoulli or system sample with a seed gives the same rows every time, and a limit cuts it to the size you want.
   - text: system_rows with a repeatable clause, which is what the clause is for.
     why: The lesson's attempt returned an error saying the method does not support repeatable. Only the two built in methods accept a seed.
   - text: system_time with a long enough budget, which reads the table in a fixed order.
@@ -1168,7 +1168,6 @@ options:
 id: p-ix-modules
 title: "Five modules and a new access method"
 folder: /home/learner/lab/index-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/index-1
   cd /home/learner/lab/index-1
@@ -1295,7 +1294,6 @@ checks:
 id: p-ix-bloom
 title: "A signature index over five columns"
 folder: /home/learner/lab/index-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/index-2
   cd /home/learner/lab/index-2
@@ -1478,7 +1476,6 @@ checks:
 id: p-ix-sample
 title: "Two methods taught new types, and two ways to sample"
 folder: /home/learner/lab/index-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/index-3
   cd /home/learner/lab/index-3

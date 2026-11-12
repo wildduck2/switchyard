@@ -1549,7 +1549,7 @@ question: "What is the information schema made of in this server?"
 options:
   - text: "Sixty five views over the catalogue, plus four ordinary tables holding the conformance lists"
     correct: true
-    explain: "Every view is a query against pg_class and friends. Only sql_features, sql_parts, sql_implementation_info and sql_sizing are real tables, because nothing in the catalogue could supply them."
+    why: "Every view is a query against pg_class and friends. Only sql_features, sql_parts, sql_implementation_info and sql_sizing are real tables, because nothing in the catalogue could supply them."
   - text: "Sixty nine views, all of them over the catalogue"
     why: "Four of the sixty nine entries are tables with rows of their own, not views. A count of the views gives sixty five."
   - text: "A copy of the catalogue, refreshed when the schema changes"
@@ -1564,7 +1564,7 @@ question: "What does the WHERE clause at the end of the information_schema.table
 options:
   - text: "Hides any table the connected role neither owns nor holds a privilege on"
     correct: true
-    explain: "It calls pg_has_role, has_table_privilege and has_any_column_privilege, so a role with no privilege on a table gets no row for it."
+    why: "It calls pg_has_role, has_table_privilege and has_any_column_privilege, so a role with no privilege on a table gets no row for it."
   - text: "Hides the system schemas, so only your own tables appear"
     why: "The catalogue's own tables are in the view. The filter is about privileges, not about schemas."
   - text: "Restricts the view to the current database"
@@ -1579,7 +1579,7 @@ question: "Why is select count(*) from information_schema.columns where is_nulla
 options:
   - text: "Because is_nullable is a domain over varchar(3) holding the characters YES or NO, not a boolean"
     correct: true
-    explain: "The standard says that column is character data, so the schema declares it as the yes_or_no domain, and a WHERE clause needs a boolean."
+    why: "The standard says that column is character data, so the schema declares it as the yes_or_no domain, and a WHERE clause needs a boolean."
   - text: "Because the column is called is_nullable and the parser reserves names beginning with is_"
     why: "Nothing is reserved about the name. The problem is the type of the value."
   - text: "Because a WHERE clause may not name a column of a view without a comparison"
@@ -1594,7 +1594,7 @@ question: "A column is declared as varchar(20). What does the standard's column 
 options:
   - text: "data_type is character varying, character_maximum_length is 20, and udt_name is varchar"
     correct: true
-    explain: "The standard splits the type from its modifier, so the length is a column of its own and the written form appears nowhere."
+    why: "The standard splits the type from its modifier, so the length is a column of its own and the written form appears nowhere."
   - text: "data_type is varchar(20), with the modifier included"
     why: "data_type is the standard's type name and never carries a modifier. The length is in character_maximum_length."
   - text: "data_type is varchar, and the length is only in the catalogue's atttypmod"
@@ -1609,7 +1609,7 @@ question: "A table had its third column dropped. What does ordinal_position look
 options:
   - text: "1, 2, 4, 5: the positions are attribute numbers, and the dropped number is never reused"
     correct: true
-    explain: "ordinal_position is attnum, and the rows on disk still have a value in position three, so the number stays out of use and the view has a hole in it."
+    why: "ordinal_position is attnum, and the rows on disk still have a value in position three, so the number stays out of use and the view has a hole in it."
   - text: "1, 2, 3, 4: the view renumbers, since it does not show the dropped column"
     why: "No renumbering happens. The view filters out the dropped column and reports the remaining attribute numbers as they are."
   - text: "1, 2, 3, 4, 5, with a placeholder name at position three"
@@ -1624,7 +1624,7 @@ question: "One trigger fires BEFORE INSERT OR UPDATE on a table. How many rows d
 options:
   - text: "Two, one per event, because event_manipulation holds a single value"
     correct: true
-    explain: "The standard describes a trigger as having one event, so a trigger on two events is reported as two rows with the same name. pg_trigger has one row."
+    why: "The standard describes a trigger as having one event, so a trigger on two events is reported as two rows with the same name. pg_trigger has one row."
   - text: "One, with event_manipulation reading INSERT OR UPDATE"
     why: "The column holds one value. There is no row with two events in it."
   - text: "One, because the view is keyed by trigger name"
@@ -1639,7 +1639,7 @@ question: "Which of these can you not ask the information schema about?"
 options:
   - text: "The indexes on a table: no view is named for them and no column mentions one"
     correct: true
-    explain: "An index is a physical choice and the standard describes the logical schema, so there is nothing to read. pg_indexes answers it in one line."
+    why: "An index is a physical choice and the standard describes the logical schema, so there is nothing to read. pg_indexes answers it in one line."
   - text: "The constraints on a table, which are physical rather than logical"
     why: "Constraints are logical and the standard has four views for them, including the referential rules."
   - text: "The parameters of a function, which this server allows to be overloaded"
@@ -1654,7 +1654,7 @@ question: "Why are sql_features and its three companions tables rather than view
 options:
   - text: "Because nothing in the catalogue records which parts of the standard the server implements"
     correct: true
-    explain: "The lists are maintained by hand in the source tree and loaded once at initdb time. There is nothing for a view to read."
+    why: "The lists are maintained by hand in the source tree and loaded once at initdb time. There is nothing for a view to read."
   - text: "Because they change too often for a view to keep up"
     why: "They change once per major version. Being a table is about there being no underlying rows, not about how often they change."
   - text: "Because the standard says they must be tables"
@@ -1669,7 +1669,7 @@ question: "What do the other two engines do with the information schema?"
 options:
   - text: "MySQL widened it until it became the catalogue, and SQLite does not have it at all"
     correct: true
-    explain: "There the standard's views are the only supported way to read a dictionary no account may query, so they carry the engine and the row format and the indexes. SQLite answers the same questions with one catalogue table and a pragma per question."
+    why: "There the standard's views are the only supported way to read a dictionary no account may query, so they carry the engine and the row format and the indexes. SQLite answers the same questions with one catalogue table and a pragma per question."
   - text: "Both implement it, and both keep strictly to the standard's columns"
     why: "MySQL's TABLES has twenty one columns against this server's twelve, and thirty one of its tables are the storage engine's own."
   - text: "MySQL has no information schema, and SQLite implements it over its one catalogue table"
@@ -1682,7 +1682,6 @@ options:
 id: p-is-schema
 title: "The schema itself, and the privilege filter"
 folder: /home/learner/lab/is1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/is1
   cd /home/learner/lab/is1
@@ -1886,7 +1885,6 @@ checks:
 id: p-is-columns
 title: "One table, read through the standard views"
 folder: /home/learner/lab/is2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/is2
   cd /home/learner/lab/is2
@@ -2118,7 +2116,6 @@ checks:
 id: p-is-engines
 title: "The gaps, the conformance tables and the other engines"
 folder: /home/learner/lab/is3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/is3
   cd /home/learner/lab/is3

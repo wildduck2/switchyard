@@ -1,0 +1,45 @@
+name: linux-vm
+title: Virtual machine
+description: >-
+  Ubuntu 26.04 for x86_64 in QEMU, inside the node, with its own kernel, firmware and disks, for the
+  Linux course's lessons that would otherwise reach every container on the node's kernel: booting,
+  GRUB and the initramfs, modules and a kernel of your own, udev, partitions, LVM, RAID, LUKS, swap,
+  quotas, iSCSI, the clock, auditd, AppArmor, kdump, perf and bpftrace. `vm` opens a shell in it as
+  the learner and `vm run` runs a command in it as root. Its guest has 1024 MiB, which fits in the
+  node's usual 2048, and it is emulated, so it boots slowly and looks the same on every
+  host. Its first boot installs the guest's packages and takes minutes. About 2 GB on disk.
+install: |
+  echo "Installing QEMU and the firmware"
+  packages install qemu-system-x86 qemu-utils ovmf seabios cloud-image-utils openssh-client socat
+  # Ubuntu's cloud image, pinned: a lesson's output is a true record of this image, on every host. It
+  # goes in the add-on's own folder and not only the download cache, because what runs is built on it
+  mkdir -p /var/lib/vm
+  echo "Downloading Ubuntu 26.04 for x86_64"
+  cp "$(get https://cloud-images.ubuntu.com/releases/resolute/release-20261016/ubuntu-26.04-server-cloudimg-amd64.img 5645d0318ad21f643ebb1ac4567514620e9893380b07b0201fda163baa5b7eb5)" /var/lib/vm/ubuntu.img
+  # two scripts that draw a flame graph, pinned: there is no Ubuntu package, and they run in the node
+  # on what `perf script` prints, as the guest has no network
+  install -m 755 "$(get https://raw.githubusercontent.com/brendangregg/FlameGraph/41fee1f99f9276008b7cd112fca19dc3ea84ac32/stackcollapse-perf.pl 74faa47a29d8df07cb06731dfd8bb94dc4c165b9d811ac6b4c9449eea2ac25d8)" /usr/local/bin/stackcollapse-perf.pl
+  install -m 755 "$(get https://raw.githubusercontent.com/brendangregg/FlameGraph/41fee1f99f9276008b7cd112fca19dc3ea84ac32/flamegraph.pl 088f82e6848a4f12a56e1e8e8170ee6761fccf12e5615cd64630f6b087c99ea7)" /usr/local/bin/flamegraph.pl
+  echo "Giving the guest its first boot, which installs its packages and takes some minutes"
+  /usr/local/bin/vm prepare ubuntu
+remove: |
+  # the machine first: QEMU holds its disks and port 2222, and one left running makes the node's next
+  # first boot fail on that port. The runner takes the add-on's files off before this runs, so vm
+  # stop has gone with them, and QEMU goes by its name, as Docker's tools end their daemons
+  pkill -9 -x qemu-system-x86 || :
+  i=0
+  while pgrep -x qemu-system-x86 >/dev/null && [ $i -lt 50 ]; do
+    i=$((i + 1))
+    sleep 0.1
+  done
+  rm -rf /var/lib/vm /run/vm
+  rm -f /usr/local/bin/stackcollapse-perf.pl /usr/local/bin/flamegraph.pl
+  packages remove qemu-system-x86 qemu-utils ovmf seabios cloud-image-utils openssh-client socat
+ready: { run: 'command -v qemu-system-x86_64 && command -v socat && test -s /var/lib/vm/ubuntu.base.qcow2', timeout: 60 }
+reset: |
+  # every lesson boots a machine with none of the last lesson's changes: vm stop ends QEMU and
+  # discards the overlay and the disks it added
+  /usr/local/bin/vm stop
+files: files/
+# no memory: of its own: the guest's 1024 MiB, its code cache of 256 and the node's own processes fit in
+# the profile's 2048, so a learner's Docker needs no more than it does for any other lesson

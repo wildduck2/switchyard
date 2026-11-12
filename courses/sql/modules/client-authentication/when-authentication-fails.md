@@ -1046,7 +1046,6 @@ checks:
     run: cd /home/learner/lab/wn-lab/lines && test -s invalid.txt && cat invalid.txt
     expect: |
       DETAIL:  Invalid option "nonsense".
-timeout: 300
 solution: |
   cd /home/learner/lab/wn-lab/lines
   rm -f recv.txt auth.txt authz.txt invalid.txt
@@ -1104,7 +1103,6 @@ checks:
     expect: |
       LOG:  connection authenticated: identity="nl" method=scram-sha-256 (/home/learner/lab/wn-lab/groups/pg/pg_hba.conf:2)
       FATAL:  role "nl" is not permitted to log in
-timeout: 300
 solution: |
   cd /home/learner/lab/wn-lab/groups
   rm -f nomatch.txt reject.txt reason.txt nologin.txt
@@ -1170,7 +1168,6 @@ checks:
     run: cd /home/learner/lab/wn-lab/codes && test -s unchanged.txt && cat unchanged.txt
     expect: |
       same
-timeout: 300
 solution: |
   cd /home/learner/lab/wn-lab/codes
   rm -f code1.txt code2.txt client.txt unchanged.txt

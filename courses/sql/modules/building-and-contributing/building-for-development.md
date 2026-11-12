@@ -1083,7 +1083,7 @@ question: Running `configure --with-lz4` exited 1 after seventy nine checks with
 options:
   - text: They are settled at configure time, and a configure that refuses writes nothing into the source tree
     correct: true
-    explain: Each `--with-` option makes `configure` look for a header and a library, and it stops at the first one it cannot find rather than letting `make` fail hours later. This attempt ran in a directory of its own, so the only things it left behind were its own `config.log` and the tree was still unconfigured - which is why a failed configure costs you nothing.
+    why: Each `--with-` option makes `configure` look for a header and a library, and it stops at the first one it cannot find rather than letting `make` fail hours later. This attempt ran in a directory of its own, so the only things it left behind were its own `config.log` and the tree was still unconfigured - which is why a failed configure costs you nothing.
   - text: They are settled at compile time, and this failure came from `gcc` being unable to find `lz4.h`
     why: No compilation happened at all. `configure` exited after seventy nine of its three hundred and twenty checks, before a single object file was built.
   - text: They are settled at install time, so the same tree would have built and only failed on `make install`
@@ -1097,7 +1097,7 @@ question: The last lesson found `src/include/pg_config.h` absent from the tarbal
 options:
   - text: The record of every answer `configure` found on this machine, which is why it cannot ship in the tarball
     correct: true
-    explain: It holds `PG_VERSION_STR` with this machine's compiler in it, `SIZEOF_VOID_P 8`, `HAVE_LIBREADLINE`, `USE_ASSERT_CHECKING` because this configure asked for it, and `/* #undef USE_OPENSSL */` because it did not. A hundred and seven of those undefs are things this machine either lacks or was not asked for. A tarball cannot know any of it.
+    why: It holds `PG_VERSION_STR` with this machine's compiler in it, `SIZEOF_VOID_P 8`, `HAVE_LIBREADLINE`, `USE_ASSERT_CHECKING` because this configure asked for it, and `/* #undef USE_OPENSSL */` because it did not. A hundred and seven of those undefs are things this machine either lacks or was not asked for. A tarball cannot know any of it.
   - text: A copy of the project's default build settings, which `make` then overrides from the command line
     why: There are no defaults in it. Every line is an answer to a test `configure` ran, and `make` never overrides it - it includes it.
   - text: The list of files `configure` is going to generate, read later by `make` to decide what to build
@@ -1111,7 +1111,7 @@ question: Our assert build reports four hundred and two rows in `pg_settings` an
 options:
   - text: Those three settings are declared inside `#ifdef USE_ASSERT_CHECKING`, so a build without assertions does not have them at all
     correct: true
-    explain: They are not set to a default and not hidden - they are absent, which is why `comm` finds them in one list and not the other. Each one turns on a self-test that is far too expensive to ship, such as copying every plan tree and using the copy to prove the copy functions are complete. The buildfarm runs animals with them on.
+    why: They are not set to a default and not hidden - they are absent, which is why `comm` finds them in one list and not the other. Each one turns on a self-test that is far too expensive to ship, such as copying every plan tree and using the copy to prove the copy functions are complete. The buildfarm runs animals with them on.
   - text: The packaged build has them but marks them internal, so `pg_settings` does not list them
     why: There is no such marking. `pg_settings` lists every parameter the server has, and a count of three hundred and ninety nine against four hundred and two is three parameters that do not exist.
   - text: Our build is newer, so it has three settings the packaged 18.6 has not got yet
@@ -1125,7 +1125,7 @@ question: Our `make install` put thirty five programs in `bin` and the packaged 
 options:
   - text: Because the default `make` target recurses into `src` and `config` only, and those four live in `contrib` and `src/tools`
     correct: true
-    explain: Line 11 of `GNUmakefile.in` is the default target and it names exactly two directories. `world` adds `doc` and `contrib`, and `world-bin` adds `contrib` without the manual. The build also produced nought contrib object files and nought built HTML pages, which is the same fact measured a different way. All four programs arrive with `make world-bin`.
+    why: Line 11 of `GNUmakefile.in` is the default target and it names exactly two directories. `world` adds `doc` and `contrib`, and `world-bin` adds `contrib` without the manual. The build also produced nought contrib object files and nought built HTML pages, which is the same fact measured a different way. All four programs arrive with `make world-bin`.
   - text: Because they need options this configure did not pass, such as `--with-extra-tools`
     why: There is no such option. They are built by a different make target, not enabled by a configure flag.
   - text: Because they are Ubuntu's own additions and are not in the upstream tree at all
@@ -1139,7 +1139,7 @@ question: The last lesson found `ecpg` not installed on this node, found its nin
 options:
   - text: That the conclusion was right, since nothing had to be enabled to get any of it
     correct: true
-    explain: No configure option asked for the preprocessor. It is part of what `make` builds by default, which means Ubuntu built it and chose to ship it in a package nobody installed. This is the general lesson of a private build - when a package does not ship a thing, the tree tells you whether it exists and a build hands it to you.
+    why: No configure option asked for the preprocessor. It is part of what `make` builds by default, which means Ubuntu built it and chose to ship it in a package nobody installed. This is the general lesson of a private build - when a package does not ship a thing, the tree tells you whether it exists and a build hands it to you.
   - text: That `--enable-debug` and `--enable-cassert` also turn on embedded SQL support
     why: Neither option has anything to do with it. A configure with no options at all would have produced the same files.
   - text: That the packaged build is broken, since it should have installed them
@@ -1153,7 +1153,7 @@ question: Our `postgres` is 53,255,528 bytes with eight `.debug_` sections, 24,0
 options:
   - text: Because the dynamic symbol table is needed to run, so stripping cannot touch it, and the packaged build has more features compiled in
     correct: true
-    explain: Stripping removes the symbol table and the DWARF debug sections, which exist for debuggers and not for the loader. The dynamic table is what the loader resolves calls through, so it survives. The packaged build has a couple of hundred more entries in it because it was configured with TLS, LDAP, GSSAPI and the rest, and ours was configured with none of them.
+    why: Stripping removes the symbol table and the DWARF debug sections, which exist for debuggers and not for the loader. The dynamic table is what the loader resolves calls through, so it survives. The packaged build has a couple of hundred more entries in it because it was configured with TLS, LDAP, GSSAPI and the rest, and ours was configured with none of them.
   - text: Because stripping replaces the full symbol table with a larger dynamic one
     why: Stripping removes; it never adds. The two tables are separate things and the dynamic one was the same size before and after.
   - text: Because our build's debug sections hold the dynamic symbols, so they are counted there instead
@@ -1167,7 +1167,7 @@ question: A second `configure` in a directory of its own recorded `vpath_build =
 options:
   - text: Nothing in the configuration - `make` searches the vpath for targets as well as sources, so it found the already-built objects in the source tree and did no work
     correct: true
-    explain: An out-of-tree build is a real feature and this one was set up correctly. The trap is that the source tree had already been built in place, and `VPATH` makes `make` consider those objects as satisfying the targets. The rule is that an out-of-tree build needs a clean source tree, so run `make distclean` in the tree first. Otherwise you get a build directory that silently links another configuration's objects.
+    why: An out-of-tree build is a real feature and this one was set up correctly. The trap is that the source tree had already been built in place, and `VPATH` makes `make` consider those objects as satisfying the targets. The rule is that an out-of-tree build needs a clean source tree, so run `make distclean` in the tree first. Otherwise you get a build directory that silently links another configuration's objects.
   - text: The second `configure` failed, which is why there was nothing to build
     why: It exited 0 and wrote `GNUmakefile`, `Makefile`, `config.status`, `src` and the rest into that directory, and `Makefile.global` recorded `vpath_build = yes`.
   - text: PostgreSQL does not support building outside the source tree, so the second directory was never going to work
@@ -1181,7 +1181,7 @@ question: With `backtrace_functions` set to `int4div`, the log showed twelve fra
 options:
   - text: The named ones are in the binary's dynamic symbol table and the unnamed ones are `static` functions, which are not
     correct: true
-    explain: The backtrace is produced by the C library walking the stack and looking each address up in the dynamic table, so it names what it can from there and prints an offset for everything else. Turning those offsets into names needs the symbol table or the DWARF sections, which is the real argument for `--enable-debug` - `addr2line` against the unstripped binary gives a file and a line for each.
+    why: The backtrace is produced by the C library walking the stack and looking each address up in the dynamic table, so it names what it can from there and prints an offset for everything else. Turning those offsets into names needs the symbol table or the DWARF sections, which is the real argument for `--enable-debug` - `addr2line` against the unstripped binary gives a file and a line for each.
   - text: The named ones were compiled with `--enable-debug` and the unnamed ones were not
     why: Every file in this build got the same flags. The difference is linkage, not compilation.
   - text: The unnamed ones are in shared libraries, which the backtrace cannot resolve
@@ -1195,7 +1195,7 @@ question: The header `src/include/c.h` defines `Assert` three times - as `((void
 options:
   - text: In a build without `--enable-cassert` they compile to nothing, so they cost the shipped server neither a branch nor a byte
     correct: true
-    explain: This is what lets the project write assertions as freely as it does - six hundred backend files hold at least one, and nine thousand six hundred and sixty one calls sit under `src`. In a production build the preprocessor replaces each with a cast of `true` that the compiler discards. In our build each becomes a test that calls `ExceptionalCondition` with the condition text, the file and the line.
+    why: This is what lets the project write assertions as freely as it does - six hundred backend files hold at least one, and nine thousand six hundred and sixty one calls sit under `src`. In a production build the preprocessor replaces each with a cast of `true` that the compiler discards. In our build each becomes a test that calls `ExceptionalCondition` with the condition text, the file and the line.
   - text: They are compiled in either way and only the error handler differs, which is why an assert build is slower
     why: With the macro expanding to `((void)true)` there is no test left to run. The slowdown of an assert build comes from the tests existing at all.
   - text: They are checked but silently ignored, so a failed assertion in production is written to the log and execution continues
@@ -1255,7 +1255,6 @@ options:
 id: p-bd-what-a-build-needs
 title: "What a build needs, and what configure wrote"
 folder: /home/learner/lab/bd-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/bd-t1
@@ -1507,7 +1506,6 @@ checks:
 id: p-bd-make-and-make-install
 title: "make, make install, and what the options cost"
 folder: /home/learner/lab/bd-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/bd-build
@@ -1766,7 +1764,6 @@ checks:
 id: p-bd-running-your-own-build
 title: "Running your own build"
 folder: /home/learner/lab/bd-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/bd-build

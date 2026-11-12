@@ -939,7 +939,7 @@ question: A recursive `diff -rq` between the unpacked `postgresql-18.6` tarball 
 options:
   - text: That the release tarball is the tagged commit's tree and nothing more, so a file read in either one is the same file
     correct: true
-    explain: No file differed and nothing was in one tree and not the other. The stronger form of the same proof is to compare SHA-1s - `git rev-parse HEAD:<path>` against `git hash-object` run on the tarball's copy of that path - and they match, because a blob's name is the hash of its contents.
+    why: No file differed and nothing was in one tree and not the other. The stronger form of the same proof is to compare SHA-1s - `git rev-parse HEAD:<path>` against `git hash-object` run on the tarball's copy of that path - and they match, because a blob's name is the hash of its contents.
   - text: That `diff` skipped the generated files, which differ between a tarball and a clone in every C project
     why: It skipped nothing, and this project is the exception. PostgreSQL commits its autoconf-generated `configure`, so there is no release-time generation step to create a difference.
   - text: That the clone is shallow, so most of the tarball's files were not fetched and could not be compared
@@ -953,7 +953,7 @@ question: You want the C code behind a built-in SQL function and you know its na
 options:
   - text: Read `prosrc` out of its `pg_proc` row, then grep the backend for that name followed by the `PG_FUNCTION_ARGS` macro
     correct: true
-    explain: For a built-in function `prolang` is `internal` and `prosrc` is not SQL - it is the name of the C symbol. Every such function is defined as `name(PG_FUNCTION_ARGS)`, so one recursive grep finds exactly one file. `pg_backend_pid` resolves to four lines in `src/backend/utils/adt/pgstatfuncs.c` this way.
+    why: For a built-in function `prolang` is `internal` and `prosrc` is not SQL - it is the name of the C symbol. Every such function is defined as `name(PG_FUNCTION_ARGS)`, so one recursive grep finds exactly one file. `pg_backend_pid` resolves to four lines in `src/backend/utils/adt/pgstatfuncs.c` this way.
   - text: Grep `src/backend` for the SQL name in a string literal, since each function registers itself under its name at startup
     why: Nothing registers itself at startup. The name-to-symbol mapping is data in `pg_proc.dat`, compiled into the template database, which is why the catalogue is the place to start.
   - text: Look it up in `src/include/catalog/pg_proc_d.h`, which lists each function beside its C file
@@ -967,7 +967,7 @@ question: The file `pg_proc.dat` in the source tree holds 3397 entries, and the 
 options:
   - text: Because that file is where those rows come from - the built-in functions are source code, compiled into the template database when the cluster is created
     correct: true
-    explain: Twenty-four `.dat` files hold the initial contents of the system catalogues as Perl hash literals, and `genbki.pl` turns them into the bootstrap data and the OID macros. Nothing inserts them at run time, and OIDs below 10000 are reserved for exactly this.
+    why: Twenty-four `.dat` files hold the initial contents of the system catalogues as Perl hash literals, and `genbki.pl` turns them into the bootstrap data and the OID macros. Nothing inserts them at run time, and OIDs below 10000 are reserved for exactly this.
   - text: Because `initdb` reads the `.dat` files from the installed share directory when it creates a cluster
     why: The data is compiled in at build time, not read from a file at `initdb` time. A cluster created by this server does not need the source tree present at all.
   - text: Because both numbers are the count of rows in `pg_proc`, read once from the file and once from the server
@@ -981,7 +981,7 @@ question: A freshly unpacked tree has `genbki.pl` and `kwlist.h` but no `pg_conf
 options:
   - text: That the tree holds source and not build products, so nothing compiles until `configure` has run and the generators have produced those four files
     correct: true
-    explain: The header `pg_config.h` records what `configure` found on your machine, `pg_proc_d.h` is `genbki.pl` output, and the other two are bison and flex output. `kwlist.h` is present because the keyword list is hand-maintained - only the perfect hash over it is generated.
+    why: The header `pg_config.h` records what `configure` found on your machine, `pg_proc_d.h` is `genbki.pl` output, and the other two are bison and flex output. `kwlist.h` is present because the keyword list is hand-maintained - only the perfect hash over it is generated.
   - text: That the tarball is incomplete and a clone of the tag would have those four files
     why: The clone has exactly the same files - the recursive diff between the two trees reports only `.git`. Neither holds build products.
   - text: That this build will use meson, which generates different headers than the makefile build
@@ -995,7 +995,7 @@ question: In a clone made with `--depth 1`, `.git/shallow` holds one line and it
 options:
   - text: Listing the commits whose parents are deliberately absent, so git stops walking there instead of reporting a corrupt repository
     correct: true
-    explain: It is the whole mechanism of a shallow clone. With it in place `git rev-list --count HEAD` answers 1, and `git log HEAD~1` fails with a `fatal` about an *unknown* revision - which is the honest wording, since the parent is not missing data but a commit this repository was never told about.
+    why: It is the whole mechanism of a shallow clone. With it in place `git rev-list --count HEAD` answers 1, and `git log HEAD~1` fails with a `fatal` about an *unknown* revision - which is the honest wording, since the parent is not missing data but a commit this repository was never told about.
   - text: Recording which files were left out of the checkout to save space
     why: Nothing was left out of the checkout. A shallow clone has the complete tree of the commits it holds - it is history that is truncated, not content.
   - text: Naming the commit to fetch next if the clone is ever deepened
@@ -1009,7 +1009,7 @@ question: After `git clone --depth 1 --branch REL_18_6`, `git rev-parse --abbrev
 options:
   - text: Because cloning a tag checks that commit out detached, and a tag is not somewhere you can commit to
     correct: true
-    explain: The option `--branch` accepts either a branch or a tag. Given a tag you get the tag's commit checked out with HEAD pointing straight at it, which is why `--abbrev-ref` has no name to give. `git describe --tags` answering `REL_18_6` with nothing appended confirms HEAD is exactly the tag.
+    why: The option `--branch` accepts either a branch or a tag. Given a tag you get the tag's commit checked out with HEAD pointing straight at it, which is why `--abbrev-ref` has no name to give. `git describe --tags` answering `REL_18_6` with nothing appended confirms HEAD is exactly the tag.
   - text: Because `--depth 1` suppresses branch creation, and a full clone of the same tag would create one
     why: The depth and the detachment are independent. A full clone of a tag is just as detached, and a shallow clone of a branch gets a branch.
   - text: Because the remote has no branch containing that tag any more
@@ -1023,7 +1023,7 @@ question: The directory `src/test/regress` holds 233 input files and 265 expecte
 options:
   - text: They are alternative correct answers for the same test, accepted when a platform or a locale legitimately produces different output
     correct: true
-    explain: The suite compares output textually, so a difference that is correct on some systems cannot be ignored - it has to be enumerated in advance as another expected file. The runner accepts any of a test's variants, and `char_1.out` is what `char.sql` produces under a different collation.
+    why: The suite compares output textually, so a difference that is correct on some systems cannot be ignored - it has to be enumerated in advance as another expected file. The runner accepts any of a test's variants, and `char_1.out` is what `char.sql` produces under a different collation.
   - text: They are the outputs of the previous run, kept so a failure can be diffed against it
     why: The run's own output goes under `results/`, and the diff is against `expected/`. Files under `expected/` are checked into the repository.
   - text: They are the second and later parts of tests too large for one file
@@ -1037,7 +1037,7 @@ question: The tree's `contrib` holds a `sepgsql` directory but the server report
 options:
   - text: That the available-extension list is what your packager built and installed, which is neither more nor less than what contrib holds
     correct: true
-    explain: The module `sepgsql` needs SELinux headers at build time and Ubuntu does not build it, so the tree has it and the server does not. `plpgsql` goes the other way - it ships from `src/pl` with a `.control` file of its own, like any extension, and is installed in every new database. Two lists that overlap heavily for two separate reasons.
+    why: The module `sepgsql` needs SELinux headers at build time and Ubuntu does not build it, so the tree has it and the server does not. `plpgsql` goes the other way - it ships from `src/pl` with a `.control` file of its own, like any extension, and is installed in every new database. Two lists that overlap heavily for two separate reasons.
   - text: That `sepgsql` was removed in this version and `plpgsql` was moved into contrib
     why: Both are in the 18.6 tree exactly where this lesson found them. Nothing moved.
   - text: That the server lists only extensions that are currently created in this database
@@ -1051,7 +1051,7 @@ question: The tarball's published `.sha256` file verified with `sha256sum -c`. W
 options:
   - text: That the download arrived intact, and nothing about who produced it, because whoever could serve a modified tarball could serve a matching checksum with it
     correct: true
-    explain: The checksum and the file came down the same connection from the same place, so it catches corruption and truncation and nothing more. The project also publishes a detached GPG signature for each file, and that is what answers the authorship question - but only if you already hold the packagers' keys.
+    why: The checksum and the file came down the same connection from the same place, so it catches corruption and truncation and nothing more. The project also publishes a detached GPG signature for each file, and that is what answers the authorship question - but only if you already hold the packagers' keys.
   - text: That the file came from the PostgreSQL project, since only the project can compute a SHA-256 over its own release
     why: Anyone can compute a SHA-256 over anything. A digest binds a file to itself, not to an author.
   - text: Nothing at all, since `sha256sum -c` only checks that the file name in the list exists
@@ -1094,7 +1094,6 @@ options:
 id: p-st-the-archive-and-the-tree
 title: "The archive and the tree"
 folder: /home/learner/lab/st-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t1
   cd /home/learner/lab/st-t1
@@ -1271,7 +1270,6 @@ checks:
 id: p-st-finding-things-in-the-tree
 title: "Finding things in the tree"
 folder: /home/learner/lab/st-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t2
   cd /home/learner/lab/st-t2
@@ -1426,7 +1424,6 @@ checks:
 id: p-st-the-repository-and-the-tag
 title: "The repository, and what a tag is"
 folder: /home/learner/lab/st-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t3
   cd /home/learner/lab/st-t3

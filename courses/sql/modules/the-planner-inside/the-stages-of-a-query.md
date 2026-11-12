@@ -687,7 +687,7 @@ question: "What does the parser know about your schema?"
 options:
   - text: "Nothing, it only matches the text against the grammar"
     correct: true
-    explain: "A statement about a table that does not exist parses perfectly well, and the error about it comes from the next stage."
+    why: "A statement about a table that does not exist parses perfectly well, and the error about it comes from the next stage."
   - text: "The table names, so that it can reject a missing one early"
     why: "The reading showed select star from nosuchtable getting past the grammar and failing in parse analysis."
   - text: "The column types, so that it can check the comparisons"
@@ -702,7 +702,7 @@ question: "Which stage raises the error that a column must appear in the GROUP B
 options:
   - text: "Parse analysis, because it is a rule about meaning rather than shape"
     correct: true
-    explain: "The grammar accepts the statement and the catalogs resolve both names; what fails is a semantic check in the analyser."
+    why: "The grammar accepts the statement and the catalogs resolve both names; what fails is a semantic check in the analyser."
   - text: "The parser, because the clause is in the wrong place"
     why: "A syntax error names a position in the text and quotes the token, as the error for selct did."
   - text: "The planner, when it builds the aggregate node"
@@ -717,7 +717,7 @@ question: "Why does EXPLAIN on a statement containing 1/0 raise the error rather
 options:
   - text: "The planner folds constant expressions while it builds the plan, and the folding is what divided by zero"
     correct: true
-    explain: "With a column in the expression instead of a constant there is nothing to fold, the plan prints, and the error waits for the executor."
+    why: "With a column in the expression instead of a constant there is nothing to fold, the plan prints, and the error waits for the executor."
   - text: "EXPLAIN runs the statement"
     why: "Plain EXPLAIN does not execute anything; the same statement with a column in it printed a plan and read no rows."
   - text: "The parser evaluates arithmetic on constants"
@@ -732,7 +732,7 @@ question: "What does CREATE VIEW actually create?"
 options:
   - text: "A relation with no storage and a rule named _RETURN that replaces a SELECT on it"
     correct: true
-    explain: "The row in pg_rewrite had rulename _RETURN, ev_type 1 for SELECT and is_instead true."
+    why: "The row in pg_rewrite had rulename _RETURN, ev_type 1 for SELECT and is_instead true."
   - text: "A table whose contents are kept up to date by a trigger"
     why: "There is no storage and no trigger; the rewriter substitutes the view's query into yours at every statement."
   - text: "A function that returns a set of rows"
@@ -747,7 +747,7 @@ question: "A rule says DO ALSO INSERT INTO audit. What does the server do with o
 options:
   - text: "The rewriter turns one query into two, and both are planned and executed"
     correct: true
-    explain: "The plan for the single insert showed two Insert nodes, one on each table, and one row landed in each."
+    why: "The plan for the single insert showed two Insert nodes, one on each table, and one row landed in each."
   - text: "It runs the insert and then fires a trigger per row"
     why: "A rule is not a trigger and nothing here runs per row; the rewriting happens once, before planning."
   - text: "It rewrites the insert into the audit insert and the original is lost"
@@ -762,7 +762,7 @@ question: "What does a prepared statement hold after PREPARE returns?"
 options:
   - text: "The rewritten query with its parameter types resolved, and no plan at all"
     correct: true
-    explain: "The view reported parameter_types as integer with zero generic plans and zero custom plans."
+    why: "The view reported parameter_types as integer with zero generic plans and zero custom plans."
   - text: "A plan, which is why EXECUTE is faster"
     why: "Both plan counters were zero until the first EXECUTE; planning happens then, not at PREPARE."
   - text: "The statement text, reparsed at every execution"
@@ -777,7 +777,7 @@ question: "When does the server switch a prepared statement to a generic plan?"
 options:
   - text: "After five custom plans, if the generic plan's estimated cost is no worse than the average custom cost"
     correct: true
-    explain: "The first five executions showed the constant in the filter and the sixth showed a parameter, with the counters at one generic and five custom."
+    why: "The first five executions showed the constant in the filter and the sixth showed a parameter, with the counters at one generic and five custom."
   - text: "On the first execution, because a generic plan is cheaper to make"
     why: "The counters said zero generic and five custom after five executions; the trial period is deliberate."
   - text: "Never, unless plan_cache_mode is changed"
@@ -792,7 +792,7 @@ question: "Why does a prepared SELECT star fail with cached plan must not change
 options:
   - text: "The star was expanded at analysis time, so the statement has a fixed result shape the client has already been told"
     correct: true
-    explain: "A prepared statement naming its columns replanned silently and returned its rows; only the star form refused."
+    why: "A prepared statement naming its columns replanned silently and returned its rows; only the star form refused."
   - text: "The plan could not be rebuilt for the new column"
     why: "Rebuilding is exactly what happened for the other prepared statement; the refusal is about the result shape, not the plan."
   - text: "ALTER TABLE invalidates every prepared statement in the session"
@@ -807,7 +807,7 @@ question: "The stage timers are on. A CREATE TABLE runs. Which report is missing
 options:
   - text: "The planner report, because a utility statement is not planned"
     correct: true
-    explain: "The census after the create table showed the parser, analysis and rewriter counts going up and the planner count standing still."
+    why: "The census after the create table showed the parser, analysis and rewriter counts going up and the planner count standing still."
   - text: "The executor report, because nothing is executed"
     why: "The statement is executed by its own code, and the executor count in the census is unrelated to it."
   - text: "The parser report, because the grammar for utility statements is separate"
@@ -848,7 +848,6 @@ MySQL shows the optimizer's reasoning as a JSON trace of three steps and the cho
 id: p-sq-which-stage-refused
 title: "Which stage refused, and what each one produced"
 folder: /home/learner/lab/sq-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-t1
   cd /home/learner/lab/sq-t1
@@ -963,7 +962,6 @@ checks:
 id: p-sq-the-plans-the-server-keeps
 title: "The plans the server keeps"
 folder: /home/learner/lab/sq-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-t2
   cd /home/learner/lab/sq-t2
@@ -1054,7 +1052,6 @@ checks:
 id: p-sq-stage-timers-and-the-others
 title: "The stage timers, and the other two engines"
 folder: /home/learner/lab/sq-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-t3
   cd /home/learner/lab/sq-t3

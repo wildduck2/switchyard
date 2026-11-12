@@ -1017,7 +1017,7 @@ question: A table's owner has revoked every privilege on it from itself. What ca
 options:
   - text: Alter it, drop it, comment on it and grant privileges on it, because those are checked against ownership rather than against a privilege
     correct: true
-    explain: The lesson measured the owner being refused a select on its own table and accepted for an alter and a comment in the same state. Ownership is not a privilege and no statement revokes it.
+    why: The lesson measured the owner being refused a select on its own table and accepted for an alter and a comment in the same state. Ownership is not a privilege and no statement revokes it.
   - text: Nothing, since revoking all privileges from the owner also gives up ownership
     why: The owner column of the catalog row was unchanged. There is no statement that revokes ownership, only one that transfers it.
   - text: Everything, since the owner's privileges cannot be revoked
@@ -1032,7 +1032,7 @@ question: What does a null access control list on a table mean, and how does it 
 options:
   - text: A null means no grants have been made and the server applies a default of eight privileges to the owner, while an empty list means grants were made and all of them revoked and the default does not come back
     correct: true
-    explain: The lesson reached the empty list by revoking from the owner and then from the one other grantee, and the reading reported not null with a list of two braces. In that state nobody can read the table, including its owner.
+    why: The lesson reached the empty list by revoking from the owner and then from the one other grantee, and the reading reported not null with a list of two braces. In that state nobody can read the table, including its owner.
   - text: They are the same thing rendered two ways
     why: The reading printed false for the null test beside an empty list, which is the one place in the lesson where the two can be told apart.
   - text: A null means nobody has any privileges and an empty list means everybody does
@@ -1047,7 +1047,7 @@ question: Which statement is checked against the MAINTAIN privilege rather than 
 options:
   - text: VACUUM, which warns and skips the table rather than failing when the privilege is missing
     correct: true
-    explain: The owner with its privileges revoked got a warning naming the table and a command tag saying the statement succeeded, which is how a nightly maintenance job can skip half a schema and report success.
+    why: The owner with its privileges revoked got a warning naming the table and a command tag saying the statement succeeded, which is how a nightly maintenance job can skip half a schema and report success.
   - text: ALTER TABLE
     why: That worked for an owner holding no privileges at all, because it is an ownership check.
   - text: COMMENT ON TABLE
@@ -1062,7 +1062,7 @@ question: What happens to a table's access control list when you change its owne
 options:
   - text: It is rewritten, with every entry granted by the old owner reassigned to the new one and the entry naming the old owner dropped
     correct: true
-    explain: The list went from the old owner's eight privileges to the new owner's eight granted by the new owner, with no mention of the old one. A REASSIGN OWNED does the same thing to every object at once.
+    why: The list went from the old owner's eight privileges to the new owner's eight granted by the new owner, with no mention of the old one. A REASSIGN OWNED does the same thing to every object at once.
   - text: It is left alone, since ownership and privileges are separate
     why: They are separate concepts and the server still keeps the list consistent with the ownership. The measurement showed the string changing.
   - text: It is set to null, so that the defaults apply to the new owner
@@ -1077,7 +1077,7 @@ question: What is the first column of a pg_default_acl row
 options:
   - text: The role that will create the object, so the row applies only to objects created by that role
     correct: true
-    explain: A table created in the same schema with the same default privileges in force by a different role arrived with a null list and nothing anywhere said so. On a cluster where four roles can create a table, four rows are needed.
+    why: A table created in the same schema with the same default privileges in force by a different role arrived with a null list and nothing anywhere said so. On a cluster where four roles can create a table, four rows are needed.
   - text: The owner of the schema the row names
     why: The schema's owner is in pg_namespace and has nothing to do with this row. A default can be set for a role that owns no schema at all.
   - text: The role that ran the ALTER DEFAULT PRIVILEGES statement
@@ -1092,7 +1092,7 @@ question: You set default privileges granting SELECT on tables, and an existing 
 options:
   - text: Default privileges are not retroactive and only apply to objects created after the row exists
     correct: true
-    explain: The table created before the statement still had a null list afterwards. The statement for what already exists is GRANT ON ALL TABLES IN SCHEMA, and the two are normally run together.
+    why: The table created before the statement still had a null list afterwards. The statement for what already exists is GRANT ON ALL TABLES IN SCHEMA, and the two are normally run together.
   - text: The default privileges need a reload before they take effect
     why: They are a catalog row, read at object creation time. There is nothing to reload.
   - text: Default privileges apply only to tables created in a transaction
@@ -1107,7 +1107,7 @@ question: What does ALTER DEFAULT PRIVILEGES IN SCHEMA app REVOKE EXECUTE ON FUN
 options:
   - text: Nothing, and it reports success, because the default for a function grants execute to everybody outside this catalog and a schema-specific row has nothing to take it out of
     correct: true
-    explain: The catalog had no row for functions afterwards and the next function created was callable by every role. The form without the schema clause stored a row and worked.
+    why: The catalog had no row for functions afterwards and the next function created was callable by every role. The form without the schema clause stored a row and worked.
   - text: It stops every function in that schema being callable by other roles, including the ones already there
     why: Nothing was stopped and nothing is retroactive. The function created afterwards was still callable by everybody.
   - text: It is refused, because PUBLIC is not a role
@@ -1122,7 +1122,7 @@ question: Why does MySQL need no equivalent of default privileges
 options:
   - text: A grant on a database covers the tables added to it afterwards, because the privilege check walks down from the global level and nothing is stamped onto the object
     correct: true
-    explain: A table created after the grant was readable with nothing run in between. The cost is the other side of the same coin, since a database-level grant cannot be narrowed to the tables that exist today.
+    why: A table created after the grant was readable with nothing run in between. The cost is the other side of the same coin, since a database-level grant cannot be narrowed to the tables that exist today.
   - text: MySQL grants are retroactive and re-evaluated for existing tables too
     why: Retroactivity is not the difference. The Postgres grant on existing tables is immediate as well. What differs is whether a future table is covered.
   - text: MySQL has no concept of a schema, so there is nothing to scope a default to
@@ -1137,7 +1137,7 @@ question: What does a MySQL view created without a security clause do when a rea
 options:
   - text: The read succeeds, because the default is definer security and the view's statement runs with the privileges of the account that created it
     correct: true
-    explain: The same read returned three and then failed with an error listing four possible causes once the view was altered to invoker security. It means every unexamined view is a path to data its readers were not granted.
+    why: The same read returned three and then failed with an error listing four possible causes once the view was altered to invoker security. It means every unexamined view is a path to data its readers were not granted.
   - text: The read fails, because privileges on the base table are always checked against the reader
     why: That is what invoker security does, and it had to be asked for. The default is the other way round.
   - text: The read succeeds and returns no rows
@@ -1150,7 +1150,6 @@ options:
 id: go-owner
 title: An owner that cannot read its own table
 folder: /home/learner/lab/go-owner
-timeout: 300
 setup: |
   d=/home/learner/lab/go-owner
   mkdir -p "$d"
@@ -1210,7 +1209,6 @@ checks:
 id: go-default
 title: A list stamped on at creation
 folder: /home/learner/lab/go-default
-timeout: 300
 setup: |
   d=/home/learner/lab/go-default
   mkdir -p "$d"
@@ -1272,7 +1270,6 @@ checks:
 id: go-handover
 title: Giving a table away, and a view that keeps its maker
 folder: /home/learner/lab/go-handover
-timeout: 300
 setup: |
   d=/home/learner/lab/go-handover
   mkdir -p "$d"

@@ -718,7 +718,7 @@ question: You edit pg_hba.conf, run a reload, and the command returns successful
 options:
   - text: The error column of pg_hba_file_rules is empty for every row, and the log does not say the file was not reloaded
     correct: true
-    explain: A reload always returns successfully. A line that did not parse gets a row in the view with a null rule number and the error spelled out, the log says the file was not reloaded, and the server keeps the rules it already had.
+    why: A reload always returns successfully. A line that did not parse gets a row in the view with a null rule number and the error spelled out, the log says the file was not reloaded, and the server keeps the rules it already had.
   - text: The reload command returning successfully is itself the proof
     why: It returns successfully whether or not the file parsed, which is exactly why this question has a different answer.
   - text: The file on disk contains the new lines
@@ -733,7 +733,7 @@ question: Your file ends with a record trusting every role over the socket, and 
 options:
   - text: The file is first-match-wins, so the catch-all above matched first and the deny record is never consulted
     correct: true
-    explain: The server reads records top to bottom and uses the first that matches both the role and the database, and no later record is read at all. A deny record below a catch-all is a comment, and nothing in the view marks it as unreachable.
+    why: The server reads records top to bottom and uses the first that matches both the role and the database, and no later record is read at all. A deny record below a catch-all is a comment, and nothing in the view marks it as unreachable.
   - text: A reject record cannot apply to a role that is also matched by a trust record
     why: It can. The only thing that stopped it was its position in the file.
   - text: Reject records only apply to host connections, not socket ones
@@ -748,7 +748,7 @@ question: A connection is refused with a message naming the host, the role, the 
 options:
   - text: A record matched and that record is a reject record, so the line that refused it can be found by matching those four things
     correct: true
-    explain: That wording means a record matched and said no. The other wording, which says there is no entry, means nothing matched. The two are different problems with different fixes.
+    why: That wording means a record matched and said no. The other wording, which says there is no entry, means nothing matched. The two are different problems with different fixes.
   - text: No record in the file matched the connection
     why: That is the other message, which says there is no entry for the host, role and database.
   - text: The password was wrong
@@ -763,7 +763,7 @@ question: A role has a connection limit of zero, and the database it is connecti
 options:
   - text: The one about too many connections for the role, because both of the role's gates are checked before any of the database's
     correct: true
-    explain: The measured order is the file, then whether the role exists, then whether it may log in, then the role's connection limit, then the database's flag, then the connect privilege, then the database's connection limit. The role's limit comes first.
+    why: The measured order is the file, then whether the role exists, then whether it may log in, then the role's connection limit, then the database's flag, then the connect privilege, then the database's connection limit. The role's limit comes first.
   - text: The one saying the database is not currently accepting connections
     why: That is checked after the role's connection limit, so the role's limit is what gets reported.
   - text: Whichever of the two was set more recently
@@ -778,7 +778,7 @@ question: Which of the eight refusals carries a detail line naming its own cause
 options:
   - text: The one for a missing connect privilege, whose detail says the user does not have that privilege
     correct: true
-    explain: It is the only refusal in the list with a second line, and that is because it comes out of an access control list rather than a column, so the server can name the privilege that was missing.
+    why: It is the only refusal in the list with a second line, and that is because it comes out of an access control list rather than a column, so the server can name the privilege that was missing.
   - text: The one for a wrong password
     why: That one is deliberately vague and says nothing beyond the fact that password authentication failed.
   - text: The one for a role that is not permitted to log in
@@ -793,7 +793,7 @@ question: Your file allows the loopback address, and a client using a host name 
 options:
   - text: The name resolved to the loopback address of the other family, the server listens on both, and no record names that address
     correct: true
-    explain: The value that looks like a single host name binds the loopback address of both families, and a client that resolves the name may get either. A file naming only one of them works for half of its clients.
+    why: The value that looks like a single host name binds the loopback address of both families, and a client that resolves the name may get either. A file naming only one of them works for half of its clients.
   - text: Name resolution is disabled on the server, so host names cannot be used
     why: The client resolved the name, not the server. The server only saw the address it got.
   - text: A host name in a connection string is not supported and must be an address
@@ -808,7 +808,7 @@ question: In MySQL, two accounts exist with the same user part and different hos
 options:
   - text: The literal one, because rows are matched most-specific-first in an order the server computes
     correct: true
-    explain: MySQL sorts its account rows by how specific the host part is and matches the most specific first. It is the same first-match rule as the Postgres file with the order computed rather than written, so you cannot mis-order it and cannot choose it either.
+    why: MySQL sorts its account rows by how specific the host part is and matches the most specific first. It is the same first-match rule as the Postgres file with the order computed rather than written, so you cannot mis-order it and cannot choose it either.
   - text: The wildcard one, because it was created later
     why: Creation order does not enter into it. Specificity does.
   - text: Whichever one the client's password matches
@@ -823,7 +823,7 @@ question: A MySQL account is altered to require an encrypted transport. What hap
 options:
   - text: They are refused, with the ordinary access-denied message and nothing in it about transport
     correct: true
-    explain: A socket connection is not encrypted and the requirement makes no exception for it, so an account with the requirement cannot use the socket at all, and the refusal does not say why.
+    why: A socket connection is not encrypted and the requirement makes no exception for it, so an account with the requirement cannot use the socket at all, and the refusal does not say why.
   - text: They work, because a socket connection is local and treated as already secure
     why: It is not treated as secure. The measurement in this lesson refuses it.
   - text: They work but with a warning
@@ -838,7 +838,7 @@ question: What is the SQLite equivalent of this lesson's authentication file?
 options:
   - text: The mode of the database file, since there is no connection to authenticate and the only question is who may open it
     correct: true
-    explain: A program opens a file rather than connecting to a server. The mode a program opens it with is the nearest thing to a connection parameter, and it is the program's own choice, so the boundary is the file mode and the operating system enforces it.
+    why: A program opens a file rather than connecting to a server. The mode a program opens it with is the nearest thing to a connection parameter, and it is the program's own choice, so the boundary is the file mode and the operating system enforces it.
   - text: A configuration file in the same directory as the database
     why: There is no such file. SQLite reads nothing but the database and its journal.
   - text: The authorizer callback, which the command-line tool exposes
@@ -851,7 +851,6 @@ options:
 id: hb-matrix
 title: A matrix, and a record that is never read
 folder: /home/learner/lab/hb-matrix
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hb-matrix
   rm -f /home/learner/lab/hb-matrix/rules.txt /home/learner/lab/hb-matrix/matrix.txt /home/learner/lab/hb-matrix/nomatch.txt /home/learner/lab/hb-matrix/ordered.txt
@@ -921,7 +920,6 @@ checks:
 id: hb-gates
 title: Four refusals in the order the server checks them
 folder: /home/learner/lab/hb-gates
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hb-gates
   rm -f /home/learner/lab/hb-gates/login.txt /home/learner/lab/hb-gates/limit.txt /home/learner/lab/hb-gates/connect.txt /home/learner/lab/hb-gates/dbconn.txt
@@ -989,7 +987,6 @@ checks:
 id: hb-badline
 title: A line that will not parse, and an account that carries its own address
 folder: /home/learner/lab/hb-badline
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hb-badline
   rm -f /home/learner/lab/hb-badline/error.txt /home/learner/lab/hb-badline/inforce.txt /home/learner/lab/hb-badline/fixed.txt /home/learner/lab/hb-badline/mysqlhost.txt

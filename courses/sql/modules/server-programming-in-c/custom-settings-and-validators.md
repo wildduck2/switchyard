@@ -1188,7 +1188,7 @@ question: How does a module give itself a setting?
 options:
   - text: It calls one define function per setting from its entry point, with the name, the C variable, the default, the context and the flags as arguments
     correct: true
-    explain: After that call the setting is in pg_settings and behaves like the server's own, and the module reads the C variable with no lookup at all.
+    why: After that call the setting is in pg_settings and behaves like the server's own, and the module reads the C variable with no lookup at all.
   - text: It writes a row into a catalogue table
     why: Nothing about a module's settings is in a catalogue. The definitions live in the module's entry point and exist only while the library is loaded.
   - text: It declares the variable with a magic name the server looks for
@@ -1202,7 +1202,7 @@ question: What is a placeholder setting?
 options:
   - text: A name with a dot that no loaded module has defined, kept as a string with no type, no default and no row in pg_settings
     correct: true
-    explain: It is what lets a configuration file mention a module's settings before the module is loaded. The value is applied to the real setting the moment the module defines it.
+    why: It is what lets a configuration file mention a module's settings before the module is loaded. The value is applied to the real setting the moment the module defines it.
   - text: A setting whose value has not been set yet
     why: A setting with no value set has its default. A placeholder is a name the server has no definition for at all.
   - text: A setting defined with a null C variable
@@ -1216,7 +1216,7 @@ question: What happens when a session loads a module that defines a postmaster s
 options:
   - text: The load is fatal and the session ends, because that context can only be defined while the server is starting
     correct: true
-    explain: A postmaster setting is one whose value is fixed before anything that depends on it has run, so defining one later is meaningless. Such a module has to be preloaded.
+    why: A postmaster setting is one whose value is fixed before anything that depends on it has run, so defining one later is meaningless. Such a module has to be preloaded.
   - text: The setting is defined with the session context instead
     why: Nothing is downgraded. The server refuses rather than quietly changing what the module asked for.
   - text: The setting is defined and simply cannot be changed
@@ -1230,7 +1230,7 @@ question: What can a check hook do?
 options:
   - text: Refuse the value or change it, and set the detail, the hint and the code of the error the server raises
     correct: true
-    explain: It is called with the new value by pointer before anything is stored, so it can adjust it as well as reject it, and it may hand a parsed form to the assign hook through the extra pointer.
+    why: It is called with the new value by pointer before anything is stored, so it can adjust it as well as reject it, and it may hand a parsed form to the assign hook through the extra pointer.
   - text: Raise an error itself with ereport
     why: It returns a boolean and sets strings for the caller. The server raises the error, which is why the location in a verbose message is in guc.c rather than in the module.
   - text: Write the value into the C variable
@@ -1244,7 +1244,7 @@ question: When does an assign hook run, and what may it not do?
 options:
   - text: After the value is known to be good, including once at startup with the default, and it may not fail
     correct: true
-    explain: It returns nothing, so there is nowhere to report a problem. A hook that assumes it only runs when somebody changes the setting is wrong on its first call.
+    why: It returns nothing, so there is nowhere to report a problem. A hook that assumes it only runs when somebody changes the setting is wrong on its first call.
   - text: Before the value is stored, and it may refuse it
     why: That is the check hook. By the time the assign hook runs the decision is made.
   - text: Only when a client changes the setting
@@ -1258,7 +1258,7 @@ question: What does the superuser flag on a setting change?
 options:
   - text: Reading it, so a role without privileges gets an error from SHOW and no row at all in pg_settings
     correct: true
-    explain: The detail names pg_read_all_settings, so this is a privilege that can be granted rather than a property of being a superuser. Setting the value is refused separately, by the context.
+    why: The detail names pg_read_all_settings, so this is a privilege that can be granted rather than a property of being a superuser. Setting the value is refused separately, by the context.
   - text: Writing it, so only a superuser may set it
     why: That is what the context does. The flag is about who may see the value.
   - text: It hides the setting from the configuration file
@@ -1272,7 +1272,7 @@ question: What does claiming a prefix change?
 options:
   - text: An unknown name under that prefix becomes an error instead of a placeholder, in any process that has the module loaded
     correct: true
-    explain: It turns a typo into a complaint rather than a value nothing will ever read. In a session without the module there is no claim, so the name is a placeholder again.
+    why: It turns a typo into a complaint rather than a value nothing will ever read. In a session without the module there is no claim, so the name is a placeholder again.
   - text: It stops other modules from defining settings under that prefix
     why: Nothing stops another module from using the same prefix. The claim is about unknown names, not about ownership.
   - text: It makes the settings visible to every session
@@ -1286,7 +1286,7 @@ question: What does a true return from a validator's validate callback mean?
 options:
   - text: That the module reached an answer, which is in the structure it filled in
     correct: true
-    explain: The boolean in the result is the authorization decision and the string is the identity. A false return means the module could not decide at all, which is a failure of the module rather than a refusal of the connection.
+    why: The boolean in the result is the authorization decision and the string is the identity. A false return means the module could not decide at all, which is a failure of the module rather than a refusal of the connection.
   - text: That the token is good and the connection may proceed
     why: That is the authorized field of the result. The return value only says whether the module managed to answer.
   - text: That the token was issued by the issuer in the hba line
@@ -1300,7 +1300,7 @@ question: What do the other two engines do with a setting nobody has defined?
 options:
   - text: MySQL refuses the name as an unknown system variable, and SQLite silently ignores an unknown pragma
     correct: true
-    explain: Neither has anything like a placeholder. The MySQL list of variables is whatever is loaded right now, and a misspelled pragma in SQLite does nothing and says nothing.
+    why: Neither has anything like a placeholder. The MySQL list of variables is whatever is loaded right now, and a misspelled pragma in SQLite does nothing and says nothing.
   - text: Both refuse it with an error
     why: Only one of them does. An unknown pragma is accepted and ignored, which is how a newer pragma can be written in an older version.
   - text: Both keep it for later, as Postgres does
@@ -1313,7 +1313,6 @@ options:
 id: p-set-module
 title: "A module with settings of its own"
 folder: /home/learner/lab/gc-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gc-t1
   cd /home/learner/lab/gc-t1
@@ -1708,7 +1707,6 @@ checks:
 id: p-set-hooks
 title: "The hooks, and the one that needs a restart"
 folder: /home/learner/lab/gc-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gc-t2
   cd /home/learner/lab/gc-t2
@@ -2061,7 +2059,6 @@ checks:
 id: p-set-validator
 title: "Privilege, defaults, and a validator"
 folder: /home/learner/lab/gc-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/gc-t3
   cd /home/learner/lab/gc-t3

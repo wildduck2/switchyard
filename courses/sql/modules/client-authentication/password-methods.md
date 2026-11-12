@@ -865,7 +865,6 @@ checks:
     run: cd /home/learner/lab/pw-lab/verifier && test -s rounds.txt && cat rounds.txt
     expect: |
       SCRAM-SHA-256$20000
-timeout: 300
 solution: |
   cd /home/learner/lab/pw-lab/verifier
   rm -f kinds.txt scram.txt detail.txt rounds.txt
@@ -930,7 +929,6 @@ checks:
       w1 SCR
       w2 SCR
       w3 md5
-timeout: 300
 solution: |
   cd /home/learner/lab/pw-lab/safe
   rm -f logged.txt masked.txt expired.txt audit.txt
@@ -999,7 +997,6 @@ checks:
     expect: |
       0
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/pw-lab/client
   rm -f file.txt req.txt mysql.txt sqlite.txt pw.txt

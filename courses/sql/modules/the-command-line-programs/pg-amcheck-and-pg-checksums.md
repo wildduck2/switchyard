@@ -1566,7 +1566,7 @@ question: A nightly pg_amcheck run against a database prints one warning about s
 options:
   - text: The amcheck extension is not installed in that database
     correct: true
-    explain: The checking functions come from a contrib extension, and the extension is a per database object, so a cluster where one database has it and another does not will skip the one that does not and then fail for having nothing left to do.
+    why: The checking functions come from a contrib extension, and the extension is a per database object, so a cluster where one database has it and another does not will skip the one that does not and then fail for having nothing left to do.
   - text: The role has no privileges on the tables in that database
     why: A privilege problem shows up as an error per relation from the server, with a status of two, rather than as a warning about the database as a whole.
   - text: The database contains no tables
@@ -1581,7 +1581,7 @@ question: A database has a btree, a hash, a gin and a brin index on the same tab
 options:
   - text: One, the btree index, and the other three are left out with no warning
     correct: true
-    explain: The extension has no hash or brin check at all and the gin check it does have is one the program never calls, so only btree indexes are index targets and the others are silently not in the list.
+    why: The extension has no hash or brin check at all and the gin check it does have is one the program never calls, so only btree indexes are index targets and the others are silently not in the list.
   - text: All four, since the program asks the index access method for a check
     why: There is no such interface. The program calls two named functions, and both of them are btree and heap specific.
   - text: Two, the btree and the gin index, because the extension has a gin check
@@ -1596,7 +1596,7 @@ question: A pg_amcheck run names a schema and excludes one table in it with -T. 
 options:
   - text: Its indexes, because indexes arrive through their own list
     correct: true
-    explain: The exclusion removes the table from the list of heap tables, and its toast table with it, but the indexes of a schema are collected as index targets, so excluding a table is not the same as leaving it alone.
+    why: The exclusion removes the table from the list of heap tables, and its toast table with it, but the indexes of a schema are collected as index targets, so excluding a table is not the same as leaving it alone.
   - text: None of them, since excluding a table excludes everything that depends on it
     why: That is what the option looks like it does. The measured relation list says otherwise, and the three indexes of the excluded table are still in it.
   - text: Its toast table, but not its indexes
@@ -1611,7 +1611,7 @@ question: A monitoring script treats any nonzero exit status from pg_amcheck as 
 options:
   - text: It will report corruption for a pattern that matched nothing, an unknown option or a database it could not connect to, all of which exit one
     correct: true
-    explain: One is the status for the program failing or declining to run a check, and two is the status for a check that ran and found something, so the two cases have to be told apart rather than lumped together.
+    why: One is the status for the program failing or declining to run a check, and two is the status for a check that ran and found something, so the two cases have to be told apart rather than lumped together.
   - text: Nothing, since the program only exits nonzero when it finds corruption
     why: Three of the failures in this lesson exit one without checking anything, including a table name with a typo in it.
   - text: It will miss corruption, because findings are reported with a zero status
@@ -1626,7 +1626,7 @@ question: What is the least a role needs in order to run pg_amcheck successfully
 options:
   - text: Connect on the database and execute on the amcheck functions the program calls
     correct: true
-    explain: The checks are ordinary functions, so execute is the only unusual grant, and a role with no ownership, no superuser attribute and no select on anything can still verify every table in the database.
+    why: The checks are ordinary functions, so execute is the only unusual grant, and a role with no ownership, no superuser attribute and no select on anything can still verify every table in the database.
   - text: Superuser, because the functions read pages directly
     why: Reading pages directly is what they do, and it is still a plain function call that the owner can grant.
   - text: Ownership of every table being checked
@@ -1641,7 +1641,7 @@ question: Why does pg_checksums refuse to run against a data directory whose ser
 options:
   - text: Because a page read while the server is writing it would fail its checksum for no reason
     correct: true
-    explain: The program reads files behind the server's back, so a page caught halfway through a write looks exactly like a corrupt page, and there is no option to override the refusal.
+    why: The program reads files behind the server's back, so a page caught halfway through a write looks exactly like a corrupt page, and there is no option to override the refusal.
   - text: Because it would need a lock on every table
     why: It never connects to the server and knows nothing about tables or locks.
   - text: Because the server keeps the checksums in shared memory while it runs
@@ -1656,7 +1656,7 @@ question: A cluster has checksums enabled. Somebody disables them and immediatel
 options:
   - text: Nothing, because every page still carries the checksum it had and only pages whose stored value is wrong are written
     correct: true
-    explain: Disabling touches only the control file, so the stored checksums survive it, and enabling reads every page and writes back only the ones that do not already match.
+    why: Disabling touches only the control file, so the stored checksums survive it, and enabling reads every page and writes back only the ones that do not already match.
   - text: Every page in the cluster, since enabling always rewrites the whole data directory
     why: It reads the whole data directory. It writes only what it has to, which on this cluster was nothing at all.
   - text: Only the control file, since the pages are untouched either way
@@ -1671,7 +1671,7 @@ question: Four bytes in the middle of a row are overwritten on a cluster whose d
 options:
   - text: Neither, and the only trace is that the table now holds a value nobody wrote
     correct: true
-    explain: With no stored checksum there is nothing to compare the page against, and nothing structural is wrong, so the structure check is silent and every query happily returns the wrong bytes.
+    why: With no stored checksum there is nothing to compare the page against, and nothing structural is wrong, so the structure check is silent and every query happily returns the wrong bytes.
   - text: pg_amcheck, because verify_heapam reads every byte of every tuple
     why: It reads tuple headers and follows toast pointers. The content of a column is not something it can have an opinion about.
   - text: pg_checksums, because it recomputes the checksum from the page contents
@@ -1686,7 +1686,7 @@ question: The xmin of one tuple is overwritten with a number larger than the clu
 options:
   - text: One row fewer than the table holds, with no error and no warning
     correct: true
-    explain: The row is read and then found invisible, because a transaction that has not happened yet is in nobody's past, so a damaged tuple header produces a wrong answer rather than a failure.
+    why: The row is read and then found invisible, because a transaction that has not happened yet is in nobody's past, so a damaged tuple header produces a wrong answer rather than a failure.
   - text: An error naming the file and the block
     why: That is what a checksum failure looks like. A tuple header that is merely impossible is read without complaint.
   - text: The full count, since the count does not look at tuple headers
@@ -1699,7 +1699,6 @@ options:
 id: am-targets
 title: What pg_amcheck checks, and what it refuses
 folder: /home/learner/lab/am-targets
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/am-targets
   rm -f /home/learner/lab/am-targets/install.txt /home/learner/lab/am-targets/targets.txt /home/learner/lab/am-targets/btree.txt /home/learner/lab/am-targets/refusals.txt
@@ -1824,7 +1823,6 @@ checks:
 id: am-checksums
 title: Checking, disabling and enabling data checksums
 folder: /home/learner/lab/am-checksums
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/am-checksums
   rm -f /home/learner/lab/am-checksums/state.txt /home/learner/lab/am-checksums/check.txt /home/learner/lab/am-checksums/cycle.txt /home/learner/lab/am-checksums/written.txt
@@ -1929,7 +1927,6 @@ checks:
 id: am-corrupt
 title: Two kinds of damage, and which program sees which
 folder: /home/learner/lab/am-corrupt
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/am-corrupt
   rm -f /home/learner/lab/am-corrupt/onpage.txt /home/learner/lab/am-corrupt/reads.txt /home/learner/lab/am-corrupt/off.txt /home/learner/lab/am-corrupt/header.txt

@@ -220,7 +220,7 @@ question: "Why does the source schema use a serial, a varchar(50), a boolean, a 
 options:
   - text: "To exercise the type system -- each is a distinct PostgreSQL type that forces a separate decision when the target is SQLite."
     correct: true
-    explain: "The port is a column-by-column translation, so the schema deliberately spans types that map differently onto SQLite's affinities."
+    why: "The port is a column-by-column translation, so the schema deliberately spans types that map differently onto SQLite's affinities."
   - text: "Because SQLite requires each of those exact types."
     why: "SQLite has none of those types by name; the variety is chosen to show how each one maps, not because SQLite needs them."
   - text: "Because they are the only types PostgreSQL supports."
@@ -235,7 +235,7 @@ question: "Porting the schema to SQLite, what does a serial PRIMARY KEY column b
 options:
   - text: "An INTEGER PRIMARY KEY, which SQLite makes an alias for the hidden rowid."
     correct: true
-    explain: "SQLite has no serial; an INTEGER PRIMARY KEY becomes the rowid alias and auto-assigns ids, which is the closest equivalent."
+    why: "SQLite has no serial; an INTEGER PRIMARY KEY becomes the rowid alias and auto-assigns ids, which is the closest equivalent."
   - text: "A SERIAL column, since SQLite supports the same keyword."
     why: "SQLite has no SERIAL keyword; the port uses INTEGER PRIMARY KEY, which aliases the rowid."
   - text: "An AUTOINCREMENT column, which is required for the key to work."
@@ -250,7 +250,7 @@ question: "In the port from PostgreSQL to SQLite, which source type is carried o
 options:
   - text: "text -- it becomes TEXT with no guarantee given up."
     correct: true
-    explain: "Only text maps cleanly to TEXT; serial, varchar(50), boolean, numeric(10,2) and timestamptz each lose something."
+    why: "Only text maps cleanly to TEXT; serial, varchar(50), boolean, numeric(10,2) and timestamptz each lose something."
   - text: "varchar(50) -- it becomes TEXT and keeps its length limit."
     why: "TEXT has no length, so varchar(50) loses its 50-character limit; it is not a lossless port."
   - text: "numeric(10,2) -- NUMERIC affinity preserves the scale."
@@ -265,7 +265,7 @@ question: "After moving the rows to SQLite, what is the first and simplest confi
 options:
   - text: "The row counts match on both sides -- two authors and two books in, two and two out."
     correct: true
-    explain: "Matching counts is the quickest integrity check; reading the rows back then confirms the values converted as expected."
+    why: "Matching counts is the quickest integrity check; reading the rows back then confirms the values converted as expected."
   - text: "That the SQLite values look byte-for-byte identical to PostgreSQL's."
     why: "They will not be identical -- booleans become 0/1 and timestamps become text; matching counts is the first check, not identical bytes."
   - text: "That SQLite reports the same storage size as PostgreSQL."
@@ -280,7 +280,7 @@ question: "A name column was varchar(50) in PostgreSQL. After the port to SQLite
 options:
   - text: "SQLite accepts it -- TEXT has no length, so the 50-character limit was silently dropped by the port."
     correct: true
-    explain: "The length limit lived in the varchar type; TEXT has none, so the constraint simply stops existing unless re-added as a CHECK."
+    why: "The length limit lived in the varchar type; TEXT has none, so the constraint simply stops existing unless re-added as a CHECK."
   - text: "SQLite truncates it to 50 characters to match the source."
     why: "SQLite does not truncate; TEXT stores the full 100 characters because it has no length limit."
   - text: "SQLite rejects it, preserving the varchar(50) limit."
@@ -295,7 +295,7 @@ question: "numeric(10,2) stored 9.999 as 10.00 in PostgreSQL. What does the port
 options:
   - text: "9.999 unchanged -- NUMERIC affinity does not enforce the scale, so the value keeps all three decimals."
     correct: true
-    explain: "PostgreSQL rounds to the fixed two-digit scale; SQLite's NUMERIC affinity keeps whatever it is given, losing the scale guarantee."
+    why: "PostgreSQL rounds to the fixed two-digit scale; SQLite's NUMERIC affinity keeps whatever it is given, losing the scale guarantee."
   - text: "10.00, the same rounded value PostgreSQL stored."
     why: "SQLite does not apply the scale; it stores 9.999 as given. For exact money, store integer cents instead."
   - text: "An error, because 9.999 has too many decimals."
@@ -310,7 +310,7 @@ question: "A timestamptz value 08:00:00+02 is ported to SQLite. How is it stored
 options:
   - text: "As the text 06:00:00 in UTC -- SQLite has no timestamp type, so the value is normalised to UTC and stored as an ISO 8601 string."
     correct: true
-    explain: "SQLite stores and compares the value as text, so the port normalises to one zone (UTC) and one format and keeps every value in it."
+    why: "SQLite stores and compares the value as text, so the port normalises to one zone (UTC) and one format and keeps every value in it."
   - text: "As a native timestamptz, since SQLite understands time zones."
     why: "SQLite has no timestamp or time-zone type; the value is stored as a text string, not a native timestamp."
   - text: "As 08:00:00 text, keeping the original local time and offset."
@@ -325,7 +325,7 @@ question: "Which constraints survive the port from PostgreSQL to SQLite unchange
 options:
   - text: "CHECK, NOT NULL and the PRIMARY KEY -- the column-level constraints not tied to a type SQLite lacks."
     correct: true
-    explain: "SQLite enforces CHECK, NOT NULL and PRIMARY KEY; only guarantees that lived inside a lost type (length, scale, boolean) go with it."
+    why: "SQLite enforces CHECK, NOT NULL and PRIMARY KEY; only guarantees that lived inside a lost type (length, scale, boolean) go with it."
   - text: "None of them; SQLite enforces no constraints from a ported schema."
     why: "SQLite does enforce CHECK, NOT NULL and PRIMARY KEY; it is the type-bound guarantees like varchar length that are lost."
   - text: "Only the PRIMARY KEY; CHECK and NOT NULL are advisory in SQLite."
@@ -340,7 +340,7 @@ question: "The ported schema keeps its REFERENCES clause. Why can an orphan row 
 options:
   - text: "SQLite leaves foreign keys OFF by default; the key is inert until the connection runs PRAGMA foreign_keys = ON."
     correct: true
-    explain: "SQLite ports the foreign key but does not enforce it unless foreign_keys is turned on per connection, so the port must set it."
+    why: "SQLite ports the foreign key but does not enforce it unless foreign_keys is turned on per connection, so the port must set it."
   - text: "SQLite dropped the REFERENCES clause during the port."
     why: "The clause is kept; it is simply not enforced until PRAGMA foreign_keys = ON is set on the connection."
   - text: "Foreign keys only work on INTEGER PRIMARY KEY columns in SQLite."
@@ -355,7 +355,6 @@ options:
 id: ps-t1
 title: "The source and the ported schema"
 folder: /home/learner/lab/ps-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ps-t1
@@ -462,7 +461,6 @@ checks:
 id: ps-t2
 title: "What the port lost"
 folder: /home/learner/lab/ps-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ps-t2
@@ -548,7 +546,6 @@ checks:
 id: ps-t3
 title: "What survived, the report and the rule"
 folder: /home/learner/lab/ps-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ps-t3

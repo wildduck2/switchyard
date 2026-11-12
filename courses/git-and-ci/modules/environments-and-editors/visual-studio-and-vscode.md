@@ -596,16 +596,12 @@ solution: |
 id: vsc-what-stage-ranges-runs
 question: "You select four lines in an editor and choose Stage Selected Ranges. Which command does that correspond to?"
 options:
-  - id: a
-    text: "`git apply --cached` with a patch the editor built containing only the hunks you selected"
+  - text: "`git apply --cached` with a patch the editor built containing only the hunks you selected"
     correct: true
-  - id: b
-    text: "`git add --patch` with the answers filled in from your selection"
-  - id: c
-    text: "`git add` on a temporary copy of the file that contains only the selected lines"
-  - id: d
-    text: "`git update-index --cacheinfo` with a blob built from the selected lines"
-explanation: |
+  - text: "`git add --patch` with the answers filled in from your selection"
+  - text: "`git add` on a temporary copy of the file that contains only the selected lines"
+  - text: "`git update-index --cacheinfo` with a blob built from the selected lines"
+explain: |
   The editor has the diff already, so it trims it to the hunks you chose and applies that patch to the index. `--cached` is the option that makes `git apply` touch the index and leave the working tree alone, which is exactly the half of the operation a partial stage wants. You can do the same by hand: `git diff -U1 <path>` into a file, cut it down to the hunks you want, then `git apply --cached`. The result is a file with changes on both sides — `MM` in short status — which is the same state `git add -p` produces by a different route.
 ```
 
@@ -613,16 +609,12 @@ explanation: |
 id: vsc-stage-numbers
 question: "During a conflicted merge, `git show :3:show.txt` prints a version of the file. Which one?"
 options:
-  - id: a
-    text: "The version from the branch being merged in — stage 3 is theirs, stage 2 is yours and stage 1 is the common ancestor"
+  - text: "The version from the branch being merged in — stage 3 is theirs, stage 2 is yours and stage 1 is the common ancestor"
     correct: true
-  - id: b
-    text: "The third conflicting hunk of the file"
-  - id: c
-    text: "The version three commits back on the current branch"
-  - id: d
-    text: "The merged result Git produced before it gave up"
-explanation: |
+  - text: "The third conflicting hunk of the file"
+  - text: "The version three commits back on the current branch"
+  - text: "The merged result Git produced before it gave up"
+explain: |
   A conflicted path has three index entries instead of one, and `gitrevisions(7)` fixes the numbering: a missing stage number names a stage 0 entry, and during a merge stage 1 is the common ancestor, stage 2 is the target branch's version — typically the branch you are on — and stage 3 is the version from the branch being merged. `git ls-files -u` lists them with their object ids. Those three blobs are the three panes of a merge editor, and reading them is the fastest way to answer the question that actually decides a conflict: which side changed this line, and which side left it alone?
 ```
 
@@ -630,16 +622,12 @@ explanation: |
 id: vsc-zdiff3-rule
 question: "A conflict region ends with the same line on both sides. What does `zdiff3` do that `diff3` does not?"
 options:
-  - id: a
-    text: "It moves that shared line out of the conflict region, below the closing marker, so only the genuinely differing lines stay between the markers"
+  - text: "It moves that shared line out of the conflict region, below the closing marker, so only the genuinely differing lines stay between the markers"
     correct: true
-  - id: b
-    text: "It omits the common ancestor section, making the region smaller"
-  - id: c
-    text: "It sorts the two sides so that matching lines line up visually"
-  - id: d
-    text: "It marks the shared line with a fourth marker so you can see it was common"
-explanation: |
+  - text: "It omits the common ancestor section, making the region smaller"
+  - text: "It sorts the two sides so that matching lines line up visually"
+  - text: "It marks the shared line with a fourth marker so you can see it was common"
+explain: |
   The manual's wording is precise: `zdiff3` is similar to `diff3` but removes matching lines on the two sides from the conflict region when those matching lines appear near either the beginning or the end of that region. Both sides still get their markers and the ancestor is still shown under `|||||||`; what leaves is the text nobody disagreed about. The result is a smaller region that contains only a real decision, which is why it is the style worth setting as your default and the style a three-pane merge editor is effectively showing you.
 ```
 
@@ -647,15 +635,11 @@ explanation: |
 id: vsc-accept-current-scope
 question: "A conflicted file has one conflicting hunk and one change elsewhere that merged cleanly. You press Accept Current Change, which runs `git checkout --ours -- <path>`. What do you get?"
 options:
-  - id: a
-    text: "The whole file as your side had it, which throws away the cleanly merged change from the other side"
+  - text: "The whole file as your side had it, which throws away the cleanly merged change from the other side"
     correct: true
-  - id: b
-    text: "Your side of the conflicting hunk, with the cleanly merged change kept"
-  - id: c
-    text: "An error, because the path has unmerged entries"
-  - id: d
-    text: "Your side of every hunk, staged and ready to commit"
-explanation: |
+  - text: "Your side of the conflicting hunk, with the cleanly merged change kept"
+  - text: "An error, because the path has unmerged entries"
+  - text: "Your side of every hunk, staged and ready to commit"
+explain: |
   `--ours` and `--theirs` work on the path, not on the hunk: they write out stage 2 or stage 3 of the index in full. Stage 2 is your branch's version of the whole file as it stood before the merge, so anything the other side contributed — including changes Git had already merged without complaint — is gone. Nothing is staged either; the path still has its three stages until you `git add` it. When a file has one conflict among several changes, edit the markers instead, or re-render with `git checkout --conflict=zdiff3` and resolve the one region by hand.
 ```

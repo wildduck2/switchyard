@@ -806,7 +806,7 @@ question: Two tables of a hundred thousand rows differ only in their primary key
 options:
   - text: A random key lands in the middle of the index, which splits pages that were already there and leaves both halves half empty
     correct: true
-    explain: The bigint index came to 2260992 bytes and the version seven one to 3178496, and the version four one was more than thirty per cent larger again than that. Inserting in ascending order fills a page and moves on, so the pages end up nearly full. Inserting in random order splits a full page in two and both halves stay half full, and that happens all the way down the tree. The measured ordering in the lesson is the cause, where a hundred version seven values arrived in sort order and more than ninety of a hundred version four values did not.
+    why: The bigint index came to 2260992 bytes and the version seven one to 3178496, and the version four one was more than thirty per cent larger again than that. Inserting in ascending order fills a page and moves on, so the pages end up nearly full. Inserting in random order splits a full page in two and both halves stay half full, and that happens all the way down the tree. The measured ordering in the lesson is the cause, where a hundred version seven values arrived in sort order and more than ninety of a hundred version four values did not.
   - text: The random version is a longer value, so there is more to store per entry
     why: Both are the same type and the same sixteen bytes. The lesson prints the length of each and the two tables themselves came out the same size.
   - text: The random generator cannot be used in a primary key without an extra uniqueness structure
@@ -820,7 +820,7 @@ question: The same function reads a timestamp out of a version seven UUID and re
 options:
   - text: Every identifier made that way carries its own creation time in the open, readable by anybody who has the value
     correct: true
-    explain: The first forty eight bits of a version seven value are a millisecond timestamp, which is what makes it sort and what makes it leak. The lesson reads a real timestamp back out with no key and no table lookup, and gets a null for the version four value because there is nothing in it to read. So the choice is a genuine trade, where the time ordered version buys about a third of the primary key index and sells the creation time of every row it names.
+    why: The first forty eight bits of a version seven value are a millisecond timestamp, which is what makes it sort and what makes it leak. The lesson reads a real timestamp back out with no key and no table lookup, and gets a null for the version four value because there is nothing in it to read. So the choice is a genuine trade, where the time ordered version buys about a third of the primary key index and sells the creation time of every row it names.
   - text: Version four values cannot be sorted at all, so they need a separate timestamp column
     why: They sort perfectly well as values. What they do not do is sort in creation order, and a created column is a normal thing to have either way.
   - text: The function is only an estimate, so the time it returns may be wrong by some margin
@@ -834,7 +834,7 @@ question: A server already has random and time ordered UUID generators built in.
 options:
   - text: The two name based versions, which turn a name inside a namespace into the same identifier on every machine for ever
     correct: true
-    explain: The extension offers five versions, of which the fourth duplicates what the server already does and the first embeds the network hardware address of the machine. The third and fifth are a hash of a name within a namespace, so the same name gives the same value anywhere, with nothing to coordinate and nothing to store. The fifth uses the modern hash and is the one to reach for. Everything else in the extension is either already in the server or a thing to avoid.
+    why: The extension offers five versions, of which the fourth duplicates what the server already does and the first embeds the network hardware address of the machine. The third and fifth are a hash of a name within a namespace, so the same name gives the same value anywhere, with nothing to coordinate and nothing to store. The fifth uses the modern hash and is the one to reach for. Everything else in the extension is either already in the server or a thing to avoid.
   - text: It is the only way to generate a UUID inside a transaction
     why: All of the generators work anywhere an expression works. Nothing about transactions comes into it.
   - text: Its generator is faster, because the extension is written in C and the server functions are not
@@ -848,7 +848,7 @@ question: You are checking a password against a hashed value stored in a table. 
 options:
   - text: The stored value itself, which carries the algorithm and the cost and the salt in its own prefix
     correct: true
-    explain: The function reads the algorithm, the cost and the salt out of the front of whatever it is given and hashes the input the same way, so passing the stored string back in reproduces the stored string exactly when the password was right. That is why two hashes of one password are different and still both checkable, and it is why hashing the input on its own and comparing strings cannot work. The lesson does the comparison both ways and the wrong password comes out false.
+    why: The function reads the algorithm, the cost and the salt out of the front of whatever it is given and hashes the input the same way, so passing the stored string back in reproduces the stored string exactly when the password was right. That is why two hashes of one password are different and still both checkable, and it is why hashing the input on its own and comparing strings cannot work. The lesson does the comparison both ways and the wrong password comes out false.
   - text: A freshly generated salt, the same way the value was first created
     why: A new salt gives a new hash, which will not equal the stored one. The lesson generates two hashes of the same password and they differ.
   - text: The salt, stored separately in its own column alongside the hash
@@ -862,7 +862,7 @@ question: Somebody writes a literal string of their own as the second argument o
 options:
   - text: It works, silently, and produces a thirteen character hash under the old scheme that uses two characters of salt and ignores the password past the eighth
     correct: true
-    explain: Any string can be a salt, and a string that does not begin with one of the algorithm markers falls through to the original scheme. The lesson passes a word that is not a salt at all, gets no error and no warning, and the result is thirteen characters long against sixty for the modern one. That is a password store a modern machine works through in bulk, created by a statement that looks fine and ran without complaint, which is why the rule is that the argument is always a generated salt or a value read back out of the table.
+    why: Any string can be a salt, and a string that does not begin with one of the algorithm markers falls through to the original scheme. The lesson passes a word that is not a salt at all, gets no error and no warning, and the result is thirteen characters long against sixty for the modern one. That is a password store a modern machine works through in bulk, created by a statement that looks fine and ran without complaint, which is why the rule is that the argument is always a generated salt or a value read back out of the table.
   - text: It is refused, because the string is not a valid salt
     why: There is no validation. The lesson runs exactly that call and it returns a value.
   - text: It works and is equivalent, because the salt is only there to make the hashes differ
@@ -876,7 +876,7 @@ question: Encrypting the same value twice with the PGP functions gives two diffe
 options:
   - text: A deterministic column tells anybody who can read the table which rows hold the same value, which is most of what they wanted to know
     correct: true
-    explain: The message format carries a random salt, so the output differs every time and equal plaintexts are not visibly equal. The short cipher functions do the opposite, and the lesson shows the same eight bytes giving the same sixteen bytes every time. For a column like a surname or a postcode, equality between rows is the interesting fact, so a deterministic encryption of it hands that over while still looking encrypted. The integrity check in the same format is the second half of the argument, since a wrong password is then an error rather than a wrong answer.
+    why: The message format carries a random salt, so the output differs every time and equal plaintexts are not visibly equal. The short cipher functions do the opposite, and the lesson shows the same eight bytes giving the same sixteen bytes every time. For a column like a surname or a postcode, equality between rows is the interesting fact, so a deterministic encryption of it hands that over while still looking encrypted. The integrity check in the same format is the second half of the argument, since a wrong password is then an error rather than a wrong answer.
   - text: It makes the stored value longer, which is harder to attack
     why: Length is not the point and the lesson measures it as seventy four bytes for eight bytes of input, which is the format rather than strength.
   - text: It means the value cannot be decrypted twice by mistake
@@ -890,7 +890,7 @@ question: The raw cipher function and the one that takes an initialisation vecto
 options:
   - text: The default vector is all zeros, which makes the chained mode identical to the unchained one for a single block
     correct: true
-    explain: Chaining mixes each block with the previous output, and the first block is mixed with the vector. With a zero vector there is nothing to mix in, so the first block comes out exactly as the unchained mode would produce it, and an eight byte input is one block. The lesson then supplies two different vectors and gets two different outputs, which is the demonstration that the vector is the thing doing the work. At that point the vector has to be stored beside the value, which is the first two steps of the message format the PGP functions already provide.
+    why: Chaining mixes each block with the previous output, and the first block is mixed with the vector. With a zero vector there is nothing to mix in, so the first block comes out exactly as the unchained mode would produce it, and an eight byte input is one block. The lesson then supplies two different vectors and gets two different outputs, which is the demonstration that the vector is the thing doing the work. At that point the vector has to be stored beside the value, which is the first two steps of the message format the PGP functions already provide.
   - text: The two functions are aliases for each other and the mode argument is ignored
     why: Supplying a vector changes the output, which could not happen if the argument were ignored.
   - text: The input was too short for the mode to matter, and a longer one would differ
@@ -904,7 +904,7 @@ question: The raw cipher in Postgres and the built in cipher in MySQL produced t
 options:
   - text: Both default to the same cipher in the same unchained mode with no vector and the key used as it stands, which is the simplest thing either of them could do
     correct: true
-    explain: Two independent implementations agreeing to the byte is only possible when every choice is the same, which here means a hundred and twenty eight bit key length, electronic codebook mode, standard padding and the key bytes taken directly with no derivation. That is a fine demonstration and a bad default, because it is deterministic, so the lesson is the same in both engines. MySQL names the arrangement in a session variable, and changing it to a chained mode with a longer key makes the vector argument compulsory.
+    why: Two independent implementations agreeing to the byte is only possible when every choice is the same, which here means a hundred and twenty eight bit key length, electronic codebook mode, standard padding and the key bytes taken directly with no derivation. That is a fine demonstration and a bad default, because it is deterministic, so the lesson is the same in both engines. MySQL names the arrangement in a session variable, and changing it to a chained mode with a longer key makes the vector argument compulsory.
   - text: One of the two engines borrowed the other implementation
     why: Both implement a published standard. Agreement comes from the standard and from identical defaults, not from shared code.
   - text: The key was too short to matter, so both engines padded it the same way
@@ -918,7 +918,7 @@ question: MySQL has a flag on the function that packs a UUID into sixteen bytes.
 options:
   - text: It moves the two timestamp fields to the front, which turns the time based identifier into one that sorts by time and therefore inserts in order
     correct: true
-    explain: The engine generates only the time based version, whose fields are laid out with the low order part of the timestamp first, so the printed and packed forms do not sort by time. The flag swaps the fields, and the lesson prints the two packings of one value side by side to show it. It is the same page splitting argument the Postgres section measured, answered by rearranging bytes rather than by a new version, which is why anybody using these as a primary key sets it. The flag has to match on the way back out or the value is wrong with no error.
+    why: The engine generates only the time based version, whose fields are laid out with the low order part of the timestamp first, so the printed and packed forms do not sort by time. The flag swaps the fields, and the lesson prints the two packings of one value side by side to show it. It is the same page splitting argument the Postgres section measured, answered by rearranging bytes rather than by a new version, which is why anybody using these as a primary key sets it. The flag has to match on the way back out or the value is wrong with no error.
   - text: It strips the hardware address field, so the identifier no longer names the machine
     why: Nothing is removed. The sixteen bytes are the same sixteen bytes in a different order, and unpacking with the same flag gives the original back.
   - text: It makes the packed form shorter by dropping the dashes
@@ -931,7 +931,6 @@ options:
 id: p-pc-identifier
 title: "An identifier that is not a number, and what each version costs"
 folder: /home/learner/lab/pc-id
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-id
   rm -f /home/learner/lab/pc-id/one.txt /home/learner/lab/pc-id/two.txt /home/learner/lab/pc-id/three.txt /home/learner/lab/pc-id/four.txt
@@ -1041,7 +1040,6 @@ checks:
 id: p-pc-hashing
 title: "The older extension, hashing, and a password you can store"
 folder: /home/learner/lab/pc-hash
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-hash
   rm -f /home/learner/lab/pc-hash/one.txt /home/learner/lab/pc-hash/two.txt /home/learner/lab/pc-hash/three.txt /home/learner/lab/pc-hash/four.txt
@@ -1190,7 +1188,6 @@ checks:
 id: p-pc-cipher
 title: "Encrypting a value, and the same question in the other two engines"
 folder: /home/learner/lab/pc-cipher
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-cipher
   rm -f /home/learner/lab/pc-cipher/one.txt /home/learner/lab/pc-cipher/two.txt /home/learner/lab/pc-cipher/three.txt /home/learner/lab/pc-cipher/four.txt

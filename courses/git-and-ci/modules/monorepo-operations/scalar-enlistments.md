@@ -568,16 +568,12 @@ solution: |
 id: scalar-what-clone-makes
 question: "`scalar clone <url> mine` finishes. What is in `mine`?"
 options:
-  - id: a
-    text: "A directory called `src` holding a partial, sparse clone"
+  - text: "A directory called `src` holding a partial, sparse clone"
     correct: true
-  - id: b
-    text: "The working tree, exactly as `git clone` would have left it"
-  - id: c
-    text: "A bare repository, with working trees added separately"
-  - id: d
-    text: "A full clone with background maintenance running inside it"
-explanation: |
+  - text: "The working tree, exactly as `git clone` would have left it"
+  - text: "A bare repository, with working trees added separately"
+  - text: "A full clone with background maintenance running inside it"
+explain: |
   An enlistment is a folder with the repository in `src`, so that build output and caches have somewhere to live outside the working tree. The clone inside it is partial — `remote.origin.partialclonefilter` is `blob:none` — and sparse, with only the top-level files checked out until you name a directory.
 ```
 
@@ -585,16 +581,12 @@ explanation: |
 id: scalar-no-scheduler
 question: "`scalar clone` ends with `fatal: neither systemd timers nor crontab are available` and `warning: could not toggle maintenance`, then exits successfully. What is the state of the enlistment?"
 options:
-  - id: a
-    text: "Cloned and configured; only the background schedule is missing"
+  - text: "Cloned and configured; only the background schedule is missing"
     correct: true
-  - id: b
-    text: "Half-cloned, and it should be deleted and retried"
-  - id: c
-    text: "Cloned, but with none of scalar's settings applied"
-  - id: d
-    text: "Cloned and scheduled, with the warning referring to the server"
-explanation: |
+  - text: "Half-cloned, and it should be deleted and retried"
+  - text: "Cloned, but with none of scalar's settings applied"
+  - text: "Cloned and scheduled, with the warning referring to the server"
+explain: |
   The clone, the configuration and the registration all happened; the only failure was finding somewhere to hang a periodic job, which needs systemd or cron on the machine. The tasks are still there to run: `scalar run <task>` and `git maintenance run --task=<name>` do the same work on demand.
 ```
 
@@ -602,16 +594,12 @@ explanation: |
 id: scalar-prefetch-refs
 question: "`scalar run fetch` finishes. Where did the objects it fetched end up, and where did the refs?"
 options:
-  - id: a
-    text: "Objects in the object store; refs under `refs/prefetch/`, leaving `origin/*` untouched"
+  - text: "Objects in the object store; refs under `refs/prefetch/`, leaving `origin/*` untouched"
     correct: true
-  - id: b
-    text: "Both in the usual places, exactly as `git fetch` would leave them"
-  - id: c
-    text: "In a staging area, until `git fetch` promotes them"
-  - id: d
-    text: "Nowhere: the prefetch task only warms the commit-graph"
-explanation: |
+  - text: "Both in the usual places, exactly as `git fetch` would leave them"
+  - text: "In a staging area, until `git fetch` promotes them"
+  - text: "Nowhere: the prefetch task only warms the commit-graph"
+explain: |
   The point of the prefetch task is to make your next real fetch fast without moving the refs you work against, which would make branches look updated when you had not asked. The objects arrive; the refs are written under `refs/prefetch/`; and `log.excludeDecoration=refs/prefetch/*` keeps them out of your log decorations.
 ```
 
@@ -619,15 +607,11 @@ explanation: |
 id: scalar-unregister-leaves
 question: "You run `scalar unregister` in an enlistment. Which of these is still true afterwards?"
 options:
-  - id: a
-    text: "`gc.auto` is still 0 and the index is still version 4"
+  - text: "`gc.auto` is still 0 and the index is still version 4"
     correct: true
-  - id: b
-    text: "The repository has been returned to Git's defaults"
-  - id: c
-    text: "The repository is still in `scalar list`, but inactive"
-  - id: d
-    text: "The working tree has been deleted along with the registration"
-explanation: |
+  - text: "The repository has been returned to Git's defaults"
+  - text: "The repository is still in `scalar list`, but inactive"
+  - text: "The working tree has been deleted along with the registration"
+explain: |
   Unregistering removes the enlistment from the global `scalar.repo` list and stops the scheduled jobs. The local configuration stays: those are ordinary settings that you might have chosen yourself, and scalar does not try to work out which ones were its idea. Removing them is a `git config unset` at a time. Deleting the enlistment directory is a different command again, `scalar delete`.
 ```

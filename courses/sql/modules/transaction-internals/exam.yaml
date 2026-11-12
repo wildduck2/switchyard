@@ -1286,7 +1286,6 @@ practical:
             t
             1
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m56/one
         W=/home/learner/lab/exam-m56/one
@@ -1434,7 +1433,6 @@ practical:
             template0|2147483629
             template1|2147483629
             4
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m56/two
         W=/home/learner/lab/exam-m56/two
@@ -1583,7 +1581,6 @@ practical:
             10|20|200
             16|65
             251
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m56/three
         W=/home/learner/lab/exam-m56/three
@@ -1741,7 +1738,6 @@ practical:
             postgres|a slot in shared memory, a log record, and a file in pg_twophase after a checkpoint|commit prepared or rollback prepared, by the owner or a superuser
             mysql|the transaction stays in the engine and is listed by xa recover|xa commit or xa rollback, from any session
             sqlite|there is nothing to prepare, only a master journal while a multi file commit runs|the commit itself, which is one file rename
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m56/four
         W=/home/learner/lab/exam-m56/four

@@ -503,16 +503,12 @@ solution: |
 id: backfill-what-triggers
 question: "In a `blob:none` clone with a full working tree, which of these needs no round trip at all?"
 options:
-  - id: a
-    text: "`git log --oneline -- docs/handbook.md`"
+  - text: "`git log --oneline -- docs/handbook.md`"
     correct: true
-  - id: b
-    text: "`git log -p -- docs/handbook.md`"
-  - id: c
-    text: "`git show HEAD~6:yard/open.md`"
-  - id: d
-    text: "`git blame docs/handbook.md`"
-explanation: |
+  - text: "`git log -p -- docs/handbook.md`"
+  - text: "`git show HEAD~6:yard/open.md`"
+  - text: "`git blame docs/handbook.md`"
+explain: |
   Which commits touched a path is a question about trees, and the trees all came with the clone. The other three need file contents: a patch needs both sides of every change, showing an old version needs that version, and blame needs every version of the file along the history it walks. The checked-out versions are already local — it is the older ones that cost.
 ```
 
@@ -520,16 +516,12 @@ explanation: |
 id: backfill-batch-size
 question: "`git backfill --min-batch-size=3` finished eight objects in three requests where the default took one. What did the smaller batch buy?"
 options:
-  - id: a
-    text: "Less memory on the server, because each pack is smaller"
-  - id: b
-    text: "Nothing on a reliable link; on an unreliable one, a failure costs less and may be the only way to finish"
+  - text: "Less memory on the server, because each pack is smaller"
+  - text: "Nothing on a reliable link; on an unreliable one, a failure costs less and may be the only way to finish"
     correct: true
-  - id: c
-    text: "Fewer objects downloaded in total"
-  - id: d
-    text: "A smaller repository, because small packs compress better"
-explanation: |
+  - text: "Fewer objects downloaded in total"
+  - text: "A smaller repository, because small packs compress better"
+explain: |
   The same eight objects were asked for either way — the trace counts eight wants in both runs. More requests means more round trips and more packs, which is worse until a request fails: a dropped connection loses one small batch instead of the whole transfer. That is the trade, and it is the reason the flag exists rather than a tuning knob worth turning by default.
 ```
 
@@ -537,16 +529,12 @@ explanation: |
 id: backfill-sparse-bound
 question: "A monorepo is cloned with `--filter=blob:none --sparse` and narrowed to one team's directory. What does `git backfill --sparse` fetch?"
 options:
-  - id: a
-    text: "The current version of every file in the cone"
-  - id: b
-    text: "Every missing object in the repository, in batches"
-  - id: c
-    text: "The missing versions of the files the cone covers, so that history commands over that directory stop needing the network"
+  - text: "The current version of every file in the cone"
+  - text: "Every missing object in the repository, in batches"
+  - text: "The missing versions of the files the cone covers, so that history commands over that directory stop needing the network"
     correct: true
-  - id: d
-    text: "Nothing, because the checkout already fetched what it needed"
-explanation: |
+  - text: "Nothing, because the checkout already fetched what it needed"
+explain: |
   The checkout already has the current versions — it needed them to write the files. What `--sparse` adds is the rest of the history of those same paths, which is what `git log -p`, `git blame` and `git bisect` reach for. Everything outside the cone stays on the server, which is the point: the download is bounded by the part of the tree this working copy actually uses.
 ```
 
@@ -554,15 +542,11 @@ explanation: |
 id: backfill-repack-promisor
 question: "After `git repack -a -d` in a backfilled partial clone, the single pack still has a `.promisor` file beside it. Why does that matter?"
 options:
-  - id: a
-    text: "It records which remote the objects came from, so later fetches know where to go"
-  - id: b
-    text: "It marks the objects as allowed to reference objects this repository does not have, which is what keeps `git fsck` quiet"
+  - text: "It records which remote the objects came from, so later fetches know where to go"
+  - text: "It marks the objects as allowed to reference objects this repository does not have, which is what keeps `git fsck` quiet"
     correct: true
-  - id: c
-    text: "It prevents the pack from being repacked again"
-  - id: d
-    text: "It stores the filter, so `git backfill` knows what to ask for"
-explanation: |
+  - text: "It prevents the pack from being repacked again"
+  - text: "It stores the filter, so `git backfill` knows what to ask for"
+explain: |
   An ordinary pack promises that everything its objects point at is reachable here. A promisor pack makes no such promise, and `git fsck` checks accordingly. The remote and the filter are recorded in the configuration, not in that file; it holds the refs the fetch was for, and its presence is the marker that matters.
 ```

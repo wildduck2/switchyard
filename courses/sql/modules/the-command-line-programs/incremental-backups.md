@@ -1657,7 +1657,7 @@ question: A cluster has been running for a month with the default settings, and 
 options:
   - text: pg_basebackup fails with a server error saying incremental backups cannot be taken unless WAL summarization is enabled, and removes the directory it had created
     correct: true
-    explain: summarize_wal is off by default, so no summary files exist and the server has no way to know which blocks changed. The refusal comes from the server rather than from the program, because the server is the side that would have to produce the list. pg_basebackup then deletes the data directory it had already made, which is why pointing it at a directory with something else in it is a bad idea.
+    why: summarize_wal is off by default, so no summary files exist and the server has no way to know which blocks changed. The refusal comes from the server rather than from the program, because the server is the side that would have to produce the list. pg_basebackup then deletes the data directory it had already made, which is why pointing it at a directory with something else in it is a bad idea.
   - text: It succeeds, because the server reads the write-ahead log directly to work out which blocks changed
     why: Reading a month of log at backup time is exactly the work the summarizer exists to avoid. Without summaries there is no fallback path at all.
   - text: It succeeds but silently takes a full backup instead
@@ -1672,7 +1672,7 @@ question: Every file in pg_wal/summaries has a name forty eight characters long.
 options:
   - text: The timeline in eight digits, then the start and end positions in sixteen each, then the suffix
     correct: true
-    explain: The name is the range, and nothing else. That is why pg_available_wal_summaries has exactly three columns, and why a file name can be built out of the view with string padding and no other information. The positions are written as hexadecimal with each half padded to eight digits, which is the same form pg_lsn prints.
+    why: The name is the range, and nothing else. That is why pg_available_wal_summaries has exactly three columns, and why a file name can be built out of the view with string padding and no other information. The positions are written as hexadecimal with each half padded to eight digits, which is the same form pg_lsn prints.
   - text: A sequence number and a checksum of the contents
     why: There is no sequence number anywhere in the scheme. Summary files are identified by the range of log they cover, so two clusters at the same position produce the same name.
   - text: The timeline and a timestamp
@@ -1687,7 +1687,7 @@ question: You checkpoint, do some work, and want to read the summary that covers
 options:
   - text: Another checkpoint, because a summary file is cut at a checkpoint
     correct: true
-    explain: The summarizer ends a summary when it reaches a checkpoint record, which is what makes a range of the log isolatable by checkpointing before and after the work. On a cluster with the timer at an hour and the size limit raised, nothing checkpoints on its own, so the second checkpoint has to be asked for and the wait is for the view to report the new summary rather than for a fixed number of seconds.
+    why: The summarizer ends a summary when it reaches a checkpoint record, which is what makes a range of the log isolatable by checkpointing before and after the work. On a cluster with the timer at an hour and the size limit raised, nothing checkpoints on its own, so the second checkpoint has to be asked for and the wait is for the view to report the new summary rather than for a fixed number of seconds.
   - text: A segment switch, because summaries are one per segment
     why: Summaries are not segment aligned. The first one in this lab starts part way into a segment, and others span two of them.
   - text: Nothing, the summarizer writes continuously as the log is written
@@ -1702,7 +1702,7 @@ question: pg_walsummary prints a line reading FORK main with blocks 0..333 for a
 options:
   - text: Three hundred and thirty four lines, one per block
     correct: true
-    explain: The ranges are how the program presents a set of block numbers, not how the file stores them. The individual form is the one to use when you want the count of changed blocks, because a range tells you the extent of the change and not its size. In this lab the whole summary is four lines as ranges and four hundred and forty seven lines individually.
+    why: The ranges are how the program presents a set of block numbers, not how the file stores them. The individual form is the one to use when you want the count of changed blocks, because a range tells you the extent of the change and not its size. In this lab the whole summary is four lines as ranges and four hundred and forty seven lines individually.
   - text: The same line, since -i only changes the order
     why: It changes ranges into individual numbers. There is no option that only reorders.
   - text: Two lines, one for the first block and one for the last
@@ -1717,7 +1717,7 @@ question: An incremental backup contains a file called INCREMENTAL.16392 that is
 options:
   - text: A magic number, a block count of zero, and the number of pages the relation had when the backup was taken, so that a truncation can be reproduced
     correct: true
-    explain: Nothing in the relation changed, so there are no blocks to carry, and the file exists only to say so. The third field is the length of the relation at backup time. Without it, rebuilding the file from the chain would have no way to know that the relation had got shorter, and the result would contain pages the server had already thrown away.
+    why: Nothing in the relation changed, so there are no blocks to carry, and the file exists only to say so. The third field is the length of the relation at backup time. Without it, rebuilding the file from the chain would have no way to know that the relation had got shorter, and the result would contain pages the server had already thrown away.
   - text: A magic number, a block count of zero, and a checksum of the file in the previous backup
     why: Checksums live in the manifest, not in the file. The twelve bytes carry no checksum.
   - text: A magic number, the file node, and the modification time
@@ -1732,7 +1732,7 @@ question: An incremental backup has six hundred and seventy six INCREMENTAL file
 options:
   - text: Because an INCREMENTAL file with no blocks in it is not reconstructed, the output file is simply copied from the full backup
     correct: true
-    explain: Six hundred and seventy three of those relations did not change, so their INCREMENTAL files are twelve or so bytes of header saying nothing happened. There is nothing to assemble, so the output is the full backup's copy of the file, which is why the plan has nine hundred and eighty three copy lines. Only a relation whose blocks actually changed needs building out of pieces, and the plan says how many blocks come from each input.
+    why: Six hundred and seventy three of those relations did not change, so their INCREMENTAL files are twelve or so bytes of header saying nothing happened. There is nothing to assemble, so the output is the full backup's copy of the file, which is why the plan has nine hundred and eighty three copy lines. Only a relation whose blocks actually changed needs building out of pieces, and the plan says how many blocks come from each input.
   - text: Because the dry run only reports the first few files and the real run would do all six hundred and seventy six
     why: The dry run is the complete plan. Its line count is about a thousand, one per file.
   - text: Because only three relations are in the chain's last backup
@@ -1747,7 +1747,7 @@ question: Somebody points pg_ctl at an incremental backup directory and starts i
 options:
   - text: A FATAL saying this is an incremental backup and not a data directory, with a hint naming pg_combinebackup
     correct: true
-    explain: The server reads backup_label, sees the INCREMENTAL FROM LSN line, and refuses before it touches anything else. It is the clearest refusal in the module, because it names the program you were supposed to run. Note that pg_verifybackup is perfectly happy with the same directory, since verifying says the directory is what the server produced rather than that it is usable.
+    why: The server reads backup_label, sees the INCREMENTAL FROM LSN line, and refuses before it touches anything else. It is the clearest refusal in the module, because it names the program you were supposed to run. Note that pg_verifybackup is perfectly happy with the same directory, since verifying says the directory is what the server produced rather than that it is usable.
   - text: A server that starts and then errors on the first query touching a changed relation
     why: Nothing of the sort is possible, because the refusal happens before the files are read at all.
   - text: A server that starts after automatically combining the chain
@@ -1762,7 +1762,7 @@ question: A chain is combined with the link option and a server is started on th
 options:
   - text: They may no longer be the backups, because the output shares file system inodes with them and the running server writes through those links
     correct: true
-    explain: Link mode hard links every file it can take verbatim, and the file is taken from the last backup in the chain that holds it in full. A hard link is not a copy, so writing to the output directory writes to the same blocks the backup is pointing at. The warning the program prints about destructively modifying the input directories is literal. Link mode is for a restore you are about to promote and never for one after which the backups still matter.
+    why: Link mode hard links every file it can take verbatim, and the file is taken from the last backup in the chain that holds it in full. A hard link is not a copy, so writing to the output directory writes to the same blocks the backup is pointing at. The warning the program prints about destructively modifying the input directories is literal. Link mode is for a restore you are about to promote and never for one after which the backups still matter.
   - text: Nothing, because hard links are copied on write
     why: Copy on write is what the clone option asks the file system for. A hard link is two names for one file.
   - text: Only the full backup is at risk, since that is where unchanged files come from
@@ -1777,7 +1777,7 @@ question: A nightly script verifies the data directory of a standby that was bui
 options:
   - text: A dozen errors every night, none of which means anything is wrong
     correct: true
-    explain: Starting a cluster renames backup_label to backup_label.old and writes postmaster.opts, the cache files, the statistics file and more, so the directory stops matching its manifest at the first start. A combined directory can be verified, and the time to do it is before the first start. After that the verification is reporting the difference between a backup and a running cluster, which is a difference that is supposed to exist.
+    why: Starting a cluster renames backup_label to backup_label.old and writes postmaster.opts, the cache files, the statistics file and more, so the directory stops matching its manifest at the first start. A combined directory can be verified, and the time to do it is before the first start. After that the verification is reporting the difference between a backup and a running cluster, which is a difference that is supposed to exist.
   - text: Nothing, because the manifest is updated as the server runs
     why: No server updates a backup manifest. It is written once by whatever produced the directory.
   - text: A checksum mismatch on every relation that has changed since the restore
@@ -1790,7 +1790,6 @@ options:
 id: ib-summaries
 title: Summarization and the files it writes
 folder: /home/learner/lab/ib-summaries
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ib-summaries
   rm -f /home/learner/lab/ib-summaries/summaries.txt /home/learner/lab/ib-summaries/window.txt /home/learner/lab/ib-summaries/contents.txt /home/learner/lab/ib-summaries/refusals.txt
@@ -1907,7 +1906,6 @@ checks:
 id: ib-incremental
 title: A full backup and an incremental one
 folder: /home/learner/lab/ib-incremental
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ib-incremental
   rm -f /home/learner/lab/ib-incremental/full.txt /home/learner/lab/ib-incremental/incremental.txt /home/learner/lab/ib-incremental/files.txt /home/learner/lab/ib-incremental/start.txt
@@ -2022,7 +2020,6 @@ checks:
 id: ib-combine
 title: Reconstruction, a chain and two other engines
 folder: /home/learner/lab/ib-combine
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/ib-combine
   rm -f /home/learner/lab/ib-combine/combine.txt /home/learner/lab/ib-combine/chain.txt /home/learner/lab/ib-combine/engines.txt /home/learner/lab/ib-combine/sqlite.txt

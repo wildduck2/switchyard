@@ -508,16 +508,12 @@ solution: |
 id: refs-what-is-a-branch
 question: "Deleting a branch with one hundred commits on it frees how much?"
 options:
-  - id: a
-    text: "Forty-one bytes, plus a log file; the commits are untouched and stay until garbage collection decides otherwise"
+  - text: "Forty-one bytes, plus a log file; the commits are untouched and stay until garbage collection decides otherwise"
     correct: true
-  - id: b
-    text: "All one hundred commits, immediately"
-  - id: c
-    text: "Nothing at all; the reference file stays as a tombstone"
-  - id: d
-    text: "The commits that are not on another branch, immediately"
-explanation: |
+  - text: "All one hundred commits, immediately"
+  - text: "Nothing at all; the reference file stays as a tombstone"
+  - text: "The commits that are not on another branch, immediately"
+explain: |
   A branch is a file holding one object name. Deleting it removes a name, and the commits it named become unreachable — which is not the same as removed. They stay readable by object name, they stay in `git fsck --unreachable`, and they stay in the reflog, until garbage collection eventually drops them.
 ```
 
@@ -525,16 +521,12 @@ explanation: |
 id: refs-packed-vs-loose
 question: "`.git/packed-refs` says `refs/heads/main` is at `a16f5d6`, but `.git/refs/heads/main` exists and holds `63eb37f`. Which is main?"
 options:
-  - id: a
-    text: "`63eb37f` — the loose file wins, and the packed line is stale until the next packing"
+  - text: "`63eb37f` — the loose file wins, and the packed line is stale until the next packing"
     correct: true
-  - id: b
-    text: "`a16f5d6` — the packed file is the canonical store once it exists"
-  - id: c
-    text: "Neither; the repository is corrupt and needs `git fsck`"
-  - id: d
-    text: "Whichever file has the newer modification time"
-explanation: |
+  - text: "`a16f5d6` — the packed file is the canonical store once it exists"
+  - text: "Neither; the repository is corrupt and needs `git fsck`"
+  - text: "Whichever file has the newer modification time"
+explain: |
   Updates are written loose, and a loose reference shadows the packed entry for the same name. Both files existing is the normal state of a repository that has been packed and then used. This is why you ask Git — `git rev-parse`, `git show-ref`, `git for-each-ref` — rather than reading either file.
 ```
 
@@ -542,16 +534,12 @@ explanation: |
 id: refs-detached-head
 question: "A script needs to know whether it is on a branch. Which check says so?"
 options:
-  - id: a
-    text: "`git symbolic-ref -q HEAD`: it prints the branch and exits 0 when attached, and fails when HEAD holds a commit"
+  - text: "`git symbolic-ref -q HEAD`: it prints the branch and exits 0 when attached, and fails when HEAD holds a commit"
     correct: true
-  - id: b
-    text: "`git rev-parse HEAD`: it fails on a detached HEAD"
-  - id: c
-    text: "`test -f .git/HEAD`: the file only exists when a branch is checked out"
-  - id: d
-    text: "`git branch --show-current | wc -l`: it counts 1 either way"
-explanation: |
+  - text: "`git rev-parse HEAD`: it fails on a detached HEAD"
+  - text: "`test -f .git/HEAD`: the file only exists when a branch is checked out"
+  - text: "`git branch --show-current | wc -l`: it counts 1 either way"
+explain: |
   `git rev-parse HEAD` resolves to a commit in both states, so it answers nothing, and `.git/HEAD` always exists — detached merely means it holds an object name instead of `ref: refs/heads/<name>`. `git symbolic-ref` is the question itself: is HEAD symbolic? `git branch --show-current` works too, but it prints an empty line when detached, so a script must test for empty output rather than exit status.
 ```
 
@@ -559,15 +547,11 @@ explanation: |
 id: refs-transaction-rollback
 question: "A `git update-ref --stdin` transaction creates one reference and deletes another, and the delete fails. What is the state afterwards?"
 options:
-  - id: a
-    text: "Unchanged: a failed transaction rolls back every update in it, and the exit status is non-zero"
+  - text: "Unchanged: a failed transaction rolls back every update in it, and the exit status is non-zero"
     correct: true
-  - id: b
-    text: "The create applied and the delete did not, so the repository is half updated"
-  - id: c
-    text: "Both applied; Git reports the failure but does not undo the work"
-  - id: d
-    text: "Unchanged, but Git reports success because `start: ok` was printed"
-explanation: |
+  - text: "The create applied and the delete did not, so the repository is half updated"
+  - text: "Both applied; Git reports the failure but does not undo the work"
+  - text: "Unchanged, but Git reports success because `start: ok` was printed"
+explain: |
   `--stdin` is the transactional interface: Git takes every lock in the prepare stage, and if any one of them cannot be taken, nothing is written. The `ok` lines report stages, not individual updates, so a transaction that fails at `prepare` has already printed `start: ok` — read the exit status, not the last line.
 ```

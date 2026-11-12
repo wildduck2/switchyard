@@ -1,0 +1,498 @@
+id: patterns-and-structured-text-exam
+title: "[[patterns-and-structured-text]] exam: Patterns and structured text"
+intro: |
+  The practical part asks you to count the failed logins in an SSH log by the address they came from and list the users that do not exist, to turn an INI settings file into `section.key=value` lines, and to report the server errors in a JSON Lines log by path.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-re-locale-dot
+    question: '`cafe.txt` holds `café`. `grep -o ''caf.'' cafe.txt | od -c` shows the `é` as the two bytes `303 251`, but with `LC_ALL=C` in front the same command shows only `303`. Why?'
+    options:
+      - text: 'In `C.UTF-8` the dot matches one character, both bytes of `é`; under `LC_ALL=C` every byte is a character, so the dot took one byte'
+        correct: true
+      - '`LC_ALL=C` makes `grep` read the file as binary, and it cuts a line at the first byte over 127'
+      - '`od -c` shows a UTF-8 character as one byte when the locale is `C`'
+      - 'In the `C` locale `-o` prints at most four bytes of a match'
+    explain: 'A dot matches one character, and in a UTF-8 locale `é` is one character of two bytes. `LC_ALL=C` treats each byte as a character, so the dot stopped after the first byte and cut the `é` in half; `od` shows the bytes as they are in either locale.'
+
+  - id: e-re-unquoted
+    question: '`words.txt` has words with an `a` in them, yet `grep a* words.txt` prints nothing, and `echo grep a* words.txt` prints `grep access.log app.conf at.txt words.txt`. What went wrong?'
+    options:
+      - '`*` in a basic expression needs a backslash in front of it'
+      - '`grep` reads `a*` as "zero or more a", and the first line with no `a` stops the search'
+      - text: 'The shell replaced `a*` with the names of the files that start with `a`, so `grep` searched `app.conf`, `at.txt` and `words.txt` for the text `access.log`'
+        correct: true
+      - '`grep` needs `-E` before a pattern with `*` in it'
+    explain: 'The shell expands wildcards before `grep` runs: the first name became the pattern and the rest the files. In single quotes the shell changes nothing, so `grep ''a*'' words.txt` hands `grep` the pattern. With no file names starting with `a`, the unquoted form would have worked, which makes the bug come and go.'
+
+  - id: e-re-greedy-cure
+    question: 'Which command prints each tag of `<b>bold</b> and <i>it</i>` on a line of its own: `<b>`, `</b>`, `<i>` and `</i>`?'
+    options:
+      - '`echo ''<b>bold</b> and <i>it</i>'' | grep -o ''<.*>''`'
+      - text: '`echo ''<b>bold</b> and <i>it</i>'' | grep -o ''<[^>]*>''`'
+        correct: true
+      - '`echo ''<b>bold</b> and <i>it</i>'' | grep -o ''<.>''`'
+      - '`echo ''<b>bold</b> and <i>it</i>'' | grep -o ''<.*?>''`'
+    explain: 'A match is the leftmost and then the longest, so `.*` runs to the last `>` and the whole line is one match. `[^>]*` cannot pass a `>`, so each match ends at the first one. `<.>` finds only `<b>` and `<i>`, and `*?` is lazy only in `grep -P`: in a basic expression `?` is a plain character.'
+
+  - id: e-re-backref-theory
+    question: 'Meant to find a word typed twice, `grep -E ''([a-z]+) \1'' draft.txt` prints `this is is wrong`, and also `the theory holds`. Why `the theory`?'
+    options:
+      - 'Back-references do not work with `-E`, so `\1` matched any word'
+      - '`[a-z]+` matched across the space, so the group was `the theory`'
+      - '`grep -E` ignores case and spaces in a back-reference'
+      - text: 'The group matched `the`, and `\1` matched the same three letters at the start of `theory`: nothing said the word had to end there'
+        correct: true
+    explain: '`\1` matches the same text the group matched, and `the` is the start of `theory`. A word edge at each end, `\b([a-z]+) \1\b`, stops it. GNU tools allow back-references in extended expressions, and `[a-z]` has no space in it.'
+
+  - id: e-re-comments
+    kind: command
+    question: 'Print the lines of `app.conf` that are comments, a `#` after any number of spaces or tabs at the start of the line, each with its line number. Use a character class for the spaces and tabs.'
+    accept:
+      - 'grep -n ''^[[:space:]]*#'' app.conf'
+    pattern: '^grep (-n|-n -E|-E -n|-nE|-En) [''"]\^\[\[:(space|blank):\]\]\*#[''"] app\.conf$'
+    explain: '`^` anchors the match at the start, `[[:space:]]*` is any number of spaces or tabs, none included, and then comes the `#`; `-n` puts the line number in front. `^ *#` finds a comment after spaces but not one after a tab.'
+
+  - id: e-re-two-or-more
+    kind: command
+    question: 'With `grep -E`, print the lines of `bees.txt` that are an `a` and then two or more `b`, with nothing else on the line.'
+    accept:
+      - 'grep -E ''^ab{2,}$'' bees.txt'
+    pattern: '^grep (-E [''"]\^a(b\{2,\}|bb\+|bbb\*)\$[''"]|(-E -x|-x -E|-Ex|-xE) [''"]a(b\{2,\}|bb\+|bbb\*)[''"]) bees\.txt$'
+    explain: 'In an extended expression `{2,}` is a bound, two or more, and `^` and `$` hold the match to the whole line, so `abb` and `abbb` match and `ab` does not. Without `-E` the braces would need backslashes, `\{2,\}`.'
+
+  - id: e-gr-context
+    question: '`grep -n -C 1 -e WARN -e cache app.log` prints lines that begin `1-`, `2:` and `3-`, then a line `--`, then lines that begin `6-` and `7:`. What do the colon, the dash and the `--` mean?'
+    options:
+      - text: 'Lines 2 and 7 matched and the others are context; `--` separates two groups that are not next to each other in the file'
+        correct: true
+      - 'Lines 1, 3 and 6 matched and lines 2 and 7 are context; `--` stands for the lines that matched twice'
+      - 'The colon marks a line that matched both patterns and the dash one that matched only one; `--` ends the first pattern''s lines'
+      - 'The dash marks lines that `-C 1` cut short, and `--` stands for lines 4 and 5, which were empty'
+    explain: 'With `-n`, a matching line has a colon after its number and a context line a dash. Lines 4 and 5 are in neither group, so `grep` puts `--` between the group round line 2 and the group round line 7; groups that touch get no separator.'
+
+  - id: e-gr-q-status
+    question: '`app.log` has `ERROR` lines in it and `nosuch.log` does not exist. Which command exits with status 0?'
+    options:
+      - '`grep ERROR app.log nosuch.log`'
+      - '`grep -s ERROR app.log nosuch.log`'
+      - text: '`grep -q ERROR app.log nosuch.log`'
+        correct: true
+      - '`grep -c ERROR app.log nosuch.log`'
+    explain: 'An error makes the status 2 even when lines were found, and `-s` only hides the message, so its status is 2 as well. `-q` is the exception: a match answers its question, and the status is 0 despite the missing file.'
+
+  - id: e-gr-xargs-z
+    question: '`grep -rl TODO project/docs | xargs wc -l` prints `wc: project/docs/release: No such file or directory` and `wc: notes.md: No such file or directory`. Which command counts the lines of every file that matches?'
+    options:
+      - '`grep -rl TODO project/docs | xargs -n 1 wc -l`'
+      - text: '`grep -rlZ TODO project/docs | xargs -0 wc -l`'
+        correct: true
+      - '`grep -rl TODO project/docs | xargs -0 wc -l`'
+      - '`grep -rlZ TODO project/docs | xargs wc -l`'
+    explain: '`xargs` splits its input at spaces, so `release notes.md` became two names. `-Z` ends each name `grep` prints with a NUL byte and `xargs -0` splits only there, so the two go together; `-n 1` passes the same broken names one at a time.'
+
+  - id: e-gr-files-without
+    kind: command
+    question: 'Print the names of the files anywhere under `project` that do not contain `TODO`.'
+    accept:
+      - grep -r -L TODO project
+      - grep -rL TODO project
+    pattern: '^grep (-r -L|-L -r|-rL|-Lr|-R -L|-L -R|-RL|-LR) [''"]?TODO[''"]? project/?$'
+    explain: '`-r` searches every file under the directory and `-L` prints the names of the files with no match, the opposite of `-l`. `grep -r -v TODO project` would print the lines without `TODO` from every file instead.'
+
+  - id: e-gr-include
+    kind: command
+    question: 'Search only the files whose names end in `.py`, anywhere under `project`, for `TODO`.'
+    accept:
+      - 'grep -r --include=''*.py'' TODO project'
+    pattern: '^grep ((-r|-R) --include=([''"]\*\.py[''"]|\*\.py)|--include=([''"]\*\.py[''"]|\*\.py) (-r|-R)) [''"]?TODO[''"]? project/?$'
+    explain: '`--include=GLOB` keeps the search to the files whose names match the wildcard, in quotes so that the shell leaves it for `grep`. `--exclude` does the opposite, and `--exclude-dir` skips directories such as `.git`.'
+
+  - id: e-se-port-anchor
+    question: '`sed ''s/port 80/port 443/'' servers.txt` also turned the line `port 8080` into `port 44380`. Which script changes only the line that is exactly `port 80`?'
+    options:
+      - '`s/port 80/port 443/1`'
+      - '`s/port 80/port 443/g`'
+      - '`s/\<port 80/port 443/`'
+      - text: '`s/^port 80$/port 443/`'
+        correct: true
+    explain: 'A pattern matches anywhere in the line, and `port 80` is the start of `port 8080`. With `^` and `$` it has to be the whole line. The flag `1`, the first match on each line, is already the default, and `\<` only asks for a word to start at `port`.'
+
+  - id: e-se-var-slash
+    question: '`name=''a/b''; echo ''user=USER'' | sed "s/USER/$name/"` fails, and `sed` reports an unknown option to `s` at char 10. Why?'
+    options:
+      - text: 'The shell put `a/b` into the script, which became `s/USER/a/b/`: the slash in the value ended the replacement, and `b` was read as a flag'
+        correct: true
+      - 'In double quotes `sed` reads `$name` as an address, the last line, and `s` cannot follow it'
+      - '`sed` cannot use shell variables; the value has to be passed with `-v`'
+      - 'The double quotes stop `sed` from seeing the slashes of the `s` command'
+    explain: 'The shell builds the script before `sed` reads it, so a `/` in the value is one delimiter too many. Choose a delimiter the value cannot hold, as in `s|USER|$name|`. `-v` is how `awk` takes a value; `sed` has nothing like it.'
+
+  - id: e-se-n-i
+    question: '`copy.txt` holds the lines `a`, `b` and `c`. What does it hold after `sed -n -i ''/b/p'' copy.txt`?'
+    options:
+      - 'All three lines, with `b` twice'
+      - text: 'Only `b`'
+        correct: true
+      - 'All three lines unchanged, since `-n` turns `-i` off'
+      - 'Nothing: `-n` with `-i` empties the file'
+    explain: '`-i` writes whatever `sed` would have printed, and with `-n` only the `p` prints, so the file keeps only the line that matched. Without `-n` it would hold `b` twice. Run a script without `-i` first, and then with `-i.bak`.'
+
+  - id: e-se-order
+    question: '`sed ''s/server/& one/; s/one/two/'' servers.txt` prints `server two alpha` for the line `server alpha`. Why `two`?'
+    options:
+      - '`;` runs the two commands at the same time, and the later one wins'
+      - '`&` stands for the replacement of the next command'
+      - text: 'Each command works on the pattern space as the commands before it left it, so the second `s` changed the `one` the first had just written'
+        correct: true
+      - '`s` without `g` replaces the last match on the line, and `one` was the last'
+    explain: 'The commands of a script run in order on each line, and each sees the earlier ones'' changes. `&` is the whole match of its own `s`, here `server`, which is why the first command wrote `server one alpha`.'
+
+  - id: e-se-delete-comments
+    kind: command
+    question: 'With `sed`, print `servers.txt` without its comment lines, the ones that start with `#`.'
+    accept:
+      - 'sed ''/^#/d'' servers.txt'
+    pattern: '^sed ((-e )?[''"]/\^#/d[''"]|-n (-e )?[''"]/\^#/!p[''"]) servers\.txt$'
+    explain: '`/^#/` selects the lines that start with `#` and `d` deletes them, so they are not printed; the file itself does not change. `sed -n ''/^#/!p''` prints the other lines and gives the same text.'
+
+  - id: e-se-backup-edit
+    kind: command
+    question: 'Change every `old` in `app.ini` to `new` in the file itself, and keep the original as `app.ini.bak`.'
+    accept:
+      - 'sed -i.bak ''s/old/new/g'' app.ini'
+    pattern: '^sed (-i\.bak|--in-place=\.bak) (-e )?[''"]s(/old/new/|\|old\|new\||#old#new#)g[''"] app\.ini$'
+    explain: '`-i.bak` writes the output to a new file and renames it over `app.ini`, keeping the original under the name with `.bak` added. `g` changes every match on a line, not only the first. `sed ... app.ini > app.ini` would empty the file before `sed` read it.'
+
+  - id: e-sd-x-late
+    question: '`five.txt` holds the lines `one` to `five`. `sed x five.txt` prints an empty line and then `one` to `four`. Where did `five` go?'
+    options:
+      - '`x` deletes the last line, as `$d` would'
+      - 'The empty line is `five`, emptied by the swap'
+      - 'It stays in the pattern space, which `sed` does not print on the last line'
+      - text: 'Each cycle swaps the line into the hold space and prints what was there, so every line comes out a cycle late; `five` went in on the last cycle and was never printed'
+        correct: true
+    explain: 'The hold space starts empty, so the first cycle printed an empty line and kept `one`. `x` exchanges the two buffers and deletes nothing: the last line is simply left in the hold space when the input ends.'
+
+  - id: e-sd-uniq-pd
+    question: '`sed ''$!N; /^\(.*\)\n\1$/!P; D'' runs.txt` prints each run of equal lines once, as `uniq` does. What does the `D` do in it?'
+    options:
+      - 'Deletes the whole pattern space and reads the next two lines'
+      - text: 'Deletes up to the first newline and, since a line is left, starts the next cycle without reading one, so that line is compared with the one after it'
+        correct: true
+      - 'Deletes the line that matched twice and prints the other'
+      - 'Deletes the hold space, where `N` kept the line before'
+    explain: '`D` deletes the first line of the pattern space, and when something is left it starts again without reading, so `$!N` adds the next line to the one kept and the window of two slides down the file. `N` uses the pattern space, not the hold space, and `P` printed the first line only when the two differed.'
+
+  - id: e-sd-n-posix
+    question: '`sed ''N;s/\n/ /'' five.txt` prints `one two`, `three four` and `five`. With `--posix`, the `five` is missing. Why?'
+    options:
+      - text: 'On the last line `N` has no next line to read: GNU `sed` then prints the pattern space, and POSIX says to quit without printing; `$!N` works the same in both'
+        correct: true
+      - '`--posix` does not know `\n` in a pattern, so the last substitution failed'
+      - '`--posix` reads the lines in pairs from the end of the file, and the odd one out is the first'
+      - 'GNU `sed` adds an empty line to make the last pair, and `--posix` does not'
+    explain: 'The two differ only in what `N` does at the end of the input. `$!N` runs `N` on every line but the last, so the last line goes through the `s` on its own and is printed in either mode. The joined pairs show that `\n` works in both.'
+
+  - id: e-sd-r-after-d
+    question: '`sed -e ''/^# INCLUDE$/r extra.conf'' -e ''/^# INCLUDE$/d'' main.conf` deletes the marker line, and the lines of `extra.conf` still appear where it was. Why are they not deleted with it?'
+    options:
+      - '`d` runs before `r`, because each `-e` is a separate pass over the file'
+      - '`r` puts the file into the pattern space, and `d` deletes only its first line'
+      - text: '`r` queues the file to be written out at the end of the cycle, whatever happens to the line, and `d` deletes only the pattern space'
+        correct: true
+      - '`d` only marks the line, and `sed` removes it after the files are written'
+    explain: '`r FILE` does not touch the pattern space: the file goes to the output when the cycle ends, even when `d` ended it early. The `-e` scripts are one script, run in order on each line, which is how this one swaps a marker for a file.'
+
+  - id: e-sd-last-of-each
+    kind: command
+    question: 'With one `sed` command, print the last line of `five.txt` and the last line of `runs.txt`, treating each file on its own.'
+    accept:
+      - 'sed -s -n ''$p'' five.txt runs.txt'
+    pattern: '^sed ((-s -n|-n -s|-sn|-ns|--separate -n|-n --separate) ''\$p''|(-s|--separate) ''\$!d'') five\.txt runs\.txt$'
+    explain: 'Without `-s`, `sed` reads the files as one long input and `$` is only the last line of `runs.txt`. `-s` makes each file an input of its own, with its own last line; `sed -i` implies it.'
+
+  - id: e-aw-v-name
+    question: 'With `name=www-data` set in the shell, `awk "\$2 == $name { print \$1 }" procs.txt` prints nothing and no error. Why?'
+    options:
+      - '`$2` is empty inside double quotes, so no line matched'
+      - text: 'The shell put `www-data` into the program without quotes, and `awk` read it as the variable `www` minus the variable `data`, which is 0'
+        correct: true
+      - '`awk` compares a field with a shell variable only when `-F` is set'
+      - '`==` compares numbers only, and `www-data` is not a number'
+    explain: 'The program became `$2 == www-data { print $1 }`, and two unset variables subtract to 0, which no user is. `awk -v name="$name" ''$2 == name { print $1 }''` hands the value over as a string that cannot change the program.'
+
+  - id: e-aw-f-space
+    question: '`printf ''  a   b  \n'' | awk -F '' '' ''{ print NF }''` prints `2`, and with `-F ''[ ]''` it prints `8`. Why?'
+    options:
+      - '`-F '' ''` counts words and `-F ''[ ]''` counts characters'
+      - '`[ ]` is a regular expression, and a regular expression also splits at the newline'
+      - '`-F '' ''` trims the line and then splits at each single space'
+      - text: 'One space, `-F '' ''`, is the default splitting, runs of blanks with the ends trimmed; `[ ]` is one space each time, so the runs make empty fields'
+        correct: true
+    explain: 'A lone space is the special value that means "runs of spaces and tabs, ignoring the ends", so `a` and `b` are the only fields. In brackets the space is an ordinary separator, and between two separators with nothing between them there is an empty field.'
+
+  - id: e-aw-which
+    question: 'On this machine `readlink -f /usr/bin/awk` prints `/usr/bin/gawk`. What makes `awk` run gawk rather than mawk?'
+    options:
+      - text: 'Debian''s alternatives: gawk has priority 10 and mawk 5, and in automatic mode the `awk` link points at the higher one'
+        correct: true
+      - 'mawk was removed when gawk was installed'
+      - '`awk` is an alias in `~/.bashrc`, as `grep` is'
+      - 'The `PATH` lists gawk''s directory before mawk''s'
+    explain: '`update-alternatives --display awk` lists both, with `link currently points to /usr/bin/gawk`. mawk is still installed and runs as `mawk`; without gawk the link would point at mawk, as on a fresh Ubuntu.'
+
+  - id: e-aw-csv
+    question: '`people.csv` has the lines `name,city,amount`, `"Smith, Ann",Leeds,40` and `Bo,York,15`. Which command prints its second column, `city`, `Leeds` and `York`?'
+    options:
+      - '`awk -F ''","'' ''{ print $2 }'' people.csv`'
+      - '`awk -F, ''{ print $3 }'' people.csv`'
+      - text: '`awk --csv ''{ print $2 }'' people.csv`'
+        correct: true
+      - '`mawk --csv ''{ print $2 }'' people.csv`'
+    explain: '`-F,` splits at every comma, even one inside quotes, so `$2` of the Smith line is `Ann"` with a space in front, and `$3` is the city only on that line. gawk 5.3''s `--csv` reads a quoted field as one field; mawk rejects the option.'
+
+  - id: e-aw-last-field
+    kind: command
+    question: 'Print the last field of every line of `procs.txt`, however many fields the line has.'
+    accept:
+      - 'awk ''{ print $NF }'' procs.txt'
+    pattern: '^awk ''\{ ?print \$NF;? ?\}'' procs\.txt$'
+    explain: '`NF` is the number of fields on the line, so `$NF` is the field with that number, the last one, and `$(NF-1)` the one before it. In double quotes the shell would replace `$NF` before `awk` saw it.'
+
+  - id: e-aw-uids
+    kind: command
+    question: 'With `awk`, print the name of each account in `/etc/passwd` whose UID, the third field, is 1000 or more.'
+    accept:
+      - 'awk -F: ''$3 >= 1000 { print $1 }'' /etc/passwd'
+    pattern: '^awk (-F ?:|-F ?[''"]:[''"]|-v FS=:|-v FS=[''"]:[''"]) ''\$3 ?(>= ?1000|> ?999) ?\{ ?print \$1;? ?\}'' /etc/passwd$'
+    explain: '`-F:` makes the colon the separator, so `$3` is the UID and `$1` the name, and the field compares as a number because it looks like one. On this machine that prints `nobody` and `learner`; without `-F:` the whole line would be one field.'
+
+  - id: e-ap-fnr-empty
+    question: '`awk ''NR == FNR { next } { print }'' /dev/null names.txt` prints nothing, although `names.txt` has two lines. Why?'
+    options:
+      - '`/dev/null` cannot be read, so `awk` stopped'
+      - '`next` skips the rest of the files, not only the rest of the rules'
+      - '`FNR` counts across all the files, so it is never equal to `NR`'
+      - text: 'The first file was empty, so `NR == FNR` was still true on the lines of `names.txt`, and `next` skipped every one'
+        correct: true
+    explain: '`NR` counts over all the files and `FNR` starts again in each, so they are equal only while the first file is read, unless that file has no lines. When the first file may be empty, test its name: `FILENAME == "names.txt"`.'
+
+  - id: e-ap-v-backslash
+    question: '`awk -v ''s=one\ntwo'' ''BEGIN { print s }''` prints `one` and `two` on two lines, but `s=''one\ntwo'' awk ''BEGIN { print ENVIRON["s"] }''` prints `one\ntwo`. Why?'
+    options:
+      - text: '`-v` treats backslashes as escapes, as a string in the program does, and `ENVIRON` gives the value exactly as it is'
+        correct: true
+      - '`ENVIRON` reads the variable before the shell has expanded `\n`'
+      - '`-v` runs the value through `printf`, and `ENVIRON` through `echo`'
+      - 'The shell turned `\n` into a newline for `-v` but not for the environment'
+    explain: 'In single quotes the shell leaves both values as a backslash and an `n`. `awk` itself turns `\n` into a newline in a `-v` value, so a value that may hold backslashes, such as a Windows path or a regular expression, goes in through the environment.'
+
+  - id: e-ap-gsub-dot
+    question: '`awk ''BEGIN { s = "a.b.c"; gsub(".", "-", s); print s }''` prints `-----`, not `a-b-c`. Why?'
+    options:
+      - '`gsub` replaces every character when its first argument is a string'
+      - '`s` holds a string in quotes, and `gsub` cannot change one'
+      - text: 'The first argument of `gsub` is a regular expression even in double quotes, and `.` matches any character; `/\./` matches only a dot'
+        correct: true
+      - '`"-"` is read as a range, so it replaced the letters as well'
+    explain: '`gsub` treats `"."` as the pattern `.`. Write a pattern between slashes, with a backslash before a special character: `gsub(/\./, "-", s)` gives `a-b-c`. `s` is a variable, which `gsub` can change; only a quoted string as the third argument cannot be changed.'
+
+  - id: e-ap-ignorecase
+    question: '`echo ''ERROR x'' | mawk ''BEGIN { IGNORECASE = 1 } /error/''` prints nothing. Which program finds the line in every awk, gawk and mawk alike?'
+    options:
+      - '`/[Ee]rror/`'
+      - text: '`tolower($0) ~ /error/`'
+        correct: true
+      - '`toupper($0) ~ /error/`'
+      - '`-v IGNORECASE=1 ''/error/''`'
+    explain: '`IGNORECASE` is gawk''s; to mawk it is an ordinary variable, however it is set, so there is no error and no match. `tolower($0)` turns the line into small letters before the match, which works everywhere. `toupper` makes capitals, which `/error/` never matches, and `[Ee]rror` allows only the first letter in capitals.'
+
+  - id: e-ap-printf-round
+    question: '`awk ''BEGIN { printf "%d %d %.0f %.0f\n", 41.9, -41.9, 2.5, 3.5 }''` prints `41 -41 2 4`. What does that show?'
+    options:
+      - '`%d` rounds to the nearest whole number and `%.0f` rounds down'
+      - '`%d` rounds toward zero and `%.0f` rounds every half up'
+      - '`printf` shows six significant digits, so the fractions were lost'
+      - text: '`%d` cuts the fraction off, and `%.0f` rounds to the nearest whole number, to the even one when a number is exactly half way'
+        correct: true
+    explain: '`41.9` and `-41.9` lost their fractions under `%d`. `%.0f` rounds, and `2.5` and `3.5` are exactly half way, so they went to their even neighbours, 2 and 4, not both up. Six significant digits is how `print` shows a number, through `OFMT`.'
+
+  - id: e-ap-first-seen
+    kind: command
+    question: 'With `awk`, print each line of `hosts.txt` the first time it appears, in the order of the file.'
+    accept:
+      - 'awk ''!seen[$0]++'' hosts.txt'
+    pattern: '^awk ''!\(?[A-Za-z_][A-Za-z_0-9]*\[\$0\]\+\+\)?'' hosts\.txt$'
+    explain: '`seen[$0]++` gives how many times the line has been seen so far and then adds one, so `!` makes it true only the first time. Unlike `sort -u` it keeps the order of the file, and unlike `uniq` the repeats need not be next to each other.'
+
+  - id: e-jq-index-zero
+    question: '`jq -r ''.servers[] | select(.tags | index("prod")) | .name'' servers.json` prints `web1`, whose first tag is `prod`, so `index` gave 0 for it. Why did `select` keep it?'
+    options:
+      - '`index` counts from 1 in `jq`, so `prod` was at 1'
+      - text: 'In `jq` only `false` and `null` are false, so 0 is true; `index` gives `null` when the element is not there'
+        correct: true
+      - '`select` keeps every object that has a `tags` key'
+      - '`-r` turns 0 into the string `"0"`, and a string is true'
+    explain: 'A position of 0 is still a position, and `jq` counts 0, the empty string and the empty array as true. `cache1`, with no tags, got `null` and was dropped; `-r` only changes how strings are printed.'
+
+  - id: e-jq-error-path
+    question: '`jq ''.servers.name'' servers.json` fails with `Cannot index array with string "name"`. What does the filter need?'
+    options:
+      - text: '`[]` after `.servers`, as in `.servers[].name`: `.servers` is an array, and `.name` has to apply to each object in it'
+        correct: true
+      - 'Quotes round the key, as in `.servers."name"`'
+      - '`-r`, since `name` holds strings'
+      - '`.servers?.name`, which skips the objects that have no `name`'
+    explain: 'An array has positions, not keys, so `.name` cannot index it; `.[]` gives each element and the path goes on from there. A `?` only turns an error into no result, and the `at servers.json:10` in the message is where the input ended, not where the filter went wrong.'
+
+  - id: e-jq-no-i
+    question: 'Which command changes the file `servers.json` itself, setting its `region` to `eu-north`?'
+    options:
+      - '`jq -i ''.region = "eu-north"'' servers.json`'
+      - '`jq ''.region = "eu-north"'' servers.json > servers.json`'
+      - '`jq --in-place ''.region = "eu-north"'' servers.json`'
+      - text: '`jq ''.region = "eu-north"'' servers.json > servers.new && mv servers.new servers.json`'
+        correct: true
+    explain: '`jq` has no `-i` as `sed` does, and `=` changes only the copy it prints. Redirecting into the file being read empties it before `jq` reads it, so write a new file and move it over the old one.'
+
+  - id: e-jq-exit-e
+    question: '`jq -e ''.servers[] | select(.name == "web9")'' servers.json` prints nothing, as no server is called `web9`. What does `echo $?` print next?'
+    options:
+      - '`0`'
+      - '`1`'
+      - text: '`4`'
+        correct: true
+      - '`5`'
+    explain: 'With `-e` the last result decides, and there was no result at all, which is status 4. A last result of `false` or `null` gives 1, and 5 means the input was not valid JSON; without `-e`, `jq` would have exited 0.'
+
+  - id: e-jq-raw-names
+    kind: command
+    question: 'Print the name of every server in `servers.json`, one per line, as plain text without quotes.'
+    accept:
+      - 'jq -r ''.servers[].name'' servers.json'
+    pattern: '^jq (-r|--raw-output) ([''"]\.servers\[\]\.name[''"]|\.servers\[\]\.name|[''"]\.servers\[\] ?\| ?\.name[''"]) servers\.json$'
+    explain: '`.servers[]` gives each server and `.name` its name. `jq` prints a string as JSON, in double quotes; `-r` prints its text alone, which is what another command wants to read.'
+
+  - id: e-jq-compact
+    kind: command
+    question: 'Print the first server of `servers.json`, the whole object, on a single line.'
+    accept:
+      - 'jq -c ''.servers[0]'' servers.json'
+    pattern: '^jq (-c|--compact-output) [''"]?\.servers\[0\][''"]? servers\.json$'
+    explain: 'Arrays count from 0, so `.servers[0]` is the first server, and `-c` prints each result on one line instead of laid out over several, the form to send to another program or a log.'
+
+practical:
+  tasks:
+    - id: p-failed-logins
+      title: Failed logins by address
+      goal: |
+        `/home/learner/lab/exam-logins/auth.log` is a log of SSH logins. Write `failures.txt` in the same folder with a line for each address a failed password came from: the address, a space and the number of failed passwords from it, the address with the most first.
+
+        Then write `invalid.txt` beside it with the names that were tried for users that do not exist, the word after `invalid user` in the log, each name once and sorted.
+      hints:
+        - '`grep` picks the failed password lines. The address is not in the same column on all of them; count from the end of the line instead.'
+        - 'An `awk` array with the address as its key counts each one, and `sort` has options for a number in the second field and for the reverse order.'
+        - '`grep -o`, or a `sed` substitution with `-n` and `p`, can take out the word after `invalid user`.'
+      folder: /home/learner/lab/exam-logins
+      setup: |
+        [ -d /home/learner/lab/exam-logins ] || { mkdir -p /home/learner/lab/exam-logins && printf '2026-10-28 08:59:58 sshd[811]: Accepted password for ana from 10.0.0.5 port 50010 ssh2\n2026-10-28 09:00:01 sshd[812]: Failed password for ana from 10.0.0.5 port 50022 ssh2\n2026-10-28 09:00:03 sshd[813]: Failed password for invalid user admin from 203.0.113.9 port 4242 ssh2\n2026-10-28 09:00:04 sshd[813]: Failed password for invalid user admin from 203.0.113.9 port 4243 ssh2\n2026-10-28 09:00:09 sshd[815]: Failed password for root from 198.51.100.7 port 61000 ssh2\n2026-10-28 09:00:10 sshd[816]: Failed password for invalid user oracle from 203.0.113.9 port 4250 ssh2\n2026-10-28 09:00:12 sshd[817]: Accepted publickey for ben from 10.0.0.8 port 50100 ssh2\n2026-10-28 09:00:15 sshd[818]: Failed password for ana from 10.0.0.5 port 50030 ssh2\n2026-10-28 09:00:20 sshd[819]: Connection closed by 203.0.113.9 port 4251 [preauth]\n2026-10-28 09:00:21 sudo: pam_unix(sudo:auth): authentication failure; user=ben\n' > /home/learner/lab/exam-logins/auth.log; }
+      checks:
+        - name: failures.txt has each address with its failed passwords, the most first
+          run: |
+            cat /home/learner/lab/exam-logins/failures.txt
+          expect: |
+            203.0.113.9 3
+            10.0.0.5 2
+            198.51.100.7 1
+        - name: invalid.txt has each name tried for a user that does not exist, once, sorted
+          run: |
+            cat /home/learner/lab/exam-logins/invalid.txt
+          expect: |
+            admin
+            oracle
+      solution: |
+        cd ~/lab/exam-logins
+        grep 'Failed password' auth.log
+        grep 'Failed password' auth.log | awk '{ n[$(NF-3)]++ } END { for (a in n) print a, n[a] }' | sort -k 2 -n -r > failures.txt
+        sed -n 's/.*invalid user \([^ ]*\) .*/\1/p' auth.log | sort -u > invalid.txt
+        cat failures.txt invalid.txt
+
+    - id: p-flat-ini
+      title: Flatten a settings file
+      goal: |
+        `/home/learner/lab/exam-ini/app.ini` is a settings file in INI form. A line such as `[server]` starts a section, the settings under it are `key = value` lines, with or without spaces round the `=`, and lines that start with `;` or `#` are comments.
+
+        Write `flat.txt` in the same folder with a line for each setting, in the order of the file, written `section.key=value` with no spaces round the `=`, such as `server.host=web1`. Keep the spaces inside a value, leave out the comments and the empty lines, and leave `app.ini` as it is.
+      hints:
+        - 'A section line is the only kind that starts with `[`. Keep its name until the next one, in an `awk` variable or in the hold space of `sed`.'
+        - 'Skip the comments and the empty lines before you split a setting.'
+        - '`awk -F` takes a regular expression, and one can match an `=` with any spaces round it.'
+      folder: /home/learner/lab/exam-ini
+      setup: |
+        [ -d /home/learner/lab/exam-ini ] || { mkdir -p /home/learner/lab/exam-ini && printf '; app settings\n[server]\nhost = web1\nport=8080\n# old: port = 80\nname = Main site\n\n[database]\nhost = db1\nuser = app\n' > /home/learner/lab/exam-ini/app.ini; }
+      checks:
+        - name: flat.txt has every setting as section.key=value, in the order of the file
+          run: |
+            cat /home/learner/lab/exam-ini/flat.txt
+          expect: |
+            server.host=web1
+            server.port=8080
+            server.name=Main site
+            database.host=db1
+            database.user=app
+        - name: app.ini is unchanged
+          run: |
+            cd /home/learner/lab/exam-ini && test -e flat.txt && cat app.ini
+          expect: |
+            ; app settings
+            [server]
+            host = web1
+            port=8080
+            # old: port = 80
+            name = Main site
+
+            [database]
+            host = db1
+            user = app
+      solution: |
+        cd ~/lab/exam-ini
+        cat app.ini
+        awk -F ' *= *' '/^\[/ { s = substr($0, 2, length($0) - 2); next } /^[;#]/ || NF == 0 { next } { print s "." $1 "=" $2 }' app.ini > flat.txt
+        cat flat.txt
+
+    - id: p-server-errors
+      title: Server errors by path
+      goal: |
+        `/home/learner/lab/exam-requests/requests.log` is a web server's log in JSON Lines: one JSON object for each request, with its `path`, its HTTP `status` and the time it took in milliseconds, `ms`.
+
+        Write `errors.txt` in the same folder with a line for each path that answered with a server error, a status of 500 or more: the path, the number of those errors and their average time in milliseconds with one digit after the point, separated by single spaces and sorted by path, such as `/api/x 2 150.5`.
+      hints:
+        - '`jq` can keep the objects whose `status` is 500 or more and turn each one into a line of text.'
+        - '`awk` arrays can count the errors of each path and total their times, and `printf` decides how many digits come after the point.'
+        - 'Sort by path at the end.'
+      folder: /home/learner/lab/exam-requests
+      setup: |
+        [ -d /home/learner/lab/exam-requests ] || { mkdir -p /home/learner/lab/exam-requests && printf '{"time":"09:00:01","path":"/api/users","status":200,"ms":35}\n{"time":"09:00:02","path":"/api/orders","status":500,"ms":1200}\n{"time":"09:00:03","path":"/api/users","status":503,"ms":3000}\n{"time":"09:00:04","path":"/login","status":404,"ms":12}\n{"time":"09:00:05","path":"/api/orders","status":502,"ms":800}\n{"time":"09:00:06","path":"/api/orders","status":200,"ms":90}\n{"time":"09:00:07","path":"/api/orders","status":500,"ms":1001}\n{"time":"09:00:08","path":"/health","status":200,"ms":2}\n{"time":"09:00:09","path":"/api/cart","status":504,"ms":5000}\n' > /home/learner/lab/exam-requests/requests.log; }
+      checks:
+        - name: errors.txt has each path with server errors and how many, sorted by path
+          run: |
+            cut -d ' ' -f 1,2 /home/learner/lab/exam-requests/errors.txt
+          expect: |
+            /api/cart 1
+            /api/orders 3
+            /api/users 1
+        - name: each line ends with the average time, one digit after the point
+          run: |
+            cat /home/learner/lab/exam-requests/errors.txt
+          expect: |
+            /api/cart 1 5000.0
+            /api/orders 3 1000.3
+            /api/users 1 3000.0
+      solution: |
+        cd ~/lab/exam-requests
+        jq -c 'select(.status >= 500)' requests.log
+        jq -r 'select(.status >= 500) | [.path, .ms] | @tsv' requests.log | awk -F '\t' '{ n[$1]++; t[$1] += $2 } END { for (p in n) printf "%s %d %.1f\n", p, n[p], t[p] / n[p] }' | sort > errors.txt
+        cat errors.txt

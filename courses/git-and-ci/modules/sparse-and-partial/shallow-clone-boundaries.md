@@ -514,16 +514,12 @@ solution: |
 id: shallow-silent-answer
 question: "In a clone made with `--depth=1`, which of these is the dangerous answer?"
 options:
-  - id: a
-    text: "`git show HEAD~1` fails with an unknown revision"
-  - id: b
-    text: "`git describe --tags` fails because no tag is in the history"
-  - id: c
-    text: "`git log --since=2026-09-01` prints one commit and exits zero"
+  - text: "`git show HEAD~1` fails with an unknown revision"
+  - text: "`git describe --tags` fails because no tag is in the history"
+  - text: "`git log --since=2026-09-01` prints one commit and exits zero"
     correct: true
-  - id: d
-    text: "`git log --oneline --decorate` marks the tip as grafted"
-explanation: |
+  - text: "`git log --oneline --decorate` marks the tip as grafted"
+explain: |
   The first two fail loudly and the last one tells you the truth. The third answers a question about eleven days with one commit, says nothing about the boundary and exits successfully — which is exactly what a script checks. Counting commits, listing contributors, finding when a line changed: all of them come back confidently wrong from a shallow clone.
 ```
 
@@ -531,16 +527,12 @@ explanation: |
 id: shallow-depth-merge
 question: "A repository's fourth commit back from the tip is a merge. What does `--depth=4` fetch?"
 options:
-  - id: a
-    text: "Four commits, with the merge as a graft point and neither of its parents fetched"
+  - text: "Four commits, with the merge as a graft point and neither of its parents fetched"
     correct: true
-  - id: b
-    text: "Five commits, because a merge counts as two"
-  - id: c
-    text: "Four commits on the first-parent line, and the whole side branch"
-  - id: d
-    text: "It fails, because a merge cannot be a boundary"
-explanation: |
+  - text: "Five commits, because a merge counts as two"
+  - text: "Four commits on the first-parent line, and the whole side branch"
+  - text: "It fails, because a merge cannot be a boundary"
+explain: |
   Depth counts commits from the tip along every parent, and when the count runs out at a merge both of its parents are cut. The merge becomes a root as far as this clone is concerned, and the shallow file holds one id rather than two. Deepening from there extends both lines at once.
 ```
 
@@ -548,16 +540,12 @@ explanation: |
 id: shallow-unshallow-branches
 question: "After `git fetch --unshallow`, `origin/nightwork` still does not exist. Why?"
 options:
-  - id: a
-    text: "The branch was deleted on the server"
-  - id: b
-    text: "`--depth` implied `--single-branch`, and unshallowing restores history, not the refspec"
+  - text: "The branch was deleted on the server"
+  - text: "`--depth` implied `--single-branch`, and unshallowing restores history, not the refspec"
     correct: true
-  - id: c
-    text: "Unshallowing only fetches the branch that HEAD is on"
-  - id: d
-    text: "The branch is below the old shallow boundary"
-explanation: |
+  - text: "Unshallowing only fetches the branch that HEAD is on"
+  - text: "The branch is below the old shallow boundary"
+explain: |
   Two defaults travelled together at clone time and only one of them was undone. `remote.origin.fetch` still names a single branch, so every fetch — unshallowing or not — asks for that branch alone. `git remote set-branches origin "*"` widens it, and the next fetch brings the rest.
 ```
 
@@ -565,15 +553,11 @@ explanation: |
 id: shallow-push-refused
 question: "A push from a shallow clone to its own origin succeeds; the same push to a brand-new empty repository is rejected with `shallow update not allowed`. What is the difference?"
 options:
-  - id: a
-    text: "The new repository has no branch to push onto yet"
-  - id: b
-    text: "The origin allows shallow pushes in its configuration and the new one does not"
-  - id: c
-    text: "The origin already holds every commit below the boundary; the new one would be left with a commit whose parents do not exist"
+  - text: "The new repository has no branch to push onto yet"
+  - text: "The origin allows shallow pushes in its configuration and the new one does not"
+  - text: "The origin already holds every commit below the boundary; the new one would be left with a commit whose parents do not exist"
     correct: true
-  - id: d
-    text: "Pushing requires the full history, and the first push only worked because nothing had changed"
-explanation: |
+  - text: "Pushing requires the full history, and the first push only worked because nothing had changed"
+explain: |
   A push sends what the receiving end does not have. Against the original server that is one commit joined to history it already holds. Against an empty repository it is a commit whose parents are nowhere, which is a broken repository, so the receiving end refuses. The fix is on the history's side, not on a flag: unshallow first, or push somewhere that already has the ancestry.
 ```

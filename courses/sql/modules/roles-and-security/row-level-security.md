@@ -1334,7 +1334,7 @@ question: A table has row-level security enabled and no policies. A role that ho
 options:
   - text: It returns zero, with no error and nothing to say that any row was hidden
     correct: true
-    explain: With the feature enabled and no policy, no row can satisfy any expression, so every row is filtered out. A select is not refused, it simply returns nothing, which is why this state looks like an empty table.
+    why: With the feature enabled and no policy, no row can satisfy any expression, so every row is filtered out. A select is not refused, it simply returns nothing, which is why this state looks like an empty table.
   - text: It returns every row, because policies only take effect once one exists
     why: Enabling the feature is what turns on the filtering. With no policy the default is to deny, not to allow.
   - text: It raises permission denied for the table
@@ -1349,7 +1349,7 @@ question: Which expression does an insert policy need, and what does a failure o
 options:
   - text: WITH CHECK, and a failure is an error
     correct: true
-    explain: An insert has no existing row to filter and does have a new row to approve, so it is checked by WITH CHECK. There is nothing to silently skip, so the refusal is an error naming the table.
+    why: An insert has no existing row to filter and does have a new row to approve, so it is checked by WITH CHECK. There is nothing to silently skip, so the refusal is an error naming the table.
   - text: USING, and a failure is zero rows inserted
     why: USING filters existing rows. An insert has none to filter, and an insert that inserted nothing silently would be worse than an error.
   - text: Both, because every write needs both
@@ -1364,7 +1364,7 @@ question: A table has one permissive policy admitting a role's own rows. Somebod
 options:
   - text: The union of the two, because permissive policies are OR'd together
     correct: true
-    explain: Every permissive policy that applies to the statement is OR'd, so adding one can only widen what a role reads. A rule that must hold whatever else is added has to be a restrictive policy, which is AND'd instead.
+    why: Every permissive policy that applies to the statement is OR'd, so adding one can only widen what a role reads. A rule that must hold whatever else is added has to be a restrictive policy, which is AND'd instead.
   - text: Only its own rows, because the first policy still applies
     why: Both apply. The first policy is not a limit on the second.
   - text: Nothing, because the two expressions conflict
@@ -1379,7 +1379,7 @@ question: A role has a policy that admits a row but its select privilege on the 
 options:
   - text: An error naming the table, because the privilege is checked before the policy is applied
     correct: true
-    explain: The two mechanisms stack in order. A statement that fails the privilege check never reaches the rewriting step, so the result is the ordinary permission denied message and the policy is irrelevant.
+    why: The two mechanisms stack in order. A statement that fails the privilege check never reaches the rewriting step, so the result is the ordinary permission denied message and the policy is irrelevant.
   - text: The rows the policy admits, because a policy grants access to them
     why: A policy never grants anything. It can only narrow what a privilege already allows.
   - text: Zero rows, like any other policy failure
@@ -1394,7 +1394,7 @@ question: An insert passes the insert policy's WITH CHECK but the row it writes 
 options:
   - text: It fails with the row-level security error, because returning a row means reading it
     correct: true
-    explain: RETURNING is a read of the row just written, so the select policy applies to it. The error text is the same sentence a WITH CHECK failure produces, which makes this one hard to recognise.
+    why: RETURNING is a read of the row just written, so the select policy applies to it. The error text is the same sentence a WITH CHECK failure produces, which makes this one hard to recognise.
   - text: It succeeds and returns the row, because the write was allowed
     why: The write was allowed. Reading the result is a separate thing and is subject to the select policy.
   - text: It succeeds and returns no rows
@@ -1409,7 +1409,7 @@ question: A role holds select and truncate on a table whose policy admits none o
 options:
   - text: It reads nothing and can still empty the table, because truncate is not rewritten with the policy
     correct: true
-    explain: Truncate is not a row operation. It is checked against the truncate privilege and nothing else, so a role that cannot see a single row can remove all of them. A role that must not read a table must not hold truncate on it.
+    why: Truncate is not a row operation. It is checked against the truncate privilege and nothing else, so a role that cannot see a single row can remove all of them. A role that must not read a table must not hold truncate on it.
   - text: Nothing at all, because the policy applies to every statement against the table
     why: It applies to the statements that work on rows. Truncate does not.
   - text: It reads nothing and a truncate reports zero rows removed
@@ -1424,7 +1424,7 @@ question: An application connects as the role that owns the table. Policies are 
 options:
   - text: Every row, until the table is forced, because a table's owner is not subject to its policies
     correct: true
-    explain: The owner is exempt by default on the assumption that the owner is the one deciding the rules. Forcing the table is the statement that makes the owner subject to them too, and it is what any arrangement whose application connects as the owner needs.
+    why: The owner is exempt by default on the assumption that the owner is the one deciding the rules. Forcing the table is the statement that makes the owner subject to them too, and it is what any arrangement whose application connects as the owner needs.
   - text: Only the rows its policies admit, like any other role
     why: That is true for every role except the owner, a role with the bypass attribute, and a superuser.
   - text: Nothing, because the owner has no policy naming it
@@ -1439,7 +1439,7 @@ question: What does setting row_security to off do for a role that is not exempt
 options:
   - text: It makes the next statement that would be filtered raise an error instead
     correct: true
-    explain: The setting is a request to be told rather than a way to switch policies off. A role that is already exempt gets its rows, and a role that is not gets an error saying the query would be affected, which is what a backup wants rather than a quietly filtered copy.
+    why: The setting is a request to be told rather than a way to switch policies off. A role that is already exempt gets its rows, and a role that is not gets an error saying the query would be affected, which is what a backup wants rather than a quietly filtered copy.
   - text: It turns the policies off for that session
     why: No session setting can do that. Only the table's own switch and exemption do.
   - text: Nothing at all, because the setting is superuser-only
@@ -1454,7 +1454,7 @@ question: In MySQL, a definer view filters a table with a WHERE clause comparing
 options:
   - text: The same rows, because in a definer view that function returns the definer rather than the reader
     correct: true
-    explain: The view runs with the definer's privileges, and that function names the privilege-holding account, which is the definer. Filtering per reader needs the other function, the one that names the account that actually connected, which a definer view does not change.
+    why: The view runs with the definer's privileges, and that function names the privilege-holding account, which is the definer. Filtering per reader needs the other function, the one that names the account that actually connected, which a definer view does not change.
   - text: Its own rows, because the function names the connected account
     why: That is the other function. This one returns the definer inside a definer view, which makes the filter the same for everybody.
   - text: Nothing, because the function is not allowed in a view definition
@@ -1466,7 +1466,6 @@ options:
 id: rls-tenants
 title: One table and two tenants
 folder: /home/learner/lab/rls-tenants
-timeout: 300
 setup: |
   d=/home/learner/lab/rls-tenants
   mkdir -p "$d"
@@ -1533,7 +1532,6 @@ checks:
 id: rls-writes
 title: The two expressions and the three outcomes
 folder: /home/learner/lab/rls-writes
-timeout: 300
 setup: |
   d=/home/learner/lab/rls-writes
   mkdir -p "$d"
@@ -1601,7 +1599,6 @@ checks:
 id: rls-exempt
 title: The roles a policy does not apply to
 folder: /home/learner/lab/rls-exempt
-timeout: 300
 setup: |
   d=/home/learner/lab/rls-exempt
   mkdir -p "$d"

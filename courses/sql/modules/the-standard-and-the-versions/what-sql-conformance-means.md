@@ -184,7 +184,7 @@ question: "What is SQL, and how does a database report how much of it it has?"
 options:
   - text: "SQL is an ISO standard (ISO/IEC 9075); PostgreSQL reports its conformance in `information_schema.sql_features`, one row per feature with YES or NO."
     correct: true
-    explain: "The standard defines identified features; the view publishes which PostgreSQL implements, so you can query the conformance appendix instead of guessing."
+    why: "The standard defines identified features; the view publishes which PostgreSQL implements, so you can query the conformance appendix instead of guessing."
   - text: "SQL is defined by whichever database is most popular, and there is no formal list of features."
     why: "SQL is a formal ISO standard with identified features; `sql_features` lists them with a YES or NO per feature."
   - text: "SQL is a PostgreSQL feature, and other databases copy it."
@@ -199,7 +199,7 @@ question: "What distinguishes a Core feature from an optional one in the standar
 options:
   - text: "Core features are mandatory for any conforming database and their ids begin with E; optional packages use F, S, T and other letters."
     correct: true
-    explain: "The id encodes the category: Core is the floor every database must meet, and the rest are optional packages a database chooses to implement."
+    why: "The id encodes the category: Core is the floor every database must meet, and the rest are optional packages a database chooses to implement."
   - text: "Core features are the ones PostgreSQL wrote; optional ones come from other vendors."
     why: "Core and optional are defined by the standard, not by any vendor; the id says which category a feature is in."
   - text: "Core features are faster; optional ones are slow."
@@ -214,7 +214,7 @@ question: "How much of the standard does PostgreSQL implement?"
 options:
   - text: "The great majority -- most features are marked supported, including joins, schema definition, MERGE and OLAP operations."
     correct: true
-    explain: "The YES rows are the larger share, and the common path is covered, which is why most SQL you write is portable without special effort."
+    why: "The YES rows are the larger share, and the common path is covered, which is why most SQL you write is portable without special effort."
   - text: "Only the Core and nothing optional."
     why: "PostgreSQL implements Core plus a large number of optional features; the supported count is far more than Core alone."
   - text: "Every feature in every revision of the standard."
@@ -229,7 +229,7 @@ question: "Why are the standard `BINARY` and `VARBINARY` types marked NO in Post
 options:
   - text: "PostgreSQL offers `bytea` as its own binary type, so it never implemented the standard spelling."
     correct: true
-    explain: "The omission is deliberate: an equivalent of PostgreSQL's own already exists, so the standard types were not added. The appendix records the decision."
+    why: "The omission is deliberate: an equivalent of PostgreSQL's own already exists, so the standard types were not added. The appendix records the decision."
   - text: "Binary data cannot be stored in PostgreSQL at all."
     why: "PostgreSQL stores binary data in `bytea`; it is the standard `BINARY`/`VARBINARY` spelling that is absent, not the capability."
   - text: "The feature is too new for the current version."
@@ -244,7 +244,7 @@ question: "What does it mean that `FETCH FIRST n ROWS ONLY` is a supported stand
 options:
   - text: "It runs verbatim in PostgreSQL and in any other conforming database, so a query written that way is portable."
     correct: true
-    explain: "A YES feature behaves as the standard describes, so the same text runs on more than one engine -- the point of writing to the standard."
+    why: "A YES feature behaves as the standard describes, so the same text runs on more than one engine -- the point of writing to the standard."
   - text: "It runs only in PostgreSQL and nowhere else."
     why: "Being a standard feature is exactly what makes it portable; it is not PostgreSQL-specific."
   - text: "It is faster than other ways to limit rows."
@@ -259,7 +259,7 @@ question: "`LIMIT 2` and `FETCH FIRST 2 ROWS ONLY` return the same rows here. Wh
 options:
   - text: "`FETCH FIRST` is standard SQL and portable; `LIMIT` is a PostgreSQL extension that does the same thing but is not standard."
     correct: true
-    explain: "Extensions trade portability for convenience; prefer the standard spelling in SQL you may move, and the extension where you will not."
+    why: "Extensions trade portability for convenience; prefer the standard spelling in SQL you may move, and the extension where you will not."
   - text: "`LIMIT` is standard and `FETCH FIRST` is the PostgreSQL extension."
     why: "It is the reverse: `FETCH FIRST ... ROWS ONLY` is the standard spelling, and `LIMIT` is PostgreSQL's non-standard one."
   - text: "They return the same rows by coincidence and are unrelated."
@@ -274,7 +274,7 @@ question: "A `CREATE TABLE` with a `BINARY(4)` column fails with `type \"binary\
 options:
   - text: "Use the substitute PostgreSQL provides -- `bytea` -- because `BINARY` is an omitted feature (T021 is NO), not a typo."
     correct: true
-    explain: "The error is the appendix made concrete: the type was never implemented, so the fix is the database's own binary type, not retrying the standard name."
+    why: "The error is the appendix made concrete: the type was never implemented, so the fix is the database's own binary type, not retrying the standard name."
   - text: "Install an extension that adds the `BINARY` type."
     why: "PostgreSQL's binary type is the built-in `bytea`; the standard `BINARY` spelling is simply not provided, and `bytea` is the intended substitute."
   - text: "Quote the type name so the parser accepts it."
@@ -289,7 +289,7 @@ question: "Why does this lesson say its conformance counts are tied to the serve
 options:
   - text: "A newer PostgreSQL implements more of the standard, so a feature that is NO today can be YES after an upgrade; the list describes one version."
     correct: true
-    explain: "Conformance grows across releases, so you check the appendix for the version you actually run rather than memorizing a number."
+    why: "Conformance grows across releases, so you check the appendix for the version you actually run rather than memorizing a number."
   - text: "The counts change at random between runs on the same server."
     why: "On one server the counts are stable; they differ between versions, which is why they are version-specific, not random."
   - text: "The counts depend on how much data is in the database."
@@ -304,7 +304,7 @@ question: "What is `information_schema.sql_sizing`, and what happens to an ident
 options:
   - text: "It is the standard's view of implementation limits; an over-long identifier is truncated to 63 characters with a warning, not rejected."
     correct: true
-    explain: "PostgreSQL fills the view with its own limits and, rather than error, keeps the first 63 characters of a too-long name and warns."
+    why: "PostgreSQL fills the view with its own limits and, rather than error, keeps the first 63 characters of a too-long name and warns."
   - text: "It is a list of the largest tables; a long identifier raises an error."
     why: "`sql_sizing` reports implementation limits like the identifier length, and an over-long name is truncated, not an error."
   - text: "It configures the limits; raising a value there lengthens identifiers."
@@ -325,7 +325,6 @@ The conformance list describes one version: a newer PostgreSQL supports more, so
 id: cf-t1
 title: "Reading the conformance appendix"
 folder: /home/learner/lab/cf-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/cf-t1
@@ -431,7 +430,6 @@ checks:
 id: cf-t2
 title: "Standard, extended, omitted"
 folder: /home/learner/lab/cf-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/cf-t2
@@ -528,7 +526,6 @@ checks:
 id: cf-t3
 title: "Granularity, sizing, version, and the rule"
 folder: /home/learner/lab/cf-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/cf-t3

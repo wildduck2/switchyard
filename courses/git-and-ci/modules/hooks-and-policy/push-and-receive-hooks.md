@@ -307,80 +307,60 @@ One branch on the server, six commits of history, and four hooks that saw every 
 id: push-which-end
 question: "Which of the five hooks in this lesson runs on the machine doing the pushing?"
 options:
-  - id: a
-    text: "`pre-receive`"
-  - id: b
-    text: "`pre-push`"
+  - text: "`pre-receive`"
+  - text: "`pre-push`"
     correct: true
-  - id: c
-    text: "`update`"
-  - id: d
-    text: "`post-update`"
-explanation: "`pre-push` is the only client-side hook of the five, and it is the only one `--no-verify` can skip. `pre-receive`, `update`, `post-receive` and `post-update` all run where the push lands, in the receiving repository's own hooks folder."
+  - text: "`update`"
+  - text: "`post-update`"
+explain: "`pre-push` is the only client-side hook of the five, and it is the only one `--no-verify` can skip. `pre-receive`, `update`, `post-receive` and `post-update` all run where the push lands, in the receiving repository's own hooks folder."
 ```
 
 ```quiz
 id: push-per-ref
 question: "A push updates two branches. How many times does `update` run?"
 options:
-  - id: a
-    text: "Once, with both refs on standard input"
-  - id: b
-    text: "Twice, once per ref"
+  - text: "Once, with both refs on standard input"
+  - text: "Twice, once per ref"
     correct: true
-  - id: c
-    text: "Once, with both refs as arguments"
-  - id: d
-    text: "It depends on whether the refs are new"
-explanation: "`update` is the per-ref hook: one run for each ref, with the ref name, the old object name and the new one as its three arguments. `pre-receive` and `post-receive` run once each for the whole push and read their refs from standard input."
+  - text: "Once, with both refs as arguments"
+  - text: "It depends on whether the refs are new"
+explain: "`update` is the per-ref hook: one run for each ref, with the ref name, the old object name and the new one as its three arguments. `pre-receive` and `post-receive` run once each for the whole push and read their refs from standard input."
 ```
 
 ```quiz
 id: push-quarantine
 question: "What is in the directory named by `GIT_QUARANTINE_PATH` while `pre-receive` runs?"
 options:
-  - id: a
-    text: "A backup of the refs as they were before the push"
-  - id: b
-    text: "The objects that arrived with this push, not yet part of the repository"
+  - text: "A backup of the refs as they were before the push"
+  - text: "The objects that arrived with this push, not yet part of the repository"
     correct: true
-  - id: c
-    text: "The hook's own temporary files"
-  - id: d
-    text: "The pack files the server is about to send back"
-explanation: "Incoming objects are written to a temporary object directory and migrated into the repository only if the push is accepted, so a refused push leaves nothing behind. A push that only deletes a ref brings no objects, and the variable is not set at all."
+  - text: "The hook's own temporary files"
+  - text: "The pack files the server is about to send back"
+explain: "Incoming objects are written to a temporary object directory and migrated into the repository only if the push is accepted, so a refused push leaves nothing behind. A push that only deletes a ref brings no objects, and the variable is not set at all."
 ```
 
 ```quiz
 id: push-refusal-scope
 question: "A `pre-receive` hook exits non-zero on a push of three branches. What happens?"
 options:
-  - id: a
-    text: "The first branch is rejected and the other two land"
-  - id: b
-    text: "All three are rejected and `update` never runs"
+  - text: "The first branch is rejected and the other two land"
+  - text: "All three are rejected and `update` never runs"
     correct: true
-  - id: c
-    text: "All three land and the error is only advisory"
-  - id: d
-    text: "`update` runs anyway and decides each ref itself"
-explanation: "`pre-receive` is consulted once for the whole push, before any ref moves. A non-zero exit ends the push there: no `update`, no `post-receive`, no `post-update`, and nothing written. Per-ref decisions belong in `update` instead."
+  - text: "All three land and the error is only advisory"
+  - text: "`update` runs anyway and decides each ref itself"
+explain: "`pre-receive` is consulted once for the whole push, before any ref moves. A non-zero exit ends the push there: no `update`, no `post-receive`, no `post-update`, and nothing written. Per-ref decisions belong in `update` instead."
 ```
 
 ```quiz
 id: push-options
 question: "Why does `git push --push-option=ticket-42` fail with `the receiving end does not support push options`?"
 options:
-  - id: a
-    text: "The option name is not one Git knows"
-  - id: b
-    text: "The receiving repository has not set `receive.advertisePushOptions`"
+  - text: "The option name is not one Git knows"
+  - text: "The receiving repository has not set `receive.advertisePushOptions`"
     correct: true
-  - id: c
-    text: "Push options only work over SSH"
-  - id: d
-    text: "A `pre-receive` hook must exist before options can be sent"
-explanation: "A server advertises whether it accepts push options, and Git will not send what has not been advertised. Setting `receive.advertisePushOptions` to true on the receiving repository turns the advertisement on, after which the hooks see `GIT_PUSH_OPTION_COUNT` and one variable per option."
+  - text: "Push options only work over SSH"
+  - text: "A `pre-receive` hook must exist before options can be sent"
+explain: "A server advertises whether it accepts push options, and Git will not send what has not been advertised. Setting `receive.advertisePushOptions` to true on the receiving repository turns the advertisement on, after which the hooks see `GIT_PUSH_OPTION_COUNT` and one variable per option."
 ```
 
 ## Practice

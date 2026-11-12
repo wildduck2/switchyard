@@ -1373,7 +1373,7 @@ question: A full run printed two hundred and thirty one `ok` lines, two hundred 
 options:
   - text: Whether that test ran concurrently with others in a parallel group, or alone
     correct: true
-    explain: The schedule's twenty eight `test:` lines are nineteen lines naming several tests and nine naming one. A line with several names becomes a parallel group, and every test in it gets a `+`; a line with one name runs by itself and gets a `-`. Nineteen plus nine is twenty eight, and two hundred and twenty two plus nine is two hundred and thirty one.
+    why: The schedule's twenty eight `test:` lines are nineteen lines naming several tests and nine naming one. A line with several names becomes a parallel group, and every test in it gets a `+`; a line with one name runs by itself and gets a `-`. Nineteen plus nine is twenty eight, and two hundred and twenty two plus nine is two hundred and thirty one.
   - text: Whether the test passed on the first expected file or on a variant
     why: A variant match is invisible in the summary line. The only place an alternative expected file shows up is the header of a diff, and only when nothing matched at all.
   - text: Whether the test is in the schedule or was named with `EXTRA_TESTS`
@@ -1387,7 +1387,7 @@ question: Running `make check-tests TESTS=int4` failed, and the diff showed the 
 options:
   - text: The tests are ordered and depend on one another, and `int4` needs the tables that `test_setup` creates
     correct: true
-    explain: The diff even includes the test file's own comment - `int4_tbl was already created and filled in test_setup.sql`. The suite is one sequence against one database, not a set of independent cases, so naming a subset means naming everything that subset relies on. `TESTS="test_setup int4"` passes.
+    why: The diff even includes the test file's own comment - `int4_tbl was already created and filled in test_setup.sql`. The suite is one sequence against one database, not a set of independent cases, so naming a subset means naming everything that subset relies on. `TESTS="test_setup int4"` passes.
   - text: The temporary instance was not created, so there was no server to run against
     why: There was a server - the output names the port it was listening on. The failure is a missing table, which only a running server can report.
   - text: The `int4` test needs a variant expected file that this platform does not have
@@ -1401,7 +1401,7 @@ question: A new `sql/labtest.sql` was added with no expected file, and the run p
 options:
   - text: As the harness being unable to run the comparison at all, which is not the same as a test failing
     correct: true
-    explain: pg_regress ran the test and wrote `results/labtest.out`, then had nothing to compare it against. It bails rather than reporting `not ok`, because a missing expected file is a broken test, not a wrong answer. The result file it left behind is what you copy into `expected/` to accept the output.
+    why: pg_regress ran the test and wrote `results/labtest.out`, then had nothing to compare it against. It bails rather than reporting `not ok`, because a missing expected file is a broken test, not a wrong answer. The result file it left behind is what you copy into `expected/` to accept the output.
   - text: As a test failure, the same as any other `not ok` line
     why: No `not ok` line was printed and no diff was written. A failure gives you a count and a diffs file - this gives you neither.
   - text: As the test file itself being malformed, since pg_regress parses it before running
@@ -1415,7 +1415,7 @@ question: The suite holds two hundred and thirty three `sql` files and two hundr
 options:
   - text: Alternative correct answers for the same test, for differences a build or a locale legitimately produces
     correct: true
-    explain: The suite compares output as text, so every legitimate difference has to be written down in advance. `password_1.out` is for an OpenSSL with no MD5 and `password_2.out` for one in FIPS mode, `char_1.out` is for a locale that sorts differently, and `select_having_1.out` and `_2.out` are for two other row orders. The manual devotes eight subsections to the kinds of difference that are not bugs.
+    why: The suite compares output as text, so every legitimate difference has to be written down in advance. `password_1.out` is for an OpenSSL with no MD5 and `password_2.out` for one in FIPS mode, `char_1.out` is for a locale that sorts differently, and `select_having_1.out` and `_2.out` are for two other row orders. The manual devotes eight subsections to the kinds of difference that are not bugs.
   - text: Older copies of the expected output, kept so a test can be run against a previous release
     why: Nothing in the suite selects by version. All of them are tried against the current run, and any exact match passes.
   - text: The expected output for the test when it runs inside a parallel group rather than alone
@@ -1429,7 +1429,7 @@ question: With both `expected/labtest.out` and `expected/labtest_1.out` wrong - 
 options:
   - text: The shortest plain diff, measured in lines, because the code keeps the best match as it tries each file
     correct: true
-    explain: The `results_differ` function diffs the result against the main expected file, then against `_0` through `_9`, returning at once on any exact match. When none matches it keeps `best_line_count` and `best_expect_file`, and only then runs the diff again with `-U3` to write the file you read. So the diff you are shown is against whichever expected file was closest, which is the most useful one to look at.
+    why: The `results_differ` function diffs the result against the main expected file, then against `_0` through `_9`, returning at once on any exact match. When none matches it keeps `best_line_count` and `best_expect_file`, and only then runs the diff again with `-U3` to write the file you read. So the diff you are shown is against whichever expected file was closest, which is the most useful one to look at.
   - text: The highest numbered variant present, since later variants are more specific
     why: The numbers carry no priority. A `_1` that was further away than the main file would not have been reported.
   - text: The variant whose name matched the platform through `resultmap`
@@ -1443,7 +1443,7 @@ question: Every temporary instance in this lesson listened on port 65318, run af
 options:
   - text: So that two different major versions testing at once cannot collide, while the same version is deterministic
     correct: true
-    explain: The line is `port = 0xC000 | (PG_VERSION_NUM & 0x3FFF)`, which for 180006 gives 65318. Every 18.x tree gets that port and an 17.x tree gets a different one, so two checkouts can run their suites side by side. On Unix the private socket directory already prevents interference - the comment says the derived port is there for systems without one.
+    why: The line is `port = 0xC000 | (PG_VERSION_NUM & 0x3FFF)`, which for 180006 gives 65318. Every 18.x tree gets that port and an 17.x tree gets a different one, so two checkouts can run their suites side by side. On Unix the private socket directory already prevents interference - the comment says the derived port is there for systems without one.
   - text: So that a developer can connect to the test instance at a port they can memorise
     why: The instance is gone before you could connect - it is removed as soon as the run passes.
   - text: Because 65318 is the only port above the privileged range that initdb will accept
@@ -1457,7 +1457,7 @@ question: After a green `make check` the `results` directory held two hundred an
 options:
   - text: Deliberate - the code removes the temporary instance when nothing failed, and leaves it for investigation when something did
     correct: true
-    explain: The comment in `pg_regress.c` says it plainly - remove the temp instance immediately to conserve disk space if there were no errors, and leave it in place for possible manual investigation if there were. So a red run leaves you a cluster you can start and query, and a green run leaves a few hundred kilobytes of result files instead of a few hundred megabytes of data directory.
+    why: The comment in `pg_regress.c` says it plainly - remove the temp instance immediately to conserve disk space if there were no errors, and leave it in place for possible manual investigation if there were. So a red run leaves you a cluster you can start and query, and a green run leaves a few hundred kilobytes of result files instead of a few hundred megabytes of data directory.
   - text: An accident of the parallel groups, which delete the instance when they finish in a particular order
     why: The groups do not touch the instance. The removal happens once, after the whole schedule, under one condition.
   - text: The failing run never created an instance, so there was nothing to remove
@@ -1471,7 +1471,7 @@ question: A `make check` run printed `# using temp instance on port 65318`, whil
 options:
   - text: One builds a throwaway cluster of its own, the other runs against a server you already have
     correct: true
-    explain: The `check` target installs the tree into `tmp_install`, initialises a cluster in `tmp_check`, starts it, runs the tests and throws it away. `installcheck` assumes an installed server is running and reachable through `PGHOST` and `PGPORT`, creates a `regression` database on it and leaves it there. The second tests the thing you actually installed - and is why you never point it at a server whose data matters.
+    why: The `check` target installs the tree into `tmp_install`, initialises a cluster in `tmp_check`, starts it, runs the tests and throws it away. `installcheck` assumes an installed server is running and reachable through `PGHOST` and `PGPORT`, creates a `regression` database on it and leaves it there. The second tests the thing you actually installed - and is why you never point it at a server whose data matters.
   - text: One runs the parallel schedule and the other runs the tests serially
     why: Both run the same schedule, and the installcheck variant can run it in parallel too. The difference is which server the tests are sent to.
   - text: One compares against the expected files and the other only checks for errors
@@ -1485,7 +1485,7 @@ question: The installed packages ship `pg_regress`, `pg_isolation_regress`, `iso
 options:
   - text: Extensions built out of tree, which get the harness and bring their own tests
     correct: true
-    explain: An extension's makefile includes `pgxs`, sets `REGRESS` to its own test names, and `make installcheck` runs the packaged pg_regress against a running server with the extension's own `sql` and `expected` directories. That is exactly what the lesson did by hand - the packaged binary, this node's own `labtest.sql`, and its own expected file. The server's suite is in the tarball because it tests the server, and nobody installing a package needs it.
+    why: An extension's makefile includes `pgxs`, sets `REGRESS` to its own test names, and `make installcheck` runs the packaged pg_regress against a running server with the extension's own `sql` and `expected` directories. That is exactly what the lesson did by hand - the packaged binary, this node's own `labtest.sql`, and its own expected file. The server's suite is in the tarball because it tests the server, and nobody installing a package needs it.
   - text: The distribution's own build, which runs the suite at package build time and leaves the harness behind
     why: It does run the suite at build time, but the harness under `pgxs` is installed on purpose, with the headers and the makefile an out-of-tree extension includes.
   - text: An administrator checking an installed server, which is what `make installcheck` is for
@@ -1537,7 +1537,6 @@ options:
 id: p-rt-the-suite-in-the-tree
 title: "The suite in the tree"
 folder: /home/learner/lab/rt-t1
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rt-build
@@ -1759,7 +1758,6 @@ checks:
 id: p-rt-running-the-suite
 title: "Running the suite, and a test of your own"
 folder: /home/learner/lab/rt-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rt-build
@@ -2012,7 +2010,6 @@ checks:
 id: p-rt-a-failure-and-a-variant
 title: "A failure, a variant, and installcheck"
 folder: /home/learner/lab/rt-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/rt-build

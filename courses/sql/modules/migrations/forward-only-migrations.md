@@ -171,7 +171,7 @@ question: "In a tool that supports reversible migrations, where does a migration
 options:
   - text: "You write it by hand, as a second SQL file that undoes exactly what the up did; it is not generated or inferred from the up."
     correct: true
-    explain: "The down is hand-authored. The tool runs it, but it is your job to make it the correct inverse of the up."
+    why: "The down is hand-authored. The tool runs it, but it is your job to make it the correct inverse of the up."
   - text: "The database generates it automatically by recording the inverse of every statement the up ran."
     why: "PostgreSQL keeps no such inverse log for DDL. The down is a file you write, not something the engine derives."
   - text: "It is the up file run in reverse line order."
@@ -186,7 +186,7 @@ question: "A migration added a `price` column and backfilled it. Its down drops 
 options:
   - text: "Nothing: the column is back but every value is `NULL`, because dropping the column destroyed the data and the migration's SQL never held it."
     correct: true
-    explain: "A down restores the shape of the schema, which is in the migration's SQL, but not the data, which was never there to restore."
+    why: "A down restores the shape of the schema, which is in the migration's SQL, but not the data, which was never there to restore."
   - text: "The original backfilled values, because PostgreSQL retains dropped column data until the next `VACUUM FULL`."
     why: "Dropped-column data is not recoverable through DDL. Re-adding the column gives you a new, empty column."
   - text: "An error, because a column cannot be re-added once it has been dropped."
@@ -201,7 +201,7 @@ question: "A migration ran `update widgets set sku = split_part(sku, '-', 1)`, t
 options:
   - text: "The suffix `-100` is gone from the database, and no expression can reconstruct it, so there is no SQL that inverts the change."
     correct: true
-    explain: "The migration destroyed the information the inverse would need. Reversibility is impossible in principle here, not merely awkward."
+    why: "The migration destroyed the information the inverse would need. Reversibility is impossible in principle here, not merely awkward."
   - text: "Because `update` statements can never be reversed, only `create` and `alter` can."
     why: "Many updates are reversible; this one is not because it discards information. The statement type is not the reason."
   - text: "Because the down would need a transaction, and data-changing statements cannot run in one."
@@ -216,7 +216,7 @@ question: "A migration reached production and its new `CHECK` constraint is reje
 options:
   - text: "Write a new migration that drops the bad constraint and deploy it forward; leave the broken migration recorded in the ledger."
     correct: true
-    explain: "The fix for a bad migration in production is another migration. Rolling forward uses tested, deliberate SQL rather than a down written alongside the mistake."
+    why: "The fix for a bad migration in production is another migration. Rolling forward uses tested, deliberate SQL rather than a down written alongside the mistake."
   - text: "Run the broken migration's down to undo it, then re-deploy a corrected version under the same number."
     why: "The down was written with the broken up and has likely never run on real data; reaching for it mid-incident is reaching for untested code. Roll forward instead."
   - text: "Delete the migration's row from `schema_migrations` so the runner re-applies a fixed copy."
@@ -231,7 +231,7 @@ question: "In a forward-only workflow, what is true of the `schema_migrations` l
 options:
   - text: "It is append-only: a row goes in when a migration runs and is never deleted, so the history stays complete even for a migration a later one corrected."
     correct: true
-    explain: "Forward-only never deletes a ledger row. The table is a log of what ran, not a description of the current schema."
+    why: "Forward-only never deletes a ledger row. The table is a log of what ran, not a description of the current schema."
   - text: "It holds exactly the migrations whose effects are present in the current schema, so a corrected migration's row is removed."
     why: "The ledger records what ran, not what is currently in effect. A migration corrected by a later one keeps its row."
   - text: "It is truncated and rebuilt on every deploy from the files on disk."
@@ -246,7 +246,7 @@ question: "Where is a down migration genuinely the right tool?"
 options:
   - text: "In development, against a database you can throw away, while you are still iterating on a migration before it ships."
     correct: true
-    explain: "Down is a development convenience: apply, inspect, undo, edit, re-apply, all against disposable data. The danger is only in carrying it into production."
+    why: "Down is a development convenience: apply, inspect, undo, edit, re-apply, all against disposable data. The danger is only in carrying it into production."
   - text: "In production, as the first response to any migration that causes an incident."
     why: "In production the down is untested code written beside the mistake; the right response is a forward fix. Down belongs where the data is disposable."
   - text: "Nowhere; down migrations are always a mistake and should never be written."
@@ -261,7 +261,7 @@ question: "Why is an additive change, such as adding a nullable column, called r
 options:
   - text: "Nothing is dropped, so the down removes only what the up added and the existing rows are untouched; the down is an exact, honest inverse."
     correct: true
-    explain: "Additive changes do not destroy data, so their down restores the database exactly. That is the one kind of migration whose reversibility is not a lie."
+    why: "Additive changes do not destroy data, so their down restores the database exactly. That is the one kind of migration whose reversibility is not a lie."
   - text: "Because nullable columns are stored outside the table and can be detached instantly."
     why: "Storage details are not the point. Reversibility holds because the up removed no data, so the down loses none."
   - text: "Because PostgreSQL automatically writes the down for additive changes."
@@ -276,7 +276,7 @@ question: "A change needs a new column filled from an old one, and then the old 
 options:
   - text: "So everything up to the drop is reversible and only the final, lossy step is not; the drop then ships on its own, after the new column is proven."
     correct: true
-    explain: "Separating the destructive step isolates the irreversible risk and lets you reverse safely up to it, and defer it until the additive change is trusted."
+    why: "Separating the destructive step isolates the irreversible risk and lets you reverse safely up to it, and defer it until the additive change is trusted."
   - text: "Because a single migration cannot both add and drop a column."
     why: "One migration can do both. Splitting them is a deliberate choice to isolate the irreversible part, not a technical limit."
   - text: "To make each migration run faster by doing less work per transaction."
@@ -291,7 +291,7 @@ question: "What is the core argument against running a migration's down in produ
 options:
   - text: "The down was written alongside the up by the same author who got the up wrong, and has almost certainly never run against real data, so it is untested code used at the worst moment."
     correct: true
-    explain: "A production incident is the wrong time to trust a down that no one has exercised on real data. A forward fix is deliberate, reviewed, and tested like any other migration."
+    why: "A production incident is the wrong time to trust a down that no one has exercised on real data. A forward fix is deliberate, reviewed, and tested like any other migration."
   - text: "Downs are slower than ups and would extend the incident."
     why: "Speed is not the issue. The issue is that the down is untested on production data and may itself lose or corrupt data."
   - text: "PostgreSQL forbids running a down migration on a primary database."
@@ -312,7 +312,6 @@ Down migrations keep their place in development, against a database you can thro
 id: fm-t1
 title: "A down migration and what it cannot undo"
 folder: /home/learner/lab/fm-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/fm-t1
@@ -412,7 +411,6 @@ checks:
 id: fm-t2
 title: "Forward-only in production"
 folder: /home/learner/lab/fm-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/fm-t2
@@ -504,7 +502,6 @@ checks:
 id: fm-t3
 title: "Down in development, reversible by design"
 folder: /home/learner/lab/fm-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/fm-t3

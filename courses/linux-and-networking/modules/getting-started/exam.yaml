@@ -1,0 +1,525 @@
+id: getting-started-exam
+title: "[[getting-started]] exam: Getting started"
+intro: |
+  The practical part asks you to tidy a folder of files, save the two ends of a log and a command's exit status, and look up a manual section and two options before using them.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-kernel-or-distribution
+    question: '`uname -r` prints `6.12.76-linuxkit`, while `/etc/os-release` says `Ubuntu 26.04.1 LTS`. Why do the two disagree?'
+    options:
+      - '`/etc/os-release` is out of date and should be regenerated'
+      - text: 'The node is a container: it runs on its host''s kernel, while `/etc/os-release` describes the distribution''s files'
+        correct: true
+      - 'Ubuntu 26.04 renamed its kernel to linuxkit'
+      - '`uname` reads `/etc/os-release` and adds a suffix of its own'
+    explain: 'The kernel answers `uname`, and in a container that is the host''s kernel. The distribution describes itself in `/etc/os-release`, which `uname` never reads, so a script that needs the distribution reads that file.'
+
+  - id: e-uname-field-order
+    question: 'On a machine where `uname -m` prints `aarch64`, what does `uname -m -s` print?'
+    options:
+      - '`aarch64 Linux`'
+      - '`aarch64`'
+      - text: '`Linux aarch64`'
+        correct: true
+      - 'An error, because `-m` and `-s` cannot be combined'
+    explain: '`uname` prints its fields in its own fixed order, the order of `-a`, with the kernel name first, whatever order the options come in.'
+
+  - id: e-uname-machine
+    kind: command
+    question: 'Print only the processor architecture of the machine, such as `aarch64` or `x86_64`.'
+    accept:
+      - uname -m
+    pattern: '^uname (-m|--machine)$'
+    explain: '`-m`, `--machine`, prints the machine hardware name. `-p` and `-i` are marked non-portable, and many systems print `unknown` for them.'
+
+  - id: e-os-release-id-like
+    question: 'A script wants to know whether it can treat this machine the way it treats Debian. Which line of `/etc/os-release` answers that?'
+    options:
+      - '`ID=ubuntu`'
+      - '`VERSION_CODENAME=resolute`'
+      - '`NAME="Ubuntu"`'
+      - text: '`ID_LIKE=debian`'
+        correct: true
+    explain: '`ID_LIKE` names the distribution this one is built from. `ID` names this distribution alone, so a script that knows only Debian would not recognise `ubuntu`.'
+
+  - id: e-dpkg-owner
+    kind: command
+    question: 'Print the name of the package that installed the file `/usr/bin/bash`.'
+    accept:
+      - dpkg -S /usr/bin/bash
+    pattern: '^dpkg (-S|--search) /usr/bin/bash$'
+    explain: '`dpkg -S` names the package a file came from, and prints `bash: /usr/bin/bash` here. `bash --version` says which Bash it is, not which package installed it.'
+
+  - id: e-sh-is-dash
+    question: 'A script asks for `sh`. On this Ubuntu, which shell runs it?'
+    options:
+      - text: 'dash, because `/usr/bin/sh` is a link to `dash`'
+        correct: true
+      - 'Bash, because `sh` is Bash''s name for its POSIX mode'
+      - 'zsh, the account''s login shell'
+      - 'rbash'
+    explain: '`ls -l` shows `sh -> dash` on Ubuntu and Debian, a smaller shell without Bash''s extras. On some other distributions `sh` is Bash, which is why a script that needs Bash asks for it by name.'
+
+  - id: e-ps-parent
+    question: '`ps -o pid,ppid,tty,comm` lists `15560 0 pts/0 bash`, `15707 15560 pts/0 sh` and `15719 15707 pts/0 ps`. Which process started `sh`?'
+    options:
+      - 'The `ps` process, 15719'
+      - 'The kernel, process 0'
+      - text: 'The Bash with process ID 15560'
+        correct: true
+      - 'The terminal panel in the browser'
+    explain: 'The PPID column is the parent''s process ID: `sh` has PPID 15560, the `bash` row. `ps` is `sh`''s child, not its parent.'
+
+  - id: e-login-shell-off
+    question: 'You type `bash`, and in the new shell `shopt login_shell` prints `login_shell off`. Why?'
+    options:
+      - 'Login shells are turned off on this machine'
+      - 'The account''s login shell is zsh, so Bash can never be one'
+      - 'You are in a restricted shell'
+      - text: 'This Bash was started from another shell, so it is not the first shell of a session and did not read the login files'
+        correct: true
+    explain: 'The terminal starts its Bash as a login shell, and `login_shell` is `on` there. A Bash started by typing `bash` is not one, though it still reads `~/.bashrc`; the account''s login shell decides nothing here.'
+
+  - id: e-rbash-refuses
+    question: 'Which of these does a Bash started as `rbash` refuse?'
+    options:
+      - '`ls`'
+      - '`echo $0`'
+      - text: '`cd /`'
+        correct: true
+      - '`exit`'
+    explain: '`rbash` will not change directory at all and answers `rbash: cd: restricted`. It still runs programs it finds through `PATH`, such as `ls`, and `exit` leaves it.'
+
+  - id: e-bash-version-var
+    kind: command
+    question: 'Print the version of the Bash you are in, from the variable only Bash sets.'
+    accept:
+      - echo $BASH_VERSION
+    pattern: '^echo "?\$\{?BASH_VERSION\}?"?$'
+    explain: '`$BASH_VERSION` holds the running Bash''s version, `5.3.9(1)-release` here, and is empty in another shell. `bash --version` would run a new Bash instead of asking this one.'
+
+  - id: e-arguments-count
+    question: 'How many arguments does `mkdir` receive from the command line `mkdir ''two words'' three`?'
+    options:
+      - '1'
+      - text: '2'
+        correct: true
+      - '3'
+      - '4'
+    explain: 'The quotes keep `two words` together as one word, and the shell removes them, so `mkdir` receives `two words` and `three`. Without the quotes it would receive three arguments.'
+
+  - id: e-head-long
+    kind: command
+    question: 'Print the first 3 lines of `numbers.txt`, giving the count with `head`''s long option.'
+    accept:
+      - head --lines=3 numbers.txt
+    pattern: '^head --lines(=| )3 numbers\.txt$'
+    explain: 'A long option''s value follows an `=` or is the next word. `-n 3` is the short form, and `--li=3` works only as an abbreviation, which is best left out of anything you keep.'
+
+  - id: e-status-127
+    question: 'Right after a command, `echo $?` prints `127`. What happened?'
+    options:
+      - 'The program ran and found nothing'
+      - 'The program was found but could not be run'
+      - 'The program was stopped with Ctrl-C'
+      - text: 'The shell found no program with that name'
+        correct: true
+    explain: 'Bash sets 127 for `command not found`, and 126 for a program it found but could not run. A search that finds nothing is `grep`''s 1, and Ctrl-C gives 130.'
+
+  - id: e-status-replaced
+    question: 'You run `ls nosuchfile`, then `echo $?`, then `echo $?` again. What does the second `echo $?` print?'
+    options:
+      - '`2`'
+      - text: '`0`'
+        correct: true
+      - '`1`'
+      - 'Nothing'
+    explain: '`$?` is replaced after every command. The first `echo` prints `ls`''s `2` and succeeds, so the second reports that `echo`: `0`.'
+
+  - id: e-double-dash
+    kind: command
+    question: 'Delete the file `-v` in the current directory with `rm`, by marking the end of the options rather than writing `./-v`.'
+    accept:
+      - rm -- -v
+    pattern: '^rm -- ["'']?-v["'']?$'
+    explain: 'After `--` every word is an argument, so `rm` takes `-v` as a name. Quotes alone do not help: the shell removes them, and `rm` still sees an option.'
+
+  - id: e-pwd-physical
+    kind: command
+    question: 'After `cd /bin`, print the directory the shell is really in, with every link resolved.'
+    accept:
+      - pwd -P
+    pattern: '^pwd -P$'
+    explain: '`pwd -P`, *physical*, prints `/usr/bin`, because `/bin` is a link to it. Plain `pwd` prints the path you took, `/bin`.'
+
+  - id: e-cd-not-a-directory
+    question: '`cd /etc/hostname` fails with `bash: cd: /etc/hostname: Not a directory`. What does that tell you?'
+    options:
+      - 'Nothing exists at that path'
+      - text: 'The path exists, but it is a file, and only a directory can be the working directory'
+        correct: true
+      - 'You may not enter it'
+      - '`cd` needs a path relative to the current directory'
+    explain: 'A missing path says `No such file or directory`, and a directory you may not enter says `Permission denied`. The three messages have three different fixes.'
+
+  - id: e-tilde-quoted
+    question: 'Why does `cd ''~/lab''` fail with `No such file or directory` when `cd ~/lab` works?'
+    options:
+      - text: 'Inside quotes the shell does not expand `~`, so `cd` looks for a directory called `~`'
+        correct: true
+      - '`cd` does not accept quoted paths'
+      - 'Inside quotes, `~` means the root directory'
+      - 'A quoted path is always read from `/`'
+    explain: 'The shell turns a bare `~` into your home directory, `/home/learner`. Quoted, `~` is an ordinary character; write `"$HOME/lab"` when the path must be in quotes.'
+
+  - id: e-relative-up
+    question: 'The working directory is `/home/learner/lab/garden/plans`. Which path names `/home/learner/lab/garden/notes.txt`?'
+    options:
+      - '`/notes.txt`'
+      - '`./notes.txt`'
+      - '`~/notes.txt`'
+      - text: '`../notes.txt`'
+        correct: true
+    explain: '`..` is the directory above the current one, `garden` here. `./notes.txt` would be inside `plans`, and `/notes.txt` in the root directory.'
+
+  - id: e-ls-directory-itself
+    kind: command
+    question: 'Show the long-format line for the directory `plans` itself, not a listing of what is in it.'
+    accept:
+      - ls -ld plans
+    pattern: '^ls (-ld|-dl|-l -d|-d -l) plans/?$'
+    explain: '`-d` makes `ls` describe a directory instead of listing its contents, and `-l` gives the long format. `ls -l plans` lists the files inside `plans`.'
+
+  - id: e-tree-hidden
+    question: 'In the same directory, `tree` ends with `3 directories, 4 files` and `tree -a` with `4 directories, 4 files`. What explains the difference?'
+    options:
+      - '`tree -a` also counts the directory it started from'
+      - text: 'There is a directory whose name starts with a dot, which only `-a` shows'
+        correct: true
+      - '`tree -a` counts the `.` and `..` entries'
+      - 'A file became a directory between the two commands'
+    explain: '`-a` shows hidden names, the ones that start with a dot, as `ls -a` does. Both counts include the starting directory `.`; the extra one is a hidden directory, empty, so the file count stays 4.'
+
+  - id: e-cp-into-existing
+    question: '`archive` already exists and is a directory. Which command makes `archive` hold a copy of what is in `reports`, rather than a new `archive/reports`?'
+    options:
+      - '`cp -r reports archive`'
+      - '`cp reports archive`'
+      - text: '`cp -rT reports archive`'
+        correct: true
+      - '`mv reports archive`'
+    explain: '`-T` treats the last argument as the name of the copy even when it is a directory. Plain `cp -r` puts the copy inside an existing directory, and `mv` moves `reports` instead of copying it.'
+
+  - id: e-omitting-directory
+    question: '`cp reports archive` prints `cp: -r not specified; omitting directory ''reports''`. What did `cp` copy?'
+    options:
+      - 'The files in `reports`, but not its subdirectories'
+      - 'An empty directory called `archive`'
+      - 'Everything: the message is only a warning'
+      - text: 'Nothing: it left the directory out'
+        correct: true
+    explain: 'Without `-r`, `cp` copies files only and leaves out a directory it is given, saying so. `cp -r reports archive` copies the directory and everything in it.'
+
+  - id: e-mkdir-parents
+    kind: command
+    question: 'Make the directory `a/b/c` with one `mkdir`, creating `a` and `a/b` on the way when they are missing.'
+    accept:
+      - mkdir -p a/b/c
+    pattern: '^mkdir (-p|--parents) a/b/c/?$'
+    explain: '`-p`, `--parents`, makes every missing directory along the path, and says nothing when they exist already. Without it, `mkdir a/b/c` fails while `a/b` is missing.'
+
+  - id: e-rmdir-not-empty
+    question: '`rmdir drafts` fails with `Directory not empty`. Which command deletes `drafts` and everything in it?'
+    options:
+      - '`rmdir -p drafts`'
+      - '`rm drafts`'
+      - text: '`rm -r drafts`'
+        correct: true
+      - '`rmdir --force drafts`'
+    explain: '`rm -r` removes a directory and everything inside it, for good. `rmdir` removes only empty directories, with or without `-p`, and plain `rm` answers `Is a directory`.'
+
+  - id: e-skip-existing
+    kind: command
+    question: 'Copy `notes.txt` into the directory `backup/`, but skip it if `backup/notes.txt` exists, in the form this `cp` recommends instead of `-n`.'
+    accept:
+      - cp --update=none notes.txt backup/
+    pattern: '^cp --update=none notes\.txt backup(/|/notes\.txt)?$'
+    explain: '`--update=none` skips files that exist and exits 0. This `cp` warns that `-n` is non-portable, because versions of `cp` disagreed on whether a skipped file is a failure.'
+
+  - id: e-dev-null
+    question: '`file /dev/null` prints `/dev/null: character special (1/3)`. What kind of file is `/dev/null`?'
+    options:
+      - 'An empty text file'
+      - 'A link to another device'
+      - 'A directory of devices'
+      - text: 'A device: reading it gives nothing, and what is written to it is thrown away'
+        correct: true
+    explain: '`character special` marks a device, a door into a driver in the kernel, and `1/3` are the numbers the kernel knows it by. A link would say `symbolic link to`, as `file /bin` did.'
+
+  - id: e-count-lines
+    kind: command
+    question: 'Print the number of lines in `all.txt`, and nothing else `wc` can count.'
+    accept:
+      - wc -l all.txt
+    pattern: '^wc (-l|--lines) all\.txt$'
+    explain: '`wc -l` counts lines and prints the count with the file''s name. Plain `wc` prints lines, words and bytes, in that order.'
+
+  - id: e-tail-from
+    kind: command
+    question: 'Print `guests.txt` from its 3rd line to the end.'
+    accept:
+      - tail -n +3 guests.txt
+    pattern: '^tail (-n ?\+3|--lines=\+3|--lines \+3) guests\.txt$'
+    explain: 'A `+` before the number makes `tail` start at that line. `tail -n 3` would print the last three lines instead.'
+
+  - id: e-cat-show-ends
+    question: '`cat -A win.txt` prints `name^Iage^M$`. What does `^M` show?'
+    options:
+      - 'The end of the line'
+      - text: 'A carriage return before the newline: a Windows line ending'
+        correct: true
+      - 'A tab'
+      - 'A character `cat` could not read'
+    explain: '`cat -A` shows a tab as `^I`, a carriage return as `^M` and the end of each line as `$`. A Linux file''s lines end in `$` alone.'
+
+  - id: e-less-next-match
+    question: 'In `less`, you searched with `/warranty`. Which key moves to the next match?'
+    options:
+      - '`N`'
+      - 'Space'
+      - text: '`n`'
+        correct: true
+      - '`G`'
+    explain: '`n` repeats the search forward, and `N` goes back to the match before. Space moves a screen, and `G` to the last line.'
+
+  - id: e-ctrl-c-status
+    question: 'You stop `tail -f all.txt` with Ctrl-C, then run `echo $?`. What does it print?'
+    options:
+      - '`0`'
+      - '`1`'
+      - '`2`'
+      - text: '`130`'
+        correct: true
+    explain: '130 is 128 plus 2, the number of the signal Ctrl-C sends. It is not 0: `tail -f` never ends on its own, and Ctrl-C stopped it.'
+
+  - id: e-passwd-five
+    question: '`whatis passwd` lists `passwd (1)`, `passwd (1ssl)` and `passwd (5)`. What does `passwd (5)` describe?'
+    options:
+      - 'A newer version of the `passwd` command'
+      - 'OpenSSL''s `passwd` command'
+      - text: 'The format of the file `/etc/passwd`'
+        correct: true
+      - 'An administrator''s version of `passwd`'
+    explain: 'Section 5 holds file formats, so `passwd (5)` is the account list `/etc/passwd`. Section 1 is commands, and `1ssl` is section 1 with a suffix for OpenSSL''s pages.'
+
+  - id: e-search-summaries
+    kind: command
+    question: 'Search the one-line summaries of the manual pages for the word `tabs`.'
+    accept:
+      - apropos tabs
+      - man -k tabs
+    pattern: '^(apropos|man -k) tabs$'
+    explain: '`apropos`, or `man -k`, lists every page whose summary mentions the word. `whatis` matches page names only.'
+
+  - id: e-dash-h
+    question: 'Why is `ls -h` not the way to get `ls`''s help?'
+    options:
+      - text: 'For `ls`, `-h` means sizes for people, such as `1.6M`'
+        correct: true
+      - '`ls` has no help at all'
+      - '`-h` works only as root'
+      - '`-h` opens the manual page instead'
+    explain: 'GNU programs often use `-h` for something else: `ls -h`, `du -h` and `df -h` print human-readable sizes. `--help` is the option that means help.'
+
+  - id: e-info-up
+    question: 'In `info`, you are reading the node for one command. Which key takes you up to the node that holds it?'
+    options:
+      - '`n`'
+      - '`p`'
+      - '`l`'
+      - text: '`u`'
+        correct: true
+    explain: '`u` goes up, `n` and `p` to the next and previous node, and `l` back to the node you were in before.'
+
+  - id: e-man-section
+    kind: command
+    question: 'Open the manual page for the format of the file `/etc/passwd`, not the page for the `passwd` command.'
+    accept:
+      - man 5 passwd
+    pattern: '^man (-s ?)?5 passwd$'
+    explain: 'A section number before the name picks the page. Without one, `man` searches the sections in order and opens section 1''s command.'
+
+  - id: e-man-where
+    kind: command
+    question: 'Print the path of the file that holds `ls`''s manual page, without showing the page.'
+    accept:
+      - man -w ls
+    pattern: '^man (-w|--where|--path|--location) ls$'
+    explain: '`-w` prints where the page is: `/usr/share/man/man1/gnuls.1.gz` here, a compressed file in section 1''s directory.'
+
+  - id: e-man-status-16
+    question: '`man 8 passwd` prints `No manual entry for passwd in section 8`, and `echo $?` prints `16`. What does that mean?'
+    options:
+      - '`man` is broken and must be reinstalled'
+      - 'Only root may read section 8'
+      - text: 'There is no `passwd` page in section 8, though other sections may have one'
+        correct: true
+      - 'The page exists but is still compressed'
+    explain: '`man` exits 16 when a page was not found. `in section 8` says the search was limited to that section: `man 1 passwd` and `man 5 passwd` both open a page.'
+
+  - id: e-synopsis
+    question: 'A synopsis reads `ls [OPTION]... [FILE]...`. What does it say about the command line?'
+    options:
+      - 'At least one option and one file are required'
+      - text: 'Options and files are both optional, and each may be given any number of times'
+        correct: true
+      - 'Only one option and one file are allowed'
+      - 'The words `OPTION` and `FILE` are typed as they are'
+    explain: 'Brackets mark what is optional and `...` what may repeat, so plain `ls` is a valid command. `OPTION` and `FILE` are replaced with your own values.'
+
+practical:
+  tasks:
+    - id: p-tidy-inbox
+      title: Tidy an inbox
+      goal: |
+        `/home/learner/lab/exam-tidy/inbox` holds a report, an old report, a hidden draft, a `photos` directory and an empty `tmp` directory. In `/home/learner/lab/exam-tidy`:
+
+        - Make the directory `keep/docs`, and move `inbox/report.txt` into it.
+        - Copy the `inbox/photos` directory and what is in it to `keep/photos`, so that `keep/photos/cat.jpg` exists. Leave `inbox/photos` where it is.
+        - Delete `inbox/report-old.txt` and the empty directory `inbox/tmp`.
+        - Write the name of the one hidden file in `inbox`, such as `.name`, into `hidden.txt`.
+      hints:
+        - '`mkdir -p` makes a directory and its parents in one go.'
+        - '`cp` leaves a directory out unless you give it `-r`. Check whether `keep/photos` exists before you copy.'
+        - '`ls -a` shows the names that start with a dot.'
+      folder: /home/learner/lab/exam-tidy
+      setup: |
+        [ -d /home/learner/lab/exam-tidy ] || {
+          d=/home/learner/lab/exam-tidy/inbox
+          mkdir -p "$d/photos" "$d/tmp"
+          printf 'quarterly figures\n' > "$d/report.txt"
+          printf 'last year figures\n' > "$d/report-old.txt"
+          printf 'unfinished\n' > "$d/.draft.txt"
+          printf 'not really a picture\n' > "$d/photos/cat.jpg"
+        }
+      checks:
+        - name: keep/docs holds the report, and inbox no longer does
+          run: cd /home/learner/lab/exam-tidy && test ! -e inbox/report.txt && cat keep/docs/report.txt
+          expect: quarterly figures
+        - name: keep/photos is a copy of inbox/photos, not a directory holding one
+          run: cd /home/learner/lab/exam-tidy && test ! -e keep/photos/photos && cmp -s inbox/photos/cat.jpg keep/photos/cat.jpg && echo copied
+          expect: copied
+        - name: The old report and tmp are gone, and the draft and photos stay
+          run: cd /home/learner/lab/exam-tidy/inbox && test ! -e report-old.txt && test ! -e tmp && ls -A
+          expect: |
+            .draft.txt
+            photos
+        - name: hidden.txt names the hidden file
+          run: cat /home/learner/lab/exam-tidy/hidden.txt
+          expect: .draft.txt
+      solution: |
+        cd ~/lab/exam-tidy
+        mkdir -p keep/docs
+        mv inbox/report.txt keep/docs/
+        cp -r inbox/photos keep/photos
+        rm inbox/report-old.txt
+        rmdir inbox/tmp
+        ls -A inbox
+        echo .draft.txt > hidden.txt
+
+    - id: p-log-ends
+      title: The ends of a log
+      goal: |
+        `/home/learner/lab/exam-log/app.log` is a log of 30 lines. In `/home/learner/lab/exam-log`, write:
+
+        - `first.txt`, the first 5 lines of `app.log`;
+        - `rest.txt`, every line of `app.log` from line 26 to the end;
+        - `lines.txt`, what `wc` prints when it counts the lines of `app.log`;
+        - `status.txt`, the exit status of `grep -q WARNING app.log`, as a number.
+      hints:
+        - '`head -n` and `tail -n` take a count; a `+` before `tail`''s count makes it a starting line.'
+        - '`>` sends a command''s output into a file.'
+        - 'Run the `grep`, then save `$?` straight away: the next command replaces it.'
+      folder: /home/learner/lab/exam-log
+      setup: |
+        [ -d /home/learner/lab/exam-log ] || {
+          d=/home/learner/lab/exam-log
+          mkdir -p "$d"
+          i=1
+          while [ "$i" -le 30 ]; do
+            if [ "$i" = 7 ] || [ "$i" = 23 ]; then
+              printf 'request %02d ERROR disk full\n' "$i"
+            else
+              printf 'request %02d INFO served\n' "$i"
+            fi
+            i=$((i + 1))
+          done > "$d/app.log"
+        }
+      checks:
+        - name: first.txt holds the first 5 lines
+          run: cd /home/learner/lab/exam-log && head -n 5 app.log | cmp -s - first.txt && echo same
+          expect: same
+        - name: rest.txt holds lines 26 to 30
+          run: cd /home/learner/lab/exam-log && tail -n +26 app.log | cmp -s - rest.txt && echo same
+          expect: same
+        - name: lines.txt holds wc's line count of app.log
+          run: cat /home/learner/lab/exam-log/lines.txt
+          match: '30( .*app\.log)?'
+        - name: status.txt holds grep's status for a word that is not in the log
+          run: cat /home/learner/lab/exam-log/status.txt
+          expect: "1"
+      solution: |
+        cd ~/lab/exam-log
+        head -n 5 app.log > first.txt
+        tail -n +26 app.log > rest.txt
+        wc -l app.log > lines.txt
+        grep -q WARNING app.log
+        echo $? > status.txt
+        cat status.txt
+
+    - id: p-look-it-up
+      title: Look it up, then use it
+      goal: |
+        Work in `/home/learner/lab/exam-manual`, which holds a directory `sizes` with three files of different sizes.
+
+        - The manual has a page called `hier`, on the layout of the filesystem. Write its section number, as a number alone, into `section.txt`.
+        - `mkdir` has an option, in its `--help` and its manual page, that prints a line for each directory it makes. Use it with `-p` to make `out/a/b`, and save what `mkdir` prints in `made.txt`.
+        - Save `ls`'s list of the names in `sizes`, smallest file first, one name per line, in `smallest.txt`.
+      hints:
+        - '`whatis` prints a page''s section in brackets.'
+        - '`mkdir --help` lists every option with a line on what it does.'
+        - '`ls` has one option that sorts by size and another that reverses any order. Its output into a file has one name per line.'
+      folder: /home/learner/lab/exam-manual
+      setup: |
+        [ -d /home/learner/lab/exam-manual ] || {
+          d=/home/learner/lab/exam-manual/sizes
+          mkdir -p "$d"
+          yes 0123456789 | head -n 30 > "$d/big.txt"
+          yes 0123456789 | head -n 12 > "$d/mid.txt"
+          printf 'tiny\n' > "$d/small.txt"
+        }
+      checks:
+        - name: section.txt holds hier's section
+          run: cat /home/learner/lab/exam-manual/section.txt
+          expect: "7"
+        - name: out/a/b exists and made.txt has a line for each of the three directories made
+          run: cd /home/learner/lab/exam-manual && test -d out/a/b && grep -c 'created directory' made.txt
+          expect: "3"
+        - name: smallest.txt lists the files smallest first
+          run: cat /home/learner/lab/exam-manual/smallest.txt
+          expect: |
+            small.txt
+            mid.txt
+            big.txt
+      solution: |
+        cd ~/lab/exam-manual
+        whatis hier
+        echo 7 > section.txt
+        mkdir --help
+        mkdir -pv out/a/b > made.txt
+        cat made.txt
+        ls -Sr sizes > smallest.txt
+        cat smallest.txt

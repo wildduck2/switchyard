@@ -205,7 +205,7 @@ question: "You forget the exact syntax of a SQL command. What is the fastest rel
 options:
   - text: "Run psql's \\h COMMAND, which prints the command's description, its syntax synopsis, and the manual URL for your version."
     correct: true
-    explain: "psql ships the command reference; \\h is local, instant, and always matches the server's version -- no web search needed."
+    why: "psql ships the command reference; \\h is local, instant, and always matches the server's version -- no web search needed."
   - text: "Guess and run it; the error message will contain the full syntax."
     why: "An error gives a hint at one point, not the whole synopsis; \\h COMMAND prints the complete reference entry."
   - text: "Read the C source for the command's parser."
@@ -220,7 +220,7 @@ question: "In a syntax synopsis, what do square brackets `[ ]` and `...` mean?"
 options:
   - text: "Square brackets mark something optional; `...` means the preceding item may repeat."
     correct: true
-    explain: "The notation is fixed across every reference page: [ ] optional, | alternatives, ( ) grouping, ... repeat, CAPS literal, lower-case your own names."
+    why: "The notation is fixed across every reference page: [ ] optional, | alternatives, ( ) grouping, ... repeat, CAPS literal, lower-case your own names."
   - text: "Square brackets mark something required; `...` means the command is deprecated."
     why: "Brackets mark optional parts, not required ones, and ... means repetition, not deprecation."
   - text: "Both are just typographic decoration with no meaning."
@@ -235,7 +235,7 @@ question: "You meet a configuration parameter you do not recognize. Where is its
 options:
   - text: "pg_settings has a short_desc for every parameter and a context saying when a change takes effect (user, sighup, postmaster)."
     correct: true
-    explain: "The configuration reference is queryable; pg_settings gives the one-line description and the reload rules straight from the running server."
+    why: "The configuration reference is queryable; pg_settings gives the one-line description and the reload rules straight from the running server."
   - text: "Only the external manual has it; the server keeps no description."
     why: "The server does keep it: pg_settings.short_desc is the queryable description, and context gives the reload rules."
   - text: "pg_settings lists only the value, never a description."
@@ -250,7 +250,7 @@ question: "You half-remember a function's purpose but not its exact name or argu
 options:
   - text: "Search pg_proc by name and read the signature the catalog prints -- its argument types and result type, including every overload."
     correct: true
-    explain: "pg_get_function_arguments and pg_get_function_result print the signature from the server, so you find the function and learn how to call it without guessing."
+    why: "pg_get_function_arguments and pg_get_function_result print the signature from the server, so you find the function and learn how to call it without guessing."
   - text: "Only the manual's function tables can tell you the arguments."
     why: "The catalog prints the signature directly; pg_proc with pg_get_function_arguments/result finds it faster and matches the server."
   - text: "Functions are not introspectable; you must already know the name."
@@ -265,7 +265,7 @@ question: "The same operator symbol like `||` can mean different things. How do 
 options:
   - text: "Look it up in pg_operator by its operand types -- the symbol plus its left and right types identify the specific operator and the function it runs."
     correct: true
-    explain: "One symbol is overloaded by type: `||` on text concatenates via textcat, but on arrays or jsonb it is a different operator; the operands disambiguate it."
+    why: "One symbol is overloaded by type: `||` on text concatenates via textcat, but on arrays or jsonb it is a different operator; the operands disambiguate it."
   - text: "Operators are never overloaded, so the symbol alone is enough."
     why: "Operators are overloaded by operand type; `||` on text, arrays and jsonb are different operators, so you must look up by operands."
   - text: "You cannot inspect operators; only functions are in the catalog."
@@ -280,7 +280,7 @@ question: "You read the word 'tuple' in the manual and want to be sure what it m
 options:
   - text: "The glossary defines 'tuple' as a row, and you can see it concretely: every row carries system columns like ctid (its location) and xmin (its version)."
     correct: true
-    explain: "A glossary word usually names something real in the server; 'tuple' is a row, and its ctid and xmin are columns you can actually select."
+    why: "A glossary word usually names something real in the server; 'tuple' is a row, and its ctid and xmin are columns you can actually select."
   - text: "The glossary gives only an abstract definition with nothing to inspect."
     why: "The definition points at something concrete; a tuple's ctid and xmin are selectable, so the word names a real thing."
   - text: "'Tuple' means a table, not a row."
@@ -295,7 +295,7 @@ question: "The manual uses 'WAL', 'GUC' and 'MVCC' without expanding them. Where
 options:
   - text: "The acronym list expands them all in one place -- Write-Ahead Log, Grand Unified Configuration, Multi-Version Concurrency Control -- each pointing at a real feature."
     correct: true
-    explain: "The acronym list is the single place the short names are spelled out, and each expansion is the thread to the feature it names."
+    why: "The acronym list is the single place the short names are spelled out, and each expansion is the thread to the feature it names."
   - text: "You have to infer each one from context; there is no list."
     why: "There is a dedicated acronym list in the manual that expands every short name in one place."
   - text: "They are internal codes with no expansion."
@@ -310,7 +310,7 @@ question: "You read in the manual that an identifier is capped at 63 bytes. Befo
 options:
   - text: "Confirm it against the running server -- SHOW max_identifier_length -- so the claim is checked for this server and version, not just remembered."
     correct: true
-    explain: "Reading answers the question; the server proves the answer is true here. For anything version-specific or configurable, confirm rather than trust the number."
+    why: "Reading answers the question; the server proves the answer is true here. For anything version-specific or configurable, confirm rather than trust the number."
   - text: "Nothing -- if the manual says 63, it is 63 everywhere, always."
     why: "Values can be version-specific or configurable; confirming against the server costs one query and catches the cases where the remembered number is wrong."
   - text: "Recompile the server to check the limit."
@@ -325,7 +325,7 @@ question: "What is the general method for answering a PostgreSQL question you ha
 options:
   - text: "Name what kind of thing you are missing (command, function, setting, term, acronym), read its matching reference, then confirm the answer against the server."
     correct: true
-    explain: "The manual is organized by kind of question; knowing which reference answers which question, plus confirming on the server, works even for parts you have never used."
+    why: "The manual is organized by kind of question; knowing which reference answers which question, plus confirming on the server, works even for parts you have never used."
   - text: "Memorize the entire manual so you never have to look anything up."
     why: "The skill is not memorization; it is knowing where each kind of answer lives and checking it against the server."
   - text: "Try random commands until one works."
@@ -346,7 +346,6 @@ The last step of every lookup is to confirm the answer against the running serve
 id: mn-t1
 title: "The command reference and the configuration reference"
 folder: /home/learner/lab/mn-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mn-t1
@@ -467,7 +466,6 @@ checks:
 id: mn-t2
 title: "Finding functions, operators and terms"
 folder: /home/learner/lab/mn-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mn-t2
@@ -567,7 +565,6 @@ checks:
 id: mn-t3
 title: "Confirming, worked lookups, and the rule"
 folder: /home/learner/lab/mn-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mn-t3

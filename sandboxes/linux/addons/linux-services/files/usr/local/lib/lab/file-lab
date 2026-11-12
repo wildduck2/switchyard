@@ -1,0 +1,55 @@
+#!/bin/sh
+# file-lab: the file-sharing module's disks, made in the lab machine its setups boot.
+#
+# NFS hands out a file handle for each file, and the filesystem under an export has to be able to
+# turn that handle back into the file. The machine's own disk is an overlay, which cannot, so
+# exportfs refuses it: "does not support NFS export". Each disk here is a tmpfs of its own, which
+# can: /srv/nfs, the root NFSv4 clients see, with projects and public mounted inside it. Each export
+# being a filesystem of its own is what lets NFSv4 give each one its own options.
+#
+#   file-lab           mounts the disks, with a readme in public
+#   file-lab server    also exports them to the lab's networks, puts mountd and statd on fixed
+#                      ports, and starts the NFS server: the server the client lessons mount from
+#
+# It runs as often as a setup likes: a disk already mounted stays, with what is on it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "file-lab: run it in the lab machine, as lab run /usr/local/lib/lab/file-lab does" >&2
+  exit 1
+}
+set -eu
+
+# disk DIR SIZE MODE NAME: a tmpfs called NAME at DIR, unless DIR is a mount already
+disk() {
+  mkdir -p "$1"
+  mountpoint -q "$1" || mount -t tmpfs -o "size=$2,mode=$3" "$4" "$1"
+}
+
+disk /srv/nfs 16m 755 nfsroot
+# anyone may write in projects, as in /tmp, so who owns what a client writes is what shows
+disk /srv/nfs/projects 64m 1777 projects
+disk /srv/nfs/public 64m 755 public
+printf '%s\n' "The lab's public share: read-only, and everyone is nobody here." >/srv/nfs/public/readme.txt
+
+[ "${1:-}" = server ] || exit 0
+
+# Both lab machines are in 10.200.0.0/16. The root is fsid=0, the top of what NFSv4 clients see,
+# so they mount 10.200.1.2:/projects where NFSv3 clients mount 10.200.1.2:/srv/nfs/projects
+cat >/etc/exports <<'EOF'
+# the file-sharing lab's exports, from file-lab server
+/srv/nfs 10.200.0.0/16(ro,fsid=0,no_subtree_check)
+/srv/nfs/projects 10.200.0.0/16(rw,no_subtree_check)
+/srv/nfs/public 10.200.0.0/16(ro,all_squash,no_subtree_check)
+EOF
+
+# mountd and statd pick a free port each start unless told one; lockd's ports are the kernel's,
+# one setting for every machine on it, so they stay as they are
+mkdir -p /etc/nfs.conf.d
+cat >/etc/nfs.conf.d/ports.conf <<'EOF'
+[mountd]
+port=20048
+[statd]
+port=32765
+outgoing-port=32766
+EOF
+
+systemctl restart nfs-server

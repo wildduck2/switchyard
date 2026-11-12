@@ -681,63 +681,47 @@ solution: |
 id: fast-what-the-budget-compares
 question: "The budget compares the longest single job in a run against a number in a file, rather than the total of all the jobs. Why that number?"
 options:
-  - id: a
-    text: "Jobs run at the same time, so the pipeline's duration is its longest path — which is what somebody waiting on a pull request actually experiences"
+  - text: "Jobs run at the same time, so the pipeline's duration is its longest path — which is what somebody waiting on a pull request actually experiences"
     correct: true
-  - id: b
-    text: "The total is unavailable locally, because `act` prints a duration per step and never adds them up"
-  - id: c
-    text: "The longest job is the only one whose timing is accurate; shorter jobs are dominated by container startup and cannot be compared"
-  - id: d
-    text: "Because a matrix job's siblings are cancelled when one of them is slowest, so the total would count work that never finished"
-explanation: |
+  - text: "The total is unavailable locally, because `act` prints a duration per step and never adds them up"
+  - text: "The longest job is the only one whose timing is accurate; shorter jobs are dominated by container startup and cannot be compared"
+  - text: "Because a matrix job's siblings are cancelled when one of them is slowest, so the total would count work that never finished"
+explain: |
   Two different numbers come out of the same run, and they move in opposite directions when you split work up. The total of the jobs is machine time — what the service bills, and what a budget about cost would measure. The longest job is wall clock, and that is what a person waiting for a green tick lives through: twelve one-minute shards cost twelve minutes and make them wait one. A project has to decide which of the two it is defending, and putting the number in a file under review is how it decides once. Answer **b** is wrong on the facts, since adding the per-step durations is exactly what the timings tool does and it prints a total per job. Answer **c** inverts the real caveat: short jobs are dominated by startup, which is why the step timings in this lesson are smaller than the wall clock, but that affects every job equally and is a reason to distrust small numbers rather than to prefer the largest one. Answer **d** describes `fail-fast`, which cancels siblings when one *fails* and has nothing to do with duration — and which this lesson's matrix switches off.
 ```
 ```quiz
 id: fast-why-one-at-a-time-passed
 question: "The two marker tests pass when the suite runs them one after another and one of them fails when the suite is sharded across two jobs. What does that tell you, and what should the check assert?"
 options:
-  - id: a
-    text: "They share a path in the checkout, which both shards have mounted, so the failure is about two tests running at once rather than about the code; a check can assert that the run failed and that one shard did, but not which one"
+  - text: "They share a path in the checkout, which both shards have mounted, so the failure is about two tests running at once rather than about the code; a check can assert that the run failed and that one shard did, but not which one"
     correct: true
-  - id: b
-    text: "Sharding runs each test twice, once per shard, so the second copy overwrote the first; the check should assert that the test appears twice in the log"
-  - id: c
-    text: "The failing shard was given the slower half of the suite and timed out; the check should assert the shard's duration stayed under the budget"
-  - id: d
-    text: "The matrix sets `fail-fast: false`, which allows a shard to continue after a failure and leaves the marker in an inconsistent state; the check should assert the flag is set"
-explanation: |
+  - text: "Sharding runs each test twice, once per shard, so the second copy overwrote the first; the check should assert that the test appears twice in the log"
+  - text: "The failing shard was given the slower half of the suite and timed out; the check should assert the shard's duration stayed under the budget"
+  - text: "The matrix sets `fail-fast: false`, which allows a shard to continue after a failure and leaves the marker in an inconsistent state; the check should assert the flag is set"
+explain: |
   Each test writes its own value to one relative path and reads it back, which is correct for as long as it is the only thing writing there. `--bind` mounts the same directory into both containers at the same path, so the two shards are two writers of one file: both write, both wait, both read the value that landed second, and whoever wrote first is told the file holds somebody else's value. The result is a pipeline that is correctly refusing — something *is* wrong — while pointing at a test that is not. Which shard loses is decided by startup and scheduling, so naming one in an assertion is asserting the outcome of a race; the stable facts are the exit status and the number of shards that failed. Answer **b** misreads sharding, which sends each test to exactly one shard — the reason this lab needs two tests rather than one. Answer **c** invents a timeout nothing reported. Answer **d** has the flag's purpose backwards: `fail-fast: false` keeps the other shard running so you learn whether it was broken too, and it neither causes nor hides this collision.
 ```
 ```quiz
 id: fast-retry-or-regression
 question: "A step fails and then passes on its second attempt. What has the retry established, and what still has to happen?"
 options:
-  - id: a
-    text: "That the failure was not reproducible on this attempt, nothing more; the retry has to say that it retried, and the classifier over repeated runs is what separates a flake from a regression"
+  - text: "That the failure was not reproducible on this attempt, nothing more; the retry has to say that it retried, and the classifier over repeated runs is what separates a flake from a regression"
     correct: true
-  - id: b
-    text: "That the first failure was an infrastructure fault, since a code regression cannot pass on a retry; nothing more is needed once the step is green"
-  - id: c
-    text: "That the test is flaky, which the retry has now worked around; the right follow-up is to add it to the quarantine list so the retry is no longer needed"
-  - id: d
-    text: "Nothing at all, because a retried step's status is discarded and the job reports the first result"
-explanation: |
+  - text: "That the first failure was an infrastructure fault, since a code regression cannot pass on a retry; nothing more is needed once the step is green"
+  - text: "That the test is flaky, which the retry has now worked around; the right follow-up is to add it to the quarantine list so the retry is no longer needed"
+  - text: "Nothing at all, because a retried step's status is discarded and the job reports the first result"
+explain: |
   A retry is a legitimate answer to a fault in the infrastructure — a registry timeout, a mirror hiccup, a lost second of network — because none of those are facts about the change under test. It is not an answer to a test that is wrong, and the two look identical from inside a single attempt. What makes the difference is evidence across runs, which is what the classifier produces: never, always, or sometimes, from `k` attempts. The one thing a retry must not do is stay quiet. A retried success reported as a plain success has converted a flake into a green run and destroyed the only trace that anything happened, and nobody fixes what they cannot see — so the script in this lesson names the attempt it succeeded on and how many failures came first. Answer **b** draws a conclusion the single observation does not support: a genuine regression under a race can pass sometimes too. Answer **c** reaches for quarantine before the flake has been reproduced, which is the habit that turns the list into a graveyard; the reproduction comes first. Answer **d** is simply not how a retry works here, or in any runner.
 ```
 ```quiz
 id: fast-what-quarantine-changes
 question: "A test file's name is added to `tools/quarantine.txt`. What changes about the suite, and what does not?"
 options:
-  - id: a
-    text: "A failure from that one file is still run, still printed and still counted in its own column, but is left out of the number the exit status comes from; nothing else is covered, and the line is a debt until somebody removes it"
+  - text: "A failure from that one file is still run, still printed and still counted in its own column, but is left out of the number the exit status comes from; nothing else is covered, and the line is a debt until somebody removes it"
     correct: true
-  - id: b
-    text: "The file is skipped, so the suite is faster and its output no longer mentions the test at all"
-  - id: c
-    text: "Every intermittent failure stops deciding the exit status, because the list turns on a mode in which only reproducible failures count"
-  - id: d
-    text: "The failure is recorded as a warning that a later job can fail on, so the gate is deferred rather than removed"
-explanation: |
+  - text: "The file is skipped, so the suite is faster and its output no longer mentions the test at all"
+  - text: "Every intermittent failure stops deciding the exit status, because the list turns on a mode in which only reproducible failures count"
+  - text: "The failure is recorded as a warning that a later job can fail on, so the gate is deferred rather than removed"
+explain: |
   Quarantine is narrow on purpose. The listed test runs exactly as before, its failure is printed with its message under a different word, and it is counted in a column of its own; what it loses is its vote on the exit status. Everything not on the list keeps its vote, which is what the second run in the lesson shows: a genuinely broken test arrives and the suite refuses, list or no list. Two things are worth holding on to. The count is of quarantined *failures*, not of listed files, so a quarantined test that happens to pass is reported as an ordinary pass. And the mechanism works, which is the danger — it removes the pain that would otherwise force the fix, so a line with no owner, no date and no reproduction behind it will sit there until the suite means nothing. Answer **b** describes skipping, which also loses the message and the evidence. Answer **c** credits the suite with a judgement it cannot make in one run; only the classifier, over several, can say which failures are intermittent. Answer **d** describes a deferred gate, which is a reasonable design and not this one.
 ```

@@ -1520,7 +1520,7 @@ question: A script sets the trigram similarity threshold as its very first state
 options:
   - text: The three settings are registered by the extension's shared library, which is not loaded until the first call into the extension
     correct: true
-    explain: The lesson reads the catalogue three times in one session. Before anything is called there are no settings whose name begins with the extension's name. One call to a function of the extension loads the library, and the same query then finds three settings with their defaults. Calling a function first, or naming the library in the server configuration, both fix it.
+    why: The lesson reads the catalogue three times in one session. Before anything is called there are no settings whose name begins with the extension's name. One call to a function of the extension loads the library, and the same query then finds three settings with their defaults. Calling a function first, or naming the library in the server configuration, both fix it.
   - text: The settings can only be changed by a superuser, and the error for a setting you may not change is the same as for one that does not exist
     why: The lesson sets the same parameter later in the session as the ordinary lab account, so permission is not what is missing.
   - text: The extension was installed in another schema, so the setting has to be written with the schema in front of it
@@ -1534,7 +1534,7 @@ question: How many trigrams does the display function produce for a word of five
 options:
   - text: Six, because the word is padded with two spaces in front and one behind before it is cut into runs of three
     correct: true
-    explain: The padding is what makes the beginning and the end of a word count, and it gives a word of n letters n plus one trigrams. The lesson measures six for five letters, two for one letter, and an empty array for the empty string.
+    why: The padding is what makes the beginning and the end of a word count, and it gives a word of n letters n plus one trigrams. The lesson measures six for five letters, two for one letter, and an empty array for the empty string.
   - text: Three, because five characters hold three runs of three
     why: That would be the answer with no padding. The measured array has six entries and three of them contain a space.
   - text: Five, one per character
@@ -1548,7 +1548,7 @@ question: Two five letter words differ in one letter and their similarity is a t
 options:
   - text: Three shared trigrams out of nine distinct trigrams in the two of them together
     correct: true
-    explain: Each word has six trigrams and the changed letter appears in three of them, so three survive on each side and the two sets have nine distinct entries between them. Similarity is the shared count divided by the distinct count, which is why it is a real rather than a numeric and prints with eight significant digits.
+    why: Each word has six trigrams and the changed letter appears in three of them, so three survive on each side and the two sets have nine distinct entries between them. Similarity is the shared count divided by the distinct count, which is why it is a real rather than a numeric and prints with eight significant digits.
   - text: One changed letter out of three, since the score counts characters rather than runs
     why: The score never looks at single characters. It is computed from the two sets of trigrams.
   - text: Two shared trigrams out of six, because only the padded entries can survive a change
@@ -1562,7 +1562,7 @@ question: The same similarity query returns nine rows for one client and six for
 options:
   - text: The two sessions have different values for the similarity threshold the boolean operator reads
     correct: true
-    explain: The operator takes no threshold argument. It compares against a session setting whose default is three tenths, and the lesson measures nine rows at that value and six at half. Two clients with two different settings get two different answers, which is why a query that has to be stable names the function and the comparison instead.
+    why: The operator takes no threshold argument. It compares against a session setting whose default is three tenths, and the lesson measures nine rows at that value and six at half. Two clients with two different settings get two different answers, which is why a query that has to be stable names the function and the comparison instead.
   - text: One of the two sessions is reading a stale snapshot of the table
     why: Isolation changes which rows a session can see, not which rows satisfy the operator. The lesson changes the count by changing one setting inside one session.
   - text: One session used the index and the other read the table, and the index is lossy
@@ -1576,7 +1576,7 @@ question: A search word is compared against a sentence that contains it exactly.
 options:
   - text: Plain similarity compares the two whole strings, so every trigram the sentence has and the word does not counts against it, while the word functions look for the best run inside the longer string
     correct: true
-    explain: The denominator of the plain score is the union of both sets of trigrams, so a long right hand side is penalised for its length. The word functions score the best matching run instead, and the strict one agrees here because that run is a whole word. On a word with a suffix glued on the two part company, since the best run is no longer a whole word and the strict form falls back to the plain number.
+    why: The denominator of the plain score is the union of both sets of trigrams, so a long right hand side is penalised for its length. The word functions score the best matching run instead, and the strict one agrees here because that run is a whole word. On a word with a suffix glued on the two part company, since the best run is no longer a whole word and the strict form falls back to the plain number.
   - text: The word functions ignore the padding spaces, which is what the plain one is penalised for
     why: All three functions work from the same padded trigrams. The difference is what they compare, not how the trigrams are built.
   - text: The word functions read a lower threshold, so they round up to one
@@ -1590,7 +1590,7 @@ question: One table has both an inverted and a tree trigram index on a text colu
 options:
   - text: The five rows nearest a search word, written as an order by on the distance operator with a limit
     correct: true
-    explain: An inverted index cannot impose an order, so that query is a sort over a sequential scan until the tree index exists, after which it becomes an index scan with an order by line and no sort at all. A nearest neighbour query also needs no threshold, which makes it the right shape for a suggestion list that always wants five answers.
+    why: An inverted index cannot impose an order, so that query is a sort over a sequential scan until the tree index exists, after which it becomes an index scan with an order by line and no sort at all. A nearest neighbour query also needs no threshold, which makes it the right shape for a suggestion list that always wants five answers.
   - text: A pattern with a wildcard at both ends and six characters between them
     why: The inverted index serves that, and the lesson measures it finding six rows with one heap block.
   - text: A similarity test against a threshold of three fifths
@@ -1604,7 +1604,7 @@ question: An index on the accent folding function is refused because the functio
 options:
   - text: It names the dictionary, so there is nothing left for the server to look up at run time, and it is declared immutable
     correct: true
-    explain: The one argument form is only stable because it resolves the default dictionary by name through the search path when it runs. Naming the dictionary removes that, and the declaration is the promise the index is built on. It also lets the server fold an accented literal to its plain form while planning, which is why the index condition shows the folded constant.
+    why: The one argument form is only stable because it resolves the default dictionary by name through the search path when it runs. Naming the dictionary removes that, and the declaration is the promise the index is built on. It also lets the server fold an accented literal to its plain form while planning, which is why the index condition shows the folded constant.
   - text: It is written in the standard body form, which makes any function immutable
     why: The body syntax only decides how the function is written. The volatility is the word in the declaration, and the catalogue prints it.
   - text: A wrapper is always immutable because it has no table access
@@ -1618,7 +1618,7 @@ question: A search box has to find the rows within two edits of what somebody ty
 options:
   - text: A trigram index narrows the table to a handful of rows and edit distance ranks those, because edit distance has no operator class and therefore no index
     correct: true
-    explain: The catalogue shows two operator classes for trigrams and none for edit distance, so a distance filter on its own reads every row. The function is also capped at two hundred and fifty five characters of input. Over the nine rows an indexed similarity search returns, a function with no index costs nothing.
+    why: The catalogue shows two operator classes for trigrams and none for edit distance, so a distance filter on its own reads every row. The function is also capped at two hundred and fifty five characters of input. Over the nine rows an indexed similarity search returns, a function with no index costs nothing.
   - text: An index on the edit distance expression, written the same way in the query
     why: An index on an expression still needs an operator class for the result, and a distance filter is a comparison on a value the index would have to hold for one fixed search word. There is no class and no way to write that index for an arbitrary term.
   - text: A phonetic code behind an equality index, since that is the only indexable fuzzy question
@@ -1632,7 +1632,7 @@ question: What is the shape of the difference between the three engines in this 
 options:
   - text: Postgres folds accents with a dictionary that has to be put in an index or a configuration, MySQL folds them in the collation every comparison already uses, and SQLite folds them with an option on a tokenizer chosen when the table is created
     correct: true
-    explain: The three answers differ in when the decision is made and what it applies to. The dictionary applies where somebody writes it, which means it can be forgotten. The collation applies to equality, ordering, grouping and unique indexes without anybody writing anything, and cannot be turned off for one query without naming another collation. The tokenizer option is fixed for the life of the table.
+    why: The three answers differ in when the decision is made and what it applies to. The dictionary applies where somebody writes it, which means it can be forgotten. The collation applies to equality, ordering, grouping and unique indexes without anybody writing anything, and cannot be turned off for one query without naming another collation. The tokenizer option is fixed for the life of the table.
   - text: All three have trigram similarity, and only the spelling of the operator differs
     why: Only Postgres has a similarity score. MySQL has no similarity function at all, and the SQLite trigram tokenizer answers whether a substring is present with no number attached.
   - text: Only Postgres can make a pattern with wildcards at both ends use an index
@@ -1645,7 +1645,6 @@ options:
 id: p-sm-trigrams
 title: "Trigrams, scores, and a threshold you can defend"
 folder: /home/learner/lab/fuzzy-trigrams
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fuzzy-trigrams
   cd /home/learner/lab/fuzzy-trigrams
@@ -1765,7 +1764,6 @@ checks:
 id: p-sm-indexes
 title: "The two index kinds for similarity"
 folder: /home/learner/lab/fuzzy-indexes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fuzzy-indexes
   cd /home/learner/lab/fuzzy-indexes
@@ -1934,7 +1932,6 @@ checks:
 id: p-sm-folding
 title: "Folding accents, counting edits, and the other two engines"
 folder: /home/learner/lab/fuzzy-folding
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fuzzy-folding
   cd /home/learner/lab/fuzzy-folding

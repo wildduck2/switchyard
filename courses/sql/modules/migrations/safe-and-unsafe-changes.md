@@ -165,7 +165,7 @@ question: "How does `su.py` make the lock a change takes visible in `pg_locks`?"
 options:
   - text: "It runs the change inside a transaction and does not commit, so the lock is still held when it queries `pg_locks` for the current backend."
     correct: true
-    explain: "A lock is held until its transaction ends. Running the DDL in an open transaction keeps the lock visible to read back."
+    why: "A lock is held until its transaction ends. Running the DDL in an open transaction keeps the lock visible to read back."
   - text: "It reads a column on the table definition that records the lock the last change used."
     why: "No such column exists. Locks are runtime state in `pg_locks`, held only while a transaction holds them."
   - text: "It commits the change, then queries `pg_locks`, which reports the lock the committed statement took."
@@ -180,7 +180,7 @@ question: "A change holds an `AccessExclusiveLock` on a busy table. Who can use 
 options:
   - text: "No one: `AccessExclusiveLock` conflicts with every other lock, including the `AccessShareLock` a plain `SELECT` takes, so readers and writers all wait."
     correct: true
-    explain: "It is the strongest table lock and conflicts with all others. While held, every query on the table blocks."
+    why: "It is the strongest table lock and conflicts with all others. While held, every query on the table blocks."
   - text: "Readers can continue; only writers are blocked."
     why: "That describes `ShareLock`. `AccessExclusiveLock` blocks reads too, because it conflicts with the read lock as well."
   - text: "Everyone, since `AccessExclusiveLock` is advisory and does not actually block queries."
@@ -195,7 +195,7 @@ question: "`add column a int default 7` is instant, but `add column b timestampt
 options:
   - text: "A constant default is stored once in the catalogue and returned for old rows on read; a volatile default needs a different value per row, so every row must be written."
     correct: true
-    explain: "Since PostgreSQL 11 a constant default is a catalogue change. A volatile default cannot be stored once, so it forces a full rewrite."
+    why: "Since PostgreSQL 11 a constant default is a catalogue change. A volatile default cannot be stored once, so it forces a full rewrite."
   - text: "`timestamptz` columns are always stored out of line, which requires a rewrite that `int` columns do not."
     why: "The type is not the reason. A constant `timestamptz` default would also be instant; it is the volatility that forces per-row values."
   - text: "The second statement takes a stronger lock, and stronger locks always rewrite."
@@ -210,7 +210,7 @@ question: "What is the safe way to add a `NOT NULL` to a column on a large, live
 options:
   - text: "Add a `CHECK (col IS NOT NULL) NOT VALID` constraint, which is instant, then `VALIDATE CONSTRAINT`, which scans under a lock that allows reads and writes."
     correct: true
-    explain: "The `NOT VALID` constraint is a fast catalogue change; the separate `VALIDATE` does the scan without blocking the application."
+    why: "The `NOT VALID` constraint is a fast catalogue change; the separate `VALIDATE` does the scan without blocking the application."
   - text: "Run `ALTER COLUMN SET NOT NULL` directly; it is always instant."
     why: "Run directly it scans the whole table under `AccessExclusiveLock`, blocking everyone for the length of the scan. That is the unsafe form."
   - text: "Set the column's default to a non-null value, which implies `NOT NULL`."
@@ -225,7 +225,7 @@ question: "What does `CREATE INDEX CONCURRENTLY` buy you, and what does it cost?
 options:
   - text: "It builds the index without blocking writes, taking only `ShareUpdateExclusiveLock`, but it cannot run inside a transaction and a failure can leave an invalid index."
     correct: true
-    explain: "The gain is that writers continue; the costs are that it is non-transactional (`25001` inside a transaction) and can fail leaving an invalid index to drop."
+    why: "The gain is that writers continue; the costs are that it is non-transactional (`25001` inside a transaction) and can fail leaving an invalid index to drop."
   - text: "It builds the index faster by using more memory, with no behavioural cost."
     why: "It is usually slower, not faster; its benefit is not blocking writers. Its cost is being non-transactional and able to leave an invalid index."
   - text: "It builds the index inside the current transaction so it rolls back cleanly on error."
@@ -240,7 +240,7 @@ question: "Adding a foreign key `NOT VALID` and then running `VALIDATE CONSTRAIN
 options:
   - text: "The `NOT VALID` add is instant and enforces the key on new rows at once; the separate `VALIDATE` checks the existing rows under a lock that does not block writes."
     correct: true
-    explain: "It is the same split as the not-null case: a fast catalogue change that enforces new rows, then a slow check of old rows without a write-blocking lock."
+    why: "It is the same split as the not-null case: a fast catalogue change that enforces new rows, then a slow check of old rows without a write-blocking lock."
   - text: "It permanently skips checking the existing rows, so old violations are tolerated."
     why: "`VALIDATE` does check the existing rows; `NOT VALID` only defers that check, it does not waive it."
   - text: "It makes the foreign key optional, enforced only when convenient."
@@ -255,7 +255,7 @@ question: "Why set a short `lock_timeout` before running a migration on a busy t
 options:
   - text: "A migration waiting for a lock queues everything that arrives behind it; `lock_timeout` makes it give up with `55P03` instead of blocking the pile-up."
     correct: true
-    explain: "The waiter blocks later queries behind it, turning a short migration into a stampede. `lock_timeout` lets it fail fast and be retried."
+    why: "The waiter blocks later queries behind it, turning a short migration into a stampede. `lock_timeout` lets it fail fast and be retried."
   - text: "It makes the migration acquire its lock faster."
     why: "`lock_timeout` does not speed up acquisition; it bounds how long the migration waits before giving up, protecting the queue behind it."
   - text: "It prevents the migration from taking `AccessExclusiveLock` at all."
@@ -270,7 +270,7 @@ question: "`DROP COLUMN` takes `AccessExclusiveLock`. Why is it nonetheless safe
 options:
   - text: "It does not rewrite the table; it only marks the column dead in the catalogue, so the lock is held for a moment and the space is reclaimed later by `VACUUM`."
     correct: true
-    explain: "The lock name says who is blocked, not for how long. A drop is a catalogue change held briefly, not a rewrite."
+    why: "The lock name says who is blocked, not for how long. A drop is a catalogue change held briefly, not a rewrite."
   - text: "`DROP COLUMN` actually takes a weaker lock than the output suggests."
     why: "It really does take `AccessExclusiveLock`; it is safe because it does no scan or rewrite, holding the lock only briefly."
   - text: "It rewrites the table but does so in the background without a lock."
@@ -285,7 +285,7 @@ question: "What two things about a change decide whether it is safe to run on a 
 options:
   - text: "Whether its lock blocks writers or everyone, and whether it does bounded catalogue work or an unbounded scan or rewrite under that lock."
     correct: true
-    explain: "Those are the two axes of the classification: who is blocked, and for how long. A heavy lock held briefly is fine; a long scan under any blocking lock is not."
+    why: "Those are the two axes of the classification: who is blocked, and for how long. A heavy lock held briefly is fine; a long scan under any blocking lock is not."
   - text: "Whether the change is an `ALTER` or a `CREATE`, and how many columns it touches."
     why: "The statement keyword and column count do not decide safety. The lock strength and the amount of work under it do."
   - text: "Whether the table is large, and whether it has a primary key."
@@ -306,7 +306,6 @@ The unsafe changes have safe forms, and they share one idea: split the instant c
 id: su-t1
 title: "Reading the lock a change takes"
 folder: /home/learner/lab/su-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/su-t1
@@ -396,7 +395,6 @@ checks:
 id: su-t2
 title: "The safe form of each unsafe change"
 folder: /home/learner/lab/su-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/su-t2
@@ -490,7 +488,6 @@ checks:
 id: su-t3
 title: "Rewrites, blocking, and the rule"
 folder: /home/learner/lab/su-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/su-t3

@@ -1660,7 +1660,7 @@ question: A pristine tree gave five thousand one hundred and twenty two ids and 
 options:
   - text: Ids of tables that are generated during the build, so they exist only after the generators have run
     correct: true
-    explain: The eleven were `keywords-table`, nine `wait-event-*-table` ids and `targets-meson-documentation`. All eleven are inside files that six Perl generators write, and `make html` ran all six before it stopped at `xmllint`. Forty one new ids appeared and the dangling count went to nought, which is the line between what the project maintains and what your machine produces, measured in links.
+    why: The eleven were `keywords-table`, nine `wait-event-*-table` ids and `targets-meson-documentation`. All eleven are inside files that six Perl generators write, and `make html` ran all six before it stopped at `xmllint`. Forty one new ids appeared and the dangling count went to nought, which is the line between what the project maintains and what your machine produces, measured in links.
   - text: Links into the release notes, which are stripped out of a release tarball
     why: The release notes are in the tarball and are the second largest chapter in it at thirteen thousand five hundred lines. Nothing was stripped.
   - text: Broken links that the project has not noticed, since nothing validates them
@@ -1675,7 +1675,7 @@ question: A `./configure` run reported `checking for xmllint... no`, the same fo
 options:
   - text: The documentation is not part of the default build, so a missing documentation tool is recorded rather than treated as an unmet requirement
     correct: true
-    explain: A `configure` run fails only when it cannot satisfy something it was asked for. `--enable-tap-tests` was an explicit request, so the missing module was fatal. Nobody asked for the manual - `make` at the top of the tree does not build it - so the four tools are tested, recorded as empty makefile variables and passed over. The failure, if it comes, comes later and only if you run `make` in the doc directory.
+    why: A `configure` run fails only when it cannot satisfy something it was asked for. `--enable-tap-tests` was an explicit request, so the missing module was fatal. Nobody asked for the manual - `make` at the top of the tree does not build it - so the four tools are tested, recorded as empty makefile variables and passed over. The failure, if it comes, comes later and only if you run `make` in the doc directory.
   - text: A tool is optional because it is a program, while a Perl module is a library and libraries are required
     why: Nothing in `configure` works that way. `--with-lz4` in the earlier lesson failed on a missing library header, and the four documentation tools are programs that are simply not required by the default build.
   - text: It found the libraries instead, since `libxml2` and `libxslt1.1` are installed
@@ -1690,7 +1690,7 @@ question: The file `src/Makefile.global` set `XMLLINT` to nothing, and the docum
 options:
   - text: A recipe can invoke `$(XMLLINT)` unconditionally, because on a machine without the tool the variable names a script whose job is to explain the absence
     correct: true
-    explain: Every recipe in the makefile calls `$(XMLLINT)` with the real arguments. With the tool present the variable is its path plus `--nonet`. Without it the variable is `config/missing xmllint`, so the command still runs, prints a four line box naming the tool, and exits 1. The build fails at the point of use with a message about the tool rather than earlier with a message about a variable.
+    why: Every recipe in the makefile calls `$(XMLLINT)` with the real arguments. With the tool present the variable is its path plus `--nonet`. Without it the variable is `config/missing xmllint`, so the command still runs, prints a four line box naming the tool, and exits 1. The build fails at the point of use with a message about the tool rather than earlier with a message about a variable.
   - text: It makes the build skip the step and carry on, so a partial manual is produced
     why: The script exits 1 and `make` stopped, reporting `Error 1` against the `postgres-full.xml` target at line 72. Nothing was skipped and no HTML was produced.
   - text: It downloads the missing tool, which is why the recipe adds `--nonet` when the tool is present
@@ -1705,7 +1705,7 @@ question: The targets `make html`, `make man` and `make check` all stopped on th
 options:
   - text: Every format is an XSLT transform of one validated file that `xmllint` produces by expanding the entities
     correct: true
-    explain: The first step of the build runs `xmllint --noent --valid` over `postgres.sgml` to produce `postgres-full.xml`, which is the whole manual as one file with every entity resolved and the result checked against the DTD. HTML, `man`, PDF and EPUB are then transforms of that file. `make check` runs the same validation with `--noout`, so it needs the tool without needing the file.
+    why: The first step of the build runs `xmllint --noent --valid` over `postgres.sgml` to produce `postgres-full.xml`, which is the whole manual as one file with every entity resolved and the result checked against the DTD. HTML, `man`, PDF and EPUB are then transforms of that file. `make check` runs the same validation with `--noout`, so it needs the tool without needing the file.
   - text: The tool `xmllint` is the HTML renderer, and the other formats are converted from the HTML
     why: The program `xsltproc` plus the DocBook stylesheets render; `xmllint` validates and expands. Only `postgres.txt` is derived from the HTML, and it is derived by a text browser rather than by `xmllint`.
   - text: The manual is stored as fragments that only `xmllint` can concatenate, which `cat` could do instead
@@ -1720,7 +1720,7 @@ question: The tree holds a hundred and eighty three reference pages marked `<man
 options:
   - text: Two extra `refname` elements on one page, each of which the build installs as a one line stub pointing at the real page
     correct: true
-    explain: The file `select.sgml` carries three `<refname>` elements - `SELECT`, `TABLE` and `WITH` - because one statement is documented once. Across the manual there are three hundred and fourteen names over three hundred and nine pages, and exactly two installed pages are a single line, which are those two. `.so` is troff's include directive, so `man 7 TABLE` reads `SELECT.7`.
+    why: The file `select.sgml` carries three `<refname>` elements - `SELECT`, `TABLE` and `WITH` - because one statement is documented once. Across the manual there are three hundred and fourteen names over three hundred and nine pages, and exactly two installed pages are a single line, which are those two. `.so` is troff's include directive, so `man 7 TABLE` reads `SELECT.7`.
   - text: Two pages that the packager wrote by hand and added to the package
     why: Both are generated. Every installed page carries a `Generator` comment naming the DocBook XSL stylesheets, and the two names come from `refname` elements in the source.
   - text: The two reference pages that have no `manvolnum`, which default to section 7
@@ -1735,7 +1735,7 @@ question: The file `stylesheet.xsl` sets `use.id.as.filename` to 1, and `ref/sel
 options:
   - text: Each one names the HTML file that element becomes, so an id is a public URL and renaming one breaks links from outside the project
     correct: true
-    explain: With that parameter set, the chunking stylesheet names each output file after the id of the element it renders, so `sql-select` becomes `sql-select.html` and `functions-string` becomes `functions-string.html`. Every link anyone has ever saved into the manual is one of the five thousand one hundred and twenty two ids in these files, which is why an id is treated as an interface rather than as an internal label.
+    why: With that parameter set, the chunking stylesheet names each output file after the id of the element it renders, so `sql-select` becomes `sql-select.html` and `functions-string` becomes `functions-string.html`. Every link anyone has ever saved into the manual is one of the five thousand one hundred and twenty two ids in these files, which is why an id is treated as an interface rather than as an internal label.
   - text: They are only used for the index, which is why eight hundred and eighty five index terms carry a `zone` attribute
     why: A `zone` attribute points an index term at an id, so the index is one consumer of ids. The parameter in the stylesheet is about file names, and the file names are what the outside world holds.
   - text: They must be unique only within a chapter, since each chapter renders to its own directory
@@ -1750,7 +1750,7 @@ question: The file `README.non-ASCII` restricts the whole manual to Latin-1 char
 options:
   - text: PDF, whose rendering engine displays a character outside Latin-1 as three hash marks
     correct: true
-    explain: The README names all four formats and their repertoires. HTML and `man` take any Unicode character; PDF takes Latin-1 only; `info` is listed without a claim. So the restriction on every file in the manual comes from the weakest of the four renderers, and the automated half of the rule is `make check-nbsp`, which is one of the two checks that need no tools at all.
+    why: The README names all four formats and their repertoires. HTML and `man` take any Unicode character; PDF takes Latin-1 only; `info` is listed without a claim. So the restriction on every file in the manual comes from the weakest of the four renderers, and the automated half of the rule is `make check-nbsp`, which is one of the two checks that need no tools at all.
   - text: The `man` format, since troff predates Unicode and has no way to encode anything else
     why: The README says `man` supports all Unicode characters. It is the PDF engine that is limited.
   - text: HTML, because an entity reference is the only portable way to write a non-ASCII character in it
@@ -1765,7 +1765,7 @@ question: Appendix A of the manual is generated from `src/backend/utils/errcodes
 options:
   - text: A table in the manual cannot disagree with the code, because both are rendered from the one file the code already uses
     correct: true
-    explain: The input file `errcodes.txt` is where the server's error codes are defined and `kwlist.h` is the list the parser reads, so neither file exists for the manual's benefit. Generating the tables means a new error code or a new reserved word reaches the manual by the same commit that reaches the code, with no second copy to forget. The same pattern covers the wait event tables, the two feature tables and the meson target list.
+    why: The input file `errcodes.txt` is where the server's error codes are defined and `kwlist.h` is the list the parser reads, so neither file exists for the manual's benefit. Generating the tables means a new error code or a new reserved word reaches the manual by the same commit that reaches the code, with no second copy to forget. The same pattern covers the wait event tables, the two feature tables and the meson target list.
   - text: The manual can be rebuilt without the source tree, since the tables ship pre-rendered
     why: The opposite. The seven generated files are absent from the tarball and the generators read inputs under `src`, so building the manual needs the source tree present.
   - text: It saves space in the tarball, which is why the tree is only twelve megabytes of SGML
@@ -1780,7 +1780,7 @@ question: Comparing section 1 `refentrytitle` elements in the tree against the i
 options:
   - text: It is a citation of the system linker's own page, and a `citerefentry` carries a title and a volume number exactly like a page header does
     correct: true
-    explain: The extraction took every `<refentrytitle>` next to a `<manvolnum>`, and that shape belongs to two elements. A `<refmeta>` block heads a reference page; a `<citerefentry>` cites somebody else's page, and the installation chapter cites `ld(1)`. There are four `citerefentry` elements in the whole manual, so the measurement was three titles out of thirty eight wrong in a way that only reading the names reveals. The other two differences are real and have real explanations.
+    why: The extraction took every `<refentrytitle>` next to a `<manvolnum>`, and that shape belongs to two elements. A `<refmeta>` block heads a reference page; a `<citerefentry>` cites somebody else's page, and the installation chapter cites `ld(1)`. There are four `citerefentry` elements in the whole manual, so the measurement was three titles out of thirty eight wrong in a way that only reading the names reveals. The other two differences are real and have real explanations.
   - text: It is the reference page for the linker wrapper the project ships, which this packaged build does not install
     why: There is no such program. The project cites the system linker because the installation chapter discusses shared library linking.
   - text: It is a page the packager dropped, like the seventy two SPI pages in section 3
@@ -1868,7 +1868,6 @@ options:
 id: p-dg-the-manual-as-source
 title: "The manual as source"
 folder: /home/learner/lab/dg-t1
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/dg-src
@@ -2138,7 +2137,6 @@ checks:
 id: p-dg-the-documentation-build
 title: "The documentation build"
 folder: /home/learner/lab/dg-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/dg-src
@@ -2447,7 +2445,6 @@ checks:
 id: p-dg-the-built-manual-and-the-process
 title: "The built manual, and the process"
 folder: /home/learner/lab/dg-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/dg-src

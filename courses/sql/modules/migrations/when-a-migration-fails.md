@@ -165,7 +165,7 @@ question: "A migration adds a column, then adds a check constraint the data viol
 options:
   - text: "PostgreSQL's DDL is transactional, so the whole migration ran in one transaction and the failure rolled back statement one along with statement two."
     correct: true
-    explain: "Transactional DDL makes a migration all-or-nothing: because the second statement failed, the first is undone too, leaving no half-applied state."
+    why: "Transactional DDL makes a migration all-or-nothing: because the second statement failed, the first is undone too, leaving no half-applied state."
   - text: "The column add was automatically retried and cleaned up by autovacuum."
     why: "Nothing retries or vacuums the column away; it is gone because the transaction rolled back as a unit when statement two failed."
   - text: "`ALTER TABLE` never actually adds a column until the next statement succeeds."
@@ -180,7 +180,7 @@ question: "The same two-statement migration run where each statement auto-commit
 options:
   - text: "A failed migration can leave the schema half-applied, in neither the old nor new state, and it must be cleaned up by hand before it can be retried."
     correct: true
-    explain: "Without transactional DDL there is no transaction to roll back, so statement one's committed change persists and someone has to undo it manually."
+    why: "Without transactional DDL there is no transaction to roll back, so statement one's committed change persists and someone has to undo it manually."
   - text: "The migration will finish on its own once the data is fixed."
     why: "Nothing resumes the migration automatically; the half-applied change sits there, and a retry would hit statement one's already-done change unless it is cleaned up or made idempotent."
   - text: "The database automatically rolls back committed DDL after a later failure."
@@ -195,7 +195,7 @@ question: "`CREATE INDEX CONCURRENTLY` raises `25001` inside a transaction and o
 options:
   - text: "A CONCURRENTLY build must live in its own migration, outside any transaction, and so outside the all-or-nothing guarantee the other migrations get."
     correct: true
-    explain: "It commits internally in steps so writers can continue, which is incompatible with running inside one transaction; it has to be isolated into its own migration."
+    why: "It commits internally in steps so writers can continue, which is incompatible with running inside one transaction; it has to be isolated into its own migration."
   - text: "It must be wrapped in a sub-transaction or savepoint instead."
     why: "Savepoints are still inside a transaction; `CONCURRENTLY` cannot run in a transaction block at all, so it must be its own autocommit migration."
   - text: "The migration should drop `CONCURRENTLY` and use a plain `CREATE INDEX`."
@@ -210,7 +210,7 @@ question: "A `CREATE UNIQUE INDEX CONCURRENTLY` over data with duplicates fails 
 options:
   - text: "An index with `indisvalid = false`: a half-built, unusable index that still exists, because the non-transactional build has no transaction to clean it up."
     correct: true
-    explain: "The concurrent build is outside the transaction safety net, so a failure cannot be rolled back; the invalid index remains and must be dropped explicitly."
+    why: "The concurrent build is outside the transaction safety net, so a failure cannot be rolled back; the invalid index remains and must be dropped explicitly."
   - text: "Nothing; the failed build removes its own partial index automatically."
     why: "That is exactly what it does not do. A failed concurrent build leaves an invalid index precisely because it is not transactional."
   - text: "A valid index that simply excludes the duplicate rows."
@@ -225,7 +225,7 @@ question: "How do you recover from a failed concurrent index build?"
 options:
   - text: "Find indexes with `indisvalid = false`, drop the invalid one, fix what made the build fail, and build again, forward."
     correct: true
-    explain: "`pg_index.indisvalid` surfaces the leftovers; the forward-only fix is to drop and rebuild, never to repair the half-built index in place."
+    why: "`pg_index.indisvalid` surfaces the leftovers; the forward-only fix is to drop and rebuild, never to repair the half-built index in place."
   - text: "Run `REINDEX` on the invalid index to finish building it."
     why: "A good runner drops the invalid index and builds a fresh one after fixing the cause; reusing the half-built index is not the recommended recovery, and the underlying duplicate data would still fail."
   - text: "Mark the index valid with an update to `pg_index`."
@@ -240,7 +240,7 @@ question: "A migration that died after adding `note` is retried with `add column
 options:
   - text: "A retry finishes from wherever the last run stopped instead of erroring on already-done work, which is what makes a partial failure recoverable."
     correct: true
-    explain: "`IF NOT EXISTS` and `IF EXISTS` make each statement a no-op when already applied, so re-running the migration drives the schema to the intended state."
+    why: "`IF NOT EXISTS` and `IF EXISTS` make each statement a no-op when already applied, so re-running the migration drives the schema to the intended state."
   - text: "It guarantees the migration runs in a single transaction."
     why: "Idempotence is about safe re-runs, not transaction scope; the two are independent. A non-transactional database benefits from idempotent DDL too."
   - text: "It prevents the migration from ever failing in the first place."
@@ -255,7 +255,7 @@ question: "A migration bundling an ordinary column add with a `CONCURRENTLY` ind
 options:
   - text: "One logical change per migration: it is forced for non-transactional statements, and everywhere else it keeps a failure's blast radius small."
     correct: true
-    explain: "The concurrent build cannot share a transaction with other DDL, so it must be its own migration; keeping every migration to one change is the same discipline generalized."
+    why: "The concurrent build cannot share a transaction with other DDL, so it must be its own migration; keeping every migration to one change is the same discipline generalized."
   - text: "Always bundle related changes so they share one transaction and commit together."
     why: "Bundling a concurrent build with other DDL is exactly what failed here. Smaller, single-change migrations are safer and sometimes required."
   - text: "Put every migration's statements in autocommit to avoid `25001`."
@@ -270,7 +270,7 @@ question: "A migration's `alter table` waits on a lock held by another session a
 options:
   - text: "A lock timeout makes a migration fail cleanly: because it ran in a transaction, giving up on the lock rolls the whole migration back, leaving nothing partial."
     correct: true
-    explain: "`lock_timeout` is not only courtesy to the application; it ensures a migration that cannot get its lock backs out entirely instead of half-running or blocking forever."
+    why: "`lock_timeout` is not only courtesy to the application; it ensures a migration that cannot get its lock backs out entirely instead of half-running or blocking forever."
   - text: "The timeout corrupted the migration, so it must be manually repaired."
     why: "Nothing is corrupted; the transaction rolled back cleanly, leaving the schema and ledger untouched. The migration can simply be retried."
   - text: "`55P03` means the migration committed but the index is invalid."
@@ -285,7 +285,7 @@ question: "A migration creates a table and records its version, then the process
 options:
   - text: "The schema change and its ledger insert are in the same transaction, so they commit together or not at all; a kill rolls back both."
     correct: true
-    explain: "Putting the ledger row in the migration's transaction is what makes a killed migration safe: the ledger can never claim a change that did not land or miss one that did."
+    why: "Putting the ledger row in the migration's transaction is what makes a killed migration safe: the ledger can never claim a change that did not land or miss one that did."
   - text: "PostgreSQL replays the killed migration automatically on the next connection."
     why: "Nothing replays it; the transaction simply rolled back on disconnect. Safety comes from atomicity, not from automatic replay."
   - text: "The ledger is updated only after a separate confirmation step that the kill skipped."
@@ -306,7 +306,6 @@ The habits that make failure survivable are the same whether or not the database
 id: mf-t1
 title: "What a failure leaves behind"
 folder: /home/learner/lab/mf-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mf-t1
@@ -397,7 +396,6 @@ checks:
 id: mf-t2
 title: "The statements the net does not cover"
 folder: /home/learner/lab/mf-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mf-t2
@@ -485,7 +483,6 @@ checks:
 id: mf-t3
 title: "Designing migrations for failure"
 folder: /home/learner/lab/mf-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/mf-t3

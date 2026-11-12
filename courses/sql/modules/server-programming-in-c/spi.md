@@ -743,7 +743,7 @@ question: "A C function runs SPI_execute. Where is the result?"
 options:
   - text: "In two global variables, one holding the number of rows and one holding the rows themselves, both overwritten by the next call"
     correct: true
-    explain: "There is no result object and no handle. SPI_processed and SPI_tuptable are process globals that the next execute replaces, which is why anything you want from a result has to be read or copied before the next one."
+    why: "There is no result object and no handle. SPI_processed and SPI_tuptable are process globals that the next execute replaces, which is why anything you want from a result has to be read or copied before the next one."
   - text: "In the return value of SPI_execute, which is a pointer to a result structure"
     why: "The return value is a small integer saying what kind of statement ran. The rows arrive in the globals."
   - text: "In a cursor you then fetch from"
@@ -757,7 +757,7 @@ question: "A function builds a string between SPI_connect and SPI_finish and ret
 options:
   - text: "The disconnect frees everything allocated in between, so the caller gets a pointer into freed memory unless the string was copied with SPI_palloc"
     correct: true
-    explain: "SPI_finish frees the memory context that was current while SPI was connected. SPI_palloc allocates in the context that was current when SPI_connect was called, which is the caller's, and a copy made there survives."
+    why: "SPI_finish frees the memory context that was current while SPI was connected. SPI_palloc allocates in the context that was current when SPI_connect was called, which is the caller's, and a copy made there survives."
   - text: "Nothing: SPI_finish only closes the connection"
     why: "It also frees the memory. That is the whole reason SPI_palloc exists."
   - text: "The string has to be allocated with malloc rather than palloc"
@@ -771,7 +771,7 @@ question: "A C function needs to run a count over a table whose name came from i
 options:
   - text: "The bound goes in as a parameter and the name goes into the string through quote_identifier"
     correct: true
-    explain: "A parameter is a value, and a table name is part of the statement, so it cannot be one. Everything that can be a parameter should be, and everything that cannot goes through the quoting function the server uses on its own output."
+    why: "A parameter is a value, and a table name is part of the statement, so it cannot be one. Everything that can be a parameter should be, and everything that cannot goes through the quoting function the server uses on its own output."
   - text: "Both as parameters, since SPI_execute_with_args takes any number of them"
     why: "A placeholder stands for a value. A query with a placeholder where the table name goes does not parse."
   - text: "Both pasted into the string, since the function is the only caller"
@@ -785,7 +785,7 @@ question: "A module prepares a plan, keeps it with SPI_keepplan, and stores the 
 options:
   - text: "Every later call in the same backend, and no other backend"
     correct: true
-    explain: "The plan is in this process's memory and the static holding it is this process's variable. A new connection prepares its own, exactly as plpgsql's cached plans are per backend."
+    why: "The plan is in this process's memory and the static holding it is this process's variable. A new connection prepares its own, exactly as plpgsql's cached plans are per backend."
   - text: "Every backend, because the plan is in shared memory"
     why: "Nothing put it in shared memory, and the plan cache is not shared. SPI_keepplan only means the plan outlives the SPI connection."
   - text: "Only the current statement, since the plan is freed at the end of it"
@@ -799,7 +799,7 @@ question: "What does the read only argument to SPI_execute do?"
 options:
   - text: "It refuses anything that would write, and makes the statement use the calling query's snapshot rather than a new one"
     correct: true
-    explain: "Both halves matter. The refusal is what a stable or immutable caller needs, and the snapshot is why a read only statement cannot see rows written earlier in the same statement."
+    why: "Both halves matter. The refusal is what a stable or immutable caller needs, and the snapshot is why a read only statement cannot see rows written earlier in the same statement."
   - text: "It is only advice to the planner, which may ignore it"
     why: "It is a hard check: an insert under a read only execute is refused with an error."
   - text: "It is read from the function's volatility declaration rather than passed in"
@@ -813,7 +813,7 @@ question: "A C function that writes through SPI with the read only flag false is
 options:
   - text: "It writes, because for C the volatility declaration is a promise the planner believes and the server does not check"
     correct: true
-    explain: "Nothing refuses it and nothing warns. The planner is entitled to call a stable function once for a whole query instead of per row, so the function's writes happen a number of times nobody intended. The declaration and the flag have to agree because you made them agree."
+    why: "Nothing refuses it and nothing warns. The planner is entitled to call a stable function once for a whole query instead of per row, so the function's writes happen a number of times nobody intended. The declaration and the flag have to agree because you made them agree."
   - text: "The write is refused, because stable implies read only"
     why: "It implies read only for plpgsql, which passes the flag accordingly. A C function passes whatever its author wrote."
   - text: "The create statement is refused, because the server reads the library first"
@@ -827,7 +827,7 @@ question: "The SQL a C function ran through SPI raises an error. What happens to
 options:
   - text: "The transaction abort closes it, and the function's own disconnect never runs because the error did not return"
     correct: true
-    explain: "An ereport at error level does not come back, so no cleanup code after it runs. Aborting the transaction is what releases SPI, which is why a C function needs no cleanup path for this and the next call in the same session works."
+    why: "An ereport at error level does not come back, so no cleanup code after it runs. Aborting the transaction is what releases SPI, which is why a C function needs no cleanup path for this and the next call in the same session works."
   - text: "It leaks until the session ends"
     why: "Nothing leaks. The abort releases the SPI stack along with the memory and the locks."
   - text: "The error is returned as a code from SPI_execute so the function can handle it"
@@ -841,7 +841,7 @@ question: "The error a C function's SQL raises has no line saying which function
 options:
   - text: "Because plpgsql installs an error context callback before it runs the statement, and our module installs none"
     correct: true
-    explain: "The context lines in an error message are produced by callbacks that running code pushes onto a stack. A module gets them by installing one, which is a handful of lines, and gets nothing by default."
+    why: "The context lines in an error message are produced by callbacks that running code pushes onto a stack. A module gets them by installing one, which is a handful of lines, and gets nothing by default."
   - text: "Because errors from C are reported with less detail than errors from a procedural language"
     why: "The message, the position and the statement are identical. Only the context line differs."
   - text: "Because the plpgsql function was interpreted and the server knows its line numbers"
@@ -855,7 +855,7 @@ question: "Which server side code may commit a transaction, and when?"
 options:
   - text: "A procedure, when it was called by a CALL that is not inside a transaction block and SPI was connected in non atomic mode"
     correct: true
-    explain: "The procedure finds out from its call context whether the caller left it room, and passes that to the connect. A function never may: the transaction belongs to the statement that called it, and a statement cannot commit itself."
+    why: "The procedure finds out from its call context whether the caller left it room, and passes that to the connect. A function never may: the transaction belongs to the statement that called it, and a statement cannot commit itself."
   - text: "Any function, by calling SPI_commit"
     why: "SPI refuses it. A function is part of a statement, and ending the transaction under the statement is not something the executor can survive."
   - text: "A procedure, always, since a procedure is not part of a statement"
@@ -868,7 +868,6 @@ options:
 id: p-sp-call
 title: "SQL from C"
 folder: /home/learner/lab/spi-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/spi-t1
   cd /home/learner/lab/spi-t1
@@ -1193,7 +1192,6 @@ checks:
 id: p-sp-plan
 title: "A plan, a write and an error"
 folder: /home/learner/lab/spi-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/spi-t2
   cd /home/learner/lab/spi-t2
@@ -1512,7 +1510,6 @@ checks:
 id: p-sp-commit
 title: "Committing, and the other engines"
 folder: /home/learner/lab/spi-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/spi-t3
   cd /home/learner/lab/spi-t3

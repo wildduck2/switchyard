@@ -4,7 +4,7 @@
  */
 import { ADDON_NAME } from "@switchyard/kit/addon"
 import { MAX_NODES } from "@switchyard/kit/profile"
-import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq } from "@switchyard/kit/protocol"
+import { type ClientMsg, MAX_EXEC_MS, nodeOfTerm, type SandboxReq, shellOfTerm } from "@switchyard/kit/protocol"
 
 type Raw = Record<string, unknown>
 
@@ -48,10 +48,13 @@ export function parseClientMsg(raw: string | Buffer): ClientMsg | null {
       if (!id(m.id) || !req || !opt(m.replace, (x): x is boolean => typeof x === "boolean")) return null
       return clean({ t: "sandbox.ensure" as const, id: m.id, req, replace: m.replace })
     }
-    case "term.start":
-      // a node's shell, on its own node, as the profile's user
+    case "term.start": {
+      // a node's shell, on its own node, as the profile's user: the profile's shell, or the one its term is named for
       if (!term(m.term) || !node(m.node) || nodeOfTerm(m.term) !== m.node || !size(m.cols) || !size(m.rows)) return null
-      return { t: "term.start", term: m.term, node: m.node, cols: m.cols, rows: m.rows }
+      const shell = shellOfTerm(m.term)
+      if ((m.shell ?? null) !== shell) return null
+      return clean({ t: "term.start" as const, term: m.term, node: m.node, cols: m.cols, rows: m.rows, shell: shell ?? undefined })
+    }
     case "term.input":
       return term(m.term) && text(m.data) ? { t: "term.input", term: m.term, data: m.data } : null
     case "term.resize":

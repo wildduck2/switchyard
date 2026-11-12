@@ -891,7 +891,7 @@ question: An expansion written in the select list returned rows for one document
 options:
   - text: Their arrays were empty or missing, and a set returning function in the select list that produces no rows removes the row
     correct: true
-    explain: Nothing warns, and the result looks like a table with fewer documents than the table has. The spelling that keeps a row per document is a left lateral join, which gives the documents with nothing to expand a single row with a null in the expanded column. That is the one to reach for whenever the answer has to have a row per document rather than a row per element.
+    why: Nothing warns, and the result looks like a table with fewer documents than the table has. The spelling that keeps a row per document is a left lateral join, which gives the documents with nothing to expand a single row with a null in the expanded column. That is the one to reach for whenever the answer has to have a row per document rather than a row per element.
   - text: The other two documents failed the expansion and were skipped
     why: A failed expansion raises for the whole statement rather than skipping a row.
   - text: The select list only evaluates the function for the first row
@@ -905,7 +905,7 @@ question: Two expansions over the same document give two rows in the select list
 options:
   - text: In the select list they are evaluated in step with each other and padded with nulls, and in the from clause they are two joins, which is a cross product
     correct: true
-    explain: Both behaviours are defined and neither spelling says which one you have. The lockstep padding is rarely what anybody wanted, and when it is, the from clause has a construct that takes several functions in one call and does the same padding, which at least says in the query that the row count was decided there. Two arrays expanded as two joins multiply, and for arrays of any size that is the difference between a report and an outage.
+    why: Both behaviours are defined and neither spelling says which one you have. The lockstep padding is rarely what anybody wanted, and when it is, the from clause has a construct that takes several functions in one call and does the same padding, which at least says in the query that the row count was decided there. Two arrays expanded as two joins multiply, and for arrays of any size that is the difference between a report and an outage.
   - text: The from clause version repeated the first array for each element of the second by mistake
     why: That is what a join does, and it is not a mistake. It is the defined behaviour of two expansions in the from clause.
   - text: The select list version dropped the rows that had no match
@@ -919,7 +919,7 @@ question: What does the ordinality clause add, and what is lost without it?
 options:
   - text: A column counting the elements from one, and without it nothing in the result remembers which element was which or guarantees what order the rows arrive in
     correct: true
-    explain: An array has an order and a set of rows does not, so the position has to be asked for or it is gone. It works on the pairs of an object too, where it numbers the keys in the order the document stores them, which is a way of seeing that order rather than assuming it. Any query that cares about the first element or about keeping the elements in their original order needs it.
+    why: An array has an order and a set of rows does not, so the position has to be asked for or it is gone. It works on the pairs of an object too, where it numbers the keys in the order the document stores them, which is a way of seeing that order rather than assuming it. Any query that cares about the first element or about keeping the elements in their original order needs it.
   - text: A primary key for the expanded rows
     why: It is a counter per expansion, not a key, and it restarts for every document.
   - text: An index on the expanded values
@@ -933,7 +933,7 @@ question: Two of these functions expand an object into pairs. What is the differ
 options:
   - text: One returns each value as a document and the other returns it as text, so a string loses its quotes in the second
     correct: true
-    explain: It is the same pair of choices the two arrow operators offered in the lesson on querying documents, and the same trap. The text version of a string is the characters inside the quotes and the text version of a number is the digits, so a value read as text and then compared or sorted is compared and sorted as text. The document version keeps the type information and can be given to another operator.
+    why: It is the same pair of choices the two arrow operators offered in the lesson on querying documents, and the same trap. The text version of a string is the characters inside the quotes and the text version of a number is the digits, so a value read as text and then compared or sorted is compared and sorted as text. The document version keeps the type information and can be given to another operator.
   - text: One returns only the keys and the other returns keys and values
     why: That is a third function, which returns the keys on their own.
   - text: One works on the document type and the other on the text type
@@ -947,7 +947,7 @@ question: An expansion function is given a document of the wrong shape, an objec
 options:
   - text: It raises, and the message names the shape it cannot work with, so the whole statement fails
     correct: true
-    explain: It is not a null and not an empty result. Since a document column is free to hold documents of different shapes, that means one document of the wrong shape fails a query over the whole table, and the three functions give three differently worded messages, one of which does not name the function at all. Guarding against it means filtering on the shape in the query, with the shape function or an existence test, before the expansion sees the document.
+    why: It is not a null and not an empty result. Since a document column is free to hold documents of different shapes, that means one document of the wrong shape fails a query over the whole table, and the three functions give three differently worded messages, one of which does not name the function at all. Guarding against it means filtering on the shape in the query, with the shape function or an existence test, before the expansion sees the document.
   - text: It returns no rows for that document and continues
     why: That is what the path language does. These functions raise.
   - text: It returns one row with a null
@@ -961,7 +961,7 @@ question: What can the pair of functions that take a composite type do that the 
 options:
   - text: Take a real value as the first argument, so the fields the document does not mention come from that value rather than being null
     correct: true
-    explain: That makes it the one to reach for when a document is a patch rather than a whole value, since the result is the base row with the document applied on top. The other differences are about where the names live, since the column list declares them in the query while the composite type declares them once where several queries can share them. The type can be a table, since a table has a row type.
+    why: That makes it the one to reach for when a document is a patch rather than a whole value, since the result is the base row with the document applied on top. The other differences are about where the names live, since the column list declares them in the query while the composite type declares them once where several queries can share them. The type can be a table, since a table has a row type.
   - text: Accept a document whose keys do not match the type
     why: Both ignore keys the target does not have.
   - text: Expand an array that is not an array of objects
@@ -975,7 +975,7 @@ question: In the standard construct a column declared as text, whose path points
 options:
   - text: The value is not a scalar and the default behaviour on error is to return null, so an empty column there is a value that would not fit the type rather than a missing key
     correct: true
-    explain: The clause that declares the column to be a document in text form gives the printed array instead, and the clause that asks for an error gives the same message the cast in the function spelling gives. That per column control over the empty and the error case is the one thing the function spelling has no answer for at all, since a cast either works or fails the whole statement.
+    why: The clause that declares the column to be a document in text form gives the printed array instead, and the clause that asks for an error gives the same message the cast in the function spelling gives. That per column control over the empty and the error case is the one thing the function spelling has no answer for at all, since a cast either works or fails the whole statement.
   - text: The path was wrong, since an array needs a star
     why: The path found the array. It is the column type that could not hold it.
   - text: The column needs an ordinality clause to be populated
@@ -989,7 +989,7 @@ question: What is the row estimate the planner uses for one of these expansion f
 options:
   - text: A hundred rows, stored in the catalogue beside the function and the same for every document
     correct: true
-    explain: It cannot be a measurement, since the function has not seen the document when the plan is made. The two path functions say a thousand. The consequence is that a filter applied after an expansion is estimated from a number nobody measured, so the plan above it can be badly wrong in either direction, and a query that expands a wide array is a query whose shape the planner is guessing at.
+    why: It cannot be a measurement, since the function has not seen the document when the plan is made. The two path functions say a thousand. The consequence is that a filter applied after an expansion is estimated from a number nobody measured, so the plan above it can be badly wrong in either direction, and a query that expands a wide array is a query whose shape the planner is guessing at.
   - text: The number of elements in the array, read from the document
     why: The document is not available at planning time.
   - text: One row, since the planner assumes the worst case
@@ -1003,7 +1003,7 @@ question: Which statement about the other two engines is right?
 options:
   - text: MySQL has the standard construct and nothing else, and SQLite has two table valued functions, one of which walks every depth
     correct: true
-    explain: SQLite has no standard construct at all, and its two functions are modules rather than ordinary functions, which is why they appear in a different catalogue from its json functions. The recursive one has no equivalent in either of the other engines. MySQL has the construct with the same spelling Postgres uses, and the one real difference is that the default value in its empty clause has to be valid JSON text, with a misleading message when it is not.
+    why: SQLite has no standard construct at all, and its two functions are modules rather than ordinary functions, which is why they appear in a different catalogue from its json functions. The recursive one has no equivalent in either of the other engines. MySQL has the construct with the same spelling Postgres uses, and the one real difference is that the default value in its empty clause has to be valid JSON text, with a misleading message when it is not.
   - text: Both engines have the standard construct
     why: SQLite does not, and the error says there is no such table.
   - text: SQLite has a column list for typing the expanded fields
@@ -1015,7 +1015,6 @@ options:
 id: p-tr-expanding
 title: "Expanding a document, and where the call goes"
 folder: /home/learner/lab/json-expanding
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-expanding
   cd /home/learner/lab/json-expanding
@@ -1164,7 +1163,6 @@ checks:
 id: p-tr-records
 title: "Documents as typed columns, and back again"
 folder: /home/learner/lab/json-records
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-records
   cd /home/learner/lab/json-records
@@ -1285,7 +1283,6 @@ checks:
 id: p-tr-standard
 title: "The standard construct, the cost, and the other two engines"
 folder: /home/learner/lab/json-standard
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-standard
   cd /home/learner/lab/json-standard

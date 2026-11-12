@@ -1810,7 +1810,6 @@ practical:
           run: cd /home/learner/lab/exam-ld/one && test -s after.txt && cat after.txt
           expect: |
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-ld/one
         rm -f created.txt peeked.txt rolled.txt after.txt p.log
@@ -1874,7 +1873,6 @@ practical:
           run: cd /home/learner/lab/exam-ld/two && test -s nofile.txt && cat nofile.txt
           expect: |
             pg_recvlogical: error: no target file specified
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-ld/two
         rm -f slot.txt lines.txt confirmed.txt nofile.txt out.txt p.log
@@ -1945,7 +1943,6 @@ practical:
           run: cd /home/learner/lab/exam-ld/three && test -s counts.txt && cat counts.txt
           expect: |
             6 7
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-ld/three
         rm -f refused.txt missing.txt tags.txt counts.txt p.log
@@ -2009,7 +2006,6 @@ practical:
           run: cd /home/learner/lab/exam-ld/four && test -s denied.txt && cat denied.txt
           expect: |
             ERROR:  permission denied for function pg_replication_origin_create
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-ld/four
         rm -f origin.txt attached.txt rolled.txt denied.txt p.log

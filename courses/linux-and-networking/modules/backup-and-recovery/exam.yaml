@@ -1,0 +1,439 @@
+id: backup-and-recovery-exam
+title: "[[backup-and-recovery]] exam: Backup and recovery"
+intro: |
+  The practical part takes a `tar` incremental backup against last Sunday's full one, keeps a dated `rsync` snapshot whose unchanged files are hard links to yesterday's, and gets one file back from the right restic snapshot.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  # ---------------------------------------------------------------- strategies
+  - id: e-incremental-restore
+    question: 'A full backup runs on Sunday and an incremental every other night. The disk dies on Thursday morning. What has to be restored?'
+    options:
+      - text: 'Sunday''s full backup, then Monday''s, Tuesday''s and Wednesday''s incrementals, in that order'
+        correct: true
+      - 'Sunday''s full backup and Wednesday''s incremental'
+      - 'Wednesday''s incremental alone'
+      - 'Every backup ever taken'
+    explain: 'Each incremental holds the changes since the backup before it, so the chain is the full and every incremental after it. A differential would need only the full and the newest.'
+  - id: e-differential
+    question: 'What does a differential backup hold, and what does that cost?'
+    options:
+      - text: 'Everything changed since the last full backup; it grows each day until the next full, and a restore needs only the full and one differential'
+        correct: true
+      - 'Everything changed since the last backup of any kind; a restore needs every one since the full'
+      - 'Only the blocks that differ; it can''t be restored without the original'
+      - 'A full copy, compressed against the previous one'
+    explain: 'Differentials trade a bigger nightly backup for a shorter restore chain.'
+  - id: e-321
+    question: 'What does the 3-2-1 rule ask for?'
+    options:
+      - text: 'Three copies of the data, on two kinds of storage, one of them off-site'
+        correct: true
+      - 'Three backups a day, kept two weeks, with one full a month'
+      - 'Three disks in RAID, two power supplies, one backup'
+      - 'Three full backups, two incrementals between each, one tape'
+    explain: 'RAID isn''t a copy: it mirrors a deletion or a ransomware encryption as faithfully as a write.'
+  - id: e-nst
+    question: 'Two `tar` archives are written to a tape, one after the other, through `/dev/st0`. What happens?'
+    options:
+      - text: 'The tape rewinds after the first, so the second overwrites it; `/dev/nst0`, the non-rewinding device, would leave it after the first'
+        correct: true
+      - 'Both are written one after the other'
+      - 'The second is refused while the first is on the tape'
+      - 'The two are merged into one archive'
+    explain: '`mt -f /dev/nst0 status` says which file the tape is at; `eod` goes to the end of what''s recorded.'
+  # ---------------------------------------------------------------- tar
+  - id: e-snar
+    question: 'What does the file given to `tar -g` hold?'
+    options:
+      - text: 'The time of the last run and every directory it saw, with its device and inode, so the next run can archive only what changed, and record what was deleted'
+        correct: true
+      - 'A copy of every file archived'
+      - 'The list of files to leave out'
+      - 'The archive''s checksum'
+    explain: 'A level 0 starts from an empty or missing snapshot file; copying it before each run makes the next archive a differential instead.'
+  - id: e-g-dev-null
+    question: 'Why extract incremental archives with `-g /dev/null`?'
+    options:
+      - text: 'It tells `tar` the archives are incremental, so it deletes the files that were gone when each was made, and leaves no snapshot file behind'
+        correct: true
+      - 'It stops `tar` from writing anything to the disk'
+      - 'It extracts only the files in the snapshot file'
+      - 'It makes the extraction quieter'
+    explain: 'Without it the files deleted between backups come back, and the restore isn''t the tree that existed.'
+  - id: e-leading-slash
+    question: '`tar -czf etc.tar.gz /etc` prints `Removing leading ''/'' from member names`. Why does `tar` do that?'
+    options:
+      - text: 'So extracting the archive writes under the current directory, or `-C`, instead of over `/etc` on whatever machine it''s extracted on'
+        correct: true
+      - 'Because archive names can''t start with `/`'
+      - 'To make the archive smaller'
+      - 'Because `/etc` isn''t readable'
+    explain: '`-P` keeps the slash, and is how a restore overwrites a live system by accident.'
+  - id: e-exclude-caches
+    question: 'What does `tar --exclude-caches` leave out?'
+    options:
+      - text: 'The contents of every directory holding a `CACHEDIR.TAG` file with the standard signature'
+        correct: true
+      - 'Every directory named `cache`'
+      - '`/var/cache` only'
+      - 'Files that haven''t changed since the last backup'
+    explain: 'Programs that keep caches write the tag so every backup tool can skip them; restic and Borg read it too.'
+  # ---------------------------------------------------------------- rsync
+  - id: e-trailing-slash
+    question: 'What''s the difference between `rsync -a src dest/` and `rsync -a src/ dest/`?'
+    options:
+      - text: 'The first copies the directory itself, making `dest/src`; the second copies its contents into `dest`'
+        correct: true
+      - 'None, rsync ignores the slash'
+      - 'The first copies only files, the second directories too'
+      - 'The second deletes what isn''t in `src`'
+    explain: 'The slash on the source means "the contents of". The destination''s slash doesn''t matter.'
+  - id: e-link-dest
+    question: 'A nightly `rsync -a --link-dest=../2026-11-01 data/ 2026-11-02/`. What does `2026-11-02` hold?'
+    options:
+      - text: 'A complete tree of `data`, in which every file unchanged since `2026-11-01` is a hard link to that one, taking no new space'
+        correct: true
+      - 'Only the files changed since `2026-11-01`'
+      - 'Symbolic links to `2026-11-01`'
+      - 'A copy of `2026-11-01`'
+    explain: 'Each snapshot is complete and can be deleted on its own: a file''s data goes only when its last link does.'
+  - id: e-rsync-quick-check
+    question: 'How does rsync decide a file needs copying, without `-c`?'
+    options:
+      - text: 'Its size or its modification time differs between the two sides'
+        correct: true
+      - 'Its checksum differs'
+      - 'Its inode number differs'
+      - 'It always copies every file'
+    explain: 'That''s fast and misses damage that keeps the size and time; `-c` reads both sides to compare checksums.'
+  - id: e-numeric-ids
+    question: 'Why back up a whole system with `rsync -aHAXx --numeric-ids`?'
+    options:
+      - text: 'It keeps hard links, ACLs and extended attributes, stays on one filesystem, and records owners by number rather than by a name the backup server might map to someone else'
+        correct: true
+      - 'It''s faster than `-a`'
+      - 'It encrypts the copy'
+      - 'It skips files that haven''t changed'
+    explain: '`-a` alone leaves out hard links, ACLs and xattrs; `-x` keeps `/proc` and other mounts out.'
+  # ---------------------------------------------------------------- restic
+  - id: e-dedup
+    question: 'Why does a restic snapshot of a 10 GiB directory where one file changed take almost no new space?'
+    options:
+      - text: 'Files are cut into chunks named by their content''s hash, and only chunks the repository hasn''t got are stored'
+        correct: true
+      - 'restic compresses the whole snapshot against the previous one'
+      - 'restic stores only files whose time changed, as a list'
+      - 'restic hard links unchanged files'
+    explain: 'The same chunk is stored once whichever file or snapshot it came from, which is also why moving a file costs nothing.'
+  - id: e-forget-prune
+    question: 'What''s the difference between `restic forget` and `restic prune`?'
+    options:
+      - text: '`forget` removes snapshots; `prune` deletes the data no remaining snapshot needs, which is what frees the space'
+        correct: true
+      - 'They''re two names for the same command'
+      - '`forget` deletes data; `prune` removes snapshots'
+      - '`prune` removes old passwords'
+    explain: '`forget --prune` does both in one command.'
+  - id: e-restic-password
+    question: 'Every password of a restic repository is lost. What can be done?'
+    options:
+      - text: 'Nothing: the data is encrypted with a key only the passwords unlock'
+        correct: true
+      - '`restic key passwd` sets a new one'
+      - '`restic check` recovers the key'
+      - 'Root on the backup server can read it'
+    explain: 'A repository''s password is part of the backup, and is kept somewhere the backed-up machine''s failure can''t take.'
+  - id: e-read-data-subset
+    question: 'Why run `restic check --read-data-subset=N/30` nightly, with N the day of the month?'
+    options:
+      - text: 'Each night reads and decrypts a thirtieth of the packs, so the whole repository is read once a month without downloading it all at once'
+        correct: true
+      - 'It checks only the newest thirtieth of the snapshots'
+      - 'It makes restic keep thirty snapshots'
+      - 'It''s the same as plain `check`'
+    explain: 'Plain `check` reads the structure only; damage inside a pack shows up only when it''s read.'
+  # ---------------------------------------------------------------- images
+  - id: e-notrunc
+    question: 'Why does `dd if=part.img of=disk.img seek=2048` need `conv=notrunc` when `disk.img` is a file?'
+    options:
+      - text: 'Without it `dd` cuts the file off after what it wrote, losing everything beyond, the backup GPT included'
+        correct: true
+      - 'Without it `dd` writes from the start of the file'
+      - 'Without it `dd` refuses to write into a file'
+      - 'It makes the copy sparse'
+    explain: 'A block device can''t be truncated, so the option only matters for files.'
+  - id: e-losetup-p
+    question: 'What does `losetup -P --show -f disk.img` give you?'
+    options:
+      - text: 'A free loop device for the image, with a device for each of its partitions, `/dev/loop0p1` and so on, and the device''s name printed'
+        correct: true
+      - 'The partition table of the image'
+      - 'A copy of the image on a free disk'
+      - 'The image mounted on `/mnt`'
+    explain: '`losetup -d` detaches it when its filesystems are unmounted.'
+  - id: e-clone-uuid
+    question: 'A disk was cloned with `dd`, and both are attached to one machine. What can go wrong?'
+    options:
+      - text: 'Both have the same filesystem UUIDs and labels, so `/etc/fstab` and the boot loader may pick the wrong one, and XFS refuses to mount the second'
+        correct: true
+      - 'Nothing; the kernel renames the clone'
+      - 'The clone''s partition table is empty'
+      - 'The clone is read-only'
+    explain: '`tune2fs -U random`, `xfs_admin -U generate` or `mount -o nouuid` deal with it.'
+  - id: e-joliet-rock
+    question: 'An ISO made with `xorrisofs -J -R` is read on Windows and on Linux. What does each use?'
+    options:
+      - text: 'Windows reads the Joliet tree, with long Unicode names; Linux reads Rock Ridge, with names, modes, owners and symbolic links'
+        correct: true
+      - 'Both read only the ISO 9660 names'
+      - 'Windows reads Rock Ridge, Linux Joliet'
+      - 'Both read Joliet'
+    explain: 'Each extension is a separate set of directory records on the same disc; the data is stored once.'
+  # ---------------------------------------------------------------- live data
+  - id: e-wal-copy
+    question: 'A SQLite database in WAL mode is copied with `cp app.db` while its service runs. What can the copy be missing?'
+    options:
+      - text: 'Every transaction committed since the last checkpoint, which is still only in `app.db-wal`'
+        correct: true
+      - 'Nothing; SQLite writes every commit to the main file first'
+      - 'Only the indexes'
+      - 'The schema'
+    explain: '`VACUUM INTO` or the backup API make one consistent file; `sqlite3 app.db ".backup copy.db"` does it from a shell.'
+  - id: e-crash-consistent
+    question: 'What is a crash-consistent copy?'
+    options:
+      - text: 'Everything as it was at one instant, as if the power had been cut then; restoring it is like booting after a crash'
+        correct: true
+      - 'A copy taken after the program flushed and paused'
+      - 'A copy that has been checked for errors'
+      - 'A copy taken while the machine was off'
+    explain: 'Journalling filesystems and databases recover from it; an application-consistent copy needs the program''s cooperation.'
+  - id: e-fsfreeze-root
+    question: 'Why mustn''t `fsfreeze -f` be run on `/` from a shell?'
+    options:
+      - text: 'Every write to it waits until the thaw, including the ones the shell and its logging need to run `fsfreeze -u`'
+        correct: true
+      - '`fsfreeze` can''t freeze the root filesystem at all'
+      - 'It unmounts `/`'
+      - 'It makes `/` read-only until a reboot'
+    explain: 'Freeze data filesystems, from a script that thaws whatever happens.'
+  - id: e-send-parent
+    question: '`btrfs send -p docs@1 docs@2` fails on the receiving side with "cannot find parent subvolume". Why?'
+    options:
+      - text: 'The receiving filesystem hasn''t got a copy of `docs@1` received earlier, which an incremental stream needs to start from'
+        correct: true
+      - '`docs@2` isn''t read-only'
+      - 'The receiving filesystem is too small'
+      - 'Incremental streams can only be received into the same filesystem'
+    explain: '`receive` finds the parent by the received UUID it recorded; a full send of `docs@2` starts a new chain.'
+  # ---------------------------------------------------------------- drills
+  - id: e-drill-elsewhere
+    question: 'Why should a restore drill restore somewhere other than the original?'
+    options:
+      - text: 'If the backup is bad, restoring over the original destroys the only good copy, and comparing needs both'
+        correct: true
+      - 'Because restore tools refuse to overwrite files'
+      - 'To make the drill faster'
+      - 'Because the original is read-only'
+    explain: 'Another machine is better still: it finds what the restore needs that only the first machine had.'
+  - id: e-diff-metadata
+    question: 'A restore made with `cp -r` passes `diff -r original restored` with no output. What can still be wrong?'
+    options:
+      - text: 'Every time, which is now, and every hard link, which is two files; `diff` compares only names and contents'
+        correct: true
+      - 'Nothing, the restore is exact'
+      - 'File contents with the same size'
+      - 'Symbolic links, which `diff` can''t read'
+    explain: '`find -printf`, `rsync -n -a -i -H` or `tar -d` compare the metadata.'
+  - id: e-manifest-extra
+    question: 'A restore passes `sha256sum -c --quiet manifest.sha256`. What does a manifest never catch?'
+    options:
+      - text: 'Files that aren''t in it, such as extra files in the restore, and anything but contents'
+        correct: true
+      - 'A missing file'
+      - 'A file with one byte changed'
+      - 'A file with a space in its name'
+    explain: 'A missing file is `FAILED open or read`; a changed one `FAILED`.'
+  - id: e-check-vs-read
+    question: '`restic check` says `no errors were found`, and a restore then fails with `ciphertext verification failed`. How?'
+    options:
+      - text: '`check` without `--read-data` verifies the structure and that each pack exists at the right size, not what''s inside the packs'
+        correct: true
+      - 'The damage happened during the restore'
+      - '`check` only checks the newest snapshot'
+      - 'The restore used the wrong password'
+    explain: 'Every blob carries an authentication tag that only reading and decrypting it can check.'
+
+  # ---------------------------------------------------------------- commands
+  - id: e-cmd-tar-create
+    kind: command
+    question: 'Make a gzip-compressed archive `etc.tar.gz` of `/etc`.'
+    accept:
+      - 'tar -czf etc.tar.gz /etc'
+    pattern: '^(sudo )?tar -?(czf|zcf) etc\.tar\.gz /etc/?$'
+    explain: '`-a` would choose the compression from the name; `-J` and `--zstd` for xz and zstd.'
+  - id: e-cmd-tar-incremental
+    kind: command
+    question: 'Make `home-1.tar.gz`, a gzip-compressed incremental archive of `/home`, using the snapshot file `home.snar`.'
+    accept:
+      - 'tar -czf home-1.tar.gz -g home.snar /home'
+      - 'tar -g home.snar -czf home-1.tar.gz /home'
+    pattern: '^(sudo )?tar ((-g |--listed-incremental=)home\.snar -czf home-1\.tar\.gz|-czf home-1\.tar\.gz (-g |--listed-incremental=)home\.snar) /home/?$'
+    explain: 'The first run with a new snapshot file is the full backup; each later run archives what changed since.'
+  - id: e-cmd-tar-extract
+    kind: command
+    question: 'Extract the incremental archive `home-1.tar.gz` into `/srv/restore`, deleting the files that were deleted when it was made.'
+    accept:
+      - 'tar -xzf home-1.tar.gz -g /dev/null -C /srv/restore'
+    pattern: '^(sudo )?tar(?=.* -(xzf|zxf) home-1\.tar\.gz( |$))(?=.* (-g |--listed-incremental=)/dev/null( |$))(?=.* -C /srv/restore/?( |$))( -(xzf|zxf) home-1\.tar\.gz| -g /dev/null| --listed-incremental=/dev/null| -C /srv/restore/?)+$'
+    explain: 'Archives of a chain are extracted in order, the full one first.'
+  - id: e-cmd-link-dest
+    kind: command
+    question: 'Copy the contents of `/home/` into `/backup/2026-11-02/`, hard-linking every unchanged file to the snapshot `/backup/2026-11-01`.'
+    accept:
+      - 'rsync -a --link-dest=/backup/2026-11-01 /home/ /backup/2026-11-02/'
+    pattern: '^(sudo )?rsync -a --link-dest[= ]/backup/2026-11-01/? /home/ /backup/2026-11-02/?$'
+    explain: 'A relative `--link-dest` is relative to the destination, which is why scripts often write `../2026-11-01`.'
+  - id: e-cmd-rsync-compare
+    kind: command
+    question: 'Without changing anything, list every difference between `site/` and `restore/site/`, comparing file contents by checksum.'
+    accept:
+      - 'rsync -n -a -i --checksum site/ restore/site/'
+      - 'rsync -naic site/ restore/site/'
+    pattern: '^rsync(?=.* (-[a-zA-Z]*n[a-zA-Z]*|--dry-run)( |$))(?=.* (-[a-zA-Z]*a[a-zA-Z]*|--archive)( |$))(?=.* (-[a-zA-Z]*i[a-zA-Z]*|--itemize-changes)( |$))(?=.* (-[a-zA-Z]*c[a-zA-Z]*|--checksum)( |$))( -[a-zA-Z]+| --[a-z-]+)+ site/ restore/site/$'
+    explain: 'Without `-c`, a file with its size and time unchanged is skipped whatever its contents.'
+  - id: e-cmd-restic-restore
+    kind: command
+    question: '`RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE` are set. Restore the newest snapshot into `/srv/restore`.'
+    accept:
+      - 'restic restore latest --target /srv/restore'
+    pattern: '^(sudo )?restic restore latest (--target[= ]|-t )/srv/restore/?$'
+    explain: '`--verify` reads the files back afterwards; `--include` restores part of it.'
+  - id: e-cmd-restic-forget
+    kind: command
+    question: '`RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE` are set. Keep the last 7 daily and 4 weekly snapshots, and free the space of the rest, in one command.'
+    accept:
+      - 'restic forget --keep-daily 7 --keep-weekly 4 --prune'
+    pattern: '^(sudo )?restic forget(?=.* --keep-daily[= ]7( |$))(?=.* --keep-weekly[= ]4( |$))(?=.* --prune( |$))( --keep-daily[= ]7| --keep-weekly[= ]4| --prune)+$'
+    explain: '`--dry-run` shows what would go first.'
+  - id: e-cmd-restic-read
+    kind: command
+    question: '`RESTIC_REPOSITORY` and `RESTIC_PASSWORD_FILE` are set. Check the repository, reading and decrypting all of its data.'
+    accept:
+      - 'restic check --read-data'
+    pattern: '^(sudo )?restic check --read-data$'
+    explain: '`--read-data-subset=1/30` reads a thirtieth.'
+  - id: e-cmd-dd
+    kind: command
+    question: 'Copy the whole disk `/dev/vdb` into the file `/root/vdb.img`, in 4 MiB blocks.'
+    accept:
+      - 'dd if=/dev/vdb of=/root/vdb.img bs=4M'
+    pattern: '^(sudo )?dd(?=.* if=/dev/vdb( |$))(?=.* of=/root/vdb\.img( |$))(?=.* bs=4M( |$))( if=/dev/vdb| of=/root/vdb\.img| bs=4M| status=progress| conv=sparse| conv=fsync)+$'
+    explain: '`status=progress` shows how far it''s got; `conv=sparse` leaves zeros as holes.'
+  - id: e-cmd-fsfreeze
+    kind: command
+    question: 'Freeze the filesystem mounted on `/srv/data`.'
+    accept:
+      - 'fsfreeze -f /srv/data'
+    pattern: '^(sudo )?(fsfreeze (-f|--freeze)|xfs_freeze -f) /srv/data/?$'
+    explain: '`fsfreeze -u /srv/data` thaws it.'
+  - id: e-cmd-sha256-check
+    kind: command
+    question: 'Check the files in the current directory against `manifest.sha256`, printing only the ones that fail.'
+    accept:
+      - 'sha256sum -c --quiet manifest.sha256'
+    pattern: '^sha256sum(?=.* (-c|--check)( |$))(?=.* --quiet( |$))(?=.* manifest\.sha256( |$))( -c| --check| --quiet| manifest\.sha256)+$'
+    explain: 'The exit status is 1 if any file is missing or differs.'
+  - id: e-cmd-btrfs-send
+    kind: command
+    question: 'Write `/root/docs-3.stream`, an incremental send stream of the read-only snapshot `/srv/pool/docs@3` against `/srv/pool/docs@2`.'
+    accept:
+      - 'btrfs send -p /srv/pool/docs@2 -f /root/docs-3.stream /srv/pool/docs@3'
+    pattern: '^(sudo )?btrfs send(?=.* -p /srv/pool/docs@2( |$))(?=.* -f /root/docs-3\.stream( |$))( -p /srv/pool/docs@2| -f /root/docs-3\.stream)+ /srv/pool/docs@3$'
+    explain: '`btrfs receive -f /root/docs-3.stream DIR` plays it back where `docs@2` was received.'
+
+practical:
+  tasks:
+    - id: p-incremental
+      title: 'Take an incremental backup with tar'
+      goal: |
+        In `/home/learner/lab/exam-incremental/`, `level0.tar.gz` is Sunday's full backup of `data`, made with `tar -g data.snar`. Files have changed since. Make `level1.tar.gz`: a gzip-compressed incremental archive of `data` that holds only what changed since `level0.tar.gz`, so that extracting `level0.tar.gz` and then `level1.tar.gz` gives `data` as it is now, including what was deleted.
+      hints:
+        - '`tar -czf level1.tar.gz -g data.snar data` from the directory.'
+        - '`tar -tzf level1.tar.gz` lists what went in.'
+      folder: /home/learner/lab/exam-incremental
+      setup: |
+        mkdir -p /home/learner/lab/exam-incremental && cd /home/learner/lab/exam-incremental && rm -f level1.tar.gz && { [ -f .snar0 ] && [ -f level0.tar.gz ] || { rm -rf data level0.tar.gz data.snar .snar0 && mkdir -p data/docs data/img && printf 'plan\n' > data/docs/plan.txt && printf 'budget\n' > data/docs/budget.txt && printf 'old notes\n' > data/docs/old.txt && seq 1 2000 | gzip -n > data/img/chart.gz && tar -czf level0.tar.gz -g data.snar data && cp data.snar .snar0 && printf 'budget, revised\n' > data/docs/budget.txt && printf 'new\n' > data/docs/new.txt && rm data/docs/old.txt; }; } && cp .snar0 data.snar
+      checks:
+        - name: level1.tar.gz holds only the changed and new files
+          run: |
+            cd /home/learner/lab/exam-incremental && tar -tzf level1.tar.gz 2>&1 | grep -v '/$' | sort
+          expect: |
+            data/docs/budget.txt
+            data/docs/new.txt
+        - name: level0 then level1 restore data as it is now
+          run: |
+            cd /home/learner/lab/exam-incremental && t=$(mktemp -d) && tar -xzf level0.tar.gz -g /dev/null -C "$t" 2>&1 && tar -xzf level1.tar.gz -g /dev/null -C "$t" 2>&1 && diff -r data "$t/data" 2>&1 && echo same; rm -rf "$t"
+          expect: same
+      solution: |
+        cd ~/lab/exam-incremental
+        tar -czf level1.tar.gz -g data.snar data
+    - id: p-link-dest
+      title: 'Keep a dated rsync snapshot'
+      goal: |
+        In `/home/learner/lab/exam-snapshots/`, `backups/2026-11-01/` is yesterday's snapshot of `data/`, and `data/` has changed since. Make `backups/2026-11-02/`: a complete copy of `data/`'s contents in which every file unchanged since yesterday is a hard link to its copy in `backups/2026-11-01/`, and nothing in `backups/2026-11-01/` changes.
+      hints:
+        - '`rsync -a --link-dest=DIR`; a relative `DIR` is taken relative to the destination.'
+        - '`stat -c %h FILE` prints a file''s link count.'
+      folder: /home/learner/lab/exam-snapshots
+      setup: |
+        mkdir -p /home/learner/lab/exam-snapshots && cd /home/learner/lab/exam-snapshots && rm -rf backups/2026-11-02 && { [ -d backups/2026-11-01 ] || { rm -rf data backups && mkdir -p data/site backups && printf 'home\n' > data/site/index.html && printf 'about\n' > data/site/about.html && printf 'body {}\n' > data/site/main.css && find data -exec touch -d '2026-11-01 02:00' {} + && rsync -a data/ backups/2026-11-01/ && printf 'about us\n' > data/site/about.html && printf 'contact\n' > data/site/contact.html; }; }
+      checks:
+        - name: 2026-11-02 holds what data holds
+          run: |
+            cd /home/learner/lab/exam-snapshots && diff -r data backups/2026-11-02 2>&1 && echo same
+          expect: same
+        - name: unchanged files are shared with 2026-11-01, changed ones aren't
+          run: |
+            cd /home/learner/lab/exam-snapshots/backups && for f in index.html main.css about.html contact.html; do [ "$(stat -c %i 2026-11-02/site/$f 2>&1)" = "$(stat -c %i 2026-11-01/site/$f 2>&1)" ] && echo "$f shared" || echo "$f own"; done
+          expect: |
+            index.html shared
+            main.css shared
+            about.html own
+            contact.html own
+        - name: 2026-11-01 is unchanged
+          run: |
+            cat /home/learner/lab/exam-snapshots/backups/2026-11-01/site/about.html 2>&1; ls /home/learner/lab/exam-snapshots/backups/2026-11-01/site 2>&1
+          expect: |
+            about
+            about.html
+            index.html
+            main.css
+      solution: |
+        cd ~/lab/exam-snapshots
+        rsync -a --link-dest=../2026-11-01 data/ backups/2026-11-02/
+    - id: p-restic-tag
+      title: 'Get a file back from the right snapshot'
+      goal: |
+        In `/home/learner/lab/exam-restic/`, `repo` is a restic repository whose password is in `pass.txt`. It holds snapshots of `data`, tagged by day. The configuration file `data/config/app.conf` has changed since the snapshot tagged `monday`; write the version in that snapshot to `/home/learner/lab/exam-restic/app.conf`, and leave `data` alone.
+      hints:
+        - '`restic -r repo -p pass.txt snapshots` lists the snapshots and their tags.'
+        - '`restic dump` prints one file from a snapshot; `--tag monday latest` picks the newest snapshot with that tag. Paths in the snapshot start `/data/`.'
+      folder: /home/learner/lab/exam-restic
+      setup: |
+        mkdir -p /home/learner/lab/exam-restic && cd /home/learner/lab/exam-restic && rm -f app.conf && printf 'exam-pass\n' > pass.txt && { [ -d repo ] || { rm -rf data && mkdir -p data/config && printf 'workers=4\n' > data/config/app.conf && printf 'log=info\n' > data/config/log.conf && restic -r repo -p pass.txt init -q && restic -r repo -p pass.txt backup -q --tag monday data && printf 'workers=8\n' > data/config/app.conf && restic -r repo -p pass.txt backup -q --tag tuesday data; }; } && printf 'workers=16\n' > data/config/app.conf
+      checks:
+        - name: app.conf is Monday's version
+          run: |
+            cat /home/learner/lab/exam-restic/app.conf 2>&1
+          expect: workers=4
+        - name: data is unchanged
+          run: |
+            cat /home/learner/lab/exam-restic/data/config/app.conf 2>&1
+          expect: workers=16
+      solution: |
+        cd ~/lab/exam-restic
+        restic -r repo -p pass.txt dump --tag monday latest /data/config/app.conf > app.conf

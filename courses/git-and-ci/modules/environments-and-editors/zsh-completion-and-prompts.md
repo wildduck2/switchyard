@@ -620,16 +620,12 @@ solution: |
 id: zsh-whose-completion
 question: "A new Git command does not complete in Zsh, although `git help -a` lists it. Why?"
 options:
-  - id: a
-    text: "Zsh's completion carries its own hard-coded catalogue of command names, maintained on Zsh's release schedule rather than Git's"
+  - text: "Zsh's completion carries its own hard-coded catalogue of command names, maintained on Zsh's release schedule rather than Git's"
     correct: true
-  - id: b
-    text: "The completion cache is stale and `compinit` needs to be run with its cache file removed"
-  - id: c
-    text: "The command is not in `git --list-cmds=main`, which is what the completion asks for"
-  - id: d
-    text: "Zsh only completes commands that have a manual page installed"
-explanation: |
+  - text: "The completion cache is stale and `compinit` needs to be run with its cache file removed"
+  - text: "The command is not in `git --list-cmds=main`, which is what the completion asks for"
+  - text: "Zsh only completes commands that have a manual page installed"
+explain: |
   This is the structural difference between the two shells' completions. Git's own Bash script asks Git for its command list at completion time, so a new command completes the day you install it. Zsh's `_git` is maintained inside Zsh, carries the list in a function called `_git_commands` with a description beside every name, and therefore gains new commands when Zsh makes a release. The descriptions in the candidate list are what that design buys; lagging behind Git is what it costs. Rebuilding the `compinit` cache changes nothing, because the catalogue is in the source file.
 ```
 
@@ -637,16 +633,12 @@ explanation: |
 id: zsh-no-untracked-escape
 question: "With `check-for-changes` on, you create an untracked file and the `vcs_info` message does not change. What is wrong?"
 options:
-  - id: a
-    text: "Nothing: `%c` and `%u` compare index to HEAD and working tree to index, and an untracked file is in neither, so a hook is needed to report it"
+  - text: "Nothing: `%c` and `%u` compare index to HEAD and working tree to index, and an untracked file is in neither, so a hook is needed to report it"
     correct: true
-  - id: b
-    text: "`check-for-changes` only looks at tracked files once `get-revision` is also enabled"
-  - id: c
-    text: "The untracked file is ignored, and `%u` deliberately skips ignored files"
-  - id: d
-    text: "`vcs_info` caches its answer per directory and needs to be called twice"
-explanation: |
+  - text: "`check-for-changes` only looks at tracked files once `get-revision` is also enabled"
+  - text: "The untracked file is ignored, and `%u` deliberately skips ignored files"
+  - text: "`vcs_info` caches its answer per directory and needs to be called twice"
+explain: |
   The two escapes are defined in terms of the two diffs Git itself distinguishes: staged is HEAD against the index, unstaged is the index against the working tree. A file Git has never been told about takes part in neither comparison, so there is nothing for either escape to report, and the manual does not claim otherwise. The supported answer is the `set-message` hook: a function named with the `+vi-` prefix that fills `hook_com[misc]`, picked up by `%m` in the format. One call to `git ls-files --others --exclude-standard` is the whole body.
 ```
 
@@ -654,16 +646,12 @@ explanation: |
 id: zsh-actionformats-default
 question: "You set `formats` carefully and leave `actionformats` alone. What happens during a conflicted merge?"
 options:
-  - id: a
-    text: "The prompt switches to the default action format, which looks nothing like the one you designed"
+  - text: "The prompt switches to the default action format, which looks nothing like the one you designed"
     correct: true
-  - id: b
-    text: "The prompt keeps your format and appends the action name to it"
-  - id: c
-    text: "The prompt keeps your format, because `actionformats` only applies to an interactive rebase"
-  - id: d
-    text: "The message becomes empty until the merge is finished"
-explanation: |
+  - text: "The prompt keeps your format and appends the action name to it"
+  - text: "The prompt keeps your format, because `actionformats` only applies to an interactive rebase"
+  - text: "The message becomes empty until the merge is finished"
+explain: |
   `formats` and `actionformats` are two separate templates and `vcs_info` picks between them: the second whenever the backend finds an operation in progress. Leaving the second at its default means your prompt changes shape at exactly the moment you most want it readable — and the default is the backend name, the branch, the action and the change escapes wrapped in brackets and dashes. Set both. The only extra escape the second one has is `%a`, the action name, which the Git backend fills from the state files it finds: merge, bisect, am, and several spellings of rebase and cherry-pick.
 ```
 
@@ -671,15 +659,11 @@ explanation: |
 id: zsh-symbolic-ref-quiet
 question: "Why should a prompt function use `git symbolic-ref -q --short HEAD` rather than the same command without `-q`?"
 options:
-  - id: a
-    text: "Detached, the command without `-q` prints a fatal error and exits 128; with `-q` it prints nothing and exits 1"
+  - text: "Detached, the command without `-q` prints a fatal error and exits 128; with `-q` it prints nothing and exits 1"
     correct: true
-  - id: b
-    text: "Without `-q` the command writes to standard output, which would land in the middle of the prompt"
-  - id: c
-    text: "`-q` makes the command read the ref file directly instead of starting a full Git process"
-  - id: d
-    text: "Without `-q` the command follows the symbolic ref recursively, which is slow on large repositories"
-explanation: |
+  - text: "Without `-q` the command writes to standard output, which would land in the middle of the prompt"
+  - text: "`-q` makes the command read the ref file directly instead of starting a full Git process"
+  - text: "Without `-q` the command follows the symbolic ref recursively, which is slow on large repositories"
+explain: |
   Checking out a tag or a commit leaves HEAD holding an object id rather than a reference to a branch, and the question the command was asked then has no answer. Its default way of saying so is a fatal error on standard error and status 128 — correct, and unusable in something that runs before every prompt. The quiet option turns that into silence and status 1, which is the ordinary shell convention for a question answered no. The alternatives answer different questions: `git rev-parse --abbrev-ref HEAD` prints the word HEAD, and `vcs_info` describes the commit instead.
 ```

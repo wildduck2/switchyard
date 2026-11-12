@@ -1542,7 +1542,7 @@ question: Of the 145 views in the two system schemas, how many can be written to
 options:
   - text: Two, and both select from a single table without changing its rows
     correct: true
-    explain: The tally says 143 rows of NO against 2 of YES, and naming them gives pg_group and pg_stat_database_conflicts. The condition for the server to rewrite a write by itself is one source relation, no grouping, no set operation, no window function and plain column references, and almost every system view breaks at least one of those.
+    why: The tally says 143 rows of NO against 2 of YES, and naming them gives pg_group and pg_stat_database_conflicts. The condition for the server to rewrite a write by itself is one source relation, no grouping, no set operation, no window function and plain column references, and almost every system view breaks at least one of those.
   - text: None, because the catalogue is protected against writes
     why: The tally has a row of YES with a count of 2. Nothing in that protection story appears in the reading.
   - text: All 145, because a view is just a query and the server rewrites every one
@@ -1557,7 +1557,7 @@ question: A view reports is_insertable_into as NO and is_trigger_insertable_into
 options:
   - text: The server cannot rewrite an insert to this view by itself, but the view has an INSTEAD OF INSERT trigger, so an insert will work
     correct: true
-    explain: The two groups of columns answer two different questions. The pair beginning is_ asks whether the view is automatically updatable; the three beginning is_trigger_ ask whether this view carries a trigger for that event. The reading shows the join view with exactly this combination right after the trigger was created, and the insert that follows writes two rows.
+    why: The two groups of columns answer two different questions. The pair beginning is_ asks whether the view is automatically updatable; the three beginning is_trigger_ ask whether this view carries a trigger for that event. The reading shows the join view with exactly this combination right after the trigger was created, and the insert that follows writes two rows.
   - text: The columns contradict each other, so the view is in an inconsistent state
     why: Both readings are correct about different things. Nothing is inconsistent.
   - text: The insert will be refused, because the first column is the one that decides
@@ -1572,7 +1572,7 @@ question: An INSTEAD OF INSERT row trigger has a type column of 69. Which parts 
 options:
   - text: The row bit worth 1, the insert bit worth 4, and a bit worth 64 that means INSTEAD OF
     correct: true
-    explain: Reading the bits one at a time gives 1 for row, 0 for before, 4 for insert and 64 for the timing, and the trigger covering all three events reads 93, which is the same 1 and 64 plus 4 and 8 and 16. INSTEAD OF is a third timing with its own bit rather than a variation on before, which is why the before bit is clear.
+    why: Reading the bits one at a time gives 1 for row, 0 for before, 4 for insert and 64 for the timing, and the trigger covering all three events reads 93, which is the same 1 and 64 plus 4 and 8 and 16. INSTEAD OF is a third timing with its own bit rather than a variation on before, which is why the before bit is clear.
   - text: The row bit, the insert bit, and the before bit, since INSTEAD OF happens before the write
     why: The before bit reads 0 in the reading. INSTEAD OF has a bit of its own worth 64.
   - text: Only the insert bit, with 69 being the trigger identifier rather than a bit field
@@ -1587,7 +1587,7 @@ question: An INSTEAD OF INSERT function stores a row and then changes two fields
 options:
   - text: The values the function put in NEW, which are in no table at all
     correct: true
-    explain: The reading stores the name in capitals and returns a NEW whose name and label were replaced with strings nothing wrote. RETURNING from a view hands back the row the function returned, and there is nothing for the server to check it against, because it does not know which rows of which tables the view row came from. A client writing through a view and trusting RETURNING is trusting the trigger author.
+    why: The reading stores the name in capitals and returns a NEW whose name and label were replaced with strings nothing wrote. RETURNING from a view hands back the row the function returned, and there is nothing for the server to check it against, because it does not know which rows of which tables the view row came from. A client writing through a view and trusting RETURNING is trusting the trigger author.
   - text: The stored row, because the server re reads the view after the trigger runs
     why: There is no such re read. The next reading selects from the view and gets different values from the ones RETURNING printed.
   - text: Nothing, because RETURNING is not supported on a view with a trigger
@@ -1602,7 +1602,7 @@ question: An INSTEAD OF trigger function returns null for an update. What does t
 options:
   - text: A command tag of UPDATE 0, no error, and an exit status of zero
     correct: true
-    explain: The reading attaches a function whose whole body returns null to all three events and gets INSERT 0 0, UPDATE 0 and DELETE 0 with the row count unchanged and nothing on the error stream. This is what a function with a branch for insert and no branch for update looks like from outside, since a procedural language function that falls off the end returns null.
+    why: The reading attaches a function whose whole body returns null to all three events and gets INSERT 0 0, UPDATE 0 and DELETE 0 with the row count unchanged and nothing on the error stream. This is what a function with a branch for insert and no branch for update looks like from outside, since a procedural language function that falls off the end returns null.
   - text: An error saying the trigger function returned null
     why: There is no error. The exit status is zero and the error stream is empty.
   - text: The update proceeds, because an INSTEAD OF return value is ignored
@@ -1617,7 +1617,7 @@ question: Which of these is accepted on a view?
 options:
   - text: A BEFORE INSERT trigger at statement level
     correct: true
-    explain: The reading creates statement triggers at both ordinary timings on the join view and they fire around the INSTEAD OF calls, once before and once after. What a view refuses is a row trigger at those timings, with a detail line saying views cannot have row level BEFORE or AFTER triggers, along with a transition table and a truncate trigger of any kind.
+    why: The reading creates statement triggers at both ordinary timings on the join view and they fire around the INSTEAD OF calls, once before and once after. What a view refuses is a row trigger at those timings, with a detail line saying views cannot have row level BEFORE or AFTER triggers, along with a transition table and a truncate trigger of any kind.
   - text: An INSTEAD OF trigger at statement level
     why: Refused in as many words, since there is no set of rows for such a trigger to work on.
   - text: An INSTEAD OF trigger with a WHEN condition
@@ -1632,7 +1632,7 @@ question: A view selects from a second view that has an INSTEAD OF INSERT trigge
 options:
   - text: Yes, and the reading proves it by finding the row in the base table afterwards
     correct: true
-    explain: The outer view selects from a single relation and lists plain columns, so the server rewrites the insert onto the inner view, whose trigger then runs. The standard columns say NO because they describe only the view in front of you, while the function that returns a bit field with triggers counted says 28 and follows the chain. That function is the one to ask when you want to know whether a write will work.
+    why: The outer view selects from a single relation and lists plain columns, so the server rewrites the insert onto the inner view, whose trigger then runs. The standard columns say NO because they describe only the view in front of you, while the function that returns a bit field with triggers counted says 28 and follows the chain. That function is the one to ask when you want to know whether a write will work.
   - text: No, because all three standard columns say NO
     why: The insert in the reading returned INSERT 0 1 with an exit status of zero and the row appears in the base table.
   - text: Only with a trigger of its own on the outer view
@@ -1647,7 +1647,7 @@ question: An INSTEAD OF INSERT trigger is put on a view the server could already
 options:
   - text: Inserts go through the trigger and updates still go through the rewrite
     correct: true
-    explain: The reading inserts once before the trigger exists and once after, and only the second row carries the suffix the function adds. The update that follows writes the plain value, because there is no update trigger. A trigger takes over the event it names and no other, so a view can be half rewritten and half triggered with nothing in its definition saying which half is which.
+    why: The reading inserts once before the trigger exists and once after, and only the second row carries the suffix the function adds. The update that follows writes the plain value, because there is no update trigger. A trigger takes over the event it names and no other, so a view can be half rewritten and half triggered with nothing in its definition saying which half is which.
   - text: Both go through the trigger, since a trigger on a view replaces every write to it
     why: The update in the reading stored the value as given, with none of the text the function adds.
   - text: Both go through the rewrite, since the view was already updatable
@@ -1662,7 +1662,7 @@ question: A join view needs to reject rows that do not satisfy a predicate. Why 
 options:
   - text: The clause is supported only on automatically updatable views, so the rule moves into the trigger body, where MySQL would use a check option and SQLite would use the trigger
     correct: true
-    explain: Creating the join view with the clause is refused at creation with a hint repeating the auto updatability sentence, so a view that needed a trigger cannot have one. The replacement is an IF statement in the body raising with the check violation error code, which keeps a client's error handling unchanged. MySQL calls join views updatable and enforces a check option on them, and SQLite has no writable views and therefore nothing but the trigger.
+    why: Creating the join view with the clause is refused at creation with a hint repeating the auto updatability sentence, so a view that needed a trigger cannot have one. The replacement is an IF statement in the body raising with the check violation error code, which keeps a client's error handling unchanged. MySQL calls join views updatable and enforces a check option on them, and SQLite has no writable views and therefore nothing but the trigger.
   - text: The clause works but is not checked when a trigger is present, so it has to be repeated in the body
     why: It is refused at creation. There is no view to check anything against.
   - text: The clause is refused because the view has a trigger, so dropping the trigger first would allow it
@@ -1675,7 +1675,6 @@ options:
 id: p-io-views
 title: "What a view can already do, the six reasons it cannot, and the first trigger"
 folder: /home/learner/lab/io-views
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/io-views
   rm -f /home/learner/lab/io-views/already.txt /home/learner/lab/io-views/reasons.txt /home/learner/lab/io-views/first.txt /home/learner/lab/io-views/returned.txt
@@ -1919,7 +1918,6 @@ checks:
 id: p-io-paths
 title: "Three events in one function, the silent nothing, the refusals, and a chain"
 folder: /home/learner/lab/io-paths
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/io-paths
   rm -f /home/learner/lab/io-paths/paths.txt /home/learner/lab/io-paths/nothing.txt /home/learner/lab/io-paths/refused.txt /home/learner/lab/io-paths/chain.txt
@@ -2157,7 +2155,6 @@ checks:
 id: p-io-engines
 title: "Taking over one event, the guard that replaces a check option, and the other two engines"
 folder: /home/learner/lab/io-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/io-engines
   rm -f /home/learner/lab/io-engines/taken.txt /home/learner/lab/io-engines/guard.txt /home/learner/lab/io-engines/mysql.txt /home/learner/lab/io-engines/sqlite.txt

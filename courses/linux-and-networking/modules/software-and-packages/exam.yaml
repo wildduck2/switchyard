@@ -1,0 +1,474 @@
+id: software-and-packages-exam
+title: "[[software-and-packages]] exam: Software and packages"
+intro: |
+  The practical part asks you to name the package that installed each of a list of files, to apply the one patch of two that a source tree still lacks, and to install an older nginx in the lab machine and keep apt from upgrading it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-pk-index
+    question: 'A mirror''s copy of `dists/resolute/universe/binary-arm64/Packages` was changed, and its `InRelease` was not. What does `sudo apt update` do with that repository?'
+    options:
+      - text: 'It prints `Hash Sum mismatch` as an error and exits with status 100: the signature is good, but the index no longer has the SHA-256 that `InRelease` gives for it'
+        correct: true
+      - 'It prints `NO_PUBKEY` as a warning, keeps the old index and exits with status 0'
+      - 'Nothing: the signature on `InRelease` is good, so apt trusts the indexes below it'
+      - 'It downloads the index again from `security.ubuntu.com`, which carries the same files'
+    explain: 'The signature covers `InRelease`, and `InRelease` gives each index''s SHA-256. A changed index breaks the second link of the chain, not the first, so the signature check passes and the hash check fails. On a real mirror this is usually a sync in progress, and `apt update` a little later works.'
+
+  - id: e-pk-oneline
+    question: 'A guide gives the line `deb [signed-by=/etc/apt/keyrings/vendor.gpg] https://apt.vendor.example stable testing main`. What does apt read from it?'
+    options:
+      - 'Two suites, `stable` and `testing`, each with the component `main`'
+      - text: 'One suite, `stable`, with two components, `testing` and `main`'
+        correct: true
+      - 'An error: a line with two suites is refused'
+      - 'The suite `stable testing`, with a space in its name'
+    explain: 'A one-line source has a type, options in brackets, a URI, one suite, and then its components. Every word after the suite is a component. Two suites take two lines, or a deb822 stanza whose `Suites:` names both.'
+
+  - id: e-pk-signedby
+    question: 'Why does a vendor''s stanza name its key with `Signed-By`, in place of adding the key to one keyring that every repository trusts?'
+    options:
+      - 'apt reads keys faster from `/etc/apt/keyrings`'
+      - text: 'So that the key checks that repository''s indexes only: in a shared keyring, the vendor''s key could also sign an index that says it is Ubuntu''s'
+        correct: true
+      - 'So that apt can check the vendor''s packages without their `InRelease`'
+      - 'A key in a shared keyring expires sooner'
+    explain: 'With `Signed-By`, a signature from any other key fails for that stanza. A shared keyring, the old `apt-key add`, let every trusted key vouch for every repository, which is why apt removed `apt-key`.'
+
+  - id: e-pk-erroron
+    kind: command
+    question: 'Refresh apt''s indexes the way a script should, so that a repository whose signature or index fails makes the command exit with an error status.'
+    accept:
+      - 'sudo apt-get update --error-on=any'
+    pattern: '^sudo apt-get (update --error-on[= ]any|--error-on[= ]any update)$'
+    explain: 'A key that does not match is only a warning to `apt update`, which keeps the old indexes and exits with 0. `--error-on=any` makes every failure an error, status 100, which `set -e` or `||` sees.'
+
+  - id: e-pk-control
+    kind: command
+    question: 'In a folder where `ar x` has taken a `.deb` apart, print the package''s control file, from `control.tar.zst`, on the screen without writing it to the disk.'
+    accept:
+      - 'tar -xOf control.tar.zst ./control'
+    pattern: '^tar (-xOf|-Oxf|xOf|Oxf|-x -O -f|-O -x -f) control\.tar\.zst \./control$'
+    explain: '`-x` extracts, `-O` writes to standard output in place of the disk, and `./control` names the one member, as `tar -tf` lists it. GNU tar reads the Zstandard compression from the name.'
+
+  - id: e-at-apt-sim
+    kind: command
+    question: 'Show what `apt` would do to install the package `jq`, with its dependencies, without changing anything and without `sudo`.'
+    accept:
+      - 'apt install -s jq'
+    pattern: '^apt(-get)? (install -s|-s install|install --simulate|--simulate install|install --dry-run|install --just-print|install --no-act) jq$'
+    explain: '`-s` simulates: apt prints the plan, with `Inst` and `Conf` lines for what dpkg would unpack and configure, and changes nothing, so it needs no root.'
+
+  - id: e-at-rc
+    question: '`dpkg -l` shows `rc  nginx-common`. You want nginx back the way it came, with none of the old configuration. What do you run first?'
+    options:
+      - '`sudo apt remove nginx-common`, since it is still installed'
+      - '`sudo apt autoremove`, which takes leftover configuration'
+      - text: '`sudo apt purge nginx-common`, which deletes the conffiles a remove left'
+        correct: true
+      - 'Nothing: `apt install nginx` puts back the package''s own configuration over the old one'
+    explain: '`rc` is removed, with its configuration files kept. An install would find them and use them. `purge` works on a removed package too, and deletes the conffiles and what the package''s `postrm` takes.'
+
+  - id: e-at-auto
+    question: 'You installed `sl`, which brought `libncurses6`, and then your own program started using `libncurses6`. What does `sudo apt remove --autoremove sl` do to the library?'
+    options:
+      - 'Keeps it, since apt sees that a program on the machine uses it'
+      - text: 'Removes it: it still has the automatic mark, and no installed package needs it'
+        correct: true
+      - 'Asks whether to keep it'
+      - 'Keeps it, since `--autoremove` takes only packages removed before'
+    explain: 'apt knows only packages, not your programs. A package with the automatic mark that no installed package depends on is what autoremove takes. `sudo apt-mark manual libncurses6` keeps it.'
+
+  - id: e-at-keptback
+    question: 'A new version of `app` needs a package the machine does not have. What do `apt-get upgrade` and `apt upgrade` do with it?'
+    options:
+      - text: '`apt-get upgrade` keeps `app` back; `apt upgrade` installs the new package and upgrades `app`'
+        correct: true
+      - 'Both keep it back; only `full-upgrade` installs new packages'
+      - 'Both upgrade it, since neither removes anything'
+      - '`apt upgrade` keeps it back; `apt-get upgrade` installs the new package'
+    explain: '`apt upgrade` may install new packages but never removes one. `apt-get upgrade` installs no new packages either. `full-upgrade`, and `apt-get dist-upgrade`, may also remove.'
+
+  - id: e-at-script
+    kind: command
+    question: 'In a script that runs as root, install `nginx` with `apt-get`, answering yes, without the progress lines, and with debconf taking each question''s default.'
+    accept:
+      - 'DEBIAN_FRONTEND=noninteractive apt-get install -y -q nginx'
+    pattern: '^DEBIAN_FRONTEND=noninteractive apt-get (install (-y -q|-q -y|-yq|-qy|-y --quiet|--yes -q|--yes --quiet)|(-y -q|-q -y|-yq|-qy) install) nginx$'
+    explain: '`-y` answers the plan, `-q` leaves out the progress, and `DEBIAN_FRONTEND=noninteractive` makes debconf take its defaults, with no dialog. `apt-get` keeps its output the same from one release to the next, which `apt` does not promise.'
+
+  - id: e-qy-merged
+    question: '`dpkg -S /sbin/useradd` says `no path found matching pattern`, and `/sbin/useradd` runs. Why?'
+    options:
+      - 'useradd was copied there by an installer, so no package owns it'
+      - text: '`/sbin` is a link to `usr/sbin`: the package lists `/usr/sbin/useradd`, and dpkg matches the path you give as text'
+        correct: true
+      - 'dpkg searches only packages installed with apt'
+      - 'dpkg needs `sudo` to read the records of system programs'
+    explain: 'On a merged `/usr` system the package ships `/usr/sbin/useradd`, and `/sbin` reaches it through a link. dpkg does not follow links. Search for `/usr/sbin/useradd`, or for `"$(readlink -f /sbin/useradd)"`.'
+
+  - id: e-qy-owner
+    kind: command
+    question: 'Print the package that installed the file `/usr/bin/editor` leads to, at the end of all its links.'
+    accept:
+      - 'dpkg -S "$(readlink -f /usr/bin/editor)"'
+    pattern: '^dpkg (-S|--search) "?\$\(readlink (-f|-e|--canonicalize|--canonicalize-existing) /usr/bin/editor\)"?$'
+    explain: '`/usr/bin/editor` is a link to `/etc/alternatives/editor`, which links to the editor chosen. Neither link is in a package: `update-alternatives` made them. `readlink -f` follows both, and `dpkg -S` names the package of the file at the end.'
+
+  - id: e-qy-format
+    kind: command
+    question: 'Print the name and the installed size of the package `nano`, separated by a space and ending with a newline, from dpkg''s record.'
+    accept:
+      - 'dpkg-query -W -f ''${Package} ${Installed-Size}\n'' nano'
+    pattern: '^dpkg-query (-W -f ?|-Wf ?|-W --showformat=|--show --showformat=|--show -f ?)''\$\{Package\} \$\{Installed-Size\}\\n'' nano$'
+    explain: '`-W` shows packages, and `-f` chooses the fields, each written `${Field}`, with `\n` for the newline it does not add itself. The single quotes keep the shell from reading `${Package}` as a variable.'
+
+  - id: e-qy-show
+    question: '`apt policy nginx` says `Installed: 1.28.3-2ubuntu1` and `Candidate: 1.28.3-2ubuntu1.11`. Which version''s fields does `apt show nginx` print?'
+    options:
+      - 'The installed one, `1.28.3-2ubuntu1`'
+      - text: 'The candidate, `1.28.3-2ubuntu1.11`, from the lists `apt update` fetched'
+        correct: true
+      - 'Both, the installed one first'
+      - 'The oldest one in the repositories'
+    explain: '`apt show` reads the lists, and shows the newest version it can install; `-a` shows every version. `dpkg -s nginx` prints the record of the version on the machine.'
+
+  - id: e-qy-rdepends
+    kind: command
+    question: 'List only the installed packages that depend on `libsqlite3-0`.'
+    accept:
+      - 'apt-cache rdepends --installed libsqlite3-0'
+    pattern: '^apt-cache (rdepends --installed|--installed rdepends) libsqlite3-0$'
+    explain: '`rdepends` lists what depends on a package, from every list apt has. `--installed` leaves out what is not on the machine, which answers what an upgrade of the library touches here.'
+
+  - id: e-dk-unpacked
+    question: '`sudo dpkg -i app_1.0_all.deb` stops with `dependency problems`, and `dpkg -l app` shows `iU`. What repairs it?'
+    options:
+      - text: '`sudo apt --fix-broken install`, which installs what `app` needs and lets dpkg configure it'
+        correct: true
+      - '`sudo dpkg --configure -a`, which fetches the missing package'
+      - '`sudo dpkg -i app_1.0_all.deb` again'
+      - '`sudo apt autoremove`, which clears half-installed packages'
+    explain: 'dpkg unpacked `app` and refused to configure it, as a dependency is missing; it never fetches anything. apt works out what would make every dependency true, installs it, and configures `app`. `sudo apt install ./app_1.0_all.deb` would have done it all at once.'
+
+  - id: e-dk-compare
+    kind: command
+    question: 'Answer in the exit status whether the version `2.0~rc1` is older than `2.0`, by Debian''s rules.'
+    accept:
+      - 'dpkg --compare-versions 2.0~rc1 lt 2.0'
+    pattern: '^dpkg --compare-versions (2\.0~rc1 (lt|<<|le|<=) 2\.0|2\.0 (gt|>>|ge|>=) 2\.0~rc1)$'
+    explain: '`dpkg --compare-versions A OP B` exits with 0 when the comparison holds. A `~` sorts before anything, even the end of the version, so a release candidate comes before its release.'
+
+  - id: e-dk-confold
+    question: 'You changed `/etc/greet.conf`, and version 1.2 of `greet` ships a new one. What does `sudo dpkg -i --force-confold greet_1.2_all.deb` leave in `/etc`?'
+    options:
+      - text: 'Your `greet.conf`, and the package''s new one beside it as `greet.conf.dpkg-dist`'
+        correct: true
+      - 'The package''s `greet.conf`, and yours as `greet.conf.dpkg-old`'
+      - 'Your `greet.conf` alone: the new one is discarded'
+      - 'The package''s `greet.conf` alone, since `--force` overwrites'
+    explain: '`--force-confold` keeps the old file, yours, and dpkg leaves the new one as `.dpkg-dist` to compare. `--force-confnew` does the opposite, keeping yours as `.dpkg-old`. dpkg asks only when both you and the package changed the file.'
+
+  - id: e-dk-contents
+    kind: command
+    question: 'List the files that `hello_2.12.3-1_arm64.deb`, in the current folder, would install, without installing it.'
+    accept:
+      - 'dpkg-deb -c hello_2.12.3-1_arm64.deb'
+    pattern: '^dpkg(-deb)? (-c|--contents) (\./)?hello_2\.12\.3-1_arm64\.deb$'
+    explain: '`dpkg-deb -c` lists the `data.tar` member, as `tar -tv` would, and `dpkg -c` passes it on. `-I` prints the control data, and `-x` extracts the files into a folder without recording anything.'
+
+  - id: e-dk-tzdata
+    question: 'You set tzdata''s answers to `Europe/Paris` with `debconf-set-selections`, then ran `sudo dpkg-reconfigure -f noninteractive tzdata`, and the time zone did not change. Why?'
+    options:
+      - text: 'tzdata''s scripts read the zone from `/etc/localtime` first and set the answers from it: change the link, then reconfigure'
+        correct: true
+      - '`-f noninteractive` skips the package''s scripts'
+      - '`debconf-set-selections` needs the package removed first'
+      - 'The answers take effect only after a reboot'
+    explain: 'Many packages take their answers from the machine''s files when they are reconfigured, so the machine wins. Answers written in advance work best before the package is installed, the way scripts set up new machines.'
+
+  - id: e-hd-hold
+    kind: command
+    question: 'Keep the installed packages `nginx` and `nginx-common` at the versions they have, through every upgrade, with apt''s tool for it.'
+    accept:
+      - 'sudo apt-mark hold nginx nginx-common'
+    pattern: '^sudo apt-mark hold (nginx nginx-common|nginx-common nginx)$'
+    explain: '`apt-mark hold` sets dpkg''s selection to hold, `hi` in `dpkg -l`, and `apt upgrade` lists the packages under `Not upgrading`. Hold both: nginx needs nginx-common at its own version. `apt-mark unhold` takes the hold off.'
+
+  - id: e-hd-never
+    question: 'A package must never arrive on these machines, not even as another package''s dependency. It is not installed. What stops it?'
+    options:
+      - text: 'A pin with a negative priority in `/etc/apt/preferences.d`, which leaves it no installation candidate'
+        correct: true
+      - '`apt-mark hold` on its name'
+      - 'A pin of 100 on it'
+      - '`dpkg --set-selections` with `deinstall`'
+    explain: 'A hold keeps an installed package at its version, and does nothing for one that is not installed. A negative priority forbids every version it matches, and `apt-cache policy` then shows `Candidate: (none)`.'
+
+  - id: e-hd-990
+    question: '`nginx 1.28.3-2ubuntu1.11` is installed. A pin gives the version `1.28.3-2ubuntu1` a priority of 990. What does `apt upgrade` do with nginx?'
+    options:
+      - text: 'Nothing: below 1000 apt never chooses a version older than the installed one'
+        correct: true
+      - 'Goes back to `1.28.3-2ubuntu1`, the version with the higher priority'
+      - 'Asks whether to go back'
+      - 'Removes nginx, since its version is pinned away'
+    explain: 'The installed version keeps the candidate unless a pin of 1000 or more names an older one. A pin of 1001 makes the upgrade a downgrade; without one, `apt install` with the version and `--allow-downgrades` goes back.'
+
+  - id: e-hd-codename
+    question: 'A pin says `Pin: release n=resolute` and `Pin-Priority: 990` for nginx, on Ubuntu 26.04. Which version becomes the candidate?'
+    options:
+      - text: 'The newest in any pocket: `resolute`, `resolute-updates` and `resolute-security` all have the codename `resolute`'
+        correct: true
+      - 'The version Ubuntu 26.04 was released with, in the `resolute` pocket'
+      - 'None: a codename is not a field a pin can match'
+      - 'The installed one, whatever it is'
+    explain: 'Every pocket of a release shares its `Codename`, so `n=` matches them all, and among equal priorities the newest wins. The pocket is the `Suite` field, which `a=resolute` matches alone.'
+
+  - id: e-hd-set
+    kind: command
+    question: 'Make `/usr/bin/vim.basic` the program the command `editor` runs for every user, in a way no later package install changes.'
+    accept:
+      - 'sudo update-alternatives --set editor /usr/bin/vim.basic'
+    pattern: '^sudo update-alternatives --set editor /usr/bin/vim\.basic$'
+    explain: '`--set` points the group''s link at the program and puts the group in manual mode, which installs and upgrades leave alone. Changing `/etc/alternatives/editor` with `ln` leaves it in auto mode, and the next package that touches the group puts it back.'
+
+  - id: e-ud-changelog
+    question: 'The machine has no network, so `apt changelog nginx` fails. Where is the changelog of an installed package?'
+    options:
+      - text: '`/usr/share/doc/PACKAGE/changelog.Debian.gz`, newest entry first'
+        correct: true
+      - '`/var/lib/dpkg/info/PACKAGE.changelog`'
+      - '`/var/log/apt/history.log`'
+      - '`/etc/apt/changelog.d/PACKAGE`'
+    explain: 'Every Debian package carries its changelog; `zcat` reads it. A downloaded package has it too, among the files `dpkg-deb -x` unpacks, so the entries above the installed version''s are what an upgrade brings, CVEs and all.'
+
+  - id: e-ud-reboot
+    question: 'An upgrade installed a new kernel, and `needrestart` restarted every service. What runs now, and what says so?'
+    options:
+      - text: 'The old kernel, until the machine boots again; `/var/run/reboot-required` says a reboot is needed'
+        correct: true
+      - 'The new kernel, since the services restarted on it'
+      - 'The new kernel, loaded by dpkg when it unpacked it'
+      - 'No kernel: the machine must be rebooted at once'
+    explain: 'Restarting a service loads the new libraries, not a new kernel; only a boot does. Ubuntu writes `/var/run/reboot-required` after such an upgrade. A new C library is much the same: every running program maps the old one, and a reboot is the simple way to start them all on the new.'
+
+  - id: e-ud-needrestart
+    question: 'Which command names, in lines a script can read, the services still running a library an upgrade replaced?'
+    options:
+      - text: '`sudo needrestart -b`'
+        correct: true
+      - '`sudo needrestart -r l`'
+      - '`sudo lsof -p 1`'
+      - '`systemctl list-units --failed`'
+    explain: '`-b` is batch mode: `NEEDRESTART-SVC: NAME` for each service. `-r l` lists them in words. Behind both is what `/proc/PID/maps` shows: a library marked `(deleted)`, which `lsof` marks `DEL`.'
+
+  - id: e-ud-verify
+    kind: command
+    question: 'Check the files of the installed package `hello` against the checksums dpkg recorded when it installed them.'
+    accept:
+      - 'sudo dpkg --verify hello'
+      - 'dpkg --verify hello'
+    pattern: '^(sudo )?dpkg (--verify|-V) hello$'
+    explain: '`dpkg --verify`, short `-V`, prints a line only for a file that differs: `5` in the third place for a checksum, `c` before the name for a conffile. The checksums are in `/var/lib/dpkg/info/hello.md5sums`.'
+
+  - id: e-ud-conffile
+    question: '`sudo dpkg --verify` prints `??5?????? c /etc/nginx/nginx.conf`, and you added a line to that file yourself. What should you do?'
+    options:
+      - text: 'Nothing: `c` marks a conffile, which is yours to change, and dpkg keeps the change'
+        correct: true
+      - 'Reinstall nginx-common with `apt install --reinstall`, to make the line go away'
+      - 'Delete the file, so that dpkg writes a new one'
+      - 'Update the checksum in `/var/lib/dpkg/info`'
+    explain: 'Conffiles are meant to be changed, and dpkg asks before replacing a changed one at an upgrade. A line without `c`, for a program, is a broken install, or someone''s work.'
+
+  - id: e-rm-database
+    question: 'On Ubuntu, `sudo rpm -qa` lists nothing, though dpkg has hundreds of packages installed. Why?'
+    options:
+      - text: 'rpm knows only its own database, in `/var/lib/rpm`, and dpkg''s packages are in `/var/lib/dpkg`'
+        correct: true
+      - 'rpm lists only packages from signed repositories'
+      - '`-qa` lists only the packages installed today'
+      - 'rpm needs dnf to read a database'
+    explain: 'Each tool keeps its own record. `rpm -qf /usr/bin/bash` finds nothing on Ubuntu, and `dpkg -S` finds nothing an rpm installed.'
+
+  - id: e-rm-keys
+    question: 'Where does rpm keep the keys `rpm --import` adds?'
+    options:
+      - text: 'In its database, each as a package named `gpg-pubkey-…`, which `rpm -qa` lists and `rpmkeys --list` lists by fingerprint'
+        correct: true
+      - 'In `~/.gnupg`, as gpg does'
+      - 'In `/etc/apt/keyrings`'
+      - 'In each package file it checks'
+    explain: 'A key is named after its fingerprint and the date it was made. `rpmkeys --delete FINGERPRINT` removes one; `rpm -e gpg-pubkey-…` still works, and is deprecated.'
+
+  - id: e-rm-owner
+    kind: command
+    question: 'On Rocky Linux, name the installed rpm package that owns the file `/usr/bin/bash`.'
+    accept:
+      - 'rpm -qf /usr/bin/bash'
+    pattern: '^(rpm (-qf|-q -f|-q --file|--query --file) /usr/bin/bash|dnf provides /usr/bin/bash)$'
+    explain: '`-q` queries, and `-f` asks for the package that owns a file, as `dpkg -S` does on Ubuntu. `dnf provides FILE` answers from the repositories too, for packages not installed.'
+
+  - id: e-rm-nodeps
+    question: 'On Ubuntu, `sudo rpm -i tree.rpm` fails: `libc.so.6()(64bit) is needed by tree`, though the C library is installed. Why?'
+    options:
+      - text: 'rpm checks each capability against its own database, which has no record of what dpkg installed'
+        correct: true
+      - 'The package is for another architecture'
+      - 'The C library is too old for the package'
+      - 'rpm refuses every package on Ubuntu'
+    explain: '`Requires` names capabilities, which rpm matches against what its installed packages provide. `--nodeps` skips the check, which is safe only when the library is really there; dnf and zypper fetch what is missing.'
+
+  - id: e-rm-zypper
+    question: 'On openSUSE, which command lists the repositories, as `dnf repolist` does on Rocky Linux?'
+    options:
+      - text: '`zypper lr`'
+        correct: true
+      - '`zypper repolist`'
+      - '`zypper se -i`'
+      - '`rpm -qa`'
+    explain: '`zypper lr`, `repos`, reads `/etc/zypp/repos.d`, written in the same format as `/etc/yum.repos.d`. `zypper mr -d ALIAS` disables one and `-e` enables it; `zypper se -i` searches the installed packages.'
+
+  - id: e-bd-sigfirst
+    question: 'Which command checks `hello-2.12.3.tar.gz` against its detached signature?'
+    options:
+      - text: '`gpg --verify hello-2.12.3.tar.gz.sig hello-2.12.3.tar.gz`'
+        correct: true
+      - '`gpg --verify hello-2.12.3.tar.gz hello-2.12.3.tar.gz.sig`'
+      - '`gpg --import hello-2.12.3.tar.gz.sig`'
+      - '`sha256sum -c hello-2.12.3.tar.gz.sig`'
+    explain: 'The signature comes first, then the file it signs. Given the tarball first, gpg reads it as the signature and fails. The signer''s key must be in your keyring, from `gpg --import KEYFILE`.'
+
+  - id: e-bd-compress
+    question: 'Which are GNU tar''s options for gzip, bzip2 and xz, in that order?'
+    options:
+      - text: '`-z`, `-j` and `-J`'
+        correct: true
+      - '`-z`, `-J` and `-j`'
+      - '`-g`, `-b` and `-x`'
+      - '`-Z`, `-B` and `-X`'
+    explain: 'When it extracts, GNU tar reads the compression from the file itself, so `tar -xf` opens all three; to make an archive it needs the option. xz makes the smallest file, gzip the fastest.'
+
+  - id: e-bd-dryrun
+    kind: command
+    question: 'From inside a source tree, check that `../fix.patch`, made with `diff -ru` from the folder above, applies, without changing a file.'
+    accept:
+      - 'patch -p1 --dry-run < ../fix.patch'
+    pattern: '^patch (-p ?1 --dry-run|--dry-run -p ?1) (< ?|-i )\.\./fix\.patch$'
+    explain: '`-p1` strips the first folder from each name in the patch, which `diff -ru` run from above put there. `--dry-run` checks every hunk and changes nothing; the same command without it applies the patch.'
+
+  - id: e-bd-tree
+    question: 'You installed a program with `./configure && make && sudo make install`, then deleted the build tree. How do you remove it?'
+    options:
+      - text: 'Unpack the same release, configure it the same way, and run `sudo make uninstall` there'
+        correct: true
+      - '`sudo apt remove PROGRAM`'
+      - '`sudo dpkg -r PROGRAM`'
+      - '`make clean` in any copy of the release'
+    explain: 'dpkg has no record of the files, so neither apt nor dpkg can remove them. The `Makefile` configure writes knows what `make install` copied, and `make uninstall` deletes it. `make clean` deletes only the build''s own files.'
+
+  - id: e-bd-dev
+    question: '`./configure` stops with `configure: error: ... libssl not found`, and `libssl3` is installed. What is missing?'
+    options:
+      - text: 'The library''s headers, which Ubuntu packages in `libssl-dev`'
+        correct: true
+      - 'A newer compiler'
+      - 'Root, since configure needs `sudo`'
+      - 'Nothing: the error is about a different machine'
+    explain: 'A library package holds what programs run with; its headers, which a build compiles against, are in its `-dev` package. `config.log` has the test that failed. For a program Ubuntu packages, `sudo apt build-dep NAME` installs what it builds with.'
+
+practical:
+  tasks:
+    - id: p-owners
+      title: Whose files
+      goal: |
+        `/home/learner/lab/exam-owners/files.txt` lists files of this machine, one path on each line. Write `/home/learner/lab/exam-owners/owners.txt`: for each file, in the same order, a line with its path, a space and the name of the package that installed it, or `none` for a file that no package installed.
+      hints:
+        - '`dpkg -S PATH` names the package that owns a file, as `PACKAGE: PATH`.'
+        - 'For a file no package owns, `dpkg -S` prints an error and exits with status 1.'
+        - '`while read -r f; do ...; done < files.txt` takes the lines one at a time.'
+      folder: /home/learner/lab/exam-owners
+      setup: |
+        mkdir -p /home/learner/lab/exam-owners
+        printf '%s\n' /usr/bin/make /usr/bin/gpg /usr/local/bin/lab /usr/bin/xz /usr/bin/patch > /home/learner/lab/exam-owners/files.txt
+      checks:
+        - name: owners.txt names each file's package, in order
+          run: |
+            cat /home/learner/lab/exam-owners/owners.txt 2>&1
+          expect: |
+            /usr/bin/make make
+            /usr/bin/gpg gpg
+            /usr/local/bin/lab none
+            /usr/bin/xz xz-utils
+            /usr/bin/patch patch
+      solution: |
+        cd ~/lab/exam-owners
+        while read -r f; do p=$(dpkg -S "$f" 2>/dev/null | cut -d: -f1); echo "$f ${p:-none}"; done < files.txt > owners.txt
+        cat owners.txt
+
+    - id: p-patches
+      title: The patch that is missing
+      goal: |
+        In `/home/learner/lab/exam-patches`, `app` is a program's source, and `01-greeting.patch` and `02-name.patch` are its two patches, made from the folder above `app`. One of them is in `app` already. Apply the other, so that `sh app/greet.sh` prints `Welcome, exam!`, and leave nothing in `app` but `greet.sh`: no `.orig` or `.rej` file. Do not change the patches.
+      hints:
+        - '`patch -p1 --dry-run < ../NAME.patch`, from inside `app`, says whether a patch applies, and changes nothing.'
+        - 'A patch that is in already is detected as `Reversed (or previously applied)`. Without `--dry-run`, `-N` skips it, and saves the hunk it skipped to a `.rej` file.'
+      folder: /home/learner/lab/exam-patches
+      setup: |
+        D=/home/learner/lab/exam-patches
+        mkdir -p "$D/app"
+        printf '%s\n' '#!/bin/sh' 'greeting=Welcome' 'name=world' 'echo "$greeting, $name!"' > "$D/app/greet.sh"
+        printf '%s\n' '--- app.orig/greet.sh' '+++ app/greet.sh' '@@ -1,4 +1,4 @@' ' #!/bin/sh' '-greeting=Hello' '+greeting=Welcome' ' name=world' ' echo "$greeting, $name!"' > "$D/01-greeting.patch"
+        printf '%s\n' '--- app.orig/greet.sh' '+++ app/greet.sh' '@@ -1,4 +1,4 @@' ' #!/bin/sh' ' greeting=Welcome' '-name=world' '+name=exam' ' echo "$greeting, $name!"' > "$D/02-name.patch"
+      checks:
+        - name: greet.sh prints both patches' changes
+          run: |
+            sh /home/learner/lab/exam-patches/app/greet.sh 2>&1
+          expect: Welcome, exam!
+        - name: app holds greet.sh alone
+          run: |
+            ls -A /home/learner/lab/exam-patches/app 2>&1
+          expect: greet.sh
+        - name: the patches are as they were
+          run: |
+            cd /home/learner/lab/exam-patches
+            grep -h '^[-+][a-z]' 01-greeting.patch 02-name.patch 2>&1
+          expect: |
+            -greeting=Hello
+            +greeting=Welcome
+            -name=world
+            +name=exam
+      solution: |
+        cd ~/lab/exam-patches/app
+        patch -p1 --dry-run < ../02-name.patch
+        patch -p1 < ../02-name.patch
+        sh greet.sh
+
+    - id: p-held
+      title: An older nginx, kept
+      goal: |
+        In the lab machine, install nginx at the version Ubuntu 26.04 was released with, `1.28.3-2ubuntu1`, with `nginx-common` at the same version, and make sure that `apt upgrade` leaves nginx at that version, though a newer one is in the repositories. The lab machine's apt reads its packages from a copy of Ubuntu's archive, with no network.
+      hints:
+        - '`sudo apt-get update` first: the lab machine starts with no package lists.'
+        - '`apt install NAME=VERSION` installs a version that is not the candidate.'
+        - '`apt-mark hold` keeps a package at its version; a pin of 1000 or more does too.'
+      folder: /home/learner/lab/exam-held
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-held
+      checks:
+        - name: nginx 1.28.3-2ubuntu1 is installed
+          run: |
+            lab run 'dpkg-query -W -f "\${Version}\n" nginx' 2>&1
+          expect: 1.28.3-2ubuntu1
+        - name: an upgrade leaves nginx as it is
+          run: |
+            n=$(lab run 'apt-get update -qq > /dev/null 2>&1; apt-get -s upgrade' | grep -c '^Inst nginx ')
+            echo "$n upgrades of nginx"
+          expect: 0 upgrades of nginx
+      solution: |
+        lab run 'apt-get update -qq && apt-get install -y -qq nginx=1.28.3-2ubuntu1 nginx-common=1.28.3-2ubuntu1 > /dev/null 2>&1 && apt-mark hold nginx nginx-common'
+        lab run 'apt-mark showhold'

@@ -1923,7 +1923,6 @@ practical:
             {"a": 1, "c": {}, "e": [1, null]}
             what is left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m48/one
         rm -f types.txt building.txt aggregates.txt standard.txt
@@ -2122,7 +2121,6 @@ practical:
             12|7|5
             what is left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m48/two
         rm -f reading.txt containment.txt paths.txt modes.txt
@@ -2388,7 +2386,6 @@ practical:
             mysql_tables
             0
             No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m48/three
         rm -f expanding.txt records.txt indexes.txt cost.txt oc.db
@@ -2655,7 +2652,6 @@ practical:
             mysql_tables
             0
             No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m48/four
         rm -f shapes.txt promoting.txt plans.txt engines.txt od.db

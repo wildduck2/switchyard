@@ -1720,7 +1720,6 @@ solution: |
   pg_verifybackup be > extra.txt 2>&1
   pg_verifybackup -i extra be >> extra.txt 2>&1
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```
 
 ```task
@@ -1796,7 +1795,6 @@ solution: |
   pg_verifybackup tn > none.txt 2>&1
   echo "exit $?" >> none.txt
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```
 
 ```task
@@ -1873,5 +1871,4 @@ solution: |
   pg_checksums --check -D bb > v.txt 2>&1
   grep -vE "Files scanned|Blocks scanned" v.txt > pages.txt
   pg_ctl -D pg -m fast stop > /dev/null
-timeout: 300
 ```

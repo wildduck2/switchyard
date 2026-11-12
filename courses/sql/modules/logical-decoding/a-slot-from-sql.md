@@ -1016,7 +1016,7 @@ question: A consumer calls pg_logical_slot_get_changes, inserts the rows it got 
 options:
   - text: They are consumed, because the slot's position is not part of the transaction
     correct: true
-    explain: The lesson ran exactly that experiment. A get of three rows inside a transaction that rolled back left the slot with nothing in it. The slot lives in shared memory and on disk outside any transaction, because it has to survive a crash.
+    why: The lesson ran exactly that experiment. A get of three rows inside a transaction that rolled back left the slot with nothing in it. The slot lives in shared memory and on disk outside any transaction, because it has to survive a crash.
   - text: They are still in the slot, because the rollback undid the read
     why: The peek after the rollback returned zero rows. Nothing was given back.
   - text: They are still in the slot, but only until the next checkpoint
@@ -1031,7 +1031,7 @@ question: What is the safe shape for a consumer that must not lose changes if it
 options:
   - text: Peek, write what you read and commit that, then move the slot forward with pg_replication_slot_advance
     correct: true
-    explain: A peek has no effect on the slot's position, so the changes are still there if the process dies. The advance is the second half of the job and reads nothing, so it costs no decoding work.
+    why: A peek has no effect on the slot's position, so the changes are still there if the process dies. The advance is the second half of the job and reads nothing, so it costs no decoding work.
   - text: Get the changes and write them in the same transaction, so the two succeed or fail together
     why: They do not fail together. The write is transactional and the slot's position is not, so a failed transaction loses what it read.
   - text: Get the changes with upto_nchanges set low enough that a failure loses only a few
@@ -1046,7 +1046,7 @@ question: A call with upto_nchanges set to 2 returned three rows, and a call wit
 options:
   - text: The count is checked between rows and the stream always finishes the transaction it is in
     correct: true
-    explain: Handing a consumer part of a transaction would be handing it changes that might still roll back, so the decoder completes the transaction it is in the middle of. The count is a floor, not a ceiling.
+    why: Handing a consumer part of a transaction would be handing it changes that might still roll back, so the decoder completes the transaction it is in the middle of. The count is a floor, not a ceiling.
   - text: The BEGIN and COMMIT lines are not counted, so the real counts were 1 and 3
     why: Then a request of 2 would have returned two changes and part of a third transaction. The returned rows were whole transactions of three rows each.
   - text: The count applies per transaction rather than to the call
@@ -1061,7 +1061,7 @@ question: An update changed one small column of a row whose other column holds s
 options:
   - text: The words unchanged-toast-datum, because the old value was never rewritten and so is not in the log
     correct: true
-    explain: An update writes a new row version that points at the same TOAST entry as the old one, so there is nothing for the decoder to read. The plugin says so in place of the value.
+    why: An update writes a new row version that points at the same TOAST entry as the old one, so there is nothing for the decoder to read. The plugin says so in place of the value.
   - text: The full six thousand characters, since the row image is complete
     why: That is what the next update in the lesson produced, the one that changed the big column. The update that left it alone carried the marker instead.
   - text: A null, which the consumer is expected to treat as unchanged
@@ -1076,7 +1076,7 @@ question: Your feed consumer needs the current value of a wide column on every u
 options:
   - text: Read the current row from the database yourself, or stop storing that column out of line
     correct: true
-    explain: The value is genuinely not in the log, so nothing in the decoder can supply it. Either the consumer goes and gets it, or the table is changed so the value stays in the row.
+    why: The value is genuinely not in the log, so nothing in the decoder can supply it. Either the consumer goes and gets it, or the table is changed so the value stays in the row.
   - text: Set the table's replica identity to full, which puts the old row in the log
     why: Replica identity controls what identifies the old row for an update or delete. It does not cause an unchanged out of line value to be written again.
   - text: Pass force-binary so the plugin emits the raw datum
@@ -1091,7 +1091,7 @@ question: A monitoring script creates a temporary logical slot, reads it, and th
 options:
   - text: There is nothing to clean up, because a temporary slot is dropped when the session that created it ends
     correct: true
-    explain: The lesson created one and found it gone from the next session, with its directory under pg_replslot gone too. A temporary slot survives nothing, which is the whole feature.
+    why: The lesson created one and found it gone from the next session, with its directory under pg_replslot gone too. A temporary slot survives nothing, which is the whole feature.
   - text: Drop it from any session once the connection has gone
     why: There is no row left to drop. The slot and its on disk directory both disappeared with the session.
   - text: It has to be dropped by a superuser because its owning session is gone
@@ -1106,7 +1106,7 @@ question: Two copies of an application were started by mistake and the second on
 options:
   - text: A slot has one consumer at a time, and another process is holding this one right now
     correct: true
-    explain: The check is in shared memory and applies to reading and to dropping alike. The lesson got the same error for a peek and for a drop while a background session held the slot.
+    why: The check is in shared memory and applies to reading and to dropping alike. The lesson got the same error for a peek and for a drop while a background session held the slot.
   - text: A lock is held in pg_locks that will time out
     why: There is no lock to wait on and nothing times out. The error comes back immediately from the attempt to acquire the slot.
   - text: The slot is corrupt and must be dropped and recreated
@@ -1121,7 +1121,7 @@ question: An application emits a non transactional message with pg_logical_emit_
 options:
   - text: The flush argument was left at its default, so the message is in the log but past the flush position
     correct: true
-    explain: The lesson emitted one without the flush argument and the slot had nothing in it. The same message came out later, when a second emit with flush set pushed the log past it.
+    why: The lesson emitted one without the flush argument and the slot had nothing in it. The same message came out later, when a second emit with flush set pushed the log past it.
   - text: Non transactional messages are not decoded at all
     why: Both messages arrived in the end, with their transactional flag printed as zero.
   - text: The consumer is filtering on a prefix that does not match
@@ -1136,7 +1136,7 @@ question: What is the structural difference between reading a Postgres slot and 
 options:
   - text: The Postgres server keeps the reader's position, so it can protect the log and refuse a second reader; MySQL keeps nothing and the reader keeps its own position
     correct: true
-    explain: The same range of the binary log was read twice and gave identical events, with nothing on the server recording it. A Postgres get moved the slot and the next get returned nothing.
+    why: The same range of the binary log was read twice and gave identical events, with nothing on the server recording it. A Postgres get moved the slot and the next get returned nothing.
   - text: Both servers keep the reader's position, but MySQL keeps it in the performance schema
     why: The connection configuration table on that server had no rows, because nothing was connected. A replica's position is kept on the replica.
   - text: MySQL reads cannot be repeated either, because the events are consumed as they are read
@@ -1149,7 +1149,6 @@ options:
 id: sq-create
 title: Creating a slot, and four refusals
 folder: /home/learner/lab/sq-create
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-create
   rm -f /home/learner/lab/sq-create/slot.txt /home/learner/lab/sq-create/plugin.txt /home/learner/lab/sq-create/name.txt /home/learner/lab/sq-create/full.txt
@@ -1209,7 +1208,6 @@ checks:
 id: sq-read
 title: A peek, a get, and a column that did not change
 folder: /home/learner/lab/sq-read
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-read
   rm -f /home/learner/lab/sq-read/changes.txt /home/learner/lab/sq-read/peek.txt /home/learner/lab/sq-read/get.txt /home/learner/lab/sq-read/toast.txt
@@ -1278,7 +1276,6 @@ checks:
 id: sq-cursor
 title: The slot as a position
 folder: /home/learner/lab/sq-cursor
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sq-cursor
   rm -f /home/learner/lab/sq-cursor/advanced.txt /home/learner/lab/sq-cursor/back.txt /home/learner/lab/sq-cursor/copy.txt /home/learner/lab/sq-cursor/rollback.txt

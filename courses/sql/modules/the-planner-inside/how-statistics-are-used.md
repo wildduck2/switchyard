@@ -678,7 +678,7 @@ question: "The n_distinct column for the primary key reads minus one. What is th
 options:
   - text: "Every value in the column is distinct, expressed as a fraction of the row count rather than a count"
     correct: true
-    explain: "A negative n_distinct is a multiplier on the row count, so minus one means the distinct count equals the row count. Storing it as a fraction keeps it correct as the table grows."
+    why: "A negative n_distinct is a multiplier on the row count, so minus one means the distinct count equals the row count. Storing it as a fraction keeps it correct as the table grows."
   - text: "The column has no statistics, so the server stored a sentinel value"
     why: "A column with no statistics has no row in the view at all, as the never-analyzed table later in the lesson shows."
   - text: "The column is unique because of a constraint, and the minus one records the constraint"
@@ -693,7 +693,7 @@ question: "An equality against a value that does not appear anywhere in the tabl
 options:
   - text: "The planner clamps every estimate to one row, because a zero makes the cost of everything above it zero"
     correct: true
-    explain: "An estimate of zero rows propagates a zero cost up the plan, and the planner would then pick that branch for a reason that has nothing to do with the data. One row is the floor."
+    why: "An estimate of zero rows propagates a zero cost up the plan, and the planner would then pick that branch for a reason that has nothing to do with the data. One row is the floor."
   - text: "The planner cannot tell that the value is absent, because the value is not in the most common values list"
     why: "In this table all four values are in the list and their frequencies add to one, so the planner can tell exactly that the value is absent. It still reports one."
   - text: "One row is the real answer, because the row header counts as a row"
@@ -708,7 +708,7 @@ question: "A column has five hundred distinct values and a most common values li
 options:
   - text: "One minus the frequencies the list accounts for, divided by the number of distinct values the list does not name"
     correct: true
-    explain: "The list describes the rows it names exactly, so what is left is the rest of the table spread evenly over the values the list does not name."
+    why: "The list describes the rows it names exactly, so what is left is the rest of the table spread evenly over the values the list does not name."
   - text: "One divided by the number of distinct values, ignoring the list"
     why: "That is the formula for a column with no list at all. Ignoring the list would count the rows the list accounts for twice."
   - text: "The frequency of the least common value in the list, as an upper bound"
@@ -723,7 +723,7 @@ question: "The histogram for the numeric column has a hundred and one boundaries
 options:
   - text: "The number of rows in each one, which is one per cent of the table"
     correct: true
-    explain: "It is an equi-depth histogram. The boundaries are placed so that every bucket holds the same number of rows, which makes a range estimate a count of buckets."
+    why: "It is an equi-depth histogram. The boundaries are placed so that every bucket holds the same number of rows, which makes a range estimate a count of buckets."
   - text: "The width of each one, which is the range of the column divided by a hundred"
     why: "Equal widths would make the buckets useless on skewed data, because one bucket would hold most of the table. The boundaries move instead."
   - text: "The number of distinct values in each one"
@@ -738,7 +738,7 @@ question: "The correlation column reads one for the primary key and 0.05 for the
 options:
   - text: "The cost of an index scan, because it says whether reading rows in index order reads the pages in order too"
     correct: true
-    explain: "Correlation is the one statistic in the view that is about cost rather than rows. A correlated column makes an index scan a near sequential read, and an uncorrelated one makes it a random read per row."
+    why: "Correlation is the one statistic in the view that is about cost rather than rows. A correlated column makes an index scan a near sequential read, and an uncorrelated one makes it a random read per row."
   - text: "The row estimate for a range condition, by correcting the histogram"
     why: "The histogram answers the range on its own. Correlation does not appear in any row estimate."
   - text: "Whether the planner trusts the most common values list"
@@ -753,7 +753,7 @@ question: "Two columns hold identical values. A condition on both estimates two 
 options:
   - text: "The planner multiplied two correct selectivities, which is only right when the columns are independent"
     correct: true
-    explain: "Each selectivity was exactly right on its own. The assumption between them was wrong, because the second condition removes nothing once the first has been applied."
+    why: "Each selectivity was exactly right on its own. The assumption between them was wrong, because the second condition removes nothing once the first has been applied."
   - text: "The statistics for the second column were stale"
     why: "Both columns were analyzed in the same ANALYZE and both describe the data exactly. The lesson shows their per-column numbers are identical and correct."
   - text: "The most common values list was too short to hold both columns"
@@ -768,7 +768,7 @@ question: "An extended statistics object reports a dependency of 1.000000 in bot
 options:
   - text: "It stops applying the second condition's selectivity in full, because the first condition already implies it"
     correct: true
-    explain: "A dependency of one means the value of one column determines the other, so once one condition has been applied the other removes nothing, and the estimate becomes the single-column estimate."
+    why: "A dependency of one means the value of one column determines the other, so once one condition has been applied the other removes nothing, and the estimate becomes the single-column estimate."
   - text: "It replaces both single-column estimates with the distinct count of the combination"
     why: "The combination count is the other kind of extended statistic, and it answers how many groups a GROUP BY over both columns produces."
   - text: "It builds a combined most common values list over the pair"
@@ -783,7 +783,7 @@ question: "A table doubles in size with no ANALYZE. reltuples still says ten tho
 options:
   - text: "About ten thousand, because the planner scales the stale rows per page up to the current page count"
     correct: true
-    explain: "The planner reads the current page count from the file and multiplies by the rows per page that reltuples and relpages imply, then applies the stale frequency to that corrected row count."
+    why: "The planner reads the current page count from the file and multiplies by the rows per page that reltuples and relpages imply, then applies the stale frequency to that corrected row count."
   - text: "Five thousand, because the planner multiplies the stale frequency by the stale row count"
     why: "That is what it would do if it used reltuples directly. It does not, which is why a growing table degrades gracefully."
   - text: "Fifteen thousand, because the frequency of that value really is three quarters now"
@@ -798,7 +798,7 @@ question: "A table has a thousand rows, has never been analyzed, and reports min
 options:
   - text: "Thirteen, from two defaults, because the planner assumes ten pages of rows and half a per cent selectivity"
     correct: true
-    explain: "With no statistics and no page count to scale, the planner uses a default table size and a default equality selectivity, and the product is wrong by a factor of eighty here."
+    why: "With no statistics and no page count to scale, the planner uses a default table size and a default equality selectivity, and the product is wrong by a factor of eighty here."
   - text: "One row, because the clamp applies when there are no statistics"
     why: "The clamp is a floor on an estimate that came out below one. The default arithmetic here produces thirteen, which is above it."
   - text: "A thousand rows, because the planner counts the rows when it has nothing else"
@@ -842,7 +842,6 @@ The other server engine keeps index cardinality automatically and a per-column h
 id: p-st-selectivity-by-hand
 title: "Selectivity by hand"
 folder: /home/learner/lab/st-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t1
   cd /home/learner/lab/st-t1
@@ -946,7 +945,6 @@ checks:
 id: p-st-when-the-estimate-is-wrong
 title: "When the estimate is wrong"
 folder: /home/learner/lab/st-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t2
   cd /home/learner/lab/st-t2
@@ -1051,7 +1049,6 @@ checks:
 id: p-st-estimates-across-the-engines
 title: "Estimates across the engines"
 folder: /home/learner/lab/st-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-t3
   cd /home/learner/lab/st-t3

@@ -1915,10 +1915,6 @@ setup: |
   P=corpdns.py
   sudo pkill -f "[c]orpdns.py 10.53.0.1" || true
   sudo setsid -f python3 /home/learner/lab/edns/$P 10.53.0.1 > /dev/null 2>&1 < /dev/null
-before: |
-  P=corpdns.py
-  pgrep -f "[c]orpdns.py 10.53.0.1" >/dev/null || sudo setsid -f python3 /home/learner/lab/edns/$P 10.53.0.1 > /dev/null 2>&1 < /dev/null
-  sleep 1
 checks:
   - name: app is an Alpine container on corp
     run: i=$(docker inspect -f '{{.Config.Image}}' app); n=$(docker inspect -f '{{range $n, $e := .NetworkSettings.Networks}}{{$n}}{{end}}' app); case "$i" in alpine*) echo "alpine $n";; *) echo "$i $n";; esac
@@ -1972,10 +1968,6 @@ setup: |
   P=corpdns.py
   sudo pkill -f "[c]orpdns.py 10.77.0.1" || true
   sudo setsid -f python3 /home/learner/lab/edns/$P 10.77.0.1 > /dev/null 2>&1 < /dev/null
-before: |
-  P=corpdns.py
-  pgrep -f "[c]orpdns.py 10.77.0.1" >/dev/null || sudo setsid -f python3 /home/learner/lab/edns/$P 10.77.0.1 > /dev/null 2>&1 < /dev/null
-  sleep 1
 checks:
   - name: locked is still internal and vault is only on it
     run: echo "$(docker network inspect -f '{{.Internal}}' locked) $(docker inspect -f '{{range $n, $e := .NetworkSettings.Networks}}{{$n}}{{end}}' vault)"

@@ -1901,7 +1901,6 @@ practical:
                EXECUTE FUNCTION public.ea_f4();
             event triggers and relations left:
             0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-et/one
         rm -f catalogue.txt events.txt caught.txt log.txt ea1.sql ea2.sql
@@ -2209,7 +2208,6 @@ practical:
             1|1
             event triggers and relations left:
             0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-et/two
         rm -f commands.txt dropped.txt rewrite.txt guard.txt eb1.sql eb2.sql eb3.sql eb4.sql eb5.sql
@@ -2588,7 +2586,6 @@ practical:
             0
             relations left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-et/three
         rm -f rule.txt plans.txt limits.txt depends.txt
@@ -2914,7 +2911,6 @@ practical:
             exit 1
             relations left:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-et/four
         rm -f writable.txt macro.txt both.txt others.txt ed1.sql ed2.sql ed3.sql ed.db ed.tsv

@@ -655,16 +655,12 @@ solution: |
 id: fsm-listed-not-installed
 question: "`git help -a` lists `svn` and `p4` under Interacting with Others, but `git svn --version` answers that `svn` is not a git command and `man -w git-svn` says there is no manual entry. What does that pair of results mean?"
 options:
-  - id: a
-    text: "The help index lists the commands Git knows about, and these two ship in separate packages that are not installed here — which is why their manual pages are missing too"
+  - text: "The help index lists the commands Git knows about, and these two ship in separate packages that are not installed here — which is why their manual pages are missing too"
     correct: true
-  - id: b
-    text: "The Subversion and Perforce bridges were removed from Git and the help index is out of date"
-  - id: c
-    text: "Both commands need a server to be configured before they will run at all"
-  - id: d
-    text: "The commands exist but refuse `--version`, which is why they report themselves as unknown"
-explanation: |
+  - text: "The Subversion and Perforce bridges were removed from Git and the help index is out of date"
+  - text: "Both commands need a server to be configured before they will run at all"
+  - text: "The commands exist but refuse `--version`, which is why they report themselves as unknown"
+explain: |
   The index comes from Git's own list of commands and their one-line descriptions; it says nothing about what is on this machine. `git svn` is a Perl program and `git p4` a Python one, and both are packaged apart from Git along with their manual pages. Two commands show the contrast: `git quiltimport --version` also fails, but it fails with an unknown-option error and its own usage text, which only an installed command can print, and `man -w` prints real paths for `git-fast-import`, `git-fast-export` and `git-filter-branch`. On this machine you can write and read import streams and rewrite history; you cannot talk to a Subversion or Perforce server.
 ```
 
@@ -672,16 +668,12 @@ explanation: |
 id: fsm-five-revisions-two-commits
 question: "The CVS inventory lists five file revisions and the import has two commits. Which number is wrong?"
 options:
-  - id: a
-    text: "Neither — CVS versions each file separately, so the importer had to group revisions into changesets, and the grouping is a judgement the count is there to check"
+  - text: "Neither — CVS versions each file separately, so the importer had to group revisions into changesets, and the grouping is a judgement the count is there to check"
     correct: true
-  - id: b
-    text: "The import's: a faithful conversion makes one commit per file revision, so five commits were expected"
-  - id: c
-    text: "The inventory's: it lists every revision twice, once for the file and once for the symbolic name"
-  - id: d
-    text: "The import's: three revisions went missing, which the deleted file explains"
-explanation: |
+  - text: "The import's: a faithful conversion makes one commit per file revision, so five commits were expected"
+  - text: "The inventory's: it lists every revision twice, once for the file and once for the symbolic name"
+  - text: "The import's: three revisions went missing, which the deleted file explains"
+explain: |
   CVS has no changesets at all. An importer invents them by grouping file revisions that share an author and a message and happened close together, and its window is a setting. Here the three revisions between 10:00:02 and 10:00:07 became one commit and the two at 11:30 became another. Count both numbers and expect them to differ: a commit count equal to the revision count means nothing was grouped, and a count far below the expectation means unrelated changes were swallowed into one commit. The deleted file did not go missing — `git log --name-status` shows it as an ordinary `D`, with its history still reachable from the earlier commit.
 ```
 
@@ -689,16 +681,12 @@ explanation: |
 id: fsm-branch-or-bookmark
 question: "The Mercurial import has `main`, `release` and `topic`, and `git rev-parse` shows `main` and `topic` resolving to the same object id. What was lost, and what can be done about it?"
 options:
-  - id: a
-    text: "The difference between a named branch and a bookmark: both arrive as `refs/heads/*`, nothing in a Git ref records which it was, so the mapping has to be published with the repository or encoded in the names"
+  - text: "The difference between a named branch and a bookmark: both arrive as `refs/heads/*`, nothing in a Git ref records which it was, so the mapping has to be published with the repository or encoded in the names"
     correct: true
-  - id: b
-    text: "Nothing — a bookmark is a Git branch, so the two refs are a faithful conversion of one name"
-  - id: c
-    text: "A commit: `topic` should have had its own changeset, and the shared id shows the import collapsed two of them"
-  - id: d
-    text: "The branch ordering, which `git for-each-ref` can restore with `--sort=creatordate`"
-explanation: |
+  - text: "Nothing — a bookmark is a Git branch, so the two refs are a faithful conversion of one name"
+  - text: "A commit: `topic` should have had its own changeset, and the shared id shows the import collapsed two of them"
+  - text: "The branch ordering, which `git for-each-ref` can restore with `--sort=creatordate`"
+explain: |
   In Mercurial a named branch is recorded in each changeset and stays with it, while a bookmark is a movable label much closer to a Git branch. The inventory distinguishes them in separate columns; `refs/heads` cannot. No Git option recovers the distinction, so it belongs in the migration plan: either the names alone are enough for the people who will use the repository, or the importer gives the old named branches a prefix and the mapping is published. No commit was lost — rev 3 is one changeset that carried both the branch `default` and the bookmark `topic`, which is exactly why two refs point at one commit.
 ```
 
@@ -706,15 +694,11 @@ explanation: |
 id: fsm-empty-directory-placeholder
 question: "The Subversion import's `logs` directory contains a single file called `.gitkeep` whose object id is the empty blob. Why did the importer add a file nobody asked for?"
 options:
-  - id: a
-    text: "Because Git stores trees of files: a directory with no entries has no path that can name it, so keeping an empty directory means putting something in it"
+  - text: "Because Git stores trees of files: a directory with no entries has no path that can name it, so keeping an empty directory means putting something in it"
     correct: true
-  - id: b
-    text: "Because `.gitkeep` is a Git feature that marks a directory as tracked while leaving it empty"
-  - id: c
-    text: "Because Subversion stores an empty file in every directory, and the import copied it faithfully"
-  - id: d
-    text: "Because Git creates the empty blob automatically the first time a tree is written with no entries in it"
-explanation: |
+  - text: "Because `.gitkeep` is a Git feature that marks a directory as tracked while leaving it empty"
+  - text: "Because Subversion stores an empty file in every directory, and the import copied it faithfully"
+  - text: "Because Git creates the empty blob automatically the first time a tree is written with no entries in it"
+explain: |
   Git's trees record file entries; there is no object for a directory on its own, so an importer facing an empty directory has exactly two choices and must apply one of them to the whole conversion: drop it, or add a file. The name `.gitkeep` is a convention with no special meaning — any file would do the same job, and `ls-tree` shows this one is the empty blob, `e69de29bb2d1d6434b8b29ae775ad8c2e48c5391`, which has that id in every Git repository. Either choice is defensible; the one that causes trouble is the choice nobody wrote down, when the old team asks on the day after the cut-over what happened to the directory.
 ```

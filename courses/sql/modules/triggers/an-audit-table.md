@@ -1485,7 +1485,7 @@ question: What makes one trigger function able to audit tables with different co
 options:
   - text: Converting the row variables to JSON, which gives a key per column whatever the columns are
     correct: true
-    explain: A record cast to JSON produces an object with one key per column of that record, so the body never names a column and the same function handles a three column table and a thirty column one.
+    why: A record cast to JSON produces an object with one key per column of that record, so the body never names a column and the same function handles a three column table and a thirty column one.
   - text: Declaring the function with a variadic argument list so each trigger passes its own column names
     why: A trigger function takes no arguments in its declaration, and the arguments a trigger does pass arrive as text in a separate array rather than as a column list the body can use to read values.
   - text: Creating the function once per table with the column names filled in by the server
@@ -1500,7 +1500,7 @@ question: An update sets every column to the value it already had. What does an 
 options:
   - text: One row, with the list of changed columns null and the two JSON rows equal to each other
     correct: true
-    explain: The command tag says one row because one row matched and was rewritten, so the after row trigger fired; the difference is empty, which is why an audit on a row trigger records writes rather than changes.
+    why: The command tag says one row because one row matched and was rewritten, so the after row trigger fired; the difference is empty, which is why an audit on a row trigger records writes rather than changes.
   - text: Nothing, because the server skips a row whose values do not change
     why: The server rewrites the row and reports one row in the tag; only the built in suppressor as a before trigger stops it.
   - text: One row, with both JSON rows null because there was nothing to record
@@ -1515,7 +1515,7 @@ question: Why does the log carry both a transaction time and a wall clock time?
 options:
   - text: The transaction time is identical for every row the transaction wrote and groups them; the wall clock differs per row and orders them
     correct: true
-    explain: One transaction of three statements produced four rows with one transaction time and four wall times, so neither column answers both questions and keeping both costs sixteen bytes a row.
+    why: One transaction of three statements produced four rows with one transaction time and four wall times, so neither column answers both questions and keeping both costs sixteen bytes a row.
   - text: One is in the session time zone and the other is in UTC
     why: Both columns have the same type and the same zone handling; the difference is when the value is taken, not how it is stored.
   - text: The wall clock is a fallback in case the transaction has not started yet
@@ -1530,7 +1530,7 @@ question: An audit trigger function is declared SECURITY DEFINER. What does the 
 options:
   - text: The function's owner, for every write by every role
     correct: true
-    explain: That is what the clause does, and it is also the trap, since the writer needs no privilege on the log and the log cannot say who wrote the row. The connected user is also unchanged by a role statement, so neither built in identity is the role that ran the statement.
+    why: That is what the clause does, and it is also the trap, since the writer needs no privilege on the log and the log cannot say who wrote the row. The connected user is also unchanged by a role statement, so neither built in identity is the role that ran the statement.
   - text: The role that ran the statement, since the trigger fires in that role's session
     why: Inside a definer function the current user is the owner; only an invoker function reports the writing role.
   - text: Null, because a definer function has no current user
@@ -1545,7 +1545,7 @@ question: The audit function is an invoker function and the writing role has no 
 options:
   - text: It is refused, with the error naming the log and a context line naming the audit function, and nothing is written to the audited table either
     correct: true
-    explain: The trigger runs inside the writer's transaction with the writer's privileges, so its failure aborts the whole statement. An audit trigger the writer cannot run is a trigger that stops the write.
+    why: The trigger runs inside the writer's transaction with the writer's privileges, so its failure aborts the whole statement. An audit trigger the writer cannot run is a trigger that stops the write.
   - text: It succeeds and simply writes no audit row
     why: A trigger function's error is the statement's error; there is no mode in which a failed trigger is skipped.
   - text: It succeeds and the audit row is written by the log's owner instead
@@ -1560,7 +1560,7 @@ question: The log stores the audited table in a column whose type prints a name.
 options:
   - text: They print the new name after a rename, and a bare number after a drop
     correct: true
-    explain: The column holds an object identifier and the printing follows the catalogue, so a log always shows the current name; once there is no catalogue row the identifier itself is printed, and no foreign key exists to warn you.
+    why: The column holds an object identifier and the printing follows the catalogue, so a log always shows the current name; once there is no catalogue row the identifier itself is printed, and no foreign key exists to warn you.
   - text: They keep the old name in both cases, since the value was recorded at write time
     why: The reading shows the old audit row printing the new name immediately after the rename.
   - text: The rename is refused while audit rows reference the table
@@ -1575,7 +1575,7 @@ question: Which of these writes does an after row audit trigger fail to record?
 options:
   - text: A truncate, because it does not touch rows
     correct: true
-    explain: Every row goes and the log stays empty, which is why a complete audit design adds a statement level trigger on the truncate event; that trigger records the table, the operation and the time, which is everything there is to say about a truncate.
+    why: Every row goes and the log stays empty, which is why a complete audit design adds a statement level trigger on the truncate event; that trigger records the table, the operation and the time, which is everything there is to say about a truncate.
   - text: A bulk load from a file
     why: A load fires the row trigger once per row in one transaction, and the log holds every row with its values.
   - text: An update that changes one column of one row
@@ -1590,7 +1590,7 @@ question: A trigger on the log refuses every update, delete and truncate. Who ca
 options:
   - text: Anybody who may alter the log, by disabling the trigger first
     correct: true
-    explain: The trigger stops a superuser, which no privilege does, but the same role can turn it off in one statement and truncate it in the next. It guards against mistakes rather than against intent, and a log that must survive its owner has to live somewhere the owner is not.
+    why: The trigger stops a superuser, which no privilege does, but the same role can turn it off in one statement and truncate it in the next. It guards against mistakes rather than against intent, and a log that must survive its owner has to live somewhere the owner is not.
   - text: Nobody, which is what makes a trigger a security boundary
     why: The two statements that disable it and empty it are in the lesson's own reading.
   - text: Only a role holding the delete privilege on the log
@@ -1605,7 +1605,7 @@ question: Why do MySQL and SQLite need three triggers per audited table where Po
 options:
   - text: Neither has a whole row variable, so every column has to be named in every body
     correct: true
-    explain: An attempt to use the new row as a value is refused in both engines with a message saying there is no such column, which is the one line that makes the Postgres function generic; without it each table gets its own set and every column added means editing three bodies.
+    why: An attempt to use the new row as a value is refused in both engines with a message saying there is no such column, which is the one line that makes the Postgres function generic; without it each table gets its own set and every column added means editing three bodies.
   - text: Neither supports a trigger covering more than one event
     why: That is true of both and is the smaller half of the reason; the blocking problem is that a body cannot refer to the row as a whole.
   - text: Neither has a JSON building function to store the row with
@@ -1618,7 +1618,6 @@ options:
 id: p-au-generic
 title: "One function for any table"
 folder: /home/learner/lab/au-generic
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-generic
   cd /home/learner/lab/au-generic
@@ -1814,7 +1813,6 @@ checks:
 id: p-au-who
 title: "Which user, and which name"
 folder: /home/learner/lab/au-who
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-who
   cd /home/learner/lab/au-who
@@ -2003,7 +2001,6 @@ checks:
 id: p-au-gaps
 title: "The gaps, and what it costs"
 folder: /home/learner/lab/au-gaps
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/au-gaps
   cd /home/learner/lab/au-gaps

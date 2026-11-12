@@ -1141,7 +1141,7 @@ question: A column holds a tsvector and three access methods will accept it. Whi
 options:
   - text: The inverted index and the generalised search tree, since the btree class exists for ordering and equality on the whole value
     correct: true
-    explain: All three have a default class for the type, and the catalogue shows it. The inverted and the tree classes serve the matching operator, and the inverted one also serves the older spelling of the same test. A btree over a vector can compare one whole vector with another, which is not a search.
+    why: All three have a default class for the type, and the catalogue shows it. The inverted and the tree classes serve the matching operator, and the inverted one also serves the older spelling of the same test. A btree over a vector can compare one whole vector with another, which is not a search.
   - text: All three, since all three have a default operator class for the type
     why: Having a class is not the same as serving the matching operator. The strategy lists show one operator for the tree and two spellings of one operator for the inverted index.
   - text: Only the inverted index, which is why the other two classes are never used for text
@@ -1155,7 +1155,7 @@ question: There is a GIN index on the two argument conversion of the body column
 options:
   - text: The expression in the query is not the expression in the index, and the one argument form is not immutable either, so it cannot be indexed at all
     correct: true
-    explain: An index on an expression is used only when the query contains the same expression. The one argument form also reads a setting, which is why the same spelling is refused in a generated column with the message that the generation expression is not immutable. Naming the configuration in every query is the whole fix.
+    why: An index on an expression is used only when the query contains the same expression. The one argument form also reads a setting, which is why the same spelling is refused in a generated column with the message that the generation expression is not immutable. Naming the configuration in every query is the whole fix.
   - text: The index is not usable until the table is analyzed again
     why: The index worked for the two argument spelling in the plan immediately before, on the same table with the same statistics.
   - text: A GIN index cannot serve a filter written as a function call, only one written against a column
@@ -1169,7 +1169,7 @@ question: You can index the text by indexing the expression or by storing the ve
 options:
   - text: It stores the lexemes twice, in the column and in the index, and it buys the weights, which no index on a bare conversion of one column can carry
     correct: true
-    explain: Adding the stored column took the table from two hundred and thirty seven thousand bytes to five hundred and twenty four thousand, roughly the size of the text it was computed from, while the index on it is the same size as the index on the expression. The column holds the title labelled A and the body labelled D, which is what makes a weighted query possible.
+    why: Adding the stored column took the table from two hundred and thirty seven thousand bytes to five hundred and twenty four thousand, roughly the size of the text it was computed from, while the index on it is the same size as the index on the expression. The column holds the title labelled A and the body labelled D, which is what makes a weighted query possible.
   - text: It costs nothing extra, since the column is computed when it is read
     why: A stored generated column is written to the table. The table doubled in size when it was added.
   - text: It buys a smaller index, because the lexemes are already computed
@@ -1183,7 +1183,7 @@ question: A query asks for a word with the label A. The plan shows two entries c
 options:
   - text: The weights are not in the index, so the index found the lexeme and the recheck tested the label against the row
     correct: true
-    explain: An inverted index over a vector stores lexemes and nothing else. The same is true of positions, which is why a phrase query also comes back through a recheck. In this table the word is in the body, labelled D, so a question about the title label returns nothing after the recheck.
+    why: An inverted index over a vector stores lexemes and nothing else. The same is true of positions, which is why a phrase query also comes back through a recheck. In this table the word is in the body, labelled D, so a question about the title label returns nothing after the recheck.
   - text: The index is corrupt, since an index should not return rows that do not match
     why: A lossy index is allowed to return a superset. That is what the recheck line exists for.
   - text: The query should have been written without the label to use the index
@@ -1197,7 +1197,7 @@ question: The same prefix query is run twice, once with only a GIN index and onc
 options:
   - text: A GiST index stores a signature per document, which cannot answer a question about a prefix, so the tree matched everything and the recheck did the whole job
     correct: true
-    explain: An inverted index is a sorted list of lexemes, so a prefix is a range of it. A signature is a fixed number of bits with one set per lexeme, and no bit pattern answers whether some lexeme starts with a given string. Making the signature longer does not change it, which the index built with a signature length of two hundred and fifty six proves by giving the same two thousand entries.
+    why: An inverted index is a sorted list of lexemes, so a prefix is a range of it. A signature is a fixed number of bits with one set per lexeme, and no bit pattern answers whether some lexeme starts with a given string. Making the signature longer does not change it, which the index built with a signature length of two hundred and fifty six proves by giving the same two thousand entries.
   - text: The GiST index was out of date and had to recheck every row
     why: Both indexes were built on the same static table in the same probe. The difference is what each one stores.
   - text: The GiST index is lossy only for prefixes because of its size, so a bigger index would be exact
@@ -1211,7 +1211,7 @@ question: Two thousand documents are inserted into a table with a GIN index. The
 options:
   - text: New entries go to a pending list rather than into the tree, and emptying it moves them into the tree while leaving the pending pages as free space inside the index
     correct: true
-    explain: The pending list is what makes inserts into an inverted index cheap, since one document otherwise adds one entry per distinct lexeme. The space it used is reusable inside the index and is not given back, so only a rebuild returns it, which takes the index back to a hundred and fifty five thousand bytes. With the list turned off the same inserts leave the index at three hundred and eleven thousand bytes and the cleaner with nothing to move.
+    why: The pending list is what makes inserts into an inverted index cheap, since one document otherwise adds one entry per distinct lexeme. The space it used is reusable inside the index and is not given back, so only a rebuild returns it, which takes the index back to a hundred and fifty five thousand bytes. With the list turned off the same inserts leave the index at three hundred and eleven thousand bytes and the cleaner with nothing to move.
   - text: The cleaning function rebuilt the index and a rebuild always grows it
     why: A rebuild of the same index shrinks it back to its original size in the next reading.
   - text: The index grew because the deleted rows are still in it
@@ -1225,7 +1225,7 @@ question: A GIN index over the vector and an integer column together is exactly 
 options:
   - text: Not useless, but unearned here, since with the one column index gone it returns seventy one entries instead of five hundred and needs no filter
     correct: true
-    explain: The integer needs a class from an extension before the index can be built at all, and the refusal names the data type and the access method. Whether the second column is worth a second index the size of the first depends on how often the scalar is in the query. For this table the planner's answer was that it was not.
+    why: The integer needs a class from an extension before the index can be built at all, and the refusal names the data type and the access method. Whether the second column is worth a second index the size of the first depends on how often the scalar is in the query. For this table the planner's answer was that it was not.
   - text: It is useless, because a GIN index can only ever use its first column
     why: The plan with the one column index removed shows an index condition over both columns and seventy one entries out of the index.
   - text: It is useless, because the planner can never use a multicolumn index for a text search
@@ -1239,7 +1239,7 @@ question: A GIN index built with a where clause on one tag is a fifth of the siz
 options:
   - text: It cannot use the partial index at all and falls back to the full index with a filter on the tag
     correct: true
-    explain: A partial index is usable only when the query implies its predicate. The query about the other tag gets five hundred entries from the full index and four hundred and twenty nine rows removed by a filter, which is the same plan the table had before the partial index existed.
+    why: A partial index is usable only when the query implies its predicate. The query about the other tag gets five hundred entries from the full index and four hundred and twenty nine rows removed by a filter, which is the same plan the table had before the partial index existed.
   - text: It uses the partial index and returns nothing, since the index holds only the one tag
     why: An index that does not cover the rows a query asks about is not a usable index for it. The server knows that from the predicate.
   - text: It raises an error, because the predicate does not match
@@ -1253,7 +1253,7 @@ question: In MySQL a match search against a column with no full text index on it
 options:
   - text: The index is a set of auxiliary tables whose size the table's index length does not report, and the search spelling is tied to an index that must exist first
     correct: true
-    explain: Eleven auxiliary tables appear for one full text index, six of them the term index split by the first character of the word, and they are more than five times the size of the table while the reported index length holds only the unique index on the hidden document id column. A second full text index on the same table makes seventeen such tables. In Postgres the same search works without any index and reads the table.
+    why: Eleven auxiliary tables appear for one full text index, six of them the term index split by the first character of the word, and they are more than five times the size of the table while the reported index length holds only the unique index on the hidden document id column. A second full text index on the same table makes seventeen such tables. In Postgres the same search works without any index and reads the table.
   - text: A pattern match with wildcards at both ends uses the full text index once it exists
     why: The plan for that pattern match is a full table scan before and after the index is created.
   - text: The index length column grows by the size of the full text index
@@ -1266,7 +1266,6 @@ options:
 id: p-ft-build
 title: "The two kinds of index, an expression and a stored column"
 folder: /home/learner/lab/text-index-build
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-index-build
   cd /home/learner/lab/text-index-build
@@ -1426,7 +1425,6 @@ checks:
 id: p-ft-queries
 title: "What the index serves, what it does not, and the pending list"
 folder: /home/learner/lab/text-index-queries
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-index-queries
   cd /home/learner/lab/text-index-queries
@@ -1650,7 +1648,6 @@ checks:
 id: p-ft-engines
 title: "The same index in MySQL and in SQLite"
 folder: /home/learner/lab/text-index-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/text-index-engines
   cd /home/learner/lab/text-index-engines

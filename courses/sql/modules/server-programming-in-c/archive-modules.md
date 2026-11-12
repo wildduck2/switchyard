@@ -1010,7 +1010,7 @@ question: What makes a shared library an archive module?
 options:
   - text: It exports a function with the name the server looks up, which returns a structure of callbacks
     correct: true
-    explain: The archiver loads the library named by archive_library, looks up that one symbol, calls it, and keeps the structure it returns. There is no registration call and no catalogue row.
+    why: The archiver loads the library named by archive_library, looks up that one symbol, calls it, and keeps the structure it returns. There is no registration call and no catalogue row.
   - text: A row in a catalogue that names the library and the callbacks
     why: Nothing about an archive module is recorded in a catalogue. The setting names the library and the symbol name is built into the server.
   - text: A call to a registration function from the module's entry point
@@ -1024,7 +1024,7 @@ question: Which of the four callbacks must a module define?
 options:
   - text: Only the one that archives a file
     correct: true
-    explain: The header says so in a comment. The other three are optional, and a module that needs no state or no readiness check can leave them null.
+    why: The header says so in a comment. The other three are optional, and a module that needs no state or no readiness check can leave them null.
   - text: All four, or the server refuses to load the library
     why: Three of them are optional. The server only insists on the one that does the work.
   - text: The startup callback and the file callback
@@ -1038,7 +1038,7 @@ question: What does a false return from the check callback mean?
 options:
   - text: Not ready, so the archiver waits and asks again without counting a failure
     correct: true
-    explain: It is the way a module says that its destination is not there yet. The server reports that archiving is not configured, with whatever detail the module set, and nothing is counted as failed.
+    why: It is the way a module says that its destination is not there yet. The server reports that archiving is not configured, with whatever detail the module set, and nothing is counted as failed.
   - text: The file could not be archived, so the attempt is counted as a failure
     why: That is what a false return from the file callback means. The check callback runs before any file is attempted.
   - text: Archiving should be turned off until somebody turns it back on
@@ -1052,7 +1052,7 @@ question: What does a true return from the file callback promise?
 options:
   - text: That the file is durably stored, so the server may recycle the segment
     correct: true
-    explain: It is the only promise in the interface, and it is why the flush belongs before the return and the rename after the flush. A true return on a file that is only in the page cache is how an archive ends up with a hole in it.
+    why: It is the only promise in the interface, and it is why the flush belongs before the return and the rename after the flush. A true return on a file that is only in the page cache is how an archive ends up with a hole in it.
   - text: That the file was copied somewhere, and the server will check later
     why: The server never checks. The return value is the whole of what it knows about the copy.
   - text: That the module will finish the copy before the archiver exits
@@ -1066,7 +1066,7 @@ question: What happens after three failed attempts on one segment?
 options:
   - text: The archiver logs that it failed too many times, stops for now, and tries again later
     correct: true
-    explain: Three is fixed in the server. The round ends, the warning is written, and the segment stays ready, so the next round picks it up again.
+    why: Three is fixed in the server. The round ends, the warning is written, and the segment stays ready, so the next round picks it up again.
   - text: The segment is given up on and the server recycles it
     why: A segment is never recycled until something says it is archived. Giving up on it would be losing it.
   - text: The archiver exits and the postmaster starts a new one
@@ -1080,7 +1080,7 @@ question: Where does an archive that has stopped working show up?
 options:
   - text: In the archiver's statistics view, as a failure count and the name of the last segment that failed
     correct: true
-    explain: Every attempt is counted there, which is why that view is the one to monitor. Nothing else complains, and the cluster works perfectly well while its archive falls behind.
+    why: Every attempt is counted there, which is why that view is the one to monitor. Nothing else complains, and the cluster works perfectly well while its archive falls behind.
   - text: As an error in the session that wrote the transaction
     why: No client is involved in archiving. A commit succeeds whether or not its segment is ever archived.
   - text: As a refusal of the next write, once enough segments are waiting
@@ -1094,7 +1094,7 @@ question: What happens when archive_library is changed and the configuration is 
 options:
   - text: The old module's shutdown callback runs, the archiver exits, and a new archiver loads the new library
     correct: true
-    explain: There is no way to unload a library, so the process has to go. The server writes a line saying why it is restarting the archiver.
+    why: There is no way to unload a library, so the process has to go. The server writes a line saying why it is restarting the archiver.
   - text: The new library is loaded beside the old one and both are called
     why: One module archives at a time. The setting names one library.
   - text: Nothing until the cluster is restarted
@@ -1108,7 +1108,7 @@ question: What does a library named in archive_library that does not exist do?
 options:
   - text: The archiver dies with a fatal error, segments pile up as ready files, and no client sees anything wrong
     correct: true
-    explain: It is the quietest serious failure in this part of the server. Every commit succeeds, the log directory grows, and only the log and the statistics view say so.
+    why: It is the quietest serious failure in this part of the server. Every commit succeeds, the log directory grows, and only the log and the statistics view say so.
   - text: The cluster refuses to start
     why: That is what a missing library in shared_preload_libraries does. An archive library is loaded by the archiver, long after the server is up.
   - text: The server falls back to the shell command
@@ -1122,7 +1122,7 @@ question: What does MySQL have in place of an archive module?
 options:
   - text: The binary log, which the server writes itself and drops on its own retention period
     correct: true
-    explain: There is no point in the pipeline where the server asks anybody what to do with a finished file, so there is nothing to write a callback for. Getting a copy elsewhere is a job for a tool outside the server.
+    why: There is no point in the pipeline where the server asks anybody what to do with a finished file, so there is nothing to write a callback for. Getting a copy elsewhere is a job for a tool outside the server.
   - text: An archive plugin interface with the same four callbacks
     why: There is no such plugin kind. The engine's plugin interfaces do not include anything on this path.
   - text: A shell command run per log file, like the older Postgres setting
@@ -1135,7 +1135,6 @@ options:
 id: p-arc-module
 title: "An archive module of your own"
 folder: /home/learner/lab/arc-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/arc-t1
   cd /home/learner/lab/arc-t1
@@ -1451,7 +1450,6 @@ checks:
 id: p-arc-archiving
 title: "Waiting, archiving, failing"
 folder: /home/learner/lab/arc-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/arc-t2
   cd /home/learner/lab/arc-t2
@@ -1743,7 +1741,6 @@ checks:
 id: p-arc-swap
 title: "Swapping the library, and the other engines"
 folder: /home/learner/lab/arc-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/arc-t3
   cd /home/learner/lab/arc-t3

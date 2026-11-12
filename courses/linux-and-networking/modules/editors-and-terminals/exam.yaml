@@ -1,0 +1,509 @@
+id: editors-and-terminals-exam
+title: "[[editors-and-terminals]] exam: Editors and terminals"
+intro: |
+  The practical part asks you to change one section of a hosts file in Vim and keep a copy of the original, to leave `vmstat` running in a tmux session and read its pane from outside, and to make a Vim in a detached screen session add a line and save it.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-na-ctrl-z
+    question: 'In nano 8 you press Ctrl+Z to put it in the background, and nano stays on the screen. What happened?'
+    options:
+      - '`nano` was started with `-v`, which turns job control off'
+      - 'The terminal''s flow control took the Ctrl+Z, as it takes Ctrl-S'
+      - text: 'Since nano 8 a plain Ctrl+Z only says on the status line that suspending is Ctrl+T Ctrl+Z; after that, `fg` brings nano back'
+        correct: true
+      - 'nano is writing the file first, and waits at the File Name to Write prompt'
+    explain: 'nano 8 moved suspending to Ctrl+T Ctrl+Z, and a plain Ctrl+Z only tells you so. `-v` opens the file read-only and leaves job control alone, and flow control is Ctrl-S and Ctrl-Q, not Ctrl+Z.'
+
+  - id: e-na-visual
+    question: '`~/.profile` exports `EDITOR=nano`, yet `git commit` opens Vim, and `printenv VISUAL` prints `vim`. Why?'
+    options:
+      - '`git` reads only `~/.selected_editor`, which still names Vim'
+      - '`EDITOR` must be a full path, such as `/usr/bin/nano`'
+      - '`~/.profile` is read only by logins over SSH'
+      - text: 'Programs read `VISUAL` first and fall back to `EDITOR` only when it is not set, so the `vim` in `VISUAL` wins; set both'
+        correct: true
+    explain: '`VISUAL` is the full-screen editor and comes first, and `EDITOR` is the fallback. `~/.selected_editor` is the choice `sensible-editor` falls back to when the variables are empty, and a bare name such as `nano` is looked up on the `PATH`.'
+
+  - id: e-na-alternatives
+    question: 'To make Vim the editor that `editor` starts for them, a user runs `sudo update-alternatives --config editor` and picks `vim.basic`. What did that change?'
+    options:
+      - 'Only that user''s editor, since `sudo` remembers who ran it'
+      - text: 'The default of every user of the machine: `/etc/alternatives/editor` is one link for all of them'
+        correct: true
+      - 'Nothing until their next login, when `~/.profile` reads it'
+      - 'Only the editor `sensible-editor` opens for root'
+    explain: '`update-alternatives` changes the link in `/etc/alternatives`, which every user''s `editor` follows, and that is why it needs root. One user''s own choice goes in `VISUAL` and `EDITOR`, or in `select-editor`.'
+
+  - id: e-na-line
+    kind: command
+    question: 'Open `servers.txt` in nano with its lines numbered and the cursor on line 3.'
+    accept:
+      - 'nano -l +3 servers.txt'
+    pattern: '^nano ((-l|--linenumbers) \+3|\+3 (-l|--linenumbers)) servers\.txt$|^nano (-l|--linenumbers) servers\.txt:3$'
+    explain: '`-l` numbers the lines, as `set linenumbers` does, and `+3` before the file name starts on line 3. With `colonparsing`, which Ubuntu''s `/etc/nanorc` sets, `servers.txt:3` does the same.'
+
+  - id: e-na-rcfile
+    kind: command
+    question: 'Open `servers.txt` in nano with the settings in `try.nanorc` only, and not those in your `~/.nanorc`.'
+    accept:
+      - 'nano -f try.nanorc servers.txt'
+    pattern: '^nano (-f |--rcfile=|--rcfile )try\.nanorc servers\.txt$'
+    explain: '`-f FILE`, `--rcfile`, reads only `FILE`, which tries out a setting without touching your own. `-I` would read no nanorc at all.'
+
+  - id: e-vm-e37
+    question: 'You type `:q` and Enter, and the last line says `E37: No write since last change (add ! to override)`. Which is true?'
+    options:
+      - text: 'The buffer has changes that are not in the file: `:x` or `:wq` keeps them, and `:q!` throws them away'
+        correct: true
+      - 'The file is read-only, so Vim could not write it'
+      - 'Vim wrote the file and asks you to confirm the quit with `!`'
+      - '`!` makes `:q` write the file before it quits'
+    explain: '`:q` never throws work away, and E37 says there is some. `!` means do it anyway, which for `:q` is quitting without writing; a read-only file gives E45 when you write it, not E37 when you quit.'
+
+  - id: e-vm-x-mtime
+    question: 'A service reloads its configuration whenever the file''s time of change moves. You open the file in Vim to read it and change nothing. Which way out leaves the time as it was?'
+    options:
+      - '`:wq`'
+      - '`:w` and then `:q`'
+      - text: '`ZZ`'
+        correct: true
+      - '`:wq!`'
+    explain: '`ZZ` is `:x`: it writes only when the buffer has changes, and here there are none. `:wq` and `:w` write every time, so the time moves and the service reloads, though the text is the same.'
+
+  - id: e-vm-readonly
+    question: 'In `view keys.txt`, a file of yours with mode 644, `:w` stops at E45 and `:w!` writes it. In `vim /etc/hosts`, `:w!` gives `E212: Can''t open file for writing`. Why does `!` work on one and not the other?'
+    options:
+      - 'E212 means the disk is full; `:w!` would work on a smaller file'
+      - '`/etc/hosts` needs `:set noreadonly` before `:w!`'
+      - '`view` opened a copy of `keys.txt`, and `:w!` wrote to the copy'
+      - text: '`!` overrides Vim''s own `readonly` option, but E212 is the kernel refusing to open a file of root''s for writing, which no Vim option can pass; `sudoedit` is the way'
+        correct: true
+    explain: '`view` sets `readonly`, which is Vim''s own and which `!` overrides. `/etc/hosts` belongs to root, and its permissions are the kernel''s; `sudoedit /etc/hosts` edits a copy and writes it back as root.'
+
+  - id: e-vm-still-running
+    question: 'Vim opens `todo.txt` with `E325: ATTENTION`, and the message says `process ID: 97611 (STILL RUNNING)`. In the same shell, `jobs -l` prints `[1]+ 97611 Stopped vim todo.txt`. What do you do?'
+    options:
+      - 'Press E to edit anyway, and `:w` when you are done'
+      - 'Press R to recover the changes into this Vim, then `:w`'
+      - text: 'Press Q to quit this Vim, and `fg` to bring back the stopped one, which has the changes'
+        correct: true
+      - 'Press A, remove `.todo.txt.swp` with `rm`, and open the file again'
+    explain: 'The PID is the stopped job: the first Vim still has the file open, with its changes. Editing or recovering in a second Vim gives two copies that overwrite each other, and removing the swap file takes away the first one''s protection.'
+
+  - id: e-vm-insert-start
+    question: 'The line is `    print(x)`, four spaces and then the text, and the cursor is on the `x`. Which key starts insert mode just before the `p`?'
+    options:
+      - text: '`I`'
+        correct: true
+      - '`i`'
+      - '`0`, then `i`'
+      - '`O`'
+    explain: '`I` starts typing before the first character of the line that is not a space. `i` types before the cursor, here the `x`, `0` goes to the first column, before the spaces, and `O` opens a new line above.'
+
+  - id: e-vm-print
+    kind: command
+    question: 'With Vim and no screen, print every line of `keys.txt`, and quit without writing the file.'
+    accept:
+      - 'vim -es -c ''%p'' -c ''q!'' keys.txt'
+    pattern: '^(vim -es|vim -e -s|ex -s) -c [''"](%|1,\$)p(rint)?[''"] -c [''"]q(uit)?!?[''"] keys\.txt$'
+    explain: '`-es` runs Vim in silent Ex mode, with no screen, and each `-c` runs one Ex command: `%p` prints every line and `q!` quits. `ex -s` is the same Vim, started in Ex mode.'
+
+  - id: e-vm-swap-list
+    kind: command
+    question: 'List the swap files Vim could recover from, without opening any file.'
+    accept:
+      - 'vim -r'
+    pattern: '^(vim|vi) -r$'
+    explain: '`vim -r` alone lists the swap files it finds, in the current folder and the others it looks in, and `vim -r FILE` recovers one.'
+
+  - id: e-ve-dd-copy
+    question: 'To copy line 3 below line 5, you press `dd` on line 3, move to the line that was line 5 and press `p`. The line is there now. What is wrong?'
+    options:
+      - text: '`dd` cut it, so it is no longer on line 3; `yy` copies a line and leaves it where it is'
+        correct: true
+      - '`p` puts above the cursor, so the line went in one line too high'
+      - '`dd` and `p` use the desktop''s clipboard, which other programs can change'
+      - 'Nothing: `dd` copies the line and `p` puts the copy'
+    explain: '`dd` deletes the line into a register, and `p` puts it back somewhere else: that is a move. `yy` yanks it and leaves it, and `p` puts after or below, `P` before or above.'
+
+  - id: e-ve-change-quoted
+    question: 'The line is `name = "web server"` and the cursor is on the `w` of `web`. Which keys make it `name = "db"`?'
+    options:
+      - '`cw`, `db`, Esc'
+      - '`ca"`, `db`, Esc'
+      - text: '`ci"`, `db`, Esc'
+        correct: true
+      - '`C`, `db`, Esc'
+    explain: '`ci"` changes what is inside the quotes and keeps them. `ca"` takes the quotes too, `cw` changes only `web`, and `C` changes to the end of the line, the closing quote with it.'
+
+  - id: e-ve-dot
+    question: 'On one line you type `A;` and Esc, and then `j` and `.`. What does the `.` do?'
+    options:
+      - 'Moves down one more line, repeating the `j`'
+      - 'Repeats both: adds `;` and moves down'
+      - 'Repeats the last command typed after `:`'
+      - text: 'Adds `;` to the end of the line the cursor is now on'
+        correct: true
+    explain: '`.` repeats the last change, `A;` and Esc, and a motion such as `j` is not a change. So `j` and `.` again does the next line.'
+
+  - id: e-ve-ctrl-z
+    question: 'To undo a change in Vim you press Ctrl+Z, and the shell prints `[1]+  Stopped  vim edit.txt`. What happened, and what undoes the change?'
+    options:
+      - 'Vim crashed and left a swap file; `vim -r edit.txt` gets the text back'
+      - text: 'Ctrl+Z stopped Vim and gave the terminal back to the shell; `fg` brings Vim back, and there `u` undoes'
+        correct: true
+      - 'Vim undid the change and saved the file before it stopped'
+      - 'Ctrl+Z undoes only in insert mode; press Esc first, then Ctrl+Z'
+    explain: 'Ctrl+Z is the terminal''s suspend key, and Vim is stopped, not gone, with its buffer. In Vim `u` undoes and Ctrl+R redoes; nothing crashed, so there is nothing to recover.'
+
+  - id: e-vs-g-flag
+    question: 'A file has the line `nginx proxy for nginx-backend`. After `:%s/nginx/caddy/`, what is that line?'
+    options:
+      - '`caddy proxy for caddy-backend`'
+      - text: '`caddy proxy for nginx-backend`'
+        correct: true
+      - '`nginx proxy for nginx-backend`: `%` changes only lines that are a whole match'
+      - '`nginx proxy for caddy-backend`: `:s` replaces the last match on a line'
+    explain: 'Without the `g` flag after the last `/`, `:s` replaces only the first match on each line, and `%` makes it every line. `:%s/nginx/caddy/g` would change both.'
+
+  - id: e-vs-escape-dot
+    question: '`:%s/192.168.1.1/10.0.0.1/` also turned `gw 192.168.101.5` into `gw 10.0.0.1.5`. Why?'
+    options:
+      - '`%` lets a pattern match inside a longer number'
+      - text: 'In a pattern `.` matches any character, here the `0` of `101`; `\.` matches a dot only'
+        correct: true
+      - 'Vim reads `192.168.1.1` as a range of lines'
+      - 'The new text needs `\.` for each dot, or Vim repeats the match'
+    explain: 'The pattern matched `192.168.101`: `192`, any character, `168`, any character, `1`, any character, the `0`, and `1`. Write `192\.168\.1\.1` for real dots; the dots in the new text need no backslash.'
+
+  - id: e-vs-v
+    question: 'Which command deletes every line of `app.log` that does not have `ERROR` in it?'
+    options:
+      - '`:g/ERROR/d`'
+      - '`:%s/^.*ERROR.*$//`'
+      - '`:/ERROR/d`'
+      - text: '`:v/ERROR/d`'
+        correct: true
+    explain: '`:v` runs its command on the lines that do not match, and `:g` on the lines that do, so `:g/ERROR/d` deletes the very lines you want to keep. `:/ERROR/d` deletes only the next matching line, and the `:s` empties lines but deletes none.'
+
+  - id: e-vs-yank-register
+    question: 'You yank a line with `yy`, go to another line and delete it with `dd`, and then `p` puts the deleted line. Which keys put the line you yanked?'
+    options:
+      - '`"1p`'
+      - text: '`"0p`'
+        correct: true
+      - '`""p`'
+      - '`"_p`'
+    explain: 'Register `0` holds the last yank, and a delete does not touch it. `""`, the one `p` uses, and `"1` both hold the `dd`, and `"_` is the black hole, which keeps nothing.'
+
+  - id: e-vs-vimdiff
+    kind: command
+    question: 'Open `old.conf` and `new.conf` side by side in Vim, with the lines that differ marked.'
+    accept:
+      - 'vimdiff old.conf new.conf'
+    pattern: '^(vimdiff|vim -d) old\.conf new\.conf$'
+    explain: '`vimdiff`, the same as `vim -d`, opens the files in windows side by side with their differences highlighted; `]c` goes to the next change, and `do` and `dp` take and give one.'
+
+  - id: e-vc-defaults
+    question: 'You write a `~/.vimrc` with the one line `set number`, and Vim loses `incsearch`, `scrolloff=5` and its other usual settings. Why?'
+    options:
+      - text: 'Ubuntu''s Vim reads `defaults.vim` only when you have no vimrc of your own; `unlet! skip_defaults_vim` and `source $VIMRUNTIME/defaults.vim` at the top bring it back'
+        correct: true
+      - 'A `~/.vimrc` replaces `/etc/vim/vimrc`, where those are set'
+      - '`set number` resets every option that the line does not name'
+      - 'Vim reads `~/.vimrc` in place of its own settings only when the file is not empty'
+    explain: '`defaults.vim` holds those settings, and it loads only for someone with no vimrc. `/etc/vim/vimrc` is read either way, and `set` changes only the options it names.'
+
+  - id: e-vc-ftplugin
+    question: 'You want two-space indents in shell scripts only, and the global values in every other file. Which file and line do that?'
+    options:
+      - '`set shiftwidth=2 softtabstop=2 expandtab` in `~/.vim/after/ftplugin/sh.vim`'
+      - '`setlocal shiftwidth=2 softtabstop=2 expandtab` in `~/.vim/ftplugin/sh.vim`'
+      - text: '`setlocal shiftwidth=2 softtabstop=2 expandtab` in `~/.vim/after/ftplugin/sh.vim`'
+        correct: true
+      - '`set shiftwidth=2 softtabstop=2 expandtab` in `~/.vimrc`'
+    explain: '`setlocal` changes only the script''s buffer, and the `after` folder runs after Vim''s own `sh.vim`, so nothing sets the options back. `set` in a plugin also changes the global value for every file opened after it, and `~/.vim/ftplugin` runs before Vim''s own plugin, which may set the same options again.'
+
+  - id: e-vc-mappings
+    question: 'Which two lines make `,n` flip the line numbers in normal mode, and `jk` leave insert mode, without remapping the keys on their right?'
+    options:
+      - text: '`nnoremap ,n :set number!<CR>` and `inoremap jk <Esc>`'
+        correct: true
+      - '`map ,n :set number!<CR>` and `imap jk <Esc>`'
+      - '`inoremap ,n :set number!<CR>` and `nnoremap jk <Esc>`'
+      - '`nnoremap ,n :set number<CR>` and `inoremap jk <Esc>`'
+    explain: '`nnoremap` maps in normal mode and `inoremap` in insert mode, neither remaps the keys on the right, and `!` after an on-or-off option flips it. `map` and `imap` remap, `map` works in three modes, and `:set number` only turns the numbers on.'
+
+  - id: e-vc-neovim
+    question: 'You start `nvim`, and none of the settings in your `~/.vimrc` are there. Where does Neovim read its own?'
+    options:
+      - '`~/.nvimrc`'
+      - text: '`~/.config/nvim/init.vim`, or `init.lua` in Lua'
+        correct: true
+      - '`~/.vim/vimrc`, the second vimrc Vim reads'
+      - '`/etc/vim/vimrc.local`'
+    explain: 'Neovim keeps its config in `~/.config/nvim`, in Vim script or in Lua, and does not read `~/.vimrc`. `~/.vim/vimrc` is Vim''s, and `/etc/vim/vimrc.local` is the place for every Vim user''s local settings.'
+
+  - id: e-vc-helptags
+    kind: command
+    question: 'From the shell, write the `tags` file for the help in `~/.vim/pack/my/start/hello/doc`, so that `:help :Hello` finds it.'
+    accept:
+      - 'helpztags ~/.vim/pack/my/start/hello/doc'
+      - 'vim -c ''helptags ALL'' -c q'
+    pattern: '^helpztags (~|\$HOME|/home/learner)/\.vim/pack/my/start/hello/doc/?$|^vim -c [''"]helptags ((~|\$HOME|/home/learner)/\.vim/pack/my/start/hello/doc/?|ALL)[''"] -c [''"]?q(uit)?[''"]?$'
+    explain: '`helpztags DIR` writes `DIR/tags`, and `:helptags DIR`, or `:helptags ALL` for every package, does the same from Vim. Until there is a `tags` file, `:help :Hello` fails with E149.'
+
+  - id: e-tt-pipe
+    question: 'A script prints colors only when `[ -t 1 ]` is true. Run as `./report.sh | less -R`, it prints none. Why?'
+    options:
+      - text: 'Its standard output is now the pipe to `less`, not a terminal, so `[ -t 1 ]` is false'
+        correct: true
+      - '`less -R` takes the colors out'
+      - '`[ -t 1 ]` tests standard input, which `less` holds'
+      - '`TERM` is not set for a program in a pipe'
+    explain: '`[ -t FD ]` is true when that file descriptor is a terminal, and descriptor 1, standard output, is the pipe. `-R` is what lets `less` show colors, and the environment, `TERM` with it, reaches a program in a pipe as it reaches any other.'
+
+  - id: e-tt-icanon
+    question: 'After `stty -icanon`, you start `cat` and type `ab`, and the screen shows `aabb`. Why each letter twice?'
+    options:
+      - '`-icanon` turns the echo on a second time'
+      - text: 'With canonical mode off, the line discipline hands each key to `cat` at once, and still echoes it; `cat` then prints it again'
+        correct: true
+      - '`cat` reads each key twice when no line is ready'
+      - 'The kernel sends every key to both the shell and `cat`'
+    explain: 'Canonical mode collects a line until Enter; without it, `cat` gets each key as it comes and prints it straight back beside the echo. The echo is a setting of its own, `echo`, which `-icanon` leaves on.'
+
+  - id: e-tt-ctrl-s
+    question: 'A terminal shows nothing more, though the program in it is running, after you pressed Ctrl-S. What brings it back?'
+    options:
+      - '`reset` and Enter, since the character set changed'
+      - 'Ctrl-C, which ends the program that froze it'
+      - text: 'Ctrl-Q, since Ctrl-S stopped the output; `stty -ixon` turns that flow control off for good'
+        correct: true
+      - 'Ctrl-Z and then `fg`'
+    explain: 'Ctrl-S and Ctrl-Q are `stop` and `start` in `stty -a`, the flow control that `ixon` turns on. `reset` is for a garbled terminal, and Ctrl-C would end a program that was never stuck.'
+
+  - id: e-tt-terminfo
+    question: 'As yourself, you compile an entry `xterm-lab` with `tic lab.ti`. Where does it go, and why does `TERM=xterm-lab tput colors` find it?'
+    options:
+      - 'In `/usr/share/terminfo`, which `tic` writes for every user'
+      - 'In `/etc/terminfo`, the first place ncurses looks'
+      - 'Nowhere: `tput` reads `lab.ti` from the current folder'
+      - text: 'In `~/.terminfo`, which ncurses searches first, before `/etc/terminfo`, `/lib/terminfo` and `/usr/share/terminfo`'
+        correct: true
+    explain: '`tic` run by a user writes `~/.terminfo`, and ncurses looks there before the system''s directories, which only root can write. `tput` reads compiled entries, never a `.ti` source.'
+
+  - id: e-tt-save
+    kind: command
+    question: 'Save the terminal''s settings in a shell variable named `saved`, in the form that `stty` can restore them from.'
+    accept:
+      - 'saved=$(stty -g)'
+    pattern: '^saved=(\$\(stty -g\)|"\$\(stty -g\)"|`stty -g`)$'
+    explain: '`stty -g` prints every setting in one line that `stty` reads back, so `stty "$saved"` restores them, after a script turned the echo off, say.'
+
+  - id: e-tt-size
+    kind: command
+    question: 'With `stty`, print the size of the terminal as the kernel holds it, the rows and then the columns.'
+    accept:
+      - 'stty size'
+    pattern: '^stty size$'
+    explain: '`stty size` prints the rows and the columns, such as `12 80`; `stty -a` shows them too, among every other setting.'
+
+  - id: e-tt-script
+    kind: command
+    question: 'With `script`, run `uname -a` on a new terminal and keep what it prints in `uname.log`, with no message from `script` on the screen.'
+    accept:
+      - 'script -q -c ''uname -a'' uname.log'
+    pattern: '^script ((-q|--quiet) (-c|--command)|-qc) [''"]uname -a[''"] uname\.log$|^script (-c|--command) [''"]uname -a[''"] (-q|--quiet) uname\.log$'
+    explain: '`-c` runs the command in place of a shell, and `script` ends when it does; `-q` leaves out the `Script started` and `Script done` messages on the screen, though the log still has its first and last lines.'
+
+  - id: e-tm-server
+    question: '`ps -o pid,ppid,sid,tty,stat,comm -u learner` shows `152713  1  152713  ?  Ss  tmux: server`. What does the line say?'
+    options:
+      - 'A tmux service that root started at boot, for every user'
+      - text: 'The server has no terminal and leads a session of its own, and its parent is process 1, since the `tmux` that started it left it; a hang-up on your terminal does not reach it'
+        correct: true
+      - 'A server that lost its terminal, and ends when its last client detaches'
+      - 'The server runs on the terminal of the last client that attached'
+    explain: '`?` under `TT` is no controlling terminal, and a PID equal to its SID makes it a session leader. A server lives on with no clients, which is what detaching is, and `-u learner` lists only your processes, so it is yours, not root''s.'
+
+  - id: e-tm-window-flags
+    question: '`tmux list-windows -t build` prints `0: editor- (1 panes) [80x24] …` and `1: logs* (2 panes) [80x24] …`. What do the `-` and the `*` say?'
+    options:
+      - '`-` is a window with one pane, and `*` one that is split'
+      - '`*` is a window with output you have not seen, and `-` an idle one'
+      - text: '`*` is the current window, and `-` the last one you were in, the one Ctrl-B l goes back to'
+        correct: true
+      - '`-` is a window detached from its session, and `*` an attached one'
+    explain: 'The status line shows the same marks: `0:editor- 1:logs*`. A window''s pane count is in the brackets after its name, and windows are not attached or detached; sessions are.'
+
+  - id: e-tm-capture-history
+    question: 'Pane `build:logs.0` printed `seq 1 100`, and `tmux capture-pane -p -t build:logs.0` shows only the numbers on its screen. Which command prints all 100?'
+    options:
+      - '`tmux show-buffer`, which holds a pane''s history'
+      - '`tmux capture-pane -p -S 0 -t build:logs.0`'
+      - text: '`tmux capture-pane -p -S - -t build:logs.0`'
+        correct: true
+      - '`tmux list-panes -t build:logs -F ''#{history_size}''`'
+    explain: '`-S` is the line to start from, and `-` the oldest in the history, so the capture has every line the pane printed. `-S 0` is the top line of the screen, where a capture starts anyway, and a buffer holds only what you copied.'
+
+  - id: e-tm-default-shell
+    question: 'You type `tmux` in a Bash terminal, and the window opens zsh. Where did tmux get zsh from?'
+    options:
+      - text: 'From its `default-shell` option, which it takes from `SHELL`, or from your entry in the password file when `SHELL` is not set'
+        correct: true
+      - 'From the shell that started `tmux`, which it asks the kernel for'
+      - 'From `TERM`, which names the shell the terminal runs'
+      - 'From the first line of `/etc/shells`'
+    explain: 'Every window starts the shell in `default-shell`, and `set -g default-shell /usr/bin/bash` in `~/.tmux.conf` changes it. tmux does not look at the shell it was typed in, and `TERM` names the terminal''s type, not a shell.'
+
+  - id: e-sc-log-flush
+    question: 'With `screen -d -m -S job -L -Logfile job.log vmstat 1` running, `tail -f job.log` shows nothing for 10 seconds, then a block of lines at once, and so on. Why?'
+    options:
+      - '`vmstat` holds its output back when it is not on a terminal'
+      - '`tail -f` reads the file only every 10 seconds'
+      - '`-L` starts logging after the window''s first 10 seconds'
+      - text: 'Screen writes a log to its file every 10 seconds; `logfile flush 1` in `~/.screenrc`, or `screen -S job -X logfile flush 1`, makes it every second'
+        correct: true
+    explain: 'The lines wait in screen until the flush time is up. `vmstat` runs on the window''s terminal, so it writes each line as it comes, and `tail -f` shows lines as soon as they are in the file.'
+
+  - id: e-tm-list-panes-session
+    kind: command
+    question: 'List every pane of every window in the tmux session `build`, not only the current window''s.'
+    accept:
+      - 'tmux list-panes -s -t build'
+    pattern: '^tmux (list-panes|lsp) (-s -t ?build|-t ?build -s|-st ?build)$'
+    explain: '`-s` makes the target a session and lists the panes of all its windows; without it the target is a window, and `-a` lists every pane on the server.'
+
+  - id: e-tm-send-keys
+    kind: command
+    question: 'From outside tmux, type `make` and press Enter in pane 1 of the window `logs` in the session `build`.'
+    accept:
+      - 'tmux send-keys -t build:logs.1 make Enter'
+    pattern: '^tmux (send-keys|send) -t build:logs\.1 (make|''make''|"make") (Enter|C-m)$'
+    explain: '`send-keys` types each argument into the pane, and `Enter` is a key name, an argument of its own; the target is session, window and pane, `build:logs.1`.'
+
+practical:
+  tasks:
+    - id: p-hosts
+      title: One section of a hosts file
+      goal: |
+        `/home/learner/lab/exam-hosts/hosts.conf` lists hosts in a `[prod]` and a `[test]` section. Edit it in Vim, and:
+
+        - first write a copy of it as it is now to `hosts.orig`, in the same folder,
+        - in the `[prod]` section only, change every `192.168.1.` to `10.0.1.`,
+        - delete every line that ends in `# old`, in both sections.
+
+        Save `hosts.conf` under its own name.
+      hints:
+        - '`:w` with a file name writes a copy under that name, and the buffer stays the file you opened.'
+        - 'Two line numbers before `s` limit it to those lines, and `:set number` shows them. In the pattern a dot matches any character.'
+        - 'One command can run on every line that matches a pattern.'
+      folder: /home/learner/lab/exam-hosts
+      setup: |
+        [ -d /home/learner/lab/exam-hosts ] || { mkdir -p /home/learner/lab/exam-hosts && printf '[prod]\nweb1 192.168.1.11\nweb2 192.168.1.12   # old\ndb1 192.168.1.21\n[test]\nweb1 192.168.1.111\ndb1 192.168.1.121   # old\n' > /home/learner/lab/exam-hosts/hosts.conf; }
+      checks:
+        - name: hosts.orig is the file as it was
+          run: |
+            cat /home/learner/lab/exam-hosts/hosts.orig
+          expect: |
+            [prod]
+            web1 192.168.1.11
+            web2 192.168.1.12   # old
+            db1 192.168.1.21
+            [test]
+            web1 192.168.1.111
+            db1 192.168.1.121   # old
+        - name: hosts.conf has the new addresses in [prod] only, and no old lines
+          run: |
+            cat /home/learner/lab/exam-hosts/hosts.conf
+          expect: |
+            [prod]
+            web1 10.0.1.11
+            db1 10.0.1.21
+            [test]
+            web1 192.168.1.111
+      solution: |
+        cd ~/lab/exam-hosts
+        vim -es -c 'w hosts.orig' -c '2,4s/192\.168\.1\./10.0.1./' -c 'g/# old$/d' -c 'wq' hosts.conf
+        cat hosts.conf
+
+    - id: p-ops
+      title: A pane read from outside
+      goal: |
+        Leave a tmux session named `ops` running, detached, with a window named `stats` in which `vmstat 2` runs. Then, from outside the session, save in `/home/learner/lab/exam-ops`:
+
+        - `screen.txt`, what the `stats` pane shows, as tmux reads it,
+        - `tty.txt`, the terminal device of that pane, such as `/dev/pts/4`, on a line of its own.
+      hints:
+        - '`tmux new` with `-d`, `-s` and `-n` makes a session and names its first window without attaching, and a command after them runs in the window.'
+        - 'tmux prints a pane''s screen for you, and a target such as `ops:stats` names the pane.'
+        - 'A format such as `#{pane_tty}` asks tmux for one fact about a pane.'
+      folder: /home/learner/lab/exam-ops
+      setup: |
+        [ -d /home/learner/lab/exam-ops ] || mkdir -p /home/learner/lab/exam-ops
+      checks:
+        - name: ops is detached, and vmstat runs in its window stats
+          run: |-
+            tmux list-windows -t ops -F '#{window_name} #{pane_current_command}' | grep '^stats '; tmux list-sessions -F '#{session_name} #{session_attached}' | grep '^ops '
+          expect: |
+            stats vmstat
+            ops 0
+        - name: screen.txt holds the screen of the stats pane
+          run: |-
+            grep -m 1 -o '^procs' /home/learner/lab/exam-ops/screen.txt
+          expect: |
+            procs
+        - name: tty.txt names the terminal of the stats pane
+          run: |-
+            t=$(cat /home/learner/lab/exam-ops/tty.txt 2>/dev/null); p=$(tmux display -p -t ops:stats '#{pane_tty}' 2>/dev/null); case "$t" in /dev/pts/*) if [ "$t" = "$p" ]; then echo "the pane's terminal"; else echo "tty.txt says $t, and the pane is on ${p:-no terminal}"; fi ;; *) echo "tty.txt holds no /dev/pts device: $t" ;; esac
+          expect: |
+            the pane's terminal
+      solution: |
+        cd ~/lab/exam-ops
+        tmux new -d -s ops -n stats 'vmstat 2'
+        sleep 1
+        tmux capture-pane -p -t ops:stats > screen.txt
+        tmux display -p -t ops:stats '#{pane_tty}' > tty.txt
+        cat tty.txt
+
+    - id: p-edit
+      title: A Vim driven from outside
+      goal: |
+        Start a GNU screen session named `edit`, detached, that runs Vim on `/home/learner/lab/exam-edit/todo.txt`. Then, without attaching to it, use screen's `-X` to make that Vim add a last line `ship it` and write the file, and leave Vim running in the session.
+      hints:
+        - '`screen -d -m -S NAME COMMAND` starts a session detached, with `COMMAND` in its window. Start it in the folder.'
+        - '`-X stuff` types its text into the window. In it `\n` is Enter, and `\033` is Esc.'
+        - 'In Vim, `G` and `o` start a new last line, and one command writes the file without quitting. `screen -ls` should still show the session.'
+      folder: /home/learner/lab/exam-edit
+      setup: |
+        [ -d /home/learner/lab/exam-edit ] || { mkdir -p /home/learner/lab/exam-edit && printf 'call the bank\npay the rent\n' > /home/learner/lab/exam-edit/todo.txt; }
+      checks:
+        - name: edit is a detached screen session
+          run: |-
+            screen -ls | grep -cE '^[[:space:]]+[0-9]+\.edit[[:space:]].*\(Detached\)'
+          expect: |
+            1
+        - name: todo.txt has the new last line
+          run: |-
+            f=/home/learner/lab/exam-edit/todo.txt; i=0; until [ "$(tail -n 1 "$f")" = 'ship it' ] || [ $i -ge 30 ]; do sleep 0.1; i=$((i + 1)); done; cat "$f"
+          expect: |
+            call the bank
+            pay the rent
+            ship it
+        - name: The Vim in edit still runs, and shows the line it wrote
+          run: |-
+            h=$(mktemp); screen -S edit -X hardcopy "$h" >/dev/null 2>&1; i=0; until [ -s "$h" ] || [ $i -ge 30 ]; do sleep 0.1; i=$((i + 1)); done; if grep -q 'ship it *$' "$h" && grep -q '^~' "$h"; then echo "Vim shows ship it"; else echo "the window of edit shows no Vim with ship it"; fi; rm -f "$h"
+          expect: |
+            Vim shows ship it
+      solution: |
+        cd ~/lab/exam-edit
+        screen -d -m -S edit vim todo.txt
+        sleep 1
+        screen -S edit -X stuff 'Goship it\033:w\n'
+        sleep 1
+        cat todo.txt
+        screen -ls

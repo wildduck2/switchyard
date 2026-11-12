@@ -1,0 +1,524 @@
+id: capstone-exam
+title: "[[capstone]] exam: Capstone"
+intro: |
+  The practical part works on the finished office, one machine at a time: a printer on `gw`'s LAN that keeps its address and has a name, logs that stopped arriving at `ops`, and a file restored from last night's backup without losing what changed since.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-dn-block
+    question: 'The office''s block is `10.20.0.0/22`. Which of these addresses is not in it?'
+    options:
+      - text: '`10.20.4.1`'
+        correct: true
+      - '`10.20.3.254`'
+      - '`10.20.0.1`'
+      - '`10.20.2.0`'
+    explain: 'A `/22` leaves 10 bits for hosts: 1024 addresses, `10.20.0.0` to `10.20.3.255`. `10.20.2.0` is inside it; it is only the first address of one of the block''s `/24`s.'
+
+  - id: e-dn-pool-size
+    question: 'The LAN''s DHCP pool is `10.20.0.100` to `10.20.0.199`. How many desks can hold a lease at once?'
+    options:
+      - text: '100'
+        correct: true
+      - '99'
+      - '254'
+      - '64, a power of two'
+    explain: 'Both ends are in the pool, and a pool is a range, not a prefix: it needs no network or broadcast address of its own.'
+
+  - id: e-dn-vpn-subnet
+    question: 'Why does the admin VPN get a subnet of its own, `10.20.3.0/24`, rather than addresses from the LAN?'
+    options:
+      - text: '`wg0` is a routed interface: `gw` routes between it and `lan0`, and routing needs the two to be different networks'
+        correct: true
+      - 'WireGuard refuses addresses that a bridge already uses'
+      - 'The LAN''s pool would hand the VPN''s addresses to desks'
+      - 'A `/24` is the smallest network WireGuard accepts'
+    explain: 'A VPN address in the LAN''s `/24` would need `gw` to answer ARP for it on `lan0`, proxy ARP, to reach it at all. A subnet of its own is a route, and a firewall rule can name it.'
+
+  - id: e-dn-ipcalc
+    kind: command
+    question: 'Print the office block''s network address, broadcast address and range of host addresses with `ipcalc`.'
+    accept:
+      - 'ipcalc 10.20.0.0/22'
+      - 'ipcalc -b 10.20.0.0/22'
+    pattern: '^ipcalc (?:-[bn]+ )*10\.20\.0\.0/22$'
+    explain: '`ipcalc` takes an address and a prefix; with the block''s own address it shows the block, from `HostMin 10.20.0.1` to `HostMax 10.20.3.254`.'
+
+  - id: e-dn-no-ssh-flow
+    question: 'The plan''s traffic table has no line for SSH from the desks, or from the provider''s network, to `www`. What does that decide later?'
+    options:
+      - text: '`www`''s firewall opens port 22 on `wg0` only, so an admin logs in over the VPN or not at all'
+        correct: true
+      - 'Nothing: SSH is for admins, and tables are for users'
+      - '`sshd` isn''t installed on `www`'
+      - 'SSH has to use another port'
+    explain: 'The traffic table is the firewall written as prose: what isn''t in it is dropped.'
+
+  - id: e-bn-no-forwarding
+    question: '`pc1` has a lease, and pings `gw` at `10.20.0.1`, but not `www`. `net.ipv4.ip_forward` is 0 on `gw`. Where does the ping to `www` stop?'
+    options:
+      - text: 'At `gw`, which takes packets addressed to itself and drops those it would have to pass on'
+        correct: true
+      - 'At `www`, which has no route back'
+      - 'At `pc1`, which has no default route'
+      - 'At dnsmasq'
+    explain: 'With forwarding off, a Linux machine is a host on each of its networks and a router on none.'
+
+  - id: e-bn-lease-file
+    question: 'Where does dnsmasq keep the leases it handed out on `gw`, and what does a line say?'
+    options:
+      - text: '`/var/lib/misc/dnsmasq.leases`: when the lease ends, the desk''s MAC address, its IP address, the name it sent and its client ID'
+        correct: true
+      - '`/etc/dnsmasq.d/office.conf`, as `dhcp-host` lines'
+      - '`/var/log/syslog`, one line a lease'
+      - 'In memory only, so a restart forgets every lease'
+    explain: 'The file is what dnsmasq reads at a restart, so a desk keeps its address, and where the names it gives desks come from.'
+
+  - id: e-bn-lease
+    kind: command
+    question: 'On `gw`, have the desk `pc2`, whose NIC is `enp2s0`, ask for one lease and stop.'
+    accept:
+      - 'sudo ip netns exec pc2 dhclient -1 enp2s0'
+    pattern: '^sudo ip netns exec pc2 dhclient (?:-v -1|-1 -v|-1) enp2s0$'
+    explain: '`-1` tries once and exits with an error if nothing answers, rather than going on trying in the background.'
+
+  - id: e-bn-local
+    question: '`gw`''s dnsmasq has `local=/office.test/`. A desk asks for `printer.office.test`, which dnsmasq has no record of. What happens?'
+    options:
+      - text: 'dnsmasq answers that the name doesn''t exist, and asks no other server'
+        correct: true
+      - 'dnsmasq asks the provider''s DNS server'
+      - 'dnsmasq answers with `gw`''s address'
+      - 'The desk waits for a time-out'
+    explain: 'A domain marked local is answered from dnsmasq''s own records, host records, DHCP names and `/etc/hosts`, or not at all.'
+
+  - id: e-bn-dns-option
+    question: '`dhcp-option=lan0,option:dns-server,10.20.0.1`. What does a desk do with it?'
+    options:
+      - text: 'Its DHCP client writes `nameserver 10.20.0.1` into the desk''s `resolv.conf`'
+        correct: true
+      - 'Nothing, unless the desk runs dnsmasq too'
+      - 'It adds a route to `10.20.0.1`'
+      - 'It sends every packet through `10.20.0.1`'
+    explain: 'The DNS server option is one of the things a lease carries; the router option is another.'
+
+  - id: e-bn-masquerade
+    question: 'Why does `gw` masquerade the LAN rather than `snat to 10.200.1.2`?'
+    options:
+      - text: 'Masquerade takes the address of the interface the packet leaves by, when it leaves, so it follows a change of that address; `snat` names one'
+        correct: true
+      - '`snat` can''t be used in the `postrouting` hook'
+      - 'Masquerade also opens the firewall'
+      - '`snat` only works for TCP'
+    explain: 'On a line where the provider gives the address by DHCP, masquerade is the one that keeps working. Here the address is fixed, and either would do.'
+
+  - id: e-bn-forward-replies
+    question: '`gw`''s `forward` chain has policy drop and lets the LAN out. Which rule lets the replies back in to the desks?'
+    options:
+      - text: '`ct state established,related accept`'
+        correct: true
+      - '`iifname "host0" accept`'
+      - 'The masquerade rule'
+      - 'None is needed: replies aren''t forwarded'
+    explain: 'A reply is forwarded like any other packet, so the policy would drop it; connection tracking knows it belongs to a connection the LAN started.'
+
+  - id: e-bn-www-resolver
+    question: '`www`''s `resolv.conf` says `nameserver 10.200.1.2`, `gw`''s provider address, not `10.20.0.1`. Why?'
+    options:
+      - text: '`www` isn''t on the LAN: it reaches `gw` over the provider''s network, and its route for the office''s block is unreachable'
+        correct: true
+      - 'dnsmasq only answers on the provider''s network'
+      - '`10.20.0.1` is reserved for the desks'
+      - 'It''s a mistake in the plan'
+    explain: '`gw` answers on `host0` too, as `interface=host0` says, so `www` and `ops` ask the address they can route to.'
+
+  - id: e-rs-no-subtree-check
+    question: '`/etc/exports` has `no_subtree_check` for `/srv/export`. What check does it leave out?'
+    options:
+      - text: 'Checking, on each request, that the file is inside the exported directory and not just on the same filesystem'
+        correct: true
+      - 'Checking the client''s address'
+      - 'Checking that the export is read-only'
+      - 'Checking the client''s user IDs'
+    explain: 'The check costs a lookup on every request and goes wrong when a file is renamed while open; an export of a whole filesystem has no need of it.'
+
+  - id: e-rs-nfs4-port
+    question: '`www` mounts the website from `ops` with NFSv4. Which port does `ops`''s firewall need to open for it?'
+    options:
+      - text: 'TCP 2049, and no other'
+        correct: true
+      - 'TCP and UDP 111, for rpcbind, and 2049'
+      - '2049, and the ports `mountd` picks at each start'
+      - 'TCP 22, as NFS goes over SSH'
+    explain: 'NFSv4 does mounting, locking and the files themselves on one connection to 2049. rpcbind, `mountd` and the lock manager are NFSv3''s.'
+
+  - id: e-rs-exports
+    kind: command
+    question: 'On `ops`, show what the NFS server exports now, with every option it applies.'
+    accept:
+      - 'sudo exportfs -s'
+      - 'sudo exportfs -v'
+    pattern: '^sudo exportfs -[sv]$'
+    explain: '`-s` prints the exports as `/etc/exports` would write them, `-v` one to a line with the defaults filled in. Either shows the options the file didn''t name.'
+
+  - id: e-rs-requires-mounts
+    question: '`office-site.service` has `RequiresMountsFor=/srv/www`. What does it do?'
+    options:
+      - text: 'systemd starts the backend after `/srv/www` is mounted, and doesn''t start it if the mount fails'
+        correct: true
+      - 'systemd mounts `/srv/www` read-only for the service alone'
+      - 'The backend retries until `/srv/www` exists'
+      - 'Nothing at boot; only `systemctl start` reads it'
+    explain: 'It adds `Requires=` and `After=` on the mount units the path needs, `srv-www.mount` here.'
+
+  - id: e-rs-request-uri
+    question: 'Why does the redirect say `return 301 https://$host$request_uri;` and not `https://$host$uri`?'
+    options:
+      - text: '`$request_uri` is the address as the client sent it, query string and all; `$uri` is nginx''s normalised path, without the query string'
+        correct: true
+      - '`$uri` isn''t available in a `server` block'
+      - '`$request_uri` includes the `https://`'
+      - 'There''s no difference'
+    explain: 'A redirect should send the client to the same address on HTTPS, so it uses what the client asked for, untouched.'
+
+  - id: e-rs-secpath
+    question: '`ops` writes each sender''s logs to `/var/log/remote/%HOSTNAME:::secpath-replace%.log`. What does `secpath-replace` guard against?'
+    options:
+      - text: 'A host name with a `/` or `..` in it writing a file outside `/var/log/remote`'
+        correct: true
+      - 'Two senders with the same host name'
+      - 'Host names in capitals'
+      - 'A full disk'
+    explain: 'The host name is what the sender says it is. `secpath-replace` turns slashes into underscores and dots-only names into something harmless before the name becomes a path.'
+
+  - id: e-rs-tcp-logs
+    question: 'Why do `gw` and `www` send their logs to `ops` over TCP rather than UDP?'
+    options:
+      - text: 'Over TCP a lost line is sent again, and a sender knows when `ops` doesn''t answer; over UDP lines are lost without a word'
+        correct: true
+      - 'UDP can''t cross a firewall'
+      - 'rsyslog only listens on TCP'
+      - 'TCP is encrypted'
+    explain: 'Neither is encrypted. TLS on top of TCP is the next step, and would need certificates for every sender.'
+
+  - id: e-si-stale-handshake
+    question: 'On `gw`, `wg show` says `www`''s peer last shook hands 3 minutes ago, and `www` has `PersistentKeepalive = 25`. What does that say?'
+    options:
+      - text: 'Something is wrong: a peer that is talking shakes hands again about every two minutes, and keepalives keep it talking'
+        correct: true
+      - 'Nothing: handshakes happen every few hours'
+      - 'The VPN is idle, as it should be'
+      - '`gw` lost its key'
+    explain: 'WireGuard makes new session keys two minutes into a session in use, and drops a session at three. Keepalives every 25 seconds keep the session in use.'
+
+  - id: e-si-handshakes
+    kind: command
+    question: 'On `gw`, show when each peer of `wg0` last completed a handshake.'
+    accept:
+      - 'sudo wg show wg0 latest-handshakes'
+    pattern: '^sudo wg show (?:wg0|all) latest-handshakes$'
+    explain: 'One line a peer: the public key and a Unix time, 0 for a peer that never answered. Plain `sudo wg show` says the same in words.'
+
+  - id: e-si-host-alias
+    question: '`gw`''s `~/.ssh/config` has `Host www` with `HostName 10.20.3.2`. Why not let `ssh www.office.test` use the name in DNS?'
+    options:
+      - text: 'DNS gives `www`''s provider address, where its firewall doesn''t let SSH in; `10.20.3.2` is its VPN address, where it does'
+        correct: true
+      - 'SSH can''t look up names'
+      - 'DNS names don''t work on the VPN'
+      - 'The host key is tied to the IP address'
+    explain: 'One name, two addresses, for two kinds of traffic: the users'' on the provider''s network, the admins'' on the VPN.'
+
+  - id: e-si-first-value
+    question: '`/etc/ssh/sshd_config.d/10-office.conf` says `PermitRootLogin no`, and someone adds `PermitRootLogin yes` at the end of `/etc/ssh/sshd_config`. Which does sshd use?'
+    options:
+      - text: '`no`: sshd keeps the first value it reads for each keyword, and `sshd_config` includes `sshd_config.d` before any setting of its own'
+        correct: true
+      - '`yes`: the last value read wins'
+      - '`prohibit-password`, the default'
+      - 'sshd refuses to start'
+    explain: 'That is why drop-ins win over the main file, and why `sshd -T` is the way to see what sshd will really do.'
+
+  - id: e-si-sshd-t
+    kind: command
+    question: 'On `www`, show the value of `PermitRootLogin` that sshd will use, from its whole configuration.'
+    accept:
+      - 'sudo sshd -T | grep -i permitrootlogin'
+    pattern: '^sudo sshd -T \| grep (?:-i |-w |-iw |-wi )*[''"]?\^?(?:permitrootlogin|PermitRootLogin)[''"]?$'
+    explain: '`sshd -T` reads every file, applies the rule of the first value, and prints every setting, with lower-case keywords.'
+
+  - id: e-si-atomic
+    question: 'On `gw`, over SSH, you change `/etc/nftables.conf`, which starts with `flush ruleset`, and run `sudo systemctl reload nftables`. Why is there no moment with no rules?'
+    options:
+      - text: '`nft -f` applies the whole file as one transaction: the old rules go and the new ones arrive at once, and an error leaves the old ones in place'
+        correct: true
+      - 'nftables keeps a copy of the old rules for a minute'
+      - 'systemd holds the network while it reloads'
+      - 'There is such a moment, but it''s too short to matter'
+    explain: 'The same is true of `sudo nft -f /etc/nftables.conf`, which is what the reload runs.'
+
+  - id: e-si-lockout
+    question: 'You change `www`''s firewall from an SSH session over the VPN, and the new rule for port 22 is wrong. Why does your session go on working?'
+    options:
+      - text: '`ct state established,related accept` comes before the port rules, and your session is an established connection'
+        correct: true
+      - 'Firewall changes only apply after a reboot'
+      - 'SSH sessions aren''t filtered'
+      - 'WireGuard traffic skips the firewall'
+    explain: 'So a working session proves nothing about the new rule: test a new connection before you close the old one.'
+
+  - id: e-bw-prune
+    question: '`office-backup` runs `forget --tag nightly --keep-daily 7 --keep-weekly 4 --prune`. What does `--prune` add?'
+    options:
+      - text: '`forget` removes snapshots from the list; `--prune` then deletes the data no snapshot left needs, which is what frees space'
+        correct: true
+      - 'It removes snapshots without the tag'
+      - 'It checks the repository for errors'
+      - 'It compresses the repository'
+    explain: 'Without a prune, a repository only grows, however many snapshots are forgotten.'
+
+  - id: e-bw-snapshots
+    kind: command
+    question: 'On `ops`, list the snapshots in the office''s repository, `/srv/backup/restic`, whose password is in `/etc/restic/password`.'
+    accept:
+      - 'sudo restic -r /srv/backup/restic --password-file /etc/restic/password snapshots'
+    pattern: '^sudo restic (?:(?:-r|--repo) /srv/backup/restic --password-file /etc/restic/password|--password-file /etc/restic/password (?:-r|--repo) /srv/backup/restic) snapshots(?: --tag nightly)?$'
+    explain: 'One line a snapshot: its ID, the time, the host, its tags and the paths it holds. `sudo` because the password file is root''s alone.'
+
+  - id: e-bw-same-machine
+    question: 'The office''s backups are on `ops`, the machine whose files they back up. What do they not protect against?'
+    options:
+      - text: 'Losing `ops` itself, a fire, a theft or a ransomware attack on it: the backups go with it'
+        correct: true
+      - 'A file deleted by mistake'
+      - 'A file changed by mistake'
+      - 'A log rotated away'
+    explain: 'A second copy somewhere else, another repository filled with `restic copy`, or one off-site, is what covers the machine. A backup on the same machine covers mistakes.'
+
+  - id: e-bw-randomized
+    question: 'The backup timer has `OnCalendar=*-*-* 02:00` and `RandomizedDelaySec=15m`. What does the second line give?'
+    options:
+      - text: 'A start at a random time between two and a quarter past, so many machines with the same timer don''t all start at once'
+        correct: true
+      - 'A retry 15 minutes later if the backup fails'
+      - 'A limit of 15 minutes on the backup'
+      - 'A run every 15 minutes'
+    explain: 'For one machine it changes little; for a fleet backing up to one server it spreads the load.'
+
+  - id: e-bw-delaycompress
+    question: 'Why does `/etc/logrotate.d/remote` say `delaycompress`?'
+    options:
+      - text: 'rsyslog may still write to the file just renamed until the HUP reaches it, so that one stays uncompressed until the next rotation'
+        correct: true
+      - 'Compressing at once would use too much CPU at night'
+      - 'restic can''t back up compressed files'
+      - 'It keeps the newest file readable by `tail -f`'
+    explain: 'Compressing a file a program still has open would lose what it writes after.'
+
+  - id: e-bw-sharedscripts
+    question: '`/var/log/remote/*.log` matches three files, and the stanza says `sharedscripts`. How many times does `postrotate` run?'
+    options:
+      - text: 'Once, after all three are rotated'
+        correct: true
+      - 'Three times, once a file'
+      - 'Never, without `prerotate`'
+      - 'Once a day, whatever is rotated'
+    explain: 'One HUP to rsyslog reopens every file; three would do the same work three times.'
+
+  - id: e-bw-oneshot
+    question: '`office-backup.service` is `Type=oneshot` with two `ExecStart=` lines, the backup and then the `forget`. What if the backup fails?'
+    options:
+      - text: 'The `forget` doesn''t run, and the unit is failed'
+        correct: true
+      - 'The `forget` runs anyway'
+      - 'systemd runs the two at the same time, so it can''t be known'
+      - 'The unit restarts until the backup works'
+    explain: 'The lines run in order, each only if the one before succeeded, so old snapshots aren''t forgotten on a night with no new one.'
+
+  - id: e-fi-refused
+    question: 'From `gw`, `nc -zv -w 3 10.200.2.2 443` says `Connection refused`. What does that rule out?'
+    options:
+      - text: 'The route, and a firewall that drops: `www`''s kernel got the packet and answered that nothing listens there'
+        correct: true
+      - 'Nothing: refused and timed out mean the same'
+      - 'nginx: it is running and refusing'
+      - 'The certificate'
+    explain: 'A refusal is an answer, a reset; a drop is silence until the time-out. (A firewall can refuse too, with a `reject` rule, which these don''t have.)'
+
+  - id: e-fi-504
+    question: 'A desk gets `504 Gateway Time-out` from `www`. How is that different from a 502?'
+    options:
+      - text: 'nginx reached for the backend and got no answer in time, rather than being refused: the backend is there and stuck, or something drops its packets'
+        correct: true
+      - 'It means nginx itself is down'
+      - 'It means the desk''s DNS timed out'
+      - 'There''s no difference'
+    explain: 'nginx gives an upstream 60 seconds by default, `proxy_connect_timeout` and `proxy_read_timeout`.'
+
+  - id: e-fi-no-name
+    question: '`getent hosts www.office.test` on a desk prints nothing and exits with status 2. Which layer is it, and what is the next test?'
+    options:
+      - text: 'The name: nothing answered for it. `dig @10.20.0.1 www.office.test` asks `gw` directly, and says whether it doesn''t know the name or didn''t answer'
+        correct: true
+      - 'The route: ping `www`'
+      - 'The service: restart nginx'
+      - 'The certificate: run `openssl s_client`'
+    explain: '`getent` asks the way programs do, through `nsswitch.conf`; `dig` asks one server and prints what it said.'
+
+  - id: e-fi-desk-name
+    kind: command
+    question: 'On `gw`, look up `www.office.test` the way the desk `pc1` does, through its own resolver settings.'
+    accept:
+      - 'sudo ip netns exec pc1 getent hosts www.office.test'
+    pattern: '^sudo ip netns exec pc1 getent (?:hosts|ahosts|ahostsv4) www\.office\.test$'
+    explain: '`ip netns exec` bind-mounts the namespace''s `/etc/netns/pc1/resolv.conf` over `/etc/resolv.conf`, so the lookup asks the server the desk''s lease named.'
+
+  - id: e-fi-runtime-only
+    question: 'You mend a fault with `sudo nft add rule …` and everything works again. What''s left?'
+    options:
+      - text: 'The rule is lost at the next boot: it goes in `/etc/nftables.conf`, which is then loaded'
+        correct: true
+      - 'Nothing: nft rules are saved as they are added'
+      - 'A reload of nginx'
+      - 'A restart of `gw`'
+    explain: 'A mend that a boot doesn''t read brings the fault back on a day no one remembers it.'
+
+  - id: e-fi-journal-first
+    question: 'A service has stopped. Why read `journalctl -u` for it before you start it again?'
+    options:
+      - text: 'Its last lines say why it stopped, a crash, a stop or a failed start, and that says whether a start will hold'
+        correct: true
+      - 'The journal is cleared when a service starts'
+      - 'A service can''t start until its journal has been read'
+      - 'To see how long it ran'
+    explain: 'The journal keeps the lines after a start too, but they''re buried under the new ones, and a service that crashes again fails the same way.'
+
+practical:
+  tasks:
+    - id: p-cap-printer
+      title: A printer with an address that stays
+      goal: |
+        On `lab1`, `gw`, the finished office. The desk `pc2`, on `lan0` with the NIC `enp2s0`, is now the office's printer. Have the office's DHCP server give it `10.20.0.50` every time it asks, and the office's DNS answer `printer.office.test` with that address, now and after a boot. `pc1` still gets its address from the pool, `10.20.0.100` to `10.20.0.199`.
+      setup: |
+        lab stop
+        lab run /usr/local/lib/lab/office-lab watched
+      hints:
+        - '`sudo ip netns exec pc2 ip link show enp2s0` shows `pc2`''s MAC address, which a reservation names.'
+        - 'dnsmasq takes `dhcp-host=MAC,ADDRESS,NAME`, in a file it reads such as `/etc/dnsmasq.d/office.conf`; the name is answered in the domain it hands out.'
+        - '`sudo systemctl restart dnsmasq`, then `sudo ip netns exec pc2 dhclient -r enp2s0` and `sudo ip netns exec pc2 dhclient -1 enp2s0`.'
+      checks:
+        - name: pc2 gets 10.20.0.50, and pc1 an address from the pool
+          timeout: 120
+          run: |
+            lab run 'python3 -' <<'EOF'
+            import ipaddress, subprocess
+            low, high = ipaddress.ip_address("10.20.0.100"), ipaddress.ip_address("10.20.0.199")
+            subprocess.run(["systemctl", "restart", "dnsmasq"], capture_output=True)
+            for ns, dev in (("pc2", "enp2s0"), ("pc1", "enp1s0")):
+                subprocess.run(["timeout", "20", "ip", "netns", "exec", ns, "dhclient", "-r", dev], capture_output=True)
+                subprocess.run(["ip", "-n", ns, "addr", "flush", "dev", dev], capture_output=True)
+                subprocess.run(["timeout", "20", "ip", "netns", "exec", ns, "dhclient", "-1", dev], capture_output=True)
+                words = subprocess.run(["ip", "-n", ns, "-4", "-o", "addr", "show", dev], capture_output=True, text=True).stdout.split()
+                addr = ipaddress.ip_interface(words[words.index("inet") + 1]) if "inet" in words else None
+                if ns == "pc2":
+                    print("pc2 has", addr.ip if addr else "no address")
+                else:
+                    print("pc1 in the pool" if addr is not None and low <= addr.ip <= high else "pc1 has %s" % (addr or "no address"))
+            EOF
+          expect: |
+            pc2 has 10.20.0.50
+            pc1 in the pool
+        - name: printer.office.test is 10.20.0.50, from a desk
+          run: |
+            lab run 'ip netns exec pc1 getent hosts printer.office.test | awk "{print \$1}"'
+          expect: "10.20.0.50"
+        - name: dnsmasq starts at boot
+          run: |
+            lab run 'systemctl is-enabled dnsmasq'
+          expect: "enabled"
+      solution: |
+        lab
+        echo 'dhcp-host=52:54:00:00:20:02,10.20.0.50,printer' | sudo tee -a /etc/dnsmasq.d/office.conf
+        sudo systemctl restart dnsmasq
+        sudo ip netns exec pc2 dhclient -r enp2s0
+        sudo ip netns exec pc2 dhclient -1 enp2s0
+
+    - id: p-cap-logs
+      title: The logs stopped arriving
+      node: 3
+      goal: |
+        On `lab3`, `ops`, the finished office. Since a change to `ops`'s firewall yesterday, no log lines from `gw` or `www` have arrived in `/var/log/remote`. Find what changed and mend it, so that `ops` takes logs on TCP 514 from `gw` and `www`, at `10.200.1.2` and `10.200.2.2`, and from no one else, now and after a boot. Leave the rest of the firewall as it is.
+      setup: |
+        lab stop
+        lab run /usr/local/lib/lab/office-lab watched
+        lab run /usr/local/lib/lab/office-lab break logs
+      hints:
+        - '`sudo ss -Hltn` says what listens; `sudo nft list ruleset` says what the firewall lets in.'
+        - 'The rules a boot loads are in `/etc/nftables.conf`.'
+        - '`sudo nft -f /etc/nftables.conf` loads them now.'
+      checks:
+        - name: TCP 514 is let in from gw and www, as a boot loads the rules
+          timeout: 120
+          run: |
+            lab run 'python3 -' <<'EOF'
+            import re, subprocess
+            subprocess.run(["nft", "-f", "/etc/nftables.conf"], check=True)
+            chain = subprocess.run(["nft", "list", "chain", "inet", "filter", "input"], capture_output=True, text=True).stdout
+            got = set()
+            for line in chain.splitlines():
+                if re.search(r"\btcp dport (514|\{[^}]*\b514\b[^}]*\}) accept", line):
+                    got |= set(re.findall(r"10\.200\.\d+\.\d+", line)) or {"anyone"}
+            print(" ".join(sorted(got)) or "nothing")
+            EOF
+          expect: "10.200.1.2 10.200.2.2"
+        - name: the rest of the firewall is as it was
+          run: |
+            lab run 'nft list chain inet filter input' | grep -cE 'policy drop;|iif "lo" accept|ct state established,related accept|ct state invalid drop|ip saddr 10\.200\.2\.2 tcp dport 2049 accept|iifname "wg0" tcp dport 22 accept|5514'
+          expect: "6"
+        - name: rsyslog listens on 514, and nftables loads at boot
+          run: |
+            lab run 'ss -Hltn "sport = :514" | grep -c . ; systemctl is-enabled nftables'
+          expect: |
+            2
+            enabled
+      solution: |
+        lab
+        sudo sed -i 's/tcp dport 5514 accept/tcp dport 514 accept/' /etc/nftables.conf
+        sudo nft -f /etc/nftables.conf
+
+    - id: p-cap-restore
+      title: A file back from last night's backup
+      node: 3
+      goal: |
+        On `lab3`, `ops`, the finished office, with last night's backup in the repository `/srv/backup/restic`, whose password is in `/etc/restic/password`. This morning someone deleted the website's `team.html` from `/srv/export/www`, and changed its `index.html`. Put `team.html` back as it was in the latest snapshot, with its owner and mode, and leave `index.html`, and everything else in `/srv/export`, as it is now.
+      setup: |
+        lab stop
+        lab run /usr/local/lib/lab/office-lab watched
+        lab run 'systemctl start office-backup && rm -f /srv/export/www/team.html && echo "<p>Open on Saturdays too.</p>" >> /srv/export/www/index.html'
+      hints:
+        - '`sudo restic -r /srv/backup/restic --password-file /etc/restic/password snapshots` lists the snapshots, and `ls latest` what one holds.'
+        - '`restore latest --target / --include PATH` puts one path back where it was.'
+        - '`restore` to `/srv/export/www` would make `/srv/export/www/srv/export/www`: a target is where the snapshot''s whole tree goes.'
+      checks:
+        - name: team.html is as it was in the latest snapshot
+          timeout: 120
+          run: |
+            lab run 'restic -r /srv/backup/restic --password-file /etc/restic/password dump latest /srv/export/www/team.html | cmp -s - /srv/export/www/team.html && echo same'
+          expect: "same"
+        - name: with its owner and mode
+          run: |
+            lab run 'stat -c "%U %G %a" /srv/export/www/team.html'
+          expect: "root root 644"
+        - name: index.html keeps this morning's change, and nothing else came back
+          run: |
+            lab run 'grep -c "Open on Saturdays too" /srv/export/www/index.html; ls -A /srv/export/www'
+          expect: |
+            1
+            index.html
+            robots.txt
+            team.html
+      solution: |
+        lab
+        sudo restic -r /srv/backup/restic --password-file /etc/restic/password restore latest --target / --include /srv/export/www/team.html

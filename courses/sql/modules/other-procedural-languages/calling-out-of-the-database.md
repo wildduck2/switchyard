@@ -753,7 +753,7 @@ question: Why can a function in a trusted language not make a network call?
 options:
   - text: Because the socket calls are not reachable from the restricted interpreter, which is what trusted means
     correct: true
-    explain: Tcl's socket command does not exist in a trusted interpreter at all, so the error is that the command name is invalid. Perl has the call and the operation mask refuses it during compilation, and the module everybody would use cannot be loaded into the restricted interpreter either. Both Perl refusals arrive before the function exists.
+    why: Tcl's socket command does not exist in a trusted interpreter at all, so the error is that the command name is invalid. Perl has the call and the operation mask refuses it during compilation, and the module everybody would use cannot be loaded into the restricted interpreter either. Both Perl refusals arrive before the function exists.
   - text: Because the server blocks outgoing connections from backend processes
     why: The server blocks nothing. An untrusted language in the same backend makes the call without any difficulty.
   - text: Because a trusted language cannot be used inside a transaction
@@ -768,7 +768,7 @@ question: A trigger calls a web service on insert. The transaction then rolls ba
 options:
   - text: The row is gone and the request still happened
     correct: true
-    explain: Nothing the server does can take back a request that has already been answered. The far end was told about a row that does not exist, and there is nothing in the function or the statement or the transaction that could have prevented it or that records that it happened.
+    why: Nothing the server does can take back a request that has already been answered. The far end was told about a row that does not exist, and there is nothing in the function or the statement or the transaction that could have prevented it or that records that it happened.
   - text: Both the row and the request are undone, since the call was part of the transaction
     why: The transaction covers the database and nothing else. The request left the machine and was answered before the rollback.
   - text: The row is gone and the call is retried after the rollback
@@ -783,7 +783,7 @@ question: A row trigger makes one request per row. What decides how many request
 options:
   - text: The plan, since the function is evaluated for the rows the executor actually produces
     correct: true
-    explain: Three rows give three requests and a statement whose filter matches nothing gives none, because the function is called where the executor evaluates it. Nothing written in the trigger or the statement states the number, which is why the only honest count comes from the far end or from the server's own function statistics.
+    why: Three rows give three requests and a statement whose filter matches nothing gives none, because the function is called where the executor evaluates it. Nothing written in the trigger or the statement states the number, which is why the only honest count comes from the far end or from the server's own function statistics.
   - text: The trigger definition, which says once per row
     why: It says the trigger fires once per row, which is not the same as the number of rows a statement will produce. A statement matching no rows fires it no times.
   - text: The transaction, since each transaction makes one call
@@ -798,7 +798,7 @@ question: The same calling function is declared immutable instead of volatile, a
 options:
   - text: One, because the server evaluated it once and reused the answer
     correct: true
-    explain: The declaration told the planner the function always returns the same answer for the same argument, so folding the call is a correct optimisation of an incorrect declaration. The number of times the outside world is touched became a planner decision, which is a mislabelling whose consequences are somewhere else entirely.
+    why: The declaration told the planner the function always returns the same answer for the same argument, so folding the call is a correct optimisation of an incorrect declaration. The number of times the outside world is touched became a planner decision, which is a mislabelling whose consequences are somewhere else entirely.
   - text: Three, because the label only affects indexes and generated columns
     why: It affects when the planner may evaluate a call. With the immutable label the three rows produce one request.
   - text: None, because an immutable function may not have side effects
@@ -813,7 +813,7 @@ question: What does a read only transaction do to a function that makes a networ
 options:
   - text: Nothing, since a read only transaction is a promise about the database and not about the world
     correct: true
-    explain: The same transaction refuses an insert with an error and runs the call without complaint. The same is true on a standby, which will refuse every write and let the function reach the far end exactly as before.
+    why: The same transaction refuses an insert with an error and runs the call without complaint. The same is true on a standby, which will refuse every write and let the function reach the far end exactly as before.
   - text: It refuses the call, because the call is a write
     why: The server has no idea the function writes anything. It sees a function returning text.
   - text: It allows the call but rolls it back at the end
@@ -828,7 +828,7 @@ question: While a call is waiting for the far end, what does the server report a
 options:
   - text: Active with nothing to wait for, holding an open transaction id, its locks and its snapshot
     correct: true
-    explain: A backend blocked in a socket read inside a function body is, as far as the server can tell, busy computing, so the column that would name what it is waiting for says nothing. Meanwhile the rows it has written stay locked and its snapshot holds back cleanup everywhere in the cluster for as long as the far end takes to answer.
+    why: A backend blocked in a socket read inside a function body is, as far as the server can tell, busy computing, so the column that would name what it is waiting for says nothing. Meanwhile the rows it has written stay locked and its snapshot holds back cleanup everywhere in the cluster for as long as the far end takes to answer.
   - text: Idle in transaction, holding its locks until the call returns
     why: Idle in transaction means the server is waiting for the client. Here the backend is running a statement.
   - text: Active and waiting on a client read event, with the wait visible in the activity view
@@ -843,7 +843,7 @@ question: A statement timeout of one second is set and a function body sleeps fo
 options:
   - text: The same timeout error arrives, four seconds later
     correct: true
-    explain: A cancel is a flag the backend checks between operations, and nothing inside the body checks it, so the server notices the timeout on time and then has to wait for the call to finish. The error text is identical to the one from an interruptible wait, which is why a log full of timeout errors says nothing about whether the timeouts did any good.
+    why: A cancel is a flag the backend checks between operations, and nothing inside the body checks it, so the server notices the timeout on time and then has to wait for the call to finish. The error text is identical to the one from an interruptible wait, which is why a log full of timeout errors says nothing about whether the timeouts did any good.
   - text: The statement is cancelled after one second, as it would be for the server's own sleep
     why: The server's own sleep is interruptible and stops in about a second. A sleep inside a function body is not, and the same test proves it.
   - text: The timeout does not fire at all, since it does not apply inside a function
@@ -858,7 +858,7 @@ question: What does writing the intention into a queue table with a notification
 options:
   - text: The queue row is rolled back with the work, and the notification is delivered only on commit
     correct: true
-    explain: A rolled back transaction leaves nothing in the table and tells nobody, because both the insert and the notification are ordinary transactional work. The committed one leaves a row and delivers the payload to a listening session after the commit, so a worker is woken by work that really exists and never by work that was undone.
+    why: A rolled back transaction leaves nothing in the table and tells nobody, because both the insert and the notification are ordinary transactional work. The committed one leaves a row and delivers the payload to a listening session after the commit, so a worker is woken by work that really exists and never by work that was undone.
   - text: It guarantees the call happens exactly once
     why: It guarantees the call is not made for work that was undone. The worker can still die between the call and the marking, so the far end must tolerate a repeat.
   - text: It makes the call faster, since the notification carries the payload to the far end
@@ -873,7 +873,7 @@ question: What does the queue and worker pattern cost?
 options:
   - text: The call can happen twice, and a claimed row can be left behind by a worker that died
     correct: true
-    explain: The worker claims a row, makes the call and marks it done in separate small transactions, so a crash between the call and the marking leaves the row claimed and the call will be made again. The far end has to tolerate a repeat, and the queue needs a timestamp and a sweep to pick up abandoned claims.
+    why: The worker claims a row, makes the call and marks it done in separate small transactions, so a crash between the call and the marking leaves the row claimed and the call will be made again. The far end has to tolerate a repeat, and the queue needs a timestamp and a sweep to pick up abandoned claims.
   - text: It cannot be used by more than one worker at a time
     why: The claim statement skips rows another transaction has locked, so two workers take different rows rather than queueing behind each other.
   - text: The notification can be lost, which loses the work
@@ -886,7 +886,6 @@ options:
 id: p-co-basics
 title: "A call out, and what a rollback does not undo"
 folder: /home/learner/lab/co-basics
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-basics
   rm -f /home/learner/lab/co-basics/trusted.txt /home/learner/lab/co-basics/thecall.txt /home/learner/lab/co-basics/rollback.txt /home/learner/lab/co-basics/counts.txt /home/learner/lab/co-basics/requests.log /home/learner/lab/co-basics/tsock.sql /home/learner/lab/co-basics/psock.sql /home/learner/lab/co-basics/pmod.sql /home/learner/lab/co-basics/f1.sql /home/learner/lab/co-basics/h1.sql
@@ -1097,7 +1096,6 @@ checks:
 id: p-co-problems
 title: "What a call out does to the transaction"
 folder: /home/learner/lab/co-problems
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-problems
   rm -f /home/learner/lab/co-problems/volatility.txt /home/learner/lab/co-problems/readonly.txt /home/learner/lab/co-problems/held.txt /home/learner/lab/co-problems/timeouts.txt /home/learner/lab/co-problems/requests.log /home/learner/lab/co-problems/f1.sql /home/learner/lab/co-problems/f2.sql /home/learner/lab/co-problems/f3.sql /home/learner/lab/co-problems/f4.sql
@@ -1306,7 +1304,6 @@ checks:
 id: p-co-outbox
 title: "The queue, the worker and the others"
 folder: /home/learner/lab/co-outbox
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/co-outbox
   rm -f /home/learner/lab/co-outbox/outbox.txt /home/learner/lab/co-outbox/notify.txt /home/learner/lab/co-outbox/worker.txt /home/learner/lab/co-outbox/others.txt /home/learner/lab/co-outbox/requests.log /home/learner/lab/co-outbox/claimed.txt /home/learner/lab/co-outbox/yc.db /home/learner/lab/co-outbox/h2.sql /home/learner/lab/co-outbox/h3.sql /home/learner/lab/co-outbox/f1.sql

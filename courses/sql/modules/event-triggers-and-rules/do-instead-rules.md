@@ -960,7 +960,7 @@ question: An insert against a join view is refused. What do the hints on the ref
 options:
   - text: An INSTEAD OF INSERT trigger, or an unconditional ON INSERT DO INSTEAD rule
     correct: true
-    explain: Each refusal names both mechanisms, for the command it refused. The word unconditional is not decoration, because a view whose only INSTEAD rule has a WHERE clause is still not updatable.
+    why: Each refusal names both mechanisms, for the command it refused. The word unconditional is not decoration, because a view whose only INSTEAD rule has a WHERE clause is still not updatable.
   - text: A BEFORE INSERT trigger on the view
     why: A view has no row to act before writing. The timing that works on a view is INSTEAD OF.
   - text: A grant of the insert privilege on the view
@@ -975,7 +975,7 @@ question: A view's only ON INSERT DO INSTEAD rule has a WHERE clause. What happe
 options:
   - text: It is refused, because a view with conditional DO INSTEAD rules is not updatable at all
     correct: true
-    explain: The server asks whether the view is updatable rather than whether this row matches, and the detail line says conditional DO INSTEAD rules. The condition is read when the rule runs, which is never, because the statement does not get that far.
+    why: The server asks whether the view is updatable rather than whether this row matches, and the detail line says conditional DO INSTEAD rules. The condition is read when the rule runs, which is never, because the statement does not get that far.
   - text: It is rewritten by the rule, because the row matches
     why: Nothing evaluates the condition. The view is rejected as a target before any row is considered.
   - text: It is accepted and reports zero rows
@@ -990,7 +990,7 @@ question: A view has an ON INSERT DO INSTEAD rule with two actions, each mention
 options:
   - text: Two different values, because the sequence is advanced once per mention
     correct: true
-    explain: In a rule, new.id is a reference to the expression in the original statement, spliced into each action and evaluated there. One call to nextval in the statement text becomes two calls, and nothing warns about it.
+    why: In a rule, new.id is a reference to the expression in the original statement, spliced into each action and evaluated there. One call to nextval in the statement text becomes two calls, and nothing warns about it.
   - text: The same value in both actions, computed once by the rewriter
     why: The rewriter does not compute anything. It rewrites the query tree, and the expression is evaluated wherever it ends up.
   - text: An error, because a volatile function may not be used with a rule
@@ -1005,7 +1005,7 @@ question: One statement inserts five rows through a view with a DO INSTEAD rule 
 options:
   - text: Once, over all five rows
     correct: true
-    explain: A rule's action is a statement, spliced into the statement the client sent, so it is executed once and writes five rows. That is why a rule cannot count calls, cannot keep state between rows and cannot refuse one row out of five.
+    why: A rule's action is a statement, spliced into the statement the client sent, so it is executed once and writes five rows. That is why a rule cannot count calls, cannot keep state between rows and cannot refuse one row out of five.
   - text: Five times, once per row
     why: That is what an INSTEAD OF trigger does. A rule is a transformation of the statement.
   - text: Twice, once for the statement and once for the rows
@@ -1020,7 +1020,7 @@ question: What is needed for INSERT RETURNING to work against a view made writab
 options:
   - text: The rule's own action must have a RETURNING clause, and what it returns is matched to the view's columns by position
     correct: true
-    explain: The hint on the refusal says an unconditional ON INSERT DO INSTEAD rule with a RETURNING clause. Nothing checks that the returned list agrees with the view, so a column the rule makes up is handed back in the place of the view's own.
+    why: The hint on the refusal says an unconditional ON INSERT DO INSTEAD rule with a RETURNING clause. Nothing checks that the returned list agrees with the view, so a column the rule makes up is handed back in the place of the view's own.
   - text: Nothing, because RETURNING always reads the row back from the view
     why: It never reads the view. Without a RETURNING clause in the rule's action the statement is refused outright.
   - text: The view must have the check option
@@ -1035,7 +1035,7 @@ question: A view has one unconditional ON INSERT DO INSTEAD rule and two ON INSE
 options:
   - text: All three actions, in the order of the rule names, and not the client's statement
     correct: true
-    explain: INSTEAD means instead of the statement the client sent, not instead of the other rules. Every applicable rule applies, and their order is the order of their names, which is a reason to think about what a rule is called.
+    why: INSTEAD means instead of the statement the client sent, not instead of the other rules. Every applicable rule applies, and their order is the order of their names, which is a reason to think about what a rule is called.
   - text: Only the INSTEAD rule's action
     why: The ALSO rules still apply. Their actions are added to the statement.
   - text: All three actions and the client's statement as well
@@ -1050,7 +1050,7 @@ question: Which rule can be turned off with ALTER TABLE DISABLE RULE?
 options:
   - text: A rule on a table, which then shows the disabled state in its enabled column
     correct: true
-    explain: On a table it works, and the enabled column is the same four state column a trigger has. On a view the statement is refused with a detail line saying the operation is not supported for views, whether the rule is one you wrote or the view's own.
+    why: On a table it works, and the enabled column is the same four state column a trigger has. On a view the statement is refused with a detail line saying the operation is not supported for views, whether the rule is one you wrote or the view's own.
   - text: Any rule, on a table or a view
     why: On a view it is refused outright.
   - text: Only a DO ALSO rule
@@ -1065,7 +1065,7 @@ question: A view has a working unconditional ON INSERT DO INSTEAD rule. What doe
 options:
   - text: It is refused, with a hint saying an INSTEAD OF INSERT trigger is needed
     correct: true
-    explain: This is the one capability that is not a matter of taste. The hint names only the trigger, so a view that has to be loadable from a file cannot be done with a rule at all. ON CONFLICT and MERGE are refused on any relation with rules too.
+    why: This is the one capability that is not a matter of taste. The hint names only the trigger, so a view that has to be loadable from a file cannot be done with a rule at all. ON CONFLICT and MERGE are refused on any relation with rules too.
   - text: It works, because the rule turns every row into an insert
     why: COPY never reaches the rewriter in a form the rule system handles. The statement is refused.
   - text: It works but writes nothing
@@ -1080,7 +1080,7 @@ question: A view has both an unconditional ON INSERT DO INSTEAD rule and an INST
 options:
   - text: The rule's action runs and the trigger never fires
     correct: true
-    explain: An unconditional INSTEAD rule replaces the statement in the rewriter, which runs before the executor, so there is no statement left for a trigger to fire instead of. Two mechanisms on one view is one mechanism and one dead body of code.
+    why: An unconditional INSTEAD rule replaces the statement in the rewriter, which runs before the executor, so there is no statement left for a trigger to fire instead of. Two mechanisms on one view is one mechanism and one dead body of code.
   - text: The trigger fires and the rule is ignored
     why: The rewriter runs first, and by the time the executor could call a trigger the original statement is gone.
   - text: Both run, so the row is written twice
@@ -1093,7 +1093,6 @@ options:
 id: p-dr-writable
 title: "Three rules make a view writable"
 folder: /home/learner/lab/dr-rules
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dr-rules
   rm -f /home/learner/lab/dr-rules/refuse.txt /home/learner/lab/dr-rules/rules.txt /home/learner/lab/dr-rules/writes.txt /home/learner/lab/dr-rules/returning.txt
@@ -1262,7 +1261,6 @@ checks:
 id: p-dr-traps
 title: "What a rule is, and what it is not"
 folder: /home/learner/lab/dr-traps
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dr-traps
   rm -f /home/learner/lab/dr-traps/macro.txt /home/learner/lab/dr-traps/batch.txt /home/learner/lab/dr-traps/also.txt /home/learner/lab/dr-traps/nothing.txt
@@ -1410,7 +1408,6 @@ checks:
 id: p-dr-trigger
 title: "The same job with a trigger, and what the others do"
 folder: /home/learner/lab/dr-trigger
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dr-trigger
   rm -f /home/learner/lab/dr-trigger/forbid.txt /home/learner/lab/dr-trigger/trigger.txt /home/learner/lab/dr-trigger/once.txt /home/learner/lab/dr-trigger/others.txt /home/learner/lab/dr-trigger/tc.db /home/learner/lab/dr-trigger/tc.tsv /home/learner/lab/dr-trigger/tc1.sql

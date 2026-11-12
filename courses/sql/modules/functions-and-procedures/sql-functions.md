@@ -1515,7 +1515,7 @@ question: A function written in plain SQL whose body is one SELECT is used in a 
 options:
   - text: The body, with the argument replaced by the column, and no mention of the function at all
     correct: true
-    explain: The planner pastes the body of a simple SQL function into the calling query before planning it, which is called inlining. The filter in the plan is the expression from the body with the column substituted for the parameter, and because the planner can now see an ordinary expression it can also see that an index covers it. Nothing in the plan names the function, and nothing calls it.
+    why: The planner pastes the body of a simple SQL function into the calling query before planning it, which is called inlining. The filter in the plan is the expression from the body with the column substituted for the parameter, and because the planner can now see an ordinary expression it can also see that an index covers it. Nothing in the plan names the function, and nothing calls it.
   - text: A function scan feeding the filter, since every function call is a node in the plan
     why: A function scan is what a set returning function in a FROM clause produces when it is not inlined. A scalar function in a WHERE clause is either an expression in the filter or a call in the filter, never a scan of its own.
   - text: The function name in the filter, like any other function
@@ -1530,7 +1530,7 @@ question: Two functions are created with the same body, one written as a quoted 
 options:
   - text: Characters for the first and a parsed tree for the second, in two different columns, and the second has a source string of length zero rather than a null
     correct: true
-    explain: A string body is stored in prosrc exactly as it was typed. A standard body is parsed at creation and the tree is stored in prosqlbody, while prosrc is left as an empty string, so a query looking for a function with no source has to compare the length rather than test for null. Reading a standard body back prints the tree turned into SQL again, which is why it comes back with parentheses the author never typed.
+    why: A string body is stored in prosrc exactly as it was typed. A standard body is parsed at creation and the tree is stored in prosqlbody, while prosrc is left as an empty string, so a query looking for a function with no source has to compare the length rather than test for null. Reading a standard body back prints the tree turned into SQL again, which is why it comes back with parentheses the author never typed.
   - text: Characters for both, with a flag saying which syntax was used
     why: There is no such flag. The two forms live in two separate columns, and which column is filled is the difference.
   - text: A parsed tree for both, since the server has to parse a body to check it
@@ -1545,7 +1545,7 @@ question: A function reading a table named without a schema is created in both b
 options:
   - text: The parsed body returns the original table's answer and the string body returns the other table's, because one resolved the name at creation and the other resolves it on every call
     correct: true
-    explain: A parsed body holds object identifiers, so it is pinned to the table it was written against and no search path can move it. A string body holds characters, which are resolved against whatever search path the calling session has, so its answer is a property of the session rather than of the function. That is the reason the standard body form exists, and the reason a string bodied function that matters for security has to set its own search path.
+    why: A parsed body holds object identifiers, so it is pinned to the table it was written against and no search path can move it. A string body holds characters, which are resolved against whatever search path the calling session has, so its answer is a property of the session rather than of the function. That is the reason the standard body form exists, and the reason a string bodied function that matters for security has to set its own search path.
   - text: Both return the original table's answer, because a function remembers the schema it was created in
     why: A function remembers its own schema, not the schemas of the objects it names. Only a parsed body remembers those.
   - text: Both return the other table's answer, because the search path applies to everything the session runs
@@ -1560,7 +1560,7 @@ question: A standard bodied function reads a column called qty. Somebody renames
 options:
   - text: The function keeps working, and reading its definition back now shows the new name
     correct: true
-    explain: The tree stores the column by number, not by name, so a rename changes nothing about what the function reads. Printing the body looks the name up as it is today, which is why the definition appears to have edited itself. The string bodied twin breaks instead, with an error saying the old column does not exist, because the string was never a reference to anything.
+    why: The tree stores the column by number, not by name, so a rename changes nothing about what the function reads. Printing the body looks the name up as it is today, which is why the definition appears to have edited itself. The string bodied twin breaks instead, with an error saying the old column does not exist, because the string was never a reference to anything.
   - text: The rename is refused, because a function depends on the column
     why: The dependency recorded is on the table, not on the column, and it blocks dropping the table rather than renaming anything in it.
   - text: The function keeps working but its definition still shows the old name
@@ -1575,7 +1575,7 @@ question: The setting that checks a function body at creation is turned off and 
 options:
   - text: At the first call, with a context line saying the failure happened during inlining
     correct: true
-    explain: With the check off, the body is stored without being analysed, so creation succeeds. The first call fails, and the message is worth reading twice because it quotes the body back and then says the failure happened during inlining. The body was not run and then found wanting; it was being pasted into the calling query and the paste failed. Turning the check off is the usual way to restore a dump whose functions mention objects the dump has not created yet.
+    why: With the check off, the body is stored without being analysed, so creation succeeds. The first call fails, and the message is worth reading twice because it quotes the body back and then says the failure happened during inlining. The body was not run and then found wanting; it was being pasted into the calling query and the paste failed. Turning the check off is the usual way to restore a dump whose functions mention objects the dump has not created yet.
   - text: At the first call, with a message saying the function could not be compiled
     why: Nothing was compiled. SQL functions are not compiled, and the message is about the column the body names.
   - text: Still at creation, because the setting only applies to procedural languages
@@ -1590,7 +1590,7 @@ question: A SQL function marked IMMUTABLE and STRICT has a body of COALESCE appl
 options:
   - text: Because a strict function returns null for a null input without running its body, and the body here would return something other than null, so the two are not the same function
     correct: true
-    explain: Inlining is only correct if the pasted expression behaves exactly as the call did. A strict declaration promises null out for null in, and COALESCE promises the opposite, so the expression and the function disagree on one input. The planner declines, the function is called once per row, and a twin with the same body and no strict declaration is inlined and reaches the index. Strict on its own does not block inlining, only strict with a body that is not itself null for a null input.
+    why: Inlining is only correct if the pasted expression behaves exactly as the call did. A strict declaration promises null out for null in, and COALESCE promises the opposite, so the expression and the function disagree on one input. The planner declines, the function is called once per row, and a twin with the same body and no strict declaration is inlined and reaches the index. Strict on its own does not block inlining, only strict with a body that is not itself null for a null input.
   - text: Because a strict function can never be inlined
     why: Strict functions are inlined all the time. The arithmetic examples in this lesson are null for a null input already, so the declaration costs nothing.
   - text: Because COALESCE is a construct the inliner cannot handle
@@ -1605,7 +1605,7 @@ question: A SQL function that the planner inlines is given a cost of a hundred t
 options:
   - text: Nothing, because there is no function call left in the plan to charge the cost against
     correct: true
-    explain: A cost attribute is advice about evaluating a function call. After inlining, the query holds an expression and not a call, so the attribute describes something that no longer exists and the plan does not move. The same cost on a PL/pgSQL function of the same body changes the plan shape immediately, because that function really is called once per row, and a scan whose total cost was two thousand becomes one whose total cost is twenty five million.
+    why: A cost attribute is advice about evaluating a function call. After inlining, the query holds an expression and not a call, so the attribute describes something that no longer exists and the plan does not move. The same cost on a PL/pgSQL function of the same body changes the plan shape immediately, because that function really is called once per row, and a scan whose total cost was two thousand becomes one whose total cost is twenty five million.
   - text: The plan switches to a sequential scan to avoid evaluating the function per row
     why: Avoiding a per row evaluation is what inlining already did. There is nothing to avoid.
   - text: The planner stops inlining, because a cost that high implies the function is expensive to paste
@@ -1620,7 +1620,7 @@ question: A query applies a SQL function and a PL/pgSQL function of identical bo
 options:
   - text: One row, for the PL/pgSQL function, with a hundred thousand calls, and no row at all for the SQL one
     correct: true
-    explain: The view counts calls, and an inlined function is never called, so it never gets a row. That makes the view useless for finding the cost of a SQL function and perfectly good for finding the cost of everything else. The work the inlined function describes is still being done; it is charged to the query that absorbed it rather than to a function.
+    why: The view counts calls, and an inlined function is never called, so it never gets a row. That makes the view useless for finding the cost of a SQL function and perfectly good for finding the cost of everything else. The work the inlined function describes is still being done; it is charged to the query that absorbed it rather than to a function.
   - text: Two rows with a hundred thousand calls each, since both functions were applied to every row
     why: Only one of them was applied. The other was pasted into the query, and what the query evaluated was an expression.
   - text: Two rows, with zero calls recorded for the SQL function
@@ -1635,7 +1635,7 @@ question: What do MySQL and SQLite offer in place of an inlinable SQL function?
 options:
   - text: MySQL has stored functions that are always called per row and cannot appear in a functional index, and SQLite has no statement for creating a function at all
     correct: true
-    explain: A MySQL stored function is a procedural object even when its body is one expression, so the server calls it once per row and no index can match it. Writing the expression out by hand in a functional index works and gives the lookup Postgres reached through the function. SQLite has no CREATE FUNCTION in any form, since its functions are registered by the program that opened the database, so the nearest things a file can carry are a view and a generated column, neither of which takes an argument.
+    why: A MySQL stored function is a procedural object even when its body is one expression, so the server calls it once per row and no index can match it. Writing the expression out by hand in a functional index works and gives the lookup Postgres reached through the function. SQLite has no CREATE FUNCTION in any form, since its functions are registered by the program that opened the database, so the nearest things a file can carry are a view and a generated column, neither of which takes an argument.
   - text: MySQL inlines a function whose body is a single RETURN, and SQLite allows a function whose body is a single SELECT
     why: MySQL does neither, as the full table scan in the lesson shows, and SQLite rejects the statement as a syntax error.
   - text: Both have an inlining optimiser, but only for deterministic functions
@@ -1648,7 +1648,6 @@ options:
 id: p-sf-bodies
 title: "Two body forms and what they store"
 folder: /home/learner/lab/sf-bodies
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sf-bodies
   rm -f /home/learner/lab/sf-bodies/bodies.txt /home/learner/lab/sf-bodies/depend.txt /home/learner/lab/sf-bodies/path.txt /home/learner/lab/sf-bodies/refuse.txt
@@ -1782,7 +1781,6 @@ checks:
 id: p-sf-inline
 title: "Proving that a SQL function is inlined"
 folder: /home/learner/lab/sf-inline
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sf-inline
   rm -f /home/learner/lab/sf-inline/plan.txt /home/learner/lab/sf-inline/stat.txt /home/learner/lab/sf-inline/index.txt /home/learner/lab/sf-inline/block.txt
@@ -1915,7 +1913,6 @@ checks:
 id: p-sf-shapes
 title: "Return shapes, attributes and the other engines"
 folder: /home/learner/lab/sf-shapes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sf-shapes
   rm -f /home/learner/lab/sf-shapes/shapes.txt /home/learner/lab/sf-shapes/attrs.txt /home/learner/lab/sf-shapes/mysql.txt /home/learner/lab/sf-shapes/sqlite.txt

@@ -600,16 +600,12 @@ solution: |
 id: bsm-bare-drops-notes
 question: "`git bundle create srv.bundle --all` lists `refs/notes/commits` among its heads, but `git clone --bare srv.bundle restored.git` produces a repository without that ref — with no warning. Why?"
 options:
-  - id: a
-    text: "The refspec, not the bundle: a clone fetches `refs/heads/*` and tags, and `refs/notes/*` is in neither hierarchy. `git clone --mirror`, whose refspec is `+refs/*:refs/*`, takes it"
+  - text: "The refspec, not the bundle: a clone fetches `refs/heads/*` and tags, and `refs/notes/*` is in neither hierarchy. `git clone --mirror`, whose refspec is `+refs/*:refs/*`, takes it"
     correct: true
-  - id: b
-    text: "`--all` writes the notes ref into the head list but leaves its objects out, so the clone had nothing to point at"
-  - id: c
-    text: "Notes are stored outside the object database and cannot be transferred by any Git command"
-  - id: d
-    text: "The bundle format can only represent two ref hierarchies, so the third was silently discarded on read"
-explanation: |
+  - text: "`--all` writes the notes ref into the head list but leaves its objects out, so the clone had nothing to point at"
+  - text: "Notes are stored outside the object database and cannot be transferred by any Git command"
+  - text: "The bundle format can only represent two ref hierarchies, so the third was silently discarded on read"
+explain: |
   The objects are all in the file — the second restore in the lesson proves it by producing all four refs from the same bundle. What differs is which refs the restoring clone asks for. This is the reason to restore a backup bundle with `--mirror`: anything outside `refs/heads/*` and `refs/tags/*` — notes, replace refs, a stash, remote-tracking refs, a ref some tool of yours invented — travels in the bundle and is dropped by an ordinary clone.
 ```
 
@@ -617,16 +613,12 @@ explanation: |
 id: bsm-torn-backup
 question: "A nightly `tar` of a busy server produced a repository where `git rev-parse main` prints an id happily but `git log` says `fatal: bad object HEAD`. What happened, and which command would have caught it?"
 options:
-  - id: a
-    text: "The backup read the refs after the objects, so `main` names a commit the copy does not contain. `git fsck` reports it as an invalid sha1 pointer and exits 2"
+  - text: "The backup read the refs after the objects, so `main` names a commit the copy does not contain. `git fsck` reports it as an invalid sha1 pointer and exits 2"
     correct: true
-  - id: b
-    text: "The reflog is corrupt; `git reflog expire --all` rebuilds it from the refs"
-  - id: c
-    text: "`main` is packed and unpacked at the same time; `git gc` resolves the duplicate"
-  - id: d
-    text: "Nothing is wrong: `git log` needs a worktree, and a bare repository always answers that way"
-explanation: |
+  - text: "The reflog is corrupt; `git reflog expire --all` rebuilds it from the refs"
+  - text: "`main` is packed and unpacked at the same time; `git gc` resolves the duplicate"
+  - text: "Nothing is wrong: `git log` needs a worktree, and a bare repository always answers that way"
+explain: |
   Resolving a ref only reads a file, so every cheap health check — `rev-parse`, `for-each-ref`, `ls-remote` — passes on this repository. The damage only surfaces when something reads an object. `git fsck` is the command that walks from every ref into the object database and names what is missing, which is why a restore drill runs it before anyone trusts the copy. The opposite ordering, objects after refs, leaves unreferenced objects instead, and those are harmless.
 ```
 
@@ -634,16 +626,12 @@ explanation: |
 id: bsm-stash-in-the-pack
 question: "A complete bundle of a working copy listed `refs/stash` among its heads. After `git clone work.bundle wrestored`, `git stash list` in the restore is empty, yet `git cat-file -t` on the original stash commit's id answers `commit`. Where is the stash?"
 options:
-  - id: a
-    text: "In the restore's pack, with nothing pointing at it: the clone's refspec did not create `refs/stash`, so the commit is dangling and `git fsck` lists it"
+  - text: "In the restore's pack, with nothing pointing at it: the clone's refspec did not create `refs/stash`, so the commit is dangling and `git fsck` lists it"
     correct: true
-  - id: b
-    text: "Nowhere: `cat-file` is reporting the type recorded in the bundle's head list, not an object the restore has"
-  - id: c
-    text: "In `.git/stash`, a file the clone wrote but `git stash list` cannot read without a worktree"
-  - id: d
-    text: "Still in the original only; the id resolved because short ids are guessed from the ref list"
-explanation: |
+  - text: "Nowhere: `cat-file` is reporting the type recorded in the bundle's head list, not an object the restore has"
+  - text: "In `.git/stash`, a file the clone wrote but `git stash list` cannot read without a worktree"
+  - text: "Still in the original only; the id resolved because short ids are guessed from the ref list"
+explain: |
   The objects and the refs travel separately, and a clone decides for itself which refs to create. That is a rescue of last resort rather than a backup strategy: recovering the stash means knowing its id, and the id was only knowable here because the original still exists. Treat a stash as work that has not been backed up — it has not been — and either commit it on a scratch branch or accept losing it.
 ```
 
@@ -651,15 +639,11 @@ explanation: |
 id: bsm-lfs-pointer-restore
 question: "After restoring a repository from a bundle, `blob.bin` is on disk and readable, but it is a hundred and thirty-one bytes long and starts with `version https://git-lfs.github.com/spec/v1`. What does that mean for the restore?"
 options:
-  - id: a
-    text: "Only the pointer was ever committed, so only the pointer was in the bundle. The large object has to come from an LFS endpoint or a separate backup of `.git/lfs/objects`"
+  - text: "Only the pointer was ever committed, so only the pointer was in the bundle. The large object has to come from an LFS endpoint or a separate backup of `.git/lfs/objects`"
     correct: true
-  - id: b
-    text: "The bundle was truncated; re-creating it with `--all` will include the file's real content"
-  - id: c
-    text: "The checkout is incomplete and `git checkout -- blob.bin` will write the real content from the pack"
-  - id: d
-    text: "LFS content is stored in the bundle but compressed, and `git lfs install` will decompress it in place"
-explanation: |
+  - text: "The bundle was truncated; re-creating it with `--all` will include the file's real content"
+  - text: "The checkout is incomplete and `git checkout -- blob.bin` will write the real content from the pack"
+  - text: "LFS content is stored in the bundle but compressed, and `git lfs install` will decompress it in place"
+explain: |
   The pointer is the whole of what Git tracks for an LFS file, and `git lfs ls-files` marks the difference: an asterisk means the file on disk is the full object, a minus means it is still a pointer. The restore also has no `filter.lfs.*` config and no `.git/lfs` directory, so nothing even tries to replace the pointer on checkout. A restore plan for a repository that uses LFS has a second half: `git lfs fetch --all` against a surviving endpoint, or a copy of the LFS store taken alongside the history.
 ```

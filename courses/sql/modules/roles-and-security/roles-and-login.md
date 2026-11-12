@@ -1128,7 +1128,7 @@ question: What is the difference between a user and a group in Postgres
 options:
   - text: One boolean column, rolcanlogin, on the same kind of object, since CREATE USER is CREATE ROLE with LOGIN implied
     correct: true
-    explain: Both statements printed CREATE ROLE and the server kept no record of which spelling was used. There is one object, and the convention of calling one a user and the other a group is only a convention.
+    why: Both statements printed CREATE ROLE and the server kept no record of which spelling was used. There is one object, and the convention of calling one a user and the other a group is only a convention.
   - text: A user is a row in pg_authid and a group is a row in pg_auth_members
     why: pg_auth_members holds memberships, not roles. Both the group and the user in the lesson were rows in pg_authid with twelve columns each.
   - text: A user can own objects and a group cannot
@@ -1142,7 +1142,7 @@ question: Why does selecting rolpassword from pg_roles print eight asterisks
 options:
   - text: The view is defined over pg_authid with that constant in place of the column, so a role that may read the view still cannot read anybody's verifier
     correct: true
-    explain: The asterisks are a literal in the view definition, not a masked value and not a hash. The real column is in pg_authid, which is readable only by a superuser.
+    why: The asterisks are a literal in the view definition, not a masked value and not a hash. The real column is in pg_authid, which is readable only by a superuser.
   - text: The verifier is eight bytes long once it has been hashed
     why: The verifier printed in the lesson was 133 characters of SCRAM-SHA-256, which includes an iteration count, a salt and two keys. The asterisks are not a length.
   - text: The password had not been set for that role
@@ -1156,7 +1156,7 @@ question: A client is told that password authentication failed. What are the two
 options:
   - text: A wrong password and a valid-until date that has passed, distinguished only in the server log, where one names the expiry and the other names the matched authentication rule
     correct: true
-    explain: That is the pair the lesson measured byte for byte. The client message is deliberately uninformative because it faces a network, so the log is the only place to look.
+    why: That is the pair the lesson measured byte for byte. The client message is deliberately uninformative because it faces a network, so the log is the only place to look.
   - text: A wrong password and a role that cannot log in, distinguished by the error code
     why: A role that cannot log in gets its own message saying it is not permitted to log in, and it arrives before any password is asked for.
   - text: A wrong password and a connection limit that has been reached, distinguished by the DETAIL line sent to the client
@@ -1170,7 +1170,7 @@ question: What does a connection limit of zero on a role do
 options:
   - text: It refuses every new connection as that role with a message about too many connections, leaves the sessions already open alone, and does not apply to a superuser
     correct: true
-    explain: Which makes it a way to take an application offline without dropping its work and without changing its password. The superuser exemption is deliberate so that a cluster at its limit is still administrable.
+    why: Which makes it a way to take an application offline without dropping its work and without changing its password. The superuser exemption is deliberate so that a cluster at its limit is still administrable.
   - text: It means no limit, the same as the default
     why: No limit is minus one, which is what the roles in the lesson started with. Zero is a real limit and it is the smallest one.
   - text: It terminates every session currently connected as that role
@@ -1184,7 +1184,7 @@ question: A role is a member of a group and inherits its privileges. You run ALT
 options:
   - text: Nothing. It keeps inheriting, because the grant's own inherit option decides, and the role attribute only supplies the default for grants made afterwards
     correct: true
-    explain: This is the mistake the lesson is built around. The attribute read f, the catalog row still read t, and the member still read the table. The way to change an existing membership is to grant it again.
+    why: This is the mistake the lesson is built around. The attribute read f, the catalog row still read t, and the member still read the table. The way to change an existing membership is to grant it again.
   - text: It stops inheriting immediately, which is what the attribute means
     why: The measurement says otherwise. After the attribute was turned off, the same select still returned its three rows and the membership row still had inherit_option t.
   - text: It stops inheriting at the member's next connection
@@ -1198,7 +1198,7 @@ question: What does SET ROLE change, and what can it reach
 options:
   - text: It changes current_user and leaves session_user as the role that authenticated, and it can only reach a role the session is a member of with the set option
     correct: true
-    explain: Which is why it is not an escalation. The two values are also what makes an audit trail possible, one recording who connected and the other recording which role did the work.
+    why: Which is why it is not an escalation. The two values are also what makes an audit trail possible, one recording who connected and the other recording which role did the work.
   - text: It changes both current_user and session_user for the rest of the session
     why: session_user is fixed at authentication and the lesson printed it unchanged while current_user was the other role. That is the point of having two.
   - text: It can reach any role in the cluster, which is why only superusers should be allowed to use it
@@ -1212,7 +1212,7 @@ question: What can a role with the CREATE ROLE attribute and no superuser attrib
 options:
   - text: Create, alter and drop ordinary roles, and administer the ones it created, but not create, drop or alter a superuser and not grant the superuser attribute
     correct: true
-    explain: Both refusals in the lesson came with the same DETAIL saying only a superuser may do that. Being automatically admin of the roles it creates is what makes the attribute usable at all.
+    why: Both refusals in the lesson came with the same DETAIL saying only a superuser may do that. Being automatically admin of the roles it creates is what makes the attribute usable at all.
   - text: Everything a superuser can do except bypass row-level security
     why: It cannot touch a superuser at all, and bypassing row-level security is its own separate attribute.
   - text: Create roles, but not grant any membership, which still needs a superuser
@@ -1226,7 +1226,7 @@ question: A role cannot be dropped because objects depend on it. What is the dif
 options:
   - text: Reassign moves the objects to another role and leaves the privileges alone, while drop owned revokes the privileges and destroys the objects the role still owns
     correct: true
-    explain: Which is why the safe order on anything real is reassign first and drop owned second, so that the only thing left for the destructive command to destroy is grants.
+    why: Which is why the safe order on anything real is reassign first and drop owned second, so that the only thing left for the destructive command to destroy is grants.
   - text: They do the same thing, one naming a new owner and the other using the current role
     why: One of them deletes tables. The DETAIL in the lesson named an owned table in one case and a privilege on somebody else's table in the other, and only reassign is safe for the first.
   - text: Reassign handles privileges and drop owned handles ownership
@@ -1240,7 +1240,7 @@ question: In MySQL an account has been granted a role and is still refused the p
 options:
   - text: A granted role is not active until the session activates it with SET ROLE, or until the account is given it as a default role, or until the server is told to activate all roles on login
     correct: true
-    explain: The account read NONE for its current role and was denied the select, and both the explicit set role and the default role fixed it. Nothing in Postgres behaves this way.
+    why: The account read NONE for its current role and was denied the select, and both the explicit set role and the default role fixed it. Nothing in Postgres behaves this way.
   - text: The grant has not been flushed to the privilege tables yet
     why: The grant was in mysql.role_edges immediately and show grants listed it. The privilege was missing because the role was not active, not because the grant was not there.
   - text: The role was granted to the wrong half of the account name
@@ -1253,7 +1253,6 @@ options:
 id: rl-attrs
 title: Two roles and three refusals
 folder: /home/learner/lab/rl-attrs
-timeout: 300
 setup: |
   d=/home/learner/lab/rl-attrs
   mkdir -p "$d"
@@ -1315,7 +1314,6 @@ checks:
 id: rl-inherit
 title: The attribute that changed nothing
 folder: /home/learner/lab/rl-inherit
-timeout: 300
 setup: |
   d=/home/learner/lab/rl-inherit
   mkdir -p "$d"
@@ -1378,7 +1376,6 @@ checks:
 id: rl-drop
 title: A role that will not drop, and one that is not active
 folder: /home/learner/lab/rl-drop
-timeout: 300
 setup: |
   d=/home/learner/lab/rl-drop
   mkdir -p "$d"

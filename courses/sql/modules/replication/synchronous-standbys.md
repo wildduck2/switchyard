@@ -1302,7 +1302,7 @@ question: With synchronous_commit set to on and one synchronous standby, what ha
 options:
   - text: The standby has written the commit record and flushed it to its own disk, but may not have replayed it yet
     correct: true
-    explain: on means flush on the standby, which is the third of the four positions in pg_stat_replication. The record is safe on two disks, which is the point, but a query on the standby may still not see the row, because replaying it is a separate step.
+    why: on means flush on the standby, which is the third of the four positions in pg_stat_replication. The record is safe on two disks, which is the point, but a query on the standby may still not see the row, because replaying it is a separate step.
   - text: The standby has replayed the commit record, so a query on the standby can see the row
     why: That is remote_apply, which is one step further and the only level that makes a read on the standby see your own write.
   - text: The standby has received the bytes into memory
@@ -1317,7 +1317,7 @@ question: You add a standby's name to synchronous_standby_names. What does the p
 options:
   - text: A reload, because the setting's context is sighup
     correct: true
-    explain: The setting is read at sighup, so pg_reload_conf is enough and no session is interrupted. The level, synchronous_commit, is a user setting and can be changed inside a session.
+    why: The setting is read at sighup, so pg_reload_conf is enough and no session is interrupted. The level, synchronous_commit, is a user setting and can be changed inside a session.
   - text: A restart, because it changes how the log is written
     why: It changes nothing about how the log is written, only who the primary waits for, and the view says sighup.
   - text: Nothing, because the setting is read for every commit
@@ -1332,7 +1332,7 @@ question: pg_stat_replication shows a standby with sync_state of potential. What
 options:
   - text: It is named in the list and connected, but another standby ahead of it is holding the synchronous role
     correct: true
-    explain: Potential means next in line. Commits do not wait for it today, and it takes over the role by itself if the standby ahead of it disconnects.
+    why: Potential means next in line. Commits do not wait for it today, and it takes over the role by itself if the standby ahead of it disconnects.
   - text: It is synchronous but has not caught up yet
     why: A standby that is behind is still sync if it holds the role. Potential is about position in the list, not about lag.
   - text: It could be made synchronous by a restart
@@ -1347,7 +1347,7 @@ question: synchronous_standby_names is set to ANY 1 (standby1, standby2). What d
 options:
   - text: An acknowledgement from either one of the two, whichever answers first
     correct: true
-    explain: ANY 1 is a quorum of one out of two, so the slower standby never holds a commit up, and both read as quorum with the same priority. It is the form to reach for when you want durability on two machines without making either one of them a single point of failure.
+    why: ANY 1 is a quorum of one out of two, so the slower standby never holds a commit up, and both read as quorum with the same priority. It is the form to reach for when you want durability on two machines without making either one of them a single point of failure.
   - text: An acknowledgement from both of them
     why: That is ANY 2, or FIRST 2, of the same two names.
   - text: An acknowledgement from standby1, with standby2 as a fallback
@@ -1362,7 +1362,7 @@ question: A commit is waiting for a synchronous standby and you cancel it. The s
 options:
   - text: It is committed on the primary and visible to everybody, and may or may not be on the standby
     correct: true
-    explain: The wait happens after the commit record is flushed locally, so cancelling the wait does not undo anything. That is the whole reason the message is a warning and not an error, and the reason a failover right after one of these can lose a row that your application was told about.
+    why: The wait happens after the commit record is flushed locally, so cancelling the wait does not undo anything. That is the whole reason the message is a warning and not an error, and the reason a failover right after one of these can lose a row that your application was told about.
   - text: It is rolled back, which is why the client is warned
     why: Nothing is rolled back. The local commit is already durable, and the message says so in as many words.
   - text: It is held open until a standby acknowledges it
@@ -1377,7 +1377,7 @@ question: synchronous_standby_names names standby3, and no standby with that nam
 options:
   - text: Every commit waits for ever, while reads carry on normally
     correct: true
-    explain: The primary is up, it answers reads, and nothing is wrong with it except that it has been told to wait for somebody who is not there. This is the one configuration mistake in synchronous replication that takes a database down without any component having failed.
+    why: The primary is up, it answers reads, and nothing is wrong with it except that it has been told to wait for somebody who is not there. This is the one configuration mistake in synchronous replication that takes a database down without any component having failed.
   - text: Commits fail with an error naming the missing standby
     why: There is no error. There is a wait, which is harder to diagnose than an error.
   - text: Commits go through asynchronously, because there is nothing to wait for
@@ -1392,7 +1392,7 @@ question: Two standbys are connected and synchronous_standby_names is set to FIR
 options:
   - text: Both standbys read as sync, and every commit waits for ever because a third acknowledgement can never arrive
     correct: true
-    explain: The number is not checked against the length of the list, so the setting is accepted and the state looks healthy. It is the same outage as naming a standby that does not exist, reached by a typo in a number rather than in a name.
+    why: The number is not checked against the length of the list, so the setting is accepted and the state looks healthy. It is the same outage as naming a standby that does not exist, reached by a typo in a number rather than in a name.
   - text: The setting is rejected, because three is more than the number of names
     why: Only the syntax is checked at reload. A count larger than the list is accepted.
   - text: Both read as sync and commits wait for both, which is what FIRST 2 would do
@@ -1407,7 +1407,7 @@ question: A synchronous standby has had its replay paused with pg_wal_replay_pau
 options:
   - text: A commit at remote_apply waits, and a commit at on does not
     correct: true
-    explain: A paused standby still receives and flushes the log, so flush level commits are satisfied. Only apply level commits need the record replayed, which is the thing the pause stops. The same arithmetic applies to a standby that is slow at replay rather than paused.
+    why: A paused standby still receives and flushes the log, so flush level commits are satisfied. Only apply level commits need the record replayed, which is the thing the pause stops. The same arithmetic applies to a standby that is slow at replay rather than paused.
   - text: Both wait, because the standby is not keeping up
     why: Flush and apply are separate positions. The standby is keeping up on flush.
   - text: Neither waits, because the standby is still connected
@@ -1422,7 +1422,7 @@ question: A MySQL source has semisynchronous replication enabled and its only re
 options:
   - text: Each commit waits for the timeout and then the source falls back to asynchronous replication and logs that it has done so
     correct: true
-    explain: The timeout is the design difference. MySQL trades the guarantee for availability after a bounded wait, and the status variable goes OFF until a replica acknowledges something again. Postgres has no such timeout and waits for ever.
+    why: The timeout is the design difference. MySQL trades the guarantee for availability after a bounded wait, and the status variable goes OFF until a replica acknowledges something again. Postgres has no such timeout and waits for ever.
   - text: Commits fail with an error until a replica connects
     why: Nothing fails. The first commit after the replica goes is slow, and the ones after it are not.
   - text: Commits wait for ever, the same as Postgres
@@ -1435,7 +1435,6 @@ options:
 id: sy-roles
 title: Who is waited for
 folder: /home/learner/lab/sy-roles
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sy-roles
   rm -f /home/learner/lab/sy-roles/async.txt /home/learner/lab/sy-roles/named.txt /home/learner/lab/sy-roles/quorum.txt /home/learner/lab/sy-roles/potential.txt
@@ -1507,7 +1506,6 @@ checks:
 id: sy-wait
 title: A commit with nobody to answer it
 folder: /home/learner/lab/sy-wait
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sy-wait
   rm -f /home/learner/lab/sy-wait/waiting.txt /home/learner/lab/sy-wait/invisible.txt /home/learner/lab/sy-wait/cancelled.txt /home/learner/lab/sy-wait/committed.txt
@@ -1577,7 +1575,6 @@ checks:
 id: sy-levels
 title: Flush against apply
 folder: /home/learner/lab/sy-levels
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/sy-levels
   rm -f /home/learner/lab/sy-levels/levels.txt /home/learner/lab/sy-levels/flushed.txt /home/learner/lab/sy-levels/waiting.txt /home/learner/lab/sy-levels/applied.txt

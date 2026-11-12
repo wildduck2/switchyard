@@ -541,7 +541,7 @@ question: "Why is the identifier limit 63 characters rather than a round number?
 options:
   - text: "A name is stored in a fixed 64 byte type and one byte is the terminator"
     correct: true
-    explain: "The catalogues store a relation name as the name type, which pg_type reports as 64 bytes long. One of those bytes terminates the string, so 63 characters fit. The limit is the type, not a policy."
+    why: "The catalogues store a relation name as the name type, which pg_type reports as 64 bytes long. One of those bytes terminates the string, so 63 characters fit. The limit is the type, not a policy."
   - text: "The parser refuses longer tokens"
     why: "The parser accepts a longer name without complaint. What happens next is a truncation, and the reading shows the server reporting it as a notice."
   - text: "A longer name would not fit in a page"
@@ -556,7 +556,7 @@ question: "A migration creates a table whose name is 70 characters long. What ha
 options:
   - text: "The table is created under the first 63 characters of the name, with a notice"
     correct: true
-    explain: "The reading shows it: a notice naming the name it will use, then CREATE TABLE. Two names that differ only after the 63rd character become the same table, which is how generated schemas collide."
+    why: "The reading shows it: a notice naming the name it will use, then CREATE TABLE. Two names that differ only after the 63rd character become the same table, which is how generated schemas collide."
   - text: "The statement is refused with an error"
     why: "That is what MySQL does, with error 1059. This server truncates instead, which is why the mistake survives into production here and stops a script there."
   - text: "The name is stored whole and only displayed truncated"
@@ -571,7 +571,7 @@ question: "A table has 1600 columns. You drop one and try to add another. Why is
 options:
   - text: "A dropped column keeps its row in pg_attribute, so the table still has 1600 attributes"
     correct: true
-    explain: "The reading counts 1600 attributes of which one is marked dropped, with the highest attribute number still 1600. Attribute numbers are addresses that stored tuples refer to, so they are never reused, and the only way back under the limit is a rewrite into a new table."
+    why: "The reading counts 1600 attributes of which one is marked dropped, with the highest attribute number still 1600. Attribute numbers are addresses that stored tuples refer to, so they are never reused, and the only way back under the limit is a rewrite into a new table."
   - text: "The limit counts columns that have ever existed in the cluster"
     why: "The limit is per table. A different table in the same database can still have 1600 columns of its own."
   - text: "The drop is not committed until a vacuum runs"
@@ -586,7 +586,7 @@ question: "An insert is refused with a maximum size of 8160. Where does 8160 com
 options:
   - text: "The page less its 24 byte header and one 4 byte line pointer, rounded up to eight"
     correct: true
-    explain: "8192 minus 32 is 8160, and the 32 is the page header plus one line pointer aligned to eight. A tuple cannot span pages, so one tuple plus the pointer that addresses it has to fit in one page."
+    why: "8192 minus 32 is 8160, and the 32 is the page header plus one line pointer aligned to eight. A tuple cannot span pages, so one tuple plus the pointer that addresses it has to fit in one page."
   - text: "A quarter of the page, which is the TOAST threshold"
     why: "That is 2032, the size a tuple is compressed and moved out of line to reach. 8160 is the hard ceiling that applies when the column storage is plain and nothing can be moved."
   - text: "The largest value a four byte length header can describe"
@@ -601,7 +601,7 @@ question: "A 3200 byte value cannot be indexed by a btree. Why is the limit arou
 options:
   - text: "A btree page has to hold at least three entries, so one entry cannot exceed a third of a page"
     correct: true
-    explain: "The hint in the error says exactly that. A third of the usable page is 2722 and 2704 is that figure rounded down to leave room for the page's own bookkeeping. A tree whose pages held one key each could not be searched."
+    why: "The hint in the error says exactly that. A third of the usable page is 2722 and 2704 is that figure rounded down to leave room for the page's own bookkeeping. A tree whose pages held one key each could not be searched."
   - text: "An index entry carries the whole row, so it hits the row limit"
     why: "An index entry carries the key and a heap address, not the row. Its limit is a third of a page, which is tighter than the row limit of 8160."
   - text: "The value would have to be toasted and index entries cannot be toasted"
@@ -616,7 +616,7 @@ question: "A table of one boolean column holds a hundred thousand rows. What doe
 options:
   - text: "36 bytes, of which one is the boolean"
     correct: true
-    explain: "The file is 3629056 bytes for 100000 rows. The tuple is 25 bytes, the 24 byte header plus one byte of data, rounded up to 32, plus a four byte line pointer in the array at the front of the page."
+    why: "The file is 3629056 bytes for 100000 rows. The tuple is 25 bytes, the 24 byte header plus one byte of data, rounded up to 32, plus a four byte line pointer in the array at the front of the page."
   - text: "1 byte, because that is what a boolean takes"
     why: "The column takes one byte. The row costs 36, and the difference is the tuple header, the alignment and the line pointer."
   - text: "25 bytes, which is what pg_column_size reports for the row"
@@ -631,7 +631,7 @@ question: "Two tables hold the same three columns, one as an integer, a bigint a
 options:
   - text: "The bigint has to start on an eight byte boundary, so four bytes of padding are stored after the first integer"
     correct: true
-    explain: "Every fixed width type has an alignment and a value starts at a multiple of it. The first table stores twenty bytes of data for sixteen bytes of columns. Over a hundred thousand rows that is 768 kB, eighteen percent of the table."
+    why: "Every fixed width type has an alignment and a value starts at a multiple of it. The first table stores twenty bytes of data for sixteen bytes of columns. Over a hundred thousand rows that is 768 kB, eighteen percent of the table."
   - text: "The first table stores its columns in the order declared and the second sorts them"
     why: "Neither table sorts anything. Both store the columns in declaration order, which is exactly why the order matters."
   - text: "The first table has a null bitmap and the second does not"
@@ -646,7 +646,7 @@ question: "In a table of ten integer columns, a row with one null is four bytes 
 options:
   - text: "The null bitmap needs two bytes, which rounds the tuple header up from 24 to 32"
     correct: true
-    explain: "The null itself stores no data, saving four bytes. Ten bits of bitmap need two bytes, and the header is aligned, so it grows by eight. Eight minus four is the four bytes the row gained."
+    why: "The null itself stores no data, saving four bytes. Ten bits of bitmap need two bytes, and the header is aligned, so it grows by eight. Eight minus four is the four bytes the row gained."
   - text: "A null is stored as a four byte marker in the data"
     why: "A null is not stored at all. What is stored is a bit in the bitmap, and the reading shows the data part of the row shrinking by four bytes."
   - text: "The row is padded to keep the following column aligned"
@@ -661,7 +661,7 @@ question: "Where do the other two engines keep the limits this lesson read?"
 options:
   - text: "MySQL splits them between the server and the engine, and SQLite compiles them in and exposes them as rows"
     correct: true
-    explain: "MySQL declares 4096 columns per table and InnoDB refuses at 1018, so the engine's number is the one that matters. SQLite reports every limit it was built with through pragma_compile_options, including 2000 columns and a billion bytes for one value."
+    why: "MySQL declares 4096 columns per table and InnoDB refuses at 1018, so the engine's number is the one that matters. SQLite reports every limit it was built with through pragma_compile_options, including 2000 columns and a billion bytes for one value."
   - text: "Both read them from a configuration file at startup"
     why: "None of the three do. The limits in all three come from compiled in constants and on disk formats, which is why they do not move between installations of the same version."
   - text: "Both expose them as settable variables"
@@ -696,7 +696,6 @@ MySQL declares 4096 columns and InnoDB refuses the 1018th, so the engine's limit
 id: p-lr-limits
 title: "The limits of a cluster of your own"
 folder: /home/learner/lab/lr-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-t1
   cd /home/learner/lab/lr-t1
@@ -824,7 +823,6 @@ checks:
 id: p-lr-overhead
 title: "What a row costs beyond its data"
 folder: /home/learner/lab/lr-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-t2
   cd /home/learner/lab/lr-t2
@@ -949,7 +947,6 @@ checks:
 id: p-lr-engines
 title: "The same limits in the other two engines"
 folder: /home/learner/lab/lr-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lr-t3
   cd /home/learner/lab/lr-t3

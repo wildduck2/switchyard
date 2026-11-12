@@ -1105,7 +1105,7 @@ question: Where does Postgres store the privileges a role holds on a table
 options:
   - text: In the relacl column of the table's own row in pg_class, as one string with one entry per grant
     correct: true
-    explain: The privilege is a property of the object, which is why the lesson read five different catalogs for five kinds of object and why there is no single place that answers what one role may do.
+    why: The privilege is a property of the object, which is why the lesson read five different catalogs for five kinds of object and why there is no single place that answers what one role may do.
   - text: In pg_authid, beside the role's eight attributes
     why: The twelve columns of pg_authid say nothing about any object. A role with every attribute off can still hold privileges everywhere.
   - text: In pg_auth_members, one row per privilege
@@ -1120,7 +1120,7 @@ question: In the entry app_read=r/learner, which part is the grantor
 options:
   - text: The part after the slash, so learner granted it
     correct: true
-    explain: Every entry is grantee, equals sign, letters, slash, grantor. The grantor is recorded because a revoke has to know which grants it may undo, which is what made the cascade section possible.
+    why: Every entry is grantee, equals sign, letters, slash, grantor. The grantor is recorded because a revoke has to know which grants it may undo, which is what made the cascade section possible.
   - text: The part before the equals sign, so app_read granted it
     why: That is the grantee, the role the privileges belong to. An empty space there means PUBLIC.
   - text: The letter r, which is short for the role that granted it
@@ -1135,7 +1135,7 @@ question: Which letter in an access control list means SELECT
 options:
   - text: Lower case r, for read
     correct: true
-    explain: And a is INSERT for append, w is UPDATE for write, d is DELETE, upper case D is TRUNCATE, x is REFERENCES, t is TRIGGER and m is MAINTAIN. The r is the one that catches everybody.
+    why: And a is INSERT for append, w is UPDATE for write, d is DELETE, upper case D is TRUNCATE, x is REFERENCES, t is TRIGGER and m is MAINTAIN. The r is the one that catches everybody.
   - text: Lower case s
     why: There is no s in the list at all. The eight letters on a table are a, r, w, d, D, x, t and m.
   - text: Upper case S
@@ -1150,7 +1150,7 @@ question: A table's relacl reads null. What does that tell you
 options:
   - text: Nothing has been granted on it, so the owner has everything and nobody else has anything
     correct: true
-    explain: A null is the absence of grants rather than the absence of privileges, and the owner's eight privileges are not written down until the server has to write the list out in order to record something else.
+    why: A null is the absence of grants rather than the absence of privileges, and the owner's eight privileges are not written down until the server has to write the list out in order to record something else.
   - text: Nobody at all may touch the table, including its owner
     why: The owner always holds all eight. The first grant in the lesson made the owner's entry appear in the string without granting the owner anything.
   - text: Everybody may do everything, since there is no list restricting them
@@ -1165,7 +1165,7 @@ question: A role holds SELECT on three columns of a table and SELECT on the tabl
 options:
   - text: They are removed as well, because revoking a privilege on a table also revokes it on every column of the table
     correct: true
-    explain: The count of rows in pg_attribute went from three to zero and the role could no longer count the rows. MySQL does the same thing, which is why the rule is worth remembering once.
+    why: The count of rows in pg_attribute went from three to zero and the role could no longer count the rows. MySQL does the same thing, which is why the rule is worth remembering once.
   - text: They survive, since the revoke named no column
     why: The lesson measured this and they did not. There is no way to spell a revoke that takes the table-level privilege and leaves the column-level ones.
   - text: The revoke is refused because dependent privileges exist
@@ -1180,7 +1180,7 @@ question: A role has SELECT on three of the four columns of a table and nothing 
 options:
   - text: It succeeds, because a statement that names no column needs SELECT on at least one column of the table and the role has three
     correct: true
-    explain: Both engines did this. If the number of rows is itself the secret then column privileges are the wrong tool, and the lesson on row-level security later in this module is the right one.
+    why: Both engines did this. If the number of rows is itself the secret then column privileges are the wrong tool, and the lesson on row-level security later in this module is the right one.
   - text: It is refused, because the star expands to every column and one of them was not granted
     why: That is what a select with a star does, and the lesson measured both. A count with a star names no column at all, which is a different rule.
   - text: It succeeds and returns only the rows where the ungranted column is null
@@ -1195,7 +1195,7 @@ question: You grant SELECT on a table in a schema called reports and the role is
 options:
   - text: Reaching an object inside a schema needs USAGE on the schema, which is a privilege on a different object
     correct: true
-    explain: The refusal named the schema rather than the table both times, which is how the message tells you which of the two grants is missing. The pair is USAGE on the schema plus the privilege on the object.
+    why: The refusal named the schema rather than the table both times, which is how the message tells you which of the two grants is missing. The pair is USAGE on the schema plus the privilege on the object.
   - text: The grant does not take effect until the role reconnects
     why: Privileges are checked per statement. The same session would see the new grant on its next statement.
   - text: A grant on a table in a schema other than public has to name the schema in the grantee
@@ -1210,7 +1210,7 @@ question: A role was granted SELECT WITH GRANT OPTION and used it to grant SELEC
 options:
   - text: It is refused, with an error saying dependent privileges exist and a hint naming CASCADE
     correct: true
-    explain: The grant made under the option depends on the option, and the server will not leave a privilege whose justification is gone. CASCADE removes both, and the disappearance of the dependent grant is not reported.
+    why: The grant made under the option depends on the option, and the server will not leave a privilege whose justification is gone. CASCADE removes both, and the disappearance of the dependent grant is not reported.
   - text: It succeeds and the dependent grant is left in place with the original owner as its grantor
     why: The server does not rewrite somebody else's grant. It refuses until it is told to cascade.
   - text: It succeeds and silently removes the dependent grant
@@ -1225,7 +1225,7 @@ question: What is the practical consequence of MySQL keeping privileges in table
 options:
   - text: One statement can take every privilege away from an account, and the grant option cannot be per privilege
     correct: true
-    explain: Revoking all privileges and the grant option emptied every grant table for that account in one statement, where the nearest Postgres equivalent visits every object in one database and has to be repeated per database.
+    why: Revoking all privileges and the grant option emptied every grant table for that account in one statement, where the nearest Postgres equivalent visits every object in one database and has to be repeated per database.
   - text: MySQL cannot grant privileges on a single column
     why: It can, and the row lands in a table of column privileges. Its refusal even names the column, which the Postgres one does not.
   - text: A MySQL privilege applies to the user part of the account name rather than to the user and host pair
@@ -1238,7 +1238,6 @@ options:
 id: gr-acl
 title: Three entries and one string
 folder: /home/learner/lab/gr-acl
-timeout: 300
 setup: |
   d=/home/learner/lab/gr-acl
   mkdir -p "$d"
@@ -1303,7 +1302,6 @@ checks:
 id: gr-columns
 title: Three columns and the revoke that took them
 folder: /home/learner/lab/gr-columns
-timeout: 300
 setup: |
   d=/home/learner/lab/gr-columns
   mkdir -p "$d"
@@ -1368,7 +1366,6 @@ checks:
 id: gr-chain
 title: A grant passed on and a refusal that names the column
 folder: /home/learner/lab/gr-chain
-timeout: 300
 setup: |
   d=/home/learner/lab/gr-chain
   mkdir -p "$d"

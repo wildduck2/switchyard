@@ -182,7 +182,7 @@ question: "You find a column declared `id serial`. What is it, really?"
 options:
   - text: "An ordinary integer column whose default calls nextval() on a sequence PostgreSQL created for it."
     correct: true
-    explain: "serial is not a type; it is a shorthand that expands into an integer column, a sequence, and a default that pulls the next value from the sequence."
+    why: "serial is not a type; it is a shorthand that expands into an integer column, a sequence, and a default that pulls the next value from the sequence."
   - text: "A special auto-incrementing data type stored differently from an integer."
     why: "The stored column is a plain integer; serial is only shorthand for that integer plus a sequence and a default, not a distinct storage type."
   - text: "A column that PostgreSQL increments internally with no sequence involved."
@@ -197,7 +197,7 @@ question: "A `serial` column sets up a sequence. What happens to that sequence w
 options:
   - text: "It is dropped too, because the sequence is owned by the column."
     correct: true
-    explain: "serial creates an ownership link tying the sequence to the column, so dropping the table (or the column) drops the sequence with it rather than leaving it orphaned."
+    why: "serial creates an ownership link tying the sequence to the column, so dropping the table (or the column) drops the sequence with it rather than leaving it orphaned."
   - text: "It is left behind as an orphaned sequence you must drop separately."
     why: "The ownership link means the sequence is dropped with the column; it is not left orphaned. (Dropping just the default without the ownership would orphan it.)"
   - text: "Nothing -- sequences are independent and never dropped automatically."
@@ -212,7 +212,7 @@ question: "What is the modern, standard replacement for `serial` in a new table?
 options:
   - text: "A column declared GENERATED ... AS IDENTITY, which the catalog marks is_identity = YES with no column default."
     correct: true
-    explain: "Identity columns are the SQL standard's spelling; they give the same auto-increment but are recorded as an identity column rather than a column with a sequence default."
+    why: "Identity columns are the SQL standard's spelling; they give the same auto-increment but are recorded as an identity column rather than a column with a sequence default."
   - text: "There is no replacement; serial is still the recommended way."
     why: "serial is the older spelling; GENERATED AS IDENTITY is the standard replacement recommended for new tables."
   - text: "A plain integer with a trigger that increments it."
@@ -227,7 +227,7 @@ question: "Why is an identity column declared GENERATED ALWAYS safer than a seri
 options:
   - text: "serial lets you insert an explicit value past the sequence (so a later key collides); GENERATED ALWAYS refuses a hand-written value."
     correct: true
-    explain: "Writing id=100 into a serial column succeeds while the sequence stays at 2, setting up a future collision; an ALWAYS identity column rejects the explicit value with 428C9."
+    why: "Writing id=100 into a serial column succeeds while the sequence stays at 2, setting up a future collision; an ALWAYS identity column rejects the explicit value with 428C9."
   - text: "serial is slower because the sequence is stored on disk and identity is in memory."
     why: "Both use a real sequence; the difference is protection, not speed. serial does not guard the column against explicit writes; ALWAYS identity does."
   - text: "identity columns cannot be used as primary keys, which avoids conflicts."
@@ -242,7 +242,7 @@ question: "Old DDL declares a table `WITH OIDS`. What happens when you run it on
 options:
   - text: "It fails with a syntax error (42601); WITH OIDS was removed in version 12."
     correct: true
-    explain: "The clause no longer parses; the fix is to delete WITH OIDS and give the table a real primary key. (WITHOUT OIDS is still tolerated as a no-op.)"
+    why: "The clause no longer parses; the fix is to delete WITH OIDS and give the table a real primary key. (WITHOUT OIDS is still tolerated as a no-op.)"
   - text: "It works exactly as before, adding a hidden oid column to every row."
     why: "WITH OIDS was removed in version 12; the clause now raises a syntax error rather than adding a hidden column."
   - text: "It is silently ignored and the table is created without OIDs."
@@ -257,7 +257,7 @@ question: "Legacy code runs `SELECT oid FROM my_table` on an ordinary table. Wha
 options:
   - text: "It fails with 42703, column does not exist -- the hidden oid column was removed with the WITH OIDS feature."
     correct: true
-    explain: "User tables no longer carry a system oid column, so selecting it fails; the data columns are unaffected. Such code must use a real key column instead."
+    why: "User tables no longer carry a system oid column, so selecting it fails; the data columns are unaffected. Such code must use a real key column instead."
   - text: "It returns a unique oid for each row as it always did."
     why: "Ordinary tables no longer have a system oid column, so the select fails; the OID survives only in the system catalogs."
   - text: "It returns NULL for every row."
@@ -272,7 +272,7 @@ question: "Why is the `money` type discouraged for storing amounts?"
 options:
   - text: "Its text form -- the currency symbol, decimal mark and grouping -- comes from the server's lc_monetary locale, coupling a stored value to server configuration."
     correct: true
-    explain: "The same money value prints differently depending on the server's locale, so its representation is a property of the server, not of your data."
+    why: "The same money value prints differently depending on the server's locale, so its representation is a property of the server, not of your data."
   - text: "It cannot store values larger than 1000."
     why: "money handles large values; the problem is its locale-dependent formatting, not its range."
   - text: "It rounds every value to whole units, losing the cents."
@@ -287,7 +287,7 @@ question: "What should you use instead of `money` for currency amounts, and why?
 options:
   - text: "numeric(p,s): it is exact, carries no locale, and you format it for display at the application's edge."
     correct: true
-    explain: "numeric stores the plain amount with no symbol or grouping; you choose precision and scale, compute exactly, and apply currency and locale only when formatting for people."
+    why: "numeric stores the plain amount with no symbol or grouping; you choose precision and scale, compute exactly, and apply currency and locale only when formatting for people."
   - text: "float8, because currency math needs floating point."
     why: "Floating point is inexact and wrong for money; numeric is exact and is the recommended type."
   - text: "text, so you can store the currency symbol with the amount."
@@ -302,7 +302,7 @@ question: "An old postgresql.conf sets `wal_keep_segments`, and the server rejec
 options:
   - text: "The parameter was renamed (to wal_keep_size in version 13); old names raise 42704, and the current name must be used instead."
     correct: true
-    explain: "Configuration parameters are renamed and removed between versions; a setting the server rejects is almost always a rename, and the release notes list what each became."
+    why: "Configuration parameters are renamed and removed between versions; a setting the server rejects is almost always a rename, and the release notes list what each became."
   - text: "The parameter is misspelled and the correct spelling is wal_keep_segments."
     why: "The spelling is the old-but-correct name for its era; it was renamed to wal_keep_size in version 13, which is why the current server rejects it."
   - text: "The server is broken and needs reinstalling."
@@ -323,7 +323,6 @@ The last obsolete thing is in the configuration: parameters get renamed and remo
 id: ob-t1
 title: "Serial and the identity column"
 folder: /home/learner/lab/ob-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ob-t1
@@ -425,7 +424,6 @@ checks:
 id: ob-t2
 title: "The removed OIDs and the money type"
 folder: /home/learner/lab/ob-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ob-t2
@@ -522,7 +520,6 @@ checks:
 id: ob-t3
 title: "Renamed parameters, and reading old code"
 folder: /home/learner/lab/ob-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ob-t3

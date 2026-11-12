@@ -191,7 +191,7 @@ question: "You run `pragma journal_mode=WAL` once from one connection. What happ
 options:
   - text: "They open in WAL too, because the mode is stored in the database file's header and persists."
     correct: true
-    explain: "journal_mode=WAL is written into the database file, so every later connection inherits WAL without setting it again."
+    why: "journal_mode=WAL is written into the database file, so every later connection inherits WAL without setting it again."
   - text: "They open in the default rollback-journal mode, since the pragma is per-connection."
     why: "journal_mode is a property of the file, not the connection; once set to WAL it persists for all later connections."
   - text: "They fail until each one also runs the pragma."
@@ -206,7 +206,7 @@ question: "In WAL mode you see a `-wal` and a `-shm` file beside the database. W
 options:
   - text: "The `-wal` file holds committed frames not yet checkpointed; the `-shm` file is a shared-memory index into the WAL. Both are normal."
     correct: true
-    explain: "WAL mode keeps committed-but-uncheckpointed changes in the -wal file and an index to them in the -shm file; they are normal operation, not a crash."
+    why: "WAL mode keeps committed-but-uncheckpointed changes in the -wal file and an index to them in the -shm file; they are normal operation, not a crash."
   - text: "Leftover temporary files from a crash that should be deleted."
     why: "They are not crash debris; they are how WAL works. Deleting them under a live database would lose committed data."
   - text: "Backups of the database that SQLite writes automatically."
@@ -221,7 +221,7 @@ question: "What is the standard production pairing of journal_mode and synchrono
 options:
   - text: "`journal_mode=WAL` with `synchronous=NORMAL`: fast and durable across a crash, risking at most the last transaction on a power cut."
     correct: true
-    explain: "WAL plus NORMAL is the recommended pairing: durable across application and OS crashes, losing only the most recent transaction if power is cut mid-write."
+    why: "WAL plus NORMAL is the recommended pairing: durable across application and OS crashes, losing only the most recent transaction if power is cut mid-write."
   - text: "WAL with synchronous=OFF, which is fully durable."
     why: "OFF is not durable; it can corrupt the database on power loss. The safe fast pairing is WAL with NORMAL."
   - text: "The rollback journal with synchronous=FULL, the only safe option."
@@ -236,7 +236,7 @@ question: "By default, what happens when a second connection tries to write whil
 options:
   - text: "It fails immediately with SQLITE_BUSY (`database is locked`), because the default busy_timeout is 0."
     correct: true
-    explain: "With busy_timeout at its default of 0, a blocked writer is refused at once; setting a timeout makes it retry internally for that many milliseconds."
+    why: "With busy_timeout at its default of 0, a blocked writer is refused at once; setting a timeout makes it retry internally for that many milliseconds."
   - text: "It waits indefinitely until the lock is free."
     why: "SQLite does not wait forever; with the default timeout of 0 it returns SQLITE_BUSY immediately. A busy_timeout sets a bounded wait."
   - text: "Both writes are merged automatically."
@@ -251,7 +251,7 @@ question: "Two connections both run `BEGIN IMMEDIATE` to write, with no busy_tim
 options:
   - text: "The first takes the write lock and proceeds; the second is refused with `database is locked` until the first commits."
     correct: true
-    explain: "Only one writer holds the lock at a time; BEGIN IMMEDIATE on the second connection is refused immediately when no busy_timeout is set."
+    why: "Only one writer holds the lock at a time; BEGIN IMMEDIATE on the second connection is refused immediately when no busy_timeout is set."
   - text: "Both proceed, because WAL allows two concurrent writers."
     why: "WAL allows concurrent readers with one writer, not two writers; the second BEGIN IMMEDIATE is refused."
   - text: "Both are refused, because BEGIN IMMEDIATE always conflicts with itself."
@@ -266,7 +266,7 @@ question: "In WAL mode, a reader begins a transaction seeing 3 rows; a writer th
 options:
   - text: "Still 3 rows -- the reader holds the snapshot it began with until its transaction ends, then a fresh read sees 4."
     correct: true
-    explain: "A WAL reader sees a stable snapshot from the start of its transaction; the writer's new commit is invisible to it until it ends and reads again."
+    why: "A WAL reader sees a stable snapshot from the start of its transaction; the writer's new commit is invisible to it until it ends and reads again."
   - text: "4 rows immediately, because the commit is global."
     why: "The reader's snapshot is fixed at the start of its transaction; it does not see the new row until that transaction ends."
   - text: "An error, because the writer's commit invalidated the read."
@@ -281,7 +281,7 @@ question: "In the default rollback-journal mode, a reader holds a read lock and 
 options:
   - text: "The writer is blocked and refused (`database is locked`), because a rollback-journal commit needs exclusive access the open reader denies."
     correct: true
-    explain: "Under the rollback journal a writer must take the whole file to commit; an open reader blocks it, which is the limitation WAL removes."
+    why: "Under the rollback journal a writer must take the whole file to commit; an open reader blocks it, which is the limitation WAL removes."
   - text: "The writer commits normally, as in WAL mode."
     why: "Only WAL lets a writer commit alongside a reader; in rollback-journal mode the open reader blocks the writer's commit."
   - text: "The reader is forcibly ended so the writer can commit."
@@ -296,7 +296,7 @@ question: "What does a WAL checkpoint do, and when does it happen on its own?"
 options:
   - text: "It copies the -wal file's committed frames into the main database; it runs automatically every wal_autocheckpoint pages (1000 by default)."
     correct: true
-    explain: "A checkpoint folds committed WAL frames back into the .db file and frees the WAL to be reused; SQLite triggers one automatically at the autocheckpoint threshold."
+    why: "A checkpoint folds committed WAL frames back into the .db file and frees the WAL to be reused; SQLite triggers one automatically at the autocheckpoint threshold."
   - text: "It deletes uncommitted transactions from the WAL."
     why: "A checkpoint moves committed frames into the database; it does not discard transactions. Uncommitted data was never in the WAL to begin with."
   - text: "It must be run by hand or the WAL grows forever."
@@ -311,7 +311,7 @@ question: "Which sentence best states SQLite's concurrency model?"
 options:
   - text: "One writer at a time, with many concurrent readers under WAL; the rollback journal lets a writer exclude readers."
     correct: true
-    explain: "SQLite is a one-writer, many-reader engine: WAL runs readers and the single writer at once, while the rollback journal has a writer exclude readers."
+    why: "SQLite is a one-writer, many-reader engine: WAL runs readers and the single writer at once, while the rollback journal has a writer exclude readers."
   - text: "Many writers and many readers concurrently, like a client/server database."
     why: "SQLite allows only one writer at a time; concurrent many-writer workloads are what a client/server engine like PostgreSQL is for."
   - text: "One connection total; SQLite cannot be used concurrently at all."
@@ -326,7 +326,6 @@ options:
 id: pr-t1
 title: "Journal modes and durability"
 folder: /home/learner/lab/pr-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t1
@@ -416,7 +415,6 @@ checks:
 id: pr-t2
 title: "The busy timeout and the writers"
 folder: /home/learner/lab/pr-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t2
@@ -502,7 +500,6 @@ checks:
 id: pr-t3
 title: "Checkpointing and the model"
 folder: /home/learner/lab/pr-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/pr-t3

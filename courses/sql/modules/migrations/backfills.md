@@ -174,7 +174,7 @@ question: "A single `update users set full_name = name` over a large table carri
 options:
   - text: "It holds a row lock on every updated row until it commits, blocking concurrent writes to those rows, and it leaves one dead row version per row all at once."
     correct: true
-    explain: "Both costs scale with the table: the whole set of rows is locked for the whole statement, and every updated row bloats the table with a dead version until the transaction ends."
+    why: "Both costs scale with the table: the whole set of rows is locked for the whole statement, and every updated row bloats the table with a dead version until the transaction ends."
   - text: "It rewrites the table's file under `AccessExclusiveLock` and rebuilds every index from scratch."
     why: "An `UPDATE` takes a `RowExclusiveLock`, not `AccessExclusiveLock`, and does not rewrite the whole file; the costs are the held row locks and the dead versions."
   - text: "It drops the column's default and disables autovacuum for the duration."
@@ -189,7 +189,7 @@ question: "With the big single `update` still open in its transaction, a concurr
 options:
   - text: "The backfill holds a row lock on row 500 (and every other row), so an ordinary application write to that row cannot proceed while the backfill runs."
     correct: true
-    explain: "`55P03` is `LockNotAvailable`: the writer waited for the lock the backfill holds and gave up at the timeout. A whole-table backfill blocks the application's writes for its whole duration."
+    why: "`55P03` is `LockNotAvailable`: the writer waited for the lock the backfill holds and gave up at the timeout. A whole-table backfill blocks the application's writes for its whole duration."
   - text: "Row 500 does not exist, so the write had nothing to lock."
     why: "Row 500 exists; the write fails because the backfill holds its lock, not because it is missing. `55P03` is a lock timeout, not a missing row."
   - text: "`lock_timeout` aborted the backfill, freeing the row for the writer."
@@ -204,7 +204,7 @@ question: "In the batched backfill, why does each batch commit before the next o
 options:
   - text: "Committing releases that batch's row locks at once, so the application's writes to those rows and every other row can proceed between batches."
     correct: true
-    explain: "The commit is the point of batching: locks are held only for the short life of one batch, and released in between, so the backfill never holds the table shut."
+    why: "The commit is the point of batching: locks are held only for the short life of one batch, and released in between, so the backfill never holds the table shut."
   - text: "Committing is required because `UPDATE` cannot run inside a transaction block."
     why: "`UPDATE` runs inside transactions fine. The commit matters because it releases the locks, not because the statement forbids a transaction."
   - text: "Each batch must commit so the next batch can see the rows the previous one changed."
@@ -219,7 +219,7 @@ question: "Each batch selects its rows with `where full_name is null and id > :l
 options:
   - text: "`OFFSET` still reads and discards every row before the offset, so late batches reread most of the table; the cursor reads only the rows it will touch."
     correct: true
-    explain: "Keyset pagination keeps each batch's cost constant by seeking past finished rows on the index; `OFFSET` degrades to rereading the whole prefix, which is quadratic over the job."
+    why: "Keyset pagination keeps each batch's cost constant by seeking past finished rows on the index; `OFFSET` degrades to rereading the whole prefix, which is quadratic over the job."
   - text: "`OFFSET` is not allowed in an `UPDATE` subquery, so the cursor is the only option."
     why: "`OFFSET` is allowed; the cursor is preferred because `OFFSET` rereads the skipped rows every batch, not because it is forbidden."
   - text: "The cursor locks fewer rows per batch than `OFFSET` would."
@@ -234,7 +234,7 @@ question: "Every batch carries the predicate `full_name is null`. Running the wh
 options:
   - text: "It is idempotent and safe to re-run: it only ever touches rows that still need a value, so it never overwrites a correct value or fights the dual-write."
     correct: true
-    explain: "The predicate scopes the work to the unfinished rows, so a re-run is cheap, a row the application has since set is left alone, and the backfill coexists with the dual-write."
+    why: "The predicate scopes the work to the unfinished rows, so a re-run is cheap, a row the application has since set is left alone, and the backfill coexists with the dual-write."
   - text: "It guarantees the backfill runs in a single transaction."
     why: "The predicate is about which rows are touched, not about transaction boundaries; the backfill still runs in many batched transactions."
   - text: "It makes the second run faster only because the table cache is warm."
@@ -249,7 +249,7 @@ question: "Why does a batched backfill keep the table's dead row versions bounde
 options:
   - text: "A batch's dead rows become reclaimable by `VACUUM` as soon as it commits, so autovacuum cleans up between batches; the single statement's dead rows are not reclaimable until it ends."
     correct: true
-    explain: "Reclaimability follows commit: batching gives autovacuum repeated openings to reclaim each batch, so dead rows stay near one batch's worth; the single statement holds them all to the end."
+    why: "Reclaimability follows commit: batching gives autovacuum repeated openings to reclaim each batch, so dead rows stay near one batch's worth; the single statement holds them all to the end."
   - text: "A batched backfill updates each row in place, creating no dead versions at all."
     why: "Every `UPDATE` creates a dead version, batched or not. The difference is that batching lets autovacuum reclaim them promptly, keeping the total bounded."
   - text: "Batches use `UPDATE` while the single statement uses `DELETE` plus `INSERT`, which bloats more."
@@ -264,7 +264,7 @@ question: "While a batch's transaction is open it holds a `RowExclusiveLock` on 
 options:
   - text: "Both the batch and the single statement take the same lock; what differs is duration, and a batched backfill is short lock-and-release cycles the application's writes slot between."
     correct: true
-    explain: "The lock mode is identical; the batched job holds it briefly and repeatedly, while the single statement holds it from the first row to the last. Duration, not lock strength, is the whole difference."
+    why: "The lock mode is identical; the batched job holds it briefly and repeatedly, while the single statement holds it from the first row to the last. Duration, not lock strength, is the whole difference."
   - text: "The batch takes a weaker lock than the single statement, which is why it does not block writers."
     why: "Both take `RowExclusiveLock`. The batch does not block the application because it releases that lock quickly, not because the lock is weaker."
   - text: "`RowExclusiveLock` blocks all reads, so even batching cannot run alongside the application."
@@ -279,7 +279,7 @@ question: "A backfill stops after two batches with six hundred rows left, and re
 options:
   - text: "The work remaining is defined by `full_name is null`, so a restart finds exactly the rows still to do, and each committed batch means at most the in-flight batch is ever lost."
     correct: true
-    explain: "Because progress lives in the data, not in a counter, the restart cannot drift out of step; the predicate names the leftover rows and the cursor walks them to the end."
+    why: "Because progress lives in the data, not in a counter, the restart cannot drift out of step; the predicate names the leftover rows and the cursor walks them to the end."
   - text: "The backfill writes its cursor position to a progress table after every row."
     why: "No progress table is needed; the resume point is the `full_name is null` predicate itself. That is the point, state in the data, not in a saved counter."
   - text: "PostgreSQL automatically resumes an interrupted `UPDATE` from where it stopped."
@@ -294,7 +294,7 @@ question: "The backfill can set `full_name` by joining each user to a `titles` t
 options:
   - text: "Not at all: the join runs inside each batch's `update` over that batch's rows, so bounded batches, a cursor, the predicate, and a commit between still apply."
     correct: true
-    explain: "Backfilling is defined by how the work is paced, not by how the value is produced; a more complex value is just a more complex `update` inside the same batching loop."
+    why: "Backfilling is defined by how the work is paced, not by how the value is produced; a more complex value is just a more complex `update` inside the same batching loop."
   - text: "A joined value forces the whole backfill into one statement, because a join cannot be batched."
     why: "A join batches exactly like a copy; each batch's `update` joins only its few hundred rows. Nothing about the join requires a single statement."
   - text: "A computed value must be materialized into a temporary table first, bypassing the batch loop."
@@ -315,7 +315,6 @@ The predicate `full_name is null` does more than find unfinished rows: it makes 
 id: bf-t1
 title: "The naive backfill and what it blocks"
 folder: /home/learner/lab/bf-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/bf-t1
@@ -410,7 +409,6 @@ checks:
 id: bf-t2
 title: "Walking the key, and touching only what needs it"
 folder: /home/learner/lab/bf-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/bf-t2
@@ -505,7 +503,6 @@ checks:
 id: bf-t3
 title: "Dead rows, locks, and the rule"
 folder: /home/learner/lab/bf-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/bf-t3

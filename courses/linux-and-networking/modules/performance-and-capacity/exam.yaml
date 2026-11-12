@@ -1,0 +1,472 @@
+id: performance-and-capacity-exam
+title: "[[performance-and-capacity]] exam: Performance and capacity"
+intro: |
+  The practical part asks you to read a saved set of pressure files and `vmstat` lines, work out from an `iostat` report which disk is in trouble, and predict from a series of readings when a disk fills.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-use
+    question: 'What are the three questions of the USE method?'
+    options:
+      - 'Users, services, events'
+      - text: 'Utilisation, saturation, errors'
+        correct: true
+      - 'Uptime, swap, entropy'
+      - 'Usage, speed, efficiency'
+    explain: 'Ask all three for CPU, memory, disk and network. Saturation is usually what people feel.'
+  - id: e-load-order
+    question: 'What do the three numbers of the load average cover?'
+    options:
+      - 'User, system and idle time'
+      - text: 'The last 1, 5 and 15 minutes'
+        correct: true
+      - 'The last 15, 5 and 1 minutes'
+      - 'CPU, memory and disk'
+    explain: 'Left to right is recent to old, so a high left and low right means it just got busy.'
+  - id: e-load-judge
+    question: 'A machine has a load of 6, and `nproc --all` says 64. What do you conclude?'
+    options:
+      - text: 'It has plenty of room: about a tenth of it is in use'
+        correct: true
+      - 'It is overloaded, as anything above 1 is too much'
+      - 'Six CPUs have failed'
+      - 'Nothing, unless it has swap'
+    explain: 'Load counts tasks, and each CPU runs one at a time.'
+  - id: e-load-d
+    question: 'What does Linux count in its load average that most other Unix systems do not?'
+    options:
+      - 'Zombies'
+      - 'Stopped jobs'
+      - text: 'Tasks in uninterruptible sleep, the `D` state'
+        correct: true
+      - 'Kernel threads that are idle'
+    explain: 'That is why a load can be high with idle CPUs, usually because of a disk or NFS.'
+  - id: e-psi-some
+    question: 'What does `some avg10=40.00` in `/proc/pressure/io` mean?'
+    options:
+      - '40 tasks are waiting on disks'
+      - 'The disk is 40% busy'
+      - text: 'For 40% of the last ten seconds, at least one task was stalled waiting for I/O'
+        correct: true
+      - 'I/O took 40 ms on average'
+    explain: 'They are shares of time. `full` means every task with work was stalled.'
+  - id: e-psi-full
+    question: '`full avg10=55.00` in `/proc/pressure/memory` says what?'
+    options:
+      - 'Memory is 55% full'
+      - text: 'For 55% of the last ten seconds, every task with work to do was stalled on memory, so the machine got nothing done'
+        correct: true
+      - 'Swap is 55% full'
+      - '55% of processes are stopped'
+    explain: 'That is thrashing, and it is worse than any `some` reading.'
+  - id: e-cgroup-pressure
+    question: 'How do you tell "this one service is at its memory limit" from "the machine is short of memory"?'
+    options:
+      - 'Reboot and compare'
+      - text: 'Read `memory.pressure` in the service''s own cgroup folder, and compare it with `/proc/pressure/memory`'
+        correct: true
+      - 'Read `/etc/fstab`'
+      - '`uptime`'
+    explain: 'Each cgroup has its own pressure files, covering only its own processes.'
+  - id: e-wa
+    question: 'What is `wa` in `top`?'
+    options:
+      - 'Time programs waited for a CPU'
+      - text: 'Time a CPU was idle with at least one disk request outstanding'
+        correct: true
+      - 'A measure of how slow the disk is'
+      - 'Waiting for the network'
+    explain: 'It is a kind of idle time, so busy CPUs hide it. Use it as a hint to read `iostat`.'
+  - id: e-steal
+    question: 'What does a steady `st` of 25% mean?'
+    options:
+      - text: 'This virtual machine wanted to run 25% of the time while the host gave the real CPU to something else'
+        correct: true
+      - 'A program is taking memory from others'
+      - 'The kernel is using 25% of the CPU'
+      - 'A disk is losing data'
+    explain: 'Nothing in the guest can fix it. The host is oversold.'
+  - id: e-sy
+    question: 'A program shows `%usr` 8 and `%system` 90. What is it probably doing?'
+    options:
+      - 'Doing heavy arithmetic'
+      - text: 'Making huge numbers of system calls, which `strace -c` would count'
+        correct: true
+      - 'Waiting on a slow disk'
+      - 'Sitting idle'
+    explain: '`dd bs=1` does this without touching a disk. Waiting does not use CPU at all.'
+  - id: e-r
+    question: 'In `vmstat`, what does `r` above the number of CPUs mean?'
+    options:
+      - 'Memory is short'
+      - 'Too many disk reads'
+      - text: 'Tasks are queueing for CPUs'
+        correct: true
+      - 'Nothing, since `r` counts files read'
+    explain: '`r` is running plus runnable. It is a direct reading of CPU saturation.'
+  - id: e-quota
+    question: 'A container has a CPU quota. Six busy programs run in it while `top` shows 50% idle. Why?'
+    options:
+      - text: 'The group used its allowance for this period, so its tasks wait while the other CPUs sit idle, which `nr_throttled` in `cpu.stat` counts'
+        correct: true
+      - '`top` is wrong inside a container'
+      - 'The programs have a high nice value'
+      - 'They are blocked on a disk'
+    explain: 'A quota limits time, not which CPUs. `nproc` does not know about it.'
+  - id: e-one-core
+    question: 'On a 40-CPU machine, one program is at its limit, while the summary shows 2.5% in use. What shows this?'
+    options:
+      - '`free -h`'
+      - text: '`mpstat -P ALL 1`'
+        correct: true
+      - '`vmstat 1`'
+      - '`iostat`'
+    explain: 'One CPU in 40 is 2.5%. Only a per-CPU view shows that it is pegged.'
+  - id: e-available
+    question: '`free -h` shows `free` 300Mi and `available` 40Gi of 64Gi. What does that say?'
+    options:
+      - 'The machine is out of memory'
+      - text: 'The machine is fine: most of it is cache that can be handed back at once'
+        correct: true
+      - 'Swap must be full'
+      - 'A program has leaked 24 GiB'
+    explain: 'Read `available`. Memory that holds nothing is memory wasted.'
+  - id: e-swap-reading
+    question: 'Which is a sign of a machine really short of memory?'
+    options:
+      - 'Some swap is in use'
+      - text: 'Both `si` and `so` in `vmstat` are steadily nonzero'
+        correct: true
+      - '`buff/cache` is large'
+      - '`free` is small'
+    explain: 'Idle pages in swap are fine. Pages moving both ways means thrashing.'
+  - id: e-137
+    question: 'A program ended with `Killed`, status 137. What is the likely cause, and where do you look?'
+    options:
+      - text: 'The OOM killer sent `SIGKILL`, so look for `Out of memory: Killed process` in `journalctl -k`'
+        correct: true
+      - 'It crashed with a bad pointer, so look for a core file'
+      - 'A user pressed Ctrl-C, so look in the shell history'
+      - 'It ran out of disk, so look at `df`'
+    explain: '137 is 128 plus 9, and `SIGKILL` cannot be caught, so the program logs nothing.'
+  - id: e-oom-adj
+    question: 'Which unit setting stops a service being chosen by the OOM killer?'
+    options:
+      - '`Nice=-20`'
+      - text: '`OOMScoreAdjust=-1000`'
+        correct: true
+      - '`MemoryMax=infinity`'
+      - '`Restart=always`'
+    explain: 'It moves the score that decides the victim. -1000 means never.'
+  - id: e-anon
+    question: 'What can the kernel do with anonymous memory when it needs room?'
+    options:
+      - 'Drop it, and read it again from the program file'
+      - text: 'Only write it to swap, since it has no file behind it'
+        correct: true
+      - 'Compress it into `/tmp`'
+      - 'Move it to the page cache'
+    explain: 'With no swap, it cannot be freed at all, short of the program ending.'
+  - id: e-await-queue
+    question: '`iostat -x` shows `r_await` of 900 and `aqu-sz` of 1.1. What does this suggest?'
+    options:
+      - 'The disk is overloaded by a long queue'
+      - text: 'Each request is slow with little queued, so the device may be failing'
+        correct: true
+      - 'All is fine'
+      - 'Only memory is short'
+    explain: 'High `await` with a short queue is time inside the device. Check for `I/O error` in the log.'
+  - id: e-util
+    question: 'Why can `%util` of 100 be harmless on an SSD?'
+    options:
+      - 'SSDs do not report it'
+      - text: 'It only says something was outstanding, and an SSD handles many requests at once, so it may have far more to give'
+        correct: true
+      - 'SSDs have no queue'
+      - 'It always reads 100 on an SSD'
+    explain: 'Trust `await` and `aqu-sz`. `%util` means full only on a device that does one thing at a time.'
+  - id: e-kill-d
+    question: 'Why can `kill -9` fail to end a process in the `D` state?'
+    options:
+      - 'The process caught the signal'
+      - text: 'The signal waits until the kernel call it is in returns, and that call may be stuck on a dead device'
+        correct: true
+      - 'Only root can send it'
+      - 'It is a zombie already'
+    explain: 'Look at what it is waiting on: `wchan`, then the kernel log.'
+  - id: e-direct
+    question: 'What does `--direct=1` do for `fio`?'
+    options:
+      - text: 'It skips the page cache, so the result measures the disk rather than memory'
+        correct: true
+      - 'It writes to the raw device'
+      - 'It runs one job at a time'
+      - 'It makes the job run as root'
+    explain: 'Without it, a read may come from memory, and a write may stop at memory.'
+  - id: e-sar-on
+    question: 'What writes the files that `sar` reads?'
+    options:
+      - '`sar` itself, each time it runs'
+      - text: 'A timer runs `sa1`, which runs `sadc`, every ten minutes once `sysstat` is on'
+        correct: true
+      - '`journald`'
+      - 'The kernel, into `/proc`'
+    explain: 'Installing the package does not start it. `systemctl enable --now sysstat` does.'
+  - id: e-sar-process
+    question: 'What does `sar` not record?'
+    options:
+      - 'Network errors'
+      - 'Per-disk latency'
+      - text: 'Which program used the resource'
+        correct: true
+      - 'Swap activity'
+    explain: 'It keeps machine totals. Look in the logs, or keep `pidstat` output too.'
+  - id: e-self-children
+    question: 'In `perf report`, what does `--no-children` show?'
+    options:
+      - text: 'Time spent in each function itself, not in what it called'
+        correct: true
+      - 'Only functions with no parents'
+      - 'Only the main thread'
+      - 'Time in the kernel only'
+    explain: 'With children, `main` is near 100%. Self time says who did the work.'
+  - id: e-flame-width
+    question: 'What does width mean in a flame graph?'
+    options:
+      - 'How long the function ran, once'
+      - 'How deep the calls go'
+      - text: 'The share of samples that included that function'
+        correct: true
+      - 'When it ran in the program'
+    explain: 'Left to right is alphabetical, and height is depth. Width is cost.'
+  - id: e-bpf-why
+    question: 'What makes BPF tracing so much cheaper than `strace`?'
+    options:
+      - text: 'A small program runs in the kernel at each event, with no switch to another process'
+        correct: true
+      - 'It skips most events'
+      - 'It runs only on idle CPUs'
+      - 'It writes nothing at all'
+    explain: 'Each call under `strace` stops the program and switches twice.'
+  - id: e-predict
+    question: 'A disk fills at 5 GB a week with 60 GB to your limit, and a new one takes 4 weeks to arrive. When must you order?'
+    options:
+      - '12 weeks from now'
+      - text: 'Within 8 weeks: 12 weeks to the limit, less 4 for delivery'
+        correct: true
+      - 'In 4 weeks'
+      - 'At the limit'
+    explain: 'The date that matters is when the fix has to start.'
+  - id: e-c-uptime
+    kind: command
+    question: 'Print the current time, how long the machine has been up, and the load average, on one line.'
+    accept:
+      - 'uptime'
+    pattern: '^uptime$'
+    explain: '`w` prints this line too, followed by who is logged in.'
+  - id: e-c-psi
+    kind: command
+    question: 'Print the whole machine''s memory pressure, from its file in `/proc`.'
+    accept:
+      - 'cat /proc/pressure/memory'
+    pattern: '^cat /proc/pressure/memory$'
+    explain: 'The same folder has `cpu` and `io`.'
+  - id: e-c-mpstat
+    kind: command
+    question: 'Show each CPU''s time separately with `mpstat`, one report over one second.'
+    accept:
+      - 'mpstat -P ALL 1 1'
+    pattern: '^mpstat -P (ALL|all) 1 1$'
+    explain: '`-P ALL` asks for every CPU, then the interval and the count.'
+  - id: e-c-vmstat
+    kind: command
+    question: 'Print five lines from `vmstat`, one second apart.'
+    accept:
+      - 'vmstat 1 5'
+    pattern: '^vmstat 1 5$'
+    explain: 'The first line is an average since boot.'
+  - id: e-c-nice
+    kind: command
+    question: 'Run `./batch` with a nice value of 15.'
+    accept:
+      - 'nice -n 15 ./batch'
+    pattern: '^nice (-n ?15|-15|--adjustment=15) \./batch$'
+    explain: 'Higher gives way more. It only matters when something else wants the CPU.'
+  - id: e-c-free
+    kind: command
+    question: 'Show memory and swap in readable units.'
+    accept:
+      - 'free -h'
+    pattern: '^free (-h|--human)$'
+    explain: 'Read the `available` column.'
+  - id: e-c-swapon
+    kind: command
+    question: 'Start using the swap file `/swapfile`, which `mkswap` has already prepared.'
+    accept:
+      - 'swapon /swapfile'
+      - 'sudo swapon /swapfile'
+    pattern: '^(sudo )?swapon /swapfile$'
+    explain: '`swapoff` takes it away, and `/etc/fstab` makes it last.'
+  - id: e-c-iostat
+    kind: command
+    question: 'Show extended disk statistics every 2 seconds, skipping disks that did nothing.'
+    accept:
+      - 'iostat -xz 2'
+    pattern: '^iostat (-xz|-zx|-x -z|-z -x) 2$'
+    explain: 'The first report covers the time since boot, and `-y` skips it.'
+  - id: e-c-pidstat
+    kind: command
+    question: 'Show each process''s disk I/O with `pidstat`, every 2 seconds.'
+    accept:
+      - 'pidstat -d 2'
+      - 'sudo pidstat -d 2'
+    pattern: '^(sudo )?pidstat -d 2$'
+    explain: 'Use root to see other users'' programs.'
+  - id: e-c-sar-file
+    kind: command
+    question: 'Show CPU use from the `sar` file `/var/log/sysstat/sa12`, between 02:00 and 03:00.'
+    accept:
+      - 'sar -u -f /var/log/sysstat/sa12 -s 02:00:00 -e 03:00:00'
+    pattern: '^sar( -u)? -f /var/log/sysstat/sa12 -s 02:00:00 -e 03:00:00$'
+    explain: '`-f` chooses the day, and `-s` and `-e` the window.'
+  - id: e-c-perf
+    kind: command
+    question: 'Sample `./app` at 99 Hz, recording call stacks, with `perf`.'
+    accept:
+      - 'perf record -F 99 -g ./app'
+      - 'perf record -F 99 -g -- ./app'
+      - 'sudo perf record -F 99 -g -- ./app'
+    pattern: '^(sudo )?perf record (-F 99 -g|-g -F 99)( --)? \./app$'
+    explain: '`-g` records the stack, and 99 avoids falling into step with a 100 Hz timer.'
+  - id: e-c-bpf
+    kind: command
+    question: 'List `bpftrace` probes whose names start `tracepoint:syscalls:sys_enter_open`.'
+    accept:
+      - "bpftrace -l 'tracepoint:syscalls:sys_enter_open*'"
+      - "sudo bpftrace -l 'tracepoint:syscalls:sys_enter_open*'"
+    pattern: '^(sudo )?bpftrace -l [''"]?tracepoint:syscalls:sys_enter_open\*[''"]?$'
+    explain: '`-lv` shows a tracepoint''s arguments too.'
+
+practical:
+  tasks:
+    - id: p-trouble
+      title: 'What the machine is short of'
+      goal: |
+        `/home/learner/lab/exam-trouble/` holds saved readings from one slow machine: `psi-cpu`, `psi-memory`, `psi-io`, and `vmstat.txt`. Write these in the same folder:
+
+        - `some.txt`: the name of the resource whose `some avg60` is highest, `cpu`, `memory` or `io`.
+        - `full.txt`: its `full avg60` value, as the file writes it.
+        - `resource.txt`: the single word `memory`, `disk` or `cpu`, for what's really short, going by `vmstat.txt`.
+      hints:
+        - '`grep some psi-*` gives the three lines to compare.'
+        - 'Look at `si` and `so` in `vmstat.txt`.'
+      folder: /home/learner/lab/exam-trouble
+      setup: |
+        [ -d /home/learner/lab/exam-trouble ] || {
+          mkdir -p /home/learner/lab/exam-trouble
+          cd /home/learner/lab/exam-trouble
+          printf '%s\n' 'some avg10=7.11 avg60=6.40 avg300=6.02 total=4120331' 'full avg10=0.00 avg60=0.00 avg300=0.00 total=0' > psi-cpu
+          printf '%s\n' 'some avg10=71.02 avg60=64.88 avg300=40.18 total=81204411' 'full avg10=52.12 avg60=47.31 avg300=22.40 total=60120844' > psi-memory
+          printf '%s\n' 'some avg10=60.33 avg60=52.10 avg300=31.77 total=70201340' 'full avg10=31.02 avg60=26.50 avg300=11.20 total=31204812' > psi-io
+          printf '%s\n' 'procs -----------memory---------- ---swap-- -----io---- -system-- -------cpu-------' ' r  b   swpd   free   buff  cache   si   so    bi    bo   in   cs us sy id wa st gu' ' 2  9 3812044  48120    812  61204 9120 11044  9400 11200 4100 6200  9 14 31 46  0  0' ' 3 11 3944120  51004    790  60012 8840 12120  9100 12300 4300 6500  8 15 28 49  0  0' > vmstat.txt
+        }
+      checks:
+        - name: the highest some
+          run: cat /home/learner/lab/exam-trouble/some.txt 2>&1
+          expect: |
+            memory
+        - name: its full value
+          run: cat /home/learner/lab/exam-trouble/full.txt 2>&1
+          expect: |
+            47.31
+        - name: what is short
+          run: cat /home/learner/lab/exam-trouble/resource.txt 2>&1
+          expect: |
+            memory
+      solution: |
+        cd ~/lab/exam-trouble
+        echo memory > some.txt
+        echo 47.31 > full.txt
+        echo memory > resource.txt
+    - id: p-disks
+      title: 'Find the disk in trouble'
+      goal: |
+        `/home/learner/lab/exam-disks/iostat.txt` is a saved `iostat -x`. Write these in the same folder:
+
+        - `busiest.txt`: the name of the device with the highest `wkB/s`.
+        - `queueing.txt`: the name of the device with the longest queue.
+        - `failing.txt`: the name of the device whose requests are slow with almost nothing queued.
+        - `count.txt`: the number of devices in the file.
+
+        Use text tools, as the numbers are small enough to read, and big enough that a mistake shows.
+      hints:
+        - '`sort -k5 -rn` sorts on `wkB/s`, once the header is gone with `sed 1d`.'
+        - 'Look at `aqu-sz`, then `r_await`.'
+      folder: /home/learner/lab/exam-disks
+      setup: |
+        [ -d /home/learner/lab/exam-disks ] || {
+          mkdir -p /home/learner/lab/exam-disks
+          cd /home/learner/lab/exam-disks
+          printf '%s\n' 'Device     r/s     w/s   rkB/s    wkB/s  r_await  w_await  aqu-sz  %util' 'nvme0n1 9120.0  8110.0 72960.0 512000.0     0.14     0.11    2.10  100.00' 'sda      410.0   290.0 32800.0  23200.0    88.40   120.20   48.10   99.80' 'sdb        4.0     1.0    32.0      8.0   740.00   910.00    1.05   71.00' 'sdc        0.4     0.2     3.2      1.6     0.61     0.40    0.00    0.03' > iostat.txt
+        }
+      checks:
+        - name: the busiest
+          run: cat /home/learner/lab/exam-disks/busiest.txt 2>&1
+          expect: |
+            nvme0n1
+        - name: the longest queue
+          run: cat /home/learner/lab/exam-disks/queueing.txt 2>&1
+          expect: |
+            sda
+        - name: the failing one
+          run: cat /home/learner/lab/exam-disks/failing.txt 2>&1
+          expect: |
+            sdb
+        - name: how many
+          run: cat /home/learner/lab/exam-disks/count.txt 2>&1
+          expect: |
+            4
+      solution: |
+        cd ~/lab/exam-disks
+        sed 1d iostat.txt | sort -k5 -rn | head -n 1 | cut -d' ' -f1 > busiest.txt
+        sed 1d iostat.txt | sort -k8 -rn | head -n 1 | cut -d' ' -f1 > queueing.txt
+        echo sdb > failing.txt
+        sed 1d iostat.txt | wc -l > count.txt
+    - id: p-forecast
+      title: 'When does it fill?'
+      goal: |
+        `/home/learner/lab/exam-forecast/usage.csv` holds `day,used_gb`, with a header. Write these in the same folder:
+
+        - `slope.txt`: the least squares slope, in GB per day, with two digits after the point.
+        - `days.txt`: how many days after the last reading the line reaches 800 GB, with one digit after the point.
+        - `date.txt`: the date of that day, rounded up to a whole day, as `YYYY-MM-DD`, given that the last reading was on 2026-05-20.
+      hints:
+        - 'The sums are `n`, `sx`, `sy`, `sxx`, `sxy`, and `slope = (n * sxy - sx * sy) / (n * sxx - sx * sx)`.'
+        - '`date -d "2026-05-20 + 12 days" +%F` does the sum.'
+      folder: /home/learner/lab/exam-forecast
+      setup: |
+        [ -d /home/learner/lab/exam-forecast ] || {
+          mkdir -p /home/learner/lab/exam-forecast
+          cd /home/learner/lab/exam-forecast
+          printf '%s\n' day,used_gb 1,500 2,510 3,520 4,530 5,540 6,550 > usage.csv
+        }
+      checks:
+        - name: the slope
+          run: cat /home/learner/lab/exam-forecast/slope.txt 2>&1
+          expect: |
+            10.00
+        - name: the days
+          run: cat /home/learner/lab/exam-forecast/days.txt 2>&1
+          expect: |
+            25.0
+        - name: the date
+          run: cat /home/learner/lab/exam-forecast/date.txt 2>&1
+          expect: |
+            2026-06-14
+      solution: |
+        cd ~/lab/exam-forecast
+        awk -F, 'NR > 1 { n++; sx += $1; sy += $2; sxx += $1 * $1; sxy += $1 * $2 } END { printf "%.2f\n", (n * sxy - sx * sy) / (n * sxx - sx * sx) }' usage.csv > slope.txt
+        awk -F, 'NR > 1 { n++; sx += $1; sy += $2; sxx += $1 * $1; sxy += $1 * $2; l = $1 } END { m = (n * sxy - sx * sy) / (n * sxx - sx * sx); c = (sy - m * sx) / n; printf "%.1f\n", (800 - c) / m - l }' usage.csv > days.txt
+        date -d '2026-05-20 + 25 days' +%F > date.txt

@@ -521,7 +521,7 @@ question: What is a sampling method, in catalogue terms?
 options:
   - text: One function that takes internal and returns tsm_handler, with no catalogue row of its own
     correct: true
-    explain: That is why registering a second name for a built-in handler is one create function, and dropping the function removes the method.
+    why: That is why registering a second name for a built-in handler is one create function, and dropping the function removes the method.
   - text: A row in pg_am with a handler column, like an index method
     why: Table and index methods are pg_am rows; sampling methods are not in pg_am at all.
   - text: An extension that must be created before the clause works
@@ -535,7 +535,7 @@ question: Why were the three SYSTEM samples 10547, 11304 and 7721 while the thre
 options:
   - text: SYSTEM flips a coin per page and takes every row on the pages it keeps, so the error is the error of a few hundred flips
     correct: true
-    explain: BERNOULLI flips per row, so a hundred thousand flips average out - at the price of visiting every row.
+    why: BERNOULLI flips per row, so a hundred thousand flips average out - at the price of visiting every row.
   - text: SYSTEM ignores the percentage and samples a fixed number of pages
     why: It uses the percentage; it applies it to pages rather than rows.
   - text: BERNOULLI reads the statistics first and corrects its count
@@ -549,7 +549,7 @@ question: At one per cent, SYSTEM returned 813 rows from 5 pages and BERNOULLI 1
 options:
   - text: SYSTEM reads only the pages it keeps, while BERNOULLI must read the whole table to flip for every row
     correct: true
-    explain: It is also why the plan costs 356 for one and 736 for the other.
+    why: It is also why the plan costs 356 for one and 736 for the other.
   - text: BERNOULLI returned more rows because it sampled a larger fraction
     why: Both asked for one per cent; the row counts differ by noise, not by fraction.
   - text: SYSTEM compresses the pages it reads
@@ -563,7 +563,7 @@ question: What does REPEATABLE do, and how does a plan show its absence?
 options:
   - text: It fixes the seed, so the same statement gives the same sample; without it the Sampling line has no seed on it
     correct: true
-    explain: A plan that prints only the percentage is the server saying the result will differ next time.
+    why: A plan that prints only the percentage is the server saying the result will differ next time.
   - text: It makes the sample a stable snapshot that survives updates to the table
     why: A changed table changes the sample even with the same seed.
   - text: It makes the server cache the sampled rows for later statements
@@ -577,7 +577,7 @@ question: Fifty per cent of a five-row table gave 5, 0 and 5 rows under SYSTEM. 
 options:
   - text: The five rows are on one page, and SYSTEM's unit is the page, so it is one coin flip for all of them
     correct: true
-    explain: BERNOULLI on the same table gave three, four and three, which is why small tables are sampled with BERNOULLI or not at all.
+    why: BERNOULLI on the same table gave three, four and three, which is why small tables are sampled with BERNOULLI or not at all.
   - text: The seeds happened to be unlucky and a fourth would have given two or three
     why: No seed can split one page, since SYSTEM takes all of its rows or none.
   - text: SYSTEM needs statistics and the table had not been analyzed
@@ -591,7 +591,7 @@ question: A ten per cent sample with a condition on it returned 101 rows where t
 options:
   - text: The sample was taken first and the condition was applied to what came back, as a filter above the Sample Scan
     correct: true
-    explain: There is no way to sample ten per cent of the matching rows with this clause, because the method is given pages and rows, not a predicate.
+    why: There is no way to sample ten per cent of the matching rows with this clause, because the method is given pages and rows, not a predicate.
   - text: The condition was pushed into the sampling method, which skipped non-matching pages
     why: The plan shows the condition as a Filter above the node, not inside it.
   - text: The sample was taken from an index on that column
@@ -605,7 +605,7 @@ question: What are the two things tsm_system_rows does differently from the buil
 options:
   - text: Its argument is a row count rather than a percentage, and it refuses REPEATABLE
     correct: true
-    explain: Asked for a hundred rows it gives a hundred; asked for more rows than the table has it gives the whole table.
+    why: Asked for a hundred rows it gives a hundred; asked for more rows than the table has it gives the whole table.
   - text: It samples rows individually, like bernoulli, and accepts a seed
     why: It reads pages the way system does, and it has no seed at all.
   - text: It is a catalogue row rather than a function
@@ -619,7 +619,7 @@ question: How large a sample does ANALYZE take, and with which method?
 options:
   - text: 300 times the statistics target - 30000 rows by default - with its own algorithm, not with system or bernoulli
     correct: true
-    explain: The sample size does not grow with the table, which is why statistics cost the same to collect on ten million rows as on a hundred thousand.
+    why: The sample size does not grow with the table, which is why statistics cost the same to collect on ten million rows as on a hundred thousand.
   - text: Ten per cent of the table through system
     why: ANALYZE does not use the TABLESAMPLE methods, and its sample is a fixed number of rows.
   - text: Every row, which is why it needs a full scan
@@ -633,7 +633,7 @@ question: In MySQL, TABLESAMPLE SYSTEM (10) on an InnoDB table was not a syntax 
 options:
   - text: The clause is in the grammar but implemented only by that server's analytics engine, so an ordinary table has no engine to run it
     correct: true
-    explain: The error named the missing secondary engine, which is the honest version of a parsed clause with nothing behind it.
+    why: The error named the missing secondary engine, which is the honest version of a parsed clause with nothing behind it.
   - text: The table had not been analyzed, so the percentage could not be applied
     why: The table was analyzed in the same statement batch; the refusal is about the engine.
   - text: SYSTEM is spelled differently in that engine
@@ -668,7 +668,6 @@ options:
 id: p-tsm-the-two-methods-the-server-ships
 title: "The two methods the server ships"
 folder: /home/learner/lab/tsm-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tsm-t1
   cd /home/learner/lab/tsm-t1
@@ -755,7 +754,6 @@ checks:
 id: p-tsm-what-the-clause-refuses
 title: "What the clause refuses, and two methods from an extension"
 folder: /home/learner/lab/tsm-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tsm-t2
   cd /home/learner/lab/tsm-t2
@@ -859,7 +857,6 @@ checks:
 id: p-tsm-what-else-samples-and-the-other-engines
 title: "What else samples, what ANALYZE samples, and the other engines"
 folder: /home/learner/lab/tsm-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tsm-t3
   cd /home/learner/lab/tsm-t3

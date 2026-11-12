@@ -553,62 +553,46 @@ solution: |
 id: policy-why-local-config-ignored
 question: "`url.<base>.insteadOf` is set in a superproject's own `.git/config`. Why do its submodule clones still use the unrewritten URLs?"
 options:
-  - id: a
-    text: "The setting only applies to `git clone`, not to `git submodule update`."
-  - id: b
-    text: "Git will not let the repository it is acting on redirect where its submodule clones go; the setting is honoured from the user's global config or the command line instead."
+  - text: "The setting only applies to `git clone`, not to `git submodule update`."
+  - text: "Git will not let the repository it is acting on redirect where its submodule clones go; the setting is honoured from the user's global config or the command line instead."
     correct: true
-  - id: c
-    text: "The replacement path must be absolute, and a local config cannot hold an absolute path."
-  - id: d
-    text: "Submodule URLs are read from `.gitmodules`, which rewriting never touches."
-explanation: "Cloning a submodule means following instructions from the repository. If that repository could also rewrite the destination, it could send the clone anywhere. The same rule governs `protocol.file.allow`: the operator may set it, the project may not."
+  - text: "The replacement path must be absolute, and a local config cannot hold an absolute path."
+  - text: "Submodule URLs are read from `.gitmodules`, which rewriting never touches."
+explain: "Cloning a submodule means following instructions from the repository. If that repository could also rewrite the destination, it could send the clone anywhere. The same rule governs `protocol.file.allow`: the operator may set it, the project may not."
 ```
 
 ```quiz
 id: policy-mirror-behind
 question: "A build reports that it fetched in a submodule path but the result did not contain the pinned commit, and direct fetching of that commit failed. What is wrong?"
 options:
-  - id: a
-    text: "The submodule URL is wrong, so the fetch reached the wrong repository."
-  - id: b
-    text: "The remote answered, but it does not have the pinned commit — typically a mirror that has not been refreshed since the pin moved."
+  - text: "The submodule URL is wrong, so the fetch reached the wrong repository."
+  - text: "The remote answered, but it does not have the pinned commit — typically a mirror that has not been refreshed since the pin moved."
     correct: true
-  - id: c
-    text: "The pinned commit was garbage collected in the superproject."
-  - id: d
-    text: "The working tree in the submodule has local modifications."
-explanation: "The fetch worked; the commit is simply not reachable from anything the remote serves. Fixing it means getting those objects into the remote — from the real server, or from a bundle — not changing anything in the superproject."
+  - text: "The pinned commit was garbage collected in the superproject."
+  - text: "The working tree in the submodule has local modifications."
+explain: "The fetch worked; the commit is simply not reachable from anything the remote serves. Fixing it means getting those objects into the remote — from the real server, or from a bundle — not changing anything in the superproject."
 ```
 
 ```quiz
 id: policy-plus-prefix
 question: "`git submodule status` prints a line beginning with `+`. What does that mean?"
 options:
-  - id: a
-    text: "The submodule is not initialised."
-  - id: b
-    text: "The submodule has uncommitted changes in its working tree."
-  - id: c
-    text: "The checkout is at a different commit from the one the superproject pins."
+  - text: "The submodule is not initialised."
+  - text: "The submodule has uncommitted changes in its working tree."
+  - text: "The checkout is at a different commit from the one the superproject pins."
     correct: true
-  - id: d
-    text: "The submodule has commits that have not been pushed."
-explanation: "A leading `-` means no checkout, a space means the checkout matches the pin, and `+` means it does not. `git submodule update` with no options puts it back, because the pin is the source of truth."
+  - text: "The submodule has commits that have not been pushed."
+explain: "A leading `-` means no checkout, a space means the checkout matches the pin, and `+` means it does not. `git submodule update` with no options puts it back, because the pin is the source of truth."
 ```
 
 ```quiz
 id: policy-check-before-build
 question: "Why read the pins and interrogate the mirror before starting a build, when the build would discover the same problem itself?"
 options:
-  - id: a
-    text: "The build's error message does not say which commit is missing."
-  - id: b
-    text: "The check costs nothing, names the gap precisely, and can run anywhere the pins and the mirror are readable — including in a hook, before a bad pin is ever published."
+  - text: "The build's error message does not say which commit is missing."
+  - text: "The check costs nothing, names the gap precisely, and can run anywhere the pins and the mirror are readable — including in a hook, before a bad pin is ever published."
     correct: true
-  - id: c
-    text: "`git submodule update` cannot be run twice on the same repository."
-  - id: d
-    text: "Reading the pins repairs the mirror as a side effect."
-explanation: "The check is `git ls-tree` plus one `git cat-file -e` per dependency. It turns a failure at the end of a long build into a line of output at the start of one, and the same script run before a push stops a pin the mirror cannot serve from reaching anybody else."
+  - text: "`git submodule update` cannot be run twice on the same repository."
+  - text: "Reading the pins repairs the mirror as a side effect."
+explain: "The check is `git ls-tree` plus one `git cat-file -e` per dependency. It turns a failure at the end of a long build into a line of output at the start of one, and the same script run before a push stops a pin the mirror cannot serve from reaching anybody else."
 ```

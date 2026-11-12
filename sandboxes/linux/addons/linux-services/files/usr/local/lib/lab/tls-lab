@@ -1,0 +1,183 @@
+#!/bin/sh
+# tls-lab: the TLS module's certificate authority, certificates and ACME server, made in the lab
+# machine its setups boot.
+#
+# tls-lab: a root CA, Lab Root CA, in /srv/ca/root, and below it an issuing CA, Lab Issuing CA, in
+# /srv/ca/issuing, each a directory openssl ca works in (openssl.cnf, index.txt, serial, crlnumber,
+# newcerts and private/ca.key); and, from the issuing CA, certificates for shop.test, with
+# www.shop.test, and for blog.test, in /etc/ssl/lab: NAME.crt, NAME.chain.crt (the certificate,
+# then the issuing CA's, what a server sends) and NAME.key. /etc/hosts gets the lab's names at
+# 192.168.10.1, web-lab's lan0. What exists is kept, so a second run changes nothing: a new CA
+# would give every certificate an issuer the machine's trust does not know.
+#
+# tls-lab issue NAME [ALTNAME...]: a server certificate for NAME and its other names, made again
+# each time. START and END, as YYYYMMDDHHMMSSZ, set its dates, for one already expired or not yet
+# valid.
+# tls-lab client NAME: a client certificate, CN=NAME, in /etc/ssl/lab/clients, made again each time.
+# tls-lab acme: Pebble, an ACME server, as pebble.service on acme.test, its directory at
+# https://acme.test:14000/dir and its roots at https://acme.test:15000/roots/0, with a certificate
+# for acme.test from the issuing CA. It checks challenges on ports 80 and 443.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "tls-lab: run it in the lab machine, as lab run /usr/local/lib/lab/tls-lab does" >&2
+  exit 1
+}
+set -eu
+r=/srv/ca/root
+i=/srv/ca/issuing
+d=/etc/ssl/lab
+
+# a directory for openssl ca: its name, the CA's own section of extensions for what it signs, and
+# how many days those get
+cadir() {
+  mkdir -p "$1/newcerts" "$1/private"
+  chmod 700 "$1/private"
+  : >"$1/index.txt"
+  openssl rand -hex 16 >"$1/serial"
+  echo 1000 >"$1/crlnumber"
+  cat >"$1/openssl.cnf" <<EOF
+[ ca ]
+default_ca = lab_ca
+
+[ lab_ca ]
+dir              = $1
+database         = \$dir/index.txt
+serial           = \$dir/serial
+crlnumber        = \$dir/crlnumber
+new_certs_dir    = \$dir/newcerts
+certificate      = \$dir/ca.crt
+private_key      = \$dir/private/ca.key
+default_md       = sha256
+default_days     = $2
+default_crl_days = 7
+policy           = policy_loose
+copy_extensions  = copy
+unique_subject   = no
+
+[ policy_loose ]
+organizationName = optional
+commonName       = supplied
+
+[ issuing_ca ]
+basicConstraints       = critical, CA:TRUE, pathlen:0
+keyUsage               = critical, keyCertSign, cRLSign
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid
+
+[ server_cert ]
+basicConstraints       = critical, CA:FALSE
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = serverAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid
+
+[ client_cert ]
+basicConstraints       = critical, CA:FALSE
+keyUsage               = critical, digitalSignature
+extendedKeyUsage       = clientAuth
+subjectKeyIdentifier   = hash
+authorityKeyIdentifier = keyid
+EOF
+}
+
+root() {
+  cadir $r 1825
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $r/private/ca.key 2>/dev/null
+  openssl req -new -x509 -key $r/private/ca.key -out $r/ca.crt -days 3650 -subj "/O=Lab/CN=Lab Root CA" \
+    -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign"
+}
+
+issuing() {
+  cadir $i 90
+  openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 -out $i/private/ca.key 2>/dev/null
+  openssl req -new -key $i/private/ca.key -out $i/ca.csr -subj "/O=Lab/CN=Lab Issuing CA"
+  out=$(openssl ca -config $r/openssl.cnf -batch -notext -extensions issuing_ca -in $i/ca.csr -out $i/ca.crt 2>&1) || {
+    echo "$out" >&2
+    exit 1
+  }
+  rm -f $i/ca.csr
+}
+
+# a certificate from the issuing CA: the extensions' section, the file's directory, the subject,
+# and its names, if any
+cert() {
+  ext=$1 dir=$2 subj=$3 name=$4
+  shift 4
+  san=
+  for a in "$@"; do san="${san:+$san,}DNS:$a"; done
+  mkdir -p "$dir"
+  if [ -n "$san" ]; then
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout "$dir/$name.key" -out $i/req.csr \
+      -subj "$subj" -addext "subjectAltName=$san" 2>/dev/null
+  else
+    openssl req -new -newkey ec -pkeyopt ec_paramgen_curve:P-256 -noenc -keyout "$dir/$name.key" -out $i/req.csr \
+      -subj "$subj" 2>/dev/null
+  fi
+  chmod 600 "$dir/$name.key"
+  # shellcheck disable=SC2086 # no dates, no words
+  out=$(openssl ca -config $i/openssl.cnf -batch -notext -extensions "$ext" ${START:+-startdate $START} \
+    ${END:+-enddate $END} -in $i/req.csr -out "$dir/$name.crt" 2>&1) || {
+    echo "$out" >&2
+    exit 1
+  }
+  cat "$dir/$name.crt" $i/ca.crt >"$dir/$name.chain.crt"
+  rm -f $i/req.csr
+}
+
+[ -f $r/ca.crt ] || root
+[ -f $i/ca.crt ] || issuing
+mkdir -p $d
+[ -f $d/shop.test.crt ] || cert server_cert $d /CN=shop.test shop.test shop.test www.shop.test
+[ -f $d/blog.test.crt ] || cert server_cert $d /CN=blog.test blog.test blog.test
+grep -qx "192.168.10.1 shop.test www.shop.test blog.test acme.test" /etc/hosts ||
+  echo "192.168.10.1 shop.test www.shop.test blog.test acme.test" >>/etc/hosts
+
+case "${1:-}" in
+issue)
+  shift
+  cert server_cert $d "/CN=$1" "$1" "$@"
+  ;;
+client)
+  cert client_cert $d/clients "/O=Lab/CN=$2" "$2"
+  ;;
+acme)
+  [ -f $d/acme.test.crt ] || cert server_cert $d /CN=acme.test acme.test acme.test
+  mkdir -p /etc/pebble
+  cat >/etc/pebble/pebble-config.json <<'EOF'
+{
+  "pebble": {
+    "listenAddress": "0.0.0.0:14000",
+    "managementListenAddress": "0.0.0.0:15000",
+    "certificate": "/etc/ssl/lab/acme.test.chain.crt",
+    "privateKey": "/etc/ssl/lab/acme.test.key",
+    "httpPort": 80,
+    "tlsPort": 443,
+    "ocspResponderURL": "",
+    "externalAccountBindingRequired": false,
+    "certificateValidityPeriod": 7776000
+  }
+}
+EOF
+  cat >/etc/systemd/system/pebble.service <<'EOF'
+[Unit]
+Description=Pebble, a small ACME server for tests
+After=network.target
+
+[Service]
+Environment=PEBBLE_VA_NOSLEEP=1 PEBBLE_WFE_NONCEREJECT=0
+ExecStart=/usr/bin/pebble -config /etc/pebble/pebble-config.json
+EOF
+  systemctl daemon-reload
+  systemctl start pebble
+  # listening before the lesson's next command asks it anything
+  n=0
+  until [ -n "$(ss -Hltn 'sport = :14000')" ]; do
+    n=$((n + 1))
+    if [ $n -gt 100 ]; then
+      echo "tls-lab: pebble is not listening on 14000 after 10 seconds" >&2
+      systemctl status --no-pager pebble >&2 || :
+      exit 1
+    fi
+    sleep 0.1
+  done
+  ;;
+esac

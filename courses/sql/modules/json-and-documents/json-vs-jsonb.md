@@ -874,7 +874,7 @@ question: What is the difference between the two document types in one sentence?
 options:
   - text: json stores the text it was given and jsonb stores the parsed document
     correct: true
-    explain: Every other difference follows from that. The type that keeps the text can hand back exactly what it was given and can do almost nothing else, because answering any question about the document would mean parsing the text again on every row. The type that keeps the document can be compared, indexed and searched, and cannot hand back the text.
+    why: Every other difference follows from that. The type that keeps the text can hand back exactly what it was given and can do almost nothing else, because answering any question about the document would mean parsing the text again on every row. The type that keeps the document can be compared, indexed and searched, and cannot hand back the text.
   - text: jsonb is compressed and json is not
     why: Both have typstorage x, so both may be compressed. The measurement on a large document shows them within one byte of each other.
   - text: jsonb validates the document and json does not
@@ -888,7 +888,7 @@ question: An object is stored as jsonb with the keys zz, a, mmm, b. In what orde
 options:
   - text: a, b, zz, mmm, because jsonb sorts keys by length first and then by their bytes
     correct: true
-    explain: The length is the first thing the format has to record for each key, and sorting that way makes looking a key up inside a document a binary search. The practical reading is that a jsonb object has no order you chose, so any code that depends on which key comes first is reading something the server is free to change.
+    why: The length is the first thing the format has to record for each key, and sorting that way makes looking a key up inside a document a binary search. The practical reading is that a jsonb object has no order you chose, so any code that depends on which key comes first is reading something the server is free to change.
   - text: a, b, mmm, zz, because jsonb sorts keys alphabetically
     why: Alphabetical would put mmm before zz. The measurement shows zz first, because it is shorter.
   - text: zz, a, mmm, b, because jsonb preserves the order it was given
@@ -902,7 +902,7 @@ question: A document with two keys both called a is stored in a json column, and
 options:
   - text: The last value is returned, and both keys are still in storage
     correct: true
-    explain: The text was kept exactly, so both duplicates are there, and the operator walks the text and returns the last match, which is what the specification says a parser should do. So the duplicate is preserved where nobody can see it and invisible through every operator, which is the worst of the two behaviours and a good argument against json for documents you did not write yourself.
+    why: The text was kept exactly, so both duplicates are there, and the operator walks the text and returns the last match, which is what the specification says a parser should do. So the duplicate is preserved where nobody can see it and invisible through every operator, which is the worst of the two behaviours and a good argument against json for documents you did not write yourself.
   - text: An error is raised, because the document is ambiguous
     why: Neither type raises anything for a duplicate key. Only the IS JSON predicate with the unique keys clause reports it, and it reports false rather than failing.
   - text: The first value is returned
@@ -916,7 +916,7 @@ question: A document containing the number written as 1e3 is stored in both type
 options:
   - text: json gives back 1e3 and jsonb gives back 1000
     correct: true
-    explain: json kept the text, so the literal is still the literal. jsonb parsed the number into a numeric, and a numeric has no memory of having been written in exponent form. A document round tripped through jsonb is not the document you handed over, even when every value in it has the same meaning.
+    why: json kept the text, so the literal is still the literal. jsonb parsed the number into a numeric, and a numeric has no memory of having been written in exponent form. A document round tripped through jsonb is not the document you handed over, even when every value in it has the same meaning.
   - text: Both give back 1000, because both parse the number
     why: json never looks inside a number. It stores characters.
   - text: Both give back 1e3, because neither rewrites a value
@@ -930,7 +930,7 @@ question: Which statement about the size of the two types is right?
 options:
   - text: jsonb costs more for a small document, about a third more for a realistic one, and the same for a large one
     correct: true
-    explain: The per key bookkeeping is a fixed cost, so it dominates a sixteen byte document and nearly triples it, is about a third on a thousand five key documents, and disappears on a hundred thousand character document because the value is compressed and the compressed size depends on the content rather than on the type that held it.
+    why: The per key bookkeeping is a fixed cost, so it dominates a sixteen byte document and nearly triples it, is about a third on a thousand five key documents, and disappears on a hundred thousand character document because the value is compressed and the compressed size depends on the content rather than on the type that held it.
   - text: jsonb is always smaller, because it is a binary format
     why: It is larger for every document small enough to be stored uncompressed. A binary format with offsets is not automatically compact.
   - text: jsonb is always about three times the size
@@ -944,7 +944,7 @@ question: A query with count distinct over a json column fails. What is the real
 options:
   - text: There is no equality operator for json, and distinct needs one
     correct: true
-    explain: The error names the missing equality operator rather than the distinct, because distinct is only the first thing to ask for it. Group by, union, a unique constraint and any plan node that has to put rows in groups all need the same operator, so a json column is excluded from all of them. Nobody wrote one because comparing two json values would mean parsing both texts on every comparison.
+    why: The error names the missing equality operator rather than the distinct, because distinct is only the first thing to ask for it. Group by, union, a unique constraint and any plan node that has to put rows in groups all need the same operator, so a json column is excluded from all of them. Nobody wrote one because comparing two json values would mean parsing both texts on every comparison.
   - text: The column holds documents of different shapes, so they cannot be compared
     why: Shape has nothing to do with it. A jsonb column with wildly different documents counts distinct values without complaint.
   - text: Distinct is not allowed over a variable length type
@@ -958,7 +958,7 @@ question: An index on a json column is refused. What does the hint tell you to d
 options:
   - text: It says an operator class would have to exist, and people index an expression that casts the column to jsonb
     correct: true
-    explain: The four operator classes in the catalogue are all for jsonb, so there is nothing for the access method to call on a json value. An index on the cast works and is created without comment, and it pays for a cast of every document on every insert and on every query that wants to use the index. If you find yourself writing that index, the column wanted to be jsonb.
+    why: The four operator classes in the catalogue are all for jsonb, so there is nothing for the access method to call on a json value. An index on the cast works and is created without comment, and it pays for a cast of every document on every insert and on every query that wants to use the index. If you find yourself writing that index, the column wanted to be jsonb.
   - text: It says to use a gin index instead of a btree one
     why: Gin is refused with the same sentence and a different access method name. Neither method has a class for json.
   - text: It says to add a check constraint first
@@ -972,7 +972,7 @@ question: A document containing the escape for a null character is stored in bot
 options:
   - text: json takes it and jsonb refuses it, because a jsonb string is server text and server text cannot contain a zero byte
     correct: true
-    explain: The detail line says so in as many words. The json value took the document because it never decoded the escape, which moves the failure rather than removing it, since a later attempt to read that key out with a text returning operator fails at that point instead. This is the clearest case of json accepting strictly more documents than jsonb.
+    why: The detail line says so in as many words. The json value took the document because it never decoded the escape, which moves the failure rather than removing it, since a later attempt to read that key out with a text returning operator fails at that point instead. This is the clearest case of json accepting strictly more documents than jsonb.
   - text: Both refuse it, because the escape is not valid JSON
     why: The escape is perfectly valid JSON. The refusal is about what Postgres can store, not about the syntax.
   - text: Both take it and store a zero byte
@@ -986,7 +986,7 @@ question: How do MySQL and SQLite answer the same question?
 options:
   - text: MySQL has one binary type that behaves like jsonb but cannot be indexed except through a generated column on a named path, and SQLite has no type at all and offers the json behaviour as functions over text
     correct: true
-    explain: MySQL sorts keys, keeps the last duplicate, compares documents and refuses invalid text at insert, all like jsonb, and then refuses an index on the column with a message naming the only route. SQLite stores the characters, validates only when you call a function, and accepts an ordinary index on the column because to it that column holds text, which indexes whole documents and answers nothing about what is inside them.
+    why: MySQL sorts keys, keeps the last duplicate, compares documents and refuses invalid text at insert, all like jsonb, and then refuses an index on the column with a message naming the only route. SQLite stores the characters, validates only when you call a function, and accepts an ordinary index on the column because to it that column holds text, which indexes whole documents and answers nothing about what is inside them.
   - text: Both have the two types under the same names
     why: Neither has two types. MySQL has one and SQLite has none.
   - text: MySQL stores documents as text and SQLite stores them in a binary format
@@ -998,7 +998,6 @@ options:
 id: p-jv-two-types
 title: "What each type does with a document"
 folder: /home/learner/lab/json-two-types
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-two-types
   cd /home/learner/lab/json-two-types
@@ -1131,7 +1130,6 @@ checks:
 id: p-jv-operators
 title: "What each type can do"
 folder: /home/learner/lab/json-operators
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-operators
   cd /home/learner/lab/json-operators
@@ -1315,7 +1313,6 @@ checks:
 id: p-jv-engines
 title: "The same question in the other two engines"
 folder: /home/learner/lab/json-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-engines
   cd /home/learner/lab/json-engines

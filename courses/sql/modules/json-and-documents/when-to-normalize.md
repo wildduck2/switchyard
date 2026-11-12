@@ -1403,7 +1403,7 @@ question: Two tables hold the same two thousand rows of the same five fields, on
 options:
   - text: Into the key names, which are stored in every row of the document table rather than once in the catalogue
     correct: true
-    explain: The measurement is direct. The sum of the document sizes was a hundred and seventy two thousand bytes and the sum of the lengths of every key name in every document was thirty thousand of them, which is fifteen bytes of names per row multiplied by two thousand rows. A shape nobody declared pays for the declaration on every row.
+    why: The measurement is direct. The sum of the document sizes was a hundred and seventy two thousand bytes and the sum of the lengths of every key name in every document was thirty thousand of them, which is fifteen bytes of names per row multiplied by two thousand rows. A shape nobody declared pays for the declaration on every row.
   - text: Into the binary header jsonb puts in front of each document
     why: There is a header, and it is a few bytes. The thirty thousand bytes of key names were measured directly and account for the difference.
   - text: Into the index on the document column
@@ -1417,7 +1417,7 @@ question: An insert put the string x into the n field of a document, and the ser
 options:
   - text: When a query reads the field and casts it, which is in a report run by somebody who did not write the row
     correct: true
-    explain: The lesson ran exactly that. The max over the cast field failed with the identical message, from a query rather than from an insert. That is the whole difference between the shapes and it is not about which errors exist but about when they arrive, since the column shape fails while the insert is still on somebody's screen and the document shape fails in a query that worked yesterday.
+    why: The lesson ran exactly that. The max over the cast field failed with the identical message, from a query rather than from an insert. That is the whole difference between the shapes and it is not about which errors exist but about when they arrive, since the column shape fails while the insert is still on somebody's screen and the document shape fails in a query that worked yesterday.
   - text: Never, because jsonb silently converts the string to a number when it is read
     why: Postgres raises. The silent conversion is the MySQL and SQLite behaviour, which the lesson measured separately as a worse outcome.
   - text: At the next vacuum, when the server validates the stored documents
@@ -1431,7 +1431,7 @@ question: A document column can carry a check that a key is present, a check on 
 options:
   - text: A foreign key, because the grammar takes column names and refuses an expression
     correct: true
-    explain: The attempt gave a syntax error at the opening parenthesis. A foreign key is enforced by an index lookup on the referenced side and by triggers on both sides, and the referencing side has to be a column for the triggers to know what changed. That is the one rule that forces a field out of the document, and the route is a generated column.
+    why: The attempt gave a syntax error at the opening parenthesis. A foreign key is enforced by an index lookup on the referenced side and by triggers on both sides, and the referencing side has to be a column for the triggers to know what changed. That is the one rule that forces a field out of the document, and the route is a generated column.
   - text: A not null rule, because every jsonb value is nullable
     why: A check that the key is present is the not null rule for a key, and it was accepted. A not null on a generated column enforces it with the usual message.
   - text: Uniqueness, because a unique constraint names a column
@@ -1445,7 +1445,7 @@ question: Adding a check constraint on the shape of a value to a document table 
 options:
   - text: Which row, so finding the offending document is a query you have to write yourself
     correct: true
-    explain: The message names the constraint and the relation and stops there. On a lab table with four extra rows that is a nuisance and on a real table with one bad row in a million it is an afternoon. The column shape never reaches this situation, because the bad value was refused at the insert that wrote it.
+    why: The message names the constraint and the relation and stops there. On a lab table with four extra rows that is a nuisance and on a real table with one bad row in a million it is an afternoon. The column shape never reaches this situation, because the bad value was refused at the insert that wrote it.
   - text: The name of the constraint, which has to be looked up in the catalogue
     why: The constraint name is in the message. The row is not.
   - text: Nothing, since the statement names the row in its detail line
@@ -1459,7 +1459,7 @@ question: A field was promoted out of a document into a generated column so that
 options:
   - text: Stored in Postgres, since a virtual column has no value on disk and the index is refused outright, while MySQL indexes a virtual column but refuses a foreign key on it, and SQLite can only add the virtual kind at all
     correct: true
-    explain: Three engines and three different lines drawn. The Postgres refusal was that indexes on virtual generated columns are not supported, the MySQL plan used an index on a virtual column and reported that the index covered the query while the foreign key on it gave error three thousand seven hundred and thirty three, and SQLite refused to add a stored column to an existing table at all, so its virtual column with an index is its whole answer to promotion.
+    why: Three engines and three different lines drawn. The Postgres refusal was that indexes on virtual generated columns are not supported, the MySQL plan used an index on a virtual column and reported that the index covered the query while the foreign key on it gave error three thousand seven hundred and thirty three, and SQLite refused to add a stored column to an existing table at all, so its virtual column with an index is its whole answer to promotion.
   - text: Virtual in all three, because a stored column would double the bytes of the field
     why: A stored column does double the bytes, which the lesson measured as the table growing from two hundred and fifty three thousand to five hundred and twenty four thousand. Postgres still refuses to index the virtual one.
   - text: Either kind, since both are computed from the document and the index holds the result
@@ -1473,7 +1473,7 @@ question: The same filter estimated twenty rows on the column, twenty through co
 options:
   - text: It is the default estimate for an equality on an expression nobody has measured, and it becomes twenty once an expression index exists and the table has been analyzed again
     correct: true
-    explain: The statistics catalogue explains it. Six rows for the column table, one per column, and two for the document table, of which the one about the document column describes whole documents and is useless. After the expression index was created and the table analyzed, a row appeared whose table name is the index and whose distinct count is a hundred, which is the truth, and the estimate became twenty. The index does not create the statistics and the analyze is not optional.
+    why: The statistics catalogue explains it. Six rows for the column table, one per column, and two for the document table, of which the one about the document column describes whole documents and is useless. After the expression index was created and the table analyzed, a row appeared whose table name is the index and whose distinct count is a hundred, which is the truth, and the estimate became twenty. The index does not create the statistics and the analyze is not optional.
   - text: It is the selectivity of the cast, which the planner charges separately
     why: A cast has no selectivity of its own. Ten is the hard coded default for an equality the planner knows nothing about.
   - text: It comes from the statistics on the document column, which has a distinct count of minus one
@@ -1487,7 +1487,7 @@ question: With an index on the column in one table and an index on the equivalen
 options:
   - text: The bitmap is lossy and the only thing that can re-evaluate the expression over the document is the document, so the recheck has to read the row
     correct: true
-    explain: Visibility is the usual reason an index only scan is unavailable and it was ruled out by measuring it, which is why that reading is in the lesson. The plan itself says the rest, since the node is a bitmap heap scan with a recheck condition naming the same expression that was in the index condition. An index only scan can return what the index holds, and what this index holds is the result of an expression over a value the query still has to consult.
+    why: Visibility is the usual reason an index only scan is unavailable and it was ruled out by measuring it, which is why that reading is in the lesson. The plan itself says the rest, since the node is a bitmap heap scan with a recheck condition naming the same expression that was in the index condition. An index only scan can return what the index holds, and what this index holds is the result of an expression over a value the query still has to consult.
   - text: The visibility map was not set, so the server had to check each row for visibility
     why: The reading showed relallvisible equal to relpages for both tables, which is exactly the condition that makes an index only scan possible.
   - text: An expression index can never give an index only scan
@@ -1501,7 +1501,7 @@ question: Two tables each held two hundred rows with a nine thousand six hundred
 options:
   - text: The small field lives inside the document, the document is stored out of line because it is large, so reading five bytes fetches the whole nine thousand six hundred byte value once per row
     correct: true
-    explain: The totals being equal is the part that makes the measurement fair, since both shapes moved the large value out of the row. What differs is what the filter has to touch. The column filter reads a column that is in the row and never looks at the blob. This is the strongest argument in the lesson for promoting a field, because a filter on a small field in a table with large rows is four hundred times the work inside a document.
+    why: The totals being equal is the part that makes the measurement fair, since both shapes moved the large value out of the row. What differs is what the filter has to touch. The column filter reads a column that is in the row and never looks at the blob. This is the strongest argument in the lesson for promoting a field, because a filter on a small field in a table with large rows is four hundred times the work inside a document.
   - text: The document table had no index, so the filter was a sequential scan
     why: Neither table had an index on that field and both plans were sequential scans. The page counts still differ by four hundred times.
   - text: The buffers reading counts index pages, and the document index is larger
@@ -1515,7 +1515,7 @@ question: The same bad value, the string x in a numeric field of a document, was
 options:
   - text: Ninety nine, the largest real value, because the cast of the string produced zero with at most a warning
     correct: true
-    explain: The MySQL cast was run on its own with warnings turned on and it gave zero and warning one thousand two hundred and ninety two about a truncated integer value. SQLite did the same thing silently. So a document column in those engines does not merely delay the error, it removes it, and the query returns an answer that is wrong by one row out of two thousand and one with nothing in the result to say so. That makes the shape check constraint more valuable there than in Postgres, not less.
+    why: The MySQL cast was run on its own with warnings turned on and it gave zero and warning one thousand two hundred and ninety two about a truncated integer value. SQLite did the same thing silently. So a document column in those engines does not merely delay the error, it removes it, and the query returns an answer that is wrong by one row out of two thousand and one with nothing in the result to say so. That makes the shape check constraint more valuable there than in Postgres, not less.
   - text: Null, because a value that cannot be cast becomes null
     why: Both engines produced zero rather than null, which is why the maximum over the other rows came back unchanged.
   - text: An error naming the row, as Postgres does
@@ -1528,7 +1528,6 @@ options:
 id: p-wn-shapes
 title: "What the two shapes cost, and what each one refuses"
 folder: /home/learner/lab/json-shapes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-shapes
   cd /home/learner/lab/json-shapes
@@ -1686,7 +1685,6 @@ checks:
 id: p-wn-promoting
 title: "Promoting a field, and what the planner knows"
 folder: /home/learner/lab/json-promoting
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-promoting
   cd /home/learner/lab/json-promoting
@@ -1880,7 +1878,6 @@ checks:
 id: p-wn-deciding
 title: "The wide document, the types, and the three shapes"
 folder: /home/learner/lab/json-deciding
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/json-deciding
   cd /home/learner/lab/json-deciding

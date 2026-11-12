@@ -152,7 +152,7 @@ question: "A caught database error has `e.sqlstate == '23505'`. What are the fir
 options:
   - text: "They are the SQLSTATE class (`23`, integrity constraint); the class is the coarse category, and the psycopg exception class is a convenience mapping on top of the same code."
     correct: true
-    explain: "A SQLSTATE is a two-character class plus a three-character subclass; `e.sqlstate` is the server's ground truth, and psycopg maps each code to a named exception class as a shortcut."
+    why: "A SQLSTATE is a two-character class plus a three-character subclass; `e.sqlstate` is the server's ground truth, and psycopg maps each code to a named exception class as a shortcut."
   - text: "They are a psycopg-specific prefix with no meaning to the server; only the exception class is portable."
     why: "It is the reverse: the five-character code is the portable, server-defined fact every client sees, and the psycopg class is the client-specific convenience."
   - text: "They are the subclass; the last three characters are the class."
@@ -167,7 +167,7 @@ question: "Two different errors both have SQLSTATE class `40` (`40001` and `40P0
 options:
   - text: "Class 40 is transaction rollback: the transaction failed through no fault of its statements, so rolling back and running the whole transaction again is likely to succeed."
     correct: true
-    explain: "Both serialization failures and deadlocks are transient conflicts between concurrent transactions; the work is still valid, so the correct response is to retry the transaction."
+    why: "Both serialization failures and deadlocks are transient conflicts between concurrent transactions; the work is still valid, so the correct response is to retry the transaction."
   - text: "Class 40 is a syntax error class; the statement is malformed and must be rewritten before it can run."
     why: "Syntax errors are class 42. Class 40 is transaction rollback, a transient conflict, not a bug in the statement."
   - text: "Class 40 means the connection was lost; you must open a new connection before retrying."
@@ -182,7 +182,7 @@ question: "Under `SERIALIZABLE`, two transactions each read some rows and then u
 options:
   - text: "The database could not order the two transactions as if they ran one at a time, so it aborted the second; the application should roll back and retry the whole transaction."
     correct: true
-    explain: "A serialization failure means no serial order produces this result; the aborted transaction's work is still valid, so re-running it is the correct and expected response."
+    why: "A serialization failure means no serial order produces this result; the aborted transaction's work is still valid, so re-running it is the correct and expected response."
   - text: "The second transaction had a bug; it should be logged as an error and not retried."
     why: "Neither transaction is buggy on its own; the conflict is only visible side by side. `40001` is designed to be retried, not logged as a defect."
   - text: "The second transaction must be downgraded to `READ COMMITTED` and run again; `40001` cannot occur at lower isolation."
@@ -197,7 +197,7 @@ question: "Two sessions deadlock and one raises `40P01`. Which session gets the 
 options:
   - text: "The server picks the victim; your code must be ready to be either session, roll back, and retry, because the lock it waited for is now free."
     correct: true
-    explain: "PostgreSQL's deadlock detector chooses which transaction to abort; the victim gets `40P01`, and since the other side has now finished, retrying the victim is the right response."
+    why: "PostgreSQL's deadlock detector chooses which transaction to abort; the victim gets `40P01`, and since the other side has now finished, retrying the victim is the right response."
   - text: "The session that started its transaction second always gets the error; the first is never the victim."
     why: "There is no such rule; the server chooses the victim by its own criteria, and either session can be the one aborted."
   - text: "Both sessions get `40P01` and both must retry."
@@ -212,7 +212,7 @@ question: "You write a loop that retries a transaction on failure. Why is catchi
 options:
   - text: "Only the transient codes (`40001`, `40P01`) can succeed on retry; a bare except would also retry deterministic failures like a syntax error or a duplicate key, which fail identically every time."
     correct: true
-    explain: "Retrying is correct only for errors that might succeed next time; a syntax error or unique violation will fail the same way forever, so retrying it wastes work or loops endlessly."
+    why: "Retrying is correct only for errors that might succeed next time; a syntax error or unique violation will fail the same way forever, so retrying it wastes work or loops endlessly."
   - text: "A bare except is slower, but functionally identical; it would still eventually succeed."
     why: "It would not succeed: a deterministic error never clears on retry, so the loop either wastes its whole budget or, without a cap, never ends. The problem is correctness, not speed."
   - text: "A bare except is fine as long as you roll back first; the rollback makes any error retryable."
@@ -227,7 +227,7 @@ question: "A statement fails with `42601` (syntax error). Your retry loop runs i
 options:
   - text: "The failure is deterministic: the same statement and database state produce the same error, so it will never succeed on retry and must be allowed to fail."
     correct: true
-    explain: "Syntax errors, undefined tables and columns, and constraint violations depend on the statement and the data, not on timing, so retrying them changes nothing."
+    why: "Syntax errors, undefined tables and columns, and constraint violations depend on the statement and the data, not on timing, so retrying them changes nothing."
   - text: "The server is overloaded; the retries are being rejected and will succeed once load drops."
     why: "A syntax error has nothing to do with load; the statement does not parse, and no amount of waiting will make it parse. It is deterministic, not transient."
   - text: "The connection is stale; a fresh connection would parse the statement correctly."
@@ -242,7 +242,7 @@ question: "A table has two unique constraints. An insert fails with `23505`, but
 options:
   - text: "Read `e.diag.constraint_name`; both violations share the code `23505`, but the diagnostics name the specific constraint, such as `users_email_key` versus `users_username_key`."
     correct: true
-    explain: "psycopg carries the server's full error report on `e.diag`; the code is too coarse to distinguish two constraints, but `constraint_name` names the exact one."
+    why: "psycopg carries the server's full error report on `e.diag`; the code is too coarse to distinguish two constraints, but `constraint_name` names the exact one."
   - text: "The code itself differs: a second unique constraint raises `23506`, not `23505`."
     why: "Every unique violation is `23505` regardless of which constraint; the code does not vary by constraint. You must read `e.diag.constraint_name` to tell them apart."
   - text: "Parse the constraint name out of `str(e)`; the diagnostics do not expose it as a field."
@@ -257,7 +257,7 @@ question: "A session is terminated by the server; the next statement raises `57P
 options:
   - text: "Replace the connection, do not retry on it; `57P01` left the connection dead, and the second error is client-side because there is no server left to assign a code."
     correct: true
-    explain: "A terminated connection cannot carry a retry; the pool must notice `closed` and hand out a fresh connection. The codeless second error is psycopg refusing to send on a dead socket."
+    why: "A terminated connection cannot carry a retry; the pool must notice `closed` and hand out a fresh connection. The codeless second error is psycopg refusing to send on a dead socket."
   - text: "Roll back and retry on the same connection, as you would for a deadlock."
     why: "A deadlock leaves the connection alive; `57P01` does not. Retrying on the closed connection only produces the second, codeless error."
   - text: "The missing SQLSTATE on the second error means it is not a real failure and can be ignored."
@@ -272,7 +272,7 @@ question: "A write's `COMMIT` reaches the server, but the connection drops befor
 options:
   - text: "Make the write idempotent, for example a client-generated key inserted with `ON CONFLICT DO NOTHING`, so that retrying it has the effect of running it once whether or not the first attempt committed."
     correct: true
-    explain: "There is no error to inspect, so the fix is to make the retry safe: an idempotent write recognises the first attempt's own work and does nothing the second time."
+    why: "There is no error to inspect, so the fix is to make the retry safe: an idempotent write recognises the first attempt's own work and does nothing the second time."
   - text: "Retry the plain insert; if it was already committed, the second insert simply overwrites it harmlessly."
     why: "A plain insert of an existing key raises `23505`, and if the key were new you would apply the write twice. That is exactly the double-apply the idempotent form avoids."
   - text: "Check `e.sqlstate` to see whether the commit succeeded; the code will tell you."
@@ -305,7 +305,6 @@ The whole lesson collapses into one function: given an error, return retry for t
 id: ec-t1
 title: "Reading a code and its class"
 folder: /home/learner/lab/ec-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t1
@@ -396,7 +395,6 @@ checks:
 id: ec-t2
 title: "The two codes that retry"
 folder: /home/learner/lab/ec-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t2
@@ -476,7 +474,6 @@ checks:
 id: ec-t3
 title: "Refuse, reconnect, repeat safely"
 folder: /home/learner/lab/ec-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t3

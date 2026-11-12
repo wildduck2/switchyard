@@ -569,16 +569,12 @@ solution: |
 id: gip-two-kinds-of-absence
 question: "On this machine `git gui` reports that `gui` is not a Git command, while `git instaweb` runs and then complains that lighttpd is not installed. Why do the two failures look so different?"
 options:
-  - id: a
-    text: "`git-gui` is a separate package that was never installed, so Git cannot find a command by that name at all; `git-instaweb` is in Git's exec path and runs, failing only when the web server it drives turns out to be missing"
+  - text: "`git-gui` is a separate package that was never installed, so Git cannot find a command by that name at all; `git-instaweb` is in Git's exec path and runs, failing only when the web server it drives turns out to be missing"
     correct: true
-  - id: b
-    text: "`git gui` requires a display and checks for one before starting, while `git instaweb` does not need a display"
-  - id: c
-    text: "`gui` is an alias that was removed in a recent release, and `instaweb` is still a built-in"
-  - id: d
-    text: "`git instaweb` falls back to a text mode when no browser is available, and `git gui` has no fallback"
-explanation: |
+  - text: "`git gui` requires a display and checks for one before starting, while `git instaweb` does not need a display"
+  - text: "`gui` is an alias that was removed in a recent release, and `instaweb` is still a built-in"
+  - text: "`git instaweb` falls back to a text mode when no browser is available, and `git gui` has no fallback"
+explain: |
   The difference is where each command lives. Git's graphical pieces come from three places: a separate Tcl/Tk package that provides `gitk`, `git gui` and `git citool`; a script shipped in the exec path, which is what `git instaweb` is; and external diff and merge tools that have nothing to do with Git. When the package is absent, the subcommand does not exist, and Git says so with its usual suggestion list — the manual pages are gone too, which is why `git help gitk` has nothing to show. When the script is present, it runs and fails at the first thing it actually needs, which is a far more useful message because it names what to install.
 ```
 
@@ -586,16 +582,12 @@ explanation: |
 id: gip-graph-ordering
 question: "`git log --graph --oneline --all` prints the side branch as one unbroken run, but adding `--date-order` interleaves it with the trunk. Which statement is right?"
 options:
-  - id: a
-    text: "`--graph` implies `--topo-order`, which keeps each line of history together; `--date-order` overrides it and sorts by commit time instead"
+  - text: "`--graph` implies `--topo-order`, which keeps each line of history together; `--date-order` overrides it and sorts by commit time instead"
     correct: true
-  - id: b
-    text: "`--graph` sorts by commit time by default, and `--date-order` only changes the date that is displayed"
-  - id: c
-    text: "`--date-order` reverses the output, so the branch appears broken up"
-  - id: d
-    text: "The two orders differ only when a merge has more than two parents"
-explanation: |
+  - text: "`--graph` sorts by commit time by default, and `--date-order` only changes the date that is displayed"
+  - text: "`--date-order` reverses the output, so the branch appears broken up"
+  - text: "The two orders differ only when a merge has more than two parents"
+explain: |
   The manual says it plainly under `--graph`: it implies the `--topo-order` option by default, although `--date-order` may also be specified. Topological order answers "what happened on this branch", printing a branch's commits consecutively so the drawing stays readable. Date order answers "what happened that week", which is the right question when you are reconstructing who did what and when, and the wrong one when you are trying to see a branch's shape. Neither reorders history itself; both are views of the same parent links.
 ```
 
@@ -603,16 +595,12 @@ explanation: |
 id: gip-partial-stage
 question: "After staging one of two hunks in a file with `git add -p`, `git status --short` shows `MM catalog.txt`. What are the two letters?"
 options:
-  - id: a
-    text: "The first is the change between HEAD and the index, the second the change between the index and the working tree — the file is modified on both sides because only part of it was staged"
+  - text: "The first is the change between HEAD and the index, the second the change between the index and the working tree — the file is modified on both sides because only part of it was staged"
     correct: true
-  - id: b
-    text: "The file was modified twice in the same commit range"
-  - id: c
-    text: "The first letter is the status in the index, the second the status in HEAD, and the repetition means nothing has been committed yet"
-  - id: d
-    text: "One letter is for the staged hunk and one for each remaining hunk, so a third hunk would add a third letter"
-explanation: |
+  - text: "The file was modified twice in the same commit range"
+  - text: "The first letter is the status in the index, the second the status in HEAD, and the repetition means nothing has been committed yet"
+  - text: "One letter is for the staged hunk and one for each remaining hunk, so a third hunk would add a third letter"
+explain: |
   Short status always prints two columns, the index column first and the working-tree column second, and a partial stage is the clearest case of both being filled. `git diff --cached` shows the first column's content and `git diff` shows the second's; together they are the whole of the change, split where you split it. A fully staged file reads `M ` with a trailing space, and a file changed only in the working tree reads ` M` with a leading one — the position is the information, which is why scripts read fixed columns rather than trimming.
 ```
 
@@ -620,15 +608,11 @@ explanation: |
 id: gip-dumb-terminal
 question: "A CI job runs `git commit --amend` and fails with `error: Terminal is dumb, but EDITOR unset`. What is the right fix?"
 options:
-  - id: a
-    text: "Pass the message with `-m` or `-F`, so that no editor is needed at all"
+  - text: "Pass the message with `-m` or `-F`, so that no editor is needed at all"
     correct: true
-  - id: b
-    text: "Set `TERM` to a real terminal type so that Git stops considering the terminal dumb"
-  - id: c
-    text: "Install an editor in the job's image, since Git requires one for any commit"
-  - id: d
-    text: "Add `--no-edit`, which is the only option that suppresses the editor"
-explanation: |
+  - text: "Set `TERM` to a real terminal type so that Git stops considering the terminal dumb"
+  - text: "Install an editor in the job's image, since Git requires one for any commit"
+  - text: "Add `--no-edit`, which is the only option that suppresses the editor"
+explain: |
   The error names both halves of the condition and the message itself tells you the way out: supply the message using either the `-m` or the `-F` option. Setting `TERM` would get past the check and then launch a text editor inside a job with no one to type in it, which is worse. `--no-edit` works for an amend that keeps the old message, but it is not the general answer. The diagnostic command is `git var GIT_EDITOR`: with a dumb terminal and nothing configured it exits with status 1 and prints nothing, which is Git refusing to name an editor it could not run.
 ```

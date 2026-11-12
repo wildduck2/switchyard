@@ -294,13 +294,13 @@ question: What makes an index-only scan possible?
 options:
   - text: "Every column the query needs is in the index, so the table never has to be opened"
     correct: true
-    explain: "Columns in the conditions count as well as those in the select list."
+    why: "Columns in the conditions count as well as those in the select list."
   - text: "The index is smaller than the table"
-    explain: "Nearly every index is, and most queries still read the table."
+    why: "Nearly every index is, and most queries still read the table."
   - text: "The query returns few rows"
-    explain: "The number of rows does not decide it; the set of columns does."
+    why: "The number of rows does not decide it; the set of columns does."
   - text: "The index was built with a unique constraint"
-    explain: "Uniqueness is unrelated."
+    why: "Uniqueness is unrelated."
 ```
 
 ```quiz
@@ -309,13 +309,13 @@ question: Why does PostgreSQL need the visibility map for this plan?
 options:
   - text: "An index entry does not record whether its row is visible to the current transaction, and the map says which pages hold only rows visible to everybody"
     correct: true
-    explain: "Without that assurance the scan would have to open the row to check."
+    why: "Without that assurance the scan would have to open the row to check."
   - text: "The map stores the column values the index does not have"
-    explain: "It stores two bits per page and no values at all."
+    why: "It stores two bits per page and no values at all."
   - text: "The map is how the planner finds the index"
-    explain: "Indexes are found in the catalog."
+    why: "Indexes are found in the catalog."
   - text: "It prevents two sessions scanning the same index at once"
-    explain: "Nothing about locking is involved."
+    why: "Nothing about locking is involved."
 ```
 
 ```quiz
@@ -324,13 +324,13 @@ question: A query is an ordinary index scan today and an index-only scan tomorro
 options:
   - text: "A vacuum ran and marked pages all-visible, which made the index-only plan cheap enough to choose"
     correct: true
-    explain: "Nothing else sets those bits."
+    why: "Nothing else sets those bits."
   - text: "The statistics were refreshed"
-    explain: "An analyze alone does not touch the visibility map."
+    why: "An analyze alone does not touch the visibility map."
   - text: "The table grew past a threshold"
-    explain: "Size does not enable the plan."
+    why: "Size does not enable the plan."
   - text: "The index was rebuilt automatically"
-    explain: "Nothing rebuilds indexes on its own."
+    why: "Nothing rebuilds indexes on its own."
 ```
 
 ```quiz
@@ -339,13 +339,13 @@ question: A plan says index-only scan with a heap fetches count in the thousands
 options:
   - text: "The scan opened the table for those rows, because their pages are not marked all-visible"
     correct: true
-    explain: "The saving is proportional to how current the map is."
+    why: "The saving is proportional to how current the map is."
   - text: "The index is corrupt and is being rechecked"
-    explain: "Nothing about corruption is implied."
+    why: "Nothing about corruption is implied."
   - text: "Those rows were not in the index"
-    explain: "Every row matched was found through the index."
+    why: "Every row matched was found through the index."
   - text: "The plan was a mistake and an ordinary index scan would be faster"
-    explain: "It may well be close, but the plan is legitimate; the map is simply behind."
+    why: "It may well be close, but the plan is legitimate; the map is simply behind."
 ```
 
 ```quiz
@@ -354,13 +354,13 @@ question: Which of these can an included column NOT do?
 options:
   - text: "Narrow the scan through an index condition"
     correct: true
-    explain: "It also cannot supply an ordering or take part in uniqueness."
+    why: "It also cannot supply an ordering or take part in uniqueness."
   - text: "Be returned without reading the table"
-    explain: "That is exactly what it is for."
+    why: "That is exactly what it is for."
   - text: "Hold a type with no ordering"
-    explain: "That is one of the reasons to use the feature."
+    why: "That is one of the reasons to use the feature."
   - text: "Appear in the index definition"
-    explain: "It appears there, after the key, in its own list."
+    why: "It appears there, after the key, in its own list."
 ```
 
 ```quiz
@@ -369,13 +369,13 @@ question: When should a column go in the key rather than in INCLUDE?
 options:
   - text: "When queries filter or sort on it, or it must take part in uniqueness"
     correct: true
-    explain: "Those are the three jobs an included column cannot do."
+    why: "Those are the three jobs an included column cannot do."
   - text: "Always; INCLUDE is a legacy spelling"
-    explain: "INCLUDE serves cases a key cannot, such as a type with no ordering."
+    why: "INCLUDE serves cases a key cannot, such as a type with no ordering."
   - text: "When the column is wide, to keep it out of the leaves"
-    explain: "A key column is in the leaves as well, and in the internal pages too."
+    why: "A key column is in the leaves as well, and in the internal pages too."
   - text: "When the index is unique"
-    explain: "A unique index is the clearest case for INCLUDE, not against it."
+    why: "A unique index is the clearest case for INCLUDE, not against it."
 ```
 
 ```quiz
@@ -384,13 +384,13 @@ question: Why can a column of a type with no B-tree operator class still be incl
 options:
   - text: "An included column is never compared, so no ordering for its type is needed"
     correct: true
-    explain: "A key column has to be comparable; a passenger does not."
+    why: "A key column has to be comparable; a passenger does not."
   - text: "The server converts it to text first"
-    explain: "The value is stored as it is."
+    why: "The value is stored as it is."
   - text: "It cannot; such a column is rejected in both positions"
-    explain: "The lesson creates exactly that index."
+    why: "The lesson creates exactly that index."
   - text: "Only if the index is unique"
-    explain: "Uniqueness is unrelated."
+    why: "Uniqueness is unrelated."
 ```
 
 ```quiz
@@ -399,13 +399,13 @@ question: Why is `SELECT customer_id, id` covered by an InnoDB index on `custome
 options:
   - text: "A secondary index entry holds the indexed columns and the primary key value, so the primary key is in every secondary index"
     correct: true
-    explain: "That is also why a wide primary key makes every secondary index wider."
+    why: "That is also why a wide primary key makes every secondary index wider."
   - text: "MySQL adds the identity to the select list automatically"
-    explain: "Nothing is added to the query."
+    why: "Nothing is added to the query."
   - text: "The identity is stored in the table header rather than the row"
-    explain: "It is stored in the row, inside the primary key's tree."
+    why: "It is stored in the row, inside the primary key's tree."
   - text: "The optimiser rewrote it into a primary key lookup"
-    explain: "The plan is a ref lookup on the secondary index."
+    why: "The plan is a ref lookup on the secondary index."
 ```
 
 ```quiz
@@ -414,13 +414,13 @@ question: What does a covering index cost?
 options:
   - text: "Space in proportion to the extra columns, and maintenance on every write to any of them"
     correct: true
-    explain: "The index in the lesson grew from three and a half megabytes to fifteen for one numeric column."
+    why: "The index in the lesson grew from three and a half megabytes to fifteen for one numeric column."
   - text: "Nothing; included columns are stored only once"
-    explain: "They are stored once in the index and once in the table."
+    why: "They are stored once in the index and once in the table."
   - text: "A slower lookup, because entries are wider"
-    explain: "Wider entries mean more leaf pages, but the tree depth barely moves; the real cost is space and write work."
+    why: "Wider entries mean more leaf pages, but the tree depth barely moves; the real cost is space and write work."
   - text: "The loss of the ordinary index scan as an option"
-    explain: "The same index serves both plans."
+    why: "The same index serves both plans."
 ```
 
 ```mistakes

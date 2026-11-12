@@ -359,13 +359,13 @@ question: An index is used for a condition matching 1,000 rows and not for one m
 options:
   - text: "Past some fraction of the table, reading every page in order is cheaper than visiting scattered rows through the index"
     correct: true
-    explain: "Where that fraction falls depends on the data."
+    why: "Where that fraction falls depends on the data."
   - text: "The index cannot return more than a few thousand rows"
-    explain: "There is no such limit."
+    why: "There is no such limit."
   - text: "The wider range makes the condition non-sargable"
-    explain: "Both are range conditions the index can serve; only the cost differs."
+    why: "Both are range conditions the index can serve; only the cost differs."
   - text: "The statistics are stale"
-    explain: "They may be, but this behaviour is what correct statistics produce."
+    why: "They may be, but this behaviour is what correct statistics produce."
 ```
 
 ```quiz
@@ -374,13 +374,13 @@ question: Two columns hold the same values, one in insertion order and one shuff
 options:
   - text: "Physical correlation: the index scan on the ordered column reads the table almost sequentially, so it stays cheap much longer"
     correct: true
-    explain: "`pg_stats.correlation` is one for the ordered column and about zero for the other."
+    why: "`pg_stats.correlation` is one for the ordered column and about zero for the other."
   - text: "The shuffled column has more distinct values"
-    explain: "Both hold the same set of values."
+    why: "Both hold the same set of values."
   - text: "The index on the shuffled column is larger"
-    explain: "They are the same size."
+    why: "They are the same size."
   - text: "The shuffled column was analysed later"
-    explain: "Both were analysed in the same pass."
+    why: "Both were analysed in the same pass."
 ```
 
 ```quiz
@@ -389,13 +389,13 @@ question: A bulk load adds four hundred thousand rows matching a condition that 
 options:
   - text: "The planner is still using the statistics from before the load, so it thinks the condition is still selective"
     correct: true
-    explain: "An analyze corrects it, and autovacuum eventually runs one."
+    why: "An analyze corrects it, and autovacuum eventually runs one."
   - text: "Plans are cached per table and must be invalidated"
-    explain: "Each statement is planned afresh."
+    why: "Each statement is planned afresh."
   - text: "The index needs rebuilding after a bulk load"
-    explain: "The index is current; the statistics are not."
+    why: "The index is current; the statistics are not."
   - text: "The new rows are not visible to the planner until a vacuum"
-    explain: "They are visible to queries immediately; only the summary is out of date."
+    why: "They are visible to queries immediately; only the summary is out of date."
 ```
 
 ```quiz
@@ -404,13 +404,13 @@ question: A condition comparing an indexed bigint column with the literal 42.0 g
 options:
   - text: "The literal is numeric, so the server casts the column to numeric and the condition is no longer about the indexed value"
     correct: true
-    explain: "The plan shows the cast wrapped around the column."
+    why: "The plan shows the cast wrapped around the column."
   - text: "Decimal literals are not supported in conditions"
-    explain: "The query runs correctly; only the plan is poor."
+    why: "The query runs correctly; only the plan is poor."
   - text: "The index is on the wrong type and should be rebuilt"
-    explain: "The index matches the column; the query does not."
+    why: "The index matches the column; the query does not."
   - text: "The planner rounds the literal and gives up"
-    explain: "Nothing is rounded."
+    why: "Nothing is rounded."
 ```
 
 ```quiz
@@ -419,13 +419,13 @@ question: Why can an index not serve a condition comparing two columns of the sa
 options:
   - text: "An index locates a given value; whether two columns of a row are equal is a property of the row, not of a value"
     correct: true
-    explain: "There is no value to look up."
+    why: "There is no value to look up."
   - text: "Only one index can be used per query"
-    explain: "Several can, as the OR case shows."
+    why: "Several can, as the OR case shows."
   - text: "It can, through a bitmap intersection"
-    explain: "An intersection combines two conditions on known values."
+    why: "An intersection combines two conditions on known values."
   - text: "Because the columns have different types"
-    explain: "The same is true when they match."
+    why: "The same is true when they match."
 ```
 
 ```quiz
@@ -434,13 +434,13 @@ question: A condition on `a` or `b` gets a sequential scan although `a` is index
 options:
   - text: "An index on `b`, because every branch of an OR has to be indexable for any of it to be"
     correct: true
-    explain: "With both indexed the server combines two index scans with a bitmap OR."
+    why: "With both indexed the server combines two index scans with a bitmap OR."
   - text: "A composite index on `(a, b)`"
-    explain: "A composite index serves conditions combined with AND, not OR."
+    why: "A composite index serves conditions combined with AND, not OR."
   - text: "Nothing; OR conditions never use indexes"
-    explain: "They do, when both branches can be."
+    why: "They do, when both branches can be."
   - text: "An ANALYZE"
-    explain: "No row count would make an unindexable branch indexable."
+    why: "No row count would make an unindexable branch indexable."
 ```
 
 ```quiz
@@ -449,13 +449,13 @@ question: A plan shows an index scan whose rows removed by filter line reads 499
 options:
   - text: "The planner used an index for the ordering and expected to find matching rows early, but they are all at the far end"
     correct: true
-    explain: "A partial index on the filtered condition is the usual fix."
+    why: "A partial index on the filtered condition is the usual fix."
   - text: "The index is corrupt and the rows were rechecked"
-    explain: "The filter is the query's own condition."
+    why: "The filter is the query's own condition."
   - text: "The statistics overestimated the number of matches"
-    explain: "The problem is where the matches are, not how many."
+    why: "The problem is where the matches are, not how many."
   - text: "The scan is reading an index that no longer matches the table"
-    explain: "The plan is legitimate; its assumption about distribution is wrong."
+    why: "The plan is legitimate; its assumption about distribution is wrong."
 ```
 
 ```quiz
@@ -464,13 +464,13 @@ question: What does `random_page_cost` say?
 options:
   - text: "What a page read in a random position costs relative to one read in sequence, which prices every index plan"
     correct: true
-    explain: "Its default of four describes a mechanical disk; on flash storage the true figure is closer to one."
+    why: "Its default of four describes a mechanical disk; on flash storage the true figure is closer to one."
   - text: "How many pages a random query is allowed to read"
-    explain: "It is a cost factor, not a limit."
+    why: "It is a cost factor, not a limit."
   - text: "The cost of a page that is not in the cache"
-    explain: "That is what `effective_cache_size` informs, differently."
+    why: "That is what `effective_cache_size` informs, differently."
   - text: "How likely a page read is to be random"
-    explain: "It is a price, not a probability."
+    why: "It is a price, not a probability."
 ```
 
 ```quiz
@@ -479,13 +479,13 @@ question: How do you find an index nothing uses?
 options:
   - text: "`pg_stat_user_indexes.idx_scan`, read after a representative period, remembering that a unique constraint's index can show zero and still be working"
     correct: true
-    explain: "The counter resets when the statistics are reset."
+    why: "The counter resets when the statistics are reset."
   - text: "Check which indexes appear in recent plans"
-    explain: "Workable for one query and not for a database."
+    why: "Workable for one query and not for a database."
   - text: "Compare the index size with the table size"
-    explain: "Size says nothing about use."
+    why: "Size says nothing about use."
   - text: "`pg_stats`, which lists the indexes queries consulted"
-    explain: "That view holds column statistics."
+    why: "That view holds column statistics."
 ```
 
 ```mistakes

@@ -1614,7 +1614,6 @@ practical:
           run: cd /home/learner/lab/exam-config/one && test -s reset.txt && cat reset.txt
           expect: |
             5MB 40960 kB
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-config/one
         rm -f rungs.txt cat.txt auto.txt reset.txt
@@ -1681,7 +1680,6 @@ practical:
           run: cd /home/learner/lab/exam-config/two && test -s missing.txt && cat missing.txt
           expect: |
             no changes were applied
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-config/two
         rm -f won.txt order.txt ignored.txt missing.txt
@@ -1749,7 +1747,6 @@ practical:
           run: cd /home/learner/lab/exam-config/three && test -s thresh.txt && cat thresh.txt
           expect: |
             40050 100000000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-config/three
         rm -f switch.txt cost.txt parallel.txt thresh.txt
@@ -1809,7 +1806,6 @@ practical:
           run: cd /home/learner/lab/exam-config/four && test -s sqlite.txt && cat sqlite.txt
           expect: |
             wal -2000
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-config/four
         rm -f dates.txt clock.txt mysql.txt sqlite.txt e.db

@@ -1,0 +1,86 @@
+#!/bin/sh
+# ldap-lab: the directory module's directory, made in the lab machine its setups boot.
+#
+#   ldap-lab       on lab1 and lab2, ldap.lab.test, lab1's name, at 10.200.1.2 in /etc/hosts; on
+#                  lab1, slapd started, with the tree LDAP concepts builds and more in dc=lab,dc=test:
+#                  ou=people with kim, alex and sam, each an inetOrgPerson, posixAccount and
+#                  shadowAccount with UID 10001, 10002 or 10003 and the password Kim-dir-26,
+#                  Alex-dir-26 or Sam-dir-26, and ou=groups with team, GID 10000, every user's
+#                  primary group, ops, GID 10001, with sam, and helpdesk, a groupOfNames, with sam
+#   ldap-lab tls   on lab1, also tls-lab's CAs and a certificate for ldap.lab.test, slapd offering
+#                  StartTLS with it, and /etc/ldap/ldap.conf trusting the lab's root CA
+#
+# It runs as often as a setup likes: what is there already stays, with what was changed in it.
+[ "$(cat /proc/1/comm 2>/dev/null)" = systemd ] || {
+  echo "ldap-lab: run it in the lab machine, as lab run /usr/local/lib/lab/ldap-lab does" >&2
+  exit 1
+}
+set -eu
+case $(hostname) in
+  lab1 | lab2) ;;
+  *) echo "ldap-lab: lab1 and lab2 are the directory lab's machines, not $(hostname)" >&2; exit 1 ;;
+esac
+
+grep -q ' ldap.lab.test' /etc/hosts || echo '10.200.1.2 ldap.lab.test ldap' >>/etc/hosts
+[ "$(hostname)" = lab1 ] || exit 0
+
+# root's own connection on ldapi:///, SASL EXTERNAL: it may change cn=config, and only read the
+# directory, whose own rules come before the frontend's, so the admin writes the tree
+ext() { "$@" -Q -Y EXTERNAL -H ldapi:///; }
+systemctl start slapd
+i=0
+until ext ldapsearch -s base -b '' >/dev/null 2>&1 || [ $i -ge 100 ]; do i=$((i + 1)); sleep 0.1; done
+
+if ! ext ldapsearch -s base -b ou=people,dc=lab,dc=test >/dev/null 2>&1; then
+  # user NAME UID FULL SURNAME PASSWORD: one person's entry
+  user() {
+    cat <<EOF
+dn: uid=$1,ou=people,dc=lab,dc=test
+objectClass: inetOrgPerson
+objectClass: posixAccount
+objectClass: shadowAccount
+uid: $1
+cn: $3
+sn: $4
+givenName: ${3%% *}
+mail: $1@lab.test
+uidNumber: $2
+gidNumber: 10000
+homeDirectory: /home/$1
+loginShell: /bin/bash
+userPassword: $(slappasswd -s "$5")
+
+EOF
+  }
+  {
+    printf '%s\n' 'dn: ou=people,dc=lab,dc=test' 'objectClass: organizationalUnit' 'ou: people' ''
+    printf '%s\n' 'dn: ou=groups,dc=lab,dc=test' 'objectClass: organizationalUnit' 'ou: groups' ''
+    user kim 10001 'Kim Lee' Lee Kim-dir-26
+    user alex 10002 'Alex Moss' Moss Alex-dir-26
+    user sam 10003 'Sam Reyes' Reyes Sam-dir-26
+    printf '%s\n' 'dn: cn=team,ou=groups,dc=lab,dc=test' 'objectClass: posixGroup' 'cn: team' 'gidNumber: 10000' \
+      'memberUid: kim' 'memberUid: alex' 'memberUid: sam' ''
+    printf '%s\n' 'dn: cn=ops,ou=groups,dc=lab,dc=test' 'objectClass: posixGroup' 'cn: ops' 'gidNumber: 10001' \
+      'memberUid: sam' ''
+    printf '%s\n' 'dn: cn=helpdesk,ou=groups,dc=lab,dc=test' 'objectClass: groupOfNames' 'cn: helpdesk' \
+      'member: uid=sam,ou=people,dc=lab,dc=test' ''
+  } | ldapadd -x -D cn=admin,dc=lab,dc=test -w secret -H ldapi:/// >/dev/null
+fi
+
+[ "${1:-}" = tls ] || exit 0
+
+/usr/local/lib/lab/tls-lab >/dev/null
+[ -f /etc/ssl/lab/ldap.lab.test.crt ] || /usr/local/lib/lab/tls-lab issue ldap.lab.test
+# slapd runs as openldap, and reads its key after it drops root
+chgrp openldap /etc/ssl/lab/ldap.lab.test.key
+chmod 640 /etc/ssl/lab/ldap.lab.test.key
+ext ldapmodify >/dev/null <<'EOF'
+dn: cn=config
+changetype: modify
+replace: olcTLSCertificateFile
+olcTLSCertificateFile: /etc/ssl/lab/ldap.lab.test.chain.crt
+-
+replace: olcTLSCertificateKeyFile
+olcTLSCertificateKeyFile: /etc/ssl/lab/ldap.lab.test.key
+EOF
+grep -q '^TLS_CACERT' /etc/ldap/ldap.conf || echo 'TLS_CACERT /srv/ca/root/ca.crt' >>/etc/ldap/ldap.conf

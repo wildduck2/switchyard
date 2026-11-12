@@ -938,7 +938,6 @@ checks:
     expect: |
       {a1,a2}
       {+g1}
-timeout: 300
 solution: |
   cd /home/learner/lab/hb-lab/fields
   rm -f ship.txt addr.txt kinds.txt users.txt
@@ -999,7 +998,6 @@ checks:
     run: cd /home/learner/lab/hb-lab/refuse && test -s named.txt && cat named.txt
     expect: |
       user="b1" method=trust (pg_hba.conf:2)
-timeout: 300
 solution: |
   cd /home/learner/lab/hb-lab/refuse
   rm -f reject.txt noentry.txt repl.txt named.txt
@@ -1068,7 +1066,6 @@ checks:
       644
       600
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/hb-lab/inc
   rm -f inc.txt missing.txt mysql.txt sqlite.txt

@@ -1040,7 +1040,7 @@ question: The language catalogue shows plperl with three function names and pltc
 options:
   - text: An inline handler and a validator
     correct: true
-    explain: The two dash columns are the server printing a zero oid for the inline handler and the validator. The consequence is a block of code with no function being refused for pltcl by name, and an invalid Tcl body being created without complaint and failing at its first call.
+    why: The two dash columns are the server printing a zero oid for the inline handler and the validator. The consequence is a block of code with no function being refused for pltcl by name, and an invalid Tcl body being created without complaint and failing at its first call.
   - text: A call handler, which is why a Tcl body is interpreted rather than compiled
     why: The call handler is the one function PL/Tcl does register. Without it the language could not run a body at all.
   - text: An untrusted sibling extension
@@ -1055,7 +1055,7 @@ question: A PL/Tcl function is declared with two named integer arguments and its
 options:
   - text: The function is created, and the first call fails with an error saying the variable cannot be read
     correct: true
-    explain: PL/Tcl passes arguments as variables named for their position, so the name in the SQL statement is documentation and nothing else. There is no validator to notice the body refers to something that will not exist, so the refusal comes at the first call with the generated procedure name in the context lines.
+    why: PL/Tcl passes arguments as variables named for their position, so the name in the SQL statement is documentation and nothing else. There is no validator to notice the body refers to something that will not exist, so the refusal comes at the first call with the generated procedure name in the context lines.
   - text: The statement that creates the function is refused, because the body refers to an unknown variable
     why: That is what a validator would do, and PL/Tcl has none. The create succeeds.
   - text: It works, because PL/Tcl binds the declared names as well as the positions
@@ -1070,7 +1070,7 @@ question: A text argument is null. What does the body see in each language?
 options:
   - text: Perl sees its undefined value, and Tcl sees the empty string
     correct: true
-    explain: Perl has a value that means nothing, so a Perl body can ask whether the argument is defined and distinguish a null from a string of length zero. Every Tcl value is a string, so a null has nowhere to go and arrives as the empty string, indistinguishable from an empty string that was really passed.
+    why: Perl has a value that means nothing, so a Perl body can ask whether the argument is defined and distinguish a null from a string of length zero. Every Tcl value is a string, so a null has nowhere to go and arrives as the empty string, indistinguishable from an empty string that was really passed.
   - text: Both see the empty string, which is why both need a strict declaration
     why: Only Tcl sees the empty string. Perl sees its undefined value and can tell the two apart.
   - text: Both see a null value of their own, since each language has one
@@ -1085,7 +1085,7 @@ question: Why is a strict declaration the fix for PL/Tcl's inability to tell a n
 options:
   - text: Because the body is never entered when an argument is null, so an empty string that reaches the body really is an empty string
     correct: true
-    explain: The server returns null without calling the function, which takes the ambiguous case out of the body's hands entirely. Anything the body then sees as the empty string was passed as the empty string.
+    why: The server returns null without calling the function, which takes the ambiguous case out of the body's hands entirely. Anything the body then sees as the empty string was passed as the empty string.
   - text: Because strict makes the server pass a special marker value for null
     why: It passes nothing at all. The function is not called.
   - text: Because strict makes Tcl raise an error on a null argument, which the caller can catch
@@ -1100,7 +1100,7 @@ question: An integer array is passed to a PL/Tcl function. What does the body re
 options:
   - text: One string holding the array's SQL text, braces and commas included
     correct: true
-    explain: Tcl's length command reports one element and the first element is the whole value, which proves nothing was converted. A Tcl body that wants the elements has to parse that text itself, and a body written with the list commands silently does the wrong thing on every array.
+    why: Tcl's length command reports one element and the first element is the whole value, which proves nothing was converted. A Tcl body that wants the elements has to parse that text itself, and a body written with the list commands silently does the wrong thing on every array.
   - text: A Tcl list with one element per array element
     why: That is the natural assumption and it is wrong. The value is a single string.
   - text: A Tcl array keyed by subscript
@@ -1115,7 +1115,7 @@ question: How does the PL/Tcl command for running a query differ from PL/Perl's?
 options:
   - text: Tcl takes the name of an array and a block of code and runs the block once per row, returning the row count
     correct: true
-    explain: The loop is inside the call, so a Tcl body sees one row at a time and never has the whole result in hand. Perl's call returns a hash with the row count, the rows as an array of hashes, and the status as a string, so a Perl body can look at everything and then decide.
+    why: The loop is inside the call, so a Tcl body sees one row at a time and never has the whole result in hand. Perl's call returns a hash with the row count, the rows as an array of hashes, and the status as a string, so a Perl body can look at everything and then decide.
   - text: Tcl returns a result object with the rows in it, and Perl runs a callback per row
     why: The two are the other way round. Perl returns the result, Tcl runs the block.
   - text: Tcl cannot run a query at all, because it has no SPI interface
@@ -1130,7 +1130,7 @@ question: The same syntax mistake is made in a PL/Perl body and a PL/Tcl body. W
 options:
   - text: Perl at creation, Tcl at the first call
     correct: true
-    explain: PL/Perl registered a validator, so the body is compiled when the function is created and a bad one is refused with Perl's own complaint. PL/Tcl registered none, so the create succeeds and the error arrives whenever something first calls the function.
+    why: PL/Perl registered a validator, so the body is compiled when the function is created and a bad one is refused with Perl's own complaint. PL/Tcl registered none, so the create succeeds and the error arrives whenever something first calls the function.
   - text: Both at creation, because the server parses every body before storing it
     why: The server stores the body as text and leaves the checking to the language's validator. Tcl has none.
   - text: Both at the first call, because neither language compiles anything early
@@ -1145,7 +1145,7 @@ question: A body catches an error from a failed query and then runs another quer
 options:
   - text: Tcl, which needs the subtransaction command round the work
     correct: true
-    explain: PL/Perl wraps each SPI call in an implicit subtransaction, so trapping with an eval block leaves the surrounding transaction usable. Tcl's catch command traps the error but not the damage, so the body puts the failing work inside a subtransaction block, which is the same savepoint the module on transactions builds by hand.
+    why: PL/Perl wraps each SPI call in an implicit subtransaction, so trapping with an eval block leaves the surrounding transaction usable. Tcl's catch command traps the error but not the damage, so the body puts the failing work inside a subtransaction block, which is the same savepoint the module on transactions builds by hand.
   - text: Perl, because an eval block only traps Perl errors and not database ones
     why: It traps database errors too, and the error variable holds the message with the body's line number.
   - text: Neither, because the server rolls back only the failed statement in both languages
@@ -1160,7 +1160,7 @@ question: A fresh session reports zero settings whose names begin with the langu
 options:
   - text: Nothing about whether the language is installed, since a library registers its settings when it is first loaded in that session
     correct: true
-    explain: Calling one function in the language loads the library, and the settings appear immediately afterwards. The general rule, which the module on extensions returns to, is that a setting belonging to a loadable module is invisible until the module is loaded in that session.
+    why: Calling one function in the language loads the library, and the settings appear immediately afterwards. The general rule, which the module on extensions returns to, is that a setting belonging to a loadable module is invisible until the module is loaded in that session.
   - text: That the extension is not installed in this database
     why: It is installed. One function call in that language makes the settings appear without anything being installed in between.
   - text: That the language has no settings of its own
@@ -1173,7 +1173,6 @@ options:
 id: p-pt-basics
 title: "The two languages, their arguments and null"
 folder: /home/learner/lab/pt-basics
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pt-basics
   rm -f /home/learner/lab/pt-basics/languages.txt /home/learner/lab/pt-basics/args.txt /home/learner/lab/pt-basics/nulls.txt /home/learner/lab/pt-basics/strict.txt
@@ -1336,7 +1335,6 @@ checks:
 id: p-pt-values
 title: "Composites, arrays, sets and queries in both languages"
 folder: /home/learner/lab/pt-values
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pt-values
   rm -f /home/learner/lab/pt-values/composite.txt /home/learner/lab/pt-values/arrays.txt /home/learner/lab/pt-values/sets.txt /home/learner/lab/pt-values/query.txt
@@ -1589,7 +1587,6 @@ checks:
 id: p-pt-errors
 title: "Messages, the missing handlers, triggers and what trusted takes away"
 folder: /home/learner/lab/pt-errors
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pt-errors
   rm -f /home/learner/lab/pt-errors/errors.txt /home/learner/lab/pt-errors/handlers.txt /home/learner/lab/pt-errors/trigger.txt /home/learner/lab/pt-errors/others.txt

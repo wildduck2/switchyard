@@ -1305,7 +1305,7 @@ question: A libpq trace of a connection that received a notice and a notificatio
 options:
   - text: That notices and notifications are backend messages on the connection they belong to, while a cancel request travels on a connection of its own that the traced connection never sees
     correct: true
-    explain: The trace holds `NoticeResponse` and `NotificationResponse` as `B` lines between the `Query` messages that surrounded them. A cancel is sixteen bytes on a second socket that the postmaster accepts, reads and closes, so nothing about it can appear in a trace of the first connection.
+    why: The trace holds `NoticeResponse` and `NotificationResponse` as `B` lines between the `Query` messages that surrounded them. A cancel is sixteen bytes on a second socket that the postmaster accepts, reads and closes, so nothing about it can appear in a trace of the first connection.
   - text: That regress mode suppresses cancel messages from the trace
     why: Regress mode masks object ids, variable lengths and the error fields for file, line and routine. It removes no message, and a cancel never reached this connection to be removed.
   - text: That the cancels were sent after the trace was turned off
@@ -1319,7 +1319,7 @@ question: A notice result read through a notice receiver had status `PGRES_NONFA
 options:
   - text: The severity field, because the sqlstate of a notice is always the successful-completion code and carries no information
     correct: true
-    explain: The code `00000` is `successful_completion`, so every notice has the same code. `V`, the non-localized severity, is the field that distinguishes a `DEBUG` from a `NOTICE` from a `WARNING`, and it is the one to compare because `S` is translated.
+    why: The code `00000` is `successful_completion`, so every notice has the same code. `V`, the non-localized severity, is the field that distinguishes a `DEBUG` from a `NOTICE` from a `WARNING`, and it is the one to compare because `S` is translated.
   - text: The sqlstate, as with any other result
     why: For an error the sqlstate is the contract. For a notice it is `00000` on every notice there is, so matching on it sorts nothing.
   - text: The status, since `PGRES_NONFATAL_ERROR` separates the severities
@@ -1333,7 +1333,7 @@ question: With `client_min_messages` left at its default, a `raise notice` arriv
 options:
   - text: At the server, which never sent the message, so the client paid nothing for it
     correct: true
-    explain: The setting `client_min_messages` is a server setting that decides which messages are written to the connection at all. The client did not filter anything, because nothing arrived. That is why a program that logs nothing below `warning` should raise the floor rather than discard notices after receiving them.
+    why: The setting `client_min_messages` is a server setting that decides which messages are written to the connection at all. The client did not filter anything, because nothing arrived. That is why a program that logs nothing below `warning` should raise the floor rather than discard notices after receiving them.
   - text: In libpq, which compares the severity against the setting before calling the processor
     why: libpq does not know the setting. It is not among the parameter statuses the server volunteers during the handshake, which is why the program had to run `show client_min_messages` to read it.
   - text: In the notice processor, which is only called for messages above the floor
@@ -1347,7 +1347,7 @@ question: A second connection sent a `NOTIFY` on a channel this connection was l
 options:
   - text: Because `PQnotifies` pops from a list libpq fills while parsing input, and the listener had read nothing from its socket since the notification was sent
     correct: true
-    explain: The message was sitting in the kernel's receive buffer. `PQconsumeInput` is what reads and parses it into libpq's notification list, and only then does `PQnotifies` have anything to pop. Running any statement has the same effect, because reading its reply consumes the input behind it.
+    why: The message was sitting in the kernel's receive buffer. `PQconsumeInput` is what reads and parses it into libpq's notification list, and only then does `PQnotifies` have anything to pop. Running any statement has the same effect, because reading its reply consumes the input behind it.
   - text: Because a notification is delivered only to a connection that is in a transaction
     why: The opposite is true. A notification is held until the listening session is between transactions, which the lesson's transaction reading shows.
   - text: Because a notification sent by a different backend has to be fetched with a statement
@@ -1361,7 +1361,7 @@ question: Four `NOTIFY` statements in one transaction -- three of them `lab` wit
 options:
   - text: The server, which delivers duplicate channel-and-payload pairs from one transaction once
     correct: true
-    explain: The queueing happens in the server at commit, and identical pairs inside one transaction are collapsed there. It is why a trigger firing a hundred times with the same payload costs one notification, and why a payload carrying the row key costs a hundred.
+    why: The queueing happens in the server at commit, and identical pairs inside one transaction are collapsed there. It is why a trigger firing a hundred times with the same payload costs one notification, and why a payload carrying the row key costs a hundred.
   - text: libpq, which keeps one entry per channel in its notification list
     why: libpq keeps every notification it parses as a separate list entry. It had two to hand over because two arrived.
   - text: The commit, which cannot carry more than one payload per channel
@@ -1375,7 +1375,7 @@ question: A call to `PQcancelBlocking` returned 1 on a connection that had nothi
 options:
   - text: That the request was delivered, and nothing about whether a statement was interrupted
     correct: true
-    explain: A cancel is addressed to a backend, not to a statement. The postmaster signalled the backend, which had nothing to interrupt and did nothing. A client that needs to know whether its cancel landed reads the result of the statement it cancelled and looks for `57014`.
+    why: A cancel is addressed to a backend, not to a statement. The postmaster signalled the backend, which had nothing to interrupt and did nothing. A client that needs to know whether its cancel landed reads the result of the statement it cancelled and looks for `57014`.
   - text: That a statement was found and cancelled
     why: Nothing was running, and the transaction status was idle before the cancel and the next statement returned 42.
   - text: That the cancel connection was made, with the request itself still in flight
@@ -1389,7 +1389,7 @@ question: One run of the cancel mode added two `connection received` lines to th
 options:
   - text: The cancel connection, which the postmaster accepts, reads sixteen bytes from, checks against the backend they name, and closes without ever forking a backend or authenticating
     correct: true
-    explain: A cancel request has no session, so there is nowhere to authenticate. What stands in for authentication is the cancel key from `BackendKeyData`, which is why that field exists and why asking for protocol 3.2 makes it 32 bytes instead of 4.
+    why: A cancel request has no session, so there is nowhere to authenticate. What stands in for authentication is the cancel key from `BackendKeyData`, which is why that field exists and why asking for protocol 3.2 makes it 32 bytes instead of 4.
   - text: The program's own query connection, which had already been authorized before the count started
     why: The counts were taken immediately before and after one run of the mode, and that run made both connections. One of them produced an authorized line.
   - text: A connection the server opened to signal the backend
@@ -1403,7 +1403,7 @@ question: A call to `pg_terminate_backend` on a connection running `pg_sleep(30)
 options:
   - text: From libpq, which manufactured it when the socket closed under it, so there was no server message and therefore no sqlstate
     correct: true
-    explain: The server sent one `FATAL` message, `terminating connection due to administrator command`, with code `57P01`. Then it closed the socket, and libpq reported that as a result of its own whose message is `server closed the connection unexpectedly`. A null sqlstate on an error result is the mark of a message the library wrote rather than received.
+    why: The server sent one `FATAL` message, `terminating connection due to administrator command`, with code `57P01`. Then it closed the socket, and libpq reported that as a result of its own whose message is `server closed the connection unexpectedly`. A null sqlstate on an error result is the mark of a message the library wrote rather than received.
   - text: From the server, which sends a second error after a terminate
     why: The server had closed the connection. It sent nothing after the `FATAL` message.
   - text: From the cancel key check failing on the second attempt
@@ -1417,7 +1417,7 @@ question: On the other server engine, `select sleep(30)` on one connection was s
 options:
   - text: That the interruption is per function here, since `SLEEP()` returns 1 when interrupted and the statement is considered to have succeeded
     correct: true
-    explain: A `select sleep(0.1)` that is left alone returns 0. There is no error and no code, so a driver cannot tell an interrupted statement from a finished one without knowing what each function does. A session killing its own query gives `ERROR 1317` and a `KILL CONNECTION` gives `ERROR 2013`, so the shape of the report depends on what was killed and how.
+    why: A `select sleep(0.1)` that is left alone returns 0. There is no error and no code, so a driver cannot tell an interrupted statement from a finished one without knowing what each function does. A session killing its own query gives `ERROR 1317` and a `KILL CONNECTION` gives `ERROR 2013`, so the shape of the report depends on what was killed and how.
   - text: That `KILL QUERY` did not reach the connection
     why: It did. A `sleep(0.1)` left alone returns 0, and this one returned 1 long before thirty seconds had passed.
   - text: That this engine reports every interruption as success
@@ -1467,7 +1467,6 @@ options:
 id: p-nt-a-notice-and-its-fields
 title: "A notice and its fields"
 folder: /home/learner/lab/nt-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/nt-t1
   cd /home/learner/lab/nt-t1
@@ -2277,7 +2276,6 @@ checks:
 id: p-nt-listening-and-notifying
 title: "Listening and notifying"
 folder: /home/learner/lab/nt-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/nt-t2
   cd /home/learner/lab/nt-t2
@@ -3074,7 +3072,6 @@ checks:
 id: p-nt-cancelling-and-the-other-engines
 title: "Cancelling, and the other engines"
 folder: /home/learner/lab/nt-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/nt-t3
   cd /home/learner/lab/nt-t3

@@ -1212,7 +1212,7 @@ question: An hstore column holds a size written as a number. A query reads that 
 options:
   - text: The comparison is a text comparison unless you cast, so ten sorts before nine
     correct: true
-    explain: Every value in an hstore is text. The lesson prints the type of the arrow operator result and it is text, so a value of ten compared with a value of nine says ten is smaller, and the only way to get arithmetic is a cast, which then fails at run time on any row where the value is not a number. That is the single fact behind most of what the type cannot do, and it is the main reason a new column should be jsonb, which keeps the number a number.
+    why: Every value in an hstore is text. The lesson prints the type of the arrow operator result and it is text, so a value of ten compared with a value of nine says ten is smaller, and the only way to get arithmetic is a cast, which then fails at run time on any row where the value is not a number. That is the single fact behind most of what the type cannot do, and it is the main reason a new column should be jsonb, which keeps the number a number.
   - text: The server stores the number as a number and the comparison is numeric
     why: The type has no types in it. The lesson reads the type of an extracted value and the answer is text, for every key in every row.
   - text: The comparison raises an error because the types do not match
@@ -1226,7 +1226,7 @@ question: A literal is written with the same key twice and with one value as a b
 options:
   - text: The first of the two duplicates, and a key that exists with a null value
     correct: true
-    explain: Both are quiet. A duplicate key keeps the first and raises nothing, so a map built by string concatenation can silently lose a pair. A value written as a bare NULL is a real null, and the key is still present, so asking whether the key exists says yes while reading it gives nothing. Those are two distinct questions and this type answers them separately, which a nullable text column cannot.
+    why: Both are quiet. A duplicate key keeps the first and raises nothing, so a map built by string concatenation can silently lose a pair. A value written as a bare NULL is a real null, and the key is still present, so asking whether the key exists says yes while reading it gives nothing. Those are two distinct questions and this type answers them separately, which a nullable text column cannot.
   - text: An error for the duplicate, and the key dropped for the null
     why: Neither happens. The lesson writes both in one literal and gets a value back with no message at all.
   - text: The last of the two duplicates, and a key that does not exist
@@ -1240,7 +1240,7 @@ question: The same two thousand flat maps are stored once as hstore and once as 
 options:
   - text: Exactly the same number of bytes, so size is not a reason to choose either one
     correct: true
-    explain: Both tables came to 172032 bytes. For a flat map of short text keys and short text values there is nothing to choose between the two on disk, which removes the argument people usually make for keeping hstore. What is left is that jsonb nests, keeps types, has a path language and needs nothing installed, against seventeen operators for hstore and twenty four for jsonb with eighty one jsonb functions in the server beside them.
+    why: Both tables came to 172032 bytes. For a flat map of short text keys and short text values there is nothing to choose between the two on disk, which removes the argument people usually make for keeping hstore. What is left is that jsonb nests, keeps types, has a path language and needs nothing installed, against seventeen operators for hstore and twenty four for jsonb with eighty one jsonb functions in the server beside them.
   - text: hstore was substantially smaller, which is the reason to prefer it for flat data
     why: The two numbers printed in the lesson are identical. That claim is the common one and the measurement does not support it.
   - text: jsonb was smaller because it stores keys once per table
@@ -1254,7 +1254,7 @@ question: One query asks whether the map contains a colour pair and another read
 options:
   - text: The GIN index over the whole column serves the containment question, and only an index on the extracted expression serves the comparison
     correct: true
-    explain: Reading a value out with the arrow is a function call on the column, so the GIN index over every key and pair cannot help and the plan is a sequential scan until an index on that one expression exists. The trade is the point. One GIN index answers questions about any key in any row, and an expression index answers questions about one key and nothing else, and in the lesson the GIN index was forty kilobytes against thirty two for the expression index.
+    why: Reading a value out with the arrow is a function call on the column, so the GIN index over every key and pair cannot help and the plan is a sequential scan until an index on that one expression exists. The trade is the point. One GIN index answers questions about any key in any row, and an expression index answers questions about one key and nothing else, and in the lesson the GIN index was forty kilobytes against thirty two for the expression index.
   - text: The GIN index serves both, since it holds every key and every value
     why: The lesson measures it. With the GIN index in place the extraction query is still a sequential scan removing fifteen hundred rows.
   - text: The expression index serves both, since containment is the same question
@@ -1268,7 +1268,7 @@ question: A GiST index on the hstore column answers a containment query by retur
 options:
   - text: GiST stores a lossy signature of the map, so every index match is a candidate the server has to check against the row
     correct: true
-    explain: Forty rows were the answer. The recheck line in the plan is the index telling you it cannot be sure, which is what a signature means, and it is why the GIN class is the one to use for this type since GIN stores the keys and the pairs themselves and is exact. The GiST class exists for the cases GIN cannot serve rather than as an alternative for this one.
+    why: Forty rows were the answer. The recheck line in the plan is the index telling you it cannot be sure, which is what a signature means, and it is why the GIN class is the one to use for this type since GIN stores the keys and the pairs themselves and is exact. The GiST class exists for the cases GIN cannot serve rather than as an alternative for this one.
   - text: The index was built before the table was analyzed, so its statistics are stale
     why: Statistics change which plan is chosen, not whether an index match is exact. The recheck is a property of the access method.
   - text: Two hundred rows were deleted and the index still held their entries
@@ -1282,7 +1282,7 @@ question: A migration needs to turn a jsonb column into an hstore column. What d
 options:
   - text: There is no cast in that direction at all, so the object has to be taken apart into two arrays
     correct: true
-    explain: The extension installs three casts and two of them go out, to json and to jsonb, with one coming in from an array of text. Asking for the jsonb to hstore cast is an error whose hint does not help, because there is no path. The way across is to build parallel arrays of keys and values from the object, which works for a flat object of scalars and loses anything nested, and that loss is the honest summary of the difference between the two types.
+    why: The extension installs three casts and two of them go out, to json and to jsonb, with one coming in from an array of text. Asking for the jsonb to hstore cast is an error whose hint does not help, because there is no path. The way across is to build parallel arrays of keys and values from the object, which works for a flat object of scalars and loses anything nested, and that loss is the honest summary of the difference between the two types.
   - text: The cast works and nested objects are stored as text
     why: There is no such cast. Storing a JSON document as the text of a value is something you can do by hand, and the lesson does it to show why it is a bad idea.
   - text: The cast works but silently drops keys whose values are not strings
@@ -1296,7 +1296,7 @@ question: A table has a citext column and a text column holding the same names i
 options:
   - text: The only equality operator involving citext has citext on both sides, so the comparison resolves in text through an implicit cast
     correct: true
-    explain: The catalogue has exactly one row for it. With a real text value on the other side there is no citext equality to choose, so the parser resolves the whole comparison as text and gives a case sensitive answer with no error, no warning and no notice. Casting either side to citext finds all two thousand. The trap only appears when the other side is really text, which is to say a text column, a function result, or a parameter a driver sent as text, and a bare literal is fine because it takes the type of the other side.
+    why: The catalogue has exactly one row for it. With a real text value on the other side there is no citext equality to choose, so the parser resolves the whole comparison as text and gives a case sensitive answer with no error, no warning and no notice. Casting either side to citext finds all two thousand. The trap only appears when the other side is really text, which is to say a text column, a function result, or a parameter a driver sent as text, and a bare literal is fine because it takes the type of the other side.
   - text: The citext column stores a folded copy and the text column does not, so the bytes differ
     why: citext stores the value as written. The lesson prints it unchanged with its original length, since folding happens in the comparison.
   - text: Comparing two columns never uses the type's own operators, only the default ones
@@ -1310,7 +1310,7 @@ question: A prefix pattern on a citext column is a sequential scan even with a p
 options:
   - text: It needs the citext column for equality and an expression index on a lowered text column for the patterns
     correct: true
-    explain: A folding comparison gives a pattern no range bounds, so there is nothing for the index to turn into a range and the plan says it was not allowed a sequential scan and used one anyway. Equality and ordering on the same column do use the index, so it is patterns specifically. The lowered expression index with the pattern operator class gives real bounds, from the lowered prefix to the next value, so the arrangement citext was meant to replace wins outright on this one question.
+    why: A folding comparison gives a pattern no range bounds, so there is nothing for the index to turn into a range and the plan says it was not allowed a sequential scan and used one anyway. Equality and ordering on the same column do use the index, so it is patterns specifically. The lowered expression index with the pattern operator class gives real bounds, from the lowered prefix to the next value, so the arrangement citext was meant to replace wins outright on this one question.
   - text: It needs a GIN index, since that is what serves pattern queries
     why: The citext extension installs no GIN class, and a GIN index on a plain string serves patterns only with the trigram extension, which is a different kind of index for a different question.
   - text: It needs the pattern written with the explicit case-insensitive operator instead
@@ -1324,7 +1324,7 @@ question: A new column needs case-insensitive equality, a unique constraint and 
 options:
   - text: A text column with a nondeterministic ICU collation at strength level two
     correct: true
-    explain: The lesson measures all three. Equality folds, the plan is an index scan on the ordinary btree index, and a unique index refuses the second spelling with a duplicate key error. Nondeterministic means the server may call two different strings equal, which is what makes the folding possible. The strength is the extra thing citext cannot offer, since level two keeps accents and level one folds them as well, and the collation can also be overridden in one expression so a pattern index can spell out a different one.
+    why: The lesson measures all three. Equality folds, the plan is an index scan on the ordinary btree index, and a unique index refuses the second spelling with a duplicate key error. Nondeterministic means the server may call two different strings equal, which is what makes the folding possible. The strength is the extra thing citext cannot offer, since level two keeps accents and level one folds them as well, and the collation can also be overridden in one expression so a pattern index can spell out a different one.
   - text: A citext column, which is the only way to get a unique constraint across cases
     why: citext does give all three, and it is an extension to install, and it has no strength setting at all. In a database that already uses it there is no reason to change, but it is not the answer for a new column.
   - text: A text column with a unique index on the lowered value
@@ -1337,7 +1337,6 @@ options:
 id: p-hc-hstore
 title: "A column of keys and values, and the three ways to index it"
 folder: /home/learner/lab/hc-hstore
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hc-hstore
   rm -f /home/learner/lab/hc-hstore/one.txt /home/learner/lab/hc-hstore/two.txt /home/learner/lab/hc-hstore/three.txt /home/learner/lab/hc-hstore/four.txt
@@ -1524,7 +1523,6 @@ checks:
 id: p-hc-citext
 title: "A text column that ignores case, and the two places it stops"
 folder: /home/learner/lab/hc-citext
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hc-citext
   rm -f /home/learner/lab/hc-citext/one.txt /home/learner/lab/hc-citext/two.txt /home/learner/lab/hc-citext/three.txt /home/learner/lab/hc-citext/four.txt
@@ -1726,7 +1724,6 @@ checks:
 id: p-hc-engines
 title: "The modern route, and the same two questions in the other engines"
 folder: /home/learner/lab/hc-engines
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/hc-engines
   rm -f /home/learner/lab/hc-engines/one.txt /home/learner/lab/hc-engines/two.txt /home/learner/lab/hc-engines/three.txt /home/learner/lab/hc-engines/four.txt

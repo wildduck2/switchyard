@@ -534,16 +534,12 @@ solution: |
 id: index-mode-meaning
 question: "`git status` reports `hours.md` as modified, but `git diff` shows no changed lines. What is the most likely explanation?"
 options:
-  - id: a
-    text: "The file's executable bit changed — the mode is part of the index entry, so Git calls that a modification"
+  - text: "The file's executable bit changed — the mode is part of the index entry, so Git calls that a modification"
     correct: true
-  - id: b
-    text: "The index is corrupt and needs `git read-tree HEAD`"
-  - id: c
-    text: "The file's mtime changed, which Git reports as a modification"
-  - id: d
-    text: "`git diff` ignores files whose size is unchanged"
-explanation: |
+  - text: "The index is corrupt and needs `git read-tree HEAD`"
+  - text: "The file's mtime changed, which Git reports as a modification"
+  - text: "`git diff` ignores files whose size is unchanged"
+explain: |
   Git records exactly one permission bit, and a change from `100644` to `100755` or back is a change to the entry even though no byte of content moved. A changed `mtime` alone is not a modification: Git re-hashes the file, finds the same object name, and updates the cached stat block instead of reporting anything.
 ```
 
@@ -551,16 +547,12 @@ explanation: |
 id: index-stat-cache
 question: "Why does an index entry cache `ctime`, `mtime`, `dev`, `ino`, `uid`, `gid` and `size`?"
 options:
-  - id: a
-    text: "So `git status` can decide a file is unchanged from its `stat` data alone, without reading and hashing it"
+  - text: "So `git status` can decide a file is unchanged from its `stat` data alone, without reading and hashing it"
     correct: true
-  - id: b
-    text: "So Git can restore the original ownership and timestamps on checkout"
-  - id: c
-    text: "Because a commit records the timestamps of every file it contains"
-  - id: d
-    text: "To detect whether another process is editing the file"
-explanation: |
+  - text: "So Git can restore the original ownership and timestamps on checkout"
+  - text: "Because a commit records the timestamps of every file it contains"
+  - text: "To detect whether another process is editing the file"
+explain: |
   The cached block is a shortcut, nothing more. A commit stores no timestamps or ownership for files, and a checkout restores none — the only thing the cache does is let a status answer about thousands of files by comparing stat data, reading only the handful whose stat no longer matches.
 ```
 
@@ -568,16 +560,12 @@ explanation: |
 id: index-assume-vs-skip
 question: "You want a tracked configuration file to stay edited locally without `git status` nagging. What do assume-unchanged and skip-worktree actually promise?"
 options:
-  - id: a
-    text: "Neither promises your edit is safe: assume-unchanged tells Git not to bother checking, skip-worktree tells Git not to touch the file, and both can be dropped by operations that rewrite the entry"
+  - text: "Neither promises your edit is safe: assume-unchanged tells Git not to bother checking, skip-worktree tells Git not to touch the file, and both can be dropped by operations that rewrite the entry"
     correct: true
-  - id: b
-    text: "Assume-unchanged is the supported way to ignore changes to a tracked file"
-  - id: c
-    text: "Skip-worktree makes the file behave as if it were in `.gitignore`"
-  - id: d
-    text: "Both make Git commit the original version regardless of what is on disk"
-explanation: |
+  - text: "Assume-unchanged is the supported way to ignore changes to a tracked file"
+  - text: "Skip-worktree makes the file behave as if it were in `.gitignore`"
+  - text: "Both make Git commit the original version regardless of what is on disk"
+explain: |
   Neither bit is an ignore mechanism, and both are advisory in practice: a merge, a pull or a checkout that rewrites the entry can clear them, and then the hidden change is suddenly staged reality. The robust answer is to stop tracking the file and track a template beside it, which is a repository-design decision rather than an index trick.
 ```
 
@@ -585,15 +573,11 @@ explanation: |
 id: index-stages
 question: "During a conflicted merge, `git ls-files -u` prints three entries for one path. What are they?"
 options:
-  - id: a
-    text: "Stage 1 the merge base, stage 2 ours, stage 3 theirs — readable individually as `:1:<path>`, `:2:<path>` and `:3:<path>`"
+  - text: "Stage 1 the merge base, stage 2 ours, stage 3 theirs — readable individually as `:1:<path>`, `:2:<path>` and `:3:<path>`"
     correct: true
-  - id: b
-    text: "Three attempts at an automatic merge, best first"
-  - id: c
-    text: "The file before, during and after conflict markers were written"
-  - id: d
-    text: "One entry per branch involved, in the order the merge named them"
-explanation: |
+  - text: "Three attempts at an automatic merge, best first"
+  - text: "The file before, during and after conflict markers were written"
+  - text: "One entry per branch involved, in the order the merge named them"
+explain: |
   A conflicted path has no agreed content, so Git keeps all three inputs in the index under stage numbers instead of one entry at stage zero. Resolution means putting a single stage-zero entry in their place, which is all `git add` does to a conflicted file — and until that happens, `git commit` refuses.
 ```

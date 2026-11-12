@@ -1078,7 +1078,6 @@ checks:
     run: cd /home/learner/lab/pp-lab/ladder && test -s cmd.txt && cat cmd.txt
     expect: |
       global 14MB
-timeout: 300
 solution: |
   cd /home/learner/lab/pp-lab/ladder
   rm -f file.txt four.txt keep.txt cmd.txt
@@ -1146,7 +1145,6 @@ checks:
     run: cd /home/learner/lab/pp-lab/session && test -s cli.txt && cat cli.txt
     expect: |
       5120|client
-timeout: 300
 solution: |
   cd /home/learner/lab/pp-lab/session
   rm -f ses.txt tx.txt fn.txt cli.txt
@@ -1203,7 +1201,6 @@ checks:
       ERROR:  parameter "shared_buffers" cannot be changed without restarting the server
       ERROR:  parameter "log_filename" cannot be changed now
       ERROR:  parameter "post_auth_delay" cannot be set after connection start
-timeout: 300
 solution: |
   cd /home/learner/lab/pp-lab/grant
   rm -f den.txt ok.txt acl.txt ctx.txt

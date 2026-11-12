@@ -1268,7 +1268,7 @@ question: What is in a pg_depend row?
 options:
   - text: Two object addresses and a letter, where an address is a catalogue oid, a row oid and a column number
     correct: true
-    explain: classid, objid and objsubid are the dependent object; refclassid, refobjid and refobjsubid are what it depends on; deptype is the kind. That shape is why one catalogue can record a dependency between any two objects in the server.
+    why: classid, objid and objsubid are the dependent object; refclassid, refobjid and refobjsubid are what it depends on; deptype is the kind. That shape is why one catalogue can record a dependency between any two objects in the server.
   - text: A table oid and a dependent table oid
     why: Nothing in the row is specific to tables. The dependent object is as likely to be a constraint, a rule, a cast or a column default, and classid is what says which.
   - text: The text of the statement that created the dependency
@@ -1283,7 +1283,7 @@ question: An object has an internal dependency on a table. What happens when you
 options:
   - text: It is refused with a hint naming the table, and no cascade is offered
     correct: true
-    explain: An internal dependency means the object is part of the implementation of something else. The server will not remove a piece of an object, and the hint tells you to drop the thing it belongs to instead.
+    why: An internal dependency means the object is part of the implementation of something else. The server will not remove a piece of an object, and the hint tells you to drop the thing it belongs to instead.
   - text: It is dropped, and the table is left without it
     why: That is what an automatic dependency allows, which is how an index or a column default can be dropped on its own. An internal one does not.
   - text: It is refused unless you add CASCADE, which then drops it
@@ -1298,7 +1298,7 @@ question: Why does dropping the integer type produce a refusal that names no dep
 options:
   - text: Built-in objects have no rows in pg_depend at all; they are protected because their oid is below the line
     correct: true
-    explain: Pinned rows were removed in version 14. Everything the server was built with has an oid below sixteen thousand three hundred and eighty four, and the check is arithmetic on the oid rather than a lookup.
+    why: Pinned rows were removed in version 14. Everything the server was built with has an oid below sixteen thousand three hundred and eighty four, and the check is arithmetic on the oid rather than a lookup.
   - text: There are too many dependent objects to list
     why: The server lists whatever is in the way, however many. Here nothing is in the way; the object itself is not yours to drop.
   - text: The type is in a catalogue the server will not read for a drop
@@ -1313,7 +1313,7 @@ question: A serial column and an identity column both have a sequence. Dropping 
 options:
   - text: The serial column's default refers to the sequence, so a normal dependency blocks it; the identity sequence is internal to the column, so it is part of it
     correct: true
-    explain: The serial sequence is automatic on the column and the column's default is normal on the sequence. The identity sequence has one internal row on the column, which is why its refusal offers no cascade and tells you to drop the column.
+    why: The serial sequence is automatic on the column and the column's default is normal on the sequence. The identity sequence has one internal row on the column, which is why its refusal offers no cascade and tells you to drop the column.
   - text: An identity sequence is not a relation, so it cannot be dropped
     why: It is a relation with a pg_class row and a relkind of S, exactly like the serial one. The difference is the letter in pg_depend.
   - text: The identity column holds its sequence's oid in pg_attribute
@@ -1328,7 +1328,7 @@ question: You want to know what DROP TABLE ... CASCADE will take before you run 
 options:
   - text: Run the drop inside a transaction, read the notice, and roll back
     correct: true
-    explain: A recursive query over pg_depend misses objects the server reaches by following an internal row backwards, which is how it gets from a view's rule to the view and then to the next view up the chain. The notice is the real answer.
+    why: A recursive query over pg_depend misses objects the server reaches by following an internal row backwards, which is how it gets from a view's rule to the view and then to the next view up the chain. The notice is the real answer.
   - text: A recursive query over pg_depend following refobjid to objid
     why: It finds the rules, the toast index and the constraint triggers, but not the views themselves. The step from a rule to its view is recorded with the rule as the dependent object, so the walk has nowhere to go.
   - text: pg_describe_object on every row where refobjid is the table
@@ -1343,7 +1343,7 @@ question: What makes an object a member of an extension?
 options:
   - text: A pg_depend row with deptype e, pointing from the object to the extension
     correct: true
-    explain: There is no container and no namespace. One citext install wrote eighty-nine such rows across six catalogues, and alter extension add and drop rewrite them without touching the objects.
+    why: There is no container and no namespace. One citext install wrote eighty-nine such rows across six catalogues, and alter extension add and drop rewrite them without touching the objects.
   - text: Being created in a schema that belongs to the extension
     why: Extension members live in whatever schema they were created in, usually public, alongside objects of your own. The schema says nothing about membership.
   - text: An entry in the extension's control file, read at every query
@@ -1358,7 +1358,7 @@ question: Why is there a second dependency catalogue for roles?
 options:
   - text: Because a role is cluster-wide and the objects that refer to it are not, so the row has to say which database each one is in
     correct: true
-    explain: pg_shdepend is shared, with one copy for the whole cluster and a dbid column at the front. That is why drop role can count objects in another database and cannot name them.
+    why: pg_shdepend is shared, with one copy for the whole cluster and a dbid column at the front. That is why drop role can count objects in another database and cannot name them.
   - text: Because privileges change often and the server keeps them in a separate catalogue for speed
     why: The privileges themselves are in the relacl and attacl arrays on the object's own row. pg_shdepend records only that the role is referred to.
   - text: Because pg_depend cannot record a dependency on a role
@@ -1373,7 +1373,7 @@ question: Two functions run the same query. One has a string literal for a body 
 options:
   - text: Only the begin atomic one has a row for the table, and only it blocks a drop of that table
     correct: true
-    explain: The server parses a standard body at creation time and records what it refers to. A string literal is text, resolved at every call, so the catalogue has nothing to say about it and the drop goes through.
+    why: The server parses a standard body at creation time and records what it refers to. A string literal is text, resolved at every call, so the catalogue has nothing to say about it and the drop goes through.
   - text: Both have a row, but only the string literal's is checked on a drop
     why: The string literal's body produces no row at all. The function is left referring to a table that is gone, and raises at its next call.
   - text: Neither has a row; a function only ever depends on its argument and return types
@@ -1388,7 +1388,7 @@ question: In MySQL and SQLite, what happens to a view when the table it reads is
 options:
   - text: The drop succeeds, the view stays in the catalogue, and the error arrives at its next query
     correct: true
-    explain: Neither engine tracks dependencies for views. MySQL keeps the usage row as well, and check table reports the view as corrupt; SQLite says nothing, and its integrity check still reports the file as sound.
+    why: Neither engine tracks dependencies for views. MySQL keeps the usage row as well, and check table reports the view as corrupt; SQLite says nothing, and its integrity check still reports the file as sound.
   - text: The view is dropped with the table in both engines
     why: Neither engine drops it. Both leave a view definition referring to a name that no longer resolves.
   - text: The drop is refused in both, as in Postgres
@@ -1401,7 +1401,6 @@ options:
 id: p-dep-rows
 title: "A dependency row, and the three letters"
 folder: /home/learner/lab/dep1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dep1
   cd /home/learner/lab/dep1
@@ -1626,7 +1625,6 @@ checks:
 id: p-dep-drops
 title: "What a drop refuses, and what a cascade takes"
 folder: /home/learner/lab/dep2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dep2
   cd /home/learner/lab/dep2
@@ -1807,7 +1805,6 @@ checks:
 id: p-dep-shared
 title: "Extensions, roles and the other engines"
 folder: /home/learner/lab/dep3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/dep3
   cd /home/learner/lab/dep3

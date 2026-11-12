@@ -1079,7 +1079,7 @@ question: A GIN index with the default operator class serves a question about wh
 options:
   - text: jsonb_path_ops stores one hashed entry per path and value, so the key is mixed into the hash and cannot be looked up on its own
     correct: true
-    explain: The catalogue says it in three rows against six, since both classes implement containment and the two jsonpath operators while only the default class implements the three existence operators. So the choice between the classes is a choice about which operators the queries use, and a schema that asks whether a key is present needs the default one.
+    why: The catalogue says it in three rows against six, since both classes implement containment and the two jsonpath operators while only the default class implements the three existence operators. So the choice between the classes is a choice about which operators the queries use, and a schema that asks whether a key is present needs the default one.
   - text: jsonb_path_ops is not the default, so the planner never considers it
     why: The planner considers any index whose operator class covers the operator in the query, and it chose the path index for containment in the lesson.
   - text: The existence operators are not indexable by any access method
@@ -1093,7 +1093,7 @@ question: A filter written as a path expression with no comparison in it was a s
 options:
   - text: GIN looks values up by equality, and a path with nothing compared in it gives the implementation no search key to extract
     correct: true
-    explain: The same rule explains the other half of the measurement, where a filter with an equality inside it used the index and a filter with a greater than did not. Being able to use the operator and being able to extract a key from the particular path are two different things, and only the second decides the plan.
+    why: The same rule explains the other half of the measurement, where a filter with an equality inside it used the index and a filter with a greater than did not. Being able to use the operator and being able to extract a key from the particular path are two different things, and only the second decides the plan.
   - text: The operator is only indexable when the index is built with the default class
     why: Both classes have a strategy for it. The lesson measured the path class serving it once the path contained an equality.
   - text: The path had to be cast to the jsonpath type first
@@ -1107,7 +1107,7 @@ question: A question about one key used the index when one document had that key
 options:
   - text: The estimate was two thousand and one rows, so reading the index and then the whole table would be more work than reading the table once
     correct: true
-    explain: An index that is never used is not automatically a wrong index. It can be a correct index for a question that is not selective enough to want it, and the estimate is where that decision is made. The same operator, the same index, two different plans, and the only difference is how many rows the server expects to come back.
+    why: An index that is never used is not automatically a wrong index. It can be a correct index for a question that is not selective enough to want it, and the estimate is where that decision is made. The same operator, the same index, two different plans, and the only difference is how many rows the server expects to come back.
   - text: The index had not been analyzed
     why: A GIN index needs no statistics of its own, and the estimate came from the column statistics, which were gathered.
   - text: The key appears too often for the operator to work
@@ -1121,7 +1121,7 @@ question: Every plan in the lesson that used the GIN index was a bitmap heap sca
 options:
   - text: GIN cannot return the values it indexed and supports only a bitmap scan, so the rows always come from the table
     correct: true
-    explain: The access method properties say it in one row, which is no ordering and no uniqueness and no included columns and a bitmap scan but not a plain index scan. That is also why an order by on a document column is a sort whatever GIN indexes exist on it, and why the only way to serve that order from an index is a btree index on the whole column.
+    why: The access method properties say it in one row, which is no ordering and no uniqueness and no included columns and a bitmap scan but not a plain index scan. That is also why an order by on a document column is a sort whatever GIN indexes exist on it, and why the only way to serve that order from an index is a btree index on the whole column.
   - text: The table had not been vacuumed, so the visibility map was empty
     why: The visibility map decides whether an index only scan is allowed for an access method that can return values. GIN cannot return values at all.
   - text: A bitmap scan is what the planner always chooses for a document column
@@ -1135,7 +1135,7 @@ question: A filter on a value read with the double arrow was a sequential scan w
 options:
   - text: An index on that exact expression, written the same way in the index as in the query
     correct: true
-    explain: The filter is not an operator on the document column at all, since it is an equality between two pieces of text, one of which happens to be computed from the column, so no operator class on the column can help. The lesson also measured the other half of this, where an index on the text form of a key does nothing for a filter on the document form of the same key and nothing in the plan hints at why.
+    why: The filter is not an operator on the document column at all, since it is an equality between two pieces of text, one of which happens to be computed from the column, so no operator class on the column can help. The lesson also measured the other half of this, where an index on the text form of a key does nothing for a filter on the document form of the same key and nothing in the plan hints at why.
   - text: The jsonb_path_ops class instead of the default
     why: Neither class indexes the result of an arrow operator. They index the document.
   - text: A cast on the right hand side of the comparison
@@ -1149,7 +1149,7 @@ question: Creating an index on a cast arrow expression left the row estimate at 
 options:
   - text: An analyze, which gathered statistics for the expression and kept them against the index
     correct: true
-    explain: An expression index is a source of statistics as well as a search structure, and the statistics arrive with the analyze rather than with the index. Before it the server falls back to a fixed guess of half a per cent, which is how a filter on a document value can get a wildly wrong estimate even when the index that would fix it already exists.
+    why: An expression index is a source of statistics as well as a search structure, and the statistics arrive with the analyze rather than with the index. Before it the server falls back to a fixed guess of half a per cent, which is how a filter on a document value can get a wildly wrong estimate even when the index that would fix it already exists.
   - text: A vacuum of the table
     why: A vacuum maintains the heap and the visibility map. The estimate came from statistics, which an analyze gathers.
   - text: Nothing, the estimate is always a fixed fraction for an expression
@@ -1163,7 +1163,7 @@ question: Two thousand inserts nearly quadrupled a GIN index, and moving the pen
 options:
   - text: New entries are buffered in an unsorted pending list, and merging them allocates in the tree while the pending pages are only marked free for reuse
     correct: true
-    explain: With the buffering switched off the next two thousand documents went straight into the tree, the file did not grow at all because the freed pages were reused, and there was nothing left to clean. That is the trade, since fastupdate on makes inserts cheap and the index larger and searches slightly slower, because a search scans the pending list as well as the tree.
+    why: With the buffering switched off the next two thousand documents went straight into the tree, the file did not grow at all because the freed pages were reused, and there was nothing left to clean. That is the trade, since fastupdate on makes inserts cheap and the index larger and searches slightly slower, because a search scans the pending list as well as the tree.
   - text: The index was corrupted by the inserts and rebuilt itself
     why: Nothing was corrupted. Both sizes are the normal behaviour of a GIN index.
   - text: Every insert rewrites the whole index
@@ -1177,7 +1177,7 @@ question: A GIN index on one key of the document served a containment test writt
 options:
   - text: The expression index was built with jsonb_path_ops, which has no existence strategy, and the class matters on an expression index exactly as on a whole document one
     correct: true
-    explain: The lesson measured the third spelling too, where the same question written against the whole document went to the whole document index. Two spellings that mean the same thing reach two different indexes, and neither index helps the other spelling, which is the real cost of indexing one key rather than the document.
+    why: The lesson measured the third spelling too, where the same question written against the whole document went to the whole document index. Two spellings that mean the same thing reach two different indexes, and neither index helps the other spelling, which is the real cost of indexing one key rather than the document.
   - text: An expression index cannot serve the existence operators at all
     why: It can, when it is built with the class that implements them.
   - text: The key held an array, and existence tests do not work on arrays
@@ -1191,7 +1191,7 @@ question: MySQL refuses an index on a document column. Which of the three routes
 options:
   - text: A multi-valued index, which the membership operator, a containment test and an overlap test can all use
     correct: true
-    explain: It is the one of the three with no Postgres equivalent, and between those three operators it covers the tag search that a GIN index answers with containment. The other two routes are a stored generated column on a path and a functional index on a path, and both of them index one value per row.
+    why: It is the one of the three with no Postgres equivalent, and between those three operators it covers the tag search that a GIN index answers with containment. The other two routes are a stored generated column on a path and a functional index on a path, and both of them index one value per row.
   - text: A stored generated column on the array path
     why: That stores one value per row, which for an array is the printed array rather than its elements.
   - text: A functional index on the extraction of the array
@@ -1204,7 +1204,6 @@ options:
 id: p-ij-classes
 title: "The two operator classes, and which questions each one serves"
 folder: /home/learner/lab/jsonb-index-classes
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonb-index-classes
   cd /home/learner/lab/jsonb-index-classes
@@ -1398,7 +1397,6 @@ checks:
 id: p-ij-expressions
 title: "Indexing one value out of the document"
 folder: /home/learner/lab/jsonb-index-expressions
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonb-index-expressions
   cd /home/learner/lab/jsonb-index-expressions
@@ -1619,7 +1617,6 @@ checks:
 id: p-ij-cost
 title: "What the indexes cost, and the same question in the other two engines"
 folder: /home/learner/lab/jsonb-index-cost
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/jsonb-index-cost
   cd /home/learner/lab/jsonb-index-cost

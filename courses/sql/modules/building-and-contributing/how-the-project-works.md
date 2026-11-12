@@ -1773,7 +1773,7 @@ question: A hundred and eighty nine C files from four subsystems were copied out
 options:
   - text: The tree is already in the exact form the indenter produces, so a formatting difference in a patch is mechanically detectable
     correct: true
-    explain: The indenter is idempotent over the whole tree, which is what makes the formatting rules enforceable rather than aspirational. A reviewer never has to mention whitespace, because `pgindent --check` answers in one command and exits 2 when a file is not in project form. That is also why the README can say formatting is not required of a submitted patch - the indenter is run before the next release, so it will be fixed either way.
+    why: The indenter is idempotent over the whole tree, which is what makes the formatting rules enforceable rather than aspirational. A reviewer never has to mention whitespace, because `pgindent --check` answers in one command and exits 2 when a file is not in project form. That is also why the README can say formatting is not required of a submitted patch - the indenter is run before the next release, so it will be fixed either way.
   - text: Those four subsystems are listed in `exclude_file_patterns`, so the indenter skipped them
     why: The exclude file names assembly-bearing headers under `src/include/storage` and `src/include/port/atomics`, and C++-bearing ones under `src/include/jit`. None of the four directories measured is excluded, and an excluded file would have been skipped rather than compared as identical.
   - text: The comparison passed because `perltidy` is missing, so the run did nothing
@@ -1788,7 +1788,7 @@ question: A developer pushes a branch to their GitHub fork and the CI builds on 
 options:
   - text: A line reading `ci-os-only` followed by the platform names in the commit message, which the Starlark script reads and turns into the enable variables
     correct: true
-    explain: The `compute_environment_vars()` function reads `CIRRUS_CHANGE_MESSAGE`, matches a line beginning with that tag, splits the rest on commas and spaces, and sets `CI_LINUX_ENABLED` and its eight siblings accordingly. With no such line every platform is enabled. The comment gives the reason - it shortens the push-wait-for-ci cycle when debugging operating system specific failures - and `sanitycheck` is in the list of nine so that it can be turned off the same way.
+    why: The `compute_environment_vars()` function reads `CIRRUS_CHANGE_MESSAGE`, matches a line beginning with that tag, splits the rest on commas and spaces, and sets `CI_LINUX_ENABLED` and its eight siblings accordingly. With no such line every platform is enabled. The comment gives the reason - it shortens the push-wait-for-ci cycle when debugging operating system specific failures - and `sanitycheck` is in the list of nine so that it can be turned off the same way.
   - text: An `only_if` edit in `.cirrus.tasks.yml`, committed on the branch
     why: That would work but it is a change to a tracked file that has to be reverted before the patch is submitted. The tag exists so the choice lives in a commit message instead.
   - text: A repository-level variable, since the computed variables are the only mechanism and they come from Cirrus settings
@@ -1803,7 +1803,7 @@ question: Seven of the eight task blocks in `.cirrus.tasks.yml` are gated by `on
 options:
   - text: Because cirrus warns about an `only_if` condition that does not match, and `skip` makes the task exist and do nothing
     correct: true
-    explain: The comment above the line says exactly that. `only_if` decides whether a task exists at all, so a non-matching condition produces a warning; `skip` keeps the task in the graph and skips its work. The behaviour wanted is identical, and the keyword was chosen to keep the log clean.
+    why: The comment above the line says exactly that. `only_if` decides whether a task exists at all, so a non-matching condition produces a warning; `skip` keeps the task in the graph and skips its work. The behaviour wanted is identical, and the keyword was chosen to keep the log clean.
   - text: Because SanityCheck has to run on every push, and `skip` is advisory where `only_if` is binding
     why: Both are binding. The `skip` line reads `$CI_SANITYCHECK_ENABLED == false`, so a commit tagged for one other OS does not run the sanity check at all.
   - text: Because the other seven tasks depend on it, and a task named in `depends_on` cannot carry an `only_if`
@@ -1818,7 +1818,7 @@ question: The teaching commit records Nathan Bossart as the author and Noah Misc
 options:
   - text: A patch is written by a contributor and applied by one of a much smaller group who hold commit access
     correct: true
-    explain: Git stores the author and the committer separately, and this project uses the distinction as its permissions model. Twenty six people committed the two hundred commits; seventy seven are named as authors; seventy more are named as reviewers. The author field is also absent on fifty one of the two hundred, which are the commits a committer wrote themselves.
+    why: Git stores the author and the committer separately, and this project uses the distinction as its permissions model. Twenty six people committed the two hundred commits; seventy seven are named as authors; seventy more are named as reviewers. The author field is also absent on fifty one of the two hundred, which are the commits a committer wrote themselves.
   - text: The author wrote the patch and the committer reviewed it, so the committer is always one of the `Reviewed-by` names
     why: Noah Misch does appear in this commit's `Reviewed-by` lines, but that is not a rule. A committer can apply a patch they did not review, and the review trailers are recorded separately for that reason.
   - text: The two fields differ only when a patch is back-patched, since the back-patch is applied by somebody else
@@ -1833,7 +1833,7 @@ question: The teaching commit's diff touches `doc/src/sgml/ref/psql-ref.sgml`, `
 options:
   - text: Because a change to behaviour needs the documentation and a test alongside the code, and this is a four-line security fix that still has all three
     correct: true
-    explain: Twenty insertions and two deletions across three files, one of each kind. The documentation is how a user learns the new behaviour, the test is what stops the bug coming back, and both are expected of a patch that changes what the server does. The census puts the general rate at eighty three of two hundred commits touching a test and twenty eight touching the documentation, because most commits are refactors and warning fixes that change nothing a user can see.
+    why: Twenty insertions and two deletions across three files, one of each kind. The documentation is how a user learns the new behaviour, the test is what stops the bug coming back, and both are expected of a patch that changes what the server does. The census puts the general rate at eighty three of two hundred commits touching a test and twenty eight touching the documentation, because most commits are refactors and warning fixes that change nothing a user can see.
   - text: Because every commit in the repository touches exactly those three kinds of file
     why: The census says otherwise. Eighty three of two hundred touch a test and twenty eight touch the documentation, so most commits do not have all three parts.
   - text: Because a security fix is required to carry a TAP test, which is why the third file is a `.pl`
@@ -1848,7 +1848,7 @@ question: The header of `add_commit_links.pl` lists five things it requires of t
 options:
   - text: That the release notes format is an interface between two programs rather than a house style
     correct: true
-    explain: One script writes the comment block and the other reads it to place the links, so the column position of a comment marker and the closing parenthesis of an attribution are load-bearing. That is why every entry in `release-18.sgml` has the same shape, and why the previous lesson could count seven hundred and sixty section-sign links and two thousand branch lines with a grep.
+    why: One script writes the comment block and the other reads it to place the links, so the column position of a comment marker and the closing parenthesis of an attribution are load-bearing. That is why every entry in `release-18.sgml` has the same shape, and why the previous lesson could count seven hundred and sixty section-sign links and two thousand branch lines with a grep.
   - text: That the file is generated from the repository on every documentation build
     why: It is a tracked source file, edited by hand between the two scripts' runs. The documentation build generates seven other files, and the release notes are not among them.
   - text: That a hand-written entry is rejected by the documentation build
@@ -1863,7 +1863,7 @@ question: In `int4div`, the error is raised as `ereport(ERROR, (errcode(...), er
 options:
   - text: Because `ereport` takes only the severity, and every optional element arrives by calling an auxiliary function inside the call
     correct: true
-    explain: The manual's own words are that `ereport` is just a shell macro that exists mainly for the syntactic convenience of making message generation look like a single function call. The design lets a message carry any subset of a long list of optional parts - detail, hint, SQLSTATE, position, context - without a fixed argument list, and the parts are named rather than positional.
+    why: The manual's own words are that `ereport` is just a shell macro that exists mainly for the syntactic convenience of making message generation look like a single function call. The design lets a message carry any subset of a long list of optional parts - detail, hint, SQLSTATE, position, context - without a fixed argument list, and the parts are named rather than positional.
   - text: Because `errmsg` has to run before `ereport` so the message exists when the error is raised
     why: Evaluation order is not the reason. The auxiliary calls build up the message in the error data structure the macro set up, and the style guide treats the parts as named fields.
   - text: Because the SQLSTATE is generated at build time and can only be reached through a function
@@ -1878,7 +1878,7 @@ question: The pgindent README asks for `perltidy` version 20230309 specifically,
 options:
   - text: Two people running different versions would reformat each other's files on every commit, so the tool's version has to be part of the convention
     correct: true
-    explain: A formatter that is not pinned turns every Perl file either person touches into a diff against the other person's taste, and the next commit reverses it. The README gives three ways to install the exact version, including the CPAN distribution file name, so there is no ambiguity about which one is meant. The same reasoning is why `pg_bsd_indent` is a fork shipped inside the tree rather than whatever indenter a platform happens to package.
+    why: A formatter that is not pinned turns every Perl file either person touches into a diff against the other person's taste, and the next commit reverses it. The README gives three ways to install the exact version, including the CPAN distribution file name, so there is no ambiguity about which one is meant. The same reasoning is why `pg_bsd_indent` is a fork shipped inside the tree rather than whatever indenter a platform happens to package.
   - text: Newer versions of `perltidy` reject the options in `perltidyrc`, so the pin is a compatibility floor
     why: The reason given is different formatting choices, not rejected options. A compatibility floor would read as a minimum version, and this is an exact version.
   - text: The pin exists because `perlcritic` requires it, and the two tools are installed together
@@ -1893,7 +1893,7 @@ question: The chapter `problems.sgml` says that if it is not clear from the docu
 options:
   - text: An unclear sentence is reported on the same lists as a crash, and the documentation source sits in the same tree under the same review
     correct: true
-    explain: The chapter names `pgsql-docs` for documentation problems and `pgsql-bugs` for bug reports, and the manual's source is three hundred and eighty nine files in `doc/src/sgml` versioned with the code. The teaching commit is the policy working - a four-line code fix whose diff includes `psql-ref.sgml` - and the census finds twenty eight of two hundred commits touching the documentation.
+    why: The chapter names `pgsql-docs` for documentation problems and `pgsql-bugs` for bug reports, and the manual's source is three hundred and eighty nine files in `doc/src/sgml` versioned with the code. The teaching commit is the policy working - a four-line code fix whose diff includes `psql-ref.sgml` - and the census finds twenty eight of two hundred commits touching the documentation.
   - text: Documentation problems are tracked separately from code, which is why they have their own mailing list
     why: The separate list routes the mail; it does not separate the tracking. The fix lands as a commit in the same repository, often in the same commit as the code.
   - text: Only the project's own writers may change the manual, so a report is the only route available
@@ -1971,7 +1971,6 @@ names `public-domain`.
 id: p-hw-the-conventions-in-the-tree
 title: "The conventions in the tree"
 folder: /home/learner/lab/hw-t1
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/hw-src
@@ -2289,7 +2288,6 @@ checks:
 id: p-hw-the-indenter-and-the-ci
 title: "The indenter, and the CI"
 folder: /home/learner/lab/hw-t2
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/hw-src
@@ -2717,7 +2715,6 @@ checks:
 id: p-hw-one-commit-and-the-release
 title: "One commit, and the release"
 folder: /home/learner/lab/hw-t3
-timeout: 300
 setup: |
   set -e
   S=/home/learner/lab/hw-src

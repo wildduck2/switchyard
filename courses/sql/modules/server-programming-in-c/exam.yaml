@@ -2189,7 +2189,6 @@ practical:
             0
             ls: cannot access '/usr/lib/postgresql/18/lib/obh.so': No such file or directory
             ls: cannot access '/usr/lib/postgresql/18/lib/obs.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m53/one
         grep -c "" obh.c > build.txt
@@ -2800,7 +2799,6 @@ practical:
             0
             ls: cannot access '/usr/lib/postgresql/18/lib/obm.so': No such file or directory
             ls: cannot access '/usr/lib/postgresql/18/lib/obc.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m53/two
         grep -c "" obm.c > contexts.txt
@@ -3463,7 +3461,6 @@ practical:
             0
             ls: cannot access '/usr/lib/postgresql/18/lib/obw.so': No such file or directory
             ls: cannot access '/usr/lib/postgresql/18/lib/obg.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m53/three
         grep -c "" obw.c > cluster.txt
@@ -4117,7 +4114,6 @@ practical:
             9
             ls: cannot access '/usr/lib/postgresql/18/lib/obl.so': No such file or directory
             ls: cannot access '/usr/lib/postgresql/18/lib/obc.so': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m53/four
         grep -c "" obl.c > lang.txt

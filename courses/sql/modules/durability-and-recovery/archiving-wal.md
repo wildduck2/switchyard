@@ -1235,7 +1235,6 @@ checks:
     run: cd /home/learner/lab/aw-lab/on && test -s marker.txt && cat marker.txt
     expect: |
       000000010000000000000001.done
-timeout: 300
 solution: |
   cd /home/learner/lab/aw-lab/on
   rm -f context.txt arrived.txt size.txt marker.txt
@@ -1295,7 +1294,6 @@ checks:
     run: cd /home/learner/lab/aw-lab/lie && test -s fixed.txt && cat fixed.txt
     expect: |
       1
-timeout: 300
 solution: |
   cd /home/learner/lab/aw-lab/lie
   rm -f count.txt files.txt marker.txt fixed.txt
@@ -1361,7 +1359,6 @@ checks:
     run: cd /home/learner/lab/aw-lab/fail && test -s drained.txt && cat drained.txt
     expect: |
       0
-timeout: 300
 solution: |
   cd /home/learner/lab/aw-lab/fail
   rm -f failed.txt detail.txt ready.txt drained.txt

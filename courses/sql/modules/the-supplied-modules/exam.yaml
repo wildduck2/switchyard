@@ -2174,7 +2174,6 @@ practical:
             t
             nothing left:
             1|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m51/one
         rm -f shelf.txt page.txt cache.txt tuples.txt
@@ -2348,7 +2347,6 @@ practical:
             nothing left:
             1|0
             ls: cannot access 'pgd': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m51/two
         rm -f check.txt vis.txt plans.txt wal.txt pg.log
@@ -2637,7 +2635,6 @@ practical:
             asciiword|supernova|ob_syn|{supernova,sn,sne,1987a}
             nothing left:
             1|0|0|0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m51/three
         rm -f tree.txt space.txt fuzzy.txt dict.txt
@@ -3018,7 +3015,6 @@ practical:
             n
             0
             ls: cannot access 'ob.db': No such file or directory
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-m51/four
         rm -f link.txt index.txt tools.txt engines.txt ob.db ob.csv t.sql

@@ -526,62 +526,46 @@ solution: |
 id: notes-clone-omits
 question: "Why does a fresh clone of a repository whose server holds `refs/notes/commits` arrive with no notes?"
 options:
-  - id: a
-    text: "The server refuses to serve notes refs."
-  - id: b
-    text: "Clone writes a single fetch refspec covering `refs/heads/*`, and notes are not under `refs/heads`, so they are never requested."
+  - text: "The server refuses to serve notes refs."
+  - text: "Clone writes a single fetch refspec covering `refs/heads/*`, and notes are not under `refs/heads`, so they are never requested."
     correct: true
-  - id: c
-    text: "Notes are stored outside the object database and cannot be transferred."
-  - id: d
-    text: "Notes are only transferred by `git pull`, not by `git clone`."
-explanation: "`git ls-remote` shows the notes ref sitting on the server alongside the branches. Nothing hides it; the clone simply never asks, because the one refspec it configures names branches only. Adding a second refspec, or naming one on the command line, brings them over."
+  - text: "Notes are stored outside the object database and cannot be transferred."
+  - text: "Notes are only transferred by `git pull`, not by `git clone`."
+explain: "`git ls-remote` shows the notes ref sitting on the server alongside the branches. Nothing hides it; the clone simply never asks, because the one refspec it configures names branches only. Adding a second refspec, or naming one on the command line, brings them over."
 ```
 
 ```quiz
 id: notes-fetch-destination
 question: "Why fetch notes into `refs/notes/origin/*` rather than straight onto `refs/notes/*`?"
 options:
-  - id: a
-    text: "Git refuses to fetch onto `refs/notes/*`."
-  - id: b
-    text: "Because a forced fetch onto the local notes ref would overwrite notes written here, with nothing kept anywhere."
+  - text: "Git refuses to fetch onto `refs/notes/*`."
+  - text: "Because a forced fetch onto the local notes ref would overwrite notes written here, with nothing kept anywhere."
     correct: true
-  - id: c
-    text: "Because the notes ref must stay empty for `git notes merge` to work."
-  - id: d
-    text: "It makes no difference; it is only a naming convention."
-explanation: "It is the same reason branches land on `refs/remotes/origin/*`. Fetching onto the ref you also write to means the server's copy replaces yours silently. Keeping them apart lets `git notes merge` combine the two, which is where the conflict handling lives."
+  - text: "Because the notes ref must stay empty for `git notes merge` to work."
+  - text: "It makes no difference; it is only a naming convention."
+explain: "It is the same reason branches land on `refs/remotes/origin/*`. Fetching onto the ref you also write to means the server's copy replaces yours silently. Keeping them apart lets `git notes merge` combine the two, which is where the conflict handling lives."
 ```
 
 ```quiz
 id: notes-merge-worktree
 question: "A notes merge conflicts. What is in `.git/NOTES_MERGE_WORKTREE`?"
 options:
-  - id: a
-    text: "A copy of the whole notes tree."
-  - id: b
-    text: "One file per unresolved note, named after the annotated object, holding the usual conflict markers."
+  - text: "A copy of the whole notes tree."
+  - text: "One file per unresolved note, named after the annotated object, holding the usual conflict markers."
     correct: true
-  - id: c
-    text: "A patch to apply with `git apply`."
-  - id: d
-    text: "The merge's log output."
-explanation: "Only the notes that could not be merged automatically appear there, each named after the commit it annotates. Edit the file to what the note should say and run `git notes merge --commit`, or run `git notes merge --abort` to drop the whole attempt and leave the local notes ref untouched."
+  - text: "A patch to apply with `git apply`."
+  - text: "The merge's log output."
+explain: "Only the notes that could not be merged automatically appear there, each named after the commit it annotates. Edit the file to what the note should say and run `git notes merge --commit`, or run `git notes merge --abort` to drop the whole attempt and leave the local notes ref untouched."
 ```
 
 ```quiz
 id: notes-union-strategy
 question: "A notes ref is used as a build log, one line appended per run, and two machines both appended before either pushed. Which merge strategy fits?"
 options:
-  - id: a
-    text: "`ours`, so the local machine's log wins."
-  - id: b
-    text: "`theirs`, so the server's copy wins."
-  - id: c
-    text: "`union`, or `cat_sort_uniq` if duplicate lines should collapse."
+  - text: "`ours`, so the local machine's log wins."
+  - text: "`theirs`, so the server's copy wins."
+  - text: "`union`, or `cat_sort_uniq` if duplicate lines should collapse."
     correct: true
-  - id: d
-    text: "None; the merge has to be resolved by hand every time."
-explanation: "Both halves are worth keeping, so concatenation is the right answer, and `notes.mergeStrategy` or the per-ref `notes.<name>.mergeStrategy` makes it the default for that ref. `cat_sort_uniq` additionally sorts and removes duplicates, which suits a set of one-line facts rather than prose."
+  - text: "None; the merge has to be resolved by hand every time."
+explain: "Both halves are worth keeping, so concatenation is the right answer, and `notes.mergeStrategy` or the per-ref `notes.<name>.mergeStrategy` makes it the default for that ref. `cat_sort_uniq` additionally sorts and removes duplicates, which suits a set of one-line facts rather than prose."
 ```

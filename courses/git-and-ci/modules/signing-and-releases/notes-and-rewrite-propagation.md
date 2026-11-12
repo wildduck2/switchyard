@@ -523,62 +523,46 @@ solution: |
 id: notes-where-stored
 question: "What is `refs/notes/commits` actually pointing at?"
 options:
-  - id: a
-    text: "A blob holding every note, one per line."
-  - id: b
-    text: "A commit whose tree holds one file per annotated object, named after that object's full hash."
+  - text: "A blob holding every note, one per line."
+  - text: "A commit whose tree holds one file per annotated object, named after that object's full hash."
     correct: true
-  - id: c
-    text: "A file in `.git/notes` outside the object store."
-  - id: d
-    text: "Nothing — notes are stored inside the commits they annotate."
-explanation: "It is an ordinary ref pointing at an ordinary commit. The tree is a lookup table: the file name is the annotated object's hash and the file content is the note, which is why `git ls-tree` and `git cat-file -p` read it with no special commands. Every change to a note makes a new commit on that ref, so the notes have their own history."
+  - text: "A file in `.git/notes` outside the object store."
+  - text: "Nothing — notes are stored inside the commits they annotate."
+explain: "It is an ordinary ref pointing at an ordinary commit. The tree is a lookup table: the file name is the annotated object's hash and the file content is the note, which is why `git ls-tree` and `git cat-file -p` read it with no special commands. Every change to a note makes a new commit on that ref, so the notes have their own history."
 ```
 
 ```quiz
 id: notes-amend-loses
 question: "A commit with a note is amended, and `git notes show HEAD` now says no note was found. Why?"
 options:
-  - id: a
-    text: "Amending deletes notes."
-  - id: b
-    text: "The note is attached to the old commit's hash, and the amend made a new commit with a different hash; `notes.rewriteRef` is unset, so nothing copied it over."
+  - text: "Amending deletes notes."
+  - text: "The note is attached to the old commit's hash, and the amend made a new commit with a different hash; `notes.rewriteRef` is unset, so nothing copied it over."
     correct: true
-  - id: c
-    text: "`notes.rewrite.amend` defaults to false."
-  - id: d
-    text: "The note was written to the wrong ref."
-explanation: "Notes are attached by object name. An amend produces a different object, so the note stays where it was. `notes.rewrite.amend` is true by default, but `notes.rewriteRef` has no default at all, so Git does not know which refs to carry and carries none."
+  - text: "`notes.rewrite.amend` defaults to false."
+  - text: "The note was written to the wrong ref."
+explain: "Notes are attached by object name. An amend produces a different object, so the note stays where it was. `notes.rewrite.amend` is true by default, but `notes.rewriteRef` has no default at all, so Git does not know which refs to carry and carries none."
 ```
 
 ```quiz
 id: notes-coreref-vs-displayref
 question: "What is the difference between `core.notesRef` and `notes.displayRef`?"
 options:
-  - id: a
-    text: "They are the same setting under two names."
-  - id: b
-    text: "`core.notesRef` changes which ref `git notes` reads and writes; `notes.displayRef` only changes which refs `git log` prints."
+  - text: "They are the same setting under two names."
+  - text: "`core.notesRef` changes which ref `git notes` reads and writes; `notes.displayRef` only changes which refs `git log` prints."
     correct: true
-  - id: c
-    text: "`core.notesRef` is for the server and `notes.displayRef` for the client."
-  - id: d
-    text: "`notes.displayRef` accepts one ref, `core.notesRef` accepts a glob."
-explanation: "One moves the target of the commands, the other widens the view. Setting `notes.displayRef` to `refs/notes/*` shows every namespace in the log while `git notes add` still writes to `refs/notes/commits`; setting `core.notesRef` makes a bare `git notes` command operate on whichever ref it names."
+  - text: "`core.notesRef` is for the server and `notes.displayRef` for the client."
+  - text: "`notes.displayRef` accepts one ref, `core.notesRef` accepts a glob."
+explain: "One moves the target of the commands, the other widens the view. Setting `notes.displayRef` to `refs/notes/*` shows every namespace in the log while `git notes add` still writes to `refs/notes/commits`; setting `core.notesRef` makes a bare `git notes` command operate on whichever ref it names."
 ```
 
 ```quiz
 id: notes-append
 question: "A commit already has the note `Reviewed by Night Baker.` What does `git notes append -m \"Tested twice.\"` leave on it?"
 options:
-  - id: a
-    text: "Only `Tested twice.`"
-  - id: b
-    text: "Both lines, with a blank line between them."
+  - text: "Only `Tested twice.`"
+  - text: "Both lines, with a blank line between them."
     correct: true
-  - id: c
-    text: "An error, because a note already exists."
-  - id: d
-    text: "Both lines joined with a space."
-explanation: "`append` extends the existing note, separating the old text from the new with a blank line, which makes a note usable as a running log. `add` would refuse with an error naming the object and suggesting `-f`, and `add -f` would replace the text outright."
+  - text: "An error, because a note already exists."
+  - text: "Both lines joined with a space."
+explain: "`append` extends the existing note, separating the old text from the new with a blank line, which makes a note usable as a running log. `add` would refuse with an error naming the object and suggesting `-f`, and `add -f` would replace the text outright."
 ```

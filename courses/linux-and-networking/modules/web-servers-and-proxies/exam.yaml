@@ -1,0 +1,505 @@
+id: web-servers-and-proxies-exam
+title: "[[web-servers-and-proxies]] exam: Web servers and proxies"
+intro: |
+  The practical part asks you to keep an Apache directory for the LAN's users who log in; to serve a site from two back ends with nginx, with a third for when both are down; and to make the LAN log in to Squid, keep it away from a domain, and have Squid keep the back ends' answers.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-wire-crlf
+    question: '`printf "GET / HTTP/1.1\nHost: shop.test\n\n" | nc shop.test 80` gets `400 Bad Request` from a server. What is wrong with the request?'
+    options:
+      - text: 'Its lines end in `\n` alone; HTTP/1.1''s lines end in `\r\n`'
+        correct: true
+      - 'HTTP/1.1 needs a `Connection` field'
+      - '`Host` must be the first line'
+      - '`nc` cannot send HTTP'
+    explain: 'Many servers take a bare `\n`, and some answer `400`. `printf` with `\r\n`, or `nc -C`, sends the carriage returns.'
+
+  - id: e-wire-head-cmd
+    kind: command
+    question: 'Print the status line and header of `http://localhost/` with curl, by sending a `HEAD` request.'
+    accept:
+      - 'curl -I http://localhost/'
+      - 'curl --head http://localhost/'
+    pattern: '^curl (?:-s )?(?:-I|--head|-sI|-Is)(?: -s)? http://localhost/?$'
+    explain: '`-I` sends `HEAD`: the server answers as it would to a `GET`, without the body. `-i` sends a `GET` and prints the header before the body.'
+
+  - id: e-wire-307
+    question: '`curl -L -d x=1 http://localhost/api` gets `307 Temporary Redirect` to `/api2`. What does curl send next?'
+    options:
+      - text: '`POST /api2`, with `x=1` again'
+        correct: true
+      - '`GET /api2`, with no body'
+      - 'Nothing: `-L` does not follow a `307`'
+      - '`PUT /api2`'
+    explain: '`307` and `308` keep the method and the body. It is `301` and `302` that curl, as browsers do, follows with a `GET`.'
+
+  - id: e-wire-range
+    question: '`/numbers.txt` is 800 bytes, and `curl -r 0-99` asks for it. What comes back?'
+    options:
+      - text: '`206 Partial Content`, with `Content-Range: bytes 0-99/800` and 100 bytes'
+        correct: true
+      - '`200 OK` and 800 bytes'
+      - '`206 Partial Content` and 99 bytes'
+      - '`416 Range Not Satisfiable`'
+    explain: 'A range counts from 0 and takes both ends, so `0-99` is 100 bytes; `Content-Range` says which, and of how many. `416` is for a range outside the file.'
+
+  - id: e-wire-data-binary
+    question: '`curl -d @order.json http://localhost/orders` sends a file of five lines. What does the server get?'
+    options:
+      - text: 'The lines joined, with the newlines taken out'
+        correct: true
+      - 'The file as it is'
+      - 'The file name, `@order.json`'
+      - 'The file, with `\r\n` for each newline'
+    explain: '`-d` strips newlines from a file it reads. `--data-binary @order.json` sends the file as it is, and `-T order.json` sends it with `PUT`.'
+
+  - id: e-ver-udp
+    question: 'A site serves HTTP/3, with `Alt-Svc`. Its firewall lets TCP port 443 in and drops UDP. What do browsers get?'
+    options:
+      - text: 'HTTP/2 over TCP, which they fall back to without a word'
+        correct: true
+      - 'An error page about QUIC'
+      - 'HTTP/3 over TCP'
+      - 'Nothing: the site is down for them'
+    explain: 'QUIC runs on UDP. A browser that cannot reach UDP 443 keeps the TCP connection it has, and nobody sees a message.'
+
+  - id: e-ver-learn-h3
+    question: 'How does a browser first learn that a site speaks HTTP/3?'
+    options:
+      - text: 'From an `Alt-Svc` field in an answer over TCP, or a DNS `HTTPS` record'
+        correct: true
+      - 'From ALPN, in the TLS handshake over TCP'
+      - 'It tries QUIC first on every site'
+      - 'From the `Upgrade` field'
+    explain: 'No browser tries QUIC on its own. ALPN agrees on `h2` or `http/1.1` inside a TCP connection that already exists; `Alt-Svc`, or the DNS record, says where QUIC is.'
+
+  - id: e-ver-h2c
+    question: 'nginx has `http2 on;` on port 80. What does `curl --http2 http://localhost/` speak?'
+    options:
+      - text: 'HTTP/1.1: curl asks to upgrade, and nginx does not; `--http2-prior-knowledge` speaks HTTP/2 at once'
+        correct: true
+      - 'HTTP/2, after an `Upgrade`'
+      - 'HTTP/3'
+      - 'Nothing: curl refuses HTTP/2 without TLS'
+    explain: 'Browsers speak HTTP/2 only over TLS, with ALPN. Over plain TCP a client must ask with `Upgrade: h2c`, which nginx ignores, or start with HTTP/2''s preface.'
+
+  - id: e-ver-curl-h3
+    question: 'On Ubuntu, `curl --http3 https://localhost/` fails with an unknown option. How can you test the site''s HTTP/3?'
+    options:
+      - text: '`openssl s_client -quic -alpn h3`: Ubuntu''s curl is built without a QUIC library'
+        correct: true
+      - '`curl --http2`, which falls back to HTTP/3'
+      - '`nc -u localhost 443`'
+      - 'There is no way without a browser'
+    explain: '`curl -V` lists `HTTP3` only in a build with QUIC, and Ubuntu''s has none. `openssl s_client` makes the QUIC connection and agrees on `h3`.'
+
+  - id: e-ver-10
+    question: 'An HTTP/1.0 client sends two requests to the same server, with no `Connection: keep-alive`. How many TCP connections does it open?'
+    options:
+      - text: 'Two: HTTP/1.0 closes the connection after each answer'
+        correct: true
+      - 'One, kept open by default'
+      - 'One, with both requests at once'
+      - 'None: HTTP/1.0 runs on UDP'
+    explain: 'HTTP/1.1 keeps a connection open unless told `Connection: close`; HTTP/1.0 closes it unless both sides agree on `keep-alive`.'
+
+  - id: e-apache-envvars
+    question: 'On Ubuntu, `sudo apache2 -t` fails with `AH00111: Config variable ${APACHE_RUN_DIR} is not defined`. Why?'
+    options:
+      - text: 'The variables come from `/etc/apache2/envvars`, which `apache2ctl` reads; `apache2ctl -t` tests the files'
+        correct: true
+      - 'Apache is not installed'
+      - '`apache2.conf` has a mistake'
+      - '`-t` needs a site name'
+    explain: '`apache2.conf` uses `${APACHE_RUN_DIR}`, `${APACHE_LOG_DIR}` and others, set by `envvars`. Use `apache2ctl -t`, `-S` and `-M`, or `systemctl`.'
+
+  - id: e-apache-restart-broken
+    question: 'A site''s file has a mistake that `apache2ctl configtest` reports, and someone runs `systemctl restart apache2`. What do clients get?'
+    options:
+      - text: 'Nothing: Apache stopped, and could not start again'
+        correct: true
+      - 'The old configuration, still running'
+      - 'Every site but the broken one'
+      - 'A `500` from every site'
+    explain: 'A restart stops the server first. `configtest`, then `systemctl reload`, which leaves the old configuration running when the new one is broken.'
+
+  - id: e-apache-vhost-name
+    question: '`shop.conf` begins `<VirtualHost shop.test:80>`. What does Apache make of it?'
+    options:
+      - text: 'It looks `shop.test` up once, at start, and makes a site for that address'
+        correct: true
+      - 'A name-based site for `Host: shop.test`'
+      - 'An error: a name is not allowed there'
+      - 'A site for every address, named `shop.test`'
+    explain: '`<VirtualHost>` takes an address and a port. The name goes in `ServerName`, in `<VirtualHost *:80>`.'
+
+  - id: e-apache-conf-suffix
+    question: 'A site is in `/etc/apache2/sites-available/news`, and `sudo a2ensite news` says `ERROR: Site news does not exist`. Why?'
+    options:
+      - text: '`a2ensite news` looks for `news.conf`, and `apache2.conf` reads `sites-enabled/*.conf`'
+        correct: true
+      - '`a2ensite` needs the full path'
+      - 'The file must be in `sites-enabled` first'
+      - 'Only root may name a site'
+    explain: 'Name the file `news.conf`. A file without `.conf` would not be read even with a link to it in `sites-enabled`.'
+
+  - id: e-apache-vhosts-cmd
+    kind: command
+    question: 'On Ubuntu, print the virtual hosts Apache has, by address and port, and which one is the default for each.'
+    accept:
+      - 'sudo apache2ctl -S'
+      - 'sudo apachectl -S'
+    pattern: '^(?:sudo )?apache2?ctl (?:-S|-t -D DUMP_VHOSTS)$'
+    explain: '`-S` tests the files, then lists each address and port with its sites, the first of them the default. `apache2 -S` on its own fails without `envvars`.'
+
+  - id: e-acc-htpasswd-c
+    question: '`/etc/apache2/passwords` has five users, and someone runs `sudo htpasswd -c /etc/apache2/passwords frank`. Who can log in now?'
+    options:
+      - text: '`frank` alone: `-c` made the file again, empty'
+        correct: true
+      - 'The five users and `frank`'
+      - 'The five users; `htpasswd` refused'
+      - 'Nobody, until Apache restarts'
+    explain: '`-c` creates the file, and empties one that is there. Only the first user gets `-c`.'
+
+  - id: e-acc-require-not
+    question: 'A `<Directory>` has `Require not ip 192.168.10.12` and nothing else. What is wrong?'
+    options:
+      - text: '`Require not` only takes away: it needs a `<RequireAll>` with a rule that lets clients in, such as `Require all granted`'
+        correct: true
+      - 'Nothing: everyone but `192.168.10.12` gets in'
+      - '`not` must come after the address'
+      - 'It shuts out the whole `192.168.10.0/24`'
+    explain: 'A negative rule never grants. In a `<RequireAll>`, `Require all granted` lets clients in and `Require not ip` takes one out.'
+
+  - id: e-acc-override-all
+    question: 'A site''s owner needs a password on a directory, through `.htaccess`. Why is `AllowOverride AuthConfig` better than `AllowOverride All` there?'
+    options:
+      - text: '`All` lets any `.htaccess` under it set handlers and rewrites, and makes Apache look for the files in every directory'
+        correct: true
+      - '`All` does not allow `AuthUserFile`'
+      - '`AuthConfig` makes Apache read `.htaccess` once, at start'
+      - '`All` is not a value of `AllowOverride`'
+    explain: 'Allow the kinds of directive an `.htaccess` needs. `AuthConfig` is `AuthType`, `AuthName`, `AuthUserFile`, `AuthGroupFile` and `Require`.'
+
+  - id: e-acc-htpasswd-cmd
+    kind: command
+    question: '`/etc/apache2/passwords` has users already. Add `eli`, with the password `ledger-20` given on the command line, hashed with bcrypt.'
+    accept:
+      - 'sudo htpasswd -B -b /etc/apache2/passwords eli ledger-20'
+      - 'sudo htpasswd -b -B /etc/apache2/passwords eli ledger-20'
+    pattern: '^sudo htpasswd (?:-B -b|-b -B|-Bb|-bB) /etc/apache2/passwords eli ledger-20$'
+    explain: '`-B` is bcrypt, `$2y$`, and `-b` takes the password from the command line. `-c` would make the file again, empty of the other users.'
+
+  - id: e-acc-serverlimit
+    question: 'With the `event` MPM, `ThreadsPerChild 25` and the default `ServerLimit` of 16, someone sets `MaxRequestWorkers 600`. What does Apache do?'
+    options:
+      - text: 'It warns at start and serves at most 400 at once, 16 children of 25 threads, until `ServerLimit` is raised'
+        correct: true
+      - 'It serves 600 at once'
+      - 'It refuses to start'
+      - 'It starts 600 children'
+    explain: '`ServerLimit` caps the children and `ThreadsPerChild` the threads in each, so `MaxRequestWorkers` cannot pass 16 × 25. A connection beyond it waits in the listening socket''s queue.'
+
+  - id: e-nginx-t-sudo
+    question: '`nginx -t`, run as `learner`, fails on `/run/nginx.pid` and warns about `user`, though the files are fine. Why?'
+    options:
+      - text: 'The test needs the rights the server has: `sudo nginx -t`'
+        correct: true
+      - 'nginx is not running'
+      - 'The `user` line in `nginx.conf` is wrong'
+      - '`-t` needs the file''s path'
+    explain: 'The test opens what the server would open, the PID file and the logs, and `user` means something only to root.'
+
+  - id: e-nginx-reload-journal
+    question: '`sudo systemctl reload nginx` prints `Job for nginx.service failed`. Where is the reason?'
+    options:
+      - text: 'In `journalctl -u nginx`, or in the output of `sudo nginx -t`'
+        correct: true
+      - 'In `/var/log/nginx/error.log`'
+      - 'In `/var/log/nginx/access.log`'
+      - 'Nowhere: nginx does not say'
+    explain: 'The reload''s test failed before it reached the master, so the running nginx, which writes `error.log`, never heard of it.'
+
+  - id: e-nginx-graceful
+    question: 'Which stops nginx and lets the requests in flight finish?'
+    options:
+      - text: '`systemctl stop nginx`, which sends `SIGQUIT`'
+        correct: true
+      - '`nginx -s stop`, which sends `SIGTERM`'
+      - '`kill -9` on the master'
+      - '`nginx -s reopen`'
+    explain: '`SIGQUIT` lets the workers finish, and `nginx -s quit` sends it too. `nginx -s stop` cuts every connection, and on a server systemd runs, systemd learns of it afterwards.'
+
+  - id: e-nginx-unknown
+    question: '`nginx -t` says `unknown directive "brotli"`. What does that mean?'
+    options:
+      - text: 'No module nginx has loaded has a directive of that name: a typo, or a module not loaded'
+        correct: true
+      - 'The directive is in the wrong block'
+      - 'The directive is set twice'
+      - 'A `;` is missing before it'
+    explain: 'A directive in the wrong block is `not allowed here`, one set twice is `duplicate`, and a missing `;` most often gives `invalid number of arguments`.'
+
+  - id: e-nginx-dump-cmd
+    kind: command
+    question: 'Test nginx''s configuration and print all of it, every file nginx reads, one after another.'
+    accept:
+      - 'sudo nginx -T'
+    pattern: '^sudo nginx -T$'
+    explain: '`-T` is `-t`, then each file with a `# configuration file` line before it. Like `-t`, it needs root to open what the server opens.'
+
+  - id: e-sites-root
+    question: 'A site has `location /images/ { root /srv/images; }`. Which file does `/images/a.png` read?'
+    options:
+      - text: '`/srv/images/images/a.png`: `root` keeps the location''s prefix'
+        correct: true
+      - '`/srv/images/a.png`'
+      - '`/srv/a.png`'
+      - '`/var/www/html/images/a.png`'
+    explain: 'With `root`, the whole path is added to it. `root /srv;`, or `alias /srv/images/;`, reads `/srv/images/a.png`.'
+
+  - id: e-sites-caret
+    question: 'A site has `location ^~ /static/ { ... }` and `location ~ \.css$ { ... }`. Which answers `/static/site.css`?'
+    options:
+      - text: '`^~ /static/`: as the longest prefix that matches, it stops nginx trying the regular expressions'
+        correct: true
+      - '`~ \.css$`: a regular expression always wins'
+      - 'The one first in the file'
+      - 'Neither: they conflict, and the test fails'
+    explain: 'Without `^~`, a prefix loses to any regular expression that matches. `location =` wins at once; `^~` wins as the longest prefix.'
+
+  - id: e-sites-host
+    question: 'A client sends `Host: Shop.Test:8080`. What is nginx''s `$host`?'
+    options:
+      - text: '`shop.test`'
+        correct: true
+      - '`Shop.Test:8080`'
+      - '`shop.test:8080`'
+      - 'The `server_name`, whatever the client sent'
+    explain: '`$host` is the name from `Host`, in lower case and without its port; it is the `server_name` only when the request has no `Host`.'
+
+  - id: e-sites-return
+    question: 'Every request to `www.shop.test` is to go to `http://shop.test`, with its path and query. What does that best?'
+    options:
+      - text: 'A `server` block for `www.shop.test` with `return 301 http://shop.test$request_uri;`'
+        correct: true
+      - '`rewrite ^ http://shop.test$uri;` in the `shop.test` block'
+      - '`return 301 http://shop.test;`'
+      - '`server_name www.shop.test shop.test;`'
+    explain: '`$request_uri` is the target as the client sent it, with its query. `$uri` has no query, and a redirect without either sends every page to the home page.'
+
+  - id: e-sites-enable-cmd
+    kind: command
+    question: 'Turn on the nginx site in `/etc/nginx/sites-available/blog`, the way Ubuntu''s nginx reads sites.'
+    accept:
+      - 'sudo ln -s /etc/nginx/sites-available/blog /etc/nginx/sites-enabled/'
+      - 'sudo ln -s /etc/nginx/sites-available/blog /etc/nginx/sites-enabled/blog'
+    pattern: '^sudo ln -sf? /etc/nginx/sites-available/blog /etc/nginx/sites-enabled(?:/|/blog)?$'
+    explain: 'nginx reads `sites-enabled`, and has no `a2ensite`: a link turns a site on, and removing it turns the site off. Then `sudo nginx -t` and a reload.'
+
+  - id: e-proxy-slash
+    question: 'A site has `location /old { proxy_pass http://10.0.80.11/; }`. What does the back end get for `/old/users`?'
+    options:
+      - text: '`//users`: nginx puts the URI in place of `/old`, and the slash after it stays'
+        correct: true
+      - '`/users`'
+      - '`/old/users`'
+      - '`/`'
+    explain: 'The location and the URI disagree on the last slash. End both in `/`, or give `proxy_pass` no URI and the path goes as it came.'
+
+  - id: e-proxy-backup
+    question: 'An `upstream` has `server 10.0.80.11;`, `server 10.0.80.12;` and `server 10.0.80.13 backup;`. When does `10.0.80.13` get requests?'
+    options:
+      - text: 'Only while both other servers are out'
+        correct: true
+      - 'One request in three'
+      - 'When the others are busy'
+      - 'Never: `backup` means `down`'
+    explain: 'nginx sends a backup server requests while every other server is out, failed within `fail_timeout`. `down` keeps a server in the file and out of use.'
+
+  - id: e-proxy-localhost
+    question: 'nginx has `proxy_pass http://localhost:8000;`, and HAProxy listens on `127.0.0.1:8000` alone. The site works, and `error.log` fills with `connect() failed` for `[::1]:8000`. Why?'
+    options:
+      - text: '`localhost` is `127.0.0.1` and `::1`, and nginx tries both in turn; write `127.0.0.1`'
+        correct: true
+      - 'HAProxy refuses one request in two'
+      - '`localhost` is looked up in DNS for each request'
+      - 'nginx needs `listen [::]:80` for it'
+    explain: 'A name with two addresses is a group of two servers. The one on `::1` refuses, nginx logs it and tries the other.'
+
+  - id: e-proxy-least-conn
+    question: 'Some requests to a group of back ends take ten seconds and most take ten milliseconds. Which balancing suits them?'
+    options:
+      - text: '`least_conn;`: the server with the fewest open connections gets the next request'
+        correct: true
+      - 'Round robin, the default'
+      - '`ip_hash;`'
+      - '`hash $request_uri;`'
+    explain: 'Round robin gives each server the same number of requests, however long they take. `ip_hash` and `hash` keep a client or a URL on one server.'
+
+  - id: e-proxy-haproxy-check-cmd
+    kind: command
+    question: 'Check `/etc/haproxy/haproxy.cfg` without touching the running HAProxy.'
+    accept:
+      - 'sudo haproxy -c -f /etc/haproxy/haproxy.cfg'
+    pattern: '^(?:sudo )?haproxy (?:-c -f /etc/haproxy/haproxy\.cfg|-f /etc/haproxy/haproxy\.cfg -c)$'
+    explain: '`-c` checks the file `-f` names and exits, `0` when it can be used; it says nothing more when the file is fine.'
+
+  - id: e-squid-end
+    question: '`http_access allow lan` is added on the last line of Ubuntu''s `/etc/squid/squid.conf`, and the LAN still gets `403`. Why?'
+    options:
+      - text: 'It comes after `http_access deny all`, and the first rule that matches decides'
+        correct: true
+      - 'Squid reads `http_access` lines from the bottom'
+      - 'Squid needs a restart for `http_access`'
+      - '`lan` must be defined after the rule'
+    explain: 'Local rules go in `/etc/squid/conf.d/`, which `squid.conf` includes right before `deny all`.'
+
+  - id: e-squid-dstdomain-ip
+    question: '`/etc/hosts` names `10.0.80.12` `ads.test`, and Squid has `acl ads dstdomain .ads.test` and `http_access deny ads`. What does `http://10.0.80.12/` get through Squid?'
+    options:
+      - text: '`403`: for a URL with an address, `dstdomain` looks the address up, and matches the name; `-n` stops that'
+        correct: true
+      - 'The page: an address is not a domain'
+      - '`503`'
+      - '`407`'
+    explain: '`dstdomain -n .ads.test` matches the URL as written, so `http://10.0.80.12/` goes through.'
+
+  - id: e-squid-and
+    question: 'Squid has `acl pc2 src 192.168.10.12`, `acl post method POST` and `http_access deny pc2 post`. Which requests does the rule refuse?'
+    options:
+      - text: 'A `POST` from `192.168.10.12`: the ACLs on one line must all match'
+        correct: true
+      - 'Every request from `192.168.10.12`, and every `POST`'
+      - 'Every request from `192.168.10.12`'
+      - 'Every `POST`'
+    explain: 'Within an `http_access` line the ACLs are an and; the values of one ACL are an or; and the lines are read until one matches.'
+
+  - id: e-squid-passwd-mode
+    question: 'Squid asks for logins with `basic_ncsa_auth` and `/etc/squid/passwd`, which is `root`''s and mode `600`. What do users get?'
+    options:
+      - text: '`407` for every login: the helper runs as `proxy`, and cannot read the file'
+        correct: true
+      - '`200`: Squid reads the file as root'
+      - '`403`'
+      - 'A prompt for a new password'
+    explain: '`chown root:proxy /etc/squid/passwd` and `chmod 640` let the helper read it, and no one else.'
+
+  - id: e-squid-parse-cmd
+    kind: command
+    question: 'Check Squid''s configuration, so that the command prints only errors and warnings, and nothing when the files are fine.'
+    accept:
+      - 'sudo squid -k parse -d 0'
+    pattern: '^sudo squid (?:-k parse -d ?0|-d ?0 -k parse)$'
+    explain: '`-k parse` reads the files and exits `1` on a fatal error; `-d 0` leaves out the line it prints for each directive. Reload only when it passes: a reload with a bad file stops Squid.'
+
+practical:
+  tasks:
+    - id: p-staff
+      title: The staff directory
+      goal: |
+        In the lab machine, `web-lab` is running and Apache serves `/var/www/html/staff` to everyone. Let in only clients on the LAN, `192.168.10.0/24`, and only after they log in as `fran` with the password `exam-pass-1`, from `/etc/apache2/staff.passwd`, with the password hashed by bcrypt. A client on the LAN with no password gets `401`; the lab machine itself, with the password, gets `403`.
+      hints:
+        - '`htpasswd -c -B -b` makes the file with a bcrypt hash.'
+        - 'A `<Directory /var/www/html/staff>`, in a snippet `a2enconf` turns on, with `AuthType Basic`, `AuthName` and `AuthUserFile`.'
+        - 'A `<RequireAll>` in it with `Require ip 192.168.10.0/24` and `Require valid-user`; then `sudo apache2ctl configtest` and `sudo systemctl reload apache2`.'
+      folder: /home/learner/lab/exam-staff
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-staff
+        lab run '/usr/local/lib/lab/web-lab; mkdir -p /var/www/html/staff; echo "<h1>Staff</h1>" > /var/www/html/staff/index.html; systemctl start apache2' >/dev/null 2>&1
+      checks:
+        - name: pc1 as fran gets the page, and pc1 with no password gets 401
+          run: |
+            lab run 'for i in $(seq 20); do a=$(ip netns exec pc1 curl -s -m 2 -u fran:exam-pass-1 http://192.168.10.1/staff/); b=$(ip netns exec pc1 curl -s -m 2 -o /dev/null -w "%{http_code}" http://192.168.10.1/staff/); [ "$a $b" = "<h1>Staff</h1> 401" ] && break; sleep 0.5; done; echo "$a $b"'
+          expect: "<h1>Staff</h1> 401"
+        - name: the lab machine itself, as fran, gets 403
+          run: |
+            lab run 'curl -s -m 2 -o /dev/null -w "%{http_code}\n" -u fran:exam-pass-1 http://localhost/staff/'
+          expect: "403"
+        - name: fran's password is hashed with bcrypt
+          run: |
+            lab run 'grep "^fran:" /etc/apache2/staff.passwd | cut -d: -f2 | cut -c1-4'
+          expect: "$2y$"
+      solution: |
+        cd ~/lab/exam-staff
+        lab run 'htpasswd -c -B -b /etc/apache2/staff.passwd fran exam-pass-1'
+        lab run 'printf "%s\n" "<Directory /var/www/html/staff>" "    AuthType Basic" "    AuthName Staff" "    AuthUserFile /etc/apache2/staff.passwd" "    <RequireAll>" "        Require ip 192.168.10.0/24" "        Require valid-user" "    </RequireAll>" "</Directory>" > /etc/apache2/conf-available/staff.conf'
+        lab run 'a2enconf staff; apache2ctl configtest && systemctl reload apache2' >/dev/null 2>&1
+
+    - id: p-shop
+      title: Two back ends and a spare
+      goal: |
+        In the lab machine, nginx runs with Ubuntu's default site, web-lab's back ends answer at `10.0.80.11`, `.12` and `.13`, and `/etc/hosts` points `shop.test` at `192.168.10.1`. Serve `shop.test` on port 80 from web1 and web2 in turn, counted for all of nginx's workers together, with web3 used only while both of them are down. Each back end gets `Host: shop.test` and the client's address in `X-Forwarded-For`.
+      hints:
+        - 'An `upstream` with `zone`, `server 10.0.80.11;`, `server 10.0.80.12;` and `server 10.0.80.13 backup;`, outside the `server` block.'
+        - 'A `server` with `server_name shop.test;` and `location / { proxy_pass http://NAME; include proxy_params; }`, in `sites-available`, with a link in `sites-enabled`.'
+        - '`sudo nginx -t && sudo systemctl reload nginx`.'
+      folder: /home/learner/lab/exam-shop
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-shop
+        lab run '/usr/local/lib/lab/web-lab; grep -q shop.test /etc/hosts || echo "192.168.10.1 shop.test" >> /etc/hosts; systemctl start nginx' >/dev/null 2>&1
+      checks:
+        - name: pc1 reaches a back end as shop.test, with its address in X-Forwarded-For
+          run: |
+            lab run 'for i in $(seq 20); do a=$(ip netns exec pc1 curl -s -m 2 http://shop.test/ | grep -i -E "^(host|x-forwarded-for):" | tr A-Z a-z | xargs); [ -n "$a" ] && break; sleep 0.5; done; echo "$a"'
+          expect: "host: shop.test x-forwarded-for: 192.168.10.11"
+        - name: four requests give web1 two and web2 two
+          run: |
+            lab run 'for i in $(seq 4); do curl -s -m 2 http://shop.test/ | head -n 1 | cut -d" " -f1; done | sort | uniq -c | xargs'
+          expect: "2 web1 2 web2"
+        - name: the group keeps its state in a zone
+          run: |
+            lab run 'nginx -T 2>/dev/null | grep -o -E "^\s*zone\s" | head -n 1 | xargs'
+          expect: zone
+        - name: with web1 and web2 down, web3 answers
+          run: |
+            lab run 'systemctl stop backend@web1 backend@web2; curl -s -m 5 http://shop.test/ | head -n 1 | cut -d" " -f1; systemctl start backend@web1 backend@web2'
+          expect: web3
+      solution: |
+        cd ~/lab/exam-shop
+        lab run 'printf "%s\n" "upstream shop {" "    zone shop 64k;" "    server 10.0.80.11;" "    server 10.0.80.12;" "    server 10.0.80.13 backup;" "}" "server {" "    listen 80;" "    server_name shop.test;" "    location / {" "        proxy_pass http://shop;" "        include proxy_params;" "    }" "}" > /etc/nginx/sites-available/shop'
+        lab run 'ln -sf /etc/nginx/sites-available/shop /etc/nginx/sites-enabled/shop; nginx -t -q && systemctl reload nginx' >/dev/null 2>&1
+
+    - id: p-office-proxy
+      title: The office proxy
+      goal: |
+        In the lab machine, web-lab's back ends answer at `10.0.80.11`, `.12` and `.13`, `/etc/hosts` names them `www.shop.test`, `ads.test` and `cdn.ads.test`, and Squid runs with Ubuntu's own configuration. Let the LAN, `192.168.10.0/24`, use Squid on port 3128 once it logs in as `gail` with the password `exam-pass-3`, checked by `basic_ncsa_auth` against `/etc/squid/passwd`. Refuse `ads.test` and every name below it with `403`, to everyone, logged in or not. web1's answers say nothing of how long they stay good: have Squid keep the back ends' answers for at least a minute, so that a second request for the same URL within it does not reach web1. Leave Squid running.
+      hints:
+        - '`htpasswd -c -b /etc/squid/passwd gail exam-pass-3`; the helper runs as `proxy`, so `chown root:proxy` and `chmod 640` the file.'
+        - 'In `/etc/squid/conf.d`, read in the order of the files'' names: the `deny` for `dstdomain .ads.test` first, then `auth_param basic program ...`, `acl users proxy_auth REQUIRED` and `http_access allow` for the LAN and `users`.'
+        - '`refresh_pattern ^http://10\.0\.80\. 1 20% 10` gives the back ends'' answers a minute; then `sudo squid -k parse -d 0 && sudo systemctl reload squid`.'
+      folder: /home/learner/lab/exam-office-proxy
+      setup: |
+        lab stop
+        mkdir -p /home/learner/lab/exam-office-proxy
+        lab run '/usr/local/lib/lab/web-lab; printf "%s\n" "10.0.80.11 www.shop.test" "10.0.80.12 ads.test" "10.0.80.13 cdn.ads.test" >> /etc/hosts; systemctl start squid' >/dev/null 2>&1
+      checks:
+        - name: pc1 with no password gets 407
+          run: |
+            lab run 'for i in $(seq 30); do s=$(ip netns exec pc1 curl -s -m 2 -o /dev/null -w "%{http_code}" -x http://192.168.10.1:3128 http://www.shop.test/); [ "$s" = 407 ] && break; sleep 0.5; done; echo "$s"'
+          expect: "407"
+        - name: pc2 as gail reaches web1
+          run: |
+            lab run 'ip netns exec pc2 curl -s -m 2 -U gail:exam-pass-3 -x http://192.168.10.1:3128 http://www.shop.test/ | head -n 1 | cut -d" " -f1-3'
+          expect: web1 got GET
+        - name: gail gets 403 for cdn.ads.test, and so does a client with no password
+          run: |
+            lab run 'a=$(ip netns exec pc1 curl -s -m 2 -o /dev/null -w "%{http_code}" -U gail:exam-pass-3 -x http://192.168.10.1:3128 http://cdn.ads.test/); b=$(ip netns exec pc1 curl -s -m 2 -o /dev/null -w "%{http_code}" -x http://192.168.10.1:3128 http://ads.test/); echo "$a $b"'
+          expect: "403 403"
+        - name: two requests for a URL, and web1 gets one
+          run: |
+            lab run 'p=/c$(date +%s%N); for i in 1 2; do ip netns exec pc1 curl -s -m 2 -o /dev/null -U gail:exam-pass-3 -x http://192.168.10.1:3128 http://10.0.80.11$p; done; for i in $(seq 20); do n=$(journalctl -u backend@web1 -o cat | grep -c "GET $p "); [ "$n" -gt 0 ] && break; sleep 0.5; done; echo "web1 got $n"'
+          expect: web1 got 1
+      solution: |
+        cd ~/lab/exam-office-proxy
+        lab run 'htpasswd -c -b /etc/squid/passwd gail exam-pass-3; chown root:proxy /etc/squid/passwd; chmod 640 /etc/squid/passwd' >/dev/null 2>&1
+        lab run 'printf "%s\n" "acl ads dstdomain .ads.test" "http_access deny ads" > /etc/squid/conf.d/00-ads.conf'
+        lab run 'printf "%s\n" "auth_param basic program /usr/lib/squid/basic_ncsa_auth /etc/squid/passwd" "acl lan src 192.168.10.0/24" "acl users proxy_auth REQUIRED" "http_access allow lan users" > /etc/squid/conf.d/lan.conf'
+        lab run 'echo "refresh_pattern ^http://10\.0\.80\. 1 20% 10" > /etc/squid/conf.d/cache.conf'
+        lab run 'squid -k parse -d 0 && systemctl reload squid' >/dev/null 2>&1

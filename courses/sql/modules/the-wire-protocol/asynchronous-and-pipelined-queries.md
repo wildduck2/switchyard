@@ -1037,7 +1037,7 @@ question: The trace of three `PQsendQueryParams` calls read with `PQgetResult` w
 options:
   - text: That the asynchronous interface buys control over waiting and not a single round trip, so only pipeline mode changes what the conversation costs
     correct: true
-    explain: Both traces hold three `Sync` messages and three `ReadyForQuery` messages, because `PQexecParams` is `PQsendQueryParams` followed by `PQgetResult` and the wire cannot tell who called what. The pipeline trace of the same three statements holds one of each.
+    why: Both traces hold three `Sync` messages and three `ReadyForQuery` messages, because `PQexecParams` is `PQsendQueryParams` followed by `PQgetResult` and the wire cannot tell who called what. The pipeline trace of the same three statements holds one of each.
   - text: That the asynchronous interface is not actually asynchronous in this build
     why: It is. The program held the socket, called `PQisBusy` and `PQconsumeInput` itself and never blocked in libpq. Being asynchronous is about who waits, not about how many times.
   - text: That tracing suppresses the difference, since the trace is the library's own view
@@ -1051,7 +1051,7 @@ question: In pipeline mode the program's reading loop treats a null from `PQgetR
 options:
   - text: Because in pipeline mode null marks the end of one statement's results, not the end of everything, so stopping there would abandon every statement after the first
     correct: true
-    explain: Outside pipeline mode a null means the send is finished. Inside it, each queued statement's results are terminated by a null and the next statement's results follow. The loop stops on the `PGRES_PIPELINE_SYNC` result instead, which is what marks the sync point.
+    why: Outside pipeline mode a null means the send is finished. Inside it, each queued statement's results are terminated by a null and the next statement's results follow. The loop stops on the `PGRES_PIPELINE_SYNC` result instead, which is what marks the sync point.
   - text: Because `PQgetResult` returns null while the next result is still arriving
     why: That is what `PQisBusy` answers. A null from `PQgetResult` is never a please-wait; the library blocks or reports a result.
   - text: Because a null is how an aborted statement is reported
@@ -1065,7 +1065,7 @@ question: A pipeline of three statements whose second failed gave a third result
 options:
   - text: That the third statement was sent but never ran, because the error in the second aborted the pipeline up to the next sync point
     correct: true
-    explain: By the time the client learned about the failure it had already written the third statement to the socket. The server discards the rest of the pipeline until it reaches a `Sync`, and the client gets one skipped result per statement so the results still line up one to one with what it sent.
+    why: By the time the client learned about the failure it had already written the third statement to the socket. The server discards the rest of the pipeline until it reaches a `Sync`, and the client gets one skipped result per statement so the results still line up one to one with what it sent.
   - text: That the third statement failed for the same reason as the second
     why: It did not run at all, so it has no error of its own. The failing result is the second one, with sqlstate `42703` and the message about a column that does not exist.
   - text: That the whole pipeline was rolled back, including the first statement
@@ -1079,7 +1079,7 @@ question: After the aborted pipeline's `PGRES_PIPELINE_SYNC` result, the pipelin
 options:
   - text: A recovery boundary, which is what the abort stops at and what clears it, costing one round trip wherever it is placed
     correct: true
-    explain: An error discards every queued statement up to the next sync and no further. So a program decides how much work one failure may take down with it by where it puts its syncs, and pays one round trip for each. The fourth statement sent after that sync ran normally and returned 4.
+    why: An error discards every queued statement up to the next sync and no further. So a program decides how much work one failure may take down with it by where it puts its syncs, and pays one round trip for each. The fourth statement sent after that sync ran normally and returned 4.
   - text: A commit, since the statements before it are durable afterwards
     why: Nothing in the reading opened a transaction. A sync ends the implicit transaction of each statement in the usual way, exactly as an ordinary statement's `Sync` does, and `PQpipelineSync` has no transactional meaning of its own.
   - text: A flush, since the results arrived right after it
@@ -1093,7 +1093,7 @@ question: In single-row mode the command tag `SELECT 5` was on the last result, 
 options:
   - text: In both cases the tag went on whichever result was being built when `CommandComplete` arrived, and that message comes after the data rows
     correct: true
-    explain: In single-row mode every row had already been handed over by the time the tag arrived, so it went on a fresh zero-row result. In chunked mode the last chunk was still open with one row in it, so the tag went there and the final result was left with an empty tag.
+    why: In single-row mode every row had already been handed over by the time the tag arrived, so it went on a fresh zero-row result. In chunked mode the last chunk was still open with one row in it, so the tag went there and the final result was left with an empty tag.
   - text: Chunked mode attaches the tag to the chunk that completes the result and single-row mode does not attach it at all
     why: It does attach it, to result number six, whose tag reads `SELECT 5`. Both modes report the tag exactly once.
   - text: The tag counts rows, so it can only be on a result that holds some
@@ -1107,7 +1107,7 @@ question: A call to `PQsendQuery` in pipeline mode returned 0 with the message t
 options:
   - text: It sends a simple `Query` message, which carries its own implicit transaction and its own `ReadyForQuery`, and a pipeline has nowhere to put either
     correct: true
-    explain: A pipeline is built out of the extended query protocol's messages, which are the ones that can be sent without a `Sync` between them. A `Query` ends with a `ReadyForQuery` by definition, and that is the round trip pipeline mode exists to avoid.
+    why: A pipeline is built out of the extended query protocol's messages, which are the ones that can be sent without a `Sync` between them. A `Query` ends with a `ReadyForQuery` by definition, and that is the round trip pipeline mode exists to avoid.
   - text: It is a blocking call, like `PQexec`, so it cannot be used asynchronously
     why: It is the asynchronous send; `PQexec` is the blocking one and it is refused with a different message, about synchronous command execution functions.
   - text: It cannot take parameters, and a pipeline requires every statement to be parameterized
@@ -1121,7 +1121,7 @@ question: Three statements run as three separate calls and then the same three i
 options:
   - text: That a pipeline is a client-side decision about when to stop and wait, which is why it needed no protocol change and works against any version 3 server
     correct: true
-    explain: The server reads the same `Parse`, `Bind`, `Describe` and `Execute` messages either way; the only difference is that no `Sync` arrived between them, which it was always allowed to accept. There is nothing for it to log differently.
+    why: The server reads the same `Parse`, `Bind`, `Describe` and `Execute` messages either way; the only difference is that no `Sync` arrived between them, which it was always allowed to accept. There is nothing for it to log differently.
   - text: That the server merges pipelined statements into one before logging them
     why: There are six lines for six statements. Nothing was merged, and each one was logged as it was parsed.
   - text: That `log_statement` is too coarse to show pipelining and a finer setting would
@@ -1135,7 +1135,7 @@ question: A call to `PQsetnonblocking(conn, 1)` returned 0, and the lesson calls
 options:
   - text: Because the neighbouring functions use 1 for success and 0 for failure, so the same value means the opposite thing two lines apart
     correct: true
-    explain: The calls `PQsendQuery`, `PQenterPipelineMode`, `PQpipelineSync` and `PQsetSingleRowMode` all return 1 on success and 0 on failure. `PQsetnonblocking` returns 0 on success and -1 on failure, and `PQisnonblocking` reading 1 afterwards is the independent confirmation that the mode is on.
+    why: The calls `PQsendQuery`, `PQenterPipelineMode`, `PQpipelineSync` and `PQsetSingleRowMode` all return 1 on success and 0 on failure. `PQsetnonblocking` returns 0 on success and -1 on failure, and `PQisnonblocking` reading 1 afterwards is the independent confirmation that the mode is on.
   - text: Because 0 means the connection was already non-blocking and nothing was done
     why: The function `PQisnonblocking` read 0 before the call and 1 after it, so something was done. The return value does not report that distinction at all.
   - text: Because the call is advisory and 0 means the library will decide for itself
@@ -1149,7 +1149,7 @@ question: The other server engine's client has a `--quick` flag described as not
 options:
   - text: The single-row mode of this lesson, since both read rows from the connection as the program asks for them instead of pulling the whole result into the client first
     correct: true
-    explain: In that library it is `mysql_use_result` in place of `mysql_store_result`. The cost is the same in both engines and the help text names it, since the connection stays busy while the client decides what to do with each row.
+    why: In that library it is `mysql_use_result` in place of `mysql_store_result`. The cost is the same in both engines and the help text names it, since the connection stays busy while the client decides what to do with each row.
   - text: Pipeline mode, since both avoid waiting between statements
     why: It changes nothing about statements or waiting between them. That engine's protocol has no pipelining at all and answers a client that tries with the error about commands being out of sync.
   - text: The asynchronous interface, since the client is no longer blocked
@@ -1196,7 +1196,6 @@ options:
 id: p-aq-driving-a-connection-and-a-result
 title: "Driving a connection and a result"
 folder: /home/learner/lab/aq-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/aq-t1
   cd /home/learner/lab/aq-t1
@@ -1890,7 +1889,6 @@ checks:
 id: p-aq-the-pipeline-and-its-round-trips
 title: "The pipeline and its round trips"
 folder: /home/learner/lab/aq-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/aq-t2
   cd /home/learner/lab/aq-t2
@@ -2550,7 +2548,6 @@ checks:
 id: p-aq-errors-flushing-and-the-other-engines
 title: "Errors, flushing and the other engines"
 folder: /home/learner/lab/aq-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/aq-t3
   cd /home/learner/lab/aq-t3

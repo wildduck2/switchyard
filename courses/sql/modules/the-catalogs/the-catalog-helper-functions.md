@@ -1113,7 +1113,7 @@ question: What does pg_get_viewdef give you back?
 options:
   - text: The view's parsed tree printed back as SQL, which is not the text that was typed
     correct: true
-    explain: The server never kept your text. It kept the tree in pg_rewrite.ev_action, and the function is a printer for that tree, which is why the output comes back reformatted with explicit casts on the literals.
+    why: The server never kept your text. It kept the tree in pg_rewrite.ev_action, and the function is a printer for that tree, which is why the output comes back reformatted with explicit casts on the literals.
   - text: The exact statement you typed, stored when the view was created
     why: Nothing stores it. Our view came back with one column per line and the literal 0 cast to numeric, neither of which we wrote.
   - text: The contents of pg_rewrite.ev_action as text
@@ -1128,7 +1128,7 @@ question: What does the second argument of pg_get_viewdef or pg_get_constraintde
 options:
   - text: It drops the parentheses the printer added but did not need, leaving the ones that change the meaning
     correct: true
-    explain: It is the form psql shows you. The plain form is the one to feed back to a server, because it is unambiguous whatever the operator precedence turns out to be.
+    why: It is the form psql shows you. The plain form is the one to feed back to a server, because it is unambiguous whatever the operator precedence turns out to be.
   - text: It adds the schema qualification to every name
     why: The schema qualification is in the plain form and the pretty one drops it for the trigger and rule definitions, which is the opposite way round.
   - text: It validates the definition against the current catalogue
@@ -1143,7 +1143,7 @@ question: There is no pg_get_tabledef. How do you get the statement that would r
 options:
   - text: Run pg_dump --schema-only against that one table, which assembles it from the same pieces
     correct: true
-    explain: The columns, defaults, constraints, indexes and storage parameters are each recoverable on their own, and pg_dump is the supported assembler. Writing your own is writing a dump tool.
+    why: The columns, defaults, constraints, indexes and storage parameters are each recoverable on their own, and pg_dump is the supported assembler. Writing your own is writing a dump tool.
   - text: Call pg_get_indexdef on the table's oid
     why: That function is for indexes. Given a table's oid it has nothing to print.
   - text: Read pg_class.relsource
@@ -1158,7 +1158,7 @@ question: Why does pg_get_expr take a relation oid as its second argument?
 options:
   - text: Because the tree refers to columns by number, and the relation is what turns a number into a name
     correct: true
-    explain: Passing zero works only for a tree with no column references in it. Every tree in this lesson had one, and zero got the error about the expression containing variables.
+    why: Passing zero works only for a tree with no column references in it. Every tree in this lesson had one, and zero got the error about the expression containing variables.
   - text: Because the function checks that you have permission to read the relation
     why: No privilege check happens. Reading the catalogue needs no privilege at all, as the pg_class lesson showed.
   - text: Because one expression can belong to several relations and the oid picks one
@@ -1173,7 +1173,7 @@ question: What is the difference between pg_get_function_arguments and pg_get_fu
 options:
   - text: The first includes the default values, the second does not, because a default is not part of a function's identity
     correct: true
-    explain: The first is what you would write in a CREATE. The second is what DROP and GRANT will accept, which is why dropping a function by its full argument list including DEFAULT is a syntax error.
+    why: The first is what you would write in a CREATE. The second is what DROP and GRANT will accept, which is why dropping a function by its full argument list including DEFAULT is a syntax error.
   - text: The first gives names and types, the second gives types only
     why: Both gave the names in our output. What the identity form dropped was DEFAULT 7.
   - text: The second qualifies each type with its schema
@@ -1188,7 +1188,7 @@ question: A name does not resolve. What is the difference between casting it to 
 options:
   - text: The cast raises an error, the function returns null
     correct: true
-    explain: Same lookup, two error behaviours. A migration that casts stops; a monitoring query that wants to know whether a table exists uses to_regclass and tests for null.
+    why: Same lookup, two error behaviours. A migration that casts stops; a monitoring query that wants to know whether a table exists uses to_regclass and tests for null.
   - text: The cast returns null, the function raises
     why: It is the other way round. Our 'hf_nothing'::regclass gave the error about the relation not existing.
   - text: The cast ignores the search path and the function respects it
@@ -1203,7 +1203,7 @@ question: What does %I do in format, and why does it matter for a statement buil
 options:
   - text: It quotes the value as an identifier, so a name holding a semicolon becomes one quoted name rather than two statements
     correct: true
-    explain: Our second example put a whole statement in a table name and got back a single quoted identifier the server will simply fail to find. %L does the same job for a value.
+    why: Our second example put a whole statement in a table name and got back a single quoted identifier the server will simply fail to find. %L does the same job for a value.
   - text: It inserts the value with no quoting, which is faster
     why: That is plain concatenation, and it is the thing format exists to replace.
   - text: It casts the value to text
@@ -1218,7 +1218,7 @@ question: What does psql -E show you, and what does it prove?
 options:
   - text: The queries psql sends for a backslash command, which are these same catalogue functions
     correct: true
-    explain: One \d of our table sent queries naming six of them. The client has no access you do not have, so every \d you have run is a query you could have written yourself.
+    why: One \d of our table sent queries naming six of them. The client has no access you do not have, so every \d you have run is a query you could have written yourself.
   - text: The server log lines produced by the command
     why: The server log is a different thing and the course cluster's is not readable by the learner account anyway.
   - text: The execution plan of each query
@@ -1233,7 +1233,7 @@ question: What do MySQL and SQLite return when you ask for a definition?
 options:
   - text: MySQL prints its own rendering of what it stored, including a whole CREATE TABLE, and SQLite returns the statement text verbatim
     correct: true
-    explain: SHOW CREATE TABLE is the one thing in this comparison Postgres cannot do at all, and SQLite's sqlite_schema.sql is the characters you typed, down to the spacing, because that text is the only form the definition has.
+    why: SHOW CREATE TABLE is the one thing in this comparison Postgres cannot do at all, and SQLite's sqlite_schema.sql is the characters you typed, down to the spacing, because that text is the only form the definition has.
   - text: Both return the text as typed
     why: MySQL does not. Our view came back with every name qualified and our default came back as '0.00', neither of which we wrote.
   - text: Both reconstruct the definition from a parsed form
@@ -1246,7 +1246,6 @@ options:
 id: p-def-recover
 title: "Recovering every definition the server will give you"
 folder: /home/learner/lab/def1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/def1
   cd /home/learner/lab/def1
@@ -1420,7 +1419,6 @@ checks:
 id: p-def-names
 title: "Names, oids, addresses and quoting"
 folder: /home/learner/lab/def2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/def2
   cd /home/learner/lab/def2
@@ -1595,7 +1593,6 @@ checks:
 id: p-def-engines
 title: "What the server will say about itself, and the other engines"
 folder: /home/learner/lab/def3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/def3
   cd /home/learner/lab/def3

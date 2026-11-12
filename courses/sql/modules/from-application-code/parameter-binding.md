@@ -473,7 +473,7 @@ question: "With `log_statement = 'all'`, a line in the log reads `execute <unnam
 options:
   - text: "It arrived by the extended query protocol, with the value sent separately from the statement."
     correct: true
-    explain: "`execute` is the prefix for an Execute message. The statement text still holds `$1` because the parser never saw the value."
+    why: "`execute` is the prefix for an Execute message. The statement text still holds `$1` because the parser never saw the value."
   - text: "It arrived by the simple query protocol and the server replaced the literal with `$1` before logging it."
     why: "The simple protocol logs with the prefix `statement:` and logs the text exactly as it was sent, literals included. No substitution happens at log time."
   - text: "It was a `PREPARE` statement, because only prepared statements use `$1`."
@@ -488,7 +488,7 @@ question: "Why is `cur.execute(\"select %s from people\", (\"name\",))` a worse 
 options:
   - text: "It does not fail - it selects the constant string, once per row - so the mistake reaches production silently."
     correct: true
-    explain: "`select $1 from people` is a valid query over a constant. It returns `('name',)` per row, and nothing in the stack says anything is wrong."
+    why: "`select $1 from people` is a valid query over a constant. It returns `('name',)` per row, and nothing in the stack says anything is wrong."
   - text: "It is slower, because the server has to evaluate the constant for every row."
     why: "Evaluating a constant is free. The problem is that the answer is wrong, not that it is expensive."
   - text: "It drops the table, because a column name can carry an injection."
@@ -503,7 +503,7 @@ question: "In psycopg 3, what does `where id = any(%s)` with a Python list give 
 options:
   - text: "It works at all, and it handles the empty collection without a special case."
     correct: true
-    explain: "`in %s` becomes `in $1` and fails with a syntax error in psycopg 3. `= any('{}')` is a legal comparison that matches nothing."
+    why: "`in %s` becomes `in $1` and fails with a syntax error in psycopg 3. `= any('{}')` is a legal comparison that matches nothing."
   - text: "It is faster, because an array comparison uses an index and an `IN` list does not."
     why: "Both can use an index. The difference is that one of them is valid SQL after binding and the other is not."
   - text: "It allows more than 65535 values, because an array counts as one parameter."
@@ -518,7 +518,7 @@ question: "psycopg runs `select name from people where id = %s` with the Python 
 options:
   - text: "`smallint`, because the driver picks the narrowest integer type that holds the value."
     correct: true
-    explain: "The same query text with `100000` reports `integer` and with a trillion reports `bigint`. The type comes from the value, not the column."
+    why: "The same query text with `100000` reports `integer` and with a trillion reports `bigint`. The type comes from the value, not the column."
   - text: "`integer`, because that is the type of the column being compared."
     why: "The parameter type is what the client declared, not what the column is. The server will coerce it to compare."
   - text: "`unspecified`, because psycopg always lets the server infer integer types."
@@ -533,7 +533,7 @@ question: "`cur.execute(\"select pg_typeof(%s)\", (\"x\",))` fails with `could n
 options:
   - text: "A `str` is sent with no declared type, and `pg_typeof` accepts anything, so nothing in the statement tells the parser what `$1` is."
     correct: true
-    explain: "The fix is a cast in the SQL - `%s::text` - which gives the parser the type the client did not declare."
+    why: "The fix is a cast in the SQL - `%s::text` - which gives the parser the type the client did not declare."
   - text: "`pg_typeof` cannot be used with parameters at all."
     why: "It can, with a cast. The function is not the problem; the absence of any type information is."
   - text: "psycopg does not know how to send a string, so it sends nothing."
@@ -548,7 +548,7 @@ question: "A psycopg connection runs the same parameterised query seven times. A
 options:
   - text: "The sixth, because `prepare_threshold` defaults to 5."
     correct: true
-    explain: "Five executions go as `execute <unnamed>` and the sixth and seventh as `execute _pg3_0`, which the server's log shows directly."
+    why: "Five executions go as `execute <unnamed>` and the sixth and seventh as `execute _pg3_0`, which the server's log shows directly."
   - text: "The first, because psycopg prepares every parameterised query."
     why: "That is what `prepare=True` or `prepare_threshold=0` does. The default waits."
   - text: "Never, unless you call `PREPARE` yourself."
@@ -563,7 +563,7 @@ question: "A transaction-pooling pgbouncer runs `DISCARD ALL` when it releases a
 options:
   - text: "The driver's next use of a prepared name fails with `prepared statement does not exist`, because its cache was not told."
     correct: true
-    explain: "`DISCARD ALL` deallocates everything. The driver still believes `_pg3_0` is there and sends a Bind for it."
+    why: "`DISCARD ALL` deallocates everything. The driver still believes `_pg3_0` is there and sends a Bind for it."
   - text: "Nothing, because `DISCARD ALL` leaves prepared statements alone."
     why: "Deallocating prepared statements is one of the things it does, along with resetting settings and dropping temporary tables."
   - text: "The driver re-prepares automatically before the statement is sent, so it is invisible."
@@ -578,7 +578,7 @@ question: "`log_statement = 'all'` is on and a bound query's log line ends in `$
 options:
   - text: "Duration logging - `log_min_duration_statement` - which hangs a `DETAIL` line carrying the parameters off the Bind and the Execute."
     correct: true
-    explain: "Statement logging never prints values. The `DETAIL:  Parameters: $1 = '3'` line comes from the duration path."
+    why: "Statement logging never prints values. The `DETAIL:  Parameters: $1 = '3'` line comes from the duration path."
   - text: "`log_parameter_max_length`, which switches parameter logging on."
     why: "It only bounds how much of each value is printed once something else is printing them. Its default already allows full values."
   - text: "`log_statement = 'verbose'`, which adds the values."
@@ -593,7 +593,7 @@ question: "`pg_stat_statements` holds two rows whose `query` text is character f
 options:
   - text: "One came from a query with a literal that the view normalised to `$1`, the other from a query that already had a parameter there."
     correct: true
-    explain: "Normalisation makes the texts match. The identifier is a hash of the parsed statement, where a constant and a parameter are not the same thing."
+    why: "Normalisation makes the texts match. The identifier is a hash of the parsed statement, where a constant and a parameter are not the same thing."
   - text: "The view has a bug that duplicates entries when a statement is prepared."
     why: "Preparing changes nothing - all seven executions of a prepared query share one entry."
   - text: "They came from two different databases, which the view keeps apart."
@@ -638,7 +638,6 @@ Parameter values are never printed by statement logging. Duration logging prints
 id: pb-t1
 title: "The two paths, and what the server writes down"
 folder: /home/learner/lab/pb-t1
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -869,7 +868,6 @@ checks:
 id: pb-t2
 title: "What cannot be a parameter, and what to write instead"
 folder: /home/learner/lab/pb-t2
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin
@@ -1062,7 +1060,6 @@ checks:
 id: pb-t3
 title: "When a statement gets a name, and where the values are logged"
 folder: /home/learner/lab/pb-t3
-timeout: 300
 setup: |
   set -e
   B=/usr/lib/postgresql/18/bin

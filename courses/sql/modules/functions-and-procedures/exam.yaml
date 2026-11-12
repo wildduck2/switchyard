@@ -1779,7 +1779,6 @@ practical:
             0
             the answer the two statement body gives:
             42
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-fp/one
         rm -f bodies.txt args.txt inline.txt stops.txt
@@ -1949,7 +1948,6 @@ practical:
             ERROR:  cursor variable "c" is null
             CONTEXT:  PL/pgSQL function l_early() line 6 at FETCH
             exit 1
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-fp/two
         rm -f vars.txt handle.txt loops.txt cursor.txt
@@ -2256,7 +2254,6 @@ practical:
             exit 1
             rows it managed to log:
             0
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-fp/three
         rm -f shapes.txt rows.txt marks.txt parallel.txt
@@ -2544,7 +2541,6 @@ practical:
             pg_catalog,public,pg_temp
             the counts with a caller created temporary table in the way:
             1|3
-      timeout: 300
       solution: |
         cd /home/learner/lab/exam-fp/four
         rm -f kinds.txt commit.txt definer.txt path.txt

@@ -1202,7 +1202,7 @@ question: "What does a catalog header contain?"
 options:
   - text: "A C struct with one field per column, plus annotations that the compiler ignores and a generator reads"
     correct: true
-    explain: "The CATALOG line and every BKI_ macro are defined as nothing in genbki.h, so the compiler sees a plain struct. genbki.pl reads the same file and writes the oids, the column numbers and the bootstrap data out of those annotations."
+    why: "The CATALOG line and every BKI_ macro are defined as nothing in genbki.h, so the compiler sees a plain struct. genbki.pl reads the same file and writes the oids, the column numbers and the bootstrap data out of those annotations."
   - text: "A CREATE TABLE statement that initdb runs"
     why: "No catalog table is created by SQL. The bootstrap program reads postgres.bki, which is the generated form of the header, and the statements initdb does run create views and constraints on top of tables that already exist."
   - text: "A struct for the compiler only, with the catalog shape kept separately in a data file"
@@ -1217,7 +1217,7 @@ question: "A C module reads `relname` out of a `pg_class` row. What does it actu
 options:
   - text: "The integer 2, through the generated constant Anum_pg_class_relname"
     correct: true
-    explain: "The name exists at compile time only. The call extracts attribute 2, and that number came from the generated pg_class_d.h when the module was compiled."
+    why: "The name exists at compile time only. The call extracts attribute 2, and that number came from the generated pg_class_d.h when the module was compiled."
   - text: "The string relname, looked up in pg_attribute at run time"
     why: "That is what SQL does. C code in the server addresses a column by its attribute number, which is why inserting a column in the middle of a catalog would break every compiled caller."
   - text: "An offset into the struct, computed by the compiler"
@@ -1232,7 +1232,7 @@ question: "Four headers carry `BKI_BOOTSTRAP`. What is special about those four 
 options:
   - text: "They have to be readable before anything else can be read, so their files are found through a map rather than through pg_class"
     correct: true
-    explain: "pg_class, pg_attribute, pg_proc and pg_type are the four. Their relfilenode is zero, and the file number comes from pg_filenode.map, because looking the file up in pg_class would require reading pg_class first."
+    why: "pg_class, pg_attribute, pg_proc and pg_type are the four. Their relfilenode is zero, and the file number comes from pg_filenode.map, because looking the file up in pg_class would require reading pg_class first."
   - text: "They are the only catalogs with indexes"
     why: "A hundred and ten unique indexes and fourteen ordinary ones are declared across the headers, on catalogs of every kind."
   - text: "They are shared by every database in the cluster"
@@ -1247,7 +1247,7 @@ question: "What is `postgres.bki`?"
 options:
   - text: "The generated form of every catalog declaration and every data file, as one text file the bootstrap program reads"
     correct: true
-    explain: "Sixty four creates, ten thousand seven hundred and ninety two inserts and a hundred and fifty nine index and toast declares, with every annotation already resolved to a number."
+    why: "Sixty four creates, ten thousand seven hundred and ninety two inserts and a hundred and fifty nine index and toast declares, with every annotation already resolved to a number."
   - text: "A binary dump of a template cluster that initdb copies"
     why: "It is plain text, and the bootstrap program executes it rather than copying it. The file it produces is a data directory, not a copy of one."
   - text: "The SQL that initdb runs to create the catalog"
@@ -1262,7 +1262,7 @@ question: "An `insert` line in `postgres.bki` names no catalog. How is it known 
 options:
   - text: "It belongs to the catalog most recently created or opened, which is why there are sixty open and sixty four close lines"
     correct: true
-    explain: "The four bootstrap catalogs take their rows straight after their create line. The other sixty are opened, filled and closed, so an insert is positional."
+    why: "The four bootstrap catalogs take their rows straight after their create line. The other sixty are opened, filled and closed, so an insert is positional."
   - text: "The first column of every insert is the catalog oid"
     why: "The first value is the row's own oid. The pg_class self row begins with 1259 because that is the oid of the row being inserted, which is also the table, and that coincidence holds for one row only."
   - text: "The bootstrap program infers it from the column count"
@@ -1277,7 +1277,7 @@ question: "Where does the view `pg_tables` come from?"
 options:
   - text: "A CREATE VIEW statement in system_views.sql, run once by initdb"
     correct: true
-    explain: "Eighty views are in that file, and eighty views are in pg_catalog in a live cluster. The bootstrap program cannot create a view, so everything in the catalog that needs real SQL is a script."
+    why: "Eighty views are in that file, and eighty views are in pg_catalog in a live cluster. The bootstrap program cannot create a view, so everything in the catalog that needs real SQL is a script."
   - text: "A declaration in a header, like the tables"
     why: "A header declares tables, indexes and toast tables. There is no macro for a view, and the generator has no way to express one."
   - text: "C code in the server that answers the query directly"
@@ -1292,7 +1292,7 @@ question: "Why are the conformance lists real tables rather than views over the 
 options:
   - text: "Nothing else in the server knows which features of the standard it implements, so the list is kept by hand in a text file and loaded as data"
     correct: true
-    explain: "sql_features.txt is seven hundred and fifty five tab separated lines, and the table has seven hundred and fifty five rows. A view would need something to be a view over, and there is nothing."
+    why: "sql_features.txt is seven hundred and fifty five tab separated lines, and the table has seven hundred and fifty five rows. A view would need something to be a view over, and there is nothing."
   - text: "They change at run time as features are enabled"
     why: "They are loaded once by initdb and never written again. Nothing in a running server updates them."
   - text: "Views cannot hold text columns of that length"
@@ -1307,7 +1307,7 @@ question: "What does the catalog version number protect against?"
 options:
   - text: "A server opening a cluster whose catalog was produced by a build with different catalog contents or layout"
     correct: true
-    explain: "It is a date and a counter, it is compiled into the binary and written into the control file by initdb, and a mismatch makes the server exit before reading a row. The rule for developers is that any commit requiring an initdb bumps it."
+    why: "It is a date and a counter, it is compiled into the binary and written into the control file by initdb, and a mismatch makes the server exit before reading a row. The rule for developers is that any commit requiring an initdb bumps it."
   - text: "Two servers of the same version starting on one data directory"
     why: "That is what the postmaster lock file is for. The catalog version is identical in both of those servers."
   - text: "A client library that is older than the server"
@@ -1322,7 +1322,7 @@ question: "What do the other two engines do in place of a declared, version gate
 options:
   - text: "MySQL keeps its dictionary in its own tables, refuses to let you read them, and upgrades them in place; SQLite has a frozen file format and a per file schema change counter"
     correct: true
-    explain: "mysql.dd_properties is rejected by name, so the dictionary version is not visible at all, and a newer server upgrades an older directory rather than refusing it. In SQLite the first fifteen bytes of the file have not changed since 2004, and pragma schema_version counts DDL on that one file."
+    why: "mysql.dd_properties is rejected by name, so the dictionary version is not visible at all, and a newer server upgrades an older directory rather than refusing it. In SQLite the first fifteen bytes of the file have not changed since 2004, and pragma schema_version counts DDL on that one file."
   - text: "Both ship a declaration file like postgres.bki that you can read"
     why: "Neither does. MySQL generates its dictionary from server code you cannot see from SQL, and SQLite has nothing to generate because its catalog is one table of statement text."
   - text: "MySQL refuses to start on an older directory, SQLite refuses to open an older file"
@@ -1335,7 +1335,6 @@ options:
 id: p-cd-declaration
 title: "A catalog declaration and its generated header"
 folder: /home/learner/lab/cd1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cd1
   cd /home/learner/lab/cd1
@@ -1510,7 +1509,6 @@ checks:
 id: p-cd-bki
 title: "The file the package ships, and the scripts initdb runs"
 folder: /home/learner/lab/cd2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cd2
   cd /home/learner/lab/cd2
@@ -1674,7 +1672,6 @@ checks:
 id: p-cd-version
 title: "The version gate, and what the other engines do"
 folder: /home/learner/lab/cd3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/cd3
   cd /home/learner/lab/cd3

@@ -947,7 +947,7 @@ question: Which of these is the one thing in the lesson that no search engine st
 options:
   - text: Return rows that the current transaction has inserted but not yet committed
     correct: true
-    explain: The lesson inserts a third matching document inside a transaction, searches, and gets three rows back, then rolls back and gets two. The row the engine would have to return does not exist anywhere outside the database at that moment, and the queue row that will tell the engine about it is itself uncommitted. Filtering, grouping and joining are all things an engine can be made to do; reading an uncommitted row is not.
+    why: The lesson inserts a third matching document inside a transaction, searches, and gets three rows back, then rolls back and gets two. The row the engine would have to return does not exist anywhere outside the database at that moment, and the queue row that will tell the engine about it is itself uncommitted. Filtering, grouping and joining are all things an engine can be made to do; reading an uncommitted row is not.
   - text: Count the matching documents per group in one statement
     why: The lesson does this with a group by, but faceting is a feature most dedicated engines have, and a count per group is one of the things they are good at.
   - text: Join the matching set to another table
@@ -961,7 +961,7 @@ question: In the lab, ts_rank gives a word held by two documents out of two thou
 options:
   - text: The function is given one vector and one query, so it has no way to know how many other documents hold the word
     correct: true
-    explain: A rank in Postgres is computed per row from the positions and weights in that row's vector and the lexemes in the query. The corpus is not an argument and there is no statistic the function could read, so the number cannot contain an inverse document frequency. Both words appear once, in the body, in documents of about the same length, which is all the function is looking at, so both get 0.06079270.
+    why: A rank in Postgres is computed per row from the positions and weights in that row's vector and the lexemes in the query. The corpus is not an argument and there is no statistic the function could read, so the number cannot contain an inverse document frequency. Both words appear once, in the body, in documents of about the same length, which is all the function is looking at, so both get 0.06079270.
   - text: Both words are stemmed to the same lexeme, so the two queries are the same query
     why: The two words are different lexemes entirely. The lesson counts two matching documents for one and two thousand for the other in the same reading.
   - text: The default normalization flag divides by the document length, which cancels the difference out
@@ -975,7 +975,7 @@ question: The best five documents by rank over a word every row holds is a sort 
 options:
   - text: The index cannot produce an order, so the rank has to be computed for every matching row before the best five can be chosen
     correct: true
-    explain: The lesson reads four properties of the GIN index and all of them say no except bitmap scan. Because the index cannot order, there is no way to walk it in rank order and stop after five, so the plan computes ts_rank for every row the filter keeps and then runs a top-N heapsort. Two thousand matching rows means two thousand rank computations to return five.
+    why: The lesson reads four properties of the GIN index and all of them say no except bitmap scan. Because the index cannot order, there is no way to walk it in rank order and stop after five, so the plan computes ts_rank for every row the filter keeps and then runs a top-N heapsort. Two thousand matching rows means two thousand rank computations to return five.
   - text: The index cannot return a value, so the vector has to be fetched from the heap
     why: This is true and it is why every plan over the index is a bitmap heap scan, but fetching the vector is not what makes the plan a sort. An index that could order would still fetch, and would still stop after five rows.
   - text: The rank function is only stable, so it cannot be used in an order by with an index
@@ -989,7 +989,7 @@ question: A tsquery written with a distance of two does not match a document whe
 options:
   - text: It takes the window as a number and matches any pair inside it, so one query covers every distance up to the number
     correct: true
-    explain: The lesson reads a window of one and a window of two over the same two documents and gets one row and then two. The tsquery distance operator is an exact distance between two positions, so each distance is a separate question, and a window is the or of all of them. A query box that offers proximity at all needs the second shape.
+    why: The lesson reads a window of one and a window of two over the same two documents and gets one row and then two. The tsquery distance operator is an exact distance between two positions, so each distance is a separate question, and a window is the or of all of them. A query box that offers proximity at all needs the second shape.
   - text: It ignores the order of the two words, which the tsquery distance operator insists on
     why: The near operator does ignore order, but that is not what the lesson measures and not why the or was needed. An or of distances in a tsquery still fails on a pair three apart.
   - text: It compares stems rather than positions, so the distance is approximate
@@ -1003,7 +1003,7 @@ question: Why does the lesson feed the engine from a table written by a trigger 
 options:
   - text: The queue row is written by the same transaction as the change, so a rolled-back change leaves nothing to drain
     correct: true
-    explain: The lesson inserts a document inside a transaction, sees two rows in the queue, rolls back, and sees one. There is nothing to undo in the engine and nothing to reconcile, because the instruction to update it never became visible. A message sent from the application either goes out before the commit, and may describe a change that never happened, or after it, and may be lost between the two.
+    why: The lesson inserts a document inside a transaction, sees two rows in the queue, rolls back, and sees one. There is nothing to undo in the engine and nothing to reconcile, because the instruction to update it never became visible. A message sent from the application either goes out before the commit, and may describe a change that never happened, or after it, and may be lost between the two.
   - text: A trigger is faster than a message, so the queue never falls behind
     why: The trigger adds work to every write. The lesson's point is correctness, and the engine still falls behind by however long the drain interval is.
   - text: The trigger can call out to the engine directly, which removes the queue entirely
@@ -1017,7 +1017,7 @@ question: After the rolled-back insert, the queue holds two rows numbered one an
 options:
   - text: It has to read everything above the number it last saw, because the sequence leaves holes and the missing number will never arrive
     correct: true
-    explain: A sequence hands out numbers outside the transaction and does not give them back, so a rolled-back change consumes a number and leaves no row. The lesson's reading shows seq one and seq three with nothing in between. A reader that waits for two waits forever, and a reader that counts rows to decide whether it has caught up is wrong every time a transaction rolls back.
+    why: A sequence hands out numbers outside the transaction and does not give them back, so a rolled-back change consumes a number and leaves no row. The lesson's reading shows seq one and seq three with nothing in between. A reader that waits for two waits forever, and a reader that counts rows to decide whether it has caught up is wrong every time a transaction rolls back.
   - text: It has to sort the rows, because the sequence does not hand out numbers in order
     why: The numbers are handed out in increasing order and the lesson reads them ordered. The hole is a missing number, not an out of order one.
   - text: It has to use the id column rather than the sequence, because the sequence is unreliable
@@ -1031,7 +1031,7 @@ question: Between a delete in the database and the next drain, the lesson shows 
 options:
   - text: A result is a list of ids, and the documents have to be read back from the database before anything is shown
     correct: true
-    explain: The engine returned a row for a document the database no longer had, and in the other direction it held a document the database never had at all. Both mean the engine is a candidate generator, not a source of truth. Read the ids back, let rows that have gone fall out of the result, and never show a field that was stored in the engine, because it is as old as the last drain.
+    why: The engine returned a row for a document the database no longer had, and in the other direction it held a document the database never had at all. Both mean the engine is a candidate generator, not a source of truth. Read the ids back, let rows that have gone fall out of the result, and never show a field that was stored in the engine, because it is as old as the last drain.
   - text: The drain has to run inside the same transaction as the delete
     why: That is the thing a queue is there to avoid. A drain inside the transaction makes every write wait for the engine and makes the engine's failures into the database's failures.
   - text: The engine needs a delete trigger of its own
@@ -1045,7 +1045,7 @@ question: The lesson tries to add a tag column to the engine's index and is refu
 options:
   - text: A field you want to filter on has to be in the index before the documents are loaded, and adding one later means building a new index and loading everything again
     correct: true
-    explain: A full text table cannot be altered, so there is no way to widen it in place. In the lab that is one import of two thousand rows. On a large corpus it is a second index built beside the first, a backfill, and a cutover, which is the cost the lesson asks you to put next to the database, where adding a column and an index is two statements.
+    why: A full text table cannot be altered, so there is no way to widen it in place. In the lab that is one import of two thousand rows. On a large corpus it is a second index built beside the first, a backfill, and a cutover, which is the cost the lesson asks you to put next to the database, where adding a column and an index is two statements.
   - text: The engine cannot filter on anything but text, so filtering always has to happen in the database
     why: Engines do filter on stored fields. The refusal is about changing the shape of an existing index, not about whether the field could have been there.
   - text: The column has to be declared unindexed, which the lesson's id column already is
@@ -1059,7 +1059,7 @@ question: What does the MySQL section add to the argument of the lesson?
 options:
   - text: Its relevance score has rarity in it, which is the thing Postgres lacks, and it has no stemming and no per index configuration, which is what that costs
     correct: true
-    explain: A word in all two thousand rows scores below one for every row and a word in two of them scores above one for both, so the score carries an inverse document frequency with no second system anywhere. In exchange, the singular finds nothing for the plural, the minimum token length is a read only server variable, and changing it means a restart and a rebuild of every full text index in the instance.
+    why: A word in all two thousand rows scores below one for every row and a word in two of them scores above one for both, so the score carries an inverse document frequency with no second system anywhere. In exchange, the singular finds nothing for the plural, the minimum token length is a read only server variable, and changing it means a restart and a rebuild of every full text index in the instance.
   - text: It shows that both engines are missing the same things, so a dedicated engine is the only answer
     why: The section measures the opposite. The thing Postgres lacks is present in MySQL, which is why MySQL is the useful middle of the argument.
   - text: It shows that MySQL has the richer query language of the two
@@ -1072,7 +1072,6 @@ options:
 id: p-og-limits
 title: "What the database does, and what it does not"
 folder: /home/learner/lab/engine-limits
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/engine-limits
   cd /home/learner/lab/engine-limits
@@ -1211,7 +1210,6 @@ checks:
 id: p-og-beside
 title: "Standing a search engine beside the database"
 folder: /home/learner/lab/engine-beside
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/engine-beside
   cd /home/learner/lab/engine-beside
@@ -1354,7 +1352,6 @@ checks:
 id: p-og-feed
 title: "Feeding it, and what the second copy costs"
 folder: /home/learner/lab/engine-feed
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/engine-feed
   cd /home/learner/lab/engine-feed

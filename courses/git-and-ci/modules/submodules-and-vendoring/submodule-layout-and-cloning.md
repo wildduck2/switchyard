@@ -563,62 +563,46 @@ solution: |
 id: sub-gitlink-object
 question: "`git ls-tree -r HEAD` shows `160000 commit abc123… deps/yardlib`, but `git cat-file -t abc123…` fails. Why?"
 options:
-  - id: a
-    text: "The tree is corrupt."
-  - id: b
-    text: "That commit belongs to the submodule's repository; the superproject records the id without holding the object."
+  - text: "The tree is corrupt."
+  - text: "That commit belongs to the submodule's repository; the superproject records the id without holding the object."
     correct: true
-  - id: c
-    text: "Gitlinks store a hash of the directory, not a real commit."
-  - id: d
-    text: "The object is there but `cat-file` cannot read mode 160000."
-explanation: "A gitlink is a pin, not a copy. Mode `160000` means the entry at that path is a commit in another repository, and the superproject deliberately keeps none of that repository's objects. It is why cloning a superproject gives you the recorded ids and empty directories."
+  - text: "Gitlinks store a hash of the directory, not a real commit."
+  - text: "The object is there but `cat-file` cannot read mode 160000."
+explain: "A gitlink is a pin, not a copy. Mode `160000` means the entry at that path is a commit in another repository, and the superproject deliberately keeps none of that repository's objects. It is why cloning a superproject gives you the recorded ids and empty directories."
 ```
 
 ```quiz
 id: sub-dash-status
 question: "A fresh clone reports `-abc123… deps/yardlib` from `git submodule status`. What is missing?"
 options:
-  - id: a
-    text: "The gitlink; the submodule was never committed."
-  - id: b
-    text: "The `.gitmodules` entry."
-  - id: c
-    text: "The entry in this clone's `.git/config`, which `git submodule init` writes and no clone brings with it."
+  - text: "The gitlink; the submodule was never committed."
+  - text: "The `.gitmodules` entry."
+  - text: "The entry in this clone's `.git/config`, which `git submodule init` writes and no clone brings with it."
     correct: true
-  - id: d
-    text: "Nothing; `-` means the submodule is up to date."
-explanation: "The tree and `.gitmodules` both travelled with the clone. The third piece of state — `submodule.<name>.url` and `.active` in the local config — is local by design and has to be created here, either by `git submodule init` or by cloning with `--recurse-submodules`."
+  - text: "Nothing; `-` means the submodule is up to date."
+explain: "The tree and `.gitmodules` both travelled with the clone. The third piece of state — `submodule.<name>.url` and `.active` in the local config — is local by design and has to be created here, either by `git submodule init` or by cloning with `--recurse-submodules`."
 ```
 
 ```quiz
 id: sub-detached-head
 question: "After `git submodule update`, the submodule is on a detached HEAD. Why?"
 options:
-  - id: a
-    text: "Because the update failed partway through."
-  - id: b
-    text: "Because the superproject records a commit, not a branch, and that commit is what gets checked out."
+  - text: "Because the update failed partway through."
+  - text: "Because the superproject records a commit, not a branch, and that commit is what gets checked out."
     correct: true
-  - id: c
-    text: "Because the submodule has no branches."
-  - id: d
-    text: "Because `--recurse-submodules` was not used."
-explanation: "The gitlink pins one commit. `git submodule update` checks out exactly that commit, which usually is not the tip of any branch, so there is nothing to attach HEAD to. Work done in a submodule should start with creating a branch, or the commits end up reachable from nothing."
+  - text: "Because the submodule has no branches."
+  - text: "Because `--recurse-submodules` was not used."
+explain: "The gitlink pins one commit. `git submodule update` checks out exactly that commit, which usually is not the tip of any branch, so there is nothing to attach HEAD to. Work done in a submodule should start with creating a branch, or the commits end up reachable from nothing."
 ```
 
 ```quiz
 id: sub-absorb
 question: "What does `git submodule absorbgitdirs` do?"
 options:
-  - id: a
-    text: "Registers the submodule in `.git/config`."
-  - id: b
-    text: "Moves a submodule's real `.git` directory into `.git/modules/<path>` of the superproject, leaving a one-line `.git` file behind."
+  - text: "Registers the submodule in `.git/config`."
+  - text: "Moves a submodule's real `.git` directory into `.git/modules/<path>` of the superproject, leaving a one-line `.git` file behind."
     correct: true
-  - id: c
-    text: "Fetches every submodule's objects into the superproject."
-  - id: d
-    text: "Converts a submodule into a subtree."
-explanation: "It fixes the layout and nothing else. Afterwards the submodule's history is safe even if the checkout is deleted, which is the reason for the `.git/modules` arrangement. It does not register anything, so a submodule that reported `-` before still reports `-` after."
+  - text: "Fetches every submodule's objects into the superproject."
+  - text: "Converts a submodule into a subtree."
+explain: "It fixes the layout and nothing else. Afterwards the submodule's history is safe even if the checkout is deleted, which is the reason for the `.git/modules` arrangement. It does not register anything, so a submodule that reported `-` before still reports `-` after."
 ```

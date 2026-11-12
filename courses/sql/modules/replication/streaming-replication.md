@@ -1708,7 +1708,7 @@ question: A standby cannot connect to a primary whose pg_hba.conf has an entry r
 options:
   - text: A replication connection is matched only by an entry whose database column is the word replication, and an all entry never matches one
     correct: true
-    explain: The database column of a replication connection does not hold a database name, so no all entry can match it. The three lines initdb writes are what make a standby possible, and a cluster whose administrator deleted them has a program that cannot connect whatever the password is.
+    why: The database column of a replication connection does not hold a database name, so no all entry can match it. The three lines initdb writes are what make a standby possible, and a cluster whose administrator deleted them has a program that cannot connect whatever the password is.
   - text: The standby connects to the replication database, which has to be created first
     why: There is no such database. The word replication in the database column is a keyword for a kind of connection, not the name of anything in pg_database.
   - text: The role needs the replication attribute, which that entry does not grant
@@ -1723,7 +1723,7 @@ question: pg_basebackup was run with -R. What did that switch put in the copy?
 options:
   - text: primary_conninfo and primary_slot_name in postgresql.auto.conf, and an empty file named standby.signal
     correct: true
-    explain: The connection string records how the backup itself connected, the slot name appears when one was asked for, and the empty signal file is the whole instruction to start in recovery and stay there.
+    why: The connection string records how the backup itself connected, the slot name appears when one was asked for, and the empty signal file is the whole instruction to start in recovery and stay there.
   - text: A recovery.conf holding the connection string
     why: That file was removed in PostgreSQL 12. The settings are ordinary settings now and live in the automatic configuration file.
   - text: standby.signal, and nothing else
@@ -1738,7 +1738,7 @@ question: pg_stat_replication on a primary shows sent_lsn, write_lsn, flush_lsn 
 options:
   - text: Log that has reached the standby's disk but has not been applied to its data files yet
     correct: true
-    explain: The four columns are four stages of one journey. Flushed means the standby has it safely; replayed means a query there can see it. A standby can be perfectly safe and still be showing yesterday's rows.
+    why: The four columns are four stages of one journey. Flushed means the standby has it safely; replayed means a query there can see it. A standby can be perfectly safe and still be showing yesterday's rows.
   - text: Log the primary has not managed to send yet
     why: That is the difference between the primary's current position and sent_lsn.
   - text: Log the standby received but has not written to its own log yet
@@ -1753,7 +1753,7 @@ question: On a hot standby, show transaction_read_only reports on while show def
 options:
   - text: Recovery forces every transaction to be read-only regardless of the default, so the default is left where it was
     correct: true
-    explain: The read-only state is a property of being in recovery, not a setting somebody turned on. That is why promoting a standby makes it writable with no configuration change at all.
+    why: The read-only state is a property of being in recovery, not a setting somebody turned on. That is why promoting a standby makes it writable with no configuration change at all.
   - text: The default applies only to new sessions, and these were already open
     why: The default applies when a transaction starts, and a new session on a standby reports the same pair.
   - text: pg_basebackup set the default to off in the copy
@@ -1768,7 +1768,7 @@ question: A table on the primary was created with CREATE UNLOGGED TABLE and fill
 options:
   - text: The table in its catalogs with a persistence of u, and an error on any attempt to read it
     correct: true
-    explain: The catalog change is an ordinary logged change, so the table exists on the standby. Its contents are never written to the log at all, so there is nothing to replay and the standby refuses the read rather than pretending the table is empty.
+    why: The catalog change is an ordinary logged change, so the table exists on the standby. Its contents are never written to the log at all, so there is nothing to replay and the standby refuses the read rather than pretending the table is empty.
   - text: The table with no rows in it
     why: That would be worse than an error, because a query would quietly return the wrong answer. The standby refuses instead.
   - text: Nothing at all, since unlogged means nothing about it is logged
@@ -1783,7 +1783,7 @@ question: Two standbys stream from one primary and pg_stat_replication shows bot
 options:
   - text: Set cluster_name on each standby, or put application_name in its primary_conninfo
     correct: true
-    explain: The walreceiver sends the cluster name as its application name, and anything explicit in the connection string wins over that. Without either, every standby reports the fallback name and a view of ten of them tells you nothing.
+    why: The walreceiver sends the cluster name as its application name, and anything explicit in the connection string wins over that. Without either, every standby reports the fallback name and a view of ten of them tells you nothing.
   - text: Read client_addr, which is unique per standby
     why: It is, for standbys on other machines. For standbys on the same machine, or over a Unix socket, it is the same address or null for all of them.
   - text: Read the slot name, which pg_stat_replication reports per standby
@@ -1798,7 +1798,7 @@ question: A standby was down for an hour. Its primary has since recycled the seg
 options:
   - text: The primary keeps every segment the slot has not confirmed, so the standby can always resume streaming
     correct: true
-    explain: The slot's restart position is a promise, and the primary honours it by not recycling. The cost is on the primary's disk, which is why max_slot_wal_keep_size exists and why a slot for a standby that will never come back is a disk-full incident waiting to happen.
+    why: The slot's restart position is a promise, and the primary honours it by not recycling. The cost is on the primary's disk, which is why max_slot_wal_keep_size exists and why a slot for a standby that will never come back is a disk-full incident waiting to happen.
   - text: Nothing. A slot only matters for logical replication
     why: Physical slots are the ordinary way to protect a streaming standby, and pg_basebackup can create one for you with -C.
   - text: The primary archives the segments instead of recycling them
@@ -1813,7 +1813,7 @@ question: A standby without a slot reports that a requested WAL segment has alre
 options:
   - text: Give the standby a restore_command that reads the archive, and restart it
     correct: true
-    explain: The standby replays the segments it needs out of the archive one at a time and switches to streaming as soon as it catches up with what the primary still has. No new base backup, and the log lines say which segments came from where.
+    why: The standby replays the segments it needs out of the archive one at a time and switches to streaming as soon as it catches up with what the primary still has. No new base backup, and the log lines say which segments came from where.
   - text: Take a fresh base backup of the primary
     why: It works and is sometimes the only option, but it copies the whole cluster to recover an hour of log that is already sitting in the archive.
   - text: Raise wal_keep_size on the primary and restart the standby
@@ -1828,7 +1828,7 @@ question: A primary with max_wal_senders set to 2 has two streaming standbys. pg
 options:
   - text: A base backup is itself a walsender connection, and with -X stream it takes two
     correct: true
-    explain: The setting counts connections, not standbys. A backup takes one for the data and, with the default log method, a second for the log stream, which is why a number chosen to fit exactly the standbys you have is a number that refuses your next backup.
+    why: The setting counts connections, not standbys. A backup takes one for the data and, with the default log method, a second for the log stream, which is why a number chosen to fit exactly the standbys you have is a number that refuses your next backup.
   - text: max_wal_senders counts standbys, and a third standby was connected
     why: It counts walsender processes. There were two standbys and the backup was the third and fourth connection.
   - text: The backup needs a replication slot and max_replication_slots was also 2
@@ -1843,7 +1843,6 @@ options:
 id: st-build
 title: "Build a standby and watch a write arrive"
 folder: /home/learner/lab/st-build
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-build
   rm -f /home/learner/lab/st-build/label.txt /home/learner/lab/st-build/signal.txt /home/learner/lab/st-build/stream.txt /home/learner/lab/st-build/arrived.txt
@@ -1910,7 +1909,6 @@ checks:
 id: st-readonly
 title: "What a standby will not do"
 folder: /home/learner/lab/st-readonly
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-readonly
   rm -f /home/learner/lab/st-readonly/refused.txt /home/learner/lab/st-readonly/flags.txt /home/learner/lab/st-readonly/unlogged.txt /home/learner/lab/st-readonly/accepted.txt
@@ -1980,7 +1978,6 @@ checks:
 id: st-slot
 title: "A slot, a standby left behind, and the archive"
 folder: /home/learner/lab/st-slot
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/st-slot
   rm -f /home/learner/lab/st-slot/held.txt /home/learner/lab/st-slot/resumed.txt /home/learner/lab/st-slot/removed.txt /home/learner/lab/st-slot/restored.txt

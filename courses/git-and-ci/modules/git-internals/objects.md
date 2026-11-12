@@ -585,16 +585,12 @@ solution: |
 id: objects-what-holds-the-name
 question: "A file is renamed from `hours.md` to `opening.md` with no change to its contents. Which objects are new in the commit that does it?"
 options:
-  - id: a
-    text: "A new root tree, and any trees along the path; the blob is the same object under a different entry name"
+  - text: "A new root tree, and any trees along the path; the blob is the same object under a different entry name"
     correct: true
-  - id: b
-    text: "A new blob, because the name is part of the blob"
-  - id: c
-    text: "A new blob and a new tree, because Git stores renames explicitly"
-  - id: d
-    text: "Nothing new; Git records the rename in the commit object"
-explanation: |
+  - text: "A new blob, because the name is part of the blob"
+  - text: "A new blob and a new tree, because Git stores renames explicitly"
+  - text: "Nothing new; Git records the rename in the commit object"
+explain: |
   A blob holds contents and nothing else — no name, no mode, no path. The name lives in the tree entry that points at it, so a pure rename writes new trees and reuses the blob. Git never records a rename anywhere: `git log --follow` and the rename detection in `git diff` work it out afterwards by noticing the same blob under a new name.
 ```
 
@@ -602,16 +598,12 @@ explanation: |
 id: objects-loose-format
 question: "You decompress `.git/objects/34/1920d…` and the first bytes are `blob 52\\x00`. What is the 52?"
 options:
-  - id: a
-    text: "The length in bytes of the content that follows, and it is part of what the object name hashes"
+  - text: "The length in bytes of the content that follows, and it is part of what the object name hashes"
     correct: true
-  - id: b
-    text: "The compressed size of the file on disk"
-  - id: c
-    text: "An internal version number for the loose object format"
-  - id: d
-    text: "The number of objects in this fan-out directory"
-explanation: |
+  - text: "The compressed size of the file on disk"
+  - text: "An internal version number for the loose object format"
+  - text: "The number of objects in this fan-out directory"
+explain: |
   The loose format is `<type> <length>\0<content>`, zlib-compressed, and the object's name is the hash of those uncompressed bytes including the header — which is why `printf 'blob 52\0…' | sha1sum` reproduces the name exactly. The compressed size, 62 bytes here, is what `ls -l` shows and is not hashed.
 ```
 
@@ -619,16 +611,12 @@ explanation: |
 id: objects-commit-tree-unreachable
 question: "`git commit-tree` printed a commit name, but `git log --all` does not show it and `git branch` lists nothing new. What is wrong?"
 options:
-  - id: a
-    text: "Nothing: the commit exists, and no ref points at it, so nothing finds it until one does"
+  - text: "Nothing: the commit exists, and no ref points at it, so nothing finds it until one does"
     correct: true
-  - id: b
-    text: "The commit was written to the index and needs `git commit` to be finalised"
-  - id: c
-    text: "`commit-tree` only prints what the commit would be; `-w` writes it"
-  - id: d
-    text: "The commit is on a detached HEAD and needs checking out"
-explanation: |
+  - text: "The commit was written to the index and needs `git commit` to be finalised"
+  - text: "`commit-tree` only prints what the commit would be; `-w` writes it"
+  - text: "The commit is on a detached HEAD and needs checking out"
+explain: |
   Writing an object and making it findable are two separate acts. `commit-tree` does the first; `git update-ref refs/heads/<name> <commit>` does the second, and it is all `git branch` does either. Until then the commit is reachable only by typing its name, and `git fsck --unreachable` is where it will show up.
 ```
 
@@ -636,15 +624,11 @@ explanation: |
 id: objects-tree-is-the-whole-state
 question: "You commit a tree with one entry, `orchard.md`, on top of a parent containing three files. `git show --stat` reports two deletions. Why?"
 options:
-  - id: a
-    text: "A commit's tree is the complete state of the project; the diff against the parent is computed, and the two missing files are therefore deletions"
+  - text: "A commit's tree is the complete state of the project; the diff against the parent is computed, and the two missing files are therefore deletions"
     correct: true
-  - id: b
-    text: "`git mktree` removed the files from the parent tree"
-  - id: c
-    text: "The two files were unreachable and got pruned"
-  - id: d
-    text: "`git show --stat` is comparing against the index, which still has them"
-explanation: |
+  - text: "`git mktree` removed the files from the parent tree"
+  - text: "The two files were unreachable and got pruned"
+  - text: "`git show --stat` is comparing against the index, which still has them"
+explain: |
   Git stores snapshots, not changes. Every commit names one tree, and that tree is everything the project contains at that point; a file absent from it is absent from the project. The change you read in `git show` or `git log -p` does not exist until the command computes it by comparing two trees.
 ```

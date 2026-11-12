@@ -1,0 +1,663 @@
+id: addressing-exam
+title: "[[addressing]] exam: Addresses and subnets"
+intro: |
+  The practical part asks you to give a host the prefix its network uses, to part two hosts that share an address, and to find why a dual-stack client fetches over IPv4.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-ip4-net
+    question: 'What is the network address of `172.20.77.200/21`?'
+    options:
+      - text: '`172.20.72.0`'
+        correct: true
+      - '`172.20.77.0`'
+      - '`172.20.64.0`'
+      - '`172.20.76.0`'
+    explain: 'A /21 leaves three host bits in the third byte, so networks start at every multiple of 8 there: 77 is in the block from 72 to 79.'
+
+  - id: e-ip4-last
+    question: 'What is the last host address of `10.1.40.9/23`?'
+    options:
+      - text: '`10.1.41.254`'
+        correct: true
+      - '`10.1.41.255`'
+      - '`10.1.40.254`'
+      - '`10.1.40.255`'
+    explain: 'A /23 covers two values of the third byte, 40 and 41. `10.1.41.255` is the broadcast address, so the last host is one below it.'
+
+  - id: e-ip4-mask
+    question: 'Which netmask is a /19?'
+    options:
+      - text: '`255.255.224.0`'
+        correct: true
+      - '`255.255.240.0`'
+      - '`255.255.192.0`'
+      - '`255.255.19.0`'
+    explain: 'Nineteen ones: two bytes of eight, then three more, `11100000`, which is 224. `255.255.240.0` is a /20 and `255.255.192.0` a /18.'
+
+  - id: e-ip4-wildcard
+    question: 'ipcalc prints `Wildcard: 0.0.3.255`. What is the prefix length?'
+    options:
+      - text: '/22'
+        correct: true
+      - '/23'
+      - '/21'
+      - '/10'
+    explain: 'The wildcard is the netmask turned over: ten host bits, 3 being `00000011` and 255 eight ones, so 32 − 10 = 22.'
+
+  - id: e-ip4-count
+    question: 'How many hosts fit on a /29, and how many addresses does Python''s `num_addresses` count for it?'
+    options:
+      - text: '6 hosts, 8 addresses'
+        correct: true
+      - '8 hosts, 8 addresses'
+      - '6 hosts, 6 addresses'
+      - '29 hosts, 32 addresses'
+    explain: 'Three host bits make 8 addresses. The network and broadcast addresses are not hosts'', so 6 are left; `num_addresses` counts all 8.'
+
+  - id: e-ip4-second
+    question: '`eth0` has `10.0.0.5/24`. To make it a /16, someone runs `sudo ip addr add 10.0.0.5/16 dev eth0`. What does `eth0` have now?'
+    options:
+      - text: 'Both, `10.0.0.5/24` and `10.0.0.5/16`, with a connected route for each'
+        correct: true
+      - 'Only `10.0.0.5/16`: the new prefix replaced the old one'
+      - 'Only `10.0.0.5/24`: the command failed with `Address already assigned`'
+      - 'Only `10.0.0.5/16`, and no routes'
+    explain: '`ip addr add` adds; it changes nothing in place. Delete `10.0.0.5/24` and add the address again with the new prefix. Adding `10.0.0.5/24` a second time is what fails with `Address already assigned`.'
+
+  - id: e-ip4-add-cmd
+    kind: command
+    question: 'Give `eth0` the address 192.168.10.37 with a /22 prefix, and the broadcast address that prefix gives.'
+    accept:
+      - 'sudo ip addr add 192.168.10.37/22 brd + dev eth0'
+      - 'sudo ip addr add 192.168.10.37/22 dev eth0 brd +'
+      - 'sudo ip address add 192.168.10.37/22 brd + dev eth0'
+      - 'sudo ip a add 192.168.10.37/22 brd + dev eth0'
+    pattern: '^sudo ip (a|addr|address) add 192\.168\.10\.37/22 (brd \+ dev eth0|dev eth0 brd \+)$'
+    explain: '`brd +` asks for the broadcast address the prefix gives, `192.168.11.255` here. Without it, `ip addr add` sets none.'
+
+  - id: e-ip4-get-cmd
+    kind: command
+    question: 'Ask the kernel which route, and which source address, it would use to reach 192.168.11.200.'
+    accept:
+      - 'ip route get 192.168.11.200'
+      - 'ip r get 192.168.11.200'
+      - 'ip ro get 192.168.11.200'
+    pattern: '^(sudo )?ip (r|ro|route) get 192\.168\.11\.200$'
+    explain: 'With no `via` in the answer, the destination is on a connected network, straight out of the interface it names.'
+
+  - id: e-sn-fourth
+    question: '`10.40.0.0/24` is split into /27s. Which is the fourth?'
+    options:
+      - text: '`10.40.0.96/27`'
+        correct: true
+      - '`10.40.0.128/27`'
+      - '`10.40.0.64/27`'
+      - '`10.40.0.4/27`'
+    explain: 'A /27 is 32 addresses, so they start at .0, .32, .64 and .96, then on to .224.'
+
+  - id: e-sn-start
+    question: 'Which of these addresses can a /26 start at?'
+    options:
+      - text: '`10.0.0.192`'
+        correct: true
+      - '`10.0.0.32`'
+      - '`10.0.0.96`'
+      - '`10.0.0.160`'
+    explain: 'A /26 is 64 addresses and starts on a multiple of 64, with its host bits all 0: .0, .64, .128 or .192.'
+
+  - id: e-sn-total
+    question: 'A site needs subnets for 500, 200 and 60 hosts, cut from one network. What is the longest prefix that network can have?'
+    options:
+      - text: '/22'
+        correct: true
+      - '/23'
+      - '/24'
+      - '/21'
+    explain: 'The smallest subnets that fit are a /23, 510 hosts, a /24, 254, and a /26, 62: 512 + 256 + 64 = 832 addresses, more than a /23''s 512 and less than a /22''s 1024.'
+
+  - id: e-sn-order
+    question: 'Why place the largest subnet first when planning by hand?'
+    options:
+      - text: 'Each subnet starts on a multiple of its own size, so largest first, each ends where the next can start, with no holes'
+        correct: true
+      - 'The kernel tries routes in the order they were added'
+      - 'Small subnets must have the highest addresses'
+      - 'ipcalc refuses a plan in any other order'
+    explain: 'Put a /27 first at .0 and a /26 cannot start at .32: it must wait for .64, and .32 to .63 is wasted.'
+
+  - id: e-sn-summary
+    question: 'Which single route covers exactly `192.168.4.0/24` to `192.168.7.0/24`?'
+    options:
+      - text: '`192.168.4.0/22`'
+        correct: true
+      - '`192.168.0.0/21`'
+      - '`192.168.4.0/23`'
+      - '`192.168.4.0/21`'
+    explain: 'The third bytes 4 to 7 are `000001|00` to `000001|11`: they share 22 bits. A /21 would claim 0 to 7, and `192.168.4.0/21` is not even a network address.'
+
+  - id: e-sn-match
+    question: 'A router has `default via A`, `172.16.0.0/12 via B` and `172.16.0.0/16 via C`. Where does a packet for 172.17.0.9 go?'
+    options:
+      - text: 'To B: 172.17.0.9 is in the /12, which runs to 172.31.255.255, and not in the /16'
+        correct: true
+      - 'To C: it is the longest prefix in the table'
+      - 'To A: no route matches it exactly'
+      - 'To the first route listed'
+    explain: 'The longest prefix that holds the address wins. The /16 is longer, but 172.17.0.9 is not in it.'
+
+  - id: e-sn-gateway
+    question: 'A host has `10.0.0.70/27`. What does `sudo ip route add default via 10.0.0.62` do?'
+    options:
+      - text: 'It fails with `Nexthop has invalid gateway`: 10.0.0.62 is not on the host''s network, 10.0.0.64/27'
+        correct: true
+      - 'It adds the default route, and packets go to 10.0.0.62 by ARP'
+      - 'It adds the route, but marks it `linkdown`'
+      - 'It changes the host''s prefix so that 10.0.0.62 fits'
+    explain: 'A /27 is blocks of 32: 70 is in 64 to 95. A gateway must be on one of the host''s networks, so that the host can send it a frame.'
+
+  - id: e-sn-split-cmd
+    kind: command
+    question: 'With ipcalc, list the /26 subnets of `192.168.1.0/24`.'
+    accept:
+      - 'ipcalc 192.168.1.0/24 /26'
+      - 'ipcalc 192.168.1.0/24 26'
+      - 'ipcalc -b 192.168.1.0/24 /26'
+    pattern: '^ipcalc (-b )?192\.168\.1\.0/24 /?26$'
+    explain: 'A second mask after the network asks ipcalc for the subnets that the longer prefix makes.'
+
+  - id: e-sn-match-cmd
+    kind: command
+    question: 'List every route in the routing table whose prefix holds 10.1.2.9, not only the one the kernel would take.'
+    accept:
+      - 'ip route show match 10.1.2.9'
+      - 'ip r show match 10.1.2.9'
+      - 'ip route list match 10.1.2.9'
+    pattern: '^(sudo )?ip (r|ro|route) (show|list|ls) match 10\.1\.2\.9$'
+    explain: '`ip route get` names the one route the kernel takes; `show match` lists every candidate, the default route among them.'
+
+  - id: e-sa-private
+    question: 'Which of these addresses is private?'
+    options:
+      - text: '`172.20.1.1`'
+        correct: true
+      - '`172.32.1.1`'
+      - '`100.64.1.1`'
+      - '`192.169.1.1`'
+    explain: '`172.16.0.0/12` runs from 172.16 to 172.31. `100.64.0.0/10` is the shared space between ISPs and their customers, and `192.169` is past `192.168.0.0/16`.'
+
+  - id: e-sa-loopback
+    question: 'What answers a ping to `127.45.6.7` on Linux?'
+    options:
+      - text: 'The host itself: all of `127.0.0.0/8` is loopback'
+        correct: true
+      - 'Nothing: only `127.0.0.1` is loopback'
+      - 'The default gateway'
+      - 'Every host on the network'
+    explain: 'The local table has one route, `local 127.0.0.0/8 dev lo`, for the whole block.'
+
+  - id: e-sa-anywhere
+    question: 'A server listens on `0.0.0.0:8080`. Who can connect to it?'
+    options:
+      - text: 'Any IPv4 client that reaches one of the host''s addresses, the host itself included'
+        correct: true
+      - 'No one: `0.0.0.0` is no address'
+      - 'Only the host itself'
+      - 'Only clients with no address yet'
+    explain: 'As an address to listen on, `0.0.0.0` means every IPv4 address the host has. `127.0.0.1` would mean the host alone.'
+
+  - id: e-sa-doc6
+    question: 'Which IPv6 range is for documentation, as `192.0.2.0/24` is for IPv4?'
+    options:
+      - text: '`2001:db8::/32`'
+        correct: true
+      - '`fd00::/8`'
+      - '`fe80::/10`'
+      - '`2002::/16`'
+    explain: 'RFC 3849 keeps `2001:db8::/32` for examples. `fd00::/8` is unique local, `fe80::/10` link-local, and `2002::/16` 6to4.'
+
+  - id: e-sa-bcastping
+    question: '`ping -b 10.0.0.255` gets no answers, though every host on `10.0.0.0/24` is up. Why?'
+    options:
+      - text: 'Linux ignores pings to a broadcast address while `net.ipv4.icmp_echo_ignore_broadcasts` is 1, the default'
+        correct: true
+      - '10.0.0.255 is not the broadcast address of a /24'
+      - 'Broadcast pings need `-I eth0`'
+      - 'Routers drop broadcasts'
+    explain: 'One ping answered by every host is a way to flood someone with replies, so the default is to answer none. Each namespace has its own setting.'
+
+  - id: e-sa-routers
+    question: 'Which multicast group is every router on the local network?'
+    options:
+      - text: '`224.0.0.2`'
+        correct: true
+      - '`224.0.0.1`'
+      - '`224.0.0.5`'
+      - '`255.255.255.255`'
+    explain: '`224.0.0.1` is every host, `224.0.0.5` OSPF''s routers, and `255.255.255.255` the limited broadcast, every host on the cable.'
+
+  - id: e-sa-martian-cmd
+    kind: command
+    question: 'Ask the kernel what it would do with a packet for 10.0.0.1 that came in on `eth0` from 127.0.0.1.'
+    accept:
+      - 'ip route get 10.0.0.1 from 127.0.0.1 iif eth0'
+      - 'ip r get 10.0.0.1 from 127.0.0.1 iif eth0'
+      - 'ip route get 10.0.0.1 iif eth0 from 127.0.0.1'
+    pattern: '^(sudo )?ip (r|ro|route) get 10\.0\.0\.1 (from 127\.0\.0\.1 iif eth0|iif eth0 from 127\.0\.0\.1)$'
+    explain: 'The answer is `Invalid argument`: a loopback source cannot come in from a cable, and the kernel drops it as a martian.'
+
+  - id: e-sa-bcast-cmd
+    kind: command
+    question: 'Make the current network namespace answer pings sent to a broadcast address.'
+    accept:
+      - 'sudo sysctl -w net.ipv4.icmp_echo_ignore_broadcasts=0'
+      - 'sudo sysctl net.ipv4.icmp_echo_ignore_broadcasts=0'
+    pattern: '^sudo sysctl (-w )?net\.ipv4\.icmp_echo_ignore_broadcasts=0$'
+    explain: 'The setting is per namespace, so changing it inside one leaves the rest as they were.'
+
+  - id: e-v6-exploded
+    question: 'What is `2001:db8::8a2e:370:7334` written in full?'
+    options:
+      - text: '`2001:0db8:0000:0000:0000:8a2e:0370:7334`'
+        correct: true
+      - '`2001:0db8:0000:0000:8a2e:0370:7334:0000`'
+      - '`2001:0db8:0000:8a2e:0370:7334:0000:0000`'
+      - '`2001:db80:0000:0000:0000:8a2e:3700:7334`'
+    explain: 'Five groups are written, so `::` stands for the other three, all zeros. Each group gets its leading zeros back: `db8` is `0db8`, and `370` is `0370`.'
+
+  - id: e-v6-short
+    question: 'Which is the RFC 5952 form of `2001:db8:0:0:0:0:2:0`?'
+    options:
+      - text: '`2001:db8::2:0`'
+        correct: true
+      - '`2001:db8::2::`'
+      - '`2001:db8:0:0::2:0`'
+      - '`2001:db8::2`'
+    explain: 'The run of four zero groups becomes `::`. The last group is a single zero and stays `0`, and `::` may appear once only.'
+
+  - id: e-v6-eui
+    question: 'What link-local address does modified EUI-64 make from the MAC address `02:00:00:00:00:0b`?'
+    options:
+      - text: '`fe80::ff:fe00:b`'
+        correct: true
+      - '`fe80::200:ff:fe00:b`'
+      - '`fe80::2:0:0:b`'
+      - '`fe80::ff:fe00:b00`'
+    explain: '`ff:fe` goes in the middle, `02:00:00:ff:fe:00:00:0b`, and the seventh bit of the first byte flips, `02` to `00`: `0000:00ff:fe00:000b`.'
+
+  - id: e-v6-mac
+    question: 'Which Ethernet address does a frame to the group `ff02::1:ff00:b` go to?'
+    options:
+      - text: '`33:33:ff:00:00:0b`'
+        correct: true
+      - '`ff:ff:ff:ff:ff:ff`'
+      - '`01:00:5e:00:00:0b`'
+      - '`33:33:00:00:00:01`'
+    explain: 'An IPv6 group maps to `33:33` and the group''s last 32 bits. `01:00:5e` is for IPv4 groups, and `33:33:00:00:00:01` is `ff02::1`.'
+
+  - id: e-v6-ula
+    question: 'How should a site pick its unique local prefix?'
+    options:
+      - text: '`fd` and a 40-bit global ID picked at random, which makes a /48'
+        correct: true
+      - 'Use `fd00::/48`, as everyone does'
+      - 'Take a /48 from `fe80::/10`'
+      - 'Ask the regional registry for one'
+    explain: 'At random, two sites that later join their networks are unlikely to clash, as two `192.168.1.0/24` networks do.'
+
+  - id: e-v6-subnets
+    question: 'A site is given `2001:db8:aa::/48`. How many /64 subnets does it have?'
+    options:
+      - text: '65,536'
+        correct: true
+      - '256'
+      - '2⁶⁴'
+      - '16'
+    explain: '64 − 48 = 16 bits for the subnet ID, the fourth group: 2¹⁶ subnets, from `2001:db8:aa::/64` to `2001:db8:aa:ffff::/64`.'
+
+  - id: e-v6-tentative
+    question: '`ip -6 addr` shows a new address as `tentative`. What does that mean?'
+    options:
+      - text: 'Duplicate address detection is still checking that no one else on the link has it, and it cannot be a source yet'
+        correct: true
+      - 'It will be deleted at the next reboot'
+      - 'It is a temporary address for privacy'
+      - 'A router has not confirmed its prefix'
+    explain: 'DAD takes about a second. `ip addr show tentative` lists the addresses still being checked.'
+
+  - id: e-v6-add-cmd
+    kind: command
+    question: 'Add the address `2001:db8:1::a`, with a /64 prefix, to `eth0`.'
+    accept:
+      - 'sudo ip addr add 2001:db8:1::a/64 dev eth0'
+      - 'sudo ip -6 addr add 2001:db8:1::a/64 dev eth0'
+      - 'sudo ip address add 2001:db8:1::a/64 dev eth0'
+      - 'sudo ip a add 2001:db8:1::a/64 dev eth0'
+    pattern: '^sudo ip (-6 )?(a|addr|address) add 2001:db8:1::a/64 dev eth0$'
+    explain: 'The same command as for IPv4. `ip` knows the family from the address, and the /64 brings a connected route.'
+
+  - id: e-v6-tentative-cmd
+    kind: command
+    question: 'List the IPv6 addresses on every interface that are still tentative.'
+    accept:
+      - 'ip -6 addr show tentative'
+      - 'ip -6 address show tentative'
+      - 'ip -6 a show tentative'
+    pattern: '^(sudo )?ip -6 (a|addr|address) (show|list|s) tentative$'
+    explain: 'An empty answer means every address has passed duplicate address detection. `-tentative` lists the ones that are not tentative.'
+
+  - id: e-v6-zone-cmd
+    kind: command
+    question: 'Ping the link-local address `fe80::ff:fe00:b` once, out of `eth0`, naming the interface in the address.'
+    accept:
+      - 'ping -c 1 fe80::ff:fe00:b%eth0'
+      - 'ping -c1 fe80::ff:fe00:b%eth0'
+      - 'ping fe80::ff:fe00:b%eth0 -c 1'
+    pattern: '^ping (-c ?1 fe80::ff:fe00:b%eth0|fe80::ff:fe00:b%eth0 -c ?1)$'
+    explain: 'Every interface has its own `fe80::/64`. The zone, after `%`, says which one the address is on.'
+
+  - id: e-nd-delay
+    question: 'A STALE entry in the neighbour table is used to send a packet. What happens next?'
+    options:
+      - text: 'The packet goes out at once and the entry goes to DELAY; with no confirmation in five seconds, the kernel asks that MAC address directly, and the answer makes it REACHABLE'
+        correct: true
+      - 'The packet waits until a broadcast ARP request is answered'
+      - 'The entry is deleted and the packet dropped'
+      - 'The packet goes to the default gateway instead'
+    explain: 'STALE entries are still used. DELAY gives a TCP acknowledgement time to confirm the entry before the kernel spends a probe on it.'
+
+  - id: e-nd-failed
+    question: '`ip neigh` shows `10.0.0.9 dev eth0 FAILED`. What happened?'
+    options:
+      - text: 'The kernel asked for 10.0.0.9''s MAC address three times, a second apart, and no one answered'
+        correct: true
+      - 'Another host has 10.0.0.9 too'
+      - 'The entry was flushed by hand'
+      - '10.0.0.9 is outside the interface''s network'
+    explain: '`mcast_probes` is 3 and `retrans` a second. A ping to such an address reports `Destination Host Unreachable` from the host itself.'
+
+  - id: e-nd-v4dad
+    question: 'Another host on the network already has 10.0.0.5. What does `sudo ip addr add 10.0.0.5/24 dev eth0` do?'
+    options:
+      - text: 'It adds the address without a check: Linux has no duplicate address detection for IPv4, and `arping -D` is the way to check first'
+        correct: true
+      - 'It fails with `Address already assigned`'
+      - 'It adds the address and marks it `dadfailed`'
+      - 'It waits a second, then refuses'
+    explain: 'IPv6 checks every address; IPv4 leaves it to tools such as `arping -D` and DHCP clients.'
+
+  - id: e-nd-dadsrc
+    question: 'A capture shows a Neighbor Solicitation from `::` to `ff02::1:ff00:a`. What is it?'
+    options:
+      - text: 'A host checking that no one has its new address ending `00:000a`, before using it; it has no usable address to send from yet'
+        correct: true
+      - 'A router looking for hosts'
+      - 'A host asking for a router'
+      - 'A broken packet: `::` cannot be a source'
+    explain: 'Duplicate address detection sends from the unspecified address to the solicited-node group of the address being checked. An answer means the address is taken.'
+
+  - id: e-nd-ra
+    question: 'Which ICMPv6 messages find the routers on a link?'
+    options:
+      - text: 'The host sends a Router Solicitation, type 133, to `ff02::2`, and each router answers with a Router Advertisement, type 134'
+        correct: true
+      - 'The host sends a Neighbor Solicitation to `ff02::1`, and routers answer with Neighbor Advertisements'
+      - 'The host broadcasts an ARP request for its gateway'
+      - 'The routers send Redirects, type 137'
+    explain: 'Routers also advertise unasked, now and then. 135 and 136 are neighbour solicitation and advertisement, and 137 a redirect.'
+
+  - id: e-nd-flags
+    question: 'The old `arp -n` shows an entry with the flags `CM`. What are they?'
+    options:
+      - text: 'Complete and permanent: the MAC address is known, and the entry was set by hand'
+        correct: true
+      - 'Cached and multicast'
+      - 'Complete and masked'
+      - 'Changed and moved'
+    explain: '`/proc/net/arp` shows the same as numbers: `0x2` complete, `0x4` permanent, so `0x6` for both.'
+
+  - id: e-nd-show-cmd
+    kind: command
+    question: 'Show the neighbour table entries on `eth0`, with how long ago each was used and confirmed.'
+    accept:
+      - 'ip -s neigh show dev eth0'
+      - 'ip -s neigh dev eth0'
+      - 'ip -s n show dev eth0'
+      - 'ip -s neighbour show dev eth0'
+    pattern: '^(sudo )?ip -s (n|neigh|neighbor|neighbour)( show| list)? dev eth0$'
+    explain: '`-s` adds `used` with three times in seconds, and `probes`, the number of probes the last check sent.'
+
+  - id: e-nd-perm-cmd
+    kind: command
+    question: 'On `eth0`, make 10.0.0.254''s MAC address `02:00:00:00:00:fe` for good, so that ARP never changes it.'
+    accept:
+      - 'sudo ip neigh add 10.0.0.254 lladdr 02:00:00:00:00:fe dev eth0 nud permanent'
+      - 'sudo ip neigh replace 10.0.0.254 lladdr 02:00:00:00:00:fe dev eth0 nud permanent'
+      - 'sudo ip neigh add 10.0.0.254 lladdr 02:00:00:00:00:fe nud permanent dev eth0'
+    pattern: '^sudo ip (n|neigh|neighbor|neighbour) (add|replace) 10\.0\.0\.254 lladdr 02:00:00:00:00:fe (dev eth0 nud permanent|nud permanent dev eth0)$'
+    explain: '`replace` works whether or not an entry is there; `add` fails with `File exists` if one is. A permanent entry stays through `ip neigh flush`.'
+
+  - id: e-nd-dad-cmd
+    kind: command
+    question: 'With arping, find out from `eth0` whether anyone has 10.0.0.6, sending two probes, so that the exit status says.'
+    accept:
+      - 'arping -D -c 2 -I eth0 10.0.0.6'
+      - 'sudo arping -D -c 2 -I eth0 10.0.0.6'
+      - 'arping -D -I eth0 -c 2 10.0.0.6'
+    pattern: '^(sudo )?arping( -D| -c ?2| -I eth0){3} 10\.0\.0\.6$'
+    explain: '`-D` is duplicate address detection: it exits 0 when no one answers, so the address is free, and 1 when someone does.'
+
+  - id: e-ds-v6only
+    question: '`ss -tln` shows `[::]:5432` and nothing else on that port. A client connects to the host''s IPv4 address on port 5432. What happens?'
+    options:
+      - text: 'It is refused: `[::]` is an IPv6 socket with `IPV6_V6ONLY` on'
+        correct: true
+      - 'It connects, as `::ffff:` and the client''s address'
+      - 'It connects, since `::` means every address'
+      - 'It times out'
+    explain: 'A dual-stack socket shows as `*:5432`. An IPv4 one shows as `0.0.0.0:5432`.'
+
+  - id: e-ds-url
+    question: 'Which URL reaches port 8080 at `2001:db8::2`?'
+    options:
+      - text: '`http://[2001:db8::2]:8080/`'
+        correct: true
+      - '`http://2001:db8::2:8080/`'
+      - '`http://2001:db8::2/:8080`'
+      - '`http://(2001:db8::2):8080/`'
+    explain: 'Without brackets, the port would read as one more group of the address. In a shell, quote the URL too, since brackets are a pattern there.'
+
+  - id: e-ds-ula
+    question: 'There is no `/etc/gai.conf` setting. A name has `fd12:3456:789a:1::2` and `10.0.0.2`, and the host has addresses and routes for both. Which does `getaddrinfo` put first?'
+    options:
+      - text: 'The unique local address: the C library''s default table has no line for `fc00::/7`, so it counts as `::/0`, 40, above IPv4''s 10'
+        correct: true
+      - 'The IPv4 address: RFC 6724 puts unique local addresses below IPv4'
+      - 'The IPv4 address: private addresses always go first'
+      - 'Whichever the hosts file lists first'
+    explain: 'RFC 6724''s table gives `fc00::/7` 3 and IPv4 35, but the C library keeps RFC 3484''s until `/etc/gai.conf` says otherwise.'
+
+  - id: e-ds-reload
+    question: 'You change `/etc/gai.conf`, and a daemon that has run for a week still connects in the old order. Why?'
+    options:
+      - text: 'It read the file at its first lookup and keeps what it read, unless the file says `reload yes`; restart it'
+        correct: true
+      - 'The file needs `sudo sysctl -p` to take effect'
+      - 'The kernel caches the order for each name'
+      - 'A precedence line only applies to new names'
+    explain: 'The `reload` option is in the file''s own comments, which advise against it.'
+
+  - id: e-ds-curlorder
+    question: 'To check a new `/etc/gai.conf` that prefers IPv4, someone runs `curl -v` on a dual-stack name, and sees it connect over IPv6. What does that show?'
+    options:
+      - text: 'Nothing about the file: curl starts with IPv6 whatever the order; `getent ahosts` shows the order, and wget follows it'
+        correct: true
+      - 'The file has a mistake, since curl follows the order'
+      - 'The file needs `reload yes`'
+      - 'The name has no IPv4 address'
+    explain: 'curl gives IPv6 a head start, `--happy-eyeballs-timeout-ms`, and falls back to IPv4 when IPv6 fails or is slow.'
+
+  - id: e-ds-happy
+    question: 'A name''s IPv6 address sorts first and never answers. How long does curl wait before it starts connecting to the IPv4 address too?'
+    options:
+      - text: '200 milliseconds, by default, which `--happy-eyeballs-timeout-ms` changes'
+        correct: true
+      - 'Until the IPv6 attempt fails'
+      - 'Three seconds, the neighbour table''s three solicitations'
+      - 'It never tries IPv4 once IPv6 sorted first'
+    explain: 'That is happy eyeballs, RFC 8305: the first connection to succeed is kept. wget waits for the IPv6 attempt to fail.'
+
+  - id: e-ds-ahosts-cmd
+    kind: command
+    question: 'List every address of `www.lab.test` in the order `getaddrinfo` returns them, for both families.'
+    accept:
+      - 'getent ahosts www.lab.test'
+    pattern: '^getent ahosts www\.lab\.test$'
+    explain: 'Each address comes three times, for `STREAM`, `DGRAM` and `RAW` sockets. `ahostsv4` and `ahostsv6` ask for one family.'
+
+  - id: e-ds-curl6-cmd
+    kind: command
+    question: 'Fetch `http://www.lab.test/` with curl, over IPv6 only.'
+    accept:
+      - 'curl -6 http://www.lab.test/'
+      - 'curl --ipv6 http://www.lab.test/'
+      - 'curl -s -6 http://www.lab.test/'
+    pattern: '^curl( -s)? (-6|--ipv6)( -s)? http://www\.lab\.test/?$'
+    explain: '`-4` is the other way. `-w ''%{remote_ip}\n''` prints the address curl connected to.'
+
+practical:
+  tasks:
+    - id: p-prefix
+      title: The prefix the network uses
+      goal: |
+        On one switch, `pf-web` and `pf-db` share a network. `pf-app`, at 10.30.5.15, reaches neither: its prefix is not the one they use. Give `pf-app` the prefix of their network, without changing its address, so that it reaches both, and leave it no other IPv4 address.
+      hints:
+        - '`sudo ip -n pf-web addr show dev eth0` and the same for `pf-db` show their addresses and prefixes. Is 10.30.5.15 inside their network?'
+        - '`ip addr add` with a new prefix adds a second address beside the first. Delete the old one.'
+        - '`sudo ip -n pf-app addr del 10.30.5.15/24 dev eth0`, then add 10.30.5.15 with their prefix.'
+      folder: /home/learner/lab/exam-prefix
+      setup: |
+        d=/home/learner/lab/exam-prefix
+        for n in pf-sw pf-web pf-db pf-app; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        sudo ip netns add pf-sw; sudo ip -n pf-sw link add br0 type bridge; sudo ip -n pf-sw link set br0 up
+        for n in web db app; do sudo ip netns add pf-$n; sudo ip -n pf-sw link add to-$n type veth peer eth0 netns pf-$n; sudo ip -n pf-sw link set to-$n master br0; sudo ip -n pf-sw link set to-$n up; sudo ip -n pf-$n link set lo up; sudo ip -n pf-$n link set eth0 up; done
+        sudo ip -n pf-web addr add 10.30.4.10/22 dev eth0; sudo ip -n pf-db addr add 10.30.7.20/22 dev eth0; sudo ip -n pf-app addr add 10.30.5.15/24 dev eth0
+      checks:
+        - name: pf-app has 10.30.5.15 with the network's prefix, and no other IPv4 address
+          run: |
+            a=$(sudo ip -n pf-app -4 -o addr show dev eth0 | awk '{print $4}' | paste -sd ' '); echo "${a:-no IPv4 address on eth0}"
+          expect: 10.30.5.15/22
+        - name: pf-app reaches pf-web
+          run: |
+            sudo ip netns exec pf-app ping -c 1 -w 5 10.30.4.10 > /dev/null 2>&1 && echo "10.30.4.10 answers" || echo "10.30.4.10 does not answer"
+          expect: 10.30.4.10 answers
+        - name: pf-app reaches pf-db
+          run: |
+            sudo ip netns exec pf-app ping -c 1 -w 5 10.30.7.20 > /dev/null 2>&1 && echo "10.30.7.20 answers" || echo "10.30.7.20 does not answer"
+          expect: 10.30.7.20 answers
+      solution: |
+        sudo ip -n pf-app addr del 10.30.5.15/24 dev eth0; sudo ip -n pf-app addr add 10.30.5.15/22 dev eth0
+
+    - id: p-dup
+      title: Two hosts, one address
+      goal: |
+        10.40.0.20 is `dp-printer`'s, but `dp-nas` was given it too, and announced it, so `dp-client`, at 10.40.0.1, now sends 10.40.0.20's packets to `dp-nas`. Give `dp-nas` an address of its own instead, one in `10.40.0.0/24` that no other host there has, and make `dp-client` reach the printer at 10.40.0.20 again, without changing anything in `dp-client`.
+      hints:
+        - '`sudo ip netns exec dp-nas arping -D -c 2 -I eth0 10.40.0.N` exits 0 when no one has 10.40.0.N, and 1 when someone answers. Several addresses near .20 are taken.'
+        - 'Taking 10.40.0.20 off `dp-nas` does not change `dp-client`''s neighbour table: it still has `dp-nas`''s MAC address for it.'
+        - 'The printer can announce its address: `sudo ip netns exec dp-printer arping -U -c 1 -I eth0 10.40.0.20`.'
+      folder: /home/learner/lab/exam-dup
+      setup: |
+        d=/home/learner/lab/exam-dup
+        for n in dp-sw dp-printer dp-nas dp-client dp-pcs; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d
+        sudo ip netns add dp-sw; sudo ip -n dp-sw link add br0 type bridge; sudo ip -n dp-sw link set br0 up
+        i=0; for n in printer nas client pcs; do i=$((i + 1)); sudo ip netns add dp-$n; sudo ip -n dp-sw link add to-$n type veth peer eth0 netns dp-$n address 02:00:00:00:14:0$i; sudo ip -n dp-sw link set to-$n master br0; sudo ip -n dp-sw link set to-$n up; sudo ip -n dp-$n link set lo up; sudo ip -n dp-$n link set eth0 up; done
+        sudo ip -n dp-printer addr add 10.40.0.20/24 dev eth0; sudo ip -n dp-client addr add 10.40.0.1/24 dev eth0
+        for i in $(seq 2 19) $(seq 21 25); do sudo ip -n dp-pcs addr add 10.40.0.$i/24 dev eth0; done
+        sudo ip netns exec dp-client ping -c 1 -w 5 10.40.0.20 > /dev/null 2>&1
+        sudo ip -n dp-nas addr add 10.40.0.20/24 dev eth0
+        for i in $(seq 20); do sudo ip netns exec dp-nas arping -q -U -c 1 -I eth0 10.40.0.20; sudo ip -n dp-client neigh show 10.40.0.20 dev eth0 | grep -q 02:00:00:00:14:02 && break; sleep 0.2; done
+      checks:
+        - name: dp-nas has an address of its own in 10.40.0.0/24
+          run: |
+            sudo ip -n dp-nas -4 -o addr show dev eth0 | awk '{print $4}' | python3 -I -c '
+            import ipaddress, sys
+            taken = {1, 20} | set(range(2, 20)) | set(range(21, 26))
+            net = ipaddress.ip_network("10.40.0.0/24")
+            addrs = [ipaddress.ip_interface(l.strip()) for l in sys.stdin if l.strip()]
+            mine = [a for a in addrs if a.ip in net]
+            if any(a.ip == ipaddress.ip_address("10.40.0.20") for a in addrs):
+                print("dp-nas still has 10.40.0.20")
+            elif not mine:
+                print("dp-nas has no address in 10.40.0.0/24")
+            elif any(a.network != net for a in mine):
+                print("an address on dp-nas does not have the prefix /24")
+            elif any(a.ip in (net.network_address, net.broadcast_address) for a in mine):
+                print("dp-nas has the network or the broadcast address")
+            elif any(int(a.ip) - int(net.network_address) in taken for a in mine):
+                print("another host has an address dp-nas has")
+            else:
+                print("dp-nas has an address of its own")'
+          expect: dp-nas has an address of its own
+        - name: dp-client has dp-printer's MAC address for 10.40.0.20
+          run: |
+            sudo ip -n dp-client neigh show 10.40.0.20 dev eth0 | awk '{print $3} END {if (!NR) print "no entry for 10.40.0.20"}'
+          expect: 02:00:00:00:14:01
+        - name: dp-client reaches 10.40.0.20
+          run: |
+            sudo ip netns exec dp-client ping -c 1 -w 5 10.40.0.20 > /dev/null 2>&1 && echo "10.40.0.20 answers" || echo "10.40.0.20 does not answer"
+          expect: 10.40.0.20 answers
+      solution: |
+        sudo ip -n dp-nas addr del 10.40.0.20/24 dev eth0; for i in $(seq 21 254); do sudo ip netns exec dp-nas arping -q -D -c 2 -I eth0 10.40.0.$i && break; done; sudo ip -n dp-nas addr add 10.40.0.$i/24 dev eth0; sudo ip netns exec dp-printer arping -U -c 1 -I eth0 10.40.0.20
+
+    - id: p-dual
+      title: IPv6 that works
+      goal: |
+        `du-client`, at `10.9.0.1/24`, and `du-server` both have IPv4 and IPv6 addresses, and `files.lab.test` has one of each, yet curl in `du-client` fetches `http://files.lab.test:8080/` over IPv4. The plan gave `du-client` the IPv6 address `2001:db8:9::5`. Find out why it fetches over IPv4, and give `du-client` a working IPv6 address of its own on `du-server`'s network, so that it fetches over IPv6, without a `gai.conf` and without changing `du-server` or `du-other`. Run curl as the checks do, with the folder's hosts file: `cd ~/lab/exam-dual; sudo ip netns exec du-client ./in-client curl -s -w '%{remote_ip}\n' http://files.lab.test:8080/`.
+      hints:
+        - 'Compare `du-client`''s IPv6 address with `du-server`''s. `sudo ip -n du-client -6 route get 2001:db8:9::2` says whether the client has a way there.'
+        - 'With no route, curl''s IPv6 attempt fails at once, and it uses IPv4. The client needs an address on `2001:db8:9::/64`.'
+        - 'After adding one, wait until it is no longer `tentative`, and look again: `dadfailed` means another host on the link has it, and the client needs another.'
+      folder: /home/learner/lab/exam-dual
+      setup: |
+        d=/home/learner/lab/exam-dual
+        for n in du-sw du-client du-server du-other; do sudo ip netns pids $n 2>/dev/null | xargs -r sudo kill -9; sudo ip netns delete $n 2>/dev/null; done
+        rm -rf $d && mkdir -p $d/site && echo 'files over six' > $d/site/index.html
+        printf '%s\n' '127.0.0.1 localhost' '::1 localhost' '10.9.0.2 files.lab.test' '2001:db8:9::2 files.lab.test' > $d/hosts
+        printf '%s\n' '#!/bin/sh' '# in-client COMMAND...: runs COMMAND with ./hosts, and ./gai.conf if there is one, mounted over the files in /etc' 'mount --bind hosts /etc/hosts' 'if [ -f gai.conf ]; then mount --bind gai.conf /etc/gai.conf; fi' 'exec "$@"' > $d/in-client; chmod +x $d/in-client
+        sudo ip netns add du-sw; sudo ip -n du-sw link add br0 type bridge; sudo ip -n du-sw link set br0 up
+        for n in client server other; do sudo ip netns add du-$n; sudo ip -n du-sw link add to-$n type veth peer eth0 netns du-$n; sudo ip -n du-sw link set to-$n master br0; sudo ip -n du-sw link set to-$n up; sudo ip -n du-$n link set lo up; sudo ip -n du-$n link set eth0 up; done
+        sudo ip -n du-server addr add 10.9.0.2/24 dev eth0; sudo ip -n du-server addr add 2001:db8:9::2/64 dev eth0 nodad; sudo ip -n du-other addr add 2001:db8:9::5/64 dev eth0 nodad
+        sudo ip -n du-client addr add 10.9.0.1/24 dev eth0; sudo ip -n du-client addr add 2001:db8:90::5/64 dev eth0 nodad
+        sudo ip netns exec du-server setsid -f python3 -m http.server 8080 --bind :: --directory $d/site < /dev/null > /dev/null 2>&1
+        for i in $(seq 50); do sudo ip netns exec du-server ss -Htln | grep -q :8080 && break; sleep 0.1; done
+      checks:
+        - name: du-client has a working address in 2001:db8:9::/64, and none that failed DAD
+          run: |
+            for i in $(seq 30); do sudo ip -n du-client -6 addr show dev eth0 tentative | grep -q . || break; sleep 0.1; done
+            sudo ip -n du-client -6 -o addr show dev eth0 scope global | python3 -I -c '
+            import ipaddress, sys
+            lines = [l.split() for l in sys.stdin if l.strip()]
+            failed = [l[3] for l in lines if "dadfailed" in l]
+            ours = [l[3] for l in lines if ipaddress.ip_interface(l[3]).network == ipaddress.ip_network("2001:db8:9::/64")]
+            if failed:
+                print(failed[0], "failed duplicate address detection")
+            elif not ours:
+                print("no address in 2001:db8:9::/64 on eth0")
+            else:
+                print("an address in 2001:db8:9::/64")'
+          expect: an address in 2001:db8:9::/64
+        - name: du-other still has 2001:db8:9::5
+          run: |
+            a=$(sudo ip -n du-other -6 -o addr show dev eth0 scope global | awk '{print $4}' | paste -sd ' '); echo "${a:-no global IPv6 address on du-other}"
+          expect: 2001:db8:9::5/64
+        - name: curl in du-client fetches files.lab.test over IPv6
+          run: |
+            cd /home/learner/lab/exam-dual; sudo ip netns exec du-client ./in-client curl -s -m 5 -o /dev/null -w '%{remote_ip}\n' http://files.lab.test:8080/
+          expect: 2001:db8:9::2
+      solution: |
+        sudo ip -n du-client addr del 2001:db8:90::5/64 dev eth0; sudo ip -n du-client addr add 2001:db8:9::6/64 dev eth0; while sudo ip -n du-client -6 addr show tentative | grep -q .; do sleep 0.1; done

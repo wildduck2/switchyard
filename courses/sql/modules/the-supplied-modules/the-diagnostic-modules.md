@@ -916,7 +916,7 @@ question: Three modules each have a library in the library directory, and one of
 options:
   - text: That the module is not an extension and cannot be installed, because the install statement has nothing to read and nothing to create
     correct: true
-    explain: A control file is what the install statement reads. Without one there is no default version, no script to run and no list of objects, so there is nothing for an install to do. That module creates no functions, types or views at all; all it has is code that registers settings and hooks when the library is loaded. The way to use it is to get the library loaded, and the way to stop using it is to not load it.
+    why: A control file is what the install statement reads. Without one there is no default version, no script to run and no list of objects, so there is nothing for an install to do. That module creates no functions, types or views at all; all it has is code that registers settings and hooks when the library is loaded. The way to use it is to get the library loaded, and the way to stop using it is to not load it.
   - text: That the module is broken and the package should be reinstalled
     why: The arrangement is deliberate and the package owns the library exactly as it owns the other two. Several modules on the shelf work this way, including the password checker, the authentication delay and the archive modules.
   - text: That the module is installed already, which is why the file has gone
@@ -930,7 +930,7 @@ question: One of the three settings that load libraries has postmaster in its co
 options:
   - text: Because it needs shared memory or a background worker, and both have to be arranged before the first backend exists
     correct: true
-    explain: A context of postmaster means the setting is read once at startup and cannot be changed by any statement. The libraries it names are loaded into the postmaster before it forks anything, which is the only moment at which a module can claim a piece of the shared memory segment or register a worker for the postmaster to start. If a module needs either, no mechanism could let a running server pick it up, and the context is the server saying so in advance.
+    why: A context of postmaster means the setting is read once at startup and cannot be changed by any statement. The libraries it names are loaded into the postmaster before it forks anything, which is the only moment at which a module can claim a piece of the shared memory segment or register a worker for the postmaster to start. If a module needs either, no mechanism could let a running server pick it up, and the context is the server saying so in advance.
   - text: Because its settings are superuser settings and a session cannot set those
     why: Every setting in both modules here is a superuser setting, including the thirteen the session load registered. Who may change a setting and when it is read are different questions.
   - text: Because the module writes to the server log and only the postmaster has the log open
@@ -944,7 +944,7 @@ question: A bare load statement registered thirteen settings, and a count in the
 options:
   - text: That the statement is right for trying it out and wrong for deploying it, because what it did lives only in the backend that ran it
     correct: true
-    explain: The load mapped the library into one backend and ran its initialisation, which is what registered the settings. Nothing was written down anywhere, so the next connection knows none of it. To have it in every session the name goes in the per session preload setting and a superuser sets it, or into the configuration file, and either way sessions that already exist are unaffected.
+    why: The load mapped the library into one backend and ran its initialisation, which is what registered the settings. Nothing was written down anywhere, so the next connection knows none of it. To have it in every session the name goes in the per session preload setting and a superuser sets it, or into the configuration file, and either way sessions that already exist are unaffected.
   - text: That the load failed and the settings came from somewhere else
     why: The count went from zero to thirteen in the session that ran the load, which is the load working. The second count is a different backend.
   - text: That the settings were reset to their defaults by the new session
@@ -958,7 +958,7 @@ question: An auto_explain entry was captured with log_analyze on and log_timing 
 options:
   - text: The measured row and loop counts for every node, without the per node timings, which is what removes almost all of the cost
     correct: true
-    explain: With analyze on, the module runs the statement instrumented, so each node reports the rows it really produced beside the estimate the planner made, and that comparison is usually the thing that tells you the planner was wrong. The timings are what require two clock reads per row per node, and on a machine where a clock read is slow that is the dominant cost of the whole feature. Turning them off keeps the counts and drops the price.
+    why: With analyze on, the module runs the statement instrumented, so each node reports the rows it really produced beside the estimate the planner made, and that comparison is usually the thing that tells you the planner was wrong. The timings are what require two clock reads per row per node, and on a machine where a clock read is slow that is the dominant cost of the whole feature. Turning them off keeps the counts and drops the price.
   - text: The estimates only, since without timing the module cannot run the statement instrumented
     why: The entry in the lesson shows actual row counts and loop counts beside the estimates. Instrumentation and timing are separate things.
   - text: The plan without the buffer counts, because buffers depend on timing
@@ -972,7 +972,7 @@ question: The statement statistics module installed with no complaint, recording
 options:
   - text: Nothing is wrong with the install. Its view is a view over a function that reads shared memory which is only allocated when the postmaster loads the library at startup
     correct: true
-    explain: The module has two halves. The SQL half is the view, the functions and the types the install statement created, and all of that is present and correct. The other half is the counters, which live in a block of shared memory the module claims at startup. The library was never loaded by the postmaster, so there is no block to read and the function says so. The fix is a configuration line and a restart, and nothing about the install needs changing.
+    why: The module has two halves. The SQL half is the view, the functions and the types the install statement created, and all of that is present and correct. The other half is the counters, which live in a block of shared memory the module claims at startup. The library was never loaded by the postmaster, so there is no block to read and the function says so. The fix is a configuration line and a restart, and nothing about the install needs changing.
   - text: The install is incomplete and the extension should be dropped and created again
     why: Creating it again would produce exactly the same nine objects and exactly the same error. The install is one transaction and it committed.
   - text: The extension was installed into the wrong schema
@@ -986,7 +986,7 @@ question: A second cluster was started with the library named in shared_preload_
 options:
   - text: Because loading a library is a server wide act and creating a view is a per database one, so the library is working and nothing has installed the view in that database
     correct: true
-    explain: The two errors are the two halves failing separately. On the first cluster the view existed and the function behind it had no shared memory. Here the shared memory is there, the settings the module registers exist, and the database has never run the install statement, so the name is unknown. The library has no way to know which databases want a view over it, which is why both steps are needed and why they are independent.
+    why: The two errors are the two halves failing separately. On the first cluster the view existed and the function behind it had no shared memory. Here the shared memory is there, the settings the module registers exist, and the database has never run the install statement, so the name is unknown. The library has no way to know which databases want a view over it, which is why both steps are needed and why they are independent.
   - text: Because the preload setting was passed on the command line rather than written in the configuration file
     why: Both routes set the same setting, and the reading of the setting inside that cluster shows the module's name. The command line was used only to leave the file untouched.
   - text: Because the extension has to be installed before the library can be preloaded
@@ -1000,7 +1000,7 @@ question: The four functions of the log reading module are granted to the predef
 options:
   - text: That a log record contains the bytes of the rows that changed, so reading records is reading table data with no privilege on the table consulted
     correct: true
-    explain: These functions hand back the contents of records, including descriptions of the rows a statement wrote, for every table in the cluster, and nothing in the path consults a privilege on any of those tables. That is the same power as reading the data files directly, so the role it is granted to is the one you already trust with the server's files. The monitoring role exists for counters and sizes and plans, which say how busy something is without saying what is in it.
+    why: These functions hand back the contents of records, including descriptions of the rows a statement wrote, for every table in the cluster, and nothing in the path consults a privilege on any of those tables. That is the same power as reading the data files directly, so the role it is granted to is the one you already trust with the server's files. The monitoring role exists for counters and sizes and plans, which say how busy something is without saying what is in it.
   - text: That the functions read files from disk, and the monitoring role may not open files
     why: The monitoring role's restriction is not about opening files; several functions granted to it read files. The distinction being drawn here is about what is inside the file.
   - text: That the log is owned by the operating system account and only that role maps to it
@@ -1014,7 +1014,7 @@ question: A range reading of the write ahead log was tried with zero as the star
 options:
   - text: That the range has to be decided before the work you want to read about happens, so the start position is taken and kept first
     correct: true
-    explain: Zero is not a position, it is the value a position has when there is no position, and the log begins wherever this cluster was initialised and only reaches back as far as the oldest file still kept. The current position is where the next record will go, so there is nothing at or after it yet. Between them the two messages say that a reading of this log is a reading of a range whose start you must already have, which in practice means storing the position before you run the statements you are investigating.
+    why: Zero is not a position, it is the value a position has when there is no position, and the log begins wherever this cluster was initialised and only reaches back as far as the oldest file still kept. The current position is where the next record will go, so there is nothing at or after it yet. Between them the two messages say that a reading of this log is a reading of a range whose start you must already have, which in practice means storing the position before you run the statements you are investigating.
   - text: That the functions only work on a standby, where the range is known
     why: Both readings ran on an ordinary primary and the successful ones in the lesson did too. Nothing about these functions requires replication.
   - text: That the log had been removed by a checkpoint and the range was gone
@@ -1028,7 +1028,7 @@ question: The record level reading counted two hundred heap inserts, and the blo
 options:
   - text: A checkpoint during the insert, because the first record to touch a page after one carries a copy of the whole page
     correct: true
-    explain: With full page writes on, the first change to a page after a checkpoint attaches the entire eight kilobytes to the record, so that recovery can start from a known good copy rather than from a page it may have caught half written. These rows went into pages that had already been written since the last checkpoint, so each record carries only the row. A checkpoint in the middle of the insert would have put one full page image on each of the two blocks, which is also why a byte count from this log is not a simple function of how much data you changed.
+    why: With full page writes on, the first change to a page after a checkpoint attaches the entire eight kilobytes to the record, so that recovery can start from a known good copy rather than from a page it may have caught half written. These rows went into pages that had already been written since the last checkpoint, so each record carries only the row. A checkpoint in the middle of the insert would have put one full page image on each of the two blocks, which is also why a byte count from this log is not a simple function of how much data you changed.
   - text: Turning compression on, which stores a full page image for every record
     why: Compression changes how an image is stored, not whether one is attached. With it off the images are stored as they are.
   - text: Inserting more rows, since an image is attached once a page is full
@@ -1041,7 +1041,6 @@ options:
 id: p-dg-autoexplain
 title: "A library you load and the plan it writes"
 folder: /home/learner/lab/diag-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/diag-1
   cd /home/learner/lab/diag-1
@@ -1191,7 +1190,6 @@ checks:
 id: p-dg-statements
 title: "A cluster of your own with the statistics module preloaded"
 folder: /home/learner/lab/diag-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/diag-2
   cd /home/learner/lab/diag-2
@@ -1343,7 +1341,6 @@ checks:
 id: p-dg-wal
 title: "Reading the log the server writes for itself"
 folder: /home/learner/lab/diag-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/diag-3
   cd /home/learner/lab/diag-3

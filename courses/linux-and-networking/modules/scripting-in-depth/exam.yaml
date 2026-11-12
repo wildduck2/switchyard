@@ -1,0 +1,678 @@
+id: scripting-in-depth-exam
+title: "[[scripting-in-depth]] exam: Scripting in depth"
+intro: |
+  The practical part asks you to write three scripts: a Bash script that runs a command only while no other run holds its lock, a Bash script that lists each user's groups from a group file, and an `sh` script that turns titles into portable file names.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-fn-scope
+    question: '`x=outer`, then `show() { echo "$x"; }` and `wrap() { local x=inner; show; }`. What does `wrap; show` print?'
+    options:
+      - '`outer`, then `outer`: `show` cannot see a local of another function'
+      - text: '`inner`, then `outer`: a local is seen by the functions its function calls, while it runs'
+        correct: true
+      - '`inner`, then `inner`: `local` changed the shell''s `x`'
+      - 'An error, because `show` has no `x` of its own'
+    explain: 'Bash''s scope follows the calls, not the text: while `wrap` runs, its `local x` is the `x` that `show` finds. When `wrap` returns, the local goes, and `show` sees the shell''s `outer` again.'
+
+  - id: e-fn-return
+    question: '`r() { return "$1"; }`. What does `r 300; echo "$?"` print?'
+    options:
+      - '`300`'
+      - '`255`, the largest status there is'
+      - text: '`44`: only the last eight bits of the number are kept'
+        correct: true
+      - '`1`, since 300 is not a status'
+    explain: 'A status is a number from 0 to 255, and `return` keeps a larger one modulo 256: 300 − 256 is 44, and `r 256` gives 0. A word that is not a number is the error, `numeric argument required`, with status 2.'
+
+  - id: e-fn-subshell
+    question: '`count=0; bump() { count=$(( count + 1 )); echo "$count"; }`. After `got=$(bump)`, `got` is 1 and `count` is still 0. Which keeps the change, in Bash 5.3?'
+    options:
+      - text: '`got=${ bump; }`, which runs `bump` in this shell and still gives its output'
+        correct: true
+      - '`got=$(bump) && export count`'
+      - '`got=$( (bump) )`'
+      - '`declare -g count; got=$(bump)`'
+    explain: '`$( )` runs the function in a subshell, a copy of the shell whose changes end with it. Bash 5.3''s `${ COMMANDS; }` reads the output the same way, but runs the commands in the current shell. More parentheses make another subshell, and `export` and `declare -g` change nothing a subshell does.'
+
+  - id: e-fn-stderr
+    kind: command
+    question: 'A function prints a file name for its caller to read with `$( )`. Inside it, print the message `checking $1` so that it reaches the person at the terminal and stays out of the caller''s variable.'
+    accept:
+      - 'echo "checking $1" >&2'
+    pattern: '^(echo "checking (\$1|\$\{1\})" 1?>&2|>&2 echo "checking (\$1|\$\{1\})"|printf (''%s\\n''|"%s\\n") "checking (\$1|\$\{1\})" 1?>&2)$'
+    explain: '`$( )` reads standard output only. `>&2` sends this one command''s output to standard error, which still goes to the terminal, so the caller''s variable gets only the data.'
+
+  - id: e-fn-declare
+    kind: command
+    question: 'Print the definition of the shell function `greet`, as Bash holds it.'
+    accept:
+      - 'declare -f greet'
+    pattern: '^(declare -f|typeset -f|type) greet$'
+    explain: '`declare -f NAME` prints the function''s body as Bash has stored it, and `type greet` says it is a function and prints it too. `declare -F` lists only the names.'
+
+  - id: e-ay-join
+    question: '`fruits=(apple "star fruit" cherry)`. What does `(IFS=,; echo "${fruits[*]}")` print?'
+    options:
+      - '`apple star fruit cherry`'
+      - '`apple,star,fruit,cherry`'
+      - '`[apple][star fruit][cherry]`'
+      - text: '`apple,star fruit,cherry`'
+        correct: true
+    explain: '`"${a[*]}"` joins every element into one word, with the first character of `IFS` between them: a comma here, and a space by default. The space inside `star fruit` is part of an element, not a gap between two. The parentheses keep the change to `IFS` in a subshell.'
+
+  - id: e-ay-nullglob
+    question: 'In a folder with no `.log` files, `logs=(*.log); echo "${#logs[@]}: ${logs[0]}"` prints `1: *.log`. What makes the array empty there instead?'
+    options:
+      - '`set -f` before it'
+      - text: '`shopt -s nullglob` before it, and `shopt -u nullglob` after'
+        correct: true
+      - '`logs=("*.log")`'
+      - '`declare -a logs` before it'
+    explain: 'A glob that matches nothing is left as it is, so the array got the pattern itself. `nullglob` makes such a glob expand to nothing. `set -f` turns globbing off, and quotes do the same for one word, so both give `*.log` every time.'
+
+  - id: e-ay-split
+    question: '`line="a * b"`. Which puts exactly the three words `a`, `*` and `b` into the array `words`?'
+    options:
+      - '`words=($line)`'
+      - '`words=("$line")`'
+      - text: '`read -r -a words <<< "$line"`'
+        correct: true
+      - '`words=(${line[@]})`'
+    explain: '`read -a` splits the line on `IFS` and stops there. `($line)` splits it and then expands the `*` as a glob, into the names in the folder: eight words in the lesson. `("$line")` makes one element, `a * b`.'
+
+  - id: e-ay-mapfile
+    kind: command
+    question: 'Read the lines of `hosts.txt` into the array `hosts`, one line to an element, without the newlines at their ends.'
+    accept:
+      - 'mapfile -t hosts < hosts.txt'
+    pattern: '^(mapfile|readarray) -t hosts ?< ?(\./)?hosts\.txt$'
+    explain: '`mapfile`, or `readarray`, reads every line into an indexed array, and `-t` takes the newline off each. `cat hosts.txt | mapfile -t hosts` fills an array in a subshell, which is gone at the end of the pipe.'
+
+  - id: e-ay-last
+    kind: command
+    question: 'Print the last element of the indexed array `files`, however many it has.'
+    accept:
+      - 'echo "${files[-1]}"'
+    pattern: '^(echo|printf (''%s\\n''|"%s\\n")) ("\$\{files\[-1\]\}"|"\$\{files\[@\]: -1\}")$'
+    explain: 'A negative index counts from the end, so `-1` is the last element. `${#files[@]}` is the number of elements, and `$files` alone is element 0.'
+
+  - id: e-ri-csv
+    question: 'What does `IFS=, read -r a b c <<< "x,,z"; echo "[$a] [$b] [$c]"` print?'
+    options:
+      - text: '`[x] [] [z]`'
+        correct: true
+      - '`[x] [z] []`'
+      - '`[x] [,z] []`'
+      - '`[x,,z] [] []`'
+    explain: 'A comma is not a space, a tab or a newline, so each one separates on its own, and two in a row have an empty field between them. The spaces in `IFS` work the other way: a run of them is one separator.'
+
+  - id: e-ri-lastline
+    question: '`printf ''a\nb'' | while IFS= read -r line; do echo "$line"; done` prints only `a`. Why, and what fixes it?'
+    options:
+      - '`-r` stops `read` at the backslash; leave it out'
+      - '`IFS=` is set for the first `read` only; set it before the loop'
+      - '`read` in a pipe reads from the terminal; add `< /dev/stdin`'
+      - text: 'The last line has no newline, so `read` fails on it, though it sets `line`; write `while IFS= read -r line || [ -n "$line" ]`'
+        correct: true
+    explain: '`read` returns 1 when the input ends before a newline, and the loop stops, with `b` in `line`. `|| [ -n "$line" ]` runs the loop once more for a last line that is not empty.'
+
+  - id: e-ri-timeout
+    question: 'A script runs `read -r -t 10 answer`, and nobody types anything. How can it tell that the time ran out?'
+    options:
+      - '`answer` holds the word `timeout`'
+      - text: '`read` ends with a status above 128, 142 in the lesson''s terminal'
+        correct: true
+      - '`read` ends with status 1, as at the end of a file'
+      - 'It cannot: `read -t` ends with status 0 either way'
+    explain: 'At the end of its input `read` returns 1, and when `-t` runs out it returns more than 128, so `[ $? -gt 128 ]` tells the two apart. `answer` is left empty.'
+
+  - id: e-ri-raw
+    kind: command
+    question: 'Read one line of standard input into the variable `line` exactly as it is, with the spaces at both ends and every backslash.'
+    accept:
+      - 'IFS= read -r line'
+    pattern: '^IFS=(''''|"")? read -r line$'
+    explain: '`IFS=` with nothing after it, on the same line, gives that one `read` no separators, so it trims nothing, and `-r` keeps backslashes as they are. Without the `IFS=`, `read` takes the spaces off both ends.'
+
+  - id: e-ri-after-eq
+    kind: command
+    question: '`line` holds `token=abc=`. With a parameter expansion, set `value` to everything after the first `=`, which is `abc=`.'
+    accept:
+      - 'value=${line#*=}'
+    pattern: '^value=("\$\{line#\*=\}"|\$\{line#\*=\})$'
+    explain: '`#` takes off the shortest start that matches `*=`, so it stops at the first `=` and leaves the rest whole. `##` takes the longest, up to the last `=`, and leaves nothing here.'
+
+  - id: e-oa-operand
+    question: '`greet.sh` reads its options with `while getopts "un:" opt` and then greets each name that is left. What does `./greet.sh ana -u` do?'
+    options:
+      - 'Greets `ANA`, in capitals: getopts finds `-u` wherever it is'
+      - 'Ends with `illegal option -- u`'
+      - text: 'Greets `ana`, and then `-u`: getopts stops at the first word that is not an option'
+        correct: true
+      - 'Greets nobody: an option after a name is an error'
+    explain: 'getopts reads options from the front, and stops at the first operand, so `-u` after `ana` is a name. GNU commands, and util-linux''s `getopt`, accept options anywhere.'
+
+  - id: e-oa-getopt-move
+    question: '`getopt -o u --long upper -- ana --up` prints `--upper -- ''ana''`. Which is true?'
+    options:
+      - text: 'getopt moved the option in front of the operand, and read `--up` as short for `--upper`'
+        correct: true
+      - '`--up` is wrong, and getopt printed `--upper` as a suggestion'
+      - 'The `--` is an option getopt added, which the script must refuse'
+      - 'getopt printed its input back unchanged, in quotes'
+    explain: 'getopt reads options anywhere, as GNU commands do, and prints them first, then `--` and the operands, each one quoted. A long option may be cut short as long as only one name starts that way.'
+
+  - id: e-oa-silent
+    question: 'A script loops on `getopts ":n:" opt`, and is run as `./s.sh -n`, with no value. What are `opt` and `OPTARG` in the loop?'
+    options:
+      - '`opt` is `n`, and `OPTARG` is empty'
+      - '`opt` is `?`, after getopts printed `option requires an argument -- n`'
+      - '`opt` is `?`, and `OPTARG` is `-n`'
+      - text: '`opt` is `:`, and `OPTARG` is `n`'
+        correct: true
+    explain: 'The `:` at the start of OPTSTRING makes getopts quiet: a missing value sets NAME to `:` and `OPTARG` to the option''s letter, and a wrong option sets NAME to `?` and `OPTARG` to that letter, so the script writes its own message. Without the `:`, getopts prints the message itself and sets NAME to `?`.'
+
+  - id: e-oa-usage
+    kind: command
+    question: 'Print the line `usage: NAME FILE` to standard error, where NAME is the name the script was run as, without its folders.'
+    accept:
+      - 'echo "usage: ${0##*/} FILE" >&2'
+    pattern: '^(echo "usage: \$\{0##\*/\} FILE" 1?>&2|>&2 echo "usage: \$\{0##\*/\} FILE"|echo "usage: \$\(basename "\$0"\) FILE" 1?>&2)$'
+    explain: '`${0##*/}` is `$0`, the path the script was started by, with everything up to the last `/` taken off, so `./tools/check.sh` gives `check.sh`. `>&2` sends the line to standard error.'
+
+  - id: e-oa-shift
+    kind: command
+    question: 'After a `while getopts …` loop, drop the options it read, so that the operands are left in `"$@"`.'
+    accept:
+      - 'shift $(( OPTIND - 1 ))'
+    pattern: '^shift "?\$\(\( ?\$?OPTIND ?- ?1 ?\)\)"?$'
+    explain: '`OPTIND` is the index of the next argument getopts would read, so the options take up the first `OPTIND - 1` places.'
+
+  - id: e-fl-grep
+    question: 'Under `set -euo pipefail`, `errors=$(grep -c ERROR run.log)` ends the script when `run.log` has no `ERROR` lines. What lets it go on with `errors` at 0, but still stop when the file is missing?'
+    options:
+      - '`errors=$(grep -c ERROR run.log) || true`'
+      - text: '`errors=$(grep -c ERROR run.log) || [ $? -eq 1 ]`'
+        correct: true
+      - '`set +o pipefail` before the line'
+      - '`errors=$(grep -c ERROR run.log 2>/dev/null)`'
+    explain: '`grep` prints `0` and ends with 1 when no line matches, and with 2 when it cannot read the file. `|| [ $? -eq 1 ]` lets the 1 through and nothing else. `|| true` lets the 2 through too, and there is no pipe here for `pipefail` to change.'
+
+  - id: e-fl-head
+    question: 'Under `set -euo pipefail`, `first=$(seq 100000 | head -n 1)` ends the script with status 141. Why?'
+    options:
+      - text: '`head` stopped reading after one line, `seq` was killed by `PIPE` when it went on writing, and `pipefail` made that 128 + 13 the pipe''s status'
+        correct: true
+      - '`head -n 1` failed, because 100000 lines do not fit in a variable'
+      - '141 is the status `head` gives for a pipe it cut short'
+      - '`seq` cannot count past 65535'
+    explain: '`PIPE` is signal 13, and a command killed by signal N ends with 128 + N. A short output fits in the pipe before `head` leaves, so the script works on a test and stops on the real thing; `sed -n 1p` reads all of its input.'
+
+  - id: e-fl-last-and
+    question: 'Under `set -e`, `say() { [ -n "${VERBOSE:-}" ] && echo "$*"; }` is called on a line of its own as `say starting`. Without `VERBOSE`, the script ends there, with status 1 and no message. Why?'
+    options:
+      - '`${VERBOSE:-}` is an unset variable, which `set -e` does not allow'
+      - '`[ -n … ]` cannot test an empty string'
+      - text: 'The failed test was the function''s last command, so `say` returned 1, and a plain call that fails ends the script'
+        correct: true
+      - '`&&` is not allowed in a function under `set -e`'
+    explain: 'A test on the left of `&&` may fail, but its 1 is still the function''s status. Write `if [ -n "${VERBOSE:-}" ]; then …; fi`, which ends with 0 when its test fails, or end the function with `return 0`.'
+
+  - id: e-fl-timeout-func
+    question: '`slow() { sleep 10; }`, then `timeout 1 slow` prints `failed to run command ‘slow’` and ends with 127. Why?'
+    options:
+      - '`timeout` needs a duration with a unit, such as `1s`'
+      - '`slow` took longer than one second, and 127 means it was stopped'
+      - '`timeout` runs only the shell''s builtins'
+      - text: '`timeout` starts a program, and a function lives inside the shell, so there is no `slow` for it to run'
+        correct: true
+    explain: 'A command that `timeout` has to stop ends with 124, and one it cannot find with 127. Put the work in a script of its own, or run `timeout 1 bash -c ''…''`.'
+
+  - id: e-fl-set
+    kind: command
+    question: 'On the line after `#!/bin/bash`, make the script stop at the first command that fails, treat an unset variable as an error, and see a failure anywhere in a pipe.'
+    accept:
+      - 'set -euo pipefail'
+    pattern: '^set (-euo pipefail|-ueo pipefail|-eu -o pipefail|-ue -o pipefail|-e -u -o pipefail|-u -e -o pipefail|-o errexit -o nounset -o pipefail)$'
+    explain: '`-e` is `errexit` and `-u` is `nounset`. `pipefail` has no letter of its own, so it goes last, as the word after `-o`.'
+
+  - id: e-tr-mktemp
+    question: 'Why does a script make its temporary file with `tmp=$(mktemp)`, and not write to `/tmp/report.txt`?'
+    options:
+      - text: 'Two runs at once would share the fixed name, and another user could make it first, as a link to a file of yours; `mktemp` makes a new file only you can read and write'
+        correct: true
+      - '`/tmp` is emptied every minute, and the files `mktemp` makes are kept'
+      - 'Only root may write to `/tmp` by name'
+      - '`mktemp` removes its file when the script ends'
+    explain: '`mktemp` makes a file with a name no one has used, with mode `-rw-------`, and prints the name. It removes nothing: that is the job of a `trap … EXIT`.'
+
+  - id: e-tr-exit-status
+    question: 'A script sets `trap ''echo "trap sees $?"'' EXIT` and then runs `exit 3`. What does it print, and what is its status?'
+    options:
+      - '`trap sees 0`, and status 0, the `echo`''s'
+      - '`trap sees 0`, and status 3'
+      - text: '`trap sees 3`, and status 3'
+        correct: true
+      - 'Nothing: an `exit` skips the EXIT trap'
+    explain: 'The EXIT trap runs on the way out, however the script ends, and `$?` in it is the status the script is ending with. The trap does not change that status.'
+
+  - id: e-tr-ctrlc
+    question: 'A Bash script with `trap ''rm -rf -- "$work"'' EXIT`, and no other trap, is in a `sleep` when you press Ctrl-C. What happens?'
+    options:
+      - 'The script ends with status 0, and `$work` stays'
+      - 'The `sleep` ends, and the script goes on with its next line'
+      - 'The script ends at once, and `$work` stays, because only `exit` runs the EXIT trap'
+      - text: 'The `INT` ends the `sleep` and the script, Bash runs the EXIT trap on the way out, and the status is 130'
+        correct: true
+    explain: 'Bash runs the EXIT trap when `INT`, `TERM` or `HUP` end a script, and a script ended by signal N has status 128 + N, so 130 for `INT`. dash, the `sh` of Ubuntu, does not run it, so an `sh` script needs a trap for each signal that calls `exit`.'
+
+  - id: e-tr-pipe
+    question: 'A script has `set -Eeuo pipefail` and `trap ''echo "line $LINENO: $BASH_COMMAND failed with status $?" >&2'' ERR`. Its line 5, `grep ERROR /nowhere.log | sort`, fails. What does the trap print?'
+    options:
+      - '`line 5: grep ERROR /nowhere.log failed with status 2`'
+      - text: '`line 5: sort failed with status 2`: it names the last command of the pipe, with `grep`''s status'
+        correct: true
+      - '`line 5: sort failed with status 0`'
+      - 'Nothing: an ERR trap does not see a pipe'
+    explain: 'With `pipefail`, the pipe''s status is `grep`''s 2, and `BASH_COMMAND` holds the last command of the pipe, `sort`. The line number is right, and `grep`''s own message, above the trap''s, says which command it was.'
+
+  - id: e-tr-trap
+    kind: command
+    question: 'On the line after `work=$(mktemp -d)`, have the shell remove that folder, and everything in it, however the script ends.'
+    accept:
+      - 'trap ''rm -rf -- "$work"'' EXIT'
+    pattern: '^trap ''rm -(rf|fr|r -f|f -r) (-- )?"(\$work|\$\{work\})"'' (EXIT|0)$'
+    explain: 'The commands are in single quotes, so `$work` is expanded when the trap runs. `EXIT` runs them at the last line, at an `exit`, or when `set -e` stops the script.'
+
+  - id: e-ds-calc
+    question: '`bash -n calc.sh` ends with status 0, and then `./calc.sh` stops at its line 4 with `arithmetic syntax error`. How can that be?'
+    options:
+      - '`bash -n` checks only the first line'
+      - '`bash -n` checks the script as `sh`, not as Bash'
+      - text: '`bash -n` checks the grammar of the commands; what is inside `$(( ))` is read only when that line runs'
+        correct: true
+      - '`./calc.sh` ran a different Bash from the one in `PATH`'
+    explain: '`bash -n`, `noexec`, reads the whole script and runs none of it, so it finds an `if` without its `fi`, but not a mistake inside an expression. A run, with a trace, finds those.'
+
+  - id: e-ds-sudo
+    question: '`sudo PS4=''+ ${LINENO}: '' bash -x greet.sh` traces with a plain `+`, and no line numbers. Why?'
+    options:
+      - text: 'Bash running as root does not take `PS4` from the environment; set it inside the script, before its `set -x`'
+        correct: true
+      - '`sudo` empties every variable given on its command line'
+      - '`LINENO` is always 0 for root'
+      - '`-x` ignores `PS4` in a script that has no `set -x`'
+    explain: '`PS4` is expanded every time it is printed, so one from a stranger could run commands as root. Bash ignores it there, and the trace falls back to `+`. Set in the script itself, it works.'
+
+  - id: e-ds-levels
+    question: '`shellcheck -S warning bad.sh` reports four of `bad.sh`''s ten findings. Which does it keep?'
+    options:
+      - 'The warnings, and nothing else'
+      - 'Every level above `info`: warnings, style findings and errors'
+      - 'The findings that have a **Did you mean**'
+      - text: 'The errors and the warnings: `-S` sets the least serious level it shows'
+        correct: true
+    explain: 'From the most serious, the levels are `error`, `warning`, `info` and `style`, and `-S LEVEL` shows that level and the ones above it. `-e CODE,CODE` leaves out codes by name.'
+
+  - id: e-ds-cr
+    question: '`echo "[$x] [$y]"` prints `] [a b  ]`, with no sign of `x`. `declare -p x` prints `declare -- x=$''abc\r''`. What happened?'
+    options:
+      - '`x` is an array, and `echo` printed its last element'
+      - text: '`x` ends in a carriage return, from a Windows line ending: it took the cursor back to the start of the line, and the rest of the line wrote over `[abc`'
+        correct: true
+      - '`x` is empty, and `declare -p` shows the value it had before'
+      - '`x` holds a tab, which `echo` printed as a space'
+    explain: 'The `\r` sends the cursor back to the start of the line without a new line, so what follows covers what came before, and the line looks wrong with no sign why. `declare -p` and `printf %q` show every character.'
+
+  - id: e-ds-ps4
+    kind: command
+    question: 'Run `deploy.sh` with a trace whose lines each start with `+ `, the line number and `: `, without changing the script.'
+    accept:
+      - 'PS4=''+ ${LINENO}: '' bash -x deploy.sh'
+    pattern: '^PS4=''\+ (\$LINENO|\$\{LINENO\}): '' bash -x (\./)?deploy\.sh$'
+    explain: '`PS4` is the prompt of the trace, and it is expanded each time it is printed, so in single quotes `${LINENO}` is the number of each traced line. Put before the command, it is set for that one `bash`.'
+
+  - id: e-ps-echo
+    question: 'What does `sh -c ''echo -e "one\ntwo"''` print on Ubuntu?'
+    options:
+      - '`one\ntwo`, on one line'
+      - '`one` and `two`, on two lines'
+      - '`-e one\ntwo`, on one line'
+      - text: '`-e one`, and `two` on the next line'
+        correct: true
+    explain: 'dash''s `echo` reads backslashes, so `\n` is a new line, and it has no `-e`, so `-e` is printed as a word. Bash''s `echo` does the other thing on both counts. `printf` behaves the same in every shell.'
+
+  - id: e-ps-posix
+    question: 'How do you test that a script will work when `sh` runs it?'
+    options:
+      - '`bash --posix script.sh`, which turns off every Bash feature'
+      - text: 'Run it with `sh script.sh`, or `dash script.sh`, and check it with `shellcheck -s sh`'
+        correct: true
+      - '`bash -n script.sh`'
+      - 'Give it the line `set -o posix`'
+    explain: '`bash --posix` is Bash with a few behaviours changed, and it still runs `[[ ]]`, arrays and the rest. `bash -n` checks only Bash''s grammar.'
+
+  - id: e-ps-argmax
+    question: '`rm *` in a folder with half a million files says `Argument list too long`. What is the limit, and what gets round it?'
+    options:
+      - text: '`ARG_MAX`, the most bytes the arguments and environment of one command may take; `find … -delete`, or `xargs`, splits the work'
+        correct: true
+      - '`NAME_MAX`, the longest file name; shorter names would fit'
+      - '`PATH_MAX`; `cd` into the folder first'
+      - 'The shell''s limit on the matches of a glob; `shopt -s nullglob` lifts it'
+    explain: '`getconf ARG_MAX` prints it, 2097152 bytes on the lesson''s machine, a quarter of the stack limit that `ulimit -s` shows. `find` deletes the files itself, and `xargs` runs as many commands as it takes.'
+
+  - id: e-ps-getconf
+    question: '`getconf NAME_MAX` prints its usage, and `getconf NAME_MAX /` prints `255`. Why does it need the `/`?'
+    options:
+      - 'The `/` makes it count in bytes'
+      - '`getconf` needs a path for every name it knows'
+      - text: 'The longest file name depends on the file system, so `getconf` needs a path to know which one'
+        correct: true
+      - '255 is root''s limit, and other users get the usage'
+    explain: '`NAME_MAX` and `PATH_MAX` are limits of a file system, so they take a path. `ARG_MAX` and `PAGESIZE` belong to the whole system and take none.'
+
+  - id: e-ps-sc
+    kind: command
+    question: 'Check `deploy.sh` with ShellCheck as a POSIX `sh` script, whatever its `#!` line says.'
+    accept:
+      - 'shellcheck -s sh deploy.sh'
+    pattern: '^shellcheck (-s ?sh|--shell[= ]sh) (\./)?deploy\.sh$'
+    explain: 'ShellCheck takes the shell from the `#!` line, and `-s sh` overrides it. Then every Bash feature is reported, with an SC3000 code such as SC3010 for `[[ ]]`.'
+
+practical:
+  tasks:
+    - id: p-once
+      title: One run at a time
+      goal: |
+        Write `/home/learner/lab/exam-once/once.sh`, an executable Bash script run as `once.sh NAME COMMAND [ARGUMENT…]`. It runs the command, with each argument exactly as it was given, unless another run with the same NAME is still going. The lock for NAME is the folder `locks/NAME` below the folder the script is run from.
+
+        - When `locks/NAME` is not there, it makes it, and `locks` too when that is missing, runs the command, and removes `locks/NAME` however it ends: when the command ends, or when `INT` or `TERM` stops the script. It exits with the command's status, or with 130 after `INT` and 143 after `TERM`.
+        - When `locks/NAME` is there already, it prints `once.sh: NAME is busy` to standard error, leaves that folder alone, and exits 1 without running the command.
+        - With fewer than two arguments, it prints `usage: once.sh NAME COMMAND [ARGUMENT...]` to standard error, and exits 2.
+      hints:
+        - '`mkdir` makes a folder that is not there and fails on one that is, in one step, so its status is the test.'
+        - 'Set the `trap … EXIT` only once the lock is yours, or a busy run removes the lock of the run that holds it.'
+        - 'Keep the name, `shift`, and run `"$@"`; a script ends with the status of its last command.'
+      folder: /home/learner/lab/exam-once
+      setup: |
+        [ -d /home/learner/lab/exam-once ] || { mkdir -p /home/learner/lab/exam-once/locks; }
+      checks:
+        - name: the command runs with its arguments whole, its status comes back, and no lock is left
+          run: |-
+            cd /home/learner/lab/exam-once && rm -rf locks && ./once.sh a printf '[%s]\n' 'x y' z 2>&1; echo "status $?"; ./once.sh a sh -c 'exit 3' 2>&1; echo "status $?"; [ -d locks ] && ls -A locks && echo "no lock left"
+          expect: |
+            [x y]
+            [z]
+            status 0
+            status 3
+            no lock left
+        - name: the lock is there while the command runs, for a name with a space too
+          run: |-
+            cd /home/learner/lab/exam-once && ./once.sh "big job" ls locks 2>&1; echo "status $?"; ls -A locks; echo end
+          expect: |
+            big job
+            status 0
+            end
+        - name: a busy name gets the message on standard error, keeps its lock, and does not run the command
+          run: |-
+            cd /home/learner/lab/exam-once && rm -f ran.txt && mkdir -p locks/b && ./once.sh b touch ran.txt 2>&1 >/dev/null; echo "status $?"; ls -A locks; [ -e ran.txt ] || echo "did not run"; rmdir locks/b
+          expect: |
+            once.sh: b is busy
+            status 1
+            b
+            did not run
+        - name: TERM and INT remove the lock, with statuses 143 and 130
+          run: |-
+            cd /home/learner/lab/exam-once && timeout --preserve-status 1 ./once.sh t sleep 5 > /dev/null 2>&1; echo "TERM status $?"; ls -A locks; timeout --preserve-status -s INT 1 ./once.sh i sleep 5 > /dev/null 2>&1; echo "INT status $?"; ls -A locks; echo end
+          expect: |
+            TERM status 143
+            INT status 130
+            end
+        - name: too few arguments give the usage on standard error, status 2, and no lock
+          run: |-
+            cd /home/learner/lab/exam-once && ./once.sh 2>&1 >/dev/null; echo "status $?"; ./once.sh a 2>&1 >/dev/null; echo "status $?"; ./once.sh a 2>/dev/null; ls -A locks; echo end
+          expect: |
+            usage: once.sh NAME COMMAND [ARGUMENT...]
+            status 2
+            usage: once.sh NAME COMMAND [ARGUMENT...]
+            status 2
+            end
+      solution: |
+        cd ~/lab/exam-once
+        cat > once.sh <<'EOF'
+        #!/bin/bash
+        # once.sh NAME COMMAND [ARGUMENT...]: run COMMAND, unless NAME's lock is taken
+        if [ $# -lt 2 ]; then
+          echo "usage: once.sh NAME COMMAND [ARGUMENT...]" >&2
+          exit 2
+        fi
+        name=$1
+        shift
+        mkdir -p locks
+        if ! mkdir -- "locks/$name" 2>/dev/null; then
+          echo "once.sh: $name is busy" >&2
+          exit 1
+        fi
+        trap 'rmdir -- "locks/$name"' EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        "$@"
+        EOF
+        chmod +x once.sh
+        ./once.sh demo ls locks
+
+    - id: p-members
+      title: Each user's groups
+      goal: |
+        Write `/home/learner/lab/exam-members/members.sh`, an executable Bash script run as `members.sh [-f FILE] USER…`. FILE is a group file in the form of `/etc/group`, and is `/etc/group` itself when there is no `-f`. Each of its lines has four fields with `:` between them: a group's name, a password field, its number, and the list of its members, with commas between them. A list may be empty, and the last line may have no newline at its end.
+
+        - For each USER, in the order given, it prints `USER:` and then the names of the groups whose list has that user in it, each after a space, in the file's order, such as `ana: dev ops`. A user who is in no list gets `USER: none`.
+        - It exits 0 when every USER is in some group, and 1 when one or more is not.
+        - A wrong option, a `-f` with no value, or no USER at all, prints `usage: members.sh [-f FILE] USER...` to standard error, and exits 2.
+        - When FILE is not a file it can read, it prints `members.sh: FILE: cannot read it` to standard error, and exits 2.
+
+        `groups.txt` in that folder is a file to try it on.
+      hints:
+        - 'With a `:` at the front of its letters, `getopts` leaves the messages to the script.'
+        - '`IFS=: read -r` with four names splits a line into its fields, and `IFS=, read -r -a` splits the list into an array.'
+        - 'An associative array from each user to their groups fills in one pass over the file. Keep the status in a variable until the end.'
+      folder: /home/learner/lab/exam-members
+      setup: |
+        [ -d /home/learner/lab/exam-members ] || { mkdir -p /home/learner/lab/exam-members && printf '%s\n' 'root:x:0:' 'dev:x:1001:ana,anabel' 'ops:x:1002:bo,ana' 'web:x:1003:ann' > /home/learner/lab/exam-members/groups.txt; }
+      checks:
+        - name: each user's groups, in the file's order
+          run: |-
+            cd /home/learner/lab/exam-members && printf '%s\n' 'root:x:0:' 'ops:x:1002:bo,ana' 'dev:x:1001:ana,anabel' 'wheel:x:10:' 'web:x:1003:ann' > t1.txt && ./members.sh -f t1.txt ana bo ann anabel 2>&1; echo "status $?"
+          expect: |
+            ana: ops dev
+            bo: ops
+            ann: web
+            anabel: dev
+            status 0
+        - name: users in no group, among the others, and status 1
+          run: |-
+            cd /home/learner/lab/exam-members && printf '%s\n' 'dev:x:1001:ana,anabel' 'ops:x:1002:bo,ana' > t2.txt && ./members.sh -f t2.txt cy ana an 2>&1; echo "status $?"
+          expect: |
+            cy: none
+            ana: dev ops
+            an: none
+            status 1
+        - name: a last line with no newline, and a name inside another name
+          run: |-
+            cd /home/learner/lab/exam-members && printf 'dev:x:1:anabel,ana\nops:x:2:ana' > t3.txt && ./members.sh -f t3.txt ana anabel bel 2>&1
+          expect: |
+            ana: dev ops
+            anabel: dev
+            bel: none
+        - name: /etc/group when there is no -f
+          run: |-
+            cd /home/learner/lab/exam-members && ./members.sh learner | grep -qw sudo && echo "learner is in sudo"; ./members.sh nosuchuser 2>&1; echo "status $?"
+          expect: |
+            learner is in sudo
+            nosuchuser: none
+            status 1
+        - name: wrong calls and a file it cannot read give a message on standard error, and status 2
+          run: |-
+            cd /home/learner/lab/exam-members && ./members.sh -x ana 2>&1 >/dev/null; echo "status $?"; ./members.sh -f 2>&1 >/dev/null; echo "status $?"; ./members.sh 2>&1 >/dev/null; echo "status $?"; ./members.sh -f nowhere.txt ana 2>&1 >/dev/null; echo "status $?"; touch locked.txt && chmod 000 locked.txt && ./members.sh -f locked.txt ana 2>&1 >/dev/null; echo "status $?"; ./members.sh -f /tmp ana 2>/dev/null; echo "status $?"
+          expect: |
+            usage: members.sh [-f FILE] USER...
+            status 2
+            usage: members.sh [-f FILE] USER...
+            status 2
+            usage: members.sh [-f FILE] USER...
+            status 2
+            members.sh: nowhere.txt: cannot read it
+            status 2
+            members.sh: locked.txt: cannot read it
+            status 2
+            status 2
+      solution: |
+        cd ~/lab/exam-members
+        cat > members.sh <<'EOF'
+        #!/bin/bash
+        # members.sh [-f FILE] USER...: the groups each USER is a member of
+        usage() {
+          echo "usage: members.sh [-f FILE] USER..." >&2
+          exit 2
+        }
+        file=/etc/group
+        while getopts ":f:" opt; do
+          case $opt in
+            f) file=$OPTARG ;;
+            *) usage ;;
+          esac
+        done
+        shift $(( OPTIND - 1 ))
+        [ $# -gt 0 ] || usage
+        if [ ! -f "$file" ] || [ ! -r "$file" ]; then
+          echo "members.sh: $file: cannot read it" >&2
+          exit 2
+        fi
+        declare -A groups=()
+        while IFS=: read -r name _ _ list || [ -n "$name" ]; do
+          IFS=, read -r -a users <<< "$list"
+          for u in "${users[@]}"; do
+            groups[$u]+=" $name"
+          done
+        done < "$file"
+        status=0
+        for u in "$@"; do
+          if [[ -v groups[$u] ]]; then
+            echo "$u:${groups[$u]}"
+          else
+            echo "$u: none"
+            status=1
+          fi
+        done
+        exit "$status"
+        EOF
+        chmod +x members.sh
+        ./members.sh -f groups.txt ana bo cy
+
+    - id: p-slug
+      title: Portable names, in sh
+      goal: |
+        Write `/home/learner/lab/exam-slug/slug.sh`, an executable script for `sh`, run as `slug.sh [-s SEP] TEXT…`. For each TEXT it prints a file name made from it, one that passes `pathchk -p -P`:
+
+        - Capital letters become small ones, and each run of characters that are not `a`–`z` or `0`–`9` becomes one SEP. SEP is `-`, unless `-s` makes it `_`.
+        - There is no SEP at the start or at the end, and the name is at most 14 characters long, the POSIX limit: a longer one is cut after its 14th character, and a SEP left at the end of it goes too.
+        - A TEXT with nothing left gets `slug.sh: nothing left of: TEXT` on standard error. The script goes on with the next TEXT, and exits 1 at the end; otherwise it exits 0.
+        - A wrong option, a SEP that is not `-` or `_`, or no TEXT at all, prints `usage: slug.sh [-s SEP] TEXT...` to standard error, and exits 2.
+
+        It starts with `#!/bin/sh`, works when `sh` runs it, and ShellCheck finds nothing in it.
+      hints:
+        - '`getopts` is POSIX, so dash has it, and `shift $((OPTIND - 1))` works there too.'
+        - '`tr` with `[:upper:]` and `[:lower:]` changes the case, and one `sed` with an `-e` for each step can do the rest, in order.'
+        - 'Try it with `sh ./slug.sh …` and `shellcheck slug.sh`: `[[ ]]`, arrays and `${x,,}` are not there in `sh`.'
+      folder: /home/learner/lab/exam-slug
+      setup: |
+        [ -d /home/learner/lab/exam-slug ] || { mkdir -p /home/learner/lab/exam-slug; }
+      checks:
+        - name: under sh, capitals go and each run becomes one dash
+          run: |-
+            cd /home/learner/lab/exam-slug && sh ./slug.sh "My Notes.TXT" "  Notes (draft) v2  " 2>&1; echo "status $?"
+          expect: |
+            my-notes-txt
+            notes-draft-v2
+            status 0
+        - name: at most 14 characters, with no separator left at the end
+          run: |-
+            cd /home/learner/lab/exam-slug && sh ./slug.sh "My Report 2026.TXT" "abcdefghijklm nop" "A very long title" 2>&1
+          expect: |
+            my-report-2026
+            abcdefghijklm
+            a-very-long-ti
+        - name: -s _, apart or joined, and -- before a TEXT that starts with -
+          run: |-
+            cd /home/learner/lab/exam-slug && sh ./slug.sh -s _ "Hello, World!" 2>&1 && sh ./slug.sh -s_ "x y" 2>&1 && sh ./slug.sh -- "-draft-" 2>&1
+          expect: |
+            hello_world
+            x_y
+            draft
+        - name: a TEXT with nothing left gets a message on standard error, the script goes on, and exits 1
+          run: |-
+            cd /home/learner/lab/exam-slug && sh ./slug.sh "!!!" ok 2>/dev/null; echo "status $?"; sh ./slug.sh "!!!" 2>&1 >/dev/null
+          expect: |
+            ok
+            status 1
+            slug.sh: nothing left of: !!!
+        - name: wrong calls give the usage on standard error, and status 2
+          run: |-
+            cd /home/learner/lab/exam-slug && sh ./slug.sh -x a 2>&1 >/dev/null; echo "status $?"; sh ./slug.sh -s + a 2>&1 >/dev/null; echo "status $?"; sh ./slug.sh -s 2>&1 >/dev/null; echo "status $?"; sh ./slug.sh 2>/dev/null; echo "status $?"
+          expect: |
+            usage: slug.sh [-s SEP] TEXT...
+            status 2
+            usage: slug.sh [-s SEP] TEXT...
+            status 2
+            usage: slug.sh [-s SEP] TEXT...
+            status 2
+            status 2
+        - name: a '#!/bin/sh' script ShellCheck passes, whose names pass pathchk
+          run: |-
+            cd /home/learner/lab/exam-slug && head -n 1 slug.sh && shellcheck --norc slug.sh && echo "no findings" && [ -x slug.sh ] && echo executable && ./slug.sh "Q3 Sales: final (v2).xlsx" | xargs pathchk -p -P && echo portable
+          expect: |
+            #!/bin/sh
+            no findings
+            executable
+            portable
+      solution: |
+        cd ~/lab/exam-slug
+        cat > slug.sh <<'EOF'
+        #!/bin/sh
+        # slug.sh [-s SEP] TEXT...: a portable file name made from each TEXT
+        usage() {
+          echo "usage: slug.sh [-s SEP] TEXT..." >&2
+          exit 2
+        }
+        sep=-
+        while getopts ":s:" opt; do
+          case $opt in
+            s) sep=$OPTARG ;;
+            *) usage ;;
+          esac
+        done
+        shift $((OPTIND - 1))
+        case $sep in
+          -|_) ;;
+          *) usage ;;
+        esac
+        [ $# -gt 0 ] || usage
+        status=0
+        for text in "$@"; do
+          name=$(printf '%s\n' "$text" | tr '[:upper:]' '[:lower:]' |
+            sed -e "s/[^a-z0-9][^a-z0-9]*/$sep/g" -e "s/^$sep//" -e 's/^\(.\{14\}\).*/\1/' -e "s/$sep\$//")
+          if [ -z "$name" ]; then
+            echo "slug.sh: nothing left of: $text" >&2
+            status=1
+          else
+            echo "$name"
+          fi
+        done
+        exit "$status"
+        EOF
+        chmod +x slug.sh
+        sh ./slug.sh "My Notes.TXT" "Q3 Sales: final (v2).xlsx"

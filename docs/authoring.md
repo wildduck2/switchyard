@@ -1,6 +1,6 @@
 # Writing courses
 
-A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, an invalid regex, an unknown figure, a stale SVG export or a task that needs a sandbox the lesson does not have fails with the file and line.
+A course is a folder under `courses/`, compiled at build time by `@switchyard/kit`. The web app and `bun run check` use the same compiler, so a broken quiz, a misspelled key, an invalid regex, an unknown figure, a stale SVG export or a task that needs a sandbox the lesson does not have fails with the file and line.
 
 Start a new one from the template:
 
@@ -213,7 +213,7 @@ solution: |
 ```
 ````
 
-Exercises also take `setup`, `node` and `optional`.
+Exercises also take `hints`, shown one at a time as a task's are, and `setup`, `node` and `optional`.
 
 **Checklist**: steps the learner ticks off by hand, for work that happens outside the sandbox (installing Docker Desktop, reading a policy) or in a course with no sandbox.
 
@@ -230,7 +230,7 @@ items:
 ```
 ````
 
-Item ids must be unique within their lesson. A lesson is complete when every quiz, command, task, exercise and checklist in it is done, except the `optional` ones.
+Every block takes only the keys shown here: one the compiler does not read, such as `explanation` for `explain`, fails the check rather than vanishing from the page. Item ids must be unique within their lesson. A lesson is complete when every quiz, command, task, exercise and checklist in it is done, except the `optional` ones.
 
 ### Shared setup scripts
 
@@ -247,8 +247,9 @@ Tasks that build on each other can share scripts. A line `@include shared/checkp
 | `{ nodes: 3 }` | the inherited profile with 3 nodes |
 | `{ memory: 4096 }` | at least this many MiB per node |
 | `{ profile: linux, addons: [rust] }` | the Linux machine with these add-ons on; opening the lesson installs any the sandbox lacks |
+| `{ shell: bash }` | the terminals open this login shell in place of the profile's |
 
-Switching profile starts again from that profile's defaults instead of inheriting the other profile's numbers. A level's `addons` add to the ones it inherits, and none can take one away; switching profile starts again without them. An add-on must be one of the profile's, and the compiler names the ones it has when it is not. `nodes` cannot exceed the profile's `nodes.max`, and a `node` on a task, check or `sh node=N` block cannot exceed the lesson's nodes.
+Switching profile starts again from that profile's defaults instead of inheriting the other profile's numbers. A level's `addons` add to the ones it inherits, and none can take one away; switching profile starts again without them. `shell` is a shell's name, one of `bash`, `dash`, `fish`, `ksh`, `mksh`, `sh`, `tcsh` and `zsh`, and the node must list it in `/etc/shells`; when it does not, the terminal opens the profile's shell. Each shell has its own terminal on a node, so a learner going from a lesson with `shell: bash` to one without finds the profile's terminal as they left it. An add-on must be one of the profile's, and the compiler names the ones it has when it is not. `nodes` cannot exceed the profile's `nodes.max`, and a `node` on a task, check or `sh node=N` block cannot exceed the lesson's nodes.
 
 In the app, a lesson that needs a sandbox starts one if none is running. If the running sandbox has fewer nodes, the app offers to add them, and the learner's work stays. A different profile or more memory means recreating the sandbox, so the app asks first. Lessons with `sandbox: none` hide the terminal. A lesson's add-ons install when the learner opens it, without a question: a start builds them into the sandbox's image, and a running sandbox gets them live. While they install, its tasks that need them cannot be checked, and a banner says so. Nothing is removed when a later lesson needs less.
 

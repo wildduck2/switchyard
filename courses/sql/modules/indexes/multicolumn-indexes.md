@@ -336,13 +336,13 @@ question: An index is created on (customer_id, status, created_at). Which of the
 options:
   - text: "One filtering on customer_id, one on customer_id and status, and one on all three"
     correct: true
-    explain: "A query uses a leading prefix of the key; those three are the prefixes."
+    why: "A query uses a leading prefix of the key; those three are the prefixes."
   - text: "Any query that mentions at least one of the three columns"
-    explain: "A query on status alone has nothing to narrow the scan with, because the keys are sorted by customer first."
+    why: "A query on status alone has nothing to narrow the scan with, because the keys are sorted by customer first."
   - text: "Only the query that constrains all three columns"
-    explain: "Shorter prefixes work; they just leave more of the index in range."
+    why: "Shorter prefixes work; they just leave more of the index in range."
   - text: "Any combination, because the server can read the columns in any order"
-    explain: "The key is one sorted value made of three parts; the order it was built in cannot be changed at query time."
+    why: "The key is one sorted value made of three parts; the order it was built in cannot be changed at query time."
 ```
 
 ```quiz
@@ -351,13 +351,13 @@ question: Three plans over the same composite index show index conditions with o
 options:
   - text: "Each extra clause narrows the stretch of the index the scan has to read"
     correct: true
-    explain: "The keys are sorted by those columns in that order, so each constrained column cuts the range further."
+    why: "The keys are sorted by those columns in that order, so each constrained column cuts the range further."
   - text: "The server built three different indexes, one per query"
-    explain: "All three plans name the same index."
+    why: "All three plans name the same index."
   - text: "The extra clauses are checked after the rows are fetched"
-    explain: "A condition checked after fetching appears as a filter, not as an index condition."
+    why: "A condition checked after fetching appears as a filter, not as an index condition."
   - text: "Only the first clause is used and the rest are decoration"
-    explain: "All of them appear in the index condition, which is where the index applies them."
+    why: "All of them appear in the index condition, which is where the index applies them."
 ```
 
 ```quiz
@@ -366,13 +366,13 @@ question: A query constrains only the second column of a two-column index, and t
 options:
   - text: "The server enumerated the four distinct values of the leading column and ran one range search per value"
     correct: true
-    explain: "That is a skip scan, which PostgreSQL 18 added; the search count is the number of descents it made."
+    why: "That is a skip scan, which PostgreSQL 18 added; the search count is the number of descents it made."
   - text: "The query was run four times"
-    explain: "Loops reports repeated execution; Index Searches counts descents of the tree within one execution."
+    why: "Loops reports repeated execution; Index Searches counts descents of the tree within one execution."
   - text: "Four pages of the index were read"
-    explain: "Pages read appear in the buffers line, not in the search count."
+    why: "Pages read appear in the buffers line, not in the search count."
   - text: "The index was rebuilt with the columns in the other order"
-    explain: "Nothing rebuilds an index during a query."
+    why: "Nothing rebuilds an index during a query."
 ```
 
 ```quiz
@@ -381,13 +381,13 @@ question: Why does a skip scan work on an index leading with a status column but
 options:
   - text: "Skipping costs one tree descent per distinct value of the leading column, and there are four statuses against five thousand customers"
     correct: true
-    explain: "Five thousand descents is more work than reading the table, and the planner knows the distinct count from statistics."
+    why: "Five thousand descents is more work than reading the table, and the planner knows the distinct count from statistics."
   - text: "Text columns can be skipped and integer columns cannot"
-    explain: "The data type is irrelevant; the number of distinct values is what decides."
+    why: "The data type is irrelevant; the number of distinct values is what decides."
   - text: "The customer column is the primary key of the index"
-    explain: "Neither index has a primary key; both are ordinary indexes."
+    why: "Neither index has a primary key; both are ordinary indexes."
   - text: "The customer index was created first, and only the newest index can skip"
-    explain: "Creation order has no effect on how an index can be scanned."
+    why: "Creation order has no effect on how an index can be scanned."
 ```
 
 ```quiz
@@ -396,13 +396,13 @@ question: A plan shows an Incremental Sort with a Presorted Key naming one colum
 options:
   - text: "Taking the first column's order from the index and sorting only within each group of equal values"
     correct: true
-    explain: "It never holds more than one group in memory, which is why it beats sorting the whole result."
+    why: "It never holds more than one group in memory, which is why it beats sorting the whole result."
   - text: "Sorting the result twice, once per column"
-    explain: "The presorted part is not sorted at all; it comes out of the index in order."
+    why: "The presorted part is not sorted at all; it comes out of the index in order."
   - text: "Sorting a sample of the rows and extrapolating"
-    explain: "No sort node approximates; the output is fully ordered."
+    why: "No sort node approximates; the output is fully ordered."
   - text: "Falling back to a sequential scan because the index order was wrong"
-    explain: "The node under it is an index scan, which is where the presorted order comes from."
+    why: "The node under it is an index scan, which is where the presorted order comes from."
 ```
 
 ```quiz
@@ -411,13 +411,13 @@ question: Two indexes hold the same two columns in opposite orders, and a query 
 options:
   - text: "The equality column first and the range column last"
     correct: true
-    explain: "The equality makes one contiguous run of keys, inside which the range narrows further."
+    why: "The equality makes one contiguous run of keys, inside which the range narrows further."
   - text: "The range column first, so the scan can start at the range boundary"
-    explain: "That makes the equality column scattered through the whole range, which is the measurement in this lesson."
+    why: "That makes the equality column scattered through the whole range, which is the measurement in this lesson."
   - text: "The more selective column first, whichever it is"
-    explain: "Selectivity decides how much of the index is read; equality before range decides whether the scan can be narrow at all."
+    why: "Selectivity decides how much of the index is read; equality before range decides whether the scan can be narrow at all."
   - text: "It makes no difference, because both indexes contain the same values"
-    explain: "They contain the same values in a different order, and the order is what the scan uses."
+    why: "They contain the same values in a different order, and the order is what the scan uses."
 ```
 
 ```quiz
@@ -426,13 +426,13 @@ question: What does a plan with a BitmapAnd over two single-column indexes do th
 options:
   - text: "It scans each index separately and intersects the results, reading entries that the intersection throws away"
     correct: true
-    explain: "In this lesson one side read fifty thousand entries to contribute to a hundred-row answer."
+    why: "In this lesson one side read fifty thousand entries to contribute to a hundred-row answer."
   - text: "Nothing, it is the same work arranged differently"
-    explain: "The measurement shows more buffers and a second index read."
+    why: "The measurement shows more buffers and a second index read."
   - text: "It produces approximate results that the recheck condition corrects"
-    explain: "The recheck exists for lossy bitmaps, not for the intersection, and the result is exact either way."
+    why: "The recheck exists for lossy bitmaps, not for the intersection, and the result is exact either way."
   - text: "It can serve an ORDER BY that the composite cannot"
-    explain: "The opposite: a bitmap plan produces rows in physical order and serves no ordering at all."
+    why: "The opposite: a bitmap plan produces rows in physical order and serves no ordering at all."
 ```
 
 ```quiz
@@ -441,13 +441,13 @@ question: In a MySQL plan over a three-column index, what does the key length co
 options:
   - text: "How many bytes of the composite key the query was able to use"
     correct: true
-    explain: "Four bytes is the leading integer alone; a larger figure means further columns joined the lookup."
+    why: "Four bytes is the leading integer alone; a larger figure means further columns joined the lookup."
   - text: "The size of the index in kilobytes"
-    explain: "Index size is in the information schema, not in a plan."
+    why: "Index size is in the information schema, not in a plan."
   - text: "The number of rows the lookup is expected to return"
-    explain: "That is the rows column."
+    why: "That is the rows column."
   - text: "The length of the longest value stored in the index"
-    explain: "It is a property of the lookup, not of the data."
+    why: "It is a property of the lookup, not of the data."
 ```
 
 ```quiz
@@ -456,13 +456,13 @@ question: SQLite records a stat1 row of 200000 10 6 2 for a three-column index. 
 options:
   - text: "The average number of rows matching each prefix of the key: the first column, the first two, then all three"
     correct: true
-    explain: "Ten rows per customer, six per customer and status, two for the full key."
+    why: "Ten rows per customer, six per customer and status, two for the full key."
   - text: "The number of pages at each level of the tree"
-    explain: "SQLite exposes no page counts for an index."
+    why: "SQLite exposes no page counts for an index."
   - text: "The number of distinct values in each column"
-    explain: "They are rows per value, which is the reciprocal picture."
+    why: "They are rows per value, which is the reciprocal picture."
   - text: "The three columns' widths in bytes"
-    explain: "Nothing in stat1 describes storage."
+    why: "Nothing in stat1 describes storage."
 ```
 
 ```mistakes

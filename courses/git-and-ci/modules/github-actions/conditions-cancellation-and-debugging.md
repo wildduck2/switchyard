@@ -618,63 +618,47 @@ solution: |
 id: conditions-implicit-success
 question: "A job's second step fails. Its third step has no `if` at all, and it produces nothing. Why?"
 options:
-  - id: a
-    text: "A step with no condition carries the same condition as `success()`, and the job was no longer unbroken"
+  - text: "A step with no condition carries the same condition as `success()`, and the job was no longer unbroken"
     correct: true
-  - id: b
-    text: "Every step after a failure is skipped, whatever its condition says"
-  - id: c
-    text: "A step with no condition is skipped whenever any step in the job has a condition"
-  - id: d
-    text: "The step was not skipped; its output went to the failed step's section of the log"
-explanation: |
+  - text: "Every step after a failure is skipped, whatever its condition says"
+  - text: "A step with no condition is skipped whenever any step in the job has a condition"
+  - text: "The step was not skipped; its output went to the failed step's section of the log"
+explain: |
   Writing nothing is writing `success()`. That is the default every step is given, and it is the reason the ordinary case works at all: the steps after a broken one stop by themselves, with nothing stated anywhere. The log shows the default and the explicit form behaving identically — the step that says `success()` and the step that says nothing both produce no output once a step has failed — and the verbose run quotes the condition it tested for each, an empty string for the one that stated nothing. Answer **b** is what the run looks like until you add a step that says otherwise: the same run has a `failure()` step and two `always()` steps after the failure, and all three run. The default is a condition like any other, not a rule about position.
 ```
 ```quiz
 id: conditions-outcome-and-conclusion
 question: "A step whose script exits non-zero carries `continue-on-error: true`. A later step prints the two values the steps context keeps for it, and the job also has a `failure()` step. What happens?"
 options:
-  - id: a
-    text: "The outcome is a failure, what it counted as is a success, the `failure()` step never runs, and the run exits zero"
+  - text: "The outcome is a failure, what it counted as is a success, the `failure()` step never runs, and the run exits zero"
     correct: true
-  - id: b
-    text: "Both values are a success, because the setting rewrites what happened as well as what it counted for"
-  - id: c
-    text: "Both values are a failure, and only the run's exit status is changed"
-  - id: d
-    text: "The outcome is a failure, what it counted as is a success, and the `failure()` step runs because something did fail"
-explanation: |
+  - text: "Both values are a success, because the setting rewrites what happened as well as what it counted for"
+  - text: "Both values are a failure, and only the run's exit status is changed"
+  - text: "The outcome is a failure, what it counted as is a success, and the `failure()` step runs because something did fail"
+explain: |
   Two values, two questions. The outcome is what the step's script did, and that stays a failure forever — it is how a report can say a step failed even though nobody minded. What it counted as is what the job was told, and the setting makes that a success. Everything downstream reads the second value: the job stays unbroken, so the steps with no condition keep running, `failure()` is never satisfied, and the run exits zero. Answer **b** loses the only thing worth keeping, because a setting that erased the outcome would make a tolerated failure indistinguishable from a step that worked. Answer **d** is the mistake to watch for in a real pipeline: a tolerated failure cannot trigger a failure handler, so a step that is meant to collect diagnostics has to be reached some other way, usually with `always()` and a test on the outcome itself.
 ```
 ```quiz
 id: conditions-results-of-jobs-that-did-not-run
 question: "A workflow has `build`, then `deploy` with `needs: build`, then `report` with `needs: [build, deploy]` and `if: always()`. The build fails. What does the report see, and what does the run exit with?"
 options:
-  - id: a
-    text: "The build's result is a failure and the deployment's is skipped; the report runs, and the run still exits non-zero"
+  - text: "The build's result is a failure and the deployment's is skipped; the report runs, and the run still exits non-zero"
     correct: true
-  - id: b
-    text: "Both results are failures, since a job that never ran cannot be said to have succeeded"
-  - id: c
-    text: "The report is skipped too, because one of the jobs it needs never produced a result"
-  - id: d
-    text: "The report runs and the run exits zero, because the last job in the graph finished cleanly"
-explanation: |
+  - text: "Both results are failures, since a job that never ran cannot be said to have succeeded"
+  - text: "The report is skipped too, because one of the jobs it needs never produced a result"
+  - text: "The report runs and the run exits zero, because the last job in the graph finished cleanly"
+explain: |
   A result is one of four words, and skipped is one of them. The deployment was never attempted, so its result is skipped rather than a failure, and distinguishing the two is the whole reason a reporting job is worth writing: one says the step ran and was wrong, the other says the graph stopped before it got there. The condition on the report is what lets it run at all — without it the report inherits the default and is skipped along with everything else behind a failure. What the report cannot do is change the verdict: a run's status comes from its jobs, the build failed, and the run exits non-zero however cleanly the report finishes. Answer **d** is the one that costs money in practice, because a reporting job that appears green at the end of the list invites the belief that the run passed.
 ```
 ```quiz
 id: conditions-concurrency-is-not-local
 question: "A workflow declares `concurrency` with a group and `cancel-in-progress: true`. It is run locally, twice, and both runs finish. What should be concluded?"
 options:
-  - id: a
-    text: "Nothing: the local runner has no notion of a group, so the setting was never tested"
+  - text: "Nothing: the local runner has no notion of a group, so the setting was never tested"
     correct: true
-  - id: b
-    text: "The setting is wrong, since the first run was not cancelled"
-  - id: c
-    text: "The setting works, since both runs completed without an error"
-  - id: d
-    text: "The setting applies only to runs started by an event, which a local run is not"
-explanation: |
+  - text: "The setting is wrong, since the first run was not cancelled"
+  - text: "The setting works, since both runs completed without an error"
+  - text: "The setting applies only to runs started by an event, which a local run is not"
+explain: |
   Concurrency is bookkeeping the service does before a run starts, and a local runner starts whatever it is handed. Searching a verbose run for the word finds exactly one line, and it is the runner reporting how many jobs it will work on at once — a different meaning of the same word, and a trap if you are grepping for reassurance. The linter accepts the block without checking it, because the syntax is all there is to check. So this is the one part of a workflow where a green local run says nothing at all, and the honest substitute is to write the rules down and test the writing: a state machine that replays pushes and finishes against the group template, plus a table of scenarios and the number of cancellations each should produce. Then changing `cancel-in-progress` is a visible change — the table disagrees, by name and by count — instead of a line nobody can run.
 ```

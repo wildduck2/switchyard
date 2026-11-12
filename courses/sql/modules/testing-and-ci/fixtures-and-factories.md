@@ -158,7 +158,7 @@ question: "The previous lesson already gives each run a fresh database with the 
 options:
   - text: "A fresh database is empty, and a read test checks the code by reading rows back, so it needs known rows loaded before it can assert on anything."
     correct: true
-    explain: "A known schema is half a starting point; the other half is known data. With no rows loaded, a query returns nothing and there is nothing to assert on."
+    why: "A known schema is half a starting point; the other half is known data. With no rows loaded, a query returns nothing and there is nothing to assert on."
   - text: "A fresh database has no schema until the first test inserts rows."
     why: "The schema is already there, built from the migrations into the template; what is missing is data, not schema."
   - text: "A read test does not use a database at all."
@@ -173,7 +173,7 @@ question: "What is a test fixture?"
 options:
   - text: "A fixed, known set of rows loaded before a test, chosen so the test has definite data to assert on."
     correct: true
-    explain: "The fixture is the known data a test starts from: load Ada and her books, and the test knows exactly what a query should return."
+    why: "The fixture is the known data a test starts from: load Ada and her books, and the test knows exactly what a query should return."
   - text: "A function that runs after a test to delete its rows."
     why: "Cleanup is a separate concern; a fixture is the data loaded before the test, not teardown after it."
   - text: "A copy of the production database used for testing."
@@ -188,7 +188,7 @@ question: "Why seed a fixture that every test wants into the template rather tha
 options:
   - text: "Seeding it once into the template means every copied database already has it, instead of re-running the same inserts for every test."
     correct: true
-    explain: "A shared base fixture is the same per-run cost the template avoided for the schema; load it once into the template and the copy inherits it block for block."
+    why: "A shared base fixture is the same per-run cost the template avoided for the schema; load it once into the template and the copy inherits it block for block."
   - text: "Rows loaded before a test are rolled back when the test ends, so they would not persist."
     why: "Nothing here rolls them back; the reason to seed is to avoid paying the load cost once per test, not because the inserts would vanish."
   - text: "A test cannot run its own inserts, only the template can."
@@ -203,7 +203,7 @@ question: "What does a factory give a test that a hand-written INSERT does not?"
 options:
   - text: "It fills every column with a valid default and lets the test override only the fields it cares about, so the test names nothing it does not check."
     correct: true
-    explain: "author() returns a complete valid row from defaults; author(name='Grace', country='US') overrides two fields. The test spells only what matters."
+    why: "author() returns a complete valid row from defaults; author(name='Grace', country='US') overrides two fields. The test spells only what matters."
   - text: "It makes the insert run faster inside the database."
     why: "The insert is the same work; the factory is about what the test has to spell, not about database speed."
   - text: "It bypasses the table's constraints so any row can be inserted."
@@ -218,7 +218,7 @@ question: "A raw insert of a book with author_id 99 fails with `23503`. How does
 options:
   - text: "It creates an author first and points the new book at it, so the not-null foreign key always references a row that exists."
     correct: true
-    explain: "23503 is a ForeignKeyViolation: author 99 does not exist. The factory owns the dependency, making the author (or taking one the caller passes) before the book."
+    why: "23503 is a ForeignKeyViolation: author 99 does not exist. The factory owns the dependency, making the author (or taking one the caller passes) before the book."
   - text: "It disables the foreign key constraint while inserting."
     why: "The constraint stays on; the factory satisfies it by creating the parent row, not by turning the check off."
   - text: "It inserts the book with a null author_id."
@@ -233,7 +233,7 @@ question: "A test about old versus new books builds two rows with the factory, o
 options:
   - text: "The two rows differ only in the dimension under test, so the fixture reads as exactly what the test checks, with no distracting columns."
     correct: true
-    explain: "Title and author are defaulted away; the only difference between the rows is year, which is what the test is about. The fixture states the test's intent."
+    why: "Title and author are defaulted away; the only difference between the rows is year, which is what the test is about. The fixture states the test's intent."
   - text: "Full INSERTs would violate the table's constraints."
     why: "A full INSERT can be perfectly valid; the issue is readability and noise, not that spelling every column breaks a constraint."
   - text: "The factory inserts the rows in a single statement, which the test requires."
@@ -248,7 +248,7 @@ question: "A migration adds a required `isbn` column, and an old fixture insert 
 options:
   - text: "The fixture runs through the real schema, so a schema change that outdates it breaks it loudly and points at the one place to fix."
     correct: true
-    explain: "23502 is a NotNullViolation: the old insert cannot load a book with no isbn. Fixing the factory once makes every test correct, instead of silently loading rows the schema would never hold."
+    why: "23502 is a NotNullViolation: the old insert cannot load a book with no isbn. Fixing the factory once makes every test correct, instead of silently loading rows the schema would never hold."
   - text: "The failure means the migration was wrong and should be rolled back."
     why: "The migration is fine; the fixture is stale. The loud failure tells you to update the fixture, not to undo the schema change."
   - text: "It proves the fixture should be a canned dump loaded past the constraints."
@@ -263,7 +263,7 @@ question: "Why prefer a minimal per-test fixture over a large shared one, and wh
 options:
   - text: "A big shared fixture couples tests to each other, and a global count breaks the moment another test adds a row, though nothing it tested changed."
     correct: true
-    explain: "Minimal fixtures keep tests independent. Asserting on a count reads a global fact a neighbour can move; assert on the specific rows you built and hold a handle to."
+    why: "Minimal fixtures keep tests independent. Asserting on a count reads a global fact a neighbour can move; assert on the specific rows you built and hold a handle to."
   - text: "A large fixture is slower to load, which is the only real cost."
     why: "Load time is minor; the real cost is coupling, tests breaking because of rows they do not care about."
   - text: "count(*) is not a valid SQL expression in a test."
@@ -278,7 +278,7 @@ question: "A test asserts on a specific id. Why pin that id in the fixture rathe
 options:
   - text: "A serial hands out the next sequence value, which depends on how many rows were inserted before, so the id a fixture row gets can drift between runs."
     correct: true
-    explain: "The first author got id 1, but after one throwaway insert the same fixture author got id 2. An explicit id (7) is pinned whatever ran before; let serial fill ids nothing asserts on."
+    why: "The first author got id 1, but after one throwaway insert the same fixture author got id 2. An explicit id (7) is pinned whatever ran before; let serial fill ids nothing asserts on."
   - text: "A serial column cannot be used in a test database at all."
     why: "serial works fine; the issue is only that an assertion on its value is order-dependent, so pin the ids you assert on."
   - text: "Explicit ids make inserts faster than serial."
@@ -299,7 +299,6 @@ Three habits keep fixtures trustworthy. Keep them honest by running them through
 id: ff-t1
 title: "Fixtures: the known rows a test reads"
 folder: /home/learner/lab/ff-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ff-t1
@@ -388,7 +387,6 @@ checks:
 id: ff-t2
 title: "Factories: build rows from defaults"
 folder: /home/learner/lab/ff-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ff-t2
@@ -477,7 +475,6 @@ checks:
 id: ff-t3
 title: "Honest, minimal, deterministic"
 folder: /home/learner/lab/ff-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ff-t3

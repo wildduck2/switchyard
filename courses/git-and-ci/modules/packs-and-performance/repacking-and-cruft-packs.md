@@ -503,16 +503,12 @@ solution: |
 id: repack-a-versus-capital-a
 question: "What is the difference between `git repack -ad` and `git repack -Ad` on a repository with unreachable objects in its pack?"
 options:
-  - id: a
-    text: "`-ad` deletes them with the old pack; `-Ad` writes them out as loose objects"
+  - text: "`-ad` deletes them with the old pack; `-Ad` writes them out as loose objects"
     correct: true
-  - id: b
-    text: "`-Ad` packs them into the new pack; `-ad` leaves them where they are"
-  - id: c
-    text: "`-ad` is the dry run of `-Ad`"
-  - id: d
-    text: "`-Ad` also removes objects that are reachable only from reflogs"
-explanation: |
+  - text: "`-Ad` packs them into the new pack; `-ad` leaves them where they are"
+  - text: "`-ad` is the dry run of `-Ad`"
+  - text: "`-Ad` also removes objects that are reachable only from reflogs"
+explain: |
   Both build one pack from what the refs reach and delete the packs that became redundant. `-A` adds a rescue step for the objects that would otherwise go down with the old pack: they are written out loose, where `git prune` can decide later whether they have aged out. `-ad` is the flag you reach for when you are certain there is nothing worth keeping, and it is not what `git gc` runs.
 ```
 
@@ -520,16 +516,12 @@ explanation: |
 id: repack-loose-mtime
 question: "Why does exploding unreachable objects into loose files complicate pruning them?"
 options:
-  - id: a
-    text: "Each file is written fresh, so its modification time — the only age `git prune` has — resets to now"
+  - text: "Each file is written fresh, so its modification time — the only age `git prune` has — resets to now"
     correct: true
-  - id: b
-    text: "Loose objects are not visible to `git prune` until the next `git gc`"
-  - id: c
-    text: "`git prune` cannot remove an object that `git fsck` reports as unreachable"
-  - id: d
-    text: "The objects lose their type information when they leave the pack"
-explanation: |
+  - text: "Loose objects are not visible to `git prune` until the next `git gc`"
+  - text: "`git prune` cannot remove an object that `git fsck` reports as unreachable"
+  - text: "The objects lose their type information when they leave the pack"
+explain: |
   `git prune` deletes unreachable loose objects older than its expiry, and the age it uses is the file's modification time. A repack that rewrites those files sets every one of them to the present, so a repository repacked weekly can hold unreachable objects for ever. Cruft packs exist to fix exactly this: the `.mtimes` file carries each object's original timestamp across repacks.
 ```
 
@@ -537,16 +529,12 @@ explanation: |
 id: repack-cruft-identify
 question: "Two packs sit in `.git/objects/pack`. Which file tells you that one of them is a cruft pack?"
 options:
-  - id: a
-    text: "A `.mtimes` file with the same base name, holding one timestamp per object"
+  - text: "A `.mtimes` file with the same base name, holding one timestamp per object"
     correct: true
-  - id: b
-    text: "A `.keep` file, which marks it as exempt from repacking"
-  - id: c
-    text: "A `.cruft` marker file written beside the index"
-  - id: d
-    text: "The absence of a `.rev` reverse index"
-explanation: |
+  - text: "A `.keep` file, which marks it as exempt from repacking"
+  - text: "A `.cruft` marker file written beside the index"
+  - text: "The absence of a `.rev` reverse index"
+explain: |
   A cruft pack is an ordinary pack plus a `.mtimes` file recording when each of its objects was last seen, which is what lets the expiry window survive repacking. A `.keep` file means something else entirely — leave this pack alone — and a `.rev` is written for both kinds.
 ```
 
@@ -554,15 +542,11 @@ explanation: |
 id: repack-bitmap-purpose
 question: "What does a `.bitmap` file next to a pack make faster?"
 options:
-  - id: a
-    text: "Working out the set of objects reachable from a commit, which is what a clone or fetch must compute"
+  - text: "Working out the set of objects reachable from a commit, which is what a clone or fetch must compute"
     correct: true
-  - id: b
-    text: "Reading the content of any single object in the pack"
-  - id: c
-    text: "Resolving a delta chain, by storing the base of each delta"
-  - id: d
-    text: "Looking up an object by name, replacing the `.idx` binary search"
-explanation: |
+  - text: "Reading the content of any single object in the pack"
+  - text: "Resolving a delta chain, by storing the base of each delta"
+  - text: "Looking up an object by name, replacing the `.idx` binary search"
+explain: |
   The bitmap stores, for selected commits, the whole set of reachable objects as one bit per object in the pack, so reachability questions become bit operations rather than a walk over commits and trees. Reading an object is already fast — that is the index's job — and nothing about the bitmap changes how deltas work. It pays off on servers answering the same reachability question for every clone.
 ```

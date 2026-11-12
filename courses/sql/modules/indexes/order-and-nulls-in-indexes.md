@@ -297,13 +297,13 @@ question: Why does a single-column ascending index serve ORDER BY ... DESC with 
 options:
   - text: "The leaf pages are a doubly linked list, so the server can walk the index from the far end at the same cost"
     correct: true
-    explain: "The plan says Index Scan Backward, and there is no sort node."
+    why: "The plan says Index Scan Backward, and there is no sort node."
   - text: "The server keeps a second copy of the index in the reverse order"
-    explain: "One index is one structure; nothing is duplicated."
+    why: "One index is one structure; nothing is duplicated."
   - text: "It sorts the rows, but the sort is too small to appear in the plan"
-    explain: "Every sort appears in the plan, however small."
+    why: "Every sort appears in the plan, however small."
   - text: "Descending order is rewritten into ascending order by the parser"
-    explain: "The ordering requested is the ordering returned; only the direction of the scan changed."
+    why: "The ordering requested is the ordering returned; only the direction of the scan changed."
 ```
 
 ```quiz
@@ -312,13 +312,13 @@ question: An index is built on (score, name) and a query asks for score ascendin
 options:
   - text: "No reading direction gives that combination, so the server sorts, although the matching first column reduces it to an incremental sort"
     correct: true
-    explain: "Forwards gives ascending and ascending; backwards gives descending and descending."
+    why: "Forwards gives ascending and ascending; backwards gives descending and descending."
   - text: "The index serves it, because each column can be read in its own direction"
-    explain: "The index is one sorted sequence of keys; the columns cannot be walked independently."
+    why: "The index is one sorted sequence of keys; the columns cannot be walked independently."
   - text: "The query fails, because the ordering does not match any index"
-    explain: "A missing index is never an error; the server sorts instead."
+    why: "A missing index is never an error; the server sorts instead."
   - text: "The server builds the matching index automatically"
-    explain: "Nothing creates indexes during a query."
+    why: "Nothing creates indexes during a query."
 ```
 
 ```quiz
@@ -327,13 +327,13 @@ question: Which set of orderings does an index built on (a, b DESC) serve withou
 options:
   - text: "a ascending with b descending, and a descending with b ascending"
     correct: true
-    explain: "An index serves the ordering it was built for and its exact reverse, where reversing flips every column."
+    why: "An index serves the ordering it was built for and its exact reverse, where reversing flips every column."
   - text: "Only a ascending with b descending"
-    explain: "Reading the index backwards gives the mirror image for free."
+    why: "Reading the index backwards gives the mirror image for free."
   - text: "All four combinations of directions over the two columns"
-    explain: "The two same-direction combinations need a different index."
+    why: "The two same-direction combinations need a different index."
   - text: "Any ordering that mentions a or b"
-    explain: "An ordering by b alone shares no prefix with the key."
+    why: "An ordering by b alone shares no prefix with the key."
 ```
 
 ```quiz
@@ -342,13 +342,13 @@ question: Where do empty values sit in each direction by default?
 options:
   - text: "Last in ascending order and first in descending order"
     correct: true
-    explain: "The default follows the direction, so reversing an ordering reverses everything about it."
+    why: "The default follows the direction, so reversing an ordering reverses everything about it."
   - text: "First in both directions, because missing values compare as smallest"
-    explain: "They are treated as larger than any value for ordering, which is why they come last ascending."
+    why: "They are treated as larger than any value for ordering, which is why they come last ascending."
   - text: "Last in both directions, because they are not real values"
-    explain: "Descending puts them first; the lesson shows it."
+    why: "Descending puts them first; the lesson shows it."
   - text: "Wherever the physical rows happen to put them"
-    explain: "Placement is part of the sort order and is fully defined."
+    why: "Placement is part of the sort order and is fully defined."
 ```
 
 ```quiz
@@ -357,13 +357,13 @@ question: An index column is declared DESC and nothing else. What is its null pl
 options:
   - text: "Empty values first, because the default placement follows the direction"
     correct: true
-    explain: "The catalog records three for that column, which is the descending bit plus the nulls-first bit."
+    why: "The catalog records three for that column, which is the descending bit plus the nulls-first bit."
   - text: "Empty values last, because that is the default everywhere"
-    explain: "Nulls last is the default for ascending only."
+    why: "Nulls last is the default for ascending only."
   - text: "Undefined until a query specifies it"
-    explain: "The index is a physical order; it cannot be undefined."
+    why: "The index is a physical order; it cannot be undefined."
   - text: "The same as the previous column in the index"
-    explain: "Each column carries its own two bits."
+    why: "Each column carries its own two bits."
 ```
 
 ```quiz
@@ -372,13 +372,13 @@ question: Which two orderings can a plain ascending index on one column never se
 options:
   - text: "Ascending with empty values first, and descending with empty values last"
     correct: true
-    explain: "Forwards gives ascending with them last; backwards gives descending with them first."
+    why: "Forwards gives ascending with them last; backwards gives descending with them first."
   - text: "Ascending and descending, when the column is nullable"
-    explain: "Both of those are served; the lesson measures them."
+    why: "Both of those are served; the lesson measures them."
   - text: "Any ordering, once the column contains an empty value"
-    explain: "Empty values are in the index and do not stop it serving an order."
+    why: "Empty values are in the index and do not stop it serving an order."
   - text: "Orderings with a LIMIT, because the limit is applied first"
-    explain: "A limit above an index scan is what makes the scan stop early; it never prevents the ordering."
+    why: "A limit above an index scan is what makes the scan stop early; it never prevents the ordering."
 ```
 
 ```quiz
@@ -387,13 +387,13 @@ question: A pg_index row reports an option of 2 for a column. What does that mea
 options:
   - text: "Ascending, with empty values first"
     correct: true
-    explain: "Bit one is descending and bit two is nulls first, so 2 alone is ascending with nulls first."
+    why: "Bit one is descending and bit two is nulls first, so 2 alone is ascending with nulls first."
   - text: "Descending, with empty values last"
-    explain: "That combination is 1."
+    why: "That combination is 1."
   - text: "Two columns are indexed"
-    explain: "The column count is a separate field; this value is per column."
+    why: "The column count is a separate field; this value is per column."
   - text: "The index was built with two passes"
-    explain: "Nothing about the build is recorded there."
+    why: "Nothing about the build is recorded there."
 ```
 
 ```quiz
@@ -402,13 +402,13 @@ question: What does `Using filesort` in a MySQL plan mean?
 options:
   - text: "The server sorted the rows outside the index, because no index could supply the requested order"
     correct: true
-    explain: "Its absence on the matching query is the proof that the index order was used."
+    why: "Its absence on the matching query is the proof that the index order was used."
   - text: "The sort spilled to disk"
-    explain: "The name suggests it, but the sort may be entirely in memory; it only means a sort happened."
+    why: "The name suggests it, but the sort may be entirely in memory; it only means a sort happened."
   - text: "The index was read from a file rather than from memory"
-    explain: "All reads come from files through the buffer pool; that is not what the word reports."
+    why: "All reads come from files through the buffer pool; that is not what the word reports."
   - text: "The query sorted a temporary table created for a join"
-    explain: "A temporary table is reported separately as Using temporary."
+    why: "A temporary table is reported separately as Using temporary."
 ```
 
 ```quiz
@@ -417,13 +417,13 @@ question: What does SQLite accept in a CREATE INDEX?
 options:
   - text: "A direction such as DESC, but not NULLS FIRST or NULLS LAST"
     correct: true
-    explain: "The null placement is accepted in an ORDER BY and rejected in an index definition."
+    why: "The null placement is accepted in an ORDER BY and rejected in an index definition."
   - text: "Both direction and null placement, like PostgreSQL"
-    explain: "The index statement with NULLS LAST is rejected in this lesson."
+    why: "The index statement with NULLS LAST is rejected in this lesson."
   - text: "Neither, because its indexes are always ascending"
-    explain: "A descending index is created successfully and used by the matching query."
+    why: "A descending index is created successfully and used by the matching query."
   - text: "Null placement, but not direction"
-    explain: "The opposite of what the lesson measures."
+    why: "The opposite of what the lesson measures."
 ```
 
 ```mistakes

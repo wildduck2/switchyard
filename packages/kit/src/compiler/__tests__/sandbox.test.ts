@@ -52,4 +52,19 @@ describe("sandbox requirements", () => {
     expect(() => parseSandboxSpec({ addons: "rust" }, "f", 1)).toThrow('"addons" must be a list of add-on names such as [rust]')
     expect(() => parseSandboxSpec({ addons: ["Rust"] }, "f", 1)).toThrow('"addons"')
   })
+  it("passes a shell down the levels of one profile", () => {
+    const c = mergeSandbox(null, { profile: "linux", shell: "bash" }, L, "f", 1)
+    expect(c).toEqual({ profile: "linux", nodes: 1, shell: "bash" })
+    expect(mergeSandbox(c, { nodes: 2 }, L, "f", 2)).toEqual({ profile: "linux", nodes: 2, shell: "bash" })
+    expect(mergeSandbox(c, { shell: "zsh" }, L, "f", 2)).toEqual({ profile: "linux", nodes: 1, shell: "zsh" })
+  })
+  it("drops the shell when a level switches profile", () => {
+    const c = mergeSandbox(null, { profile: "linux", shell: "bash" }, L, "f", 1)
+    expect(mergeSandbox(c, { profile: "docker" }, L, "f", 2)).not.toHaveProperty("shell")
+  })
+  it("takes a shell's name, not a path or an account", () => {
+    expect(parseSandboxSpec({ shell: "bash" }, "f", 1)).toEqual({ shell: "bash" })
+    for (const bad of ["/bin/bash", "root", "Bash", 1])
+      expect(() => parseSandboxSpec({ shell: bad }, "f", 1)).toThrow('sandbox: "shell" must be a shell name such as bash')
+  })
 })

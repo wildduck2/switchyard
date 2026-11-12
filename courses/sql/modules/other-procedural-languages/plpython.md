@@ -1230,7 +1230,7 @@ question: Which Python runs a PL/Python function body?
 options:
   - text: An interpreter linked into the language's shared library, inside the server backend process
     correct: true
-    explain: There is no second process and no pipe. The library holds an embedded interpreter, which on this machine is the same build the python3 program on the path reports, so the same standard library and the same installed packages are importable.
+    why: There is no second process and no pipe. The library holds an embedded interpreter, which on this machine is the same build the python3 program on the path reports, so the same standard library and the same installed packages are importable.
   - text: A python3 process the server starts for each call
     why: Nothing is started. The three C functions behind the language live in one shared library that the backend loads on the first call in a session.
   - text: A sandboxed interpreter cut down for the server
@@ -1245,7 +1245,7 @@ question: A function takes one numeric, one date and one jsonb argument. What ar
 options:
   - text: Decimal, str and str
     correct: true
-    explain: Only numeric gets a type that preserves what SQL meant. A date and every other date and time type arrive as a string, and so does a jsonb value, which is why a body that wants either one parses it itself.
+    why: Only numeric gets a type that preserves what SQL meant. A date and every other date and time type arrive as a string, and so does a jsonb value, which is why a body that wants either one parses it itself.
   - text: float, datetime.date and dict
     why: Those are the three types people expect and none of them is what happens. A float would lose precision, and the other two would need conversions the language does not do.
   - text: Decimal, datetime.date and dict
@@ -1260,7 +1260,7 @@ question: A function takes an argument of a composite type with two attributes. 
 options:
   - text: A dictionary with one key per attribute name, with the values already converted
     correct: true
-    explain: The same dictionary shape is what a function returning a composite builds and returns, which is the one symmetry worth remembering here. There is no way to reach the attributes by position, so a body that needs the declared order has to know it.
+    why: The same dictionary shape is what a function returning a composite builds and returns, which is the one symmetry worth remembering here. There is no way to reach the attributes by position, so a body that needs the declared order has to know it.
   - text: A tuple of the attribute values in the declared order
     why: A tuple is one of the shapes accepted for a composite result, but an argument always arrives as a dictionary.
   - text: An object with one attribute per column
@@ -1275,7 +1275,7 @@ question: A set returning function in Python hits a branch that returns None. Wh
 options:
   - text: The call fails with an error saying the returned object cannot be iterated
     correct: true
-    explain: This is the sharp edge of the mapping, because None is also what a body returns when it falls off the end. A set returning function should end with a return of an empty list, or be a generator, where falling off the end simply ends the iteration.
+    why: This is the sharp edge of the mapping, because None is also what a body returns when it falls off the end. A set returning function should end with a return of an empty list, or be a generator, where falling off the end simply ends the iteration.
   - text: The call returns no rows, the same as an empty list
     why: An empty list and an empty iterator both give no rows. None gives an error, with a detail line saying the function must return an iterable object.
   - text: The call returns one row holding null
@@ -1290,7 +1290,7 @@ question: What is the difference between the two dictionaries a body can write t
 options:
   - text: One is private to that function and the other is shared by every Python function in the session, and both are empty again in a new connection
     correct: true
-    explain: The private one is the right place to cache a prepared plan, which is what it exists for. The shared one is a namespace another function can write the same key into, and neither of them is storage, so a body that assumes something is already there breaks on the first call in a new session.
+    why: The private one is the right place to cache a prepared plan, which is what it exists for. The shared one is a namespace another function can write the same key into, and neither of them is storage, so a body that assumes something is already there breaks on the first call in a new session.
   - text: One lives in the session and the other is stored in the database
     why: Neither is stored. A new client connection starts a fresh interpreter and both dictionaries start empty.
   - text: One holds strings and the other holds any Python object
@@ -1305,7 +1305,7 @@ question: A body has to filter on a number that came in as an argument. What is 
 options:
   - text: Prepare a plan whose text has a dollar sign and a number as the placeholder, with a list naming the type, and execute it with a list of values
     correct: true
-    explain: That is the server's own placeholder style, and the plan can be cached in the function dictionary so later calls skip the planning. Building the query text with the value in it is both a performance problem and the usual way an injection gets in.
+    why: That is the server's own placeholder style, and the plan can be cached in the function dictionary so later calls skip the planning. Building the query text with the value in it is both a performance problem and the usual way an injection gets in.
   - text: Format the value into the query text, after passing it through the quoting function for literals
     why: The quoting functions exist for the cases a plan cannot cover, mainly identifiers. For a value there is a placeholder, so there is no reason to quote anything.
   - text: Use a question mark as the placeholder and pass the values as a tuple
@@ -1320,7 +1320,7 @@ question: A body catches the exception from a failed query and then runs another
 options:
   - text: The failing query inside a subtransaction block, so leaving the block by an exception rolls its work back
     correct: true
-    explain: Catching the exception keeps the Python code running but does nothing about the transaction, which the server has already marked as failed. The block is a savepoint with a Python shape and it is what makes the work before the failure safe.
+    why: Catching the exception keeps the Python code running but does nothing about the transaction, which the server has already marked as failed. The block is a savepoint with a Python shape and it is what makes the work before the failure safe.
   - text: Nothing, because catching the exception is enough
     why: The Python code does carry on, which is the trap. Without the block the function is running inside a transaction the server will not accept more work in.
   - text: A commit after the failed query
@@ -1335,7 +1335,7 @@ question: A trigger function written in Python wants to change the row being ins
 options:
   - text: Write into the new row in the trigger dictionary and return the word MODIFY
     correct: true
-    explain: The return value of a Python trigger function is a string instruction rather than a row. Returning the word for skipping suppresses the operation entirely, which shows up as a tag of no rows, and returning nothing at all leaves the row as it was.
+    why: The return value of a Python trigger function is a string instruction rather than a row. Returning the word for skipping suppresses the operation entirely, which shows up as a tag of no rows, and returning nothing at all leaves the row as it was.
   - text: Return the new row as a dictionary
     why: A trigger function returns a string. The row itself is changed in place through the trigger dictionary.
   - text: Return the word MODIFY and nothing else, with the change made by a query
@@ -1350,7 +1350,7 @@ question: When is the Python in a function body compiled?
 options:
   - text: When the function is created, by the language's validator
     correct: true
-    explain: A syntax error or an inconsistent indentation is therefore caught while somebody is looking at it, with the compiler's own complaint as the detail line and a line number counted from the start of the stored string, which begins with the newline after the opening quote.
+    why: A syntax error or an inconsistent indentation is therefore caught while somebody is looking at it, with the compiler's own complaint as the detail line and a line number counted from the start of the stored string, which begins with the newline after the opening quote.
   - text: On the first call in each session, and cached after that
     why: The compile for a call does happen per session, but the validator has already compiled the body once at creation time, which is where the error arrives.
   - text: When the extension is installed
@@ -1363,7 +1363,6 @@ options:
 id: p-py-basics
 title: "The language, the type map and null"
 folder: /home/learner/lab/py-basics
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/py-basics
   rm -f /home/learner/lab/py-basics/language.txt /home/learner/lab/py-basics/types.txt /home/learner/lab/py-basics/stored.txt /home/learner/lab/py-basics/nulls.txt
@@ -1512,7 +1511,6 @@ checks:
 id: p-py-rows
 title: "Returning rows, and running SQL from a body"
 folder: /home/learner/lab/py-rows
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/py-rows
   rm -f /home/learner/lab/py-rows/shapes.txt /home/learner/lab/py-rows/empty.txt /home/learner/lab/py-rows/query.txt /home/learner/lab/py-rows/cached.txt
@@ -1731,7 +1729,6 @@ checks:
 id: p-py-errors
 title: "Messages, errors, a trigger and what the others do"
 folder: /home/learner/lab/py-errors
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/py-errors
   rm -f /home/learner/lab/py-errors/raised.txt /home/learner/lab/py-errors/caught.txt /home/learner/lab/py-errors/trigger.txt /home/learner/lab/py-errors/others.txt

@@ -502,16 +502,12 @@ solution: |
 id: replay-the-fixture-is-not-the-commit
 question: "A failure from last Tuesday is being investigated. The push payload from that run has been saved and is handed to the local runner with `--eventpath`, and the job passes. What has actually been proved?"
 options:
-  - id: a
-    text: "Only that today's code passes with Tuesday's trigger: the payload fills `github.event`, while the commit comes from whatever the worktree is checked out at"
+  - text: "Only that today's code passes with Tuesday's trigger: the payload fills `github.event`, while the commit comes from whatever the worktree is checked out at"
     correct: true
-  - id: b
-    text: "That the failure is fixed, since the event payload carries the commit and the runner checks it out before the job starts"
-  - id: c
-    text: "Nothing at all, because a saved payload cannot be replayed against a repository whose branches have since moved"
-  - id: d
-    text: "That the failure was caused by the trigger rather than the code, since the same payload now produces a pass"
-explanation: |
+  - text: "That the failure is fixed, since the event payload carries the commit and the runner checks it out before the job starts"
+  - text: "Nothing at all, because a saved payload cannot be replayed against a repository whose branches have since moved"
+  - text: "That the failure was caused by the trigger rather than the code, since the same payload now produces a pass"
+explain: |
   An event payload is data, and all of it lands in one place: `github.event`. Its `after` and `head_commit.id` fields are two more strings inside that object, and nothing reads them on your behalf. `github.sha` is resolved from the worktree, so a replay with no checkout runs Tuesday's trigger against today's code — which is the one combination nobody asked about, and which passes for the most ordinary reason: the bug was fixed in between. On the hosted service the two agree because the runner's first action is to check out the event's sha, an invisible step that teaches people the payload carries the code. Locally it does not, so a replay is two moves: put the worktree on the commit, then supply the payload. Get the order wrong and the evidence you collect is about a run that never happened.
 ```
 
@@ -519,16 +515,12 @@ explanation: |
 id: replay-env-file-replaces
 question: "A workflow is debugged locally with `--env-file ci.env`, a file holding the one variable under investigation. The job now fails deep inside a script, complaining about a directory that does not exist. Why?"
 options:
-  - id: a
-    text: "The option replaced the default `.env` rather than adding to it, so every other variable the job relied on is now unset"
+  - text: "The option replaced the default `.env` rather than adding to it, so every other variable the job relied on is now unset"
     correct: true
-  - id: b
-    text: "A variable supplied by a file is visible to the job's steps but not to scripts those steps invoke"
-  - id: c
-    text: "The runner reads both files but resolves the conflict in favour of the shorter one, dropping the longer file's entries"
-  - id: d
-    text: "Variables from a file arrive after the first step has already run, so earlier steps see none of them"
-explanation: |
+  - text: "A variable supplied by a file is visible to the job's steps but not to scripts those steps invoke"
+  - text: "The runner reads both files but resolves the conflict in favour of the shorter one, dropping the longer file's entries"
+  - text: "Variables from a file arrive after the first step has already run, so earlier steps see none of them"
+explain: |
   `--env-file` names the environment file, and its default is `.env`; naming another one does not add to the default, it takes its place. The failure this causes is rarely a clean one. A missing variable is not an error in a shell script — it expands to nothing — so a path becomes the empty string, a command writes into the working directory or the root of the filesystem, a test that checks whether a directory exists quietly decides it does not, and the eventual complaint names a place far from the cause. The habit that avoids it is to treat an environment file as a complete description of a scenario rather than a patch: copy the default, change the one line, keep the file beside the fixture it belongs with. The same reasoning applies to the hosted side, where the environment is assembled from repository variables, environment-level variables and `env:` blocks — anything the job reads from outside itself is an input, and an input nobody wrote down is a guess.
 ```
 
@@ -536,16 +528,12 @@ explanation: |
 id: replay-tag-or-digest
 question: "A pipeline that has been green for months starts failing with no change to the repository. The workflow pins its runner image to `ubuntu:24.04`. What is the most likely cause, and what is the fix?"
 options:
-  - id: a
-    text: "The tag now names different bytes than it did before; pin the image by digest so a change becomes a deliberate edit with a diff"
+  - text: "The tag now names different bytes than it did before; pin the image by digest so a change becomes a deliberate edit with a diff"
     correct: true
-  - id: b
-    text: "The tag has been withdrawn, and the only remedy is to move to the next release"
-  - id: c
-    text: "The image is fine and the cause must be elsewhere, because a tag that includes a version number is immutable"
-  - id: d
-    text: "The runner is caching an old copy of the image, and a forced pull on every run restores the previous behaviour"
-explanation: |
+  - text: "The tag has been withdrawn, and the only remedy is to move to the next release"
+  - text: "The image is fine and the cause must be elsewhere, because a tag that includes a version number is immutable"
+  - text: "The runner is caching an old copy of the image, and a forced pull on every run restores the previous behaviour"
+explain: |
   A tag is a mutable name: `ubuntu:24.04` is republished with security updates, new package versions and occasionally a different base, so a pipeline pinned to it changes underneath you with no commit to blame and no record of what it used to be. A digest is a content address — `ubuntu@sha256:…` names those bytes and can name nothing else — so the same pipeline either resolves to exactly what it resolved to last month or fails immediately with `failed to resolve reference`, before a step runs. That loud failure is the feature: it is a question asked at the right time. The price is that digests must be refreshed deliberately, which is the job a dependency bot does, turning an invisible drift into a pull request somebody reviews. The identical argument applies to the actions a workflow calls, where the mutable name is a git tag and the content address is a commit sha, and there the stakes are not reproducibility but trust.
 ```
 
@@ -553,15 +541,11 @@ explanation: |
 id: replay-what-to-record
 question: "A job is to write a manifest of itself so that two runs can be compared, and the suggestions include the event name, the commit, the image digest, the start time, the run number and the workspace path. Which belong in it?"
 options:
-  - id: a
-    text: "The event, the commit and the image digest: a manifest records the run's inputs, because anything that varies between two identical runs makes every comparison a difference"
+  - text: "The event, the commit and the image digest: a manifest records the run's inputs, because anything that varies between two identical runs makes every comparison a difference"
     correct: true
-  - id: b
-    text: "All of them: the more a manifest records, the more precisely two runs can be told apart"
-  - id: c
-    text: "The time, the run number and the workspace path, since the inputs are already in the workflow file and need no recording"
-  - id: d
-    text: "None of them: a checksum of the produced artifact is the only honest record of a run"
-explanation: |
+  - text: "All of them: the more a manifest records, the more precisely two runs can be told apart"
+  - text: "The time, the run number and the workspace path, since the inputs are already in the workflow file and need no recording"
+  - text: "None of them: a checksum of the produced artifact is the only honest record of a run"
+explain: |
   A manifest earns its place by making one question cheap: what was different about this run? That only works if a repeat of the same run produces the same manifest, so the contents must be the run's inputs — the trigger, the commit, the environment, the image, the versions of the tools — and not its circumstances. A timestamp, a run number, a duration, a hostname or a temporary path varies between two runs that are identical in every way that matters, and one of them in the file means every diff is noisy and nobody reads it. Keep the record as an artifact and compare it against the last known-good one, and a question that otherwise costs an afternoon of scrolling through two logs costs a second. The produced artifact's checksum is worth having too, but it answers a different question: the manifest says what went in, the checksum says what came out, and reproducibility is the claim that the first determines the second.
 ```

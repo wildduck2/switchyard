@@ -1,0 +1,465 @@
+id: kernel-and-hardware-exam
+title: "[[kernel-and-hardware]] exam: The kernel and the hardware"
+intro: |
+  The practical part asks you to read a kernel's build options from its config, read an oops, and write the files that set a module's options, a kernel parameter and a udev rule.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-config-kinds
+    question: 'A kernel''s config has `CONFIG_XFS_FS=m` and `CONFIG_EXT4_FS=y`. What does that say?'
+    options:
+      - text: 'XFS is a module file, loaded when needed, and ext4 is built into the kernel file'
+        correct: true
+      - 'XFS is off, and ext4 is on'
+      - 'Both are modules, and y means loaded at boot'
+      - 'XFS has to be mounted by hand'
+    explain: '`y` is built in, `m` is a module, and `is not set` means not built at all.'
+  - id: e-bzimage
+    question: 'What does the `bz` in `bzImage` mean?'
+    options:
+      - 'It is compressed with bzip2'
+      - text: 'Big zImage: it is loaded above the first megabyte, and may use any compression'
+        correct: true
+      - 'It boots from a zone at the start of the disk'
+      - 'It marks a 64-bit kernel'
+    explain: 'The name is about where it loads. `CONFIG_KERNEL_*` says how it is compressed.'
+  - id: e-vmlinux
+    question: 'How do `vmlinux` and `vmlinuz` differ?'
+    options:
+      - 'They are two names for one file'
+      - text: '`vmlinux` is the uncompressed ELF file that debuggers read, and `vmlinuz` is the compressed file that boots'
+        correct: true
+      - '`vmlinuz` holds the modules, and `vmlinux` the kernel'
+      - '`vmlinux` is for virtual machines'
+    explain: 'A distribution installs a bzImage under the name `vmlinuz`.'
+  - id: e-cmdline
+    question: 'How do you find what words this boot was really given?'
+    options:
+      - 'Read `/boot/grub/grub.cfg`'
+      - 'Read `/etc/default/grub`'
+      - text: 'Read `/proc/cmdline`'
+        correct: true
+      - 'Run `uname -a`'
+    explain: 'GRUB''s files say what the next boot would do. `/proc/cmdline` says what this one did.'
+  - id: e-insmod
+    question: '`insmod raid1.ko.zst` fails with `Unknown symbol`, and `modprobe raid1` works. Why?'
+    options:
+      - text: '`insmod` loads one file, and `modprobe` reads the dependencies, and loads `md_mod` first'
+        correct: true
+      - '`insmod` cannot read a compressed file'
+      - '`raid1` must be loaded by an alias'
+      - '`modprobe` skips symbol checks'
+    explain: 'The kernel cannot link a module that calls functions nothing has provided yet.'
+  - id: e-blacklist
+    question: 'After `blacklist dummy` in `/etc/modprobe.d/`, what happens on `modprobe dummy`?'
+    options:
+      - text: 'It loads: a blacklist only stops loading through an alias'
+        correct: true
+      - 'It fails with an error'
+      - 'It loads only after `depmod`'
+      - 'It loads, and then unloads at the next boot'
+    explain: 'To refuse every route, write `install dummy /bin/false`.'
+  - id: e-usedby
+    question: '`lsmod` shows `brd  28672  1`, and no names after the `1`. What is using it?'
+    options:
+      - 'Nothing'
+      - text: 'Something other than a module, such as a mount, or a process with its device open'
+        correct: true
+      - 'A kernel thread, which will exit soon'
+      - 'The module itself'
+    explain: 'Only modules are named. Unmount it, or look with `lsof`.'
+  - id: e-vermagic
+    question: 'A module built for `7.0.0-38-generic` will not load in `7.0.0-39-generic`. Which field of `modinfo` shows why?'
+    options:
+      - '`depends`'
+      - '`alias`'
+      - text: '`vermagic`'
+        correct: true
+      - '`parm`'
+    explain: 'A module fits the kernel it was built for. That is what `dkms` is there to deal with.'
+  - id: e-sysctl-w
+    question: 'After `sudo sysctl -w vm.swappiness=10`, how long does that last?'
+    options:
+      - text: 'Until the next boot'
+        correct: true
+      - 'Forever, as sysctl saves it'
+      - 'Until the shell exits'
+      - 'Until `sysctl --system` is next run, and then forever'
+    explain: '`/proc/sys` is the kernel''s memory. To last, it has to be in a file in `/etc/sysctl.d/`.'
+  - id: e-sysctl-order
+    question: '`/usr/lib/sysctl.d/50-a.conf` sets `x = 1`, and `/etc/sysctl.d/40-b.conf` sets `x = 2`. What is the result?'
+    options:
+      - '`x = 2`, as /etc always wins'
+      - text: '`x = 1`, as the files are sorted by name across the folders, and the last value wins'
+        correct: true
+      - 'Neither takes effect'
+      - 'An error at boot'
+    explain: 'The folder only decides which of two files with the same name counts.'
+  - id: e-netns
+    question: 'You set `net.ipv4.ip_forward=1` on the host, and a container still does not forward. Why?'
+    options:
+      - 'Containers cannot forward'
+      - text: 'That parameter is per network namespace, and the container has its own value'
+        correct: true
+      - 'The host needs a reboot'
+      - 'The container reads `/etc/sysctl.conf`'
+    explain: 'Most of `net.*` is per namespace. `vm.swappiness`, by contrast, is global.'
+  - id: e-cpus
+    question: '`lscpu` says 2 sockets, 8 cores per socket and 2 threads per core. How many CPUs does the kernel count?'
+    options:
+      - '2'
+      - '8'
+      - '16'
+      - text: '32'
+        correct: true
+    explain: 'Sockets times cores times threads.'
+  - id: e-lspci-k
+    question: 'A card shows in `lspci`, and has no `Kernel driver in use` line in `lspci -k`. What does that say?'
+    options:
+      - 'The card is broken'
+      - text: 'The bus can see the card, and no driver has claimed it'
+        correct: true
+      - 'The kernel has crashed'
+      - 'The card has to be plugged into another slot'
+    explain: '`lspci -nn` gives the vendor and device numbers to search for.'
+  - id: e-sysfs
+    question: 'How does `/sys` differ from `/proc`?'
+    options:
+      - '`/sys` is on disk, and `/proc` is in memory'
+      - text: '`/sys` shows the device model as a tree, with one value per file, and `/proc` began as a view of processes and holds many other formats'
+        correct: true
+      - '`/sys` is read-only'
+      - '`/proc` only exists in containers'
+    explain: 'Neither is on disk, and both can be written to in places.'
+  - id: e-unbind
+    question: 'After writing a device''s name to a driver''s `unbind` file, what does `lsusb` show?'
+    options:
+      - 'Nothing for that device'
+      - text: 'The device, still on the bus, with no driver'
+        correct: true
+      - 'An error'
+      - 'A new device number'
+    explain: 'Unbinding only separates the driver. `authorized` is what takes a device away.'
+  - id: e-major
+    question: '`/dev/vda1` is `b` with `252, 1`. What does the `252` tell you?'
+    options:
+      - text: 'Which driver answers when the file is opened'
+        correct: true
+      - 'Which disk it is'
+      - 'Its size, in GB'
+      - 'Its inode'
+    explain: 'The major number is the driver, and the minor is which of its devices.'
+  - id: e-kernel-udev
+    question: 'Who makes `/dev/vdb`, and who makes `/dev/disk/by-uuid/...`?'
+    options:
+      - 'udev makes both'
+      - text: 'The kernel makes `/dev/vdb` through devtmpfs, and udev adds the links, from its rules'
+        correct: true
+      - 'The kernel makes both'
+      - 'systemd makes both, at mount time'
+    explain: 'Only udev knows about UUIDs and rules.'
+  - id: e-events
+    question: '`udevadm monitor` shows `KERNEL add` and then `UDEV add`. Which should a program wait for?'
+    options:
+      - '`KERNEL`, as it comes first'
+      - text: '`UDEV`, as by then the rules have run'
+        correct: true
+      - 'Either'
+      - 'Neither, as programs poll `/dev`'
+    explain: 'A program acting on the raw event may open a node before its permissions are set.'
+  - id: e-rule-eq
+    question: 'A rule has `KERNEL="vdb", SYMLINK+="mine"`, and nothing happens. What is wrong?'
+    options:
+      - text: '`KERNEL="vdb"` uses `=`, and a test needs `==`'
+        correct: true
+      - '`SYMLINK` cannot be used on a disk'
+      - 'Rules need a trailing comma'
+      - 'The link needs a full path'
+    explain: '`==` tests and `=` assigns. `udevadm test` is how to catch this, since there is no error.'
+  - id: e-oldconfig
+    question: 'You are moving to a new kernel version, and want to keep your old choices. What do you do?'
+    options:
+      - '`make mrproper`'
+      - '`make defconfig`'
+      - text: 'Copy the old file to `.config`, then run `make oldconfig`'
+        correct: true
+      - '`make config`'
+    explain: 'It asks only about options that are new. `olddefconfig` takes each new one''s default, with no questions.'
+  - id: e-mrproper
+    question: 'What does `make mrproper` remove that `make clean` leaves?'
+    options:
+      - 'Nothing'
+      - text: 'The `.config` file'
+        correct: true
+      - 'The source'
+      - 'The modules in `/lib/modules`'
+    explain: 'Copy `.config` first, if you meant to keep it.'
+  - id: e-localversion
+    question: 'Why give your kernel a `LOCALVERSION`?'
+    options:
+      - 'A build fails without one'
+      - text: 'So its `/lib/modules/` folder and `/boot` files do not overwrite another kernel''s'
+        correct: true
+      - 'To turn on signing'
+      - 'To pick the compression'
+    explain: 'A rebuild under the same name replaces the modules you may need if the new kernel fails.'
+  - id: e-dkms
+    question: 'What does `AUTOINSTALL=yes` in a `dkms.conf` do?'
+    options:
+      - 'Installs the module right away'
+      - text: 'Has the module rebuilt when a new kernel is installed'
+        correct: true
+      - 'Loads the module at each boot'
+      - 'Installs its package dependencies'
+    explain: 'A kernel package''s hook runs `dkms autoinstall`, which needs that kernel''s headers.'
+  - id: e-rip
+    question: 'In an oops, which line names the function that failed?'
+    options:
+      - '`Hardware name:`'
+      - text: '`RIP:`'
+        correct: true
+      - '`CR3:`'
+      - '`#PF:`'
+    explain: 'It is the instruction pointer: that function, so many bytes in, with the module in brackets.'
+  - id: e-first-oops
+    question: 'A log holds `[#1]`, `[#2]` and `[#3]`. Which oops should you read first?'
+    options:
+      - '`[#3]`, as it is the latest'
+      - text: '`[#1]`, as those after it are often fallout'
+        correct: true
+      - 'All of them, equally'
+      - 'None, as the machine survived'
+    explain: 'After the first, the kernel is in an unknown state.'
+  - id: e-kdump
+    question: 'Why does kdump have a second kernel loaded and waiting?'
+    options:
+      - 'To speed up the next reboot'
+      - text: 'A broken kernel cannot be trusted, so it jumps to a clean one with no firmware reset, and memory can still be read'
+        correct: true
+      - 'To send the dump over the network'
+      - 'In case the first fails to boot'
+    explain: 'The second kernel reads the first''s memory from `/proc/vmcore`.'
+  - id: e-detect
+    question: 'What does a Linux container not have that a virtual machine does?'
+    options:
+      - 'Its own users'
+      - 'Its own network address'
+      - text: 'Its own kernel'
+        correct: true
+      - 'An init process'
+    explain: 'A Linux container runs a whole system, but under the host''s kernel. That is why it cannot load a module.'
+  - id: e-clones
+    question: 'What must be different on each clone of an image?'
+    options:
+      - 'The kernel version'
+      - text: 'The machine ID and the SSH host keys, among others'
+        correct: true
+      - 'The list of packages'
+      - 'Nothing, as clones are meant to match'
+    explain: 'With shared host keys, one clone can impersonate another. An empty `/etc/machine-id` makes a new one at boot.'
+
+  - id: e-kcmd-release
+    kind: command
+    question: 'Print the running kernel''s release, and nothing else.'
+    accept:
+      - 'uname -r'
+    pattern: '^uname (-r|--kernel-release)$'
+    explain: 'It appears in many paths, as in `/lib/modules/$(uname -r)`.'
+  - id: e-kcmd-modprobe
+    kind: command
+    question: 'Load the module `dummy` with its parameter `numdummies` set to 3.'
+    accept:
+      - 'modprobe dummy numdummies=3'
+    pattern: '^(sudo )?modprobe dummy numdummies=3$'
+    explain: 'Parameters follow the name.'
+  - id: e-kcmd-remove
+    kind: command
+    question: 'Remove the module `raid1`, along with dependencies nothing else needs, with `modprobe`.'
+    accept:
+      - 'modprobe -r raid1'
+    pattern: '^(sudo )?modprobe (-r|--remove) raid1$'
+    explain: '`rmmod` takes one module only, with no dependencies.'
+  - id: e-kcmd-depmod
+    kind: command
+    question: 'Rebuild `modules.dep` and the other module indexes for the running kernel.'
+    accept:
+      - 'depmod'
+      - 'depmod -a'
+    pattern: '^(sudo )?depmod( -a)?$'
+    explain: '`modprobe` reads these files. `make modules_install` runs this for you.'
+  - id: e-kcmd-sysctl-w
+    kind: command
+    question: 'Set `vm.swappiness` to `30` in the running kernel, with `sysctl`.'
+    accept:
+      - 'sysctl -w vm.swappiness=30'
+    pattern: '^(sudo )?sysctl -w vm\.swappiness=30$'
+    explain: 'No spaces around the `=`, as that would be three arguments.'
+  - id: e-kcmd-sysctl-system
+    kind: command
+    question: 'Load every sysctl settings file, the way boot does.'
+    accept:
+      - 'sysctl --system'
+    pattern: '^(sudo )?sysctl --system$'
+    explain: '`sysctl -p` reads only `/etc/sysctl.conf`, unless given a file.'
+  - id: e-kcmd-lspci
+    kind: command
+    question: 'List PCI devices with which driver each one is using, using `lspci`.'
+    accept:
+      - 'lspci -k'
+    pattern: '^(sudo )?lspci -k$'
+    explain: 'Add `-nn` for the numeric ids.'
+  - id: e-kcmd-usb
+    kind: command
+    question: 'Show USB devices as a tree, with speeds and drivers, using `lsusb`.'
+    accept:
+      - 'lsusb -t'
+    pattern: '^(sudo )?lsusb (-t|--tree)$'
+    explain: 'A slow speed on the tree can show a hub or cable holding a device back.'
+  - id: e-kcmd-info
+    kind: command
+    question: 'Print what udev knows about `/dev/vdb`.'
+    accept:
+      - 'udevadm info /dev/vdb'
+    pattern: '^(sudo )?udevadm info (-q all )?(--name=|-n )?/dev/vdb$'
+    explain: '`-a` adds attributes from each of its parents.'
+  - id: e-kcmd-reload
+    kind: command
+    question: 'Tell the udev daemon to read its rules again.'
+    accept:
+      - 'udevadm control --reload'
+    pattern: '^(sudo )?udevadm control (--reload|--reload-rules|-R)$'
+    explain: 'Then `udevadm trigger` replays events for devices that are already here.'
+  - id: e-kcmd-sysrq
+    kind: command
+    question: 'As root, have the kernel dump every task to its log, through the SysRq file. Use `echo`.'
+    accept:
+      - 'echo t > /proc/sysrq-trigger'
+    pattern: '^echo t ?> ?/proc/sysrq-trigger$'
+    explain: 'The same letter works with Alt+SysRq, where `kernel.sysrq` allows it.'
+  - id: e-kcmd-virt
+    kind: command
+    question: 'With `systemd-detect-virt`, ask only whether this is a container, printing nothing, so that the exit status answers.'
+    accept:
+      - 'systemd-detect-virt -q -c'
+      - 'systemd-detect-virt -c -q'
+    pattern: '^systemd-detect-virt( -qc| -cq| -q -c| -c -q| --quiet --container| --container --quiet)$'
+    explain: '`-v` asks only about virtual machines.'
+
+practical:
+  tasks:
+    - id: p-config
+      title: 'What a kernel was built with'
+      goal: |
+        `/home/learner/lab/exam-config/config` is part of a kernel's config. Write these in `/home/learner/lab/exam-config/`:
+
+        - `builtin.txt`: the names of options built in, one per line, sorted, with no `CONFIG_`, leaving out any option whose value is not `y`.
+        - `modules.txt`: the same, for those built as modules.
+        - `absent.txt`: the same, for those marked `is not set`.
+        - `hz.txt`: the value of `CONFIG_HZ`, alone.
+      hints:
+        - '`sed -n "s/^CONFIG_\(.*\)=y$/\1/p" config | sort`.'
+        - '`# CONFIG_X is not set` is a comment line, with its own pattern.'
+      folder: /home/learner/lab/exam-config
+      setup: |
+        [ -d /home/learner/lab/exam-config ] || {
+          mkdir -p /home/learner/lab/exam-config
+          cd /home/learner/lab/exam-config
+          printf '%s\n' '# Automatically generated file; DO NOT EDIT.' 'CONFIG_EXT4_FS=y' 'CONFIG_XFS_FS=m' '# CONFIG_NTFS_FS is not set' 'CONFIG_HZ=1000' 'CONFIG_VIRTIO_BLK=y' 'CONFIG_DUMMY=m' 'CONFIG_LOCALVERSION="-web"' '# CONFIG_REISERFS_FS is not set' 'CONFIG_BTRFS_FS=m' 'CONFIG_TMPFS=y' > config
+        }
+      checks:
+        - name: built in
+          run: cat /home/learner/lab/exam-config/builtin.txt 2>&1
+          expect: |
+            EXT4_FS
+            TMPFS
+            VIRTIO_BLK
+        - name: modules
+          run: cat /home/learner/lab/exam-config/modules.txt 2>&1
+          expect: |
+            BTRFS_FS
+            DUMMY
+            XFS_FS
+        - name: absent
+          run: cat /home/learner/lab/exam-config/absent.txt 2>&1
+          expect: |
+            NTFS_FS
+            REISERFS_FS
+        - name: the timer
+          run: cat /home/learner/lab/exam-config/hz.txt 2>&1
+          expect: "1000"
+      solution: |
+        cd ~/lab/exam-config
+        sed -n 's/^CONFIG_\(.*\)=y$/\1/p' config | sort > builtin.txt
+        sed -n 's/^CONFIG_\(.*\)=m$/\1/p' config | sort > modules.txt
+        sed -n 's/^# CONFIG_\(.*\) is not set$/\1/p' config | sort > absent.txt
+        sed -n 's/^CONFIG_HZ=//p' config > hz.txt
+    - id: p-oops
+      title: 'Read an oops'
+      goal: |
+        `/home/learner/lab/exam-oops/log` is a kernel log that holds two oopses. Read the first, as the second may be fallout, and write `/home/learner/lab/exam-oops/verdict`, with four lines:
+
+        1. The function that failed.
+        2. The module it was in.
+        3. The program that was running.
+        4. The address it tried to read, as the log writes it.
+      hints:
+        - '`[#1]` marks the first.'
+        - 'The `RIP:` line after it gives the function, and the module in brackets. `Comm:` gives the program.'
+      folder: /home/learner/lab/exam-oops
+      setup: |
+        [ -d /home/learner/lab/exam-oops ] || {
+          mkdir -p /home/learner/lab/exam-oops
+          cd /home/learner/lab/exam-oops
+          printf '%s\n' 'BUG: kernel NULL pointer dereference, address: 0000000000000118' '#PF: supervisor read access in kernel mode' 'Oops: Oops: 0000 [#1] SMP PTI' 'CPU: 2 UID: 0 PID: 811 Comm: kworker/2:1 Tainted: G           OE      7.0.0-38-generic #38-Ubuntu' 'RIP: 0010:acme_reset_queue+0x31/0x90 [acme_nic]' 'CR2: 0000000000000118' 'Modules linked in: acme_nic(OE) xfs' 'BUG: unable to handle page fault for address: 00000000ffffffe0' '#PF: supervisor read access in kernel mode' 'Oops: Oops: 0000 [#2] SMP PTI' 'CPU: 0 UID: 0 PID: 902 Comm: systemd-udevd Tainted: G      D    OE      7.0.0-38-generic #38-Ubuntu' 'RIP: 0010:kernfs_find_ns+0x22/0xd0' 'CR2: 00000000ffffffe0' 'Modules linked in: acme_nic(OE) xfs' > log
+        }
+      checks:
+        - name: the verdict
+          run: cat /home/learner/lab/exam-oops/verdict 2>&1
+          expect: |
+            acme_reset_queue
+            acme_nic
+            kworker/2:1
+            0000000000000118
+      solution: |
+        cd ~/lab/exam-oops
+        printf '%s\n' acme_reset_queue acme_nic kworker/2:1 0000000000000118 > verdict
+    - id: p-files
+      title: 'The files that make it last'
+      goal: |
+        Write these files in `/home/learner/lab/exam-files/`, as you would have them in `/etc`:
+
+        - `modprobe.conf`: the module `dummy` always gets `numdummies=2`, and the module `cramfs` can never be loaded by any route.
+        - `sysctl.conf`: `vm.swappiness` is `15`, and `net.core.somaxconn` is `8192`.
+        - `disk.rules`: a udev rule that matches block devices with the property `ID_SERIAL` equal to `backup`, and adds the link `backupdisk`.
+      hints:
+        - 'The lines in `modprobe.conf` begin `options` and `install`.'
+        - 'A blacklist would not stop an explicit `modprobe`.'
+        - 'Tests use `==`, and the link is added with `+=`.'
+      folder: /home/learner/lab/exam-files
+      setup: |
+        mkdir -p /home/learner/lab/exam-files
+      checks:
+        - name: the module's option
+          run: grep -cx 'options dummy numdummies=2' /home/learner/lab/exam-files/modprobe.conf 2>&1
+          expect: "1"
+        - name: the refused module
+          run: grep -cE '^install cramfs (/usr)?/bin/(false|true)$' /home/learner/lab/exam-files/modprobe.conf 2>&1
+          expect: "1"
+        - name: the parameters
+          run: sed 's/ *= */=/' /home/learner/lab/exam-files/sysctl.conf 2>&1 | sort
+          expect: |
+            net.core.somaxconn=8192
+            vm.swappiness=15
+        - name: the rule
+          run: tr -d ' ' < /home/learner/lab/exam-files/disk.rules 2>&1 | tr ',' '\n' | sort
+          expect: |
+            ENV{ID_SERIAL}=="backup"
+            SUBSYSTEM=="block"
+            SYMLINK+="backupdisk"
+      solution: |
+        cd ~/lab/exam-files
+        printf '%s\n' 'options dummy numdummies=2' 'install cramfs /bin/false' > modprobe.conf
+        printf '%s\n' 'vm.swappiness = 15' 'net.core.somaxconn = 8192' > sysctl.conf
+        printf '%s\n' 'SUBSYSTEM=="block", ENV{ID_SERIAL}=="backup", SYMLINK+="backupdisk"' > disk.rules

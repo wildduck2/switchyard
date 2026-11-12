@@ -481,7 +481,7 @@ question: How many table access methods and how many index access methods does a
 options:
   - text: One table method and six index methods
     correct: true
-    explain: The table interface arrived later than the index one and has exactly one implementation in the tree, while the index one has six.
+    why: The table interface arrived later than the index one and has exactly one implementation in the tree, while the index one has six.
   - text: One of each, the heap and the B-tree
     why: There are six index methods in the catalogue, not one.
   - text: Six of each
@@ -496,7 +496,7 @@ question: What does the default table access method setting do?
 options:
   - text: Names the method a table gets when the statement does not say, and any session can change it
     correct: true
-    explain: Its context is user, so a session can set it, and a table created afterwards gets the new default.
+    why: Its context is user, so a session can set it, and a table created afterwards gets the new default.
   - text: Changes the method of every existing table
     why: It applies to relations created afterwards and rewrites nothing.
   - text: Lists the methods the build has
@@ -511,7 +511,7 @@ question: What makes a function a table access method handler?
 options:
   - text: Its return type, which the catalogue checks when the method is created
     correct: true
-    explain: A function returning the table handler type implements that interface, and one returning the index handler type implements the other.
+    why: A function returning the table handler type implements that interface, and one returning the index handler type implements the other.
   - text: Its name, which has to end in a known suffix
     why: The name is a convention, and the check is on the type.
   - text: A flag on the function in the catalogue
@@ -526,7 +526,7 @@ question: Why can an access method not be dropped while a table uses it?
 options:
   - text: The relation depends on the method, and the catalogue records the dependency
     correct: true
-    explain: That is what makes a method safe to install and remove, because nothing can be left without an implementation.
+    why: That is what makes a method safe to install and remove, because nothing can be left without an implementation.
   - text: The method is still loaded into the server process
     why: The refusal comes from the catalogue rather than from the library.
   - text: The table would have to be rewritten first
@@ -541,7 +541,7 @@ question: What is a tid, and what depends on it?
 options:
   - text: A page number and a line pointer, which is what every index entry stores beside its key
     correct: true
-    explain: It is why an index scan is two steps, and why a condition on it gets a node of its own.
+    why: It is why an index scan is two steps, and why a condition on it gets a node of its own.
   - text: A row identifier the method assigns in insertion order
     why: It is a physical address rather than a counter.
   - text: The transaction id that inserted the row
@@ -556,7 +556,7 @@ question: An update moved a row from the first page to the last. What does that 
 options:
   - text: An update is an insert of the new version and a mark on the old one, and there was no room on the original page
     correct: true
-    explain: The statistics view counts the updates that stayed on the page separately from the ones that had to start a new one.
+    why: The statistics view counts the updates that stayed on the page separately from the ones that had to start a new one.
   - text: The table was rewritten by the update
     why: A rewrite changes the file node, and an update does not.
   - text: The row was moved by vacuum
@@ -571,7 +571,7 @@ question: Why do the two sampling methods give different counts for a tenth of t
 options:
   - text: One takes whole pages at random and the other decides per row
     correct: true
-    explain: The page based one is cheap and its answer is a multiple of what is on the pages it took, the row based one is closer to the fraction and costs a full scan.
+    why: The page based one is cheap and its answer is a multiple of what is on the pages it took, the row based one is closer to the fraction and costs a full scan.
   - text: One of them ignores the repeatable seed
     why: Both are repeatable, and the counts are stable per seed.
   - text: One samples the index and the other the table
@@ -586,7 +586,7 @@ question: What happened when a table was set to the access method it already had
 options:
   - text: Nothing, the file node stayed the same because there was nothing to convert
     correct: true
-    explain: A real conversion writes a new file through the target method and points the catalogue at it, which is visible as a new file node.
+    why: A real conversion writes a new file through the target method and points the catalogue at it, which is visible as a new file node.
   - text: The table was rewritten anyway
     why: The file node was unchanged, so no new file was written.
   - text: The statement was refused
@@ -601,7 +601,7 @@ question: What is an eponymous virtual table module?
 options:
   - text: One that can be queried by its own name without any table being created
     correct: true
-    explain: It is how the statistics table and the page table and the series generator work, and it shows the interface is about answering a scan rather than owning bytes.
+    why: It is how the statistics table and the page table and the series generator work, and it shows the interface is about answering a scan rather than owning bytes.
   - text: One whose name matches the file it reads
     why: The name refers to the module being its own table, not to a file.
   - text: One that creates shadow tables for its storage
@@ -652,7 +652,6 @@ In all three the method answers for rows and never chooses the plan, which is wh
 id: p-tam-the-methods-a-build-has
 title: "The methods a build has, and the one a table was created with"
 folder: /home/learner/lab/tam-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tam-t1
   cd /home/learner/lab/tam-t1
@@ -753,7 +752,6 @@ checks:
 id: p-tam-what-the-method-answers-for
 title: "What the method answers for"
 folder: /home/learner/lab/tam-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tam-t2
   cd /home/learner/lab/tam-t2
@@ -848,7 +846,6 @@ checks:
 id: p-tam-rewrites-and-the-other-engines
 title: "Rewrites, and storage in the other engines"
 folder: /home/learner/lab/tam-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/tam-t3
   cd /home/learner/lab/tam-t3

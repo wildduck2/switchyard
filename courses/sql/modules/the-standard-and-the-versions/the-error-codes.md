@@ -193,7 +193,7 @@ question: "A statement fails. What should your error handling branch on, and why
 options:
   - text: "The five-character SQLSTATE, because it is stable across versions and locales where the message text is not."
     correct: true
-    explain: "The SQLSTATE is defined for programs to read; the message is for humans and changes with the version and the locale, so keying on it is fragile."
+    why: "The SQLSTATE is defined for programs to read; the message is for humans and changes with the version and the locale, so keying on it is fragile."
   - text: "The message text, matched with a substring search."
     why: "Message wording changes between versions and translates with the locale; a substring match on it breaks on an upgrade or a non-English server."
   - text: "The exception class name alone, ignoring the code."
@@ -208,7 +208,7 @@ question: "How is a SQLSTATE like `23505` structured?"
 options:
   - text: "A two-character class (`23`) plus a three-character subclass (`505`); the class is the category, the subclass the specific fault."
     correct: true
-    explain: "`23` is integrity constraint violation and `505` narrows it to a unique violation; you can branch on the class or the full code."
+    why: "`23` is integrity constraint violation and `505` narrows it to a unique violation; you can branch on the class or the full code."
   - text: "A random five-digit identifier with no internal structure."
     why: "The code is structured: the first two characters are the class, the last three the subclass."
   - text: "A version number followed by an error index."
@@ -223,7 +223,7 @@ question: "What does the error code appendix give you for a SQLSTATE?"
 options:
   - text: "A condition name -- the stable, readable handle for the code, like `unique_violation` for `23505`."
     correct: true
-    explain: "The appendix maps each code to a condition name that does not change across versions; a driver exposes the same names as exception classes."
+    why: "The appendix maps each code to a condition name that does not change across versions; a driver exposes the same names as exception classes."
   - text: "The exact message text the server will print."
     why: "The message varies and is not what the appendix pins; the appendix gives the condition name, which is stable."
   - text: "The line of C source where the error is raised."
@@ -238,7 +238,7 @@ question: "For deciding how to respond to an error, why is the class usually the
 options:
   - text: "A whole class shares a kind of cause and often a kind of response, so branching on it handles related faults together."
     correct: true
-    explain: "Class 23 is integrity, 40 is transaction rollback, 42 is a bad statement; the response tends to follow the class, not each subclass."
+    why: "Class 23 is integrity, 40 is transaction rollback, 42 is a bad statement; the response tends to follow the class, not each subclass."
   - text: "The class is the only part of the code you are allowed to read."
     why: "You can read the full code; the point is that the class is often the useful granularity for choosing a response."
   - text: "Subclasses are not stable, so only the class can be trusted."
@@ -253,7 +253,7 @@ question: "How can you tell a PostgreSQL-specific SQLSTATE from a standard one?"
 options:
   - text: "A subclass containing a letter (like `42P01`) is PostgreSQL's own; an all-digit subclass (like `23505`) is the standard's."
     correct: true
-    explain: "The standard does not name every error, so PostgreSQL defines its own and flags them with a letter in the subclass."
+    why: "The standard does not name every error, so PostgreSQL defines its own and flags them with a letter in the subclass."
   - text: "PostgreSQL codes are always longer than five characters."
     why: "Every SQLSTATE is exactly five characters; the marker is a letter in the subclass, not a different length."
   - text: "There is no way to tell them apart."
@@ -268,7 +268,7 @@ question: "An `INSERT` fails with `23505`, a unique violation. Should the applic
 options:
   - text: "No -- class 23 is deterministic; the same write breaks the same constraint every time, so you fix the data, not retry."
     correct: true
-    explain: "An integrity violation is the schema rejecting data that breaks a rule; retrying changes nothing because the data is still wrong."
+    why: "An integrity violation is the schema rejecting data that breaks a rule; retrying changes nothing because the data is still wrong."
   - text: "Yes -- retry it a few times and it will eventually succeed."
     why: "A unique violation is deterministic; the duplicate is still a duplicate on the next attempt. Retrying is pointless."
   - text: "Yes -- all database errors are transient."
@@ -283,7 +283,7 @@ question: "Which codes are the ones it is actually correct to retry?"
 options:
   - text: "Class 40, transaction rollback (`40001` serialization_failure, `40P01` deadlock_detected), and class 08 connection losses."
     correct: true
-    explain: "A class-40 error is the server asking you to run the whole transaction again; a dropped connection is likewise worth a retry once the write is made safe to repeat."
+    why: "A class-40 error is the server asking you to run the whole transaction again; a dropped connection is likewise worth a retry once the write is made safe to repeat."
   - text: "Class 42 syntax errors, since the server might parse it differently next time."
     why: "A `42` error is a broken statement; it parses the same way every time. Retrying never helps -- fix the code."
   - text: "Class 23 integrity violations, since the data might become valid."
@@ -298,7 +298,7 @@ question: "Inside a transaction, one statement fails; the next valid statement t
 options:
   - text: "The transaction is aborted by the earlier failure; every statement now fails with `25P02` until you roll back."
     correct: true
-    explain: "`25P02` is in_failed_sql_transaction: the real fault was the first failure, and the session will not accept work until the transaction ends."
+    why: "`25P02` is in_failed_sql_transaction: the real fault was the first failure, and the session will not accept work until the transaction ends."
   - text: "The second statement has its own bug that needs fixing."
     why: "The second statement is innocent; `25P02` means an earlier statement poisoned the transaction. Find the first failure, not this one."
   - text: "The database has crashed and must be restarted."
@@ -313,7 +313,7 @@ question: "You hit a SQLSTATE you have never seen. What is the reliable way to d
 options:
   - text: "Look the code up in the appendix for its condition name, then branch on its class: fix data, retry, fix code, or roll back."
     correct: true
-    explain: "The appendix turns an unknown code into a named condition, and the class tells you which of the four responses applies."
+    why: "The appendix turns an unknown code into a named condition, and the class tells you which of the four responses applies."
   - text: "Guess from the message and hope the wording is stable."
     why: "The message is not stable across versions or locales; the code and its class are, so look the code up."
   - text: "Retry it a fixed number of times regardless of class."
@@ -334,7 +334,6 @@ The trap in `25P02` is that it names an innocent statement while the real failur
 id: ec-t1
 title: "The code and its structure"
 folder: /home/learner/lab/ec-t1
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t1
@@ -437,7 +436,6 @@ checks:
 id: ec-t2
 title: "Standard codes and the classes to handle"
 folder: /home/learner/lab/ec-t2
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t2
@@ -544,7 +542,6 @@ checks:
 id: ec-t3
 title: "The aborted transaction, lookups, and the rule"
 folder: /home/learner/lab/ec-t3
-timeout: 300
 setup: |
   set -e
   W=/home/learner/lab/ec-t3

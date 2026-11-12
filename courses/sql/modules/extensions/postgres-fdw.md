@@ -1197,7 +1197,7 @@ question: A user mapping names the same role that is running the query, and the 
 options:
   - text: The connection is opened by the backend, which runs as the operating system user the server runs as, not as the role in the mapping
     correct: true
-    explain: A foreign table is read by the server process serving your query. When that process opens a local socket connection, peer authentication asks the operating system who owns the other end and gets the account the server runs as, which is postgres. A mapping asking to connect as learner therefore asks peer to agree that postgres is learner, and it will not. Mapping the local role to the remote role the server process can authenticate as is the fix, and it is also why an unprivileged role is not allowed to do the same thing.
+    why: A foreign table is read by the server process serving your query. When that process opens a local socket connection, peer authentication asks the operating system who owns the other end and gets the account the server runs as, which is postgres. A mapping asking to connect as learner therefore asks peer to agree that postgres is learner, and it will not. Mapping the local role to the remote role the server process can authenticate as is the fix, and it is also why an unprivileged role is not allowed to do the same thing.
   - text: The role has no password, so there is nothing for the server to check
     why: Peer authentication never looks at a password. The rule in force for a local connection is peer, and the failure message says so.
   - text: The mapping needs the host option as well as the user option
@@ -1211,7 +1211,7 @@ question: A verbose plan over a foreign table shows a Remote SQL line, and your 
 options:
   - text: The predicate is being applied here, so every row the other server returns crosses the wire before being thrown away
     correct: true
-    explain: The Remote SQL line is the statement the other server was sent. A clause that is not in it was not sent, so the rows it would have removed were fetched first and discarded here. The lesson shows this twice, with a plpgsql function and with a volatile one, and in both plans the fetched column list grows to include the column the local filter needs.
+    why: The Remote SQL line is the statement the other server was sent. A clause that is not in it was not sent, so the rows it would have removed were fetched first and discarded here. The lesson shows this twice, with a plpgsql function and with a volatile one, and in both plans the fetched column list grows to include the column the local filter needs.
   - text: The predicate is applied twice, once there and once here, as a recheck
     why: There is no recheck on a foreign scan. A clause is either in the remote statement or in the local filter, never both.
   - text: The plan is only an estimate and the real execution pushes it down
@@ -1225,7 +1225,7 @@ question: Before one option was set, a group by with a limit kept its aggregate 
 options:
   - text: use_remote_estimate, which makes the planner ask the other server to cost the query instead of guessing
     correct: true
-    explain: Without it the wrapper estimates a remote query from local statistics and a built in guess, and a guess is not a good enough reason to hand over an entire aggregate or join. With it the planner issues an explain against the other server during planning and compares real numbers, at the cost of a round trip per candidate plan. The lesson shows the grouping, the ordering and the limit all moving over, and the join becoming a single remote statement with the where clause folded into the join condition.
+    why: Without it the wrapper estimates a remote query from local statistics and a built in guess, and a guess is not a good enough reason to hand over an entire aggregate or join. With it the planner issues an explain against the other server during planning and compares real numbers, at the cost of a round trip per candidate plan. The lesson shows the grouping, the ordering and the limit all moving over, and the join becoming a single remote statement with the where clause folded into the join condition.
   - text: fetch_size, which controls how many rows come back per round trip
     why: That option changes how a result set is read, not what statement is sent. The lesson sets it separately and no plan changes.
   - text: extensions, which lists what is installed on the other server
@@ -1239,7 +1239,7 @@ question: Two functions wrap upper. One is a single expression SQL function and 
 options:
   - text: The SQL one is inlined by the planner, so the wrapper never sees a function call, only upper
     correct: true
-    explain: A single expression SQL function is substituted into the query during planning. By the time the wrapper inspects the where clause the function is gone and what remains is a call to a built in it knows the other side has. A plpgsql function is a real call to an object that exists only in this database, so there is no statement the wrapper could write that would mean the same thing over there, and the column has to be fetched and filtered here.
+    why: A single expression SQL function is substituted into the query during planning. By the time the wrapper inspects the where clause the function is gone and what remains is a call to a built in it knows the other side has. A plpgsql function is a real call to an object that exists only in this database, so there is no statement the wrapper could write that would mean the same thing over there, and the column has to be fetched and filtered here.
   - text: The plpgsql one is not really immutable, so the wrapper refuses it
     why: Both are declared immutable and the wrapper takes that at face value. The declaration is not what differs.
   - text: plpgsql functions are always slower, so the planner keeps them local
@@ -1253,7 +1253,7 @@ question: With pg_trgm named in the server's extensions option, the similarity f
 options:
   - text: The function is immutable and the operator's underlying function is stable, and the wrapper will not ship anything stable
     correct: true
-    explain: The lesson reads both volatility letters out of the catalogue and they differ, with i for the function and s for the operator's function, which is stable because it reads a session setting to decide what counts as similar. A stable expression may give different answers in different sessions, and the wrapper would be sending it to a session whose settings it does not control, so it keeps it local. Two things that look alike and read alike behave differently, and the plan is the only place it shows.
+    why: The lesson reads both volatility letters out of the catalogue and they differ, with i for the function and s for the operator's function, which is stable because it reads a session setting to decide what counts as similar. A stable expression may give different answers in different sessions, and the wrapper would be sending it to a session whose settings it does not control, so it keeps it local. Two things that look alike and read alike behave differently, and the plan is the only place it shows.
   - text: The operator is not part of the extension, so naming the extension did not cover it
     why: The operator is installed by the same extension. Membership is not what decides this.
   - text: An operator can never be shipped, only a function call
@@ -1267,7 +1267,7 @@ question: An update against a foreign table whose where clause cannot be shipped
 options:
   - text: A select of the candidate rows with their physical location, locked for update, followed by one update per row keyed by that location
     correct: true
-    explain: The plan shows the select fetching id, tag, amount and ctid with a for update clause, the filter applied here, and then an update whose where clause compares ctid against a parameter. For one row that is fine. For a million it is a million round trips, where a shippable where clause would have been one statement, which the lesson shows directly above it. The plan is the only place the difference is visible.
+    why: The plan shows the select fetching id, tag, amount and ctid with a for update clause, the filter applied here, and then an update whose where clause compares ctid against a parameter. For one row that is fine. For a million it is a million round trips, where a shippable where clause would have been one statement, which the lesson shows directly above it. The plan is the only place the difference is visible.
   - text: The whole table is copied here, updated locally and copied back
     why: Nothing is copied back. The rows are updated in place over there, one statement at a time.
   - text: One statement with the filter rewritten into something the other server understands
@@ -1281,7 +1281,7 @@ question: A check constraint is added to a foreign table, a row that violates it
 options:
   - text: A check constraint on a foreign table is an assertion the planner is entitled to believe, and nothing enforces it
     correct: true
-    explain: The constraint is a promise about data this server does not own. With constraint exclusion on, the planner compared the query's predicate with the constraint, concluded no row could match, and replaced the scan with a one time filter of false. The answer is wrong and there is no warning, because from the planner's point of view you told it the truth. Declare such a constraint only where something else really guarantees it.
+    why: The constraint is a promise about data this server does not own. With constraint exclusion on, the planner compared the query's predicate with the constraint, concluded no row could match, and replaced the scan with a one time filter of false. The answer is wrong and there is no warning, because from the planner's point of view you told it the truth. Declare such a constraint only where something else really guarantees it.
   - text: The default setting ignores constraints on foreign tables and the query was run with the default
     why: The lesson shows both readings. With the default the row is found; the zero comes from the session where exclusion is on.
   - text: The row was inserted after the constraint, so it was never checked
@@ -1295,7 +1295,7 @@ question: A local rollback rolled the remote insert back, yet the lesson says a 
 options:
   - text: Two phase commit, so the remote commit happens inside the local commit and a failure at that moment leaves the two sides disagreeing
     correct: true
-    explain: The wrapper opens a remote transaction when the local one first touches the server and ends it to match, which is why the rollback worked. What it does not do is prepare the remote transaction and commit it in a second round, so the remote commit is issued during the local commit, after the point of no return. A failure in that window leaves this side committed and the other not. The lesson reads max_prepared_transactions as zero, which rules it out on this server anyway.
+    why: The wrapper opens a remote transaction when the local one first touches the server and ends it to match, which is why the rollback worked. What it does not do is prepare the remote transaction and commit it in a second round, so the remote commit is issued during the local commit, after the point of no return. A failure in that window leaves this side committed and the other not. The lesson reads max_prepared_transactions as zero, which rules it out on this server anyway.
   - text: A remote transaction is never opened at all, so the rollback was a coincidence
     why: The remote transaction is real, which is exactly why the rolled back insert left nothing behind.
   - text: Savepoints, which the wrapper does not support
@@ -1309,7 +1309,7 @@ question: A role that is not a superuser has select on the foreign table, usage 
 options:
   - text: A credential the role could only have itself, which in practice means a password in the mapping
     correct: true
-    explain: A superuser's mapping may connect however the server's authentication rules allow, including peer or trust, because a superuser could read the data anyway. An unprivileged role must not be able to borrow the server's own operating system identity through a mapping somebody else wrote for it, which is exactly what a peer authenticated local connection would be. So the rule is that such a role must present a password, delegated credentials or pass through authentication, and the refusal names all three.
+    why: A superuser's mapping may connect however the server's authentication rules allow, including peer or trust, because a superuser could read the data anyway. An unprivileged role must not be able to borrow the server's own operating system identity through a mapping somebody else wrote for it, which is exactly what a peer authenticated local connection would be. So the rule is that such a role must present a password, delegated credentials or pass through authentication, and the refusal names all three.
   - text: Select on the remote table, granted on the other side to the same role name
     why: The remote side sees only the role named in the mapping. The local role name never reaches it.
   - text: The usage grant on the foreign data wrapper as well as on the server
@@ -1322,7 +1322,6 @@ options:
 id: p-fd-wrapper
 title: "Build a foreign table and read what one statement installed"
 folder: /home/learner/lab/fd-wrapper
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fd-wrapper
   rm -f /home/learner/lab/fd-wrapper/one.txt /home/learner/lab/fd-wrapper/two.txt /home/learner/lab/fd-wrapper/three.txt /home/learner/lab/fd-wrapper/four.txt
@@ -1451,7 +1450,6 @@ checks:
 id: p-fd-pushdown
 title: "Read the remote SQL line and move the work to the other server"
 folder: /home/learner/lab/fd-pushdown
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fd-pushdown
   rm -f /home/learner/lab/fd-pushdown/one.txt /home/learner/lab/fd-pushdown/two.txt /home/learner/lab/fd-pushdown/three.txt /home/learner/lab/fd-pushdown/four.txt
@@ -1739,7 +1737,6 @@ checks:
 id: p-fd-others
 title: "The traps, the two older wrappers and the same question elsewhere"
 folder: /home/learner/lab/fd-others
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/fd-others
   rm -f /home/learner/lab/fd-others/one.txt /home/learner/lab/fd-others/two.txt /home/learner/lab/fd-others/three.txt /home/learner/lab/fd-others/four.txt

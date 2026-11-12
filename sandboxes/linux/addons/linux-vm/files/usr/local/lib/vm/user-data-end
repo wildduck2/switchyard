@@ -1,0 +1,34 @@
+runcmd:
+  # for the kernel that boots from now on exactly, the newest in /boot, and not this boot's: the
+  # packages above pull in a newer kernel than the image's, and $(uname -r) here left every later boot
+  # with no extras, no perf and no headers. perf refuses to run from another kernel's tools; a module
+  # of your own builds against these headers. One at a time: a release with no extras package, as
+  # 26.04 is, failed the whole line, and with it every package after the missing one
+  - [sh, -c, 'k=$(ls /boot | sed -n "s/^vmlinuz-//p" | sort -V | tail -n 1); command -v apt-get >/dev/null || exit 0; for p in linux-modules-extra-$k linux-tools-$k linux-headers-$k; do apt-get install -y -q $p || true; done']
+  # what makes a boot under TCG slow and a captured boot differ: snaps, and the timers that wake apt
+  - [sh, -c, 'command -v apt-get >/dev/null && apt-get purge -y -q snapd || true']
+  - [sh, -c, 'systemctl disable apt-daily.timer apt-daily-upgrade.timer man-db.timer motd-news.timer unattended-upgrades.service dnf-makecache.timer || true']
+  # the network is QEMU's own and is up at once or not at all, and waiting for it held every login
+  # two minutes: iSCSI's units wait for network-online, and remote-fs and logins wait for them.
+  # Masked, as netplan's generator turns the networkd one back on at every boot
+  - [sh, -c, 'systemctl mask systemd-networkd-wait-online.service NetworkManager-wait-online.service || true']
+  # kdump's own initramfs, kept in the disk: kdump-tools otherwise builds it again on every boot
+  # from the overlay, minutes under TCG. Its load deletes the initramfs when /etc/kdump/sysctl.conf
+  # differs from the copy it keeps beside it, and nothing has made that copy yet. For the newest
+  # kernel, which the packages may have just installed and which GRUB boots next
+  - [sh, -c, 'k=$(ls /boot | sed -n "s/^vmlinuz-//p" | sort -V | tail -n 1); command -v kdump-config >/dev/null && kdump-config symlinks "$k" && cp /etc/kdump/sysctl.conf "/var/lib/kdump/latest_sysctls-$k" || true']
+  - [sh, -c, 'apt-get clean 2>/dev/null; dnf clean all 2>/dev/null; true']
+  # the message of the day's scripts run as root at every login, .hushlogin or not, and one of them
+  # starts Ubuntu's check for a new release in the background: a Python program that reads all of
+  # APT's lists, a minute of an emulated CPU at the start of every lesson, in its vmstat, pidstat
+  # and perf, and in the audit log under the learner's login. Nothing here reads what they print
+  - [sh, -c, 'chmod -x /etc/update-motd.d/* 2>/dev/null; true']
+  # a login says nothing, so that what a lesson shows is what it ran
+  - [touch, /home/learner/.hushlogin]
+  - [chown, 'learner:learner', /home/learner/.hushlogin]
+  # cloud-init has done its one job; every later boot starts from this disk without it
+  - [touch, /etc/cloud/cloud-init.disabled]
+  - [sh, -c, 'echo vm prepared >/dev/ttyS0']
+power_state:
+  mode: poweroff
+  condition: true

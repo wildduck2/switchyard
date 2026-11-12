@@ -496,16 +496,12 @@ solution: |
 id: http-three-requests
 question: "A `git fetch` over HTTP that actually transfers objects makes three requests. What are they?"
 options:
-  - id: a
-    text: "A GET of `info/refs` to discover the refs, a POST carrying `command=ls-refs`, and a POST carrying `command=fetch`"
+  - text: "A GET of `info/refs` to discover the refs, a POST carrying `command=ls-refs`, and a POST carrying `command=fetch`"
     correct: true
-  - id: b
-    text: "A GET of `info/refs`, a POST with the wants and haves, and a GET of the packfile"
-  - id: c
-    text: "Three POSTs, one per negotiation round, with discovery folded into the first"
-  - id: d
-    text: "A HEAD to check the cache, a GET of `info/refs` and a POST of the whole fetch"
-explanation: |
+  - text: "A GET of `info/refs`, a POST with the wants and haves, and a GET of the packfile"
+  - text: "Three POSTs, one per negotiation round, with discovery folded into the first"
+  - text: "A HEAD to check the cache, a GET of `info/refs` and a POST of the whole fetch"
+explain: |
   Discovery is always a GET, and over protocol v2 each command is a POST of its own, because HTTP keeps no state between requests. That is also why a negotiation needing several rounds costs several POSTs: `upload-pack` is started fresh for each one and has to be told everything again.
 ```
 
@@ -513,16 +509,12 @@ explanation: |
 id: http-advertisement-version
 question: "The same `info/refs` URL returned 553 bytes to `curl` and 137 to Git. Why?"
 options:
-  - id: a
-    text: "Git sent `Git-Protocol: version=2`, so the server answered with the version 2 advertisement instead of the version 0 one"
+  - text: "Git sent `Git-Protocol: version=2`, so the server answered with the version 2 advertisement instead of the version 0 one"
     correct: true
-  - id: b
-    text: "The 137-byte reply was served from the cache, with the refs left out"
-  - id: c
-    text: "curl asked for the dumb protocol, which lists every ref, while Git asked for the smart one"
-  - id: d
-    text: "Git sends `Accept-Encoding`, so its copy was compressed"
-explanation: |
+  - text: "The 137-byte reply was served from the cache, with the refs left out"
+  - text: "curl asked for the dumb protocol, which lists every ref, while Git asked for the smart one"
+  - text: "Git sends `Accept-Encoding`, so its copy was compressed"
+explain: |
   One request header decides it. The version 2 advertisement lists capabilities and no refs at all — the client asks for refs afterwards with `ls-refs` — which is why it is so much shorter. CGI hands the header to the backend as `HTTP_GIT_PROTOCOL`, so a front end that drops unknown headers quietly downgrades every client.
 ```
 
@@ -530,16 +522,12 @@ explanation: |
 id: http-403-vs-404
 question: "A push over HTTP fails with `403` on the discovery request, before any object is sent. What does that mean?"
 options:
-  - id: a
-    text: "`git-http-backend` will not serve `git-receive-pack` to a request the web server has not authenticated"
+  - text: "`git-http-backend` will not serve `git-receive-pack` to a request the web server has not authenticated"
     correct: true
-  - id: b
-    text: "The repository does not exist at that path"
-  - id: c
-    text: "The branch being pushed is protected by a hook"
-  - id: d
-    text: "The client's protocol version is too old for a push"
-explanation: |
+  - text: "The repository does not exist at that path"
+  - text: "The branch being pushed is protected by a hook"
+  - text: "The client's protocol version is too old for a push"
+explain: |
   A fetch is served to anyone when the repository is exported; a push needs `REMOTE_USER`, which only the web server can set, so an unauthenticated push is refused at the door. `404` would mean the path is not a repository — distinguishing the two codes is the first step in debugging a URL that does not work.
 ```
 
@@ -547,15 +535,11 @@ explanation: |
 id: http-redaction-limits
 question: "You are about to paste a `GIT_TRACE_CURL` trace into a ticket. What do you check?"
 options:
-  - id: a
-    text: "That no secret travels in a header Git does not know about, since only `Authorization`, the proxy variant and cookies are redacted by default"
+  - text: "That no secret travels in a header Git does not know about, since only `Authorization`, the proxy variant and cookies are redacted by default"
     correct: true
-  - id: b
-    text: "Nothing — Git redacts every header value, and the bodies are hexadecimal"
-  - id: c
-    text: "That `GIT_TRACE_REDACT=0` was set, which is what turns the redaction on"
-  - id: d
-    text: "Only the response headers, since requests are never logged"
-explanation: |
+  - text: "Nothing — Git redacts every header value, and the bodies are hexadecimal"
+  - text: "That `GIT_TRACE_REDACT=0` was set, which is what turns the redaction on"
+  - text: "Only the response headers, since requests are never logged"
+explain: |
   The default redaction covers the headers Git knows carry credentials, and nothing else: a token in a custom header or a query parameter is printed in full. `GIT_TRACE_REDACT=0` removes even that protection. Treat a trace as a credential-bearing document and filter it yourself before it leaves your machine.
 ```

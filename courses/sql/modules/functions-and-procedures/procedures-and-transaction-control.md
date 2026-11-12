@@ -1930,7 +1930,7 @@ question: A procedure is allowed to commit and a function is not. What is the re
 options:
   - text: A procedure is called on its own, so no statement is waiting for a value from it, while a function is always called from inside a statement that is inside a transaction
     correct: true
-    explain: The permission follows from the call site rather than from any property of the body. A function runs as part of evaluating a statement, and ending the transaction under that statement is not something the server can make sense of, so a commit is refused wherever a function body appears. This is why a function that only calls a procedure which commits is also refused, with the context stack naming both.
+    why: The permission follows from the call site rather than from any property of the body. A function runs as part of evaluating a statement, and ending the transaction under that statement is not something the server can make sense of, so a commit is refused wherever a function body appears. This is why a function that only calls a procedure which commits is also refused, with the context stack naming both.
   - text: A procedure body is compiled with transaction control enabled, which the create statement for a function does not do
     why: There is no such option on either statement. The two kinds are compiled by the same language handler and the difference is recorded as one letter in the catalogue.
   - text: A procedure runs in its own background worker, which has a transaction of its own to commit
@@ -1945,7 +1945,7 @@ question: You put a procedure call in a select list and the server refuses it. W
 options:
   - text: It says the routine is a procedure and hints that a call statement should be used, and the decision comes from the kind recorded in the catalogue rather than from anything the body does
     correct: true
-    explain: The server reads the one letter kind column and refuses on that alone, so a procedure whose body is a single select still cannot be used as a function. The mirror image is a function called with the call statement, which is refused with a hint telling you to use select. The drop statement enforces the same distinction, and the form that names neither kind accepts both.
+    why: The server reads the one letter kind column and refuses on that alone, so a procedure whose body is a single select still cannot be used as a function. The mirror image is a function called with the call statement, which is refused with a hint telling you to use select. The drop statement enforces the same distinction, and the form that names neither kind accepts both.
   - text: It says the function does not exist, because procedures are kept in a separate namespace that a select list cannot reach
     why: That is the MySQL behaviour, where both mistakes produce an unhelpful message about a routine that does not exist. Postgres keeps both kinds in one catalogue and names the problem precisely.
   - text: It accepts the call and returns null, since a procedure returns void
@@ -1960,7 +1960,7 @@ question: A procedure is declared with one input and two output parameters. What
 options:
   - text: Three values, with anything at all for the two output ones, and the return type is record
     correct: true
-    explain: A client call has to supply a value for every argument including the output ones, because the parser matches the call against the argument list by length; the values passed for the output parameters are discarded. The return type is record whatever the number of output parameters, which differs from a function, where a single output parameter gives the function that parameter's own type. Leaving the placeholders out produces a message saying the procedure does not exist.
+    why: A client call has to supply a value for every argument including the output ones, because the parser matches the call against the argument list by length; the values passed for the output parameters are discarded. The return type is record whatever the number of output parameters, which differs from a function, where a single output parameter gives the function that parameter's own type. Leaving the placeholders out produces a message saying the procedure does not exist.
   - text: One value, because output parameters are supplied by the procedure
     why: That is the rule in most other engines and in PL/pgSQL itself, but not for a call sent by a client. Leaving them out makes the call fail to match the procedure at all.
   - text: Three values, and the return type is the type of the first output parameter
@@ -1975,7 +1975,7 @@ question: A procedure that commits works when called on its own but fails with a
 options:
   - text: Several statements in one round trip are wrapped in an implicit transaction block, and a procedure may commit only when the call is the outermost thing happening
     correct: true
-    explain: The rule is about whether a transaction block is open, not about whether the word begin was typed. A client that sends two statements together opens one implicitly, so the commit inside the procedure would be ending a transaction the client believes it owns. The fix is to send the call on its own. The same refusal comes from an explicit begin, from inside a function and from inside a trigger.
+    why: The rule is about whether a transaction block is open, not about whether the word begin was typed. A client that sends two statements together opens one implicitly, so the commit inside the procedure would be ending a transaction the client believes it owns. The fix is to send the call on its own. The same refusal comes from an explicit begin, from inside a function and from inside a trigger.
   - text: The select left a snapshot open which the commit cannot discard
     why: A snapshot is not what blocks the commit. A call sent on its own after any number of earlier statements works perfectly well.
   - text: The implicit transaction block takes a savepoint, and a commit cannot run with a savepoint open
@@ -1990,7 +1990,7 @@ question: A batch loop inside a procedure is wrapped in a block with an exceptio
 options:
   - text: Every one of them fails with a message about committing while a subtransaction is active, the handler catches it, and the handler then rolls the work back to the savepoint the block took on entry
     correct: true
-    explain: An exception section is implemented as a savepoint, which is a subtransaction, and a commit cannot end a transaction with one open. The failure is caught by the very handler that caused it, so nothing in the output says anything went wrong, and the rollback to the entry savepoint discards the work the loop had done. The handler belongs inside the loop around the work, with the commit outside it.
+    why: An exception section is implemented as a savepoint, which is a subtransaction, and a commit cannot end a transaction with one open. The failure is caught by the very handler that caused it, so nothing in the output says anything went wrong, and the rollback to the entry savepoint discards the work the loop had done. The handler belongs inside the loop around the work, with the commit outside it.
   - text: They succeed, because the savepoint is released before each commit runs
     why: Nothing releases it. The savepoint is held for as long as the block is being executed, and the commit is inside the block.
   - text: They succeed, but each one releases the savepoint so the handler can no longer catch anything after the first batch
@@ -2005,7 +2005,7 @@ question: Procedure A inserts a row and calls procedure B, which inserts a row a
 options:
   - text: Both rows, because B's commit committed A's insert along with its own and A's rollback had nothing left to undo
     correct: true
-    explain: There are no autonomous transactions in Postgres. A and B were running in the same transaction, because there is no other transaction for them to have been in, so a commit anywhere in the call stack commits everything written so far by every caller in it. This is why transaction control belongs in the top level job rather than in the helpers it calls, and why a library of procedures whose leaves commit cannot be composed.
+    why: There are no autonomous transactions in Postgres. A and B were running in the same transaction, because there is no other transaction for them to have been in, so a commit anywhere in the call stack commits everything written so far by every caller in it. This is why transaction control belongs in the top level job rather than in the helpers it calls, and why a library of procedures whose leaves commit cannot be composed.
   - text: Only B's row, since B's commit started a nested transaction of its own that A's rollback could not reach
     why: Nothing nested happened. A's insert was in the same transaction as B's and was committed with it.
   - text: Only A's row, because the rollback in A undid everything B did
@@ -2020,7 +2020,7 @@ question: What does the and chain clause on a commit inside a procedure do?
 options:
   - text: It starts the next transaction with the same isolation level and read only and deferrable settings as the one just committed, rather than with the session defaults
     correct: true
-    explain: A plain commit ends the transaction and the next one takes the session defaults, so an isolation level the procedure set for itself is lost. The chained form carries the characteristics over, which is the only way to hold one isolation level across a batch job that commits between batches. The isolation level can be set inside a body at all only right after a commit, because at the top of a body the call itself has already counted as a query.
+    why: A plain commit ends the transaction and the next one takes the session defaults, so an isolation level the procedure set for itself is lost. The chained form carries the characteristics over, which is the only way to hold one isolation level across a batch job that commits between batches. The isolation level can be set inside a body at all only right after a commit, because at the top of a body the call itself has already counted as a query.
   - text: It keeps the current snapshot across the commit, so the procedure carries on reading the data as it was
     why: Nothing carries a snapshot across a commit. The new transaction takes a new snapshot, which is the whole point of committing between batches.
   - text: It commits and then releases the connection, so a client pool can hand it to somebody else
@@ -2035,7 +2035,7 @@ question: A procedure opens a cursor, fetches a row, commits, and fetches again.
 options:
   - text: The second fetch fails saying the cursor does not exist, because a portal belongs to its transaction and the commit took it
     correct: true
-    explain: The message names an unnamed portal rather than the variable, because a cursor declared in a procedural body is named by the server. So the obvious batch job shape, which is to open a cursor and commit every thousand rows, does not work. A holdable cursor survives, but PL/pgSQL has no syntax for declaring one so it has to go through a string, and it is materialised at the commit. Batching by key range avoids the question entirely.
+    why: The message names an unnamed portal rather than the variable, because a cursor declared in a procedural body is named by the server. So the obvious batch job shape, which is to open a cursor and commit every thousand rows, does not work. A holdable cursor survives, but PL/pgSQL has no syntax for declaring one so it has to go through a string, and it is materialised at the commit. Batching by key range avoids the question entirely.
   - text: The second fetch returns the next row, because a cursor declared in a procedure is automatically holdable
     why: Nothing is automatically holdable. The default is a cursor that ends with its transaction, and the declaration syntax that would change this is not available in the procedural language.
   - text: The commit is refused, because an open cursor counts as a subtransaction
@@ -2050,7 +2050,7 @@ question: In MySQL, a client starts a transaction, inserts a row, and calls a pr
 options:
   - text: Everything is committed, including the client's own row, and the rollback does nothing
     correct: true
-    explain: MySQL puts no conditions on transaction control in a procedure, so the commit in the body ended the transaction the client had started and committed the client's insert with it. The rollback then found no transaction to abort. Postgres refuses this situation outright with its invalid transaction termination error, and seeing the MySQL behaviour work is the best argument for that refusal, because a caller has no way to know whether a procedure will respect the transaction it was given.
+    why: MySQL puts no conditions on transaction control in a procedure, so the commit in the body ended the transaction the client had started and committed the client's insert with it. The rollback then found no transaction to abort. Postgres refuses this situation outright with its invalid transaction termination error, and seeing the MySQL behaviour work is the best argument for that refusal, because a caller has no way to know whether a procedure will respect the transaction it was given.
   - text: The call is refused, because a procedure may not commit inside a transaction the client started
     why: That is the Postgres rule. MySQL allows the commit with no check at all.
   - text: The procedure's writes are committed and the client's row is rolled back
@@ -2063,7 +2063,6 @@ options:
 id: p-pc-make
 title: "What a procedure is, and what it is not"
 folder: /home/learner/lab/pc-make
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-make
   rm -f /home/learner/lab/pc-make/kinds.txt /home/learner/lab/pc-make/refuse.txt /home/learner/lab/pc-make/args.txt /home/learner/lab/pc-make/drops.txt
@@ -2327,7 +2326,6 @@ checks:
 id: p-pc-commit
 title: "Committing inside a procedure, and the three places it is refused"
 folder: /home/learner/lab/pc-commit
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-commit
   rm -f /home/learner/lab/pc-commit/commit.txt /home/learner/lab/pc-commit/blocked.txt /home/learner/lab/pc-commit/savepoint.txt /home/learner/lab/pc-commit/nested.txt
@@ -2632,7 +2630,6 @@ checks:
 id: p-pc-batch
 title: "What a commit per batch buys, and the other two engines"
 folder: /home/learner/lab/pc-batch
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/pc-batch
   rm -f /home/learner/lab/pc-batch/batch.txt /home/learner/lab/pc-batch/visible.txt /home/learner/lab/pc-batch/mysql.txt /home/learner/lab/pc-batch/sqlite.txt

@@ -827,7 +827,7 @@ question: "A tuple has t_xmin 755 and t_xmax 0. What does that say about the row
 options:
   - text: "Transaction 755 inserted it and nobody has deleted or locked it, and whether you can see it depends on whether 755 committed before your snapshot"
     correct: true
-    explain: "Those two fields are the whole visibility rule for the tuple. The tuple itself does not know whether 755 committed; a snapshot and the commit log answer that."
+    why: "Those two fields are the whole visibility rule for the tuple. The tuple itself does not know whether 755 committed; a snapshot and the commit log answer that."
   - text: "It is visible to everybody, because xmax is zero"
     why: "An xmax of zero only says nothing has deleted or locked it. If 755 is still running or rolled back, the row is not visible to you."
   - text: "It was inserted 755 transactions ago"
@@ -842,7 +842,7 @@ question: "A row's xmax is 770 and the row still comes back from a select. How i
 options:
   - text: "HEAP_XMAX_LOCK_ONLY is set, so transaction 770 only locked the row rather than deleting it"
     correct: true
-    explain: "A select for update writes its transaction id into xmax and sets the lock bits. A reader that looked only at xmax, without the mask, would treat a locked row as deleted."
+    why: "A select for update writes its transaction id into xmax and sets the lock bits. A reader that looked only at xmax, without the mask, would treat a locked row as deleted."
   - text: "Transaction 770 rolled back, so the delete did not happen"
     why: "That is also a reason a row with a non zero xmax is still visible, but the mask in this lesson's reading says HEAP_XMAX_EXCL_LOCK and HEAP_XMAX_LOCK_ONLY, which is a lock."
   - text: "The select is in a snapshot older than 770"
@@ -857,7 +857,7 @@ question: "Reading a freshly inserted and committed row with a plain select chan
 options:
   - text: "The select had to consult the commit log to decide visibility, and it wrote the answer into the tuple as HEAP_XMIN_COMMITTED so the next reader would not have to"
     correct: true
-    explain: "Those four bits are hint bits. They are facts about a transaction, cached in the tuple, set lazily by the first reader that needs them. That is why a select can dirty a page."
+    why: "Those four bits are hint bits. They are facts about a transaction, cached in the tuple, set lazily by the first reader that needs them. That is why a select can dirty a page."
   - text: "The select took a lock on the row and recorded it"
     why: "A plain select takes no row lock and writes nothing to xmax. The bit that changed is about xmin."
   - text: "The row was rewritten at a new offset"
@@ -872,7 +872,7 @@ question: "A table has ten integer columns. Inserting a row with one null makes 
 options:
   - text: "The null saves four bytes of data, and the bitmap needs two bytes, which pushes t_hoff from 24 to 32"
     correct: true
-    explain: "Ten bits do not fit in one byte, so the header becomes 23 plus 2 rounded up to 32. Up to eight columns the bitmap fits in the padding that was already there and costs nothing."
+    why: "Ten bits do not fit in one byte, so the header becomes 23 plus 2 rounded up to 32. Up to eight columns the bitmap fits in the padding that was already there and costs nothing."
   - text: "A null is stored as a four byte sentinel value"
     why: "A null occupies no space in the data at all. That is why the row with a null has four bytes less data."
   - text: "The bitmap is one byte per column"
@@ -887,7 +887,7 @@ question: "Which pair of flags marks a heap only tuple update?"
 options:
   - text: "HEAP_HOT_UPDATED on the old version and HEAP_ONLY_TUPLE on the new one, both in t_infomask2"
     correct: true
-    explain: "The old version's forward pointer leads to a tuple no index points at. The old index entry still finds the old slot, and the chain leads from there to the version you want, which is why no index entry had to be written."
+    why: "The old version's forward pointer leads to a tuple no index points at. The old index entry still finds the old slot, and the chain leads from there to the version you want, which is why no index entry had to be written."
   - text: "HEAP_UPDATED on both versions"
     why: "HEAP_UPDATED is in the first mask and is set on the new version of any update, heap only or not. It does not say whether an index entry was written."
   - text: "HEAP_KEYS_UPDATED on the old version and HEAP_UPDATED on the new one"
@@ -902,7 +902,7 @@ question: "What does t_hoff report?"
 options:
   - text: "Where the data starts within the tuple, which is the fixed fields plus the null bitmap, rounded up to an alignment boundary"
     correct: true
-    explain: "The fixed fields are 23 bytes. With no bitmap that rounds to 24; with a bitmap of two bytes it rounds to 32. Subtract it from lp_len and you have the size of the data."
+    why: "The fixed fields are 23 bytes. With no bitmap that rounds to 24; with a bitmap of two bytes it rounds to 32. Subtract it from lp_len and you have the size of the data."
   - text: "The offset of the tuple within the page"
     why: "That is lp_off in the line pointer. t_hoff is an offset inside the tuple, not inside the page."
   - text: "The number of bytes the header would take if the tuple had no nulls"
@@ -917,7 +917,7 @@ question: "A tuple's raw flags include both HEAP_XMIN_COMMITTED and HEAP_XMIN_IN
 options:
   - text: "The tuple is frozen: the two bits together are reserved to mean visible to every transaction, and the function reports HEAP_XMIN_FROZEN as a combined flag"
     correct: true
-    explain: "A transaction cannot have both committed and been invalid, so the pair is free to mean something else. A frozen tuple's xmin is never looked up again, which is what makes wraparound survivable."
+    why: "A transaction cannot have both committed and been invalid, so the pair is free to mean something else. A frozen tuple's xmin is never looked up again, which is what makes wraparound survivable."
   - text: "The page is corrupt"
     why: "It is the documented encoding of the frozen state, and vacuum freeze produces it deliberately."
   - text: "The tuple was inserted by a transaction that rolled back and the slot is reusable"
@@ -932,7 +932,7 @@ question: "Two transactions hold a share lock on the same row at the same time. 
 options:
   - text: "A multixact id, with HEAP_XMAX_IS_MULTI set, naming a list of transactions and their lock modes in pg_multixact"
     correct: true
-    explain: "The field is four bytes and cannot hold two transaction ids, so the server allocates a multixact and puts its id there. pg_get_multixact_members reads the list back."
+    why: "The field is four bytes and cannot hold two transaction ids, so the server allocates a multixact and puts its id there. pg_get_multixact_members reads the list back."
   - text: "The id of the second locker, overwriting the first"
     why: "That would lose the first lock. The multixact exists exactly so that both are recorded."
   - text: "Zero, because a share lock does not write xmax"
@@ -947,7 +947,7 @@ question: "Where do the other two engines keep what this server keeps in xmin an
 options:
   - text: "InnoDB keeps a transaction id and a rollback pointer as hidden columns of every record and the old versions in an undo log, and SQLite keeps nothing of the sort in the row at all"
     correct: true
-    explain: "There an update overwrites the record in place and writes the old version to the undo log, which the rollback pointer leads to, so there are no dead tuples in the page and a purge thread does the vacuum's job. SQLite's cell header is a list of serial types with no transaction information, and its concurrency control works on whole pages in the journal or the write ahead log."
+    why: "There an update overwrites the record in place and writes the old version to the undo log, which the rollback pointer leads to, so there are no dead tuples in the page and a purge thread does the vacuum's job. SQLite's cell header is a list of serial types with no transaction information, and its concurrency control works on whole pages in the journal or the write ahead log."
   - text: "Both keep two transaction ids in the row, as this server does"
     why: "SQLite's row header holds types and lengths only. InnoDB keeps one transaction id, not two, plus a pointer to the previous version."
   - text: "InnoDB keeps them in the secondary indexes and SQLite in its schema table"
@@ -986,7 +986,6 @@ InnoDB keeps the same information in two hidden columns and the old versions in 
 id: p-th-header
 title: "A tuple header of your own, read field by field"
 folder: /home/learner/lab/th-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/th-t1
   cd /home/learner/lab/th-t1
@@ -1114,7 +1113,6 @@ checks:
 id: p-th-flags
 title: "Every flag a row can carry"
 folder: /home/learner/lab/th-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/th-t2
   cd /home/learner/lab/th-t2
@@ -1294,7 +1292,6 @@ checks:
 id: p-th-engines
 title: "The other two engines and the bytes of a row"
 folder: /home/learner/lab/th-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/th-t3
   cd /home/learner/lab/th-t3

@@ -463,16 +463,12 @@ solution: |
 id: graph-what-it-stores
 question: "What does a commit-graph file hold?"
 options:
-  - id: a
-    text: "Commit metadata — names, root trees, parents, dates and generation numbers — copied out of the commit objects"
+  - text: "Commit metadata — names, root trees, parents, dates and generation numbers — copied out of the commit objects"
     correct: true
-  - id: b
-    text: "The commits themselves, so the pack they came from can be deleted"
-  - id: c
-    text: "A list of which files each commit changed, in full"
-  - id: d
-    text: "The reachability bitmaps that `git repack -b` would otherwise write"
-explanation: |
+  - text: "The commits themselves, so the pack they came from can be deleted"
+  - text: "A list of which files each commit changed, in full"
+  - text: "The reachability bitmaps that `git repack -b` would otherwise write"
+explain: |
   It is a cache of the fields a traversal needs, in fixed-width records that can be read without inflating anything, plus generation numbers that let a walk stop early. Every byte of it is derived from commits that are still in the object database, which is why deleting the file is always safe and `verify` can always check it against the objects.
 ```
 
@@ -480,16 +476,12 @@ explanation: |
 id: graph-bloom-answers
 question: "A Bloom filter in a commit-graph answers *does this commit change this path?* How should its answers be read?"
 options:
-  - id: a
-    text: "`definitely not` is trustworthy and skips the tree comparison; `maybe` means compare the trees to find out"
+  - text: "`definitely not` is trustworthy and skips the tree comparison; `maybe` means compare the trees to find out"
     correct: true
-  - id: b
-    text: "Both answers are exact, which is why the tree comparison can be skipped entirely"
-  - id: c
-    text: "`maybe` is trustworthy; `definitely not` needs confirmation against the trees"
-  - id: d
-    text: "The filter gives a probability, and Git compares trees when it is below a threshold"
-explanation: |
+  - text: "Both answers are exact, which is why the tree comparison can be skipped entirely"
+  - text: "`maybe` is trustworthy; `definitely not` needs confirmation against the trees"
+  - text: "The filter gives a probability, and Git compares trees when it is below a threshold"
+explain: |
   A Bloom filter can produce a false positive but never a false negative, so a *no* is final and a *yes* is a hint. That asymmetry is what makes it useful for path-limited history: the expensive work — diffing two trees — is only done for the commits the filter could not rule out, and the `false_positive` counter tells you how often it was consulted for nothing.
 ```
 
@@ -497,16 +489,12 @@ explanation: |
 id: graph-split-purpose
 question: "Why write a commit-graph with `--split`?"
 options:
-  - id: a
-    text: "So a new commit adds a small layer instead of rewriting the whole graph"
+  - text: "So a new commit adds a small layer instead of rewriting the whole graph"
     correct: true
-  - id: b
-    text: "So the graph can describe commits in more than one pack"
-  - id: c
-    text: "Because Bloom filters cannot be written into a single-file graph"
-  - id: d
-    text: "To keep each layer under the two-gigabyte file size limit"
-explanation: |
+  - text: "So the graph can describe commits in more than one pack"
+  - text: "Because Bloom filters cannot be written into a single-file graph"
+  - text: "To keep each layer under the two-gigabyte file size limit"
+explain: |
   An incremental write appends a layer holding just the new commits and lists it in `commit-graph-chain`, which is why `git maintenance` can refresh the graph of a huge repository cheaply. The trade is per-layer overhead and a chain to read, so Git merges layers as they accumulate, and `--split=replace` collapses the lot into one.
 ```
 
@@ -514,15 +502,11 @@ explanation: |
 id: graph-corrupt-consequences
 question: "`git commit-graph verify` exits 1 with chunk errors. What has been lost?"
 options:
-  - id: a
-    text: "Nothing — the graph is a cache; Git warns, falls back to the objects, and a rewrite repairs it"
+  - text: "Nothing — the graph is a cache; Git warns, falls back to the objects, and a rewrite repairs it"
     correct: true
-  - id: b
-    text: "The commits in the damaged region, which must be restored from a backup"
-  - id: c
-    text: "Nothing yet, but the next `git gc` will delete the commits the graph cannot describe"
-  - id: d
-    text: "The Bloom filters only; the commit records are checksummed separately"
-explanation: |
+  - text: "The commits in the damaged region, which must be restored from a backup"
+  - text: "Nothing yet, but the next `git gc` will delete the commits the graph cannot describe"
+  - text: "The Bloom filters only; the commit records are checksummed separately"
+explain: |
   The graph summarises commits that are still in the object database, so a damaged file costs the speed it was providing and nothing else. `git log` prints the error, ignores the file and walks the objects. Deleting the file and running `git commit-graph write --reachable` again rebuilds it from scratch.
 ```

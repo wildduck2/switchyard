@@ -1118,7 +1118,7 @@ question: What is a procedural language in PostgreSQL made of?
 options:
   - text: A call handler, optionally an inline handler and a validator, and a row naming them
     correct: true
-    explain: The row is in pg_language and the three are ordinary functions in a shared library. Nothing else about the language is known to the server.
+    why: The row is in pg_language and the three are ordinary functions in a shared library. Nothing else about the language is known to the server.
   - text: A parser and an executor registered with the server
     why: The server has no interface for either. Whatever parsing the language needs happens inside its handler.
   - text: A compiler that turns the body into SQL
@@ -1132,7 +1132,7 @@ question: What does the server hand a call handler?
 options:
   - text: The evaluated arguments and the oid of the function being called, and nothing else
     correct: true
-    explain: The body, the argument types, the return type and every flag come out of the pg_proc row, which the handler looks up through the system cache on every call.
+    why: The body, the argument types, the return type and every flag come out of the pg_proc row, which the handler looks up through the system cache on every call.
   - text: The text of the body and the arguments as strings
     why: The handler has to fetch the body itself. The arguments arrive as datums of their declared types, not as strings.
   - text: The SQL statement that called the function
@@ -1146,7 +1146,7 @@ question: What does the prosrc column of pg_proc hold?
 options:
   - text: Whatever the function's language will read, which is the body for a procedural language and the symbol name for a C function
     correct: true
-    explain: The column stores text and the language decides what it means. For a C function the library goes in probin and the symbol in prosrc.
+    why: The column stores text and the language decides what it means. For a C function the library goes in probin and the symbol in prosrc.
   - text: Always the source code of the function
     why: For a C function it is the name of a symbol, and the source is not in the database at all.
   - text: A compiled form of the body
@@ -1160,7 +1160,7 @@ question: What does a call handler owe the server?
 options:
   - text: A datum of the function's declared return type
     correct: true
-    explain: A language that works in text gets there by calling the return type's input function, which means the declared type has the last word on whether the answer is acceptable.
+    why: A language that works in text gets there by calling the return type's input function, which means the declared type has the last word on whether the answer is acceptable.
   - text: A string, which the server converts
     why: There is no conversion step after the handler. If a conversion is wanted, the handler does it.
   - text: A value of whatever type the language decided on
@@ -1174,7 +1174,7 @@ question: A function in your language is declared strict and is called with a nu
 options:
   - text: The handler is not called at all and the result is null
     correct: true
-    explain: Strictness is applied outside the language, before the handler runs. It is the one piece of null handling a language gets for free.
+    why: Strictness is applied outside the language, before the handler runs. It is the one piece of null handling a language gets for free.
   - text: The handler is called and told the argument is null
     why: That is what happens when the function is not strict. Then the handler decides what a null means, per argument.
   - text: The server raises an error
@@ -1188,7 +1188,7 @@ question: What does a validator have to check that the server does not check for
 options:
   - text: The access function for the validation, and the setting that says bodies are not being checked
     correct: true
-    explain: Both are one line each. A validator that ignores the setting keeps checking bodies during a restore, which is exactly when somebody turned the checking off on purpose.
+    why: Both are one line each. A validator that ignores the setting keeps checking bodies during a restore, which is exactly when somebody turned the checking off on purpose.
   - text: That the function's return type is supported
     why: Worth checking, but the server does not expect it and nothing breaks if the handler checks at call time instead.
   - text: That the library is installed
@@ -1202,7 +1202,7 @@ question: What does an inline handler get, and what happens to a language withou
 options:
   - text: The text of the block and a flag saying whether a transaction is already open, and a language without one cannot be used in a DO block
     correct: true
-    explain: There is no function and no arguments, so there is no pg_proc row to look up. The flag is how a language that offers a commit knows it may not.
+    why: There is no function and no arguments, so there is no pg_proc row to look up. The flag is how a language that offers a commit knows it may not.
   - text: The text of the block and the arguments of the DO statement
     why: A DO statement has no arguments. The block is the whole of the input.
   - text: A pg_proc row for an anonymous function
@@ -1216,7 +1216,7 @@ question: What does the trusted keyword on CREATE LANGUAGE mean?
 options:
   - text: That a role which is not a superuser may create functions in the language, which is a claim the server takes on trust and never checks
     correct: true
-    explain: The registering superuser is promising the language cannot do anything the role could not do already. A language that can read a file is untrusted whatever the row says.
+    why: The registering superuser is promising the language cannot do anything the role could not do already. A language that can read a file is untrusted whatever the row says.
   - text: That the server has verified the handler is safe
     why: There is nothing for the server to verify. It cannot tell what a shared library will do.
   - text: That the language's functions run with the privileges of the language's owner
@@ -1230,7 +1230,7 @@ question: What does MySQL do with the LANGUAGE clause of CREATE FUNCTION?
 options:
   - text: It stores the name as text and only finds out whether anything can run it when the function is called
     correct: true
-    explain: A function can be created in a language that does not exist anywhere, and the failure arrives at the first call as a message about a missing component.
+    why: A function can be created in a language that does not exist anywhere, and the failure arrives at the first call as a message about a missing component.
   - text: It resolves the name against a catalogue of languages, as Postgres does
     why: There is no such catalogue. The name is a column of the routine's own row.
   - text: It accepts only SQL and refuses everything else
@@ -1243,7 +1243,6 @@ options:
 id: p-lang-module
 title: "A language of your own"
 folder: /home/learner/lab/lh-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lh-t1
   cd /home/learner/lab/lh-t1
@@ -1650,7 +1649,6 @@ checks:
 id: p-lang-values
 title: "Nulls, types, the validator and a block"
 folder: /home/learner/lab/lh-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lh-t2
   cd /home/learner/lab/lh-t2
@@ -2038,7 +2036,6 @@ checks:
 id: p-lang-trusted
 title: "Trust, dependencies and the other engines"
 folder: /home/learner/lab/lh-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/lh-t3
   cd /home/learner/lab/lh-t3

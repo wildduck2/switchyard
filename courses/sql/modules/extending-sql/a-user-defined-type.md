@@ -1347,7 +1347,7 @@ question: Which part of a base type has to be written in C, and which parts do n
 options:
   - text: the input and output functions, because the input function takes a C string, and everything else is a catalog row
     correct: true
-    explain: The create type statement, the array type, the casts, the domains and the composites that hold it are all rows, and a composite or an enum or a domain needs no C at all.
+    why: The create type statement, the array type, the casts, the domains and the composites that hold it are all rows, and a composite or an enum or a domain needs no C at all.
   - text: all of it, because a base type is machine code
     why: Only the two conversion functions are compiled, and the rest of this lesson is statements.
   - text: the comparison function, because an index needs it
@@ -1361,7 +1361,7 @@ question: A shell type is created, then four functions naming it, then the type 
 options:
   - text: because each function names the type in its signature and the type names two of the functions, so one of them has to exist incompletely first
     correct: true
-    explain: The notice on each create function statement is the server saying it accepted a signature naming a type that cannot be used yet.
+    why: The notice on each create function statement is the server saying it accepted a signature naming a type that cannot be used yet.
   - text: because the server needs to reserve the name before the functions can use it
     why: Nothing in the server reserves names, and a shell that is never completed is only an error waiting to happen.
   - text: because the four functions have to be created in one transaction with the type
@@ -1375,7 +1375,7 @@ question: The create statement says the internal length is twelve. What happens 
 options:
   - text: nothing the server can catch, because it has no way to know what the C structure is, so it would read the wrong number of bytes
     correct: true
-    explain: The length and the alignment and the storage are a promise about the C, and the only thing checking the promise is you.
+    why: The length and the alignment and the storage are a promise about the C, and the only thing checking the promise is you.
   - text: the create statement is refused, because the server compares it with the input function's return type
     why: The return type is a pointer to the type and carries no size, which is why the number has to be given at all.
   - text: the first value stored is truncated with a warning
@@ -1389,7 +1389,7 @@ question: A library readable by everybody under a home directory is refused with
 options:
   - text: because the server reads it as the account the server runs as, and that account cannot traverse a home directory on this machine
     correct: true
-    explain: The directory above the file is not the problem; the home directory two levels up is mode 750 and the server is neither its owner nor in its group.
+    why: The directory above the file is not the problem; the home directory two levels up is mode 750 and the server is neither its owner nor in its group.
   - text: because the server refuses any library outside its own install directory
     why: The library in this lesson was loaded from the temporary filesystem by absolute path and worked.
   - text: because a library has to be owned by the postgres account
@@ -1403,7 +1403,7 @@ question: What does the magic block do, and what happens to a library without on
 options:
   - text: it is a function returning the version and compile time choices the library was built with, compared against the server's own, and a library without it is refused by the create function statement
     correct: true
-    explain: The hint on the refusal names the macro, and the failure it prevents is a crash rather than an error.
+    why: The hint on the refusal names the macro, and the failure it prevents is a crash rather than an error.
   - text: it registers the library's functions with the server so they can be found
     why: The symbols are found by name through the dynamic linker, which is why a wrong symbol name gives a different refusal.
   - text: it is only needed for a library that defines a type
@@ -1417,7 +1417,7 @@ question: The receive and send pair is optional. What does having it buy, and wh
 options:
   - text: it buys the binary mode of the protocol and of the copy command, and the two functions are themselves the whole definition of the binary form
     correct: true
-    explain: The protocol says nothing about what the bytes mean, so writing with one server and reading with another works exactly as long as both use the same pair.
+    why: The protocol says nothing about what the bytes mean, so writing with one server and reading with another works exactly as long as both use the same pair.
   - text: it buys a smaller on disk representation
     why: The stored form is the twelve bytes either way; these two only concern what goes over the wire.
   - text: it is required before a column of the type can be indexed
@@ -1431,7 +1431,7 @@ question: Two types have the same twelve bytes, the same alignment and the same 
 options:
   - text: no, because a type's identity is its row in the catalog, so there is no cast between them and a function over one does not accept the other
     correct: true
-    explain: That is what makes a type you define impossible to confuse with anything, and it is also why every operator and cast has to be written for it by name.
+    why: That is what makes a type you define impossible to confuse with anything, and it is also why every operator and cast has to be written for it by name.
   - text: yes, because the server compares representations when resolving a function
     why: Resolution is a search for a row naming the type, and no such row exists for the other one.
   - text: yes for storage but not for function resolution
@@ -1445,7 +1445,7 @@ question: A new base type stores and prints and round trips. What are the six th
 options:
   - text: ordering, the maximum, distinct, grouping, equality and an index, and all six need an operator the type does not have yet
     correct: true
-    explain: The comparison function is already in the library, and a function is not an operator and an operator is not an operator class.
+    why: The comparison function is already in the library, and a function is not an operator and an operator is not an operator class.
   - text: inserting, updating, deleting, copying, casting and indexing, because the type has no default
     why: All of the first four worked in this lesson, and a default has nothing to do with any of them.
   - text: the array form, the json form, the text copy and three of the aggregates
@@ -1459,7 +1459,7 @@ question: All three engines put version 10.0.1 before 2.0.0 when the column is t
 options:
   - text: nothing yet, because an order needs an operator class, which the two lessons after this one are about
     correct: true
-    explain: The type makes the question answerable by giving the three numbers a representation of their own; it does not answer it.
+    why: The type makes the question answerable by giving the three numbers a representation of their own; it does not answer it.
   - text: the ordering becomes correct, because the type stores three integers
     why: An ordering over the type was refused outright in this lesson, so there is no ordering to be correct yet.
   - text: the ordering becomes correct only in the binary copy format
@@ -1472,7 +1472,6 @@ options:
 id: p-sv-build
 title: "The source, the library and four refusals"
 folder: /home/learner/lab/udt-1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udt-1
   rm -f /home/learner/lab/udt-1/build.txt /home/learner/lab/udt-1/refusals.txt /home/learner/lab/udt-1/type.txt /home/learner/lab/udt-1/values.txt
@@ -1751,7 +1750,6 @@ checks:
 id: p-sv-table
 title: "A column of it, in text and in binary"
 folder: /home/learner/lab/udt-2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udt-2
   rm -f /home/learner/lab/udt-2/table.txt /home/learner/lab/udt-2/binary.txt /home/learner/lab/udt-2/works.txt /home/learner/lab/udt-2/refused.txt
@@ -2014,7 +2012,6 @@ checks:
 id: p-sv-around
 title: "A cast, a domain, two libraries and the other engines"
 folder: /home/learner/lab/udt-3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/udt-3
   rm -f /home/learner/lab/udt-3/around.txt /home/learner/lab/udt-3/alter.txt /home/learner/lab/udt-3/libdir.txt /home/learner/lab/udt-3/engines.txt

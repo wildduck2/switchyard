@@ -528,62 +528,46 @@ solution: |
 id: vendor-archive-not-clone
 question: "Why import a vendored dependency with `git archive` rather than `git clone`?"
 options:
-  - id: a
-    text: "It is faster."
-  - id: b
-    text: "A clone brings a `.git` directory into the project, which Git will not track and tools will trip over; an archive brings only the files at one commit."
+  - text: "It is faster."
+  - text: "A clone brings a `.git` directory into the project, which Git will not track and tools will trip over; an archive brings only the files at one commit."
     correct: true
-  - id: c
-    text: "`git clone` cannot read a bare repository."
-  - id: d
-    text: "An archive keeps the dependency's history, which a clone discards."
-explanation: "A nested `.git` directory is the worst of both worlds: not a submodule, not tracked, and no record of what it was. `git archive <commit>` produces exactly the files, which is what vendoring means."
+  - text: "`git clone` cannot read a bare repository."
+  - text: "An archive keeps the dependency's history, which a clone discards."
+explain: "A nested `.git` directory is the worst of both worlds: not a submodule, not tracked, and no record of what it was. `git archive <commit>` produces exactly the files, which is what vendoring means."
 ```
 
 ```quiz
 id: vendor-the-failure
 question: "A vendored directory holds a local fix. The dependency is re-imported over it. What does Git report?"
 options:
-  - id: a
-    text: "A merge conflict in the changed file."
-  - id: b
-    text: "One modified file, with no indication that a local change was removed — the diff shows the removal and the addition together."
+  - text: "A merge conflict in the changed file."
+  - text: "One modified file, with no indication that a local change was removed — the diff shows the removal and the addition together."
     correct: true
-  - id: c
-    text: "Nothing; the local change is preserved."
-  - id: d
-    text: "It refuses the overwrite until the local change is stashed."
-explanation: "A re-import is a copy. Git sees a file whose content changed, exactly as if you had edited it, and the fact that the edit removed your fix is visible only if you read the diff. This is the one failure mode vendoring has, and it is why local changes are kept as patches."
+  - text: "Nothing; the local change is preserved."
+  - text: "It refuses the overwrite until the local change is stashed."
+explain: "A re-import is a copy. Git sees a file whose content changed, exactly as if you had edited it, and the fact that the edit removed your fix is visible only if you read the diff. This is the one failure mode vendoring has, and it is why local changes are kept as patches."
 ```
 
 ```quiz
 id: vendor-3way
 question: "A saved patch no longer applies after a re-import. What does `git apply --3way` do?"
 options:
-  - id: a
-    text: "Applies it with fuzz, ignoring context mismatches."
-  - id: b
-    text: "Falls back to a three-way merge using the blob the patch names as the base, producing a normal conflict if both sides changed the same place."
+  - text: "Applies it with fuzz, ignoring context mismatches."
+  - text: "Falls back to a three-way merge using the blob the patch names as the base, producing a normal conflict if both sides changed the same place."
     correct: true
-  - id: c
-    text: "Applies the patch to the index only."
-  - id: d
-    text: "Rejects the patch and writes a `.rej` file."
-explanation: "The patch header names the blob it was written against. If that blob is in the repository, `--3way` can merge instead of matching context, which turns an outright failure into a conflict you can resolve. It needs the working tree to match the index, so commit the re-import first."
+  - text: "Applies the patch to the index only."
+  - text: "Rejects the patch and writes a `.rej` file."
+explain: "The patch header names the blob it was written against. If that blob is in the repository, `--3way` can merge instead of matching context, which turns an outright failure into a conflict you can resolve. It needs the working tree to match the index, so commit the re-import first."
 ```
 
 ```quiz
 id: vendor-choose
 question: "A small library is vendored, patched locally, and updated about once a year. Which layout fits?"
 options:
-  - id: a
-    text: "A submodule, so the patch can be a commit in the dependency."
-  - id: b
-    text: "A vendored copy with a manifest and the patches kept in the project."
+  - text: "A submodule, so the patch can be a commit in the dependency."
+  - text: "A vendored copy with a manifest and the patches kept in the project."
     correct: true
-  - id: c
-    text: "A subtree with full history."
-  - id: d
-    text: "An external tool, to automate the manifest."
-explanation: "At one update a year the re-import loop costs almost nothing, and nobody cloning the project needs to know anything. The manifest and the patch directory are what make it maintainable; without them the directory becomes untouchable."
+  - text: "A subtree with full history."
+  - text: "An external tool, to automate the manifest."
+explain: "At one update a year the re-import loop costs almost nothing, and nobody cloning the project needs to know anything. The manifest and the patch directory are what make it maintainable; without them the directory becomes untouchable."
 ```

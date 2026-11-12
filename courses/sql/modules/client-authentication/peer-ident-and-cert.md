@@ -778,7 +778,6 @@ checks:
     run: cd /home/learner/lab/pi-lab/peer && test -s ident.txt && cat ident.txt
     expect: |
       local peer
-timeout: 300
 solution: |
   cd /home/learner/lab/pi-lab/peer
   rm -f who.txt detail.txt host.txt ident.txt
@@ -839,7 +838,6 @@ checks:
     run: cd /home/learner/lab/pi-lab/cert && test -s wrong.txt && cat wrong.txt
     expect: |
       FATAL:  certificate authentication failed for user "c1"
-timeout: 300
 solution: |
   cd /home/learner/lab/pi-lab/cert
   rm -f names.txt who.txt nocert.txt wrong.txt
@@ -907,7 +905,6 @@ checks:
     expect: |
       0
       Error: unable to open database "s.db": unable to open database file
-timeout: 300
 solution: |
   cd /home/learner/lab/pi-lab/other
   rm -f start.txt mysql.txt denied.txt sqlite.txt s.db

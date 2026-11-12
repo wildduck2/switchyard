@@ -718,7 +718,7 @@ question: "A 10000 byte value is on its way into a text column with the default 
 options:
   - text: "It compresses it first, and moves it out of line only if the tuple still does not fit"
     correct: true
-    explain: "Ten thousand identical characters compress to 125 bytes, which fits in the row with room to spare, so nothing is moved out of line and the TOAST table stays empty. The same length of incompressible text goes out of line, because after compression it is still 12800 bytes."
+    why: "Ten thousand identical characters compress to 125 bytes, which fits in the row with room to spare, so nothing is moved out of line and the TOAST table stays empty. The same length of incompressible text goes out of line, because after compression it is still 12800 bytes."
   - text: "It moves it out of line, because anything over about two kilobytes is toasted"
     why: "Size alone does not decide. The question is whether the tuple fits in 2032 bytes after compression, which a very compressible value of any length does."
   - text: "It moves it out of line and compresses the chunks"
@@ -733,7 +733,7 @@ question: "What does the 2032 byte threshold apply to?"
 options:
   - text: "The whole tuple, header and all other columns included"
     correct: true
-    explain: "That is why a 2000 byte value stays in the row and a 2100 byte value does not: the first makes a tuple of exactly 2032 bytes, the second would make one of 2132. The server keeps compressing and moving values out of line, largest first, until the tuple is at or under 2032."
+    why: "That is why a 2000 byte value stays in the row and a 2100 byte value does not: the first makes a tuple of exactly 2032 bytes, the second would make one of 2132. The server keeps compressing and moving values out of line, largest first, until the tuple is at or under 2032."
   - text: "The value being stored, before its length header is counted"
     why: "A row with two large columns shows the difference. Either value alone might fit; the tuple holding both does not, and the server deals with the larger one first."
   - text: "Each chunk in the TOAST table"
@@ -748,7 +748,7 @@ question: "What does a toasted value leave behind in the row?"
 options:
   - text: "Eighteen bytes: a tag, the raw size, the stored size, the value id and the oid of the TOAST table"
     correct: true
-    explain: "The value id is the chunk_id of the rows in the TOAST table and the relation oid says which table to look in, so those two numbers plus the index are everything detoasting needs. The tuple also gains the HEAP_HASEXTERNAL bit in its info mask."
+    why: "The value id is the chunk_id of the rows in the TOAST table and the relation oid says which table to look in, so those two numbers plus the index are everything detoasting needs. The tuple also gains the HEAP_HASEXTERNAL bit in its info mask."
   - text: "A four byte oid pointing at a row of the TOAST table"
     why: "An oid alone would not say which relation to read, how long the value is, or whether it was compressed. All four numbers are in the pointer."
   - text: "The first 768 bytes of the value and a twenty byte pointer"
@@ -763,7 +763,7 @@ question: "What does a TOAST table look like?"
 options:
   - text: "A heap with chunk_id, chunk_seq and chunk_data, and a unique index on the first two"
     correct: true
-    explain: "Those three columns are the same in every database. chunk_id identifies one toasted value, chunk_seq numbers its pieces from zero, and chunk_data is the piece as bytea. The index is how a chunk is found from the pointer, and it is why reading a toasted column is an extra index scan the plan does not mention."
+    why: "Those three columns are the same in every database. chunk_id identifies one toasted value, chunk_seq numbers its pieces from zero, and chunk_data is the piece as bytea. The index is how a chunk is found from the pointer, and it is why reading a toasted column is an extra index scan the plan does not mention."
   - text: "A table with one row per toasted value, holding the whole value as bytea"
     why: "A row of a TOAST table is a chunk of at most 1996 bytes, so a 12800 byte value is seven rows."
   - text: "An index with no heap, since the chunks are stored in the index itself"
@@ -778,7 +778,7 @@ question: "Why does set storage external make a substring of a large value cheap
 options:
   - text: "An uncompressed out of line value can be sliced, so a prefix or a range fetches only the chunks it falls in"
     correct: true
-    explain: "The measurement in this lesson is one chunk fetched for the first ten characters against seven for the whole value. A compressed value has to be decompressed from the beginning, so a slice out of the middle of one costs every chunk up to it."
+    why: "The measurement in this lesson is one chunk fetched for the first ten characters against seven for the whole value. A compressed value has to be decompressed from the beginning, so a slice out of the middle of one costs every chunk up to it."
   - text: "It keeps the value in the row, so there is nothing to fetch"
     why: "external is the opposite: it turns compression off, which makes a value more likely to go out of line, not less."
   - text: "It makes the TOAST table smaller, so the index is shallower"
@@ -793,7 +793,7 @@ question: "A column has storage main and you insert a value that will not compre
 options:
   - text: "It goes out of line, because main is a preference rather than a guarantee"
     correct: true
-    explain: "main means compress and try hard to keep the value in the row even so. When compression is not enough to get the tuple under the threshold, the value is moved out of line like any other. In this lesson the 4000 byte compressible value stayed in the row at 56 bytes and the 12800 byte incompressible one went to seven chunks."
+    why: "main means compress and try hard to keep the value in the row even so. When compression is not enough to get the tuple under the threshold, the value is moved out of line like any other. In this lesson the 4000 byte compressible value stayed in the row at 56 bytes and the 12800 byte incompressible one went to seven chunks."
   - text: "The insert is refused, since main forbids moving the value out of line"
     why: "That is plain, and the refusal is a row is too big error. main never refuses."
   - text: "It is stored in the row uncompressed, and the tuple is allowed to exceed the threshold"
@@ -808,7 +808,7 @@ question: "A text column has storage plain. You insert a 20000 byte value. What 
 options:
   - text: "The insert is refused with a row is too big error naming 8160 as the maximum"
     correct: true
-    explain: "plain means never compress and never move out of line, so the value has nowhere to go and the tuple would have to be 20032 bytes. The 8160 in the message is the page less its header and one line pointer."
+    why: "plain means never compress and never move out of line, so the value has nowhere to go and the tuple would have to be 20032 bytes. The 8160 in the message is the page less its header and one line pointer."
   - text: "The value is truncated to what fits and a warning is printed"
     why: "Nothing in this server silently truncates a value. The statement fails and the transaction is left to be rolled back."
   - text: "The setting is ignored for a value this large and the value is toasted anyway"
@@ -823,7 +823,7 @@ question: "Which size function counts the TOAST table?"
 options:
   - text: "pg_table_size and pg_total_relation_size, but not pg_relation_size"
     correct: true
-    explain: "pg_relation_size is the main fork of the heap and nothing else, 8192 bytes for the table in this lesson. pg_table_size adds the forks, the TOAST table and its index. pg_total_relation_size adds the indexes on the table itself, reaching 81920."
+    why: "pg_relation_size is the main fork of the heap and nothing else, 8192 bytes for the table in this lesson. pg_table_size adds the forks, the TOAST table and its index. pg_total_relation_size adds the indexes on the table itself, reaching 81920."
   - text: "All three, since the TOAST table belongs to the table"
     why: "pg_relation_size takes a fork name and defaults to the main fork of the relation you named. It knows nothing about the TOAST table."
   - text: "Only pg_total_relation_size"
@@ -838,7 +838,7 @@ question: "Where do the other two engines put a value that will not fit in a pag
 options:
   - text: "InnoDB uses overflow pages in the same tablespace, and SQLite chains overflow pages in the same file"
     correct: true
-    explain: "Neither gives you a table of chunks to read. In InnoDB the row format decides how much stays inline, 768 bytes per column in compact and nothing in dynamic. In SQLite the leaf keeps the first part of the payload and each overflow page holds the page size less four bytes of pointer to the next one."
+    why: "Neither gives you a table of chunks to read. In InnoDB the row format decides how much stays inline, 768 bytes per column in compact and nothing in dynamic. In SQLite the leaf keeps the first part of the payload and each overflow page holds the page size less four bytes of pointer to the next one."
   - text: "Both use a separate table of chunks, as this server does"
     why: "Only this server does. It is the one design of the three you can query, index and vacuum directly."
   - text: "InnoDB refuses the value and SQLite stores it in a second file"
@@ -877,7 +877,6 @@ InnoDB uses overflow pages in the same tablespace and keeps a 768 byte prefix in
 id: p-to-chunks
 title: "A toasted value of your own, read chunk by chunk"
 folder: /home/learner/lab/to-t1
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/to-t1
   cd /home/learner/lab/to-t1
@@ -1047,7 +1046,6 @@ checks:
 id: p-to-strategies
 title: "Every storage strategy and what it costs"
 folder: /home/learner/lab/to-t2
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/to-t2
   cd /home/learner/lab/to-t2
@@ -1204,7 +1202,6 @@ checks:
 id: p-to-engines
 title: "The same value in the other two engines"
 folder: /home/learner/lab/to-t3
-timeout: 300
 setup: |
   mkdir -p /home/learner/lab/to-t3
   cd /home/learner/lab/to-t3
