@@ -1,9 +1,9 @@
 id: linux-and-networking
 title: Linux
 icon: linux
-# a draft while its modules are written, shown in `bun run dev` only. The design it
+# every module and exam is done, and every task passed on the sandbox runner. The design it
 # answers to is docs/superpowers/specs/2026-10-27-linux-course-design.md
-status: draft
+status: published
 order: 6
 tagline: The shell, the system and the network.
 level: Beginner to advanced
