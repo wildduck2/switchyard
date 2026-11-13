@@ -1,0 +1,426 @@
+id: streams-exam
+title: "[[streams]] exam: Streams"
+intro: |
+  The practical part asks you to produce entries with idempotent retries, read a time window of a stream, and follow a stream from a saved position.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-what
+    question: 'What is a stream?'
+    options:
+      - 'A list with expiry'
+      - text: 'An append-only log of entries, each with an ID and field-value pairs'
+        correct: true
+      - 'A pub/sub channel'
+      - 'A sorted set of strings'
+    explain: 'Entries are appended and eventually trimmed, never edited.'
+
+  - id: e-id-parts
+    question: 'What are the two parts of an entry ID?'
+    options:
+      - 'Producer and sequence'
+      - text: 'Milliseconds since 1970 and a sequence within that millisecond'
+        correct: true
+      - 'Node and offset'
+      - 'Hash and length'
+    explain: 'For example 1767225600000-0.'
+
+  - id: e-star
+    question: 'What does `*` mean as the ID in XADD?'
+    options:
+      - 'All entries'
+      - text: 'Let the server generate the ID'
+        correct: true
+      - 'The last ID'
+      - 'Any ID'
+    explain: 'Quote it in the shell.'
+
+  - id: e-grow
+    question: 'XADD s 5-0 ... is sent after the stream''s last ID 6-0. What happens?'
+    options:
+      - 'It is inserted in order'
+      - text: 'It is refused: IDs must be greater than the last'
+        correct: true
+      - 'The ID is rewritten to 6-1'
+      - 'It replaces 6-0'
+    explain: 'IDs only grow.'
+
+  - id: e-ms-star
+    question: 'What does the ID `7-*` do in XADD?'
+    options:
+      - 'Adds 7 entries'
+      - text: 'Fixes the milliseconds at 7 and lets the server choose the sequence'
+        correct: true
+      - 'Reads entries from 7'
+      - 'Is invalid'
+    explain: 'Added in 7.0.'
+
+  - id: e-clock
+    question: 'The server''s clock goes backwards. What happens to new IDs?'
+    options:
+      - 'They go backwards too'
+      - text: 'The server keeps the last millisecond and raises the sequence, so IDs still grow'
+        correct: true
+      - 'XADD fails'
+      - 'The stream is reset'
+    explain: 'The ID order is preserved.'
+
+  - id: e-nomkstream
+    question: 'What does NOMKSTREAM do?'
+    options:
+      - 'Skips the ID'
+      - text: 'Refuses to create a stream that does not exist, returning nil'
+        correct: true
+      - 'Makes the stream read-only'
+      - 'Turns off trimming'
+    explain: 'A producer cannot recreate a deleted stream.'
+
+  - id: e-xlen
+    question: 'What does XLEN cost?'
+    options:
+      - text: 'O(1)'
+        correct: true
+      - 'O(N)'
+      - 'O(log N)'
+      - 'It scans the radix tree'
+    explain: 'The stream keeps its length.'
+
+  - id: e-idmp-why
+    question: 'Why use IDMP on XADD?'
+    options:
+      - 'To encrypt entries'
+      - text: 'So a producer''s retry after a lost reply does not write the entry twice'
+        correct: true
+      - 'To speed up writes'
+      - 'To trim the stream'
+    explain: 'Added in 8.6.'
+
+  - id: e-idmp-reply
+    question: 'A retry carries the same IDMP tag as an entry already written. What does XADD return?'
+    options:
+      - 'An error'
+      - text: 'The ID of the entry already written'
+        correct: true
+      - 'A new ID'
+      - 'nil'
+    explain: 'Nothing is added.'
+
+  - id: e-idmpauto
+    question: 'How does IDMPAUTO identify a message?'
+    options:
+      - 'By the producer''s IP'
+      - text: 'By a value the server derives from the entry''s content'
+        correct: true
+      - 'By the ID'
+      - 'By a random number'
+    explain: 'IDMP takes the message ID from the producer.'
+
+  - id: e-idmp-duration
+    question: 'A retry arrives after IDMP-DURATION has passed. What happens?'
+    options:
+      - 'It is still caught'
+      - text: 'It is treated as new and written'
+        correct: true
+      - 'It fails'
+      - 'It is queued'
+    explain: 'Set the duration longer than the producer''s retry window.'
+
+  - id: e-xcfgset
+    question: 'What does XCFGSET configure?'
+    options:
+      - 'Trimming'
+      - text: 'The idempotency window: how long and how many tags a stream remembers'
+        correct: true
+      - 'Consumer groups'
+      - 'Node sizes'
+    explain: 'IDMP-DURATION and IDMP-MAXSIZE.'
+
+  - id: e-xidmprecord
+    question: 'Who calls XIDMPRECORD?'
+    options:
+      - 'Applications, after every XADD'
+      - text: 'The server itself, to replicate and rewrite idempotency tags'
+        correct: true
+      - 'Consumer groups'
+      - 'Nobody; it is removed'
+    explain: 'It is an internal command.'
+
+  - id: e-range-ends
+    question: 'What do `-` and `+` mean in XRANGE?'
+    options:
+      - 'Delete and add'
+      - text: 'The smallest and largest possible IDs'
+        correct: true
+      - 'The first and last consumer'
+      - 'Exclusive bounds'
+    explain: 'XRANGE s - + covers the whole stream.'
+
+  - id: e-incomplete
+    question: 'What does an XRANGE end of `1767225607000`, with no sequence, cover?'
+    options:
+      - 'Only 1767225607000-0'
+      - text: 'Every entry in that millisecond'
+        correct: true
+      - 'Nothing'
+      - 'The 1767225607000th entry'
+    explain: 'An incomplete end is the millisecond''s highest sequence.'
+
+  - id: e-exclusive
+    question: 'How do you page past an entry already read?'
+    options:
+      - 'Start at its ID'
+      - text: 'Start at ( followed by its ID'
+        correct: true
+      - 'Add 1 to the milliseconds'
+      - 'Use XREAD only'
+    explain: 'A ( makes the start exclusive.'
+
+  - id: e-xrevrange-order
+    question: 'In XREVRANGE, which ID comes first?'
+    options:
+      - 'The start'
+      - text: 'The end, the higher ID'
+        correct: true
+      - 'Either'
+      - 'Only COUNT'
+    explain: 'XREVRANGE s + - COUNT 1 reads the newest.'
+
+  - id: e-xread-meaning
+    question: 'What does XREAD STREAMS s 5-0 return?'
+    options:
+      - 'Entries from 5-0 on'
+      - text: 'Entries with IDs greater than 5-0'
+        correct: true
+      - 'The entry 5-0'
+      - 'Five entries'
+    explain: 'The ID is the last one already seen.'
+
+  - id: e-dollar
+    question: 'What does `$` mean in XREAD?'
+    options:
+      - 'The first entry'
+      - text: 'The last ID at the time of the call, so only later entries are returned'
+        correct: true
+      - 'Every entry'
+      - 'The newest entry itself'
+    explain: 'Use it only for the first call.'
+
+  - id: e-plus
+    question: 'What does `+` as the ID in XREAD return?'
+    options:
+      - 'Nothing'
+      - text: 'Each stream''s last entry'
+        correct: true
+      - 'Entries after the last'
+      - 'All entries'
+    explain: 'Added in 7.4.'
+
+  - id: e-fanout
+    question: 'Three clients wait in XREAD BLOCK on one stream, and an entry arrives. Who gets it?'
+    options:
+      - 'The longest waiter'
+      - text: 'All three'
+        correct: true
+      - 'None until acknowledged'
+      - 'One at random'
+    explain: 'Streams fan out to every reader.'
+
+  - id: e-dollar-again
+    question: 'Why not pass `$` on every XREAD call in a loop?'
+    options:
+      - 'It is slow'
+      - text: 'Entries added between two calls would be missed'
+        correct: true
+      - '$ is invalid after the first call'
+      - 'It blocks for ever'
+    explain: 'Pass the last ID received.'
+
+  - id: e-maxcount
+    question: 'What does MAXCOUNT cap in XREAD?'
+    options:
+      - 'Entries per stream'
+      - text: 'Entries in the whole reply, across all streams'
+        correct: true
+      - 'The number of streams'
+      - 'The block time'
+    explain: 'Added in 8.10; COUNT caps each stream.'
+
+  - id: e-maxcount-count
+    question: 'XREAD COUNT 5 MAXCOUNT 3 ... returns what?'
+    options:
+      - 'Three entries'
+      - text: 'An error: MAXCOUNT must be at least COUNT'
+        correct: true
+      - 'Five entries'
+      - 'Nothing'
+    explain: 'The server refuses the pair.'
+
+  - id: e-groups-vs-xread
+    question: 'Workers should share a stream''s entries, each handled once, with acknowledgements. What fits?'
+    options:
+      - 'XREAD with $'
+      - text: 'A consumer group'
+        correct: true
+      - 'XRANGE'
+      - 'BLPOP'
+    explain: 'XREAD gives every reader every entry.'
+
+  - id: e-internals
+    question: 'How is a stream stored?'
+    options:
+      - 'As a list'
+      - text: 'As a radix tree of listpack nodes, keyed by ID'
+        correct: true
+      - 'As a sorted set'
+      - 'As a hash'
+    explain: 'Each node holds many entries.'
+
+  - id: e-shape
+    question: 'Why do entries with the same fields cost less?'
+    options:
+      - 'They are compressed'
+      - text: 'Each node stores the field names once and matching entries store only values'
+        correct: true
+      - 'They share IDs'
+      - 'They do not'
+    explain: 'Keep entries the same shape.'
+
+  - id: e-cmd-xadd
+    kind: command
+    question: 'Append an entry with `temp` = `21` to `sensor:1`, with a generated ID.'
+    accept:
+      - redis-cli XADD sensor:1 '*' temp 21
+    pattern: '^(redis-cli )?(?i:xadd) sensor:1 (''\*''|"\*"|\\\*|\*) temp 21$'
+    explain: 'Quote the * in the shell.'
+
+  - id: e-cmd-xlen
+    kind: command
+    question: 'Count the entries of `sensor:1`.'
+    accept:
+      - redis-cli XLEN sensor:1
+    pattern: '^(redis-cli )?(?i:xlen) sensor:1$'
+    explain: 'O(1).'
+
+  - id: e-cmd-xrange
+    kind: command
+    question: 'Read the first 10 entries of `sensor:1`.'
+    accept:
+      - redis-cli XRANGE sensor:1 - + COUNT 10
+    pattern: '^(redis-cli )?(?i:xrange) sensor:1 - \+ (?i:count) 10$'
+    explain: 'From the smallest ID.'
+
+  - id: e-cmd-latest
+    kind: command
+    question: 'Read the newest entry of `sensor:1`.'
+    accept:
+      - redis-cli XREVRANGE sensor:1 + - COUNT 1
+    pattern: '^(redis-cli )?(?i:xrevrange) sensor:1 \+ - (?i:count) 1$'
+    explain: 'End first in XREVRANGE.'
+
+  - id: e-cmd-xread
+    kind: command
+    question: 'Read the entries of `sensor:1` after the ID `100-0`.'
+    accept:
+      - redis-cli XREAD STREAMS sensor:1 100-0
+    pattern: '^(redis-cli )?(?i:xread)( (?i:count) [0-9]+)? (?i:streams) sensor:1 100-0$'
+    explain: 'STREAMS, then keys, then IDs.'
+
+  - id: e-cmd-block
+    kind: command
+    question: 'Wait up to 2000 ms for new entries on `sensor:1`, only those added after the call.'
+    accept:
+      - redis-cli XREAD BLOCK 2000 STREAMS sensor:1 '$'
+    pattern: '^(redis-cli )?(?i:xread) (?i:block) 2000 (?i:streams) sensor:1 (''\$''|"\$"|\\\$|\$)$'
+    explain: 'Quote the $ in the shell.'
+
+  - id: e-cmd-idmp
+    kind: command
+    question: 'Append `amount` = `5` to `pay` as message `m1` of producer `p1`, idempotently, with a generated ID.'
+    accept:
+      - redis-cli XADD pay IDMP p1 m1 '*' amount 5
+    pattern: '^(redis-cli )?(?i:xadd) pay (?i:idmp) p1 m1 (''\*''|"\*"|\\\*|\*) amount 5$'
+    explain: 'IDMP producer message, then the ID.'
+
+  - id: e-cmd-info
+    kind: command
+    question: 'Show the layout and ends of `sensor:1`.'
+    accept:
+      - redis-cli XINFO STREAM sensor:1
+    pattern: '^(redis-cli )?(?i:xinfo) (?i:stream) sensor:1$'
+    explain: 'radix-tree-keys, entries-added, first and last entry.'
+
+  - id: e-cmd-nomk
+    kind: command
+    question: 'Append `x` = `1` to `old`, but only if `old` already exists.'
+    accept:
+      - redis-cli XADD old NOMKSTREAM '*' x 1
+    pattern: '^(redis-cli )?(?i:xadd) old (?i:nomkstream) (''\*''|"\*"|\\\*|\*) x 1$'
+    explain: 'NOMKSTREAM comes before the ID.'
+
+practical:
+  tasks:
+    - id: p-produce
+      title: Produce, safely
+      goal: |
+        The producer `pos-3` sends the sale `sale-17` to `exam:sales` with `amount` = `12`, then retries it, then sends `sale-18` with `amount` = `30`. Use `IDMP` for all three sends, so `exam:sales` ends with two entries.
+      hints:
+        - "`XADD exam:sales IDMP pos-3 sale-17 '*' amount 12`"
+      setup: |
+        redis-cli DEL exam:sales >/dev/null
+      checks:
+        - name: two entries
+          run: redis-cli --raw XLEN exam:sales
+          expect: "2"
+        - name: one duplicate caught
+          run: redis-cli --raw XINFO STREAM exam:sales | grep -A1 -x iids-duplicates | tail -1
+          expect: "1"
+      solution: |
+        redis-cli XADD exam:sales IDMP pos-3 sale-17 '*' amount 12
+        redis-cli XADD exam:sales IDMP pos-3 sale-17 '*' amount 12
+        redis-cli XADD exam:sales IDMP pos-3 sale-18 '*' amount 30
+
+    - id: p-window
+      title: Ten seconds of orders
+      goal: |
+        Write the IDs of the orders in `stream:orders` from 1767225610000 to 1767225619999, one per line, to `/home/learner/lab/exam-stream/ids.txt`.
+      hints:
+        - "`redis-cli --raw XRANGE stream:orders 1767225610000 1767225619999 | grep -E '^[0-9]+-[0-9]+$'`"
+      folder: /home/learner/lab/exam-stream
+      setup: |
+        mkdir -p /home/learner/lab/exam-stream
+      checks:
+        - name: ten IDs from 1767225610000-0 to 1767225619000-0
+          run: f=/home/learner/lab/exam-stream/ids.txt; wc -l < $f | tr -d ' '; head -1 $f; tail -1 $f
+          expect: |
+            10
+            1767225610000-0
+            1767225619000-0
+      solution: |
+        redis-cli --raw XRANGE stream:orders 1767225610000 1767225619999 | grep -E '^[0-9]+-[0-9]+$' > ~/lab/exam-stream/ids.txt
+
+    - id: p-follow
+      title: Catch up
+      goal: |
+        A reader saved its position in `exam:pos` (the last ID it read from `exam:feed`). Write the `msg` values of every entry after that position, in order, one per line, to `/home/learner/lab/exam-feed/new.txt`.
+      hints:
+        - '`XREAD STREAMS exam:feed <position>`'
+        - "With `--raw`, the values follow lines that say `msg`: `grep -A1 -x msg | grep -vx -e msg -e --`."
+      folder: /home/learner/lab/exam-feed
+      setup: |
+        mkdir -p /home/learner/lab/exam-feed
+        redis-cli DEL exam:feed >/dev/null
+        redis-cli XADD exam:feed 10-0 msg one >/dev/null
+        redis-cli XADD exam:feed 20-0 msg two >/dev/null
+        redis-cli XADD exam:feed 30-0 msg three >/dev/null
+        redis-cli XADD exam:feed 40-0 msg four >/dev/null
+        redis-cli SET exam:pos 20-0 >/dev/null
+      checks:
+        - name: new.txt has three and four
+          run: cat /home/learner/lab/exam-feed/new.txt
+          expect: |
+            three
+            four
+      solution: |
+        redis-cli --raw XREAD STREAMS exam:feed $(redis-cli --raw GET exam:pos) | grep -A1 -x msg | grep -vx -e msg -e -- > ~/lab/exam-feed/new.txt

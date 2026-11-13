@@ -317,3 +317,21 @@ modules:
       - id: array-internals
         title: "How arrays are stored"
         objective: "Read the sliced-array layout with ARINFO, and explain dense and sparse slices and their memory."
+  # ---------------------------------------------------------------- Streams
+  - id: streams
+    part: "Streams"
+    title: "Streams"
+    outcome: "Append entries to streams with generated or explicit IDs and idempotent retries, read them by range and as a live feed, and know the radix tree of listpacks underneath."
+    lessons:
+      - id: adding-entries
+        title: "Adding entries"
+        objective: "Append with XADD and its ID forms, count with XLEN, use NOMKSTREAM, and make appends idempotent with IDMP, IDMPAUTO and XCFGSET."
+      - id: reading-ranges
+        title: "Reading ranges"
+        objective: "Read with XRANGE and XREVRANGE by ID and by time, and page with COUNT and exclusive IDs."
+      - id: reading-new-entries
+        title: "Reading new entries"
+        objective: "Follow streams with XREAD, BLOCK, $ and +, and cap replies with COUNT, MAXCOUNT and MAXSIZE."
+      - id: stream-internals
+        title: "How streams are stored"
+        objective: "Explain the radix tree of listpack nodes, read XINFO STREAM's layout fields, and keep entries the same shape."
