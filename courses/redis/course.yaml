@@ -870,3 +870,20 @@ modules:
       - id: backups-and-restores
         title: "Backups and restore drills"
         objective: "Back up with RDB copies and BACKUP START, SEAL, LIST and CLEANUP, and prove backups by restoring them."
+  - id: replication
+    part: "Replication and high availability"
+    title: "Replication"
+    outcome: "Give a server replicas with REPLICAOF, read ROLE and INFO replication, follow full and partial resyncs through the backlog and the replication IDs, set the replication options, and run a replica on another machine."
+    lessons:
+      - id: replicaof
+        title: "Replicas with REPLICAOF"
+        objective: "Start replicas, read ROLE and INFO replication, build a chain, promote with REPLICAOF NO ONE, and know SLAVEOF."
+      - id: full-and-partial-sync
+        title: "Full and partial resynchronization"
+        objective: "Follow a full sync in the logs, resume with partial resyncs from the backlog, and speak PSYNC, REPLCONF and SYNC by hand."
+      - id: replica-settings
+        title: "Replica settings"
+        objective: "Set writable replicas, masterauth and masteruser, stale-data answers, diskless sync and diskless load, and the replication limits."
+      - id: a-replica-on-another-machine
+        title: "A replica on another machine"
+        objective: "Open a primary past bind and protected mode, replicate across machines, announce the right address, and survive a cut link."
