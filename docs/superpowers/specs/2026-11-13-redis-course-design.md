@@ -211,3 +211,30 @@ acknowledged writes.
 4. Embeddings shipped with the lab data so the AI lessons need no network.
 5. Paid Redis products, and Valkey as a course, are out of scope beyond one lesson each.
 6. Around 50 modules in 12 parts, plus a capstone.
+
+## Findings (install spike, 2026-11-13)
+
+- **Version: Redis Open Source 8.10.3**, released 2026-10-26, the newest stable on the
+  `redis/redis` GitHub releases (https://github.com/redis/redis/releases/tag/8.10.3). The course
+  pins `6:8.10.3-1rl1~resolute1`.
+- **Install: Redis's apt repository**, `https://packages.redis.io/deb resolute main`, signed with
+  `https://packages.redis.io/gpg` (an ASCII-armoured key, used as `signed-by` directly; the node has
+  no gpg). `apt -s` shows only `redis`, `redis-server`, `redis-tools` and `adduser`: no `Remv` line.
+  `redis-sentinel` comes from the same repo. A source build was not needed.
+- **Modules load**: `MODULE LIST` names bf, ReJSON, search, timeseries and vectorset. The packaged
+  `/etc/redis/redis.conf` loads the four `.so` files from `/usr/lib/redis/modules`; vectorset is
+  built in. `COMMAND COUNT` is 447 and `COMMAND LIST` gives 669 names with subcommands.
+- **8.10 has what the spec named for 8.8 and more**: the Array type (`ARSET`, `ARGET`, `ARRING`,
+  `ARSCAN` and 17 more), `INCREX`, `XNACK`, `XDELEX`, `XACKDEL`, `HGETEX`, `MSETEX`, `DELEX`,
+  `DIGEST`, `FT.HYBRID`, `VADD`. Lessons name the version that added each one.
+- **The older version for the rolling upgrade: 8.8.4**, from the same repo with `apt-get download`
+  and `dpkg-deb -x` into `/opt/redis-8.8` (28 MB, its own modules beside it).
+- **The AI step works offline**: Node 24 with `@huggingface/transformers` and the q8
+  `Xenova/all-MiniLM-L6-v2` model (23 MB) embeds a sentence in 8 ms, 0.6 s with start-up, with the
+  network down. With onnxruntime-web and the other platforms' binaries removed, node_modules is
+  about 65 MB for one architecture. It goes in `redis-apps` as an `embed` command. The corpus
+  vectors are built once in a capture node with the same model and shipped in the `redis` add-on,
+  so the vector lessons need no Node.
+- **Memory**: one server with every module idles at about 21 MB RSS; a six-node cluster beside
+  it took 144 MB in all. The profile's default memory is enough. The `redis` add-on is about
+  90 MB on disk with the old version and the lab data.
