@@ -1,0 +1,469 @@
+id: strings-exam
+title: "[[strings]] exam: Strings"
+intro: |
+  The practical part asks you to book resources with conditional SETs, keep a bounded counter with an expiry, and update a record in place without losing its time to live.
+passPercent: 80
+minutes: 20
+draw: 15
+
+questions:
+  - id: e-binary-safe
+    question: 'What does it mean that Redis strings are binary-safe?'
+    options:
+      - 'They are encrypted'
+      - text: 'Any bytes can be stored, zero bytes included, and Redis does not interpret them'
+        correct: true
+      - 'They are stored in base64'
+      - 'They can only hold ASCII'
+    explain: 'A string can hold an image as easily as text.'
+
+  - id: e-max-size
+    question: 'What is the largest value a string can hold?'
+    options:
+      - '64 KB'
+      - '1 MB'
+      - text: '512 MB'
+        correct: true
+      - 'Unlimited'
+    explain: 'The same limit applies to keys.'
+
+  - id: e-strlen-utf8
+    question: '`SET w "über"`. What does `STRLEN w` return?'
+    options:
+      - '4'
+      - text: '5'
+        correct: true
+      - '8'
+      - 'An error'
+    explain: 'ü is two bytes in UTF-8, and STRLEN counts bytes.'
+
+  - id: e-set-type
+    question: 'q is a list. What does `SET q x` do?'
+    options:
+      - 'Fails with WRONGTYPE'
+      - text: 'Replaces the list with the string x'
+        correct: true
+      - 'Pushes x to the list'
+      - 'Returns nil'
+    explain: 'SET overwrites a value of any type.'
+
+  - id: e-getdel
+    question: 'Which command reads a one-time code and deletes it so nobody else can read it?'
+    options:
+      - 'GET then DEL'
+      - text: 'GETDEL'
+        correct: true
+      - 'GETEX PERSIST'
+      - 'SET ... GET'
+    explain: 'GETDEL does both in one atomic step.'
+
+  - id: e-setnx-expire
+    question: 'Why is SETNX followed by EXPIRE a bad way to take a lock?'
+    options:
+      - 'SETNX is deprecated'
+      - text: 'If the client dies between the two, the lock never expires'
+        correct: true
+      - 'EXPIRE cannot be used on new keys'
+      - 'It is slower'
+    explain: 'SET key value NX PX ms does both atomically.'
+
+  - id: e-delex
+    question: 'lock holds w1. Which command releases it only if it is still w1''s?'
+    options:
+      - 'DEL lock'
+      - text: 'DELEX lock IFEQ w1'
+        correct: true
+      - 'SET lock "" XX'
+      - 'GETDEL lock'
+    explain: 'DELEX deletes only when the condition on the value holds (8.4).'
+
+  - id: e-digest
+    question: 'What is DIGEST for?'
+    options:
+      - 'Compressing a value'
+      - text: 'A short hash of a value, so a client can compare with IFDEQ without sending the whole value'
+        correct: true
+      - 'Signing a key'
+      - 'Encrypting a value'
+    explain: 'It returns the XXH3 hash of the string in hex.'
+
+  - id: e-nx-nil
+    question: '`SET k v NX` returns nil. What does that mean?'
+    options:
+      - 'An error'
+      - text: 'k existed, so nothing was set'
+        correct: true
+      - 'v was empty'
+      - 'k was deleted'
+    explain: 'A failed condition returns nil.'
+
+  - id: e-xx
+    question: 'What does `SET k v XX` do when k does not exist?'
+    options:
+      - 'Creates it'
+      - text: 'Nothing; it returns nil'
+        correct: true
+      - 'Fails with an error'
+      - 'Creates it with no expiry'
+    explain: 'XX sets only an existing key.'
+
+  - id: e-ifeq
+    question: 'status is draft. What does `SET status live IFEQ review` return?'
+    options:
+      - 'OK'
+      - text: 'nil, and status stays draft'
+        correct: true
+      - 'An error'
+      - '"draft"'
+    explain: 'IFEQ compares the current value; draft is not review.'
+
+  - id: e-nx-and-ifeq
+    question: 'Can NX and IFEQ be used together?'
+    options:
+      - 'Yes'
+      - text: 'No: they are alternative conditions'
+        correct: true
+      - 'Only with GET'
+      - 'Only with EX'
+    explain: 'One condition per SET.'
+
+  - id: e-set-get
+    question: 'What does `SET k new GET` return?'
+    options:
+      - 'OK'
+      - text: 'The old value of k, or nil if there was none'
+        correct: true
+      - 'The new value'
+      - 'The TTL'
+    explain: 'It replaces GETSET.'
+
+  - id: e-plain-set-ttl
+    question: 'k had a TTL of 300. After `SET k new`, what is `TTL k`?'
+    options:
+      - 'About 300'
+      - text: '-1'
+        correct: true
+      - '-2'
+      - '0'
+    explain: 'A plain SET removes the expiry; KEEPTTL keeps it.'
+
+  - id: e-exat
+    question: 'What does `SET k v EXAT 1800000000` do?'
+    options:
+      - 'Expires in 1,800,000,000 seconds'
+      - text: 'Expires at that Unix time, in seconds'
+        correct: true
+      - 'Expires at that time in milliseconds'
+      - 'Sets the value at that time'
+    explain: 'EXAT and PXAT take absolute times.'
+
+  - id: e-getex-persist
+    question: 'What does `GETEX k PERSIST` do?'
+    options:
+      - 'Saves k to disk'
+      - text: 'Returns k''s value and removes its expiry'
+        correct: true
+      - 'Makes k read-only'
+      - 'Deletes k'
+    explain: 'GETEX reads and changes the expiry in one step.'
+
+  - id: e-incr-range
+    question: 'What happens when INCR would go past 9223372036854775807?'
+    options:
+      - 'It wraps to a negative number'
+      - text: 'It fails with an overflow error and leaves the value'
+        correct: true
+      - 'It switches to a float'
+      - 'It sets the key to 0'
+    explain: 'Counters are signed 64-bit integers.'
+
+  - id: e-incr-missing
+    question: 'What does `INCR newkey` do when newkey does not exist?'
+    options:
+      - 'Fails'
+      - text: 'Treats it as 0 and returns 1'
+        correct: true
+      - 'Returns nil'
+      - 'Creates an empty string'
+    explain: 'A missing key counts as 0.'
+
+  - id: e-incr-float-string
+    question: 'n holds "2.5". What does `INCR n` do?'
+    options:
+      - 'Returns 3.5'
+      - text: 'Fails: the value is not an integer'
+        correct: true
+      - 'Returns 3'
+      - 'Rounds n down'
+    explain: 'Use INCRBYFLOAT for decimals.'
+
+  - id: e-lost-update
+    question: 'Why can GET, add one, SET lose a count under concurrency?'
+    options:
+      - 'SET is slow'
+      - text: 'Two clients can read the same value before either writes'
+        correct: true
+      - 'GET returns stale data'
+      - 'It cannot'
+    explain: 'INCR reads and writes in one command.'
+
+  - id: e-incrbyfloat-zeros
+    question: 'price is 10.50. What does `INCRBYFLOAT price 0.1` return?'
+    options:
+      - '"10.60"'
+      - text: '"10.6"'
+        correct: true
+      - '10'
+      - 'An error'
+    explain: 'The result is stored in its shortest form.'
+
+  - id: e-increx-reply
+    question: 'What are the two numbers INCREX returns?'
+    options:
+      - 'The old and the new value'
+      - text: 'The value afterwards and the increment actually applied'
+        correct: true
+      - 'The value and the TTL'
+      - 'The increment and the bound'
+    explain: 'The applied increment shows whether a bounded increment happened.'
+
+  - id: e-increx-bound
+    question: 'n is 9. `INCREX n BYINT 3 UBOUND 10` returns what?'
+    options:
+      - '12 and 3'
+      - '10 and 1'
+      - text: '9 and 0'
+        correct: true
+      - 'An error'
+    explain: 'Without SATURATE an increment that crosses the bound is not applied.'
+
+  - id: e-increx-saturate
+    question: 'n is 9. `INCREX n BYINT 3 UBOUND 10 SATURATE` returns what?'
+    options:
+      - '12 and 3'
+      - text: '10 and 1'
+        correct: true
+      - '9 and 0'
+      - 'An error'
+    explain: 'SATURATE applies as much as fits.'
+
+  - id: e-increx-enx
+    question: 'Why use ENX in `INCREX w EX 60 ENX` for a rate window?'
+    options:
+      - 'It makes the key exclusive'
+      - text: 'Only the first increment sets the TTL, so the window does not slide'
+        correct: true
+      - 'It sets the TTL in milliseconds'
+      - 'It removes the TTL'
+    explain: 'Without ENX every call resets the TTL.'
+
+  - id: e-getrange-inclusive
+    question: 's is "abcdef". What does `GETRANGE s 1 3` return?'
+    options:
+      - '"bc"'
+      - text: '"bcd"'
+        correct: true
+      - '"abc"'
+      - '"bcde"'
+    explain: 'Both ends are inclusive.'
+
+  - id: e-setrange-pad
+    question: 'k does not exist. What does `SETRANGE k 2 z` leave?'
+    options:
+      - '"z"'
+      - text: 'Two zero bytes and z'
+        correct: true
+      - 'An error'
+      - '"  z" with spaces'
+    explain: 'Gaps are filled with zero bytes.'
+
+  - id: e-lcs
+    question: 'What does `LCS a b` find?'
+    options:
+      - 'The longest common prefix'
+      - text: 'The longest common subsequence, which need not be contiguous'
+        correct: true
+      - 'The number of different bytes'
+      - 'The longest common substring only'
+    explain: 'IDX shows the matching runs.'
+
+  - id: e-mget-type
+    question: 'k2 is a hash. What does `MGET k1 k2` return for k2?'
+    options:
+      - 'WRONGTYPE for the whole command'
+      - text: 'nil'
+        correct: true
+      - 'The hash'
+      - 'The first field'
+    explain: 'MGET returns nil for missing keys and for keys of other types.'
+
+  - id: e-msetnx
+    question: '`MSETNX a 1 b 2` where b exists. What is set?'
+    options:
+      - 'a only'
+      - text: 'Nothing'
+        correct: true
+      - 'Both'
+      - 'b only'
+    explain: 'All or nothing.'
+
+  - id: e-msetex
+    question: 'What does MSETEX add over MSET?'
+    options:
+      - 'Nothing'
+      - text: 'One shared expiry for every key, and an optional NX or XX condition'
+        correct: true
+      - 'Hash fields'
+      - 'Encryption'
+    explain: 'It arrived in 8.4.'
+
+  - id: e-crossslot
+    question: 'In a cluster, `MGET a b` fails with CROSSSLOT. Why?'
+    options:
+      - 'MGET is not allowed in clusters'
+      - text: 'a and b hash to different slots'
+        correct: true
+      - 'The keys do not exist'
+      - 'The cluster is down'
+    explain: 'Hash tags put related keys in one slot.'
+
+  - id: e-embstr-8
+    question: 'In Redis 8, when is a string stored as embstr?'
+    options:
+      - 'Value up to 44 bytes, whatever the key'
+      - text: 'Key name and value together up to 41 bytes'
+        correct: true
+      - 'Value up to 64 bytes'
+      - 'Only numbers'
+    explain: 'Redis 8 puts the key in the same allocation, so it counts.'
+
+  - id: e-append-raw
+    question: 'n is the int 100. After `APPEND n 0`, what is its encoding?'
+    options:
+      - 'int'
+      - 'embstr'
+      - text: 'raw'
+        correct: true
+      - 'listpack'
+    explain: 'A modified string is raw; INCR or SET pick again.'
+
+  - id: e-sds-strlen
+    question: 'Why is STRLEN O(1)?'
+    options:
+      - 'It is cached once per second'
+      - text: 'SDS stores the length in its header'
+        correct: true
+      - 'Strings are short'
+      - 'It is not; it is O(N)'
+    explain: 'No counting up to a zero byte is needed.'
+
+  - id: e-cmd-set-nx-px
+    kind: command
+    question: 'Set `lock:job` to `w7` only if it does not exist, expiring in 30000 milliseconds.'
+    accept:
+      - redis-cli SET lock:job w7 NX PX 30000
+    pattern: '^(redis-cli )?(?i:set) lock:job w7 ((?i:nx) (?i:px) 30000|(?i:px) 30000 (?i:nx))$'
+    explain: 'NX and PX together are an atomic lock.'
+
+  - id: e-cmd-keepttl
+    kind: command
+    question: 'Store `v2` in `cache:x` without changing its TTL.'
+    accept:
+      - redis-cli SET cache:x v2 KEEPTTL
+    pattern: '^(redis-cli )?(?i:set) cache:x v2 (?i:keepttl)$'
+    explain: 'KEEPTTL keeps the expiry.'
+
+  - id: e-cmd-incrby
+    kind: command
+    question: 'Add 50 to the counter `views`.'
+    accept:
+      - redis-cli INCRBY views 50
+    pattern: '^(redis-cli )?(?i:incrby) views 50$'
+    explain: 'INCRBY adds an integer.'
+
+  - id: e-cmd-getex
+    kind: command
+    question: 'Read `session:9` and push its expiry to 1800 seconds from now, in one command.'
+    accept:
+      - redis-cli GETEX session:9 EX 1800
+    pattern: '^(redis-cli )?(?i:getex) session:9 (?i:ex) 1800$'
+    explain: 'GETEX reads and sets the TTL.'
+
+  - id: e-cmd-mget
+    kind: command
+    question: 'Read `a`, `b` and `c` in one round trip.'
+    accept:
+      - redis-cli MGET a b c
+    pattern: '^(redis-cli )?(?i:mget) a b c$'
+    explain: 'MGET returns one reply per key.'
+
+practical:
+  tasks:
+    - id: p-book-rooms
+      title: Book two rooms
+      goal: |
+        Book `exam:room:1` and `exam:room:2` for `you`, each only if nobody holds it, each expiring in 600 seconds. `exam:room:2` is already held by `other`: it must stay theirs, with no expiry.
+      hints:
+        - '`SET key value NX EX 600` for each.'
+      setup: |
+        redis-cli DEL exam:room:1 >/dev/null
+        redis-cli SET exam:room:2 other >/dev/null
+      checks:
+        - name: room 1 is yours and expires
+          run: |
+            redis-cli --raw GET exam:room:1
+            t=$(redis-cli --raw TTL exam:room:1); [ "$t" -gt 0 ] && [ "$t" -le 600 ] && echo expires
+          expect: |
+            you
+            expires
+        - name: room 2 is still other's, with no TTL
+          run: redis-cli --raw GET exam:room:2; redis-cli --raw TTL exam:room:2
+          expect: |
+            other
+            -1
+      solution: |
+        redis-cli SET exam:room:1 you NX EX 600
+        redis-cli SET exam:room:2 you NX EX 600
+
+    - id: p-bounded-window
+      title: Ten calls a minute
+      goal: |
+        `exam:rl:alice` counts Alice's calls in the current minute and must never pass 10. It holds 8 and expires in about 40 seconds. Record a batch of 5 calls so the counter goes as high as it can without passing 10, keeping the existing expiry, and write the increment applied to `/home/learner/lab/exam-rl/applied.txt`.
+      hints:
+        - '`INCREX key BYINT 5 UBOUND 10 SATURATE` clamps at the bound; with no EX option the TTL is left alone.'
+        - 'The applied increment is the second line of the reply.'
+      folder: /home/learner/lab/exam-rl
+      setup: |
+        mkdir -p /home/learner/lab/exam-rl
+        redis-cli SET exam:rl:alice 8 EX 40 >/dev/null
+      checks:
+        - name: the counter is 10 and still expires within the minute
+          run: |
+            redis-cli --raw GET exam:rl:alice
+            t=$(redis-cli --raw TTL exam:rl:alice); [ "$t" -gt 0 ] && [ "$t" -le 40 ] && echo expires
+          expect: |
+            10
+            expires
+        - name: applied.txt says 2
+          run: cat /home/learner/lab/exam-rl/applied.txt
+          expect: "2"
+      solution: |
+        redis-cli --raw INCREX exam:rl:alice BYINT 5 UBOUND 10 SATURATE | tail -1 > ~/lab/exam-rl/applied.txt
+
+    - id: p-record-inplace
+      title: Update a record in place
+      goal: |
+        `exam:rec` is a 12-byte record that expires in an hour: bytes 0 to 5 are an ID, bytes 6 to 11 a state. Change the state to `CLOSED` without changing the ID or the expiry.
+      hints:
+        - '`SETRANGE` overwrites bytes and leaves the TTL alone.'
+      setup: |
+        redis-cli SET exam:rec "AB1234OPENED" EX 3600 >/dev/null
+      checks:
+        - name: the record is AB1234CLOSED
+          run: redis-cli --raw GET exam:rec
+          expect: AB1234CLOSED
+        - name: it still expires within the hour
+          run: t=$(redis-cli --raw TTL exam:rec); [ "$t" -gt 3000 ] && [ "$t" -le 3600 ] && echo kept || echo "TTL is $t"
+          expect: kept
+      solution: |
+        redis-cli SETRANGE exam:rec 6 CLOSED

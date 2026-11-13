@@ -138,14 +138,14 @@ questions:
     explain: 'A string that is a number is stored as an integer.'
 
   - id: e-encoding-embstr
-    question: 'Strings up to how many bytes are stored as `embstr`?'
+    question: 'In Redis 8, when is a string stored as `embstr`?'
     options:
-      - '16'
-      - text: '44'
+      - 'When the value is at most 16 bytes'
+      - text: 'When the key name and the value together are at most 41 bytes'
         correct: true
-      - '64'
-      - '512'
-    explain: 'embstr puts the header and the bytes in one allocation; longer strings are raw.'
+      - 'When the value is at most 64 bytes'
+      - 'When it holds a number'
+    explain: 'embstr puts the header, the key and the value in one 64-byte allocation. Before Redis 8 the limit was 44 bytes of value alone.'
 
   - id: e-shared-ints
     question: 'Why is `OBJECT REFCOUNT` huge for a key holding `7`?'

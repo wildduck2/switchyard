@@ -134,3 +134,27 @@ modules:
       - id: sort
         title: "SORT and SORT_RO"
         objective: "Sort lists, sets and sorted sets by value or by other keys with BY and GET, store the result, and use SORT_RO on replicas."
+  # ---------------------------------------------------------------- Core data types
+  - id: strings
+    part: "Core data types"
+    title: "Strings"
+    outcome: "Store, read and change strings in every way the server offers: conditional and expiring SETs, compare-and-delete, atomic and bounded counters, ranges and LCS, many keys at once, and the encodings underneath."
+    lessons:
+      - id: getting-and-setting
+        title: "Getting and setting strings"
+        objective: "Use SET, GET, STRLEN, GETSET, GETDEL and the old SETNX, SETEX and PSETEX, and delete conditionally with DELEX and DIGEST."
+      - id: set-options
+        title: "SET's options, and GETEX"
+        objective: "Make SET conditional with NX, XX, IFEQ, IFNE, IFDEQ and IFDNE, return the old value with GET, handle expiry with EX, PX, EXAT, PXAT and KEEPTTL, and slide it with GETEX."
+      - id: counters
+        title: "Counters"
+        objective: "Count atomically with INCR, INCRBY, DECR, DECRBY and INCRBYFLOAT, and with bounds, saturation and an expiry in one INCREX."
+      - id: ranges-and-lcs
+        title: "Ranges, APPEND and LCS"
+        objective: "Append, read and overwrite parts of a string with APPEND, GETRANGE, SUBSTR and SETRANGE, and compare two with LCS."
+      - id: multi-key-strings
+        title: "Many keys at once"
+        objective: "Read and write many strings in one round trip with MGET, MSET, MSETNX and MSETEX, and say why they need one slot in a cluster."
+      - id: string-encodings
+        title: "How strings are stored"
+        objective: "Tell the int, embstr and raw encodings apart, measure them, and explain SDS and the shared integers."

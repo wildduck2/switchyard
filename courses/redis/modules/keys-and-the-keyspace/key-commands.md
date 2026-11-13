@@ -231,7 +231,7 @@ goal: |
   Store `42` at `enc:int`, `hi` at `enc:short`, and a string of 100 `x` characters at `enc:long`, then check that `OBJECT ENCODING` reports `int`, `embstr` and `raw` for them.
 hints:
   - "`printf 'x%.0s' $(seq 100)` prints 100 x characters."
-  - 'Strings up to 44 bytes are embstr; longer ones are raw.'
+  - 'In Redis 8 a string is embstr while the key and the value together are at most 41 bytes; longer ones are raw.'
 checks:
   - name: the three encodings
     run: for k in enc:int enc:short enc:long; do redis-cli --raw OBJECT ENCODING $k; done
