@@ -709,3 +709,30 @@ modules:
       - id: sessions
         title: "Sessions"
         objective: "Store sessions in hashes with sliding expiry, log out everywhere, and expire single fields."
+  - id: rate-limiters
+    part: "Use cases"
+    title: "Rate limiters"
+    outcome: "Build fixed-window, sliding-log, sliding-counter and token-bucket limiters on Redis, put one in front of an HTTP server, and choose between them."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: fixed-window
+        title: "A fixed-window limiter"
+        objective: "Limit requests with one INCREX per request, answer 429 with the right headers, and see the boundary burst."
+      - id: sliding-window
+        title: "Sliding windows"
+        objective: "Build an exact sliding log in a script and the cheap sliding counter, and compare them."
+      - id: token-bucket
+        title: "A token bucket in a function"
+        objective: "Write a lazily refilled token bucket as a Redis function, load it at startup, and weight requests."
+  - id: leaderboards
+    part: "Use cases"
+    title: "Leaderboards"
+    outcome: "Build a leaderboard service on sorted sets: scores, ranks, pages and the players around you, fair tie-breaking and shared ranks, daily and weekly boards, and friends boards."
+    sandbox: { addons: [typescript, redis-apps] }
+    lessons:
+      - id: ranking
+        title: "Ranking players"
+        objective: "Record scores, read the top with names, find ranks and neighbours, and page, at a million players."
+      - id: ties-and-windows
+        title: "Ties, time windows and friends"
+        objective: "Break ties by time, share ranks, combine daily boards with ZUNIONSTORE, and intersect with friends."
