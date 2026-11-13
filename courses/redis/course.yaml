@@ -887,3 +887,17 @@ modules:
       - id: a-replica-on-another-machine
         title: "A replica on another machine"
         objective: "Open a primary past bind and protected mode, replicate across machines, announce the right address, and survive a cut link."
+  - id: replication-guarantees
+    part: "Replication and high availability"
+    title: "Replication guarantees"
+    outcome: "Lose an acknowledged write in a failover and a split brain, bound the loss with min-replicas-to-write, wait for replicas and disks with WAIT and WAITAOF, and explain how replicas handle expiry and eviction."
+    lessons:
+      - id: what-replication-loses
+        title: "What asynchronous replication loses"
+        objective: "Lose an acknowledged write in a split brain, bound the loss with min-replicas-to-write, and see an empty primary empty its replicas."
+      - id: wait-and-waitaof
+        title: "WAIT and WAITAOF"
+        objective: "Wait for this connection's writes to reach replicas with WAIT and disks with WAITAOF, and say what neither guarantees."
+      - id: replicas-and-expiry
+        title: "Expiry and eviction on replicas"
+        objective: "Watch a replica hide an expired key it may not delete, receive the primary's evictions as deletes, and repair a replica that evicted on its own."
