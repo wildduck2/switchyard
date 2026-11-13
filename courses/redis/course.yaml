@@ -823,3 +823,14 @@ modules:
       - id: sampling-and-lfu
         title: "Approximate LRU, LFU counters and tenacity"
         objective: "Explain sampled eviction, read LFU counters and their tuning, and read eviction statistics."
+  - id: lazy-freeing-and-big-keys
+    part: "Inside the server"
+    title: "Lazy freeing and big keys"
+    outcome: "Delete large values without blocking the server, turn on lazy freeing for every kind of delete, and find, read, split and remove big keys."
+    lessons:
+      - id: unlink-and-lazy-free
+        title: "UNLINK and lazy freeing"
+        objective: "Measure DEL blocking, free in the background with UNLINK and FLUSHALL ASYNC, and set the lazyfree options."
+      - id: big-keys
+        title: "Finding and fixing big keys"
+        objective: "Find big keys with redis-cli's scans, page through them, split them into buckets, and delete them safely."
