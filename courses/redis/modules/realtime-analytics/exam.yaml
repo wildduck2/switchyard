@@ -1,0 +1,388 @@
+id: realtime-analytics-exam
+title: "[[realtime-analytics]] exam: Real-time analytics"
+intro: |
+  The practical part asks you to ingest events into counters and uniques, read features for a model, and query labelled time series as a dashboard would.
+passPercent: 80
+minutes: 35
+draw: 15
+
+questions:
+  - id: e-pipeline
+    question: 'What limits an ingester that awaits each command before sending the next?'
+    options:
+      - 'Redis CPU'
+      - text: 'The round-trip time, once per command'
+        correct: true
+      - 'Memory'
+      - 'Disk'
+    explain: 'Pipeline the updates.'
+
+  - id: e-minute-hash
+    question: 'Why a hash per minute with a field per page, rather than one key per page per minute?'
+    options:
+      - 'Hashes are required for HINCRBY'
+      - text: 'One key per minute holds all pages, reads in one command, and expires as a unit'
+        correct: true
+      - 'Strings cannot count'
+      - 'For sorting'
+    explain: 'HGETALL gives the whole minute.'
+
+  - id: e-minute-expire
+    question: 'Why does the ingester expire each minute''s hash?'
+    options:
+      - 'For speed'
+      - text: 'So old minutes clean themselves up'
+        correct: true
+      - 'HINCRBY needs it'
+      - 'To reset counters'
+    explain: 'Two days here.'
+
+  - id: e-hll-why
+    question: 'Why count unique visitors with a HyperLogLog rather than a set?'
+    options:
+      - 'Sets cannot hold strings'
+      - text: 'Its memory is fixed at about 12 KB however many users there are, for a small error'
+        correct: true
+      - 'It is exact'
+      - 'It expires users'
+    explain: 'A set grows with every user.'
+
+  - id: e-hll-error
+    question: 'What is a HyperLogLog''s standard error in Redis?'
+    options:
+      - '0.01%'
+      - text: '0.81%'
+        correct: true
+      - '5%'
+      - '10%'
+    explain: 'The lesson saw 0.6%.'
+
+  - id: e-pfcount-multi
+    question: 'PFCOUNT a b returns what?'
+    options:
+      - 'Two counts'
+      - text: 'The estimated count of the union of a and b'
+        correct: true
+      - 'The intersection'
+      - 'The sum of both counts'
+    explain: 'Elements in both count once.'
+
+  - id: e-weekly
+    question: 'Why not add seven daily PFCOUNTs for the week''s uniques?'
+    options:
+      - 'PFCOUNT cannot be added'
+      - text: 'Users who visited on several days would be counted several times'
+        correct: true
+      - 'Days overlap in time'
+      - 'It is too slow'
+    explain: 'PFMERGE the days.'
+
+  - id: e-topk
+    question: 'What does a Top-K keep?'
+    options:
+      - 'A counter for every item ever seen'
+      - text: 'The k most frequent items, in fixed memory'
+        correct: true
+      - 'The last k items'
+      - 'k random items'
+    explain: 'TOPK.LIST WITHCOUNT reads them.'
+
+  - id: e-topk-exact
+    question: 'Why were the lesson''s Top-K counts exact?'
+    options:
+      - 'Top-K is always exact'
+      - text: 'There were only 8 distinct pages and a width of 100, so no counters were shared'
+        correct: true
+      - 'decay was 0.9'
+      - 'The counts were small'
+    explain: 'With millions of items they become estimates.'
+
+  - id: e-feature
+    question: 'What is an online feature store?'
+    options:
+      - 'A training data warehouse'
+      - text: 'Precomputed features per entity, served with low latency while a request runs'
+        correct: true
+      - 'A model registry'
+      - 'A CDN'
+    explain: 'Hashes read with HMGET here.'
+
+  - id: e-feature-missing
+    question: 'HMGET features:u9999 views returns nil. What should the model do?'
+    options:
+      - 'Fail the request'
+      - text: 'Use default values for a user it knows nothing about'
+        correct: true
+      - 'Retry until it exists'
+      - 'Read raw events'
+    explain: 'New users have no features yet.'
+
+  - id: e-feature-fresh
+    question: 'Why precompute features instead of deriving them from raw events at request time?'
+    options:
+      - 'Raw events are not kept'
+      - text: 'Scanning events per request is too slow for the request path'
+        correct: true
+      - 'Models cannot read events'
+      - 'For privacy'
+    explain: 'The ingester keeps them current.'
+
+  - id: e-dup-policy
+    question: 'Why does the views series use DUPLICATE_POLICY SUM?'
+    options:
+      - 'To save memory'
+      - text: 'Several events in the same millisecond add up instead of being rejected'
+        correct: true
+      - 'Compaction needs it'
+      - 'To average values'
+    explain: 'The default rejects duplicates.'
+
+  - id: e-labels
+    question: 'What do labels give time series?'
+    options:
+      - 'Names'
+      - text: 'A way to select series by what they are, with FILTER, so new series join queries automatically'
+        correct: true
+      - 'Retention'
+      - 'Compression'
+    explain: 'metric=views selects every page.'
+
+  - id: e-rule
+    question: 'What does TS.CREATERULE src dst AGGREGATION sum 60000 do?'
+    options:
+      - 'Copies src now'
+      - text: 'Writes per-minute sums of src into dst as samples arrive'
+        correct: true
+      - 'Deletes old samples'
+      - 'Sums all series'
+    explain: 'Downsampling.'
+
+  - id: e-rule-last
+    question: 'When does a compaction rule write the bucket for 11:59?'
+    options:
+      - 'At 11:59:00'
+      - 'At 11:59:59'
+      - text: 'When the first sample at or after 12:00 arrives'
+        correct: true
+      - 'Never'
+    explain: 'For the live minute, aggregate the raw series.'
+
+  - id: e-mrange
+    question: 'What does TS.MRANGE ... FILTER metric=views do?'
+    options:
+      - 'Reads one series'
+      - text: 'Reads every series whose labels include metric=views'
+        correct: true
+      - 'Creates series'
+      - 'Deletes series'
+    explain: 'One command for many series.'
+
+  - id: e-groupby
+    question: 'What does GROUPBY metric REDUCE sum add?'
+    options:
+      - 'Sorting'
+      - text: 'It combines the selected series into one per label value, summing per bucket'
+        correct: true
+      - 'Filtering'
+      - 'Labels'
+    explain: 'Total requests across all pages.'
+
+  - id: e-withlabels
+    question: 'How do you see each group''s labels and source series in TS.MRANGE output?'
+    options:
+      - 'They are always shown'
+      - text: 'Add WITHLABELS'
+        correct: true
+      - 'Use TS.INFO'
+      - 'They cannot be shown'
+    explain: 'Without it the labels array is empty.'
+
+  - id: e-percentile
+    question: 'Why can''t per-minute p95 values be averaged into an hourly p95?'
+    options:
+      - 'Rounding errors'
+      - text: 'Percentiles of parts do not combine into the percentile of the whole'
+        correct: true
+      - 'Redis forbids it'
+      - 'Minutes differ in length'
+    explain: 'A t-digest can be queried over the whole.'
+
+  - id: e-tdigest
+    question: 'What does TDIGEST.QUANTILE td 0.5 0.95 return?'
+    options:
+      - 'The minimum and maximum'
+      - text: 'Estimates of the median and the 95th percentile'
+        correct: true
+      - 'Counts below 0.5 and 0.95'
+      - 'Ranks'
+    explain: 'Values in the data''s units.'
+
+  - id: e-merge
+    question: 'How do you get percentiles over two pages'' latencies together?'
+    options:
+      - 'Average their quantiles'
+      - text: 'TDIGEST.MERGE the two digests and query the result'
+        correct: true
+      - 'Add their p95s'
+      - 'TS.MRANGE'
+    explain: 'Digests merge; percentiles do not.'
+
+  - id: e-oneround
+    question: 'How did the dashboard endpoint answer ten queries in one round trip?'
+    options:
+      - 'With MULTI'
+      - text: 'It issued them all at once with Promise.all, which node-redis pipelines'
+        correct: true
+      - 'With a Lua script'
+      - 'With TS.MRANGE only'
+    explain: 'Queries issued together share a round trip.'
+
+  - id: e-server-timing
+    question: 'What is the Server-Timing header for?'
+    options:
+      - 'Caching'
+      - text: 'Reporting server-side durations that browser developer tools display'
+        correct: true
+      - 'Rate limiting'
+      - 'Authentication'
+    explain: 'The endpoint reports its Redis time.'
+
+  - id: e-cmd-hincr
+    kind: command
+    question: 'Count one view of `/cart` in the minute hash `stats:views:2026-11-13T11:30`.'
+    accept:
+      - HINCRBY stats:views:2026-11-13T11:30 /cart 1
+    pattern: '^(?i:hincrby) stats:views:2026-11-13T11:30 /cart 1$'
+    explain: 'Creates the key and field as needed.'
+
+  - id: e-cmd-pfcount
+    kind: command
+    question: 'Count the distinct users across `uniq:mon` and `uniq:tue`, counting each user once.'
+    accept:
+      - PFCOUNT uniq:mon uniq:tue
+    pattern: '^(?i:pfcount) uniq:mon uniq:tue$'
+    explain: 'The union.'
+
+  - id: e-cmd-topk
+    kind: command
+    question: 'List the items of the Top-K `top:pages` with their counts.'
+    accept:
+      - TOPK.LIST top:pages WITHCOUNT
+    pattern: '^(?i:topk\.list) top:pages (?i:withcount)$'
+    explain: 'Most frequent first.'
+
+  - id: e-cmd-rule
+    kind: command
+    question: 'Make `ts:a` feed per-minute averages into `ts:a:1m`.'
+    accept:
+      - TS.CREATERULE ts:a ts:a:1m AGGREGATION avg 60000
+    pattern: '^(?i:ts\.createrule) ts:a ts:a:1m (?i:aggregation avg) 60000$'
+    explain: 'The destination must exist.'
+
+practical:
+  tasks:
+    - id: p-ingest
+      title: Count and dedupe
+      goal: |
+        In `/home/learner/app/exam-analytics`, write `ingest.ts`: for each of these events, `[user, page]`, it increments the field for the page in the hash `exam:views` and adds the user to the HyperLogLog `exam:uniq`, with all the updates issued together. The events are: `[u1, /a]`, `[u2, /a]`, `[u1, /b]`, `[u3, /a]`, `[u2, /b]`, `[u1, /a]`. Afterwards it prints the HyperLogLog's count.
+      hints:
+        - "`await Promise.all(events.flatMap(([u, p]) => [redis.hIncrBy('exam:views', p, 1), redis.pfAdd('exam:uniq', u)]))`"
+      folder: /home/learner/app/exam-analytics
+      setup: |
+        rm -rf /home/learner/app/exam-analytics
+        mkdir -p /home/learner/app/exam-analytics
+        cd /home/learner/app/exam-analytics
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL exam:views exam:uniq >/dev/null
+      checks:
+        - name: three unique users
+          run: cd /home/learner/app/exam-analytics && redis-cli DEL exam:views exam:uniq > /dev/null && node ingest.ts
+          expect: "3"
+        - name: views per page
+          run: redis-cli HMGET exam:views /a /b
+          expect: |
+            4
+            2
+        - name: it type-checks
+          run: cd /home/learner/app/exam-analytics && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-analytics
+        cat > ingest.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const events = [['u1', '/a'], ['u2', '/a'], ['u1', '/b'], ['u3', '/a'], ['u2', '/b'], ['u1', '/a']]
+        await Promise.all(events.flatMap(([u, p]) => [redis.hIncrBy('exam:views', p, 1), redis.pfAdd('exam:uniq', u)]))
+        console.log(await redis.pfCount('exam:uniq'))
+        await redis.close()
+        EOF
+        node ingest.ts
+
+    - id: p-features
+      title: Features for a model
+      goal: |
+        The hashes `exam:features:a`, `exam:features:b` and `exam:features:c` hold user features. In `/home/learner/app/exam-analytics`, write `score.ts`: it reads `views` and `country` for the three users in one pipelined batch and prints one line per user, `<id> <views> <country>`, using `0` and `XX` for a user with no features.
+      hints:
+        - "`await Promise.all(ids.map((id) => redis.hmGet(`exam:features:${id}`, ['views', 'country'])))`"
+      folder: /home/learner/app/exam-analytics
+      setup: |
+        mkdir -p /home/learner/app/exam-analytics
+        cd /home/learner/app/exam-analytics
+        echo '{ "type": "module" }' > package.json
+        printf '{ "compilerOptions": { "strict": true, "module": "nodenext", "target": "es2022", "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true } }\n' > tsconfig.json
+        rm -f score.ts
+        chown -R learner:learner /home/learner/app
+        redis-cli DEL exam:features:a exam:features:b exam:features:c >/dev/null
+        redis-cli HSET exam:features:a views 12 country PT >/dev/null
+        redis-cli HSET exam:features:b views 3 country JP >/dev/null
+      checks:
+        - name: features with defaults
+          run: cd /home/learner/app/exam-analytics && node score.ts
+          expect: |
+            a 12 PT
+            b 3 JP
+            c 0 XX
+        - name: it type-checks
+          run: cd /home/learner/app/exam-analytics && tsc -p . && echo ok
+          expect: ok
+      solution: |
+        cd ~/app/exam-analytics
+        cat > score.ts <<'EOF'
+        import { createClient } from 'redis'
+
+        const redis = createClient()
+        redis.on('error', (err) => console.error('Redis error:', err.message))
+        await redis.connect()
+        const ids = ['a', 'b', 'c']
+        const rows = await Promise.all(ids.map((id) => redis.hmGet(`exam:features:${id}`, ['views', 'country'])))
+        ids.forEach((id, i) => console.log(id, rows[i][0] ?? '0', rows[i][1] ?? 'XX'))
+        await redis.close()
+        EOF
+        node score.ts
+
+    - id: p-mrange
+      title: A dashboard query
+      goal: |
+        The series `ts:exam:web` and `ts:exam:api`, both labelled `metric=reqs`, hold request counts. With one `redis-cli TS.MRANGE`, sum both series into one, in buckets of 60000 ms over all time, and save the output to `/home/learner/lab/reqs.txt`.
+      hints:
+        - "`redis-cli TS.MRANGE - + AGGREGATION sum 60000 FILTER metric=reqs GROUPBY metric REDUCE sum > ~/lab/reqs.txt`"
+      setup: |
+        mkdir -p /home/learner/lab
+        chown learner:learner /home/learner/lab
+        rm -f /home/learner/lab/reqs.txt
+        redis-cli DEL ts:exam:web ts:exam:api >/dev/null
+        redis-cli TS.CREATE ts:exam:web LABELS metric reqs >/dev/null
+        redis-cli TS.CREATE ts:exam:api LABELS metric reqs >/dev/null
+        redis-cli TS.MADD ts:exam:web 1000 5 ts:exam:web 61000 7 ts:exam:api 2000 3 ts:exam:api 62000 1 >/dev/null
+      checks:
+        - name: the summed buckets are saved
+          run: grep -x '[0-9][0-9]*' /home/learner/lab/reqs.txt | tr '\n' ' '
+          expect: "0 8 60000 8 "
+      solution: |
+        redis-cli TS.MRANGE - + AGGREGATION sum 60000 FILTER metric=reqs GROUPBY metric REDUCE sum > ~/lab/reqs.txt
+        cat ~/lab/reqs.txt
