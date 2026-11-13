@@ -677,3 +677,20 @@ modules:
       - id: node-redis-cache
         title: "Client-side caching in node-redis"
         objective: "Enable clientSideCache over RESP3, size it, read its statistics, and know what it caches."
+  - id: other-clients
+    part: "Clients and the protocol"
+    title: "Other clients"
+    outcome: "Read Redis code written with the official clients for Python, Java, Go, C#, C, PHP, Ruby and Rust, and map it onto the commands and node-redis."
+    lessons:
+      - id: python-clients
+        title: "Python with redis-py and RedisVL"
+        objective: "Read redis-py code, its pipelines, async client and stack APIs, and what RedisVL adds."
+      - id: java-clients
+        title: "Java with Jedis and Lettuce"
+        objective: "Read Jedis and Lettuce code and choose between a pooled and a multiplexed client."
+      - id: go-and-dotnet
+        title: "Go with go-redis, and C# with NRedisStack"
+        objective: "Read go-redis and StackExchange.Redis code, including redis.Nil and conditional transactions."
+      - id: more-clients
+        title: "C, PHP, Ruby, Rust, and object mapping"
+        objective: "Read hiredis, Predis, redis-rb and redis-rs code, and know Redis OM, smart client handoffs and feature support."
