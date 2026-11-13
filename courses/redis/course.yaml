@@ -579,3 +579,17 @@ modules:
       - id: killing-scripts
         title: "Long-running scripts and SCRIPT KILL"
         objective: "Recognize BUSY, stop scripts with SCRIPT KILL, and understand UNKILLABLE."
+  - id: functions
+    part: "Programming Redis"
+    title: "Functions"
+    outcome: "Keep server-side code in the database as function libraries: load and replace libraries, call functions by name, and list, kill, delete, dump and restore them."
+    lessons:
+      - id: loading-libraries
+        title: "Libraries and FUNCTION LOAD"
+        objective: "Write libraries, register functions with flags, and load and replace them with FUNCTION LOAD."
+      - id: calling-functions
+        title: "FCALL and FCALL_RO"
+        objective: "Call functions by name, read-only or not, and share code within a library."
+      - id: managing-functions
+        title: "Managing functions"
+        objective: "List, watch, kill, delete, dump and restore function libraries."
