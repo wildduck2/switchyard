@@ -930,3 +930,11 @@ modules:
       - id: failovers-that-go-wrong
         title: "Failovers that go wrong"
         objective: "Watch a failover fail for want of a majority, a leader crash halfway with SENTINEL SIMULATE-FAILURE, and Sentinel kill a busy script before failing over a primary it can't unblock."
+  - id: rolling-upgrades
+    part: "Replication and high availability"
+    title: "Rolling upgrades"
+    outcome: "Move a primary and its replicas to a newer Redis with only a short write pause: back up, upgrade the replicas first so no server has to load a newer RDB, restart each on the new binary for a partial resync, and hand the primary role over with FAILOVER, bounded by TIMEOUT, FORCE and ABORT."
+    lessons:
+      - id: upgrading-a-replicated-set
+        title: "Upgrading a replicated set"
+        objective: "Upgrade an 8.8 primary and two replicas to 8.10 one server at a time, with partial resyncs and a FAILOVER hand-over, and see what TIMEOUT, FORCE and ABORT do to the write pause."

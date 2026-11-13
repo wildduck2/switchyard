@@ -889,6 +889,7 @@ module's lessons never mention, and `commands` and `pages` refuse a command or a
 | `/operate/kubernetes/*` | out of scope: Redis Enterprise for Kubernetes, a paid product |
 | `/operate/oss_and_stack/` | `installing-and-running/the-packages` |
 | `/operate/oss_and_stack/install/*` | `installing-and-running/the-packages` |
+| `/operate/oss_and_stack/install/upgrade/*` | `rolling-upgrades/upgrading-a-replicated-set` |
 | `/operate/oss_and_stack/management/` | `installing-and-running/the-packages` |
 | `/operate/oss_and_stack/management/admin/` | `configuration/settings-that-matter` |
 | `/operate/oss_and_stack/management/config/` | `installing-and-running/redis-conf` |
