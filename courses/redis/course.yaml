@@ -621,3 +621,20 @@ modules:
       - id: hash-field-events
         title: "Hash field events"
         objective: "Enable and read 8.8's field-level events with the S, T, I and V families."
+  - id: resp-protocol
+    part: "Clients and the protocol"
+    title: "The Redis protocol"
+    outcome: "Speak RESP2 and RESP3 by hand, read every reply type on the wire, switch protocols with HELLO, and manage connections with the CLIENT commands, RESET and QUIT."
+    lessons:
+      - id: talking-with-nc
+        title: "Talking to Redis with nc"
+        objective: "Send inline commands over raw TCP and read replies byte by byte."
+      - id: resp2
+        title: "RESP2 byte by byte"
+        objective: "Write commands as arrays of bulk strings and decode the five RESP2 reply types."
+      - id: resp3
+        title: "RESP3 and HELLO"
+        objective: "Switch to RESP3 with HELLO and decode every RESP3 type, including push."
+      - id: client-commands
+        title: "Managing connections with CLIENT"
+        objective: "Identify, list, kill, unblock, pause and reset connections, and change their behaviour."
